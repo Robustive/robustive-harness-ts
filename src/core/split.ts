@@ -1,0 +1,184 @@
+import { buildDiagram, sceneSources, type BuildResult } from "./diagram.js"
+import {
+  compareStrings,
+  type Diagram,
+  type NodeKind,
+  type SceneDef,
+  type UsecaseDef,
+  type UsecaseFacts
+} from "./model.js"
+
+/** どの始まりからも着けないシーンを、まとめて出す図の名前の部分（SPEC 5.1 節） */
+export const UNCONNECTED = "つながりの無いシーン"
+
+/** 図のファイル 1 枚分（置く前） */
+export interface DiagramPart {
+  /** `<ユースケース>.robustive.svg` か、`<ユースケース>.<始まりのシーンの鍵>.robustive.svg` */
+  readonly fileName: string
+  /**
+   * データの 1 行めに持つ、始まりのシーン（`<コース>/<シーンの鍵>`）。分けないときは null。
+   * つながりの無いシーンの図は、UNCONNECTED
+   */
+  readonly start: string | null
+  readonly diagram: Diagram
+}
+
+export interface PlanResult {
+  /** 始まりの順（定義の順）。つながりの無いシーンの図は、終わりに */
+  readonly parts: readonly DiagramPart[]
+  readonly warnings: readonly string[]
+}
+
+/** ファイルの名前に使えない文字を `_` に */
+export function fileSafe(name: string): string {
+  return name.replace(/[/\\:*?"<>|]/g, "_")
+}
+
+const sceneLabel = (scene: SceneDef): string => `${scene.course}/${scene.key}`
+
+/**
+ * 1 つのユースケースの図を、何枚に分けるかを決めて、それぞれを組み立てる（SPEC 5.1 節）。
+ * 条件の文字の無い流れの線が、1 つのバウンダリから 2 本以上出るなら、始まりの操作ごとに 1 枚。
+ * コントロールから 2 本以上出るのは、分けずに、警告する
+ */
+/**
+ * 条件の文字の無い流れの線（バウンダリかコントロールから、バウンダリかコントロールへ）を、元ごとに、先の組にまとめる。
+ * 同じシーンの入る先（同じ操作を始める 2 つ以上の画面）への線は、1 つの組（1 本と数える）
+ */
+function flowGroups(built: BuildResult): {
+  kindOf: Map<string, NodeKind>
+  groups: Map<string, string[][]>
+} {
+  const kindOf = new Map<string, NodeKind>(built.diagram.nodes.map((n) => [n.id, n.kind]))
+  const flowOut = new Map<string, string[]>()
+  for (const e of built.diagram.edges) {
+    if (e.labels.length > 0) continue
+    const from = kindOf.get(e.from)
+    const to = kindOf.get(e.to)
+    if ((from !== "boundary" && from !== "control") || (to !== "boundary" && to !== "control")) {
+      continue
+    }
+    flowOut.set(e.from, [...(flowOut.get(e.from) ?? []), e.to])
+  }
+  const scenesOfEntry = new Map<string, string[]>()
+  for (const [scene, entries] of built.entries) {
+    for (const id of entries) scenesOfEntry.set(id, [...(scenesOfEntry.get(id) ?? []), scene])
+  }
+  const groups = new Map<string, string[][]>()
+  for (const [from, targets] of flowOut) {
+    const list: { ids: string[]; scenes: Set<string> }[] = []
+    for (const to of targets) {
+      const merged = { ids: [to], scenes: new Set(scenesOfEntry.get(to) ?? [to]) }
+      for (const g of list.filter((g) => [...merged.scenes].some((x) => g.scenes.has(x)))) {
+        merged.ids.unshift(...g.ids)
+        for (const x of g.scenes) merged.scenes.add(x)
+        list.splice(list.indexOf(g), 1)
+      }
+      list.push(merged)
+    }
+    groups.set(
+      from,
+      list.map((g) => g.ids)
+    )
+  }
+  return { kindOf, groups }
+}
+
+/** コントロールから、条件の無い線が 2 本以上出る所（SPEC 5.1 節。分けずに、警告する） */
+function controlWarnings(built: BuildResult): string[] {
+  const { kindOf, groups } = flowGroups(built)
+  const out: string[] = []
+  for (const from of [...groups.keys()].sort(compareStrings)) {
+    const list = groups.get(from) ?? []
+    if (kindOf.get(from) !== "control" || list.length < 2) continue
+    const to = list.map((g) => g.join(" と ")).join("、")
+    out.push(`${from.slice("control:".length)} から、条件の無い線が ${list.length} 本出る（${to}）`)
+  }
+  return out
+}
+
+/**
+ * 1 つのユースケースの図を、何枚に分けるかを決めて、それぞれを組み立てる（SPEC 5.1 節）。
+ * 条件の文字の無い流れの線が、1 つのバウンダリから 2 本以上出るなら、始まりの操作ごとに 1 枚。
+ * コントロールから 2 本以上出るのは、分けずに、警告する（分けたときは、分けた図ごとに見る）
+ */
+export function planDiagrams(usecase: UsecaseDef, facts: UsecaseFacts): PlanResult {
+  const full = buildDiagram(usecase, facts)
+  const warnings = [...full.warnings]
+  const single: PlanResult = {
+    parts: [{ fileName: `${usecase.name}.robustive.svg`, start: null, diagram: full.diagram }],
+    warnings: [...warnings, ...controlWarnings(full)]
+  }
+  const { kindOf, groups } = flowGroups(full)
+  const split = [...groups].some(
+    ([from, list]) => kindOf.get(from) === "boundary" && list.length >= 2
+  )
+  if (!split) return single
+
+  // シーンの流れ（basics の並びと、入る元の逆）
+  const sources = sceneSources(usecase, facts)
+  const basics = usecase.scenes.filter((s) => s.course === "basics")
+  const next = new Map<SceneDef, SceneDef[]>(usecase.scenes.map((s) => [s, []]))
+  for (let i = 1; i < basics.length; i++) {
+    const prev = basics[i - 1]
+    const cur = basics[i]
+    if (prev && cur) next.get(prev)?.push(cur)
+  }
+  for (const scene of usecase.scenes) {
+    for (const src of sources.get(scene) ?? []) {
+      const list = next.get(src)
+      if (list && !list.includes(scene)) list.push(scene)
+    }
+  }
+  const triggered = (scene: SceneDef, screenOnly: boolean): boolean =>
+    facts.triggers.some((t) => t.scene === scene.key && (t.screen || !screenOnly))
+  const incoming = (scene: SceneDef): boolean =>
+    (scene.course === "basics" && basics.indexOf(scene) > 0) ||
+    (sources.get(scene)?.length ?? 0) > 0
+  // 始まり: 始める呼び出しがあるか、どこからも線が入らない `ユーザは` のシーン。画面が始める、ほかのシーンも
+  const starts = usecase.scenes.filter(
+    (s) =>
+      s.course !== "goals" &&
+      (s.subject === "user" ? triggered(s, false) || !incoming(s) : triggered(s, true))
+  )
+  if (starts.length === 0) return single
+  const startSet = new Set(starts)
+
+  const parts: DiagramPart[] = []
+  const covered = new Set<SceneDef>()
+  const used = new Set<string>()
+  const nameFor = (part: string): string => {
+    let name = `${usecase.name}.${fileSafe(part)}.robustive.svg`
+    for (let i = 2; used.has(name); i++)
+      name = `${usecase.name}.${fileSafe(part)}_${i}.robustive.svg`
+    used.add(name)
+    return name
+  }
+  for (const start of starts) {
+    const reach = new Set<SceneDef>([start])
+    const queue = [start]
+    for (let scene = queue.shift(); scene !== undefined; scene = queue.shift()) {
+      for (const n of next.get(scene) ?? []) {
+        // ほかの始まりには入らない（その操作は、自分の 1 枚に出る）
+        if (reach.has(n) || startSet.has(n)) continue
+        reach.add(n)
+        queue.push(n)
+      }
+    }
+    for (const s of reach) covered.add(s)
+    const built = buildDiagram(usecase, facts, reach)
+    for (const w of controlWarnings(built)) if (!warnings.includes(w)) warnings.push(w)
+    parts.push({ fileName: nameFor(start.key), start: sceneLabel(start), diagram: built.diagram })
+  }
+  const rest = new Set(usecase.scenes.filter((s) => !covered.has(s)))
+  if (rest.size > 0) {
+    const fileName = nameFor(UNCONNECTED)
+    warnings.push(
+      `どの始まりからも着けないシーン（${[...rest].map(sceneLabel).join("、")}）を、${fileName} にまとめた`
+    )
+    const built = buildDiagram(usecase, facts, rest)
+    for (const w of controlWarnings(built)) if (!warnings.includes(w)) warnings.push(w)
+    parts.push({ fileName, start: UNCONNECTED, diagram: built.diagram })
+  }
+  return { parts, warnings }
+}

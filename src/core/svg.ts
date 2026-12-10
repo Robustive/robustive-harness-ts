@@ -326,7 +326,7 @@ function edgeSvg(
  * 図を、SVG の文にする（SPEC 5 節、7 節）。頭の `<metadata>` に、1 要素 1 行、id の順のデータ。
  * 絵は、線ごと、記号ごとに 1 行、id の順。同じ図と位置からは、同じ文になる（D-5）。
  */
-export function renderSvg(diagram: Diagram, layout: Layout): string {
+export function renderSvg(diagram: Diagram, layout: Layout, start: string | null = null): string {
   const [cellW, cellH] = layout.cell
   const width = layout.size[0] * cellW
   const height = layout.size[1] * cellH
@@ -337,7 +337,13 @@ export function renderSvg(diagram: Diagram, layout: Layout): string {
   lines.push(`  <metadata id="robustive-d">`)
   lines.push(
     escapeMetadata(
-      JSON.stringify({ format: FORMAT_VERSION, usecase: diagram.usecase, cell: [cellW, cellH] })
+      JSON.stringify({
+        format: FORMAT_VERSION,
+        usecase: diagram.usecase,
+        // 操作ごとに分けた図の、始まりのシーン（SPEC 5.1 節）
+        ...(start === null ? {} : { start }),
+        cell: [cellW, cellH]
+      })
     )
   )
   // 記号と線の文字の行を、id の順で

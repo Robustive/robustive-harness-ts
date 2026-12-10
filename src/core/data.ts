@@ -22,6 +22,8 @@ export interface DataRow {
 export interface DiagramData {
   readonly format: number
   readonly usecase: string
+  /** 操作ごとに分けた図の、始まりのシーン（SPEC 5.1 節）。分けない図は null */
+  readonly start: string | null
   readonly cell: readonly [number, number]
   /** id の順 */
   readonly rows: readonly DataRow[]
@@ -54,6 +56,7 @@ export function readDiagramData(svg: string): DiagramData | null {
   const head = parse(lines[0] ?? "") as {
     format?: unknown
     usecase?: unknown
+    start?: unknown
     cell?: unknown
   } | null
   if (!head || typeof head.format !== "number" || typeof head.usecase !== "string") return null
@@ -81,7 +84,8 @@ export function readDiagramData(svg: string): DiagramData | null {
     rows.push(row)
   }
   rows.sort((a, b) => compareStrings(a.id, b.id))
-  return { format: head.format, usecase: head.usecase, cell, rows }
+  const start = typeof head.start === "string" ? head.start : null
+  return { format: head.format, usecase: head.usecase, start, cell, rows }
 }
 
 /** 引き継ぐ位置（SPEC 6.3 節）。layoutDiagram に渡す */

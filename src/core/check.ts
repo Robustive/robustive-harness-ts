@@ -1,16 +1,9 @@
 import { type DiagramData, previousLayoutOf } from "./data.js"
-import { buildDiagram } from "./diagram.js"
 import { NODE_SPAN, UNIT_WIDTH, edgeLabelId } from "./geometry.js"
 import { layoutDiagram } from "./layout.js"
 import { layoutIssues } from "./measure.js"
-import {
-  compareStrings,
-  type Cell,
-  type Diagram,
-  type Layout,
-  type UsecaseDef,
-  type UsecaseFacts
-} from "./model.js"
+import { compareStrings, type Cell, type Diagram, type Layout } from "./model.js"
+import type { DiagramPart } from "./split.js"
 import { FORMAT_VERSION } from "./svg.js"
 
 export interface CheckResult {
@@ -34,12 +27,8 @@ const pairs = (list: readonly (readonly [string, string])[], sep: string): strin
  * 警告だけは: 線の交わり（ほかの線の文字、記号の絵の上を通るのを含む）、線が名前を通る所、横幅の上限を超える。
  * 絵の文は、比べない
  */
-export function checkDiagram(
-  usecase: UsecaseDef,
-  facts: UsecaseFacts,
-  maxWidth: number,
-  data: DiagramData
-): CheckResult {
+export function checkDiagram(part: DiagramPart, maxWidth: number, data: DiagramData): CheckResult {
+  const usecase = { name: part.diagram.usecase }
   if (data.format !== FORMAT_VERSION) {
     return {
       errors: [`図の形の版（${data.format}）が、今の版（${FORMAT_VERSION}）と違う`],
@@ -52,9 +41,15 @@ export function checkDiagram(
       warnings: []
     }
   }
+  if (data.start !== part.start) {
+    const name = (s: string | null): string => s ?? "（分けない図）"
+    return {
+      errors: [`図の始まり（${name(data.start)}）が、${name(part.start)} と違う`],
+      warnings: []
+    }
+  }
   // 定義から作る図（エンティティのまとめ方は、ファイルから引き継ぐ）
-  const built = buildDiagram(usecase, facts)
-  const { diagram } = layoutDiagram(built.diagram, { maxWidth, previous: previousLayoutOf(data) })
+  const { diagram } = layoutDiagram(part.diagram, { maxWidth, previous: previousLayoutOf(data) })
   const expected = new Set<string>()
   for (const node of diagram.nodes) expected.add(rowKey(node.id, node.kind, node.for))
   for (const edge of diagram.edges) {

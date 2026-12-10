@@ -2,7 +2,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterAll, describe, expect, it } from "vitest"
-import { generateDiagram } from "../src/core/index.js"
+import { generateDiagrams, type DiagramFile } from "../src/core/index.js"
 import { run } from "../src/command.js"
 import { DIAGRAMS_DIR, SCENES_DIR, exampleFiles, exampleUsecases } from "./helpers.js"
 
@@ -10,27 +10,35 @@ const expectedFiles = readdirSync(DIAGRAMS_DIR)
   .filter((f) => f.endsWith(".robustive.svg"))
   .sort()
 
+/** 見本のユースケースの図（分けた図を含む） */
+const exampleDiagrams = (): DiagramFile[] =>
+  exampleUsecases().flatMap((u) => generateDiagrams(u).files)
+
 describe("見本の図（文の見本と、1 バイトも違わない）", () => {
-  it("見本のユースケースと、図のファイルが、1 対 1", () => {
+  it("見本のユースケースから作る図と、図のファイルが、1 対 1", () => {
     expect(
-      exampleUsecases()
-        .map((u) => `${u.name}.robustive.svg`)
+      exampleDiagrams()
+        .map((f) => f.fileName)
         .sort()
     ).toEqual(expectedFiles)
   })
 
-  for (const usecase of exampleUsecases()) {
-    it(`${usecase.name}: 作り直した結果が、examples/diagrams と同じ`, () => {
-      const { fileName, svg } = generateDiagram(usecase)
+  for (const { fileName, svg, start } of exampleDiagrams()) {
+    const usecase = { name: fileName.slice(0, fileName.indexOf(".")) }
+    it(`${fileName}: 作り直した結果が、examples/diagrams と同じ`, () => {
       expect(svg).toBe(readFileSync(join(DIAGRAMS_DIR, fileName), "utf8"))
     })
 
-    it(`${usecase.name}: データは 1 要素 1 行、id の順。絵も id の順`, () => {
-      const { svg } = generateDiagram(usecase)
+    it(`${fileName}: データは 1 要素 1 行、id の順。絵も id の順`, () => {
       const meta = /<metadata id="robustive-d">\n([\s\S]*?)\n {2}<\/metadata>/.exec(svg)
       expect(meta).not.toBeNull()
       const rows = meta![1]!.split("\n").map((l) => JSON.parse(l) as Record<string, unknown>)
-      expect(rows[0]).toEqual({ format: 1, usecase: usecase.name, cell: expect.any(Array) })
+      expect(rows[0]).toEqual({
+        format: 1,
+        usecase: usecase.name,
+        ...(start === null ? {} : { start }),
+        cell: expect.any(Array)
+      })
       const ids = rows.slice(1).map((r) => r.id as string)
       expect([...ids].sort()).toEqual(ids)
       // 名前の側は、上のときだけ持つ（SPEC 6.6 節）
@@ -54,8 +62,7 @@ describe("見本の図（文の見本と、1 バイトも違わない）", () =>
 })
 
 describe("見本のエンティティ（共有と分割の両方が出る）", () => {
-  const rows = exampleUsecases().flatMap((u) => {
-    const { svg } = generateDiagram(u)
+  const rows = exampleDiagrams().flatMap(({ svg }) => {
     return [...svg.matchAll(/^(\{"id":"entity:.*)$/gm)].map(
       (m) => JSON.parse(m[1]!) as { id: string; for: string[] }
     )

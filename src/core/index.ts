@@ -1,7 +1,8 @@
-import { buildDiagram } from "./diagram.js"
 import { DEFAULT_MAX_WIDTH, layoutDiagram, type LayoutOptions } from "./layout.js"
 import { NO_FACTS, type UsecaseDef, type UsecaseFacts } from "./model.js"
 import { renderSvg } from "./svg.js"
+import type { PreviousLayout } from "./data.js"
+import { planDiagrams, type DiagramPart } from "./split.js"
 
 export * from "./model.js"
 export { buildDiagram, DEFAULT_ACTOR, SAME_SCREEN } from "./diagram.js"
@@ -13,25 +14,47 @@ export {
 } from "./layout.js"
 export { renderSvg, edgeRoute, edgeLabelIn, edgeJumps, FORMAT_VERSION } from "./svg.js"
 export { splitSceneName, usecaseNameOf } from "./sceneName.js"
+export { planDiagrams, fileSafe, UNCONNECTED, type DiagramPart, type PlanResult } from "./split.js"
 
 export interface DiagramFile {
-  /** `<ユースケース>.robustive.svg` */
+  /** `<ユースケース>.robustive.svg` か、`<ユースケース>.<始まりのシーンの鍵>.robustive.svg`（SPEC 5.1 節） */
   readonly fileName: string
+  /** 分けた図の始まり。分けない図は null */
+  readonly start: string | null
   readonly svg: string
+  /** 置き方の警告 */
   readonly warnings: readonly string[]
 }
 
-/** 1 つのユースケースから、図のファイルの名前と中身を作る（組み立て、置き方、書き出し） */
-export function generateDiagram(
+export interface GenerateResult {
+  readonly files: readonly DiagramFile[]
+  /** 組み立ての警告（ユースケースに 1 回） */
+  readonly warnings: readonly string[]
+}
+
+/**
+ * 1 つのユースケースから、図のファイルの名前と中身を作る（組み立て、分け方、置き方、書き出し）。
+ * previousOf は、そのファイルの今の位置（引き継ぐとき。SPEC 6.3 節）
+ */
+export function generateDiagrams(
   usecase: UsecaseDef,
   facts: UsecaseFacts = NO_FACTS,
-  options: LayoutOptions = { maxWidth: DEFAULT_MAX_WIDTH }
-): DiagramFile {
-  const built = buildDiagram(usecase, facts)
-  const laid = layoutDiagram(built.diagram, options)
-  const { diagram, layout } = laid
-  const warnings = [...built.warnings, ...laid.warnings]
-  return { fileName: `${usecase.name}.robustive.svg`, svg: renderSvg(diagram, layout), warnings }
+  maxWidth: number = DEFAULT_MAX_WIDTH,
+  previousOf: (part: DiagramPart) => PreviousLayout | undefined = () => undefined
+): GenerateResult {
+  const plan = planDiagrams(usecase, facts)
+  const files = plan.parts.map((part) => {
+    const previous = previousOf(part)
+    const options: LayoutOptions = previous ? { maxWidth, previous } : { maxWidth }
+    const { diagram, layout, warnings } = layoutDiagram(part.diagram, options)
+    return {
+      fileName: part.fileName,
+      start: part.start,
+      svg: renderSvg(diagram, layout, part.start),
+      warnings
+    }
+  })
+  return { files, warnings: plan.warnings }
 }
 export { measureLayout, type LayoutMeasure } from "./measure.js"
 export { layoutIssues, type LayoutIssues } from "./measure.js"

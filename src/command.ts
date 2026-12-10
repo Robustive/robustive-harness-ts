@@ -1,14 +1,14 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import {
   DEFAULT_MAX_WIDTH,
   FORMAT_VERSION,
   checkDiagram,
-  generateDiagram,
+  generateDiagrams,
+  planDiagrams,
   NO_FACTS,
   previousLayoutOf,
   readDiagramData,
-  type PreviousLayout,
   type EntityRef,
   type UsecaseDef,
   type UsecaseFacts
@@ -261,34 +261,55 @@ function load(options: GenerateOptions, io: Io): Loaded[] | null {
   }))
 }
 
-/** 図のファイルの名前（SPEC 5 節） */
-const fileNameOf = (usecase: UsecaseDef): string => `${usecase.name}.robustive.svg`
+/**
+ * 出力先にある、そのユースケースの図のファイル（`<ユースケース>.robustive.svg` と `<ユースケース>.*.robustive.svg`）。
+ * 名前の順。フォルダが無ければ空
+ */
+function diagramFilesOf(out: string, usecase: UsecaseDef): string[] {
+  if (!existsSync(out)) return []
+  const whole = `${usecase.name}.robustive.svg`
+  return readdirSync(out)
+    .filter(
+      (f) => f === whole || (f.startsWith(`${usecase.name}.`) && f.endsWith(".robustive.svg"))
+    )
+    .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+}
 
 function generate(options: GenerateOptions, io: Io): number {
   const loaded = load(options, io)
   if (loaded === null) return 1
   mkdirSync(options.out, { recursive: true })
   for (const { file, usecase, facts } of loaded) {
-    const path = join(options.out, fileNameOf(usecase))
-    // 今の図の位置を引き継ぐ（SPEC 6.3 節）。--relayout なら、全部を置き直す
-    let previous: PreviousLayout | undefined
-    if (!options.relayout && existsSync(path)) {
+    const before = diagramFilesOf(options.out, usecase)
+    // 今の図の位置を引き継ぐ（SPEC 6.3 節。同じ名前のファイルどうし）。--relayout なら、全部を置き直す
+    const result = generateDiagrams(usecase, facts, options.maxWidth, (part) => {
+      const path = join(options.out, part.fileName)
+      if (options.relayout || !existsSync(path)) return undefined
       const data = readDiagramData(readFileSync(path, "utf8"))
-      if (data !== null && data.format === FORMAT_VERSION) {
-        previous = previousLayoutOf(data)
-      } else {
-        io.stderr(
-          `知らせ: ${path}: 図の形の版が違う（か、データが読めない）ので、位置を引き継がずに置き直した\n`
-        )
+      if (data !== null && data.format === FORMAT_VERSION && data.start === part.start) {
+        return previousLayoutOf(data)
+      }
+      io.stderr(
+        data !== null && data.format === FORMAT_VERSION
+          ? `知らせ: ${path}: 図の始まりが違うので、位置を引き継がずに置き直した\n`
+          : `知らせ: ${path}: 図の形の版が違う（か、データが読めない）ので、位置を引き継がずに置き直した\n`
+      )
+      return undefined
+    })
+    for (const w of result.warnings) io.stderr(`警告: ${file}: ${usecase.typeName}: ${w}\n`)
+    for (const f of result.files) {
+      const path = join(options.out, f.fileName)
+      for (const w of f.warnings) io.stderr(`警告: ${file}: ${usecase.typeName}: ${w}\n`)
+      writeFileSync(path, f.svg, "utf8")
+      io.stdout(`作った: ${path}\n`)
+    }
+    // 分け方が変わって、要らなくなった図（SPEC 5.1 節）。消さない
+    const made = new Set(result.files.map((f) => f.fileName))
+    for (const f of before) {
+      if (!made.has(f)) {
+        io.stderr(`知らせ: ${join(options.out, f)}: 要らなくなった図（消していない）\n`)
       }
     }
-    const diagram = generateDiagram(usecase, facts, {
-      maxWidth: options.maxWidth,
-      ...(previous ? { previous } : {})
-    })
-    for (const w of diagram.warnings) io.stderr(`警告: ${file}: ${usecase.typeName}: ${w}\n`)
-    writeFileSync(path, diagram.svg, "utf8")
-    io.stdout(`作った: ${path}\n`)
   }
   return 0
 }
@@ -302,28 +323,39 @@ function check(options: GenerateOptions, io: Io): number {
   if (loaded === null) return 1
   let failed = false
   for (const { usecase, facts } of loaded) {
-    const path = join(options.out, fileNameOf(usecase))
-    const errors: string[] = []
-    const warnings: string[] = []
-    if (!existsSync(path)) {
-      errors.push("図のファイルが無い")
-    } else {
-      const data = readDiagramData(readFileSync(path, "utf8"))
-      if (data === null) {
-        errors.push('図のデータ（<metadata id="robustive-d">）が読めない')
+    const { parts } = planDiagrams(usecase, facts)
+    for (const part of parts) {
+      const path = join(options.out, part.fileName)
+      const errors: string[] = []
+      const warnings: string[] = []
+      if (!existsSync(path)) {
+        errors.push("図のファイルが無い")
       } else {
-        const r = checkDiagram(usecase, facts, options.maxWidth, data)
-        errors.push(...r.errors)
-        warnings.push(...r.warnings)
+        const data = readDiagramData(readFileSync(path, "utf8"))
+        if (data === null) {
+          errors.push('図のデータ（<metadata id="robustive-d">）が読めない')
+        } else {
+          const r = checkDiagram(part, options.maxWidth, data)
+          errors.push(...r.errors)
+          warnings.push(...r.warnings)
+        }
+      }
+      for (const w of warnings) io.stderr(`警告: ${path}: ${w}\n`)
+      if (errors.length > 0) {
+        failed = true
+        for (const e of errors) io.stderr(`誤り: ${path}: ${e}\n`)
+        io.stderr(`直し方: robustive-d generate を、同じ引数で流す\n`)
+      } else {
+        io.stdout(`合っている: ${path}\n`)
       }
     }
-    for (const w of warnings) io.stderr(`警告: ${path}: ${w}\n`)
-    if (errors.length > 0) {
+    // 余る図（分け方が変わって、要らなくなったもの。SPEC 5.1 節）
+    const expected = new Set(parts.map((p) => p.fileName))
+    for (const f of diagramFilesOf(options.out, usecase)) {
+      if (expected.has(f)) continue
       failed = true
-      for (const e of errors) io.stderr(`誤り: ${path}: ${e}\n`)
-      io.stderr(`直し方: robustive-d generate を、同じ引数で流す\n`)
-    } else {
-      io.stdout(`合っている: ${path}\n`)
+      io.stderr(`誤り: ${join(options.out, f)}: 余る図（今の定義では作らない）\n`)
+      io.stderr(`直し方: このファイルを消す\n`)
     }
   }
   return failed ? 1 : 0

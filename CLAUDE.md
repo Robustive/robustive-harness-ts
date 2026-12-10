@@ -40,8 +40,8 @@ yarn typecheck     # tsc --noEmit（本体と、examples/app の見本のアプ�
 yarn build         # tsc で dist/ に出す（bin: dist/cli.js）
 yarn format        # prettier で整形
 yarn examples      # build のあと。examples/diagrams と examples/app/diagrams の図を、--relayout で作り直す
-node dist/cli.js generate <Scenes のファイル…> [--source <フォルダかファイル…>] [--project <tsconfig>] [--trigger <名前>] [--navigate <名前>] [--views <名前>] [--max-width <数>] --out <フォルダ> [--relayout]   # 今の図があれば、位置を引き継ぐ
-node dist/cli.js check <generate と同じ引数>   # 今の図が定義とずれていないか（書き換えない。ずれ、重なりで 1）
+node dist/cli.js generate <Scenes のファイル…> [--source <フォルダかファイル…>] [--project <tsconfig>] [--trigger <名前>] [--navigate <名前>] [--views <名前>] [--max-width <数>] --out <フォルダ> [--relayout]   # 今の図があれば、位置を引き継ぐ。1 つの画面から 2 つ以上の操作が始まれば、操作ごとに分ける
+node dist/cli.js check <generate と同じ引数>   # 今の図が定義とずれていないか（書き換えない。ずれ、重なり、分けた図の不足と余りで 1）
 ```
 
 見本の図（`examples/diagrams/*.robustive.svg`、`examples/app/diagrams/*.robustive.svg`）は、文の見本。試験が、作り直した結果と 1 バイトずつ比べる。出力を変えたら、`yarn build && yarn examples` で作り直し、差分を読んでから持つ。

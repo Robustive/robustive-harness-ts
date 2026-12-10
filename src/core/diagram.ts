@@ -19,6 +19,8 @@ export interface BuildResult {
   readonly diagram: Diagram
   /** 標準エラーに出す警告（決まった順） */
   readonly warnings: readonly string[]
+  /** シーン（`<コース>/<鍵>`）の、入る線の先の記号（2 つ以上の画面が始める `ユーザは` のシーンは、2 つ以上） */
+  readonly entries: ReadonlyMap<string, readonly string[]>
 }
 
 interface MutableEdge {
@@ -56,11 +58,49 @@ function sceneLabel(scene: SceneDef): string {
 }
 
 /**
+ * 各シーンへ入る元: `@from`（書かれた順）と、behavior から読んだつながり（読んだ順）。重なれば 1 つ。
+ * シーンの鍵から、シーンを引く。同じ鍵が 2 つのコースにあれば、basics、alternatives、goals の順で先のもの
+ */
+export function sceneSources(
+  usecase: UsecaseDef,
+  facts: UsecaseFacts,
+  warnings: string[] | null = null
+): Map<SceneDef, SceneDef[]> {
+  const byKey = new Map<string, SceneDef>()
+  for (const scene of usecase.scenes) if (!byKey.has(scene.key)) byKey.set(scene.key, scene)
+  const sources = new Map<SceneDef, SceneDef[]>()
+  for (const scene of usecase.scenes) {
+    const found: SceneDef[] = []
+    for (const key of scene.from) {
+      const src = byKey.get(key)
+      if (src) found.push(src)
+      else warnings?.push(`${sceneLabel(scene)}: @from のシーン「${key}」が見つからない`)
+    }
+    for (const t of facts.transitions) {
+      if (t.to !== scene.key) continue
+      const src = byKey.get(t.from)
+      if (src) found.push(src)
+    }
+    sources.set(
+      scene,
+      found.filter((s, i) => found.indexOf(s) === i)
+    )
+  }
+  return sources
+}
+
+/**
  * Scenes の定義と、コードから読んだこと（facts）から、記号と線の一覧を組み立てる（SPEC 4 節、5 節）。
  * つながりは、basics の並び、`@from`、behavior から読んだつながり。
  */
-export function buildDiagram(usecase: UsecaseDef, facts: UsecaseFacts = NO_FACTS): BuildResult {
+export function buildDiagram(
+  usecase: UsecaseDef,
+  facts: UsecaseFacts = NO_FACTS,
+  /** 分けた図（SPEC 5.1 節）のとき、図に入れるシーン。null なら全部 */
+  only: ReadonlySet<SceneDef> | null = null
+): BuildResult {
   const warnings: string[] = []
+  const inc = (scene: SceneDef): boolean => only === null || only.has(scene)
   const nodes = new Map<string, DiagramNode>()
   const edges = new Map<string, MutableEdge>()
 
@@ -82,31 +122,9 @@ export function buildDiagram(usecase: UsecaseDef, facts: UsecaseFacts = NO_FACTS
     edges.set(id, { from, to, labels: label === null ? [] : [label], basics, arrow: true })
   }
 
-  // シーンの鍵から、シーンを引く（`@from` とコードのため）。同じ鍵が 2 つのコースにあれば、basics、alternatives、goals の順で先のもの
-  const byKey = new Map<string, SceneDef>()
-  for (const scene of usecase.scenes) if (!byKey.has(scene.key)) byKey.set(scene.key, scene)
-
-  // 各シーンへ入る元: `@from`（書かれた順）と、behavior から読んだつながり（読んだ順）。重なれば 1 つ
   const basicsScenes = usecase.scenes.filter((s) => s.course === "basics")
   const lastBasics = basicsScenes[basicsScenes.length - 1] ?? null
-  const sources = new Map<SceneDef, SceneDef[]>()
-  for (const scene of usecase.scenes) {
-    const found: SceneDef[] = []
-    for (const key of scene.from) {
-      const src = byKey.get(key)
-      if (src) found.push(src)
-      else warnings.push(`${sceneLabel(scene)}: @from のシーン「${key}」が見つからない`)
-    }
-    for (const t of facts.transitions) {
-      if (t.to !== scene.key) continue
-      const src = byKey.get(t.from)
-      if (src) found.push(src)
-    }
-    sources.set(
-      scene,
-      found.filter((s, i) => found.indexOf(s) === i)
-    )
-  }
+  const sources = sceneSources(usecase, facts, warnings)
   // 画面のファイルの始める呼び出し（バウンダリになる）と、画面でない所の始める呼び出し（SPEC 4.4 節）
   const triggersOf = (scene: SceneDef): { name: string; idName: string }[] => {
     const out: { name: string; idName: string }[] = []
@@ -127,6 +145,7 @@ export function buildDiagram(usecase: UsecaseDef, facts: UsecaseFacts = NO_FACTS
 
   const ends = new Map<SceneDef, SceneEnds>()
   for (const scene of usecase.scenes) {
+    if (!inc(scene)) continue
     // 条件の文字は、入る線に出す。入る線が無ければ、条件ごと、記号や線の文字に出す（条件を落とさない）
     const shown = hasIncoming(scene) ? scene.body : scene.key
     if (scene.subject === "user" && scene.course !== "goals") {
@@ -196,6 +215,7 @@ export function buildDiagram(usecase: UsecaseDef, facts: UsecaseFacts = NO_FACTS
     return e
   }
   const connect = (src: SceneDef, dst: SceneDef, label: string | null, basics: boolean) => {
+    if (!inc(src) || !inc(dst)) return
     const s = endsOf(src)
     const d = endsOf(dst)
     // アクターから直に始めるシーンへは、線を引かない（アクターへ入る線は出さない）
@@ -226,13 +246,14 @@ export function buildDiagram(usecase: UsecaseDef, facts: UsecaseFacts = NO_FACTS
     // 画面が始める `ユーザは` のシーンは、アクターから始まるので、入る線が無くてよい
     const startedByCode =
       scene.subject === "user" && (triggersOf(scene).length > 0 || startedElsewhere(scene))
-    if (scene.course !== "basics" && !hasIncoming(scene) && !startedByCode) {
+    if (inc(scene) && scene.course !== "basics" && !hasIncoming(scene) && !startedByCode) {
       warnings.push(`${sceneLabel(scene)}: 入る線が（コードにも @from にも）無いので、線なしで置く`)
     }
   }
 
   // goals のコントロールから、その先のバウンダリへ。文字は付けず、色は入る線に合わせる（緑が 1 本でもあれば緑）
   for (const scene of usecase.scenes) {
+    if (!inc(scene)) continue
     const e = endsOf(scene)
     if (e.goalBoundary === null) continue
     for (const entry of e.entries) {
@@ -245,6 +266,7 @@ export function buildDiagram(usecase: UsecaseDef, facts: UsecaseFacts = NO_FACTS
   // 記号と線は、ここでは作らない。同じ名前を共有するか分けるかは、置き方が決める（SPEC 4.5 節）
   const sceneEntities = new Map<SceneDef, string[]>()
   for (const scene of usecase.scenes) {
+    if (!inc(scene)) continue
     const refs = [
       ...scene.entities,
       ...facts.entities.filter((x) => x.scene === scene.key).map((x) => x.entity)
@@ -263,7 +285,15 @@ export function buildDiagram(usecase: UsecaseDef, facts: UsecaseFacts = NO_FACTS
     }
   }
 
-  const placementOrder = planPlacement(usecase, endsOf, sources, sceneEntities, nodes)
+  const placedSources = new Map<SceneDef, SceneDef[]>()
+  for (const [scene, list] of sources) if (inc(scene)) placedSources.set(scene, list.filter(inc))
+  const placementOrder = planPlacement(
+    { ...usecase, scenes: usecase.scenes.filter(inc) },
+    endsOf,
+    placedSources,
+    sceneEntities,
+    nodes
+  )
 
   const sortedNodes = [...nodes.values()].sort((a, b) => compareStrings(a.id, b.id))
   const sortedEdges: DiagramEdge[] = [...edges.entries()]
@@ -284,7 +314,8 @@ export function buildDiagram(usecase: UsecaseDef, facts: UsecaseFacts = NO_FACTS
       edges: sortedEdges,
       placementOrder
     },
-    warnings
+    warnings,
+    entries: new Map([...ends].map(([scene, e]) => [sceneLabel(scene), e.entries]))
   }
 }
 
