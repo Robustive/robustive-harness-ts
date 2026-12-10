@@ -193,6 +193,8 @@ describe("エディタで動かした図は、CLI の check を通り、generate
       const out = join(dir, c.name)
       mkdirSync(out, { recursive: true })
       for (const path of svgFiles(c.from)) copyFileSync(path, join(out, path.split("/").pop()!))
+      // 目次は、位置に寄らない（動かしても、check は目次を落とさない）
+      copyFileSync(join(c.from, "README.md"), join(out, "README.md"))
       for (const k of [1, 2, 3]) {
         expect(moveAll(out, k)).toBeGreaterThan(0)
         const before = svgFiles(out).map((p) => readFileSync(p, "utf8"))

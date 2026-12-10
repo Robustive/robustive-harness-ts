@@ -1,18 +1,26 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="448" height="120" viewBox="0 0 448 120" font-family="'Hiragino Sans','Hiragino Kaku Gothic ProN','Noto Sans CJK JP','Noto Sans JP','Yu Gothic','Meiryo',sans-serif" font-size="12">
+<svg xmlns="http://www.w3.org/2000/svg" width="704" height="120" viewBox="0 0 704 120" font-family="'Hiragino Sans','Hiragino Kaku Gothic ProN','Noto Sans CJK JP','Noto Sans JP','Yu Gothic','Meiryo',sans-serif" font-size="12">
   <metadata id="robustive-d">
-{"format":2,"usecase":"placeOrder","start":"alternatives/ユーザは注文を取り消す","cell":[64,60],"size":[7,2]}
+{"format":2,"usecase":"placeOrder","start":"alternatives/ユーザは注文を取り消す","cell":[64,60],"size":[11,2]}
 {"id":"actor:ユーザ","kind":"actor","at":[0,0],"label":"ユーザ"}
 {"id":"actor:ユーザ-&gt;boundary:呼び出し箇所なし@alternatives/ユーザは注文を取り消す","kind":"edge","from":"actor:ユーザ","to":"boundary:呼び出し箇所なし@alternatives/ユーザは注文を取り消す","labels":["ユーザは注文を取り消す"]}
+{"id":"boundary:goals/システムは注文の取り消しを表示する","kind":"boundary","at":[9,0],"label":"（元の画面）"}
 {"id":"boundary:呼び出し箇所なし@alternatives/ユーザは注文を取り消す","kind":"boundary","at":[3,0],"label":"呼び出し箇所なし","error":true}
 {"id":"boundary:呼び出し箇所なし@alternatives/ユーザは注文を取り消す-&gt;control:alternatives/システムは注文を取り消す","kind":"edge","from":"boundary:呼び出し箇所なし@alternatives/ユーザは注文を取り消す","to":"control:alternatives/システムは注文を取り消す"}
 {"id":"control:alternatives/システムは注文を取り消す","kind":"control","at":[5,0],"label":"システムは注文を取り消す"}
+{"id":"control:alternatives/システムは注文を取り消す-&gt;control:goals/システムは注文の取り消しを表示する","kind":"edge","from":"control:alternatives/システムは注文を取り消す","to":"control:goals/システムは注文の取り消しを表示する"}
+{"id":"control:goals/システムは注文の取り消しを表示する","kind":"control","at":[7,0],"label":"システムは注文の取り消しを表示する"}
+{"id":"control:goals/システムは注文の取り消しを表示する-&gt;boundary:goals/システムは注文の取り消しを表示する","kind":"edge","from":"control:goals/システムは注文の取り消しを表示する","to":"boundary:goals/システムは注文の取り消しを表示する"}
 {"id":"label:actor:ユーザ-&gt;boundary:呼び出し箇所なし@alternatives/ユーザは注文を取り消す","kind":"label","t":0.5}
   </metadata>
   <title>placeOrder</title>
-  <rect width="448" height="120" fill="#ffffff"/>
+  <rect width="704" height="120" fill="#ffffff"/>
   <g data-id="actor:ユーザ-&gt;boundary:呼び出し箇所なし@alternatives/ユーザは注文を取り消す" data-kind="edge"><line x1="88" y1="36" x2="230" y2="36" stroke="#222222" stroke-width="1.5"/><rect x="114" y="19" width="90" height="34" fill="#ffffff"/><text text-anchor="middle" fill="#222222"><tspan x="159" y="33">ユーザは</tspan><tspan x="159" y="49">注文を取り消す</tspan></text><path d="M230 36L221 40L221 32Z" fill="#222222"/></g>
   <g data-id="boundary:呼び出し箇所なし@alternatives/ユーザは注文を取り消す-&gt;control:alternatives/システムは注文を取り消す" data-kind="edge"><line x1="282" y1="36" x2="362" y2="36" stroke="#222222" stroke-width="1.5"/><path d="M362 36L353 40L353 32Z" fill="#222222"/></g>
+  <g data-id="control:alternatives/システムは注文を取り消す-&gt;control:goals/システムは注文の取り消しを表示する" data-kind="edge"><line x1="406" y1="36" x2="490" y2="36" stroke="#222222" stroke-width="1.5"/><path d="M490 36L481 40L481 32Z" fill="#222222"/></g>
+  <g data-id="control:goals/システムは注文の取り消しを表示する-&gt;boundary:goals/システムは注文の取り消しを表示する" data-kind="edge"><line x1="534" y1="36" x2="614" y2="36" stroke="#222222" stroke-width="1.5"/><path d="M614 36L605 40L605 32Z" fill="#222222"/></g>
   <g data-id="actor:ユーザ" data-kind="actor"><circle cx="64" cy="19" r="7" fill="#ffffff" stroke="#222222" stroke-width="1.5"/><path d="M64 26V42M52 32H76M54 58L64 42L74 58" fill="none" stroke="#222222" stroke-width="1.5"/><text text-anchor="middle" fill="#222222" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke"><tspan x="64" y="77">ユーザ</tspan></text></g>
+  <g data-id="boundary:goals/システムは注文の取り消しを表示する" data-kind="boundary"><path d="M618 18V54M618 36H628" fill="none" stroke="#222222" stroke-width="1.5"/><circle cx="646" cy="36" r="18" fill="#ffffff" stroke="#222222" stroke-width="1.5"/><text text-anchor="middle" fill="#222222" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke"><tspan x="640" y="77">（元の画面）</tspan></text></g>
   <g data-id="boundary:呼び出し箇所なし@alternatives/ユーザは注文を取り消す" data-kind="boundary"><path d="M234 18V54M234 36H244" fill="none" stroke="#c62828" stroke-width="1.5"/><circle cx="262" cy="36" r="18" fill="#ffffff" stroke="#c62828" stroke-width="1.5"/><text text-anchor="middle" fill="#c62828" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke"><tspan x="256" y="77">呼び出し箇所なし</tspan></text></g>
   <g data-id="control:alternatives/システムは注文を取り消す" data-kind="control"><circle cx="384" cy="36" r="20" fill="#ffffff" stroke="#222222" stroke-width="1.5"/><path d="M389 10L381 16L389 22" fill="none" stroke="#222222" stroke-width="1.5"/><text text-anchor="middle" fill="#222222" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke"><tspan x="384" y="77">システムは</tspan><tspan x="384" y="93">注文を取り消す</tspan></text></g>
+  <g data-id="control:goals/システムは注文の取り消しを表示する" data-kind="control"><circle cx="512" cy="36" r="20" fill="#ffffff" stroke="#222222" stroke-width="1.5"/><path d="M517 10L509 16L517 22" fill="none" stroke="#222222" stroke-width="1.5"/><text text-anchor="middle" fill="#222222" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke"><tspan x="512" y="77">システムは注文の</tspan><tspan x="512" y="93">取り消しを表示する</tspan></text></g>
 </svg>

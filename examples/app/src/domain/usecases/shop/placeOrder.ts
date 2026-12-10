@@ -21,5 +21,6 @@ export type PlaceOrderScenes = {
   goals: {
     システムは注文の完了を表示する: { order: OrderRecord }
     システムは入荷待ちを受け付けたことを表示する: Empty
+    システムは注文の取り消しを表示する: { orderId: string }
   }
 }

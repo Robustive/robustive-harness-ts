@@ -40,17 +40,20 @@ describe("readCode（見本のアプリ、--project なし）", () => {
   const placeOrder = facts.get("placeOrder")!
   const signIn = facts.get("signIn")!
 
-  it("処理の表から、つながりを読む。同じファイルの関数（循環を含む）の中も、たどる", () => {
+  it("処理の表から、つながりを読む。同じファイルの関数（循環、処理の値の名前、引数で渡す関数を含む）の中も、たどる", () => {
     expect(placeOrder.transitions).toEqual([
       { from: "ユーザは注文ボタンを押す", to: "システムは在庫を確かめる" },
       { from: "システムは在庫を確かめる", to: "在庫がない場合_システムは入荷待ちを案内する" },
       { from: "システムは在庫を確かめる", to: "在庫がある場合_システムは注文を確定する" },
       { from: "在庫がある場合_システムは注文を確定する", to: "システムは注文の完了を表示する" },
       { from: "ユーザは入荷の知らせを申し込む", to: "システムは入荷の知らせを登録する" },
+      // `[A.X]: port.quiet ? registered : () => registered()`（処理の値が、関数の名前そのもの）
       {
         from: "システムは入荷の知らせを登録する",
         to: "システムは入荷待ちを受け付けたことを表示する"
-      }
+      },
+      // `settle(port.cancel(""), cancelled)`（関数を、引数として渡す）
+      { from: "システムは注文を取り消す", to: "システムは注文の取り消しを表示する" }
     ])
     expect(signIn.transitions).toHaveLength(6)
   })
@@ -213,5 +216,64 @@ start(someContext)
     expect(facts.get("order")!.navigations).toEqual([
       { goal: "システムは出す", boundary: "Pages.a" }
     ])
+  })
+})
+
+describe("readCode（呼ぶ形でない、関数の名前。SPEC 4.3 節）", () => {
+  const dir = mkdtempSync(join(tmpdir(), "robustive-d-code-"))
+  afterAll(() => rmSync(dir, { recursive: true, force: true }))
+  const scenes = parseScenesSource(
+    "x.ts",
+    `type Empty = Record<string, never>
+export type FlowScenes = {
+  basics: { ユーザは始める: Empty; システムは分ける: Empty; システムは渡す: Empty }
+  alternatives: { システムは値を見る: Empty; システムは回る: Empty }
+  goals: { システムはAを出す: Empty; システムはBを出す: Empty; システムはCを出す: Empty; システムは移る: Empty }
+}`
+  ).usecases
+  const file = join(dir, "flow.behavior.ts")
+  writeFileSync(
+    file,
+    `const { basics: B, alternatives: A, goals: G } = R.x.flow.keys
+const toA = () => scenario.just(scenario.goals.システムはAを出す())
+const toB = () => scenario.just(scenario.goals.システムはBを出す())
+const toC = () => scenario.just(scenario.goals.システムはCを出す())
+const outcome = (ok: boolean, goal: () => unknown) => (ok ? goal() : null)
+const ping = () => pong
+const pong = () => ping
+const leave = () => go(Pages.next)
+const value = 1
+export const behavior = {
+  [B.ユーザは始める]: toA,
+  [B.システムは分ける]: flag ? toB : () => toA(),
+  [B.システムは渡す]: async () => outcome(await check(), toC),
+  [A.システムは値を見る]: () => port.toB + value,
+  [A.システムは回る]: ping
+}
+export const mutation = {
+  [G.システムは移る]: () => later(leave)
+}
+`
+  )
+  const { facts, warnings } = readCode([file], scenes, {
+    trigger: "start",
+    views: "Views",
+    navigate: "go",
+    project: null
+  })
+  const flow = facts.get("flow")!
+
+  it("処理の値の名前、条件式の枝、引数として渡す関数を、たどる。ただの値と、a.f の f は、たどらない。輪でも止まる", () => {
+    expect(flow.transitions).toEqual([
+      { from: "ユーザは始める", to: "システムはAを出す" },
+      { from: "システムは分ける", to: "システムはBを出す" },
+      { from: "システムは分ける", to: "システムはAを出す" },
+      { from: "システムは渡す", to: "システムはCを出す" }
+    ])
+    expect(warnings).toEqual([])
+  })
+
+  it("goals の移る先も、引数として渡す関数の中から読む", () => {
+    expect(flow.navigations).toEqual([{ goal: "システムは移る", boundary: "Pages.next" }])
   })
 })

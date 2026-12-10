@@ -77,6 +77,7 @@ export {
   type PreviousLayout
 } from "./data.js"
 export { checkDiagram, type CheckResult } from "./check.js"
+export { buildToc, isToc, TOC_FILE, TOC_MARK, type TocSource } from "./toc.js"
 export {
   readDiagramFile,
   writeDiagramFile,

@@ -10,6 +10,9 @@ import {
   previousLayoutOf,
   readDiagramData,
   redScenesOf,
+  buildToc,
+  isToc,
+  TOC_FILE,
   type RedKind,
   type RedScene,
   type EntityRef,
@@ -303,6 +306,53 @@ function printRedList(entries: readonly RedEntry[], io: Io): void {
   }
 }
 
+/** 出力先のフォルダにある図の全部（`*.robustive.svg`。名前の符号の順）から、目次の文を作る（SPEC 5.3 節） */
+function tocOf(out: string): string {
+  const files = existsSync(out)
+    ? readdirSync(out)
+        .filter((f) => f.endsWith(".robustive.svg"))
+        .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+    : []
+  return buildToc(
+    files.map((fileName) => ({ fileName, svg: readFileSync(join(out, fileName), "utf8") }))
+  )
+}
+
+/** 目次を書く。印の無い README.md は、人の文書なので、書き換えずに警告する */
+function writeToc(out: string, io: Io): void {
+  const path = join(out, TOC_FILE)
+  if (existsSync(path) && !isToc(readFileSync(path, "utf8"))) {
+    io.stderr(`警告: ${path}: 目次の印の無い ${TOC_FILE} があるので、目次を書かない\n`)
+    return
+  }
+  const text = tocOf(out)
+  if (existsSync(path) && readFileSync(path, "utf8") === text) return
+  writeFileSync(path, text, "utf8")
+  io.stdout(`作った: ${path}\n`)
+}
+
+/** 目次を見る（SPEC 5.3 節）。無い、違う、は、落とす。印の無い README.md は、警告だけ */
+function checkToc(out: string, io: Io): boolean {
+  const path = join(out, TOC_FILE)
+  if (!existsSync(path)) {
+    io.stderr(`誤り: ${path}: 目次が無い\n`)
+    io.stderr(`直し方: robustive-d generate を、同じ引数で流す\n`)
+    return false
+  }
+  const text = readFileSync(path, "utf8")
+  if (!isToc(text)) {
+    io.stderr(`警告: ${path}: 目次の印の無い ${TOC_FILE} なので、目次を見ない\n`)
+    return true
+  }
+  if (text !== tocOf(out)) {
+    io.stderr(`誤り: ${path}: 目次が、今の図と違う\n`)
+    io.stderr(`直し方: robustive-d generate を、同じ引数で流す\n`)
+    return false
+  }
+  io.stdout(`合っている: ${path}\n`)
+  return true
+}
+
 function generate(options: GenerateOptions, io: Io): number {
   const loaded = load(options, io)
   if (loaded === null) return 1
@@ -341,6 +391,7 @@ function generate(options: GenerateOptions, io: Io): number {
       }
     }
   }
+  writeToc(options.out, io)
   printRedList(red, io)
   return 0
 }
@@ -392,6 +443,7 @@ function check(options: GenerateOptions, io: Io): number {
       io.stderr(`直し方: このファイルを消す\n`)
     }
   }
+  if (!checkToc(options.out, io)) failed = true
   printRedList(red, io)
   return failed ? 1 : 0
 }

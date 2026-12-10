@@ -1,0 +1,30 @@
+<!-- robustive-d: この目次は、generate が作る。手で直さない -->
+# ロバストネス図
+
+## 誤り（1）
+
+- **入る線の無いシーン**: placeOrder: alternatives/システムは注文の控えを送り直す — [placeOrder](placeOrder.robustive.svg)
+
+## cancelOrder
+
+| 図 | 誤り |
+| --- | --- |
+| [cancelOrder](cancelOrder.robustive.svg) | |
+
+## placeOrder
+
+| 図 | 誤り |
+| --- | --- |
+| [placeOrder](placeOrder.robustive.svg) | NG: 入る線の無いシーン: alternatives/システムは注文の控えを送り直す |
+
+## registerMember
+
+| 図 | 誤り |
+| --- | --- |
+| [registerMember](registerMember.robustive.svg) | |
+
+## saveNote
+
+| 図 | 誤り |
+| --- | --- |
+| [saveNote](saveNote.robustive.svg) | |

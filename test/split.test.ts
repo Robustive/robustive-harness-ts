@@ -165,6 +165,7 @@ describe("分けた図の generate と check（見本のアプリ）", () => {
   it("1 つの画面（カート）から 2 つの操作が始まるので、操作ごとに分ける。check は 0", () => {
     expect(capture(["generate", ...args]).code).toBe(0)
     expect(readdirSync(out).sort()).toEqual([
+      "README.md",
       "placeOrder.ユーザは入荷の知らせを申し込む.robustive.svg",
       // 画面から呼ばれていない操作も、始まり（その操作の 1 枚。SPEC 5.2 節）
       "placeOrder.ユーザは注文を取り消す.robustive.svg",

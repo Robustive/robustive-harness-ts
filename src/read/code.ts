@@ -51,6 +51,31 @@ function unwrap(node: ts.Expression): ts.Expression {
   }
 }
 
+/**
+ * 名前が、値として使われている所か（`a.f` の `f`、`{ f: … }` の鍵、宣言する名前、型の名前、ではない）
+ */
+function isValueReference(node: ts.Identifier): boolean {
+  const parent = node.parent
+  if (ts.isPropertyAccessExpression(parent) && parent.name === node) return false
+  if (ts.isQualifiedName(parent)) return false
+  if (ts.isTypeReferenceNode(parent) || ts.isExpressionWithTypeArguments(parent)) return false
+  if (
+    (ts.isPropertyAssignment(parent) ||
+      ts.isMethodDeclaration(parent) ||
+      ts.isPropertyDeclaration(parent) ||
+      ts.isPropertySignature(parent) ||
+      ts.isVariableDeclaration(parent) ||
+      ts.isParameter(parent) ||
+      ts.isFunctionDeclaration(parent) ||
+      ts.isFunctionExpression(parent) ||
+      ts.isBindingElement(parent)) &&
+    parent.name === node
+  ) {
+    return false
+  }
+  return true
+}
+
 /** 呼ぶ関数の名前（`f(…)` か `a.b.f(…)` の `f`） */
 function calleeName(call: ts.CallExpression): string | null {
   const callee = unwrap(call.expression)
@@ -234,13 +259,15 @@ export function readCode(
             if (arg) targets.push({ text: boundaryName(arg, checker, sourceFile), node })
             else warnings.push(`${at(node)}: ${options.navigate} に引数が無い`)
           }
-          const callee = unwrap(node.expression)
-          if (ts.isIdentifier(callee)) {
-            for (const body of functions.get(callee.text) ?? []) {
-              if (visited.has(body)) continue
-              visited.add(body)
-              walk(body)
-            }
+        }
+        // 同じファイルの関数の名前が、値として出ていれば（呼ぶ `f(…)`、処理の値そのもの `[A.X]: f`、
+        // 条件式の枝、引数として渡す `outcome(…, f)`）、その関数の中も、たどる（SPEC 4.3 節）。
+        // 関数でない名前は、`functions` に無いので、たどらない。同じ関数は、2 度たどらない
+        if (ts.isIdentifier(node) && isValueReference(node)) {
+          for (const body of functions.get(node.text) ?? []) {
+            if (visited.has(body)) continue
+            visited.add(body)
+            walk(body)
           }
         }
         ts.forEachChild(node, walk)

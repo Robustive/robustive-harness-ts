@@ -115,8 +115,8 @@ describe("generate のコマンド", () => {
       }
     )
     expect(code).toBe(0)
-    expect(readdirSync(out).sort()).toEqual(expectedFiles)
-    for (const f of expectedFiles) {
+    expect(readdirSync(out).sort()).toEqual(["README.md", ...expectedFiles])
+    for (const f of ["README.md", ...expectedFiles]) {
       expect(readFileSync(join(out, f))).toEqual(readFileSync(join(DIAGRAMS_DIR, f)))
     }
     // @from の無い代替コースは、実行の終わりの一覧に出す（SPEC 5.2 節）
