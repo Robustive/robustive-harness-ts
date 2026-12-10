@@ -53,8 +53,6 @@ const SLANT_COST = 8
 const LENGTH_COST = 1
 /** 図の幅と高さ、細かい升の幅 1 つ分あたりの点 */
 const AREA_COST = 3
-/** 置き方のためだけのつながり（ImproveInput の ties）で、先の記号が望む升から 1 つ離れる重み */
-const TIE_COST = 4
 /** 線の文字の、線の中ほど（t = 0.5）からのずれ 1 あたりの点 */
 const LABEL_SHIFT_COST = 6
 /** 1 つの記号を動かす先を探す範囲（細かい升の数。今の升から、縦横に） */
@@ -138,11 +136,6 @@ export interface ImproveInput {
    */
   readonly fixed: ReadonlySet<string>
   readonly unitHeight: number
-  /**
-   * 線を描かない、置き方のためだけのつながり（見えない記号と、その先の記号。SPEC 5.2 節）。
-   * 先の記号を、元の記号のすぐ右に置きたい（離れるほど、重みを足す）
-   */
-  readonly ties?: readonly (readonly [string, string])[]
   /** 図の横幅の上限（細かい升の数。上限なしは Infinity） */
   readonly maxCols: number
   /**
@@ -504,14 +497,6 @@ export function improveLayout(input: ImproveInput): Improved {
         if (sides.has(id) && compareStrings(id, s) < 0) continue
         if (rectsOverlap(gs.boxes.label, g.boxes.label)) overlaps++
       }
-    }
-    // 置き方のためだけのつながり: 先の記号が、元の記号のすぐ右（升 2 つ右、同じ行）から離れる分
-    for (const [from, to] of input.ties ?? []) {
-      if (!movedNodes.has(from) && !movedNodes.has(to)) continue
-      const a = items.get(from)?.cell
-      const b = items.get(to)?.cell
-      if (!a || !b) continue
-      soft += TIE_COST * (Math.abs(b[0] - (a[0] + NODE_SPAN)) + Math.abs(b[1] - a[1]))
     }
     return [overlaps, 0, crossings, hits, soft]
   }

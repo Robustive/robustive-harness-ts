@@ -84,8 +84,7 @@ export const NO_FACTS: UsecaseFacts = {
   entities: []
 }
 
-/** missing: 画面から呼ばれていない操作の、バウンダリがあるはずの所（見えない記号。SPEC 5.2 節） */
-export type NodeKind = "actor" | "boundary" | "control" | "entity" | "missing"
+export type NodeKind = "actor" | "boundary" | "control" | "entity"
 
 /** 図の記号 */
 export interface DiagramNode {
@@ -103,7 +102,10 @@ export interface DiagramNode {
    * labelAbove とは、どちらか 1 つ
    */
   readonly labelSide?: LabelSide
-  /** 誤り（入る線の無いシーン）として、赤で描くか（SPEC 5.2 節） */
+  /**
+   * 誤りとして、記号と名前を赤で描くか（SPEC 5.2 節。入る線の無いシーンと、画面から呼ばれていない操作の
+   * 「呼び出し箇所なし」のバウンダリ）
+   */
   readonly error?: boolean
 }
 
@@ -122,8 +124,6 @@ export interface DiagramEdge {
   readonly basics: boolean
   /** 矢印を付けるか（エンティティへの線には付けない） */
   readonly arrow: boolean
-  /** 誤り（画面から呼ばれていない操作）として、赤で描くか（SPEC 5.2 節） */
-  readonly error?: boolean
 }
 
 export interface Diagram {

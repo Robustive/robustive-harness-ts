@@ -164,7 +164,6 @@ describe("buildDiagram", () => {
   it("入る線の無い代替コースのシーンは、誤り（赤）の印を持つ。ほかは持たない（SPEC 5.2 節）", () => {
     const errors = diagram.nodes.filter((n) => n.error === true).map((n) => n.id)
     expect(errors).toEqual(["control:alternatives/システムは迷子"])
-    expect(diagram.edges.some((e) => e.error === true)).toBe(false)
   })
 
   it("@from の無い代替コース、見つからない @from を、警告する", () => {
@@ -453,35 +452,46 @@ describe("画面から呼ばれていない操作（SPEC 5.2 節）", () => {
     triggers: [{ scene: "ユーザは一覧を開く", boundary: "一覧", screen: true, key: "List" }]
   }
   const { diagram, warnings } = buildDiagram(usecase, facts)
-  const MISSING = "missing:basics/ユーザは自分を加える"
+  const UNCALLED = "boundary:呼び出し箇所なし@basics/ユーザは自分を加える"
 
-  it("バウンダリを出さず、アクターからの赤い矢印を、見えない記号で終わらせる", () => {
-    const node = diagram.nodes.find((n) => n.id === MISSING)
-    expect(node).toEqual({ id: MISSING, kind: "missing", label: "" })
+  it("名前を「呼び出し箇所なし」とした、赤い（誤りの印の）バウンダリを置く", () => {
+    expect(diagram.nodes.find((n) => n.id === UNCALLED)).toEqual({
+      id: UNCALLED,
+      kind: "boundary",
+      label: "呼び出し箇所なし",
+      error: true
+    })
     expect(diagram.nodes.some((n) => n.id === "boundary:join")).toBe(false)
-    const arrow = diagram.edges.find((e) => e.id === `actor:ユーザ->${MISSING}`)
-    expect(arrow).toMatchObject({ labels: ["ユーザは自分を加える"], error: true, arrow: true })
+    // 誤りの印は、そのバウンダリだけ
+    expect(diagram.nodes.filter((n) => n.error === true).map((n) => n.id)).toEqual([UNCALLED])
   })
 
-  it("見えない記号からも、前のシーンからも（並びの順）、線を引かない", () => {
-    expect(diagram.edges.filter((e) => e.from === MISSING || e.to === MISSING)).toHaveLength(1)
+  it("線は、ふつうの線（アクターから、操作の文つき。バウンダリから次のシーンへ。基本コースなら緑）", () => {
+    const pick = (id: string) => diagram.edges.find((e) => e.id === id)
+    expect(pick(`actor:ユーザ->${UNCALLED}`)).toEqual({
+      id: `actor:ユーザ->${UNCALLED}`,
+      from: "actor:ユーザ",
+      to: UNCALLED,
+      labels: ["ユーザは自分を加える"],
+      basics: true,
+      arrow: true
+    })
+    expect(pick(`${UNCALLED}->control:basics/システムは加える`)).toMatchObject({ basics: true })
+  })
+
+  it("前のシーンからは、並びの順の線を引かない", () => {
     expect(diagram.edges.some((e) => e.from === "control:basics/システムは一覧を出す")).toBe(false)
-    // 置き場: 次のシーンは、見えない記号の右に
-    const step = diagram.placementOrder.find(
-      (p) => p.kind === "node" && p.id === "control:basics/システムは加える"
-    )
-    expect(step).toMatchObject({ anchor: MISSING, direction: "right" })
   })
 
   it("警告を出す", () => {
     expect(warnings).toEqual([
-      "basics/ユーザは自分を加える: 画面から呼ばれていない操作（始める呼び出しも @boundary も無い）。バウンダリを出さず、アクターからの線を赤で、どこにも着けずに描く"
+      "basics/ユーザは自分を加える: 画面から呼ばれていない操作（始める呼び出しも @boundary も無い）。バウンダリを「呼び出し箇所なし」として、赤で描く"
     ])
   })
 
-  it("--source が無いときは、今までどおり、ユースケースの名前のバウンダリ", () => {
+  it("--source が無いときは、今までどおり、ユースケースの名前のバウンダリ（誤りにしない）", () => {
     const { diagram: d, warnings: w } = buildDiagram(usecase, { ...facts, sourceRead: false })
-    expect(d.nodes.some((n) => n.kind === "missing")).toBe(false)
+    expect(d.nodes.some((n) => n.error === true)).toBe(false)
     expect(d.edges.some((e) => e.id === "actor:ユーザ->boundary:join")).toBe(true)
     expect(d.edges.some((e) => e.id === "boundary:join->control:basics/システムは加える")).toBe(
       true

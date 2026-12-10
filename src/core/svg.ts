@@ -84,9 +84,6 @@ function symbolSvg(node: DiagramNode, c: Point): string {
   const s = `fill="${BACKGROUND}" stroke="${stroke}" stroke-width="1.5"`
   const { x, y } = c
   switch (node.kind) {
-    case "missing":
-      // 見えない記号（絵なし）
-      return ""
     case "actor":
       // 棒人間
       return (
@@ -117,8 +114,7 @@ function symbolSvg(node: DiagramNode, c: Point): string {
 
 function nodeSvg(node: DiagramNode, layout: Layout): string {
   const cell = layout.at.get(node.id)
-  // 見えない記号は、絵も名前も描かない（データの行だけ。SPEC 5.2 節）
-  if (!cell || node.kind === "missing") return ""
+  if (!cell) return ""
   const cellHeight = layout.cell[1]
   const c = nodeCenter(node, cell, cellHeight)
   const a = nodeLabelAnchor(node, cell, cellHeight)
@@ -303,7 +299,7 @@ function edgeSvg(
   const len = Math.hypot(b.x - a.x, b.y - a.y)
   const ux = (b.x - a.x) / len
   const uy = (b.y - a.y) / len
-  const color = edge.error === true ? ERROR_STROKE : edge.basics ? BASICS_STROKE : STROKE
+  const color = edge.basics ? BASICS_STROKE : STROKE
   let out = `<g data-id="${escapeXml(edge.id)}" data-kind="edge"${edge.basics ? ` data-course="basics"` : ""}>`
   if (jumps.length === 0) {
     out += `<line x1="${num(s.x)}" y1="${num(s.y)}" x2="${num(e.x)}" y2="${num(e.y)}" stroke="${color}" stroke-width="1.5"/>`
@@ -396,7 +392,6 @@ export function renderSvg(diagram: Diagram, layout: Layout, start: string | null
       from: edge.from,
       to: edge.to,
       ...(edge.basics ? { basics: true } : {}),
-      ...(edge.error === true ? { error: true } : {}),
       ...(edge.labels.length > 0 ? { labels: edge.labels } : {})
     }
     rows.push({ id: edge.id, json: JSON.stringify(row) })

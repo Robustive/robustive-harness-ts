@@ -29,7 +29,6 @@ interface MutableEdge {
   labels: string[]
   basics: boolean
   arrow: boolean
-  error: boolean
 }
 
 /** シーンが、図のどの記号に当たるか */
@@ -53,6 +52,9 @@ interface SceneEnds {
 
 /** 同じ操作を始める画面をまとめたバウンダリの、名前のつなぎ（SPEC 5.1 節） */
 export const BOUNDARY_JOIN = " / "
+
+/** 画面から呼ばれていない操作の、操作を受けるバウンダリの名前（SPEC 5.2 節） */
+export const UNCALLED = "呼び出し箇所なし"
 
 /** `@boundary` も移る先も無い goals の先に置くバウンダリの名前（SPEC 4.6 節） */
 export const SAME_SCREEN = "（元の画面）"
@@ -109,7 +111,7 @@ export function buildDiagram(
   const inc = (scene: SceneDef): boolean => only === null || only.has(scene)
   const nodes = new Map<string, DiagramNode>()
   const edges = new Map<string, MutableEdge>()
-  /** 誤りとして赤で描く記号（入る線の無いシーン。SPEC 5.2 節） */
+  /** 誤りとして赤で描く記号（入る線の無いシーンと、呼び出し箇所の無いバウンダリ。SPEC 5.2 節） */
   const errorNodes = new Set<string>()
 
   const addNode = (kind: NodeKind, name: string, label: string, idName = name): string => {
@@ -118,25 +120,16 @@ export function buildDiagram(
     return id
   }
 
-  const addEdge = (
-    from: string,
-    to: string,
-    label: string | null,
-    basics: boolean,
-    error = false
-  ): void => {
+  const addEdge = (from: string, to: string, label: string | null, basics: boolean): void => {
     if (from === to) return
-    // 見えない記号（画面から呼ばれていない操作）からは、線を引かない（置き方のためだけ。SPEC 5.2 節）
-    if (nodes.get(from)?.kind === "missing") return
     const id = `${from}->${to}`
     const edge = edges.get(id)
     if (edge) {
       if (label !== null && !edge.labels.includes(label)) edge.labels.push(label)
       edge.basics = edge.basics || basics
-      edge.error = edge.error || error
       return
     }
-    edges.set(id, { from, to, labels: label === null ? [] : [label], basics, arrow: true, error })
+    edges.set(id, { from, to, labels: label === null ? [] : [label], basics, arrow: true })
   }
 
   const basicsScenes = usecase.scenes.filter((s) => s.course === "basics")
@@ -204,36 +197,24 @@ export function buildDiagram(
         })
         continue
       }
-      if (
-        facts.sourceRead === true &&
-        scene.boundary === null &&
-        triggersOf(scene).length === 0 &&
-        !startedElsewhere(scene)
-      ) {
-        // 画面から呼ばれていない操作: バウンダリを出さず、アクターからの赤い矢印を、何も無い所
-        // （見えない記号）で終わらせる（SPEC 5.2 節）
-        const missing = addNode("missing", sceneLabel(scene), "")
-        addEdge(actor, missing, shown, scene.course === "basics", true)
+      // 画面から呼ばれていない操作: 名前を「呼び出し箇所なし」とした、赤いバウンダリ（SPEC 5.2 節）
+      const uncalled =
+        facts.sourceRead === true && scene.boundary === null && triggersOf(scene).length === 0
+      if (uncalled) {
         warnings.push(
-          `${sceneLabel(scene)}: 画面から呼ばれていない操作（始める呼び出しも @boundary も無い）。バウンダリを出さず、アクターからの線を赤で、どこにも着けずに描く`
+          `${sceneLabel(scene)}: 画面から呼ばれていない操作（始める呼び出しも @boundary も無い）。バウンダリを「${UNCALLED}」として、赤で描く`
         )
-        ends.set(scene, {
-          entries: [missing],
-          exits: [missing],
-          actor,
-          goalBoundary: null,
-          starters: [],
-          direct: null
-        })
-        continue
       }
       const names =
         scene.boundary !== null
           ? [{ name: scene.boundary, idName: scene.boundary }]
           : triggersOf(scene).length > 0
             ? triggersOf(scene)
-            : [{ name: usecase.name, idName: usecase.name }]
+            : uncalled
+              ? [{ name: UNCALLED, idName: `${UNCALLED}@${sceneLabel(scene)}` }]
+              : [{ name: usecase.name, idName: usecase.name }]
       const boundaries = names.map((b) => addNode("boundary", b.name, b.name, b.idName))
+      if (uncalled) for (const b of boundaries) errorNodes.add(b)
       for (const b of boundaries) addEdge(actor, b, shown, scene.course === "basics")
       ends.set(scene, {
         entries: boundaries,
@@ -310,13 +291,13 @@ export function buildDiagram(
     // 画面が始める `ユーザは` のシーンは、アクターから始まるので、入る線が無くてよい
     const startedByCode =
       scene.subject === "user" && (triggersOf(scene).length > 0 || startedElsewhere(scene))
-    const missing = inc(scene) && nodes.get(endsOf(scene).entries[0] ?? "")?.kind === "missing"
+    const uncalled = inc(scene) && endsOf(scene).entries.some((id) => errorNodes.has(id))
     if (
       inc(scene) &&
       scene.course !== "basics" &&
       !hasIncoming(scene) &&
       !startedByCode &&
-      !missing
+      !uncalled
     ) {
       warnings.push(`${sceneLabel(scene)}: 入る線が（コードにも @from にも）無いので、線なしで置く`)
       // `ユーザは` でないシーンの記号と名前を、誤りとして赤で描く（SPEC 5.2 節）
@@ -379,8 +360,7 @@ export function buildDiagram(
       to: e.to,
       labels: e.labels,
       basics: e.basics,
-      arrow: e.arrow,
-      ...(e.error ? { error: true } : {})
+      arrow: e.arrow
     }))
 
   return {

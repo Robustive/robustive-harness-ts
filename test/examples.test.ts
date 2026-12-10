@@ -156,7 +156,7 @@ describe("見本のアプリの図（コードから読む。文の見本と、1
       { stdout: () => undefined, stderr: (t) => stderr.push(t) }
     )
     expect(stderr.join("")).toBe(
-      `警告: ${join(app, "src/domain/usecases/shop/placeOrder.ts")}: PlaceOrderScenes: alternatives/ユーザは注文を取り消す: 画面から呼ばれていない操作（始める呼び出しも @boundary も無い）。バウンダリを出さず、アクターからの線を赤で、どこにも着けずに描く\n`
+      `警告: ${join(app, "src/domain/usecases/shop/placeOrder.ts")}: PlaceOrderScenes: alternatives/ユーザは注文を取り消す: 画面から呼ばれていない操作（始める呼び出しも @boundary も無い）。バウンダリを「呼び出し箇所なし」として、赤で描く\n`
     )
     expect(code).toBe(0)
     const expected = readdirSync(join(app, "diagrams")).sort()
@@ -174,18 +174,23 @@ describe("つながらないシーンを、誤りとして赤で見せる（SPEC
   const line = (svg: string, id: string): string =>
     svg.split("\n").find((l) => l.startsWith(`  <g data-id="${id.replace(/>/g, "&gt;")}"`)) ?? ""
 
-  it("画面から呼ばれていない操作: アクターからの赤い矢印と赤い文字。バウンダリは無く、見えない記号は描かない", () => {
+  it("画面から呼ばれていない操作: 「呼び出し箇所なし」の赤いバウンダリ。線は、ふつうの色", () => {
     const svg = app("placeOrder.ユーザは注文を取り消す.robustive.svg")
-    const missing = "missing:alternatives/ユーザは注文を取り消す"
-    const arrow = line(svg, `actor:ユーザ->${missing}`)
-    expect(arrow).toContain(`stroke="${RED}"`)
-    expect(arrow).toContain(`<text text-anchor="middle" fill="${RED}">`)
-    expect(svg).toContain(`{"id":"${missing}","kind":"missing","at":`)
-    expect(svg).not.toContain(`data-id="${missing}"`)
-    expect(svg).not.toContain(`"kind":"boundary"`)
-    // 先のコントロールへは、線を引かない（赤くもしない）
-    expect(svg).not.toContain(`${missing}-&gt;`)
-    expect(line(svg, "control:alternatives/システムは注文を取り消す")).not.toContain(RED)
+    const id = "boundary:呼び出し箇所なし@alternatives/ユーザは注文を取り消す"
+    expect(svg).toMatch(
+      new RegExp(
+        `\\{"id":"${id}","kind":"boundary","at":\\[\\d+,\\d+\\],"label":"呼び出し箇所なし","error":true\\}`
+      )
+    )
+    const g = line(svg, id)
+    expect(g.match(new RegExp(RED, "g"))?.length).toBe(3)
+    expect(g).toContain(">呼び出し箇所なし</tspan>")
+    // 赤いのは、そのバウンダリだけ（アクターからの線も、コントロールへの線も、ふつうの黒）
+    expect(svg.split("\n").filter((l) => l.includes(RED))).toEqual([g])
+    expect(line(svg, `actor:ユーザ->${id}`)).toContain(`stroke="#222222"`)
+    expect(line(svg, `${id}->control:alternatives/システムは注文を取り消す`)).toContain(
+      `stroke="#222222"`
+    )
   })
 
   it("入る線の無い代替コースのシーン: 記号と名前を赤で描き、データの行に error を持つ", () => {

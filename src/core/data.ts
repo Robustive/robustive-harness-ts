@@ -16,7 +16,7 @@ export interface DataRow {
   readonly to?: string
   /** 基本コースの線か */
   readonly basics?: boolean
-  /** 誤りとして赤で描く記号か線か（SPEC 5.2 節） */
+  /** 誤りとして赤で描く記号か（SPEC 5.2 節） */
   readonly error?: boolean
   /** 線の文字（行ごと） */
   readonly labels?: readonly string[]
@@ -44,7 +44,7 @@ export interface DiagramData {
   readonly rows: readonly DataRow[]
 }
 
-const KINDS = new Set(["actor", "boundary", "control", "entity", "missing", "edge", "label"])
+const KINDS = new Set(["actor", "boundary", "control", "entity", "edge", "label"])
 
 function unescapeMetadata(text: string): string {
   return text.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&")

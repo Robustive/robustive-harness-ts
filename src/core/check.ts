@@ -29,7 +29,6 @@ function rowKey(row: {
   if (row.kind === "edge") {
     parts.push(`${row.from ?? "?"} から ${row.to ?? "?"}`)
     if (row.basics === true) parts.push("基本コース")
-    if (row.error === true) parts.push("誤り")
     if (row.labels !== undefined && row.labels.length > 0)
       parts.push(`文字: ${row.labels.join(" / ")}`)
   } else if (row.kind !== "label") {
@@ -138,15 +137,10 @@ export function checkDiagram(part: DiagramPart, maxWidth: number, data: DiagramD
     warnings.push(`線が名前の上を通る（${names.length}）: ${pairs(names, "が")}`)
   }
   // つながらないシーン（赤。SPEC 5.2 節）は、警告だけ
-  const unreached = [
-    ...diagram.edges
-      .filter((e) => e.error === true && kindOf.get(e.to) === "missing")
-      .map((e) => e.to),
-    ...diagram.nodes.filter((n) => n.error === true).map((n) => n.id)
-  ].sort(compareStrings)
+  const unreached = diagram.nodes.filter((n) => n.error === true).map((n) => n.id)
   if (unreached.length > 0) {
     warnings.push(
-      `つながらないシーン（図では赤。画面から呼ばれていない操作か、入る線の無いシーン）（${unreached.length}）: ${unreached.join("、")}`
+      `つながらないシーン（図では赤。呼び出し箇所の無い操作のバウンダリか、入る線の無いシーン）（${unreached.length}）: ${unreached.join("、")}`
     )
   }
   const width = maxC * UNIT_WIDTH

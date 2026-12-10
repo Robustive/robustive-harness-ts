@@ -60,8 +60,7 @@ export function readDiagramFile(svg: string): ReadFileResult {
         to: row.to,
         labels: row.labels ?? [],
         basics: row.basics === true,
-        arrow: true,
-        ...(row.error === true ? { error: true } : {})
+        arrow: true
       })
       continue
     }

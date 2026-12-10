@@ -43,9 +43,7 @@ export const CLIP_RADIUS: Readonly<Record<NodeKind, number>> = {
   actor: 24,
   boundary: 26,
   control: 22,
-  entity: 22,
-  // 見えない記号: バウンダリの絵の左の端に当たる所で、矢印を止める
-  missing: 26
+  entity: 22
 }
 
 export function nodeLabelLines(node: DiagramNode): string[] {
@@ -301,14 +299,6 @@ export interface NodeBoxes {
 /** 升に置いた記号の、絵と名前の文字の範囲。線が通ると読みにくい所 */
 export function nodeBoxes(node: DiagramNode, cell: Cell, unitHeight: number): NodeBoxes {
   const c = nodeCenter(node, cell, unitHeight)
-  const symbol = {
-    x: c.x - SYMBOL_HALF,
-    y: c.y - SYMBOL_HALF,
-    w: SYMBOL_HALF * 2,
-    h: SYMBOL_HALF * 2
-  }
-  // 見えない記号（SPEC 5.2 節）: 名前は無い（大きさ 0 の範囲を、記号の真ん中に）
-  if (node.kind === "missing") return { symbol, label: { x: c.x, y: c.y, w: 0, h: 0 } }
   const lines = nodeLabelLines(node)
   let w = 0
   for (const line of lines) w = Math.max(w, textWidth(line, FONT_SIZE))
@@ -328,8 +318,6 @@ export function nodeBoxes(node: DiagramNode, cell: Cell, unitHeight: number): No
 
 /** 線分が、四角に掛かるか（Liang–Barsky） */
 export function segmentHitsRect(a: Point, b: Point, r: Rect): boolean {
-  // 大きさ 0 の範囲（見えない記号の名前）には、何も掛からない
-  if (r.w <= 0 || r.h <= 0) return false
   const dx = b.x - a.x
   const dy = b.y - a.y
   let t0 = 0
@@ -367,8 +355,6 @@ export function pathHitsRect(points: readonly Point[], r: Rect): boolean {
 
 /** 2 つの四角が重なるか（辺が接するだけなら、重ならない） */
 export function rectsOverlap(a: Rect, b: Rect): boolean {
-  // 大きさ 0 の範囲（見えない記号の名前）は、何とも重ならない
-  if (a.w <= 0 || a.h <= 0 || b.w <= 0 || b.h <= 0) return false
   return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
 }
 
