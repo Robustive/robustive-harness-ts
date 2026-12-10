@@ -1,13 +1,11 @@
 import {
-  EDGE_LABEL_SPAN,
   NODE_SPAN,
   UNIT_WIDTH,
   blockRect,
   edgeLabelCenter,
   edgeLabelId,
-  edgeLabelLines,
   edgeLabelRect,
-  edgeLabelRows,
+  edgeLabelShape,
   nodeBoxes,
   nodeLabelLines,
   pathHitsRect,
@@ -15,6 +13,7 @@ import {
   rectCenter,
   symbolCenter,
   unitHeightFor,
+  type EdgeLabelShape,
   type NodeBoxes,
   type Point,
   type Rect
@@ -109,13 +108,12 @@ export function layoutDiagram(diagram: Diagram): LayoutResult {
   }
   for (const edge of diagram.edges) addEdge(edge)
 
-  const labelLines = new Map<string, string[]>()
+  /** 文字のある線の、文字の形（線の id から） */
+  const shapes = new Map<string, EdgeLabelShape>()
   for (const edge of edges) {
-    const lines = edgeLabelLines(edge)
-    if (lines.length > 0) labelLines.set(edge.id, lines)
+    const shape = edgeLabelShape(edge, unitHeight)
+    if (shape) shapes.set(edge.id, shape)
   }
-  const labelRowsOf = (edge: DiagramEdge): number =>
-    edgeLabelRows(labelLines.get(edge.id)?.length ?? 0, unitHeight)
 
   const items = new Map<string, Item>()
   const owner = new Map<string, string>()
@@ -207,8 +205,9 @@ export function layoutDiagram(diagram: Diagram): LayoutResult {
     return out
   }
 
-  /** a と b の間に、線の文字の升（横 2 × 縦 rows）が空いているか。skip の範囲は、空きと見なさない */
-  const hasLabelRoom = (a: Point, b: Point, rows: number, skip: Item): boolean => {
+  /** a と b の間に、線の文字の升（shape の大きさ）が空いているか。skip の範囲は、空きと見なさない */
+  const hasLabelRoom = (a: Point, b: Point, shape: EdgeLabelShape, skip: Item): boolean => {
+    const { cols, rows } = shape
     const minX = Math.min(a.x, b.x)
     const maxX = Math.max(a.x, b.x)
     const minY = Math.min(a.y, b.y)
@@ -216,18 +215,14 @@ export function layoutDiagram(diagram: Diagram): LayoutResult {
     const slackX = UNIT_WIDTH / 2
     const slackY = unitHeight / 2
     for (let r = Math.floor(minY / unitHeight) - rows; r <= Math.ceil(maxY / unitHeight); r++) {
-      for (
-        let c = Math.floor(minX / UNIT_WIDTH) - EDGE_LABEL_SPAN;
-        c <= Math.ceil(maxX / UNIT_WIDTH);
-        c++
-      ) {
-        const center = rectCenter(blockRect([c, r], EDGE_LABEL_SPAN, rows, unitHeight))
+      for (let c = Math.floor(minX / UNIT_WIDTH) - cols; c <= Math.ceil(maxX / UNIT_WIDTH); c++) {
+        const center = rectCenter(blockRect([c, r], cols, rows, unitHeight))
         if (center.x < minX - slackX || center.x > maxX + slackX) continue
         if (center.y < minY - slackY || center.y > maxY + slackY) continue
-        if (!isFree([c, r], EDGE_LABEL_SPAN, rows)) continue
+        if (!isFree([c, r], cols, rows)) continue
         const overlapsSkip =
           c < skip.cell[0] + skip.cols &&
-          skip.cell[0] < c + EDGE_LABEL_SPAN &&
+          skip.cell[0] < c + cols &&
           r < skip.cell[1] + skip.rows &&
           skip.cell[1] < r + rows
         if (!overlapsSkip) return true
@@ -238,14 +233,14 @@ export function layoutDiagram(diagram: Diagram): LayoutResult {
 
   /** 線の文字を、両端の記号の間の、重みの最も小さい空いた升に置く */
   const placeLabel = (edge: DiagramEdge): void => {
-    const lines = labelLines.get(edge.id)
+    const shape = shapes.get(edge.id)
     const a = centerOf(edge.from)
     const b = centerOf(edge.to)
-    if (!lines || !a || !b || labelCenters.has(edge.id)) return
-    const rows = labelRowsOf(edge)
+    if (!shape || !a || !b || labelCenters.has(edge.id)) return
+    const { cols, rows } = shape
     const mid: Point = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
     const preferred: Cell = [
-      Math.round(mid.x / UNIT_WIDTH - EDGE_LABEL_SPAN / 2),
+      Math.round(mid.x / UNIT_WIDTH - cols / 2),
       Math.round(mid.y / unitHeight - rows / 2)
     ]
     const straight = Math.hypot(b.x - a.x, b.y - a.y)
@@ -265,21 +260,21 @@ export function layoutDiagram(diagram: Diagram): LayoutResult {
         const cell: Cell = [c, r]
         let cost = Math.abs(c - preferred[0]) * COLUMN_COST + Math.abs(r - preferred[1]) * ROW_COST
         if (best !== null && cost > best.cost) continue
-        if (!isFree(cell, EDGE_LABEL_SPAN, rows)) continue
-        const m = edgeLabelCenter(lines, cell, unitHeight)
+        if (!isFree(cell, cols, rows)) continue
+        const m = edgeLabelCenter(shape, cell, unitHeight)
         const length = Math.hypot(m.x - a.x, m.y - a.y) + Math.hypot(b.x - m.x, b.y - m.y)
         cost += ((length - straight) / UNIT_WIDTH) * DETOUR_COST
         if (best !== null && cost > best.cost) continue
         cost += routeCost(edge, [a, m, b], undefined, LABEL_OWN_NAME_COST)
-        const rect = edgeLabelRect(lines, cell, unitHeight)
+        const rect = edgeLabelRect(shape, cell, unitHeight)
         for (const other of others) if (pathHitsRect(other.route, rect)) cost += CROSSING_COST
         if (best === null || cost < best.cost) best = { cell, cost }
       }
     }
     if (!best) return
-    occupy(edgeLabelId(edge), best.cell, EDGE_LABEL_SPAN, rows)
-    labelRects.set(edge.id, edgeLabelRect(lines, best.cell, unitHeight))
-    labelCenters.set(edge.id, edgeLabelCenter(lines, best.cell, unitHeight))
+    occupy(edgeLabelId(edge), best.cell, cols, rows)
+    labelRects.set(edge.id, edgeLabelRect(shape, best.cell, unitHeight))
+    labelCenters.set(edge.id, edgeLabelCenter(shape, best.cell, unitHeight))
   }
 
   /** 記号を置き、両端がそろった、文字のある線の文字を置く（線の id の順） */
@@ -289,17 +284,21 @@ export function layoutDiagram(diagram: Diagram): LayoutResult {
     occupy(id, cell, NODE_SPAN, NODE_SPAN)
     boxes.set(id, nodeBoxes(node, cell, unitHeight))
     const mine = [...(edgesOf.get(id) ?? [])].sort((x, y) => compareStrings(x.id, y.id))
-    for (const edge of mine) if (labelLines.has(edge.id)) placeLabel(edge)
+    for (const edge of mine) if (shapes.has(edge.id)) placeLabel(edge)
   }
 
-  /** anchor と id の間の、文字のある線の、文字の升の縦の数（無ければ 0） */
-  const labelRowsBetween = (id: string, anchor: string): number => {
+  /** anchor と id の間の、文字のある線の、文字の升の横と縦の数（無ければ 0） */
+  const labelSizeBetween = (id: string, anchor: string): Cell => {
+    let cols = 0
     let rows = 0
     for (const edge of edgesOf.get(id) ?? []) {
       const other = edge.from === id ? edge.to : edge.from
-      if (other === anchor && labelLines.has(edge.id)) rows = Math.max(rows, labelRowsOf(edge))
+      const shape = shapes.get(edge.id)
+      if (other !== anchor || !shape) continue
+      cols = Math.max(cols, shape.cols)
+      rows = Math.max(rows, shape.rows)
     }
-    return rows
+    return [cols, rows]
   }
 
   /** 記号を、anchor の direction の向きを望んで、重みの最も小さい空いた升に置く */
@@ -311,8 +310,7 @@ export function layoutDiagram(diagram: Diagram): LayoutResult {
     let preferred: Cell
     if (anchorItem && anchor !== null) {
       // 文字のある線でつながる記号は、隣に詰めず、文字の分をあける（SPEC 7.1 節）
-      const rows = labelRowsBetween(id, anchor)
-      const gapC = rows > 0 ? EDGE_LABEL_SPAN : 0
+      const [gapC, rows] = labelSizeBetween(id, anchor)
       const [dc, dr] = OFFSETS[direction]
       preferred = [
         anchorItem.cell[0] + dc * (NODE_SPAN + gapC),
@@ -365,13 +363,8 @@ export function layoutDiagram(diagram: Diagram): LayoutResult {
           if (route) cost += routeCost(edge, route, { id, boxes: mine })
           const other = edge.from === id ? edge.to : edge.from
           const there = centerOf(other)
-          if (
-            labelLines.has(edge.id) &&
-            there &&
-            !hasLabelRoom(here, there, labelRowsOf(edge), self)
-          ) {
-            cost += LABEL_ROOM_COST
-          }
+          const shape = shapes.get(edge.id)
+          if (shape && there && !hasLabelRoom(here, there, shape, self)) cost += LABEL_ROOM_COST
         }
         for (const { edge, route } of routes) {
           if (edge.from === id || edge.to === id) continue

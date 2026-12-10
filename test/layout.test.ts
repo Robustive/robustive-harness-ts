@@ -3,7 +3,6 @@ import { buildDiagram } from "../src/core/diagram.js"
 import type { SceneDef } from "../src/core/model.js"
 import { splitSceneName } from "../src/core/sceneName.js"
 import {
-  EDGE_LABEL_MAX_WIDTH,
   EDGE_LABEL_SPAN,
   LABEL_MAX_WIDTH,
   FONT_SIZE,
@@ -11,9 +10,9 @@ import {
   UNIT_WIDTH,
   edgeLabelCenter,
   edgeLabelId,
-  edgeLabelLines,
   edgeLabelRect,
-  edgeLabelRows,
+  edgeLabelMaxWidth,
+  edgeLabelShape,
   nodeBoxes,
   nodeLabelLines
 } from "../src/core/geometry.js"
@@ -34,14 +33,13 @@ function blocks(
     out.push({ id: node.id, at: layout.at.get(node.id)!, cols: NODE_SPAN, rows: NODE_SPAN })
   }
   for (const edge of diagram.edges) {
-    const lines = edgeLabelLines(edge)
-    if (lines.length === 0) continue
-    const rows = edgeLabelRows(lines.length, layout.cell[1])
+    const shape = edgeLabelShape(edge, layout.cell[1])
+    if (!shape) continue
     out.push({
       id: edgeLabelId(edge),
       at: layout.at.get(edgeLabelId(edge))!,
-      cols: EDGE_LABEL_SPAN,
-      rows
+      cols: shape.cols,
+      rows: shape.rows
     })
   }
   return out
@@ -112,16 +110,16 @@ describe("layoutDiagram（見本のすべてのユースケース）", () => {
       it("線の文字が、文字の升に収まる（SPEC 7.1 節）", () => {
         for (const edge of labelled) {
           const at = layout.at.get(edgeLabelId(edge))!
-          const lines = edgeLabelLines(edge)
-          for (const line of lines) {
-            expect(textWidth(line, FONT_SIZE)).toBeLessThanOrEqual(EDGE_LABEL_MAX_WIDTH)
+          const shape = edgeLabelShape(edge, unitH)!
+          expect(shape.cols).toBeLessThanOrEqual(EDGE_LABEL_SPAN)
+          for (const line of shape.lines) {
+            expect(textWidth(line, FONT_SIZE)).toBeLessThanOrEqual(edgeLabelMaxWidth(shape.cols))
           }
-          const rows = edgeLabelRows(lines.length, unitH)
-          const rect = edgeLabelRect(lines, at, unitH)
+          const rect = edgeLabelRect(shape, at, unitH)
           expect(rect.x).toBeGreaterThanOrEqual(at[0] * unitW)
-          expect(rect.x + rect.w).toBeLessThanOrEqual((at[0] + EDGE_LABEL_SPAN) * unitW)
+          expect(rect.x + rect.w).toBeLessThanOrEqual((at[0] + shape.cols) * unitW)
           expect(rect.y).toBeGreaterThanOrEqual(at[1] * unitH)
-          expect(rect.y + rect.h).toBeLessThanOrEqual((at[1] + rows) * unitH)
+          expect(rect.y + rect.h).toBeLessThanOrEqual((at[1] + shape.rows) * unitH)
         }
       })
 
@@ -242,11 +240,25 @@ describe("線の文字の升（SPEC 7.1 節）", () => {
   const to = layout.at.get(edge.to)!
   const label = layout.at.get(edgeLabelId(edge))!
 
-  it("文字のある線でつながる記号は、隣に詰めず、間に文字の升を置く", () => {
+  it("文字のある線でつながる記号は、隣に詰めず、間に文字の升を置く（短い文字は、横 1 升）", () => {
     expect(edge.labels).toEqual(["Bの場合"])
+    expect(edgeLabelShape(edge, layout.cell[1])?.cols).toBe(1)
     expect(to[1]).toBe(from[1])
-    expect(to[0] - from[0]).toBe(NODE_SPAN + EDGE_LABEL_SPAN)
+    expect(to[0] - from[0]).toBe(NODE_SPAN + 1)
     expect(label).toEqual([from[0] + NODE_SPAN, from[1]])
+  })
+
+  it("長い文字は、横 2 升を占める", () => {
+    const { diagram: d2, layout: l2 } = layoutOf([
+      system("システムはAをする"),
+      system("在庫がまだ届いていない場合_システムはCをする")
+    ])
+    const long = d2.edges.find((e) => e.labels.length > 0)!
+    expect(edgeLabelShape(long, l2.cell[1])?.cols).toBe(EDGE_LABEL_SPAN)
+    const a = l2.at.get(long.from)!
+    const b = l2.at.get(long.to)!
+    expect(b[0] - a[0]).toBe(NODE_SPAN + EDGE_LABEL_SPAN)
+    expect(l2.at.get(edgeLabelId(long))).toEqual([a[0] + NODE_SPAN, a[1]])
   })
 
   it("データの行と、元の記号から文字の升の中心を通って先の記号へ引く線を描く", () => {
@@ -254,7 +266,7 @@ describe("線の文字の升（SPEC 7.1 節）", () => {
     const id = `label:${edge.id}`.replace(/>/g, "&gt;")
     expect(svg).toContain(`{"id":"${id}","kind":"label","at":[${label[0]},${label[1]}]}`)
     const unitH = layout.cell[1]
-    const center = edgeLabelCenter(edgeLabelLines(edge), label, unitH)
+    const center = edgeLabelCenter(edgeLabelShape(edge, unitH)!, label, unitH)
     expect(svg).toMatch(
       new RegExp(`<path d="M[0-9.]+ [0-9.]+L${center.x} ${center.y}L[0-9.]+ [0-9.]+" fill="none"`)
     )

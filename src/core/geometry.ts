@@ -1,14 +1,19 @@
 import type { Cell, DiagramEdge, DiagramNode, NodeKind } from "./model.js"
-import { charWidth, textWidth, wrapText } from "./text.js"
+import { textWidth, wrapText, wrapTextScored } from "./text.js"
 
-/** 細かい升の幅（SPEC 6.1 節の案） */
-export const UNIT_WIDTH = 80
+/** 細かい升の幅（SPEC 6.1 節） */
+export const UNIT_WIDTH = 60
 /** 細かい升の高さの初めの値。名前の行が記号の升に収まらなければ、図の全体で増やす */
 export const BASE_UNIT_HEIGHT = 60
 /** 記号が占める、細かい升の数（横、縦） */
 export const NODE_SPAN = 2
-/** 線の文字が占める、細かい升の横の数（縦は、行の数で決まる） */
+/** 線の文字が占める、細かい升の横の数の上限（短い文字は、1 つ。縦は、行の数で決まる） */
 export const EDGE_LABEL_SPAN = 2
+/**
+ * 線の文字を、横 1 升に収める条件: 1 升の幅で折り返した行の数が、これ以下で、
+ * 語の途中で切らず、2 升の幅で折り返した行の数より 1 つまでしか増えないとき（0 なら、いつも 2 升）
+ */
+const ONE_COLUMN_MAX_LINES = 2
 /** 記号の升の幅 */
 export const NODE_WIDTH = UNIT_WIDTH * NODE_SPAN
 export const FONT_SIZE = 12
@@ -26,11 +31,14 @@ export const LABEL_MAX_WIDTH = NODE_WIDTH - LABEL_PADDING_X * 2
 /** 線の文字の下地の、文字の左右の余白 */
 const EDGE_LABEL_PAD_X = 3
 /** 線の文字の、升の左右の余白（下地を含めて、升に収まる） */
-const EDGE_LABEL_MARGIN_X = 8
-/** 線の文字を折り返す幅 */
-export const EDGE_LABEL_MAX_WIDTH = UNIT_WIDTH * EDGE_LABEL_SPAN - EDGE_LABEL_MARGIN_X * 2
+const EDGE_LABEL_MARGIN_X = 6
 /** 線の文字の、升の上下の余白の合計 */
 const EDGE_LABEL_PADDING_Y = 8
+
+/** 横 cols 升の線の文字を、折り返す幅 */
+export function edgeLabelMaxWidth(cols: number): number {
+  return UNIT_WIDTH * cols - EDGE_LABEL_MARGIN_X * 2
+}
 
 /** 線を切る、記号の中心からの距離（記号の縁） */
 export const CLIP_RADIUS: Readonly<Record<NodeKind, number>> = {
@@ -55,14 +63,37 @@ export function edgeLabelId(edge: DiagramEdge): string {
   return `label:${edge.id}`
 }
 
-/** 線の文字の行（1 本にまとめた線は、文字ごとに行を分ける）。無ければ空 */
-export function edgeLabelLines(edge: DiagramEdge): string[] {
-  return edge.labels.flatMap((l) => wrapText(l, EDGE_LABEL_MAX_WIDTH, FONT_SIZE))
+/** 線の文字の形: 行（1 本にまとめた線は、文字ごとに行を分ける）と、占める升の数 */
+export interface EdgeLabelShape {
+  readonly lines: readonly string[]
+  readonly cols: number
+  readonly rows: number
 }
 
 /** 線の文字が占める、細かい升の縦の数 */
 export function edgeLabelRows(lines: number, unitHeight: number): number {
   return Math.max(1, Math.ceil((lines * LINE_HEIGHT + EDGE_LABEL_PADDING_Y) / unitHeight))
+}
+
+/** 線の文字の形。文字の無い線は null */
+export function edgeLabelShape(edge: DiagramEdge, unitHeight: number): EdgeLabelShape | null {
+  if (edge.labels.length === 0) return null
+  const wrap = (cols: number): { lines: string[]; badness: number } => {
+    const parts = edge.labels.map((l) => wrapTextScored(l, edgeLabelMaxWidth(cols), FONT_SIZE))
+    return {
+      lines: parts.flatMap((p) => p.lines),
+      badness: parts.reduce((sum, p) => sum + p.badness, 0)
+    }
+  }
+  const wide = wrap(EDGE_LABEL_SPAN)
+  const narrow = wrap(1)
+  const one =
+    narrow.lines.length <= ONE_COLUMN_MAX_LINES &&
+    narrow.badness === 0 &&
+    narrow.lines.length <= wide.lines.length + 1
+  const lines = one ? narrow.lines : wide.lines
+  const cols = one ? 1 : EDGE_LABEL_SPAN
+  return { lines, cols, rows: edgeLabelRows(lines.length, unitHeight) }
 }
 
 export interface Point {
@@ -91,32 +122,24 @@ export function rectCenter(r: Rect): Point {
   return { x: r.x + r.w / 2, y: r.y + r.h / 2 }
 }
 
-/** 線の文字の下地の、半角の文字 1 つあたりの足し（半角の見積もりは、描く字形より狭いことが多い） */
-const HALF_WIDTH_ALLOWANCE = FONT_SIZE * 0.15
-
 /**
  * 線の文字の升の、線が通る点（文字の中心）。横は升の中ほど。縦は、升に収まる範囲で、記号の中心と同じ高さ
  * （記号の升と同じ行の文字なら、横の線がまっすぐになる）
  */
-export function edgeLabelCenter(lines: readonly string[], cell: Cell, unitHeight: number): Point {
-  const rows = edgeLabelRows(lines.length, unitHeight)
-  const block = blockRect(cell, EDGE_LABEL_SPAN, rows, unitHeight)
-  const half = (lines.length * LINE_HEIGHT + EDGE_LABEL_PADDING_Y) / 2
+export function edgeLabelCenter(shape: EdgeLabelShape, cell: Cell, unitHeight: number): Point {
+  const block = blockRect(cell, shape.cols, shape.rows, unitHeight)
+  const half = (shape.lines.length * LINE_HEIGHT + EDGE_LABEL_PADDING_Y) / 2
   const y = Math.max(half, Math.min(SYMBOL_CENTER_Y, block.h - half))
   return { x: block.x + block.w / 2, y: block.y + y }
 }
 
 /** 線の文字の、白い下地の範囲（升の中に収まる）。線が通ると読みにくい所 */
-export function edgeLabelRect(lines: readonly string[], cell: Cell, unitHeight: number): Rect {
-  const c = edgeLabelCenter(lines, cell, unitHeight)
+export function edgeLabelRect(shape: EdgeLabelShape, cell: Cell, unitHeight: number): Rect {
+  const c = edgeLabelCenter(shape, cell, unitHeight)
   let w = 0
-  for (const line of lines) {
-    let half = 0
-    for (const ch of Array.from(line)) if (charWidth(ch, FONT_SIZE) < FONT_SIZE) half++
-    w = Math.max(w, textWidth(line, FONT_SIZE) + half * HALF_WIDTH_ALLOWANCE)
-  }
-  w = Math.min(w + EDGE_LABEL_PAD_X * 2, UNIT_WIDTH * EDGE_LABEL_SPAN - 2)
-  const h = lines.length * LINE_HEIGHT + 2
+  for (const line of shape.lines) w = Math.max(w, textWidth(line, FONT_SIZE))
+  w += EDGE_LABEL_PAD_X * 2
+  const h = shape.lines.length * LINE_HEIGHT + 2
   return { x: c.x - w / 2, y: c.y - h / 2, w, h }
 }
 

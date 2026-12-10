@@ -1,6 +1,6 @@
 import {
   edgeLabelId,
-  edgeLabelLines,
+  edgeLabelShape,
   edgeLabelRect,
   nodeBoxes,
   pathHitsRect,
@@ -41,10 +41,10 @@ function partsOf(diagram: Diagram, layout: Layout): Part[] {
     parts.push({ owner: node.id, what: "name", rect: box.label })
   }
   for (const edge of diagram.edges) {
-    const lines = edgeLabelLines(edge)
+    const shape = edgeLabelShape(edge, layout.cell[1])
     const at = layout.at.get(edgeLabelId(edge))
-    if (lines.length === 0 || !at) continue
-    parts.push({ owner: edge.id, what: "label", rect: edgeLabelRect(lines, at, layout.cell[1]) })
+    if (!shape || !at) continue
+    parts.push({ owner: edge.id, what: "label", rect: edgeLabelRect(shape, at, layout.cell[1]) })
   }
   return parts
 }

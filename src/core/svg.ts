@@ -4,7 +4,7 @@ import {
   LINE_HEIGHT,
   edgeLabelCenter,
   edgeLabelId,
-  edgeLabelLines,
+  edgeLabelShape,
   edgeLabelRect,
   labelTop,
   nodeCenter,
@@ -118,10 +118,10 @@ export function edgeRoute(edge: DiagramEdge, diagram: Diagram, layout: Layout): 
   const unitHeight = layout.cell[1]
   const a = nodeCenter(fromNode, fromCell, unitHeight)
   const b = nodeCenter(toNode, toCell, unitHeight)
-  const lines = edgeLabelLines(edge)
+  const shape = edgeLabelShape(edge, unitHeight)
   const labelCell = layout.at.get(edgeLabelId(edge))
-  if (lines.length === 0 || !labelCell) return [a, b]
-  return [a, edgeLabelCenter(lines, labelCell, unitHeight), b]
+  if (!shape || !labelCell) return [a, b]
+  return [a, edgeLabelCenter(shape, labelCell, unitHeight), b]
 }
 
 function edgeSvg(edge: DiagramEdge, diagram: Diagram, layout: Layout): string {
@@ -150,14 +150,14 @@ function edgeSvg(edge: DiagramEdge, diagram: Diagram, layout: Layout): string {
   const ey = b.y - uy * rb
   const color = edge.basics ? BASICS_STROKE : STROKE
   let out = `<g data-id="${escapeXml(edge.id)}" data-kind="edge"${edge.basics ? ` data-course="basics"` : ""}>`
-  const lines = edgeLabelLines(edge)
+  const shape = edgeLabelShape(edge, layout.cell[1])
   const labelCell = layout.at.get(edgeLabelId(edge))
-  if (route.length === 3 && labelCell) {
+  if (route.length === 3 && labelCell && shape) {
     out += `<path d="M${num(sx)} ${num(sy)}L${num(first.x)} ${num(first.y)}L${num(ex)} ${num(ey)}" fill="none" stroke="${color}" stroke-width="1.5"/>`
     // 文字の升の中ほどに、白い下地を敷いて置く
-    const rect = edgeLabelRect(lines, labelCell, layout.cell[1])
+    const rect = edgeLabelRect(shape, labelCell, layout.cell[1])
     out += `<rect x="${num(rect.x)}" y="${num(rect.y)}" width="${num(rect.w)}" height="${num(rect.h)}" fill="${BACKGROUND}"/>`
-    out += multilineText(lines, rect.x + rect.w / 2, rect.y + 1, ` fill="${color}"`)
+    out += multilineText(shape.lines, rect.x + rect.w / 2, rect.y + 1, ` fill="${color}"`)
   } else {
     out += `<line x1="${num(sx)}" y1="${num(sy)}" x2="${num(ex)}" y2="${num(ey)}" stroke="${color}" stroke-width="1.5"/>`
   }
@@ -204,7 +204,7 @@ export function renderSvg(diagram: Diagram, layout: Layout): string {
   for (const edge of diagram.edges) {
     const id = edgeLabelId(edge)
     const at = layout.at.get(id)
-    if (!at || edgeLabelLines(edge).length === 0) continue
+    if (!at || edge.labels.length === 0) continue
     rows.push({ id, json: JSON.stringify({ id, kind: "label", at: [at[0], at[1]] }) })
   }
   rows.sort((a, b) => compareStrings(a.id, b.id))
