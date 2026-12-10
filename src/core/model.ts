@@ -159,6 +159,11 @@ export type PlacementStep =
        * 並びでない記号には、付けない
        */
       readonly main?: true
+      /**
+       * 新しい行を、左から始める記号か（SPEC 6.2 節。基本コースの 2 つめからの操作の、初めの記号）。
+       * 行は、それまでに置いたものの下。付けるのは、基本コースの並びの記号だけ
+       */
+      readonly row?: true
     }
   | {
       readonly kind: "entity"

@@ -70,6 +70,11 @@ const OVER_WIDTH_COST = 60
  * 使わなかった行は、置いたあとで詰める
  */
 const BAND_GAP = 24
+/**
+ * 操作ごとの新しい行（SPEC 6.2 節）を、それまでに置いたものの下に置くときの、縦の空き（細かい升の数）。
+ * 使わなかった行は、置いたあとで詰める
+ */
+const ROW_GAP = 1
 /** 図の横幅の上限の既定（SPEC 6.5 節） */
 export const DEFAULT_MAX_WIDTH = 1200
 /** 探す範囲の、置いたものの外への広がり（細かい升の数） */
@@ -154,17 +159,33 @@ export function layoutDiagram(
   return best
 }
 
-/** 基本コースの並びの記号が、置く順に、axis の向き（0 は列、1 は行）で、真に増えていくか */
+/**
+ * 基本コースの並びの記号が、置く順に、axis の向き（0 は列、1 は行）で、真に増えていくか。
+ * 横（0）で、操作ごとの行（SPEC 6.2 節）があれば、行の中で左から右、行と行は上から下（次の行の記号は、
+ * どれも、前の行のどの記号より下）
+ */
 function mainOrderKept(diagram: Diagram, layout: Layout, axis: 0 | 1): boolean {
   let prev = -Infinity
+  /** 前の行までの、記号の行の最大と、今の行の、記号の行の最小と最大 */
+  let above = -Infinity
+  let rowTop = Infinity
+  let rowBottom = -Infinity
   for (const step of diagram.placementOrder) {
     if (step.kind !== "node" || step.main !== true) continue
     const at = layout.at.get(step.id)
     if (!at) continue
+    if (axis === 0 && step.row === true) {
+      if (rowTop <= above) return false
+      above = Math.max(above, rowBottom)
+      rowTop = Infinity
+      prev = -Infinity
+    }
     if (at[axis] <= prev) return false
     prev = at[axis]
+    rowTop = Math.min(rowTop, at[1])
+    rowBottom = Math.max(rowBottom, at[1])
   }
-  return true
+  return rowTop > above
 }
 
 /**
@@ -438,7 +459,11 @@ function layoutWith(diagram: Diagram, options: LayoutOptions, seed: Seed | null)
     id: string,
     anchor: string | null,
     direction: Direction,
-    extraRows = 0
+    extraRows = 0,
+    /** 望む升（新しい行の初めの記号）。無ければ、anchor と direction から */
+    at?: Cell,
+    /** 置く行（升の行）。操作ごとの行に分けた図の、基本コースの並び（行をまっすぐ保つ） */
+    line?: number
   ): void => {
     const node = nodeById.get(id)
     if (!node || items.has(id)) return
@@ -448,6 +473,8 @@ function layoutWith(diagram: Diagram, options: LayoutOptions, seed: Seed | null)
     const seeded = seed?.cells.get(id)
     if (seeded !== undefined) {
       preferred = seeded
+    } else if (at !== undefined) {
+      preferred = at
     } else if (anchorItem && anchor !== null) {
       // 文字のある線でつながる記号は、隣に詰めず、文字の分をあける（SPEC 7.1 節）
       const [gapC, rows] = labelSizeBetween(id, anchor)
@@ -486,6 +513,7 @@ function layoutWith(diagram: Diagram, options: LayoutOptions, seed: Seed | null)
     ) {
       for (let c = firstC; c <= Math.max(maxC, preferred[0]) + SEARCH_MARGIN; c += NODE_SPAN) {
         const cell: Cell = [c, r]
+        if (line !== undefined && r !== line) continue
         // 引き継ぐときは、図を左と上へは広げない（今ある記号が動くので。SPEC 6.3 節）
         if (inherit && (c < 0 || r < 0)) continue
         if (!isFree(cell, NODE_SPAN, NODE_SPAN)) continue
@@ -524,6 +552,8 @@ function layoutWith(diagram: Diagram, options: LayoutOptions, seed: Seed | null)
       }
     }
     if (best) place(id, best.cell)
+    // 行の中に空いた升が無ければ、行を問わずに
+    else if (line !== undefined) placeNear(id, anchor, direction, extraRows, at)
   }
 
   /**
@@ -604,6 +634,8 @@ function layoutWith(diagram: Diagram, options: LayoutOptions, seed: Seed | null)
     }
   }
 
+  /** 操作ごとの行に分けた図か（SPEC 6.2 節） */
+  const rowed = diagram.placementOrder.some((s) => s.kind === "node" && s.row === true)
   // つづら折り（SPEC 6.5 節）: 基本コースの並びが横幅の上限に届いたら、下の段へ折り返し、逆向きに進む。
   // 逆向きの段の記号と、そこから出る枝（近くに置く記号）は、右と左を入れ替えて置く
   const reversed = new Set<string>()
@@ -635,6 +667,17 @@ function layoutWith(diagram: Diagram, options: LayoutOptions, seed: Seed | null)
       let direction = flip ? mirrored(step.direction) : step.direction
       let extraRows = 0
       const anchorItem = step.anchor === null ? undefined : items.get(step.anchor)
+      if (step.row === true && items.size > 0) {
+        // 新しい行（SPEC 6.2 節）: それまでに置いたものの下に、左（1 つめの行の初め）から。
+        // 同じアクターから始めるときは、そのアクターの右に
+        const [minC, , , maxR] = bounds()
+        const left = bandOrigin ?? minC
+        const [gapC] = step.anchor === null ? [0] : labelSizeBetween(step.id, step.anchor)
+        const col = anchorItem ? anchorItem.cell[0] + NODE_SPAN + gapC : left
+        bandLeft = false
+        placeNear(step.id, step.anchor, "right", 0, [col, maxR + ROW_GAP])
+        continue
+      }
       if (step.main === true && anchorItem && bandOrigin !== null) {
         const [gapC] = labelSizeBetween(step.id, step.anchor ?? "")
         const next = anchorItem.cell[0] + (bandLeft ? -1 : 1) * (NODE_SPAN + gapC)
@@ -645,7 +688,12 @@ function layoutWith(diagram: Diagram, options: LayoutOptions, seed: Seed | null)
           extraRows = BAND_GAP
         }
       }
-      placeNear(step.id, step.anchor, direction, extraRows)
+      // 操作ごとの行に分けた図では、折り返さない限り、基本コースの並びは、元の記号と同じ行に
+      const line =
+        rowed && step.main === true && direction === "right" && anchorItem
+          ? anchorItem.cell[1]
+          : undefined
+      placeNear(step.id, step.anchor, direction, extraRows, undefined, line)
       if (step.main === true) {
         if (bandOrigin === null) bandOrigin = items.get(step.id)?.cell[0] ?? null
         if (bandLeft) reversed.add(step.id)

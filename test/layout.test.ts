@@ -186,12 +186,21 @@ describe("layoutDiagram（見本のすべてのユースケース）", () => {
         }
       })
 
-      it("基本コースの記号は、順（左から右）を保つ。縦にずれるのは、よい（SPEC 6.6 節）", () => {
-        const main = diagram.placementOrder.flatMap((s) =>
-          s.kind === "node" && s.main === true ? [s.id] : []
-        )
-        for (let i = 1; i < main.length; i++) {
-          expect(layout.at.get(main[i]!)![0]).toBeGreaterThan(layout.at.get(main[i - 1]!)![0])
+      it("基本コースの記号は、行の中で順（左から右）を保ち、操作ごとの行は上から下。縦にずれるのは、よい（SPEC 6.2 節、6.6 節）", () => {
+        const rows: string[][] = []
+        for (const s of diagram.placementOrder) {
+          if (s.kind !== "node" || s.main !== true) continue
+          if (s.row === true || rows.length === 0) rows.push([])
+          rows[rows.length - 1]!.push(s.id)
+        }
+        for (const row of rows) {
+          for (let i = 1; i < row.length; i++) {
+            expect(layout.at.get(row[i]!)![0]).toBeGreaterThan(layout.at.get(row[i - 1]!)![0])
+          }
+        }
+        for (let k = 1; k < rows.length; k++) {
+          const above = Math.max(...rows[k - 1]!.map((id) => layout.at.get(id)![1]))
+          for (const id of rows[k]!) expect(layout.at.get(id)![1]).toBeGreaterThan(above)
         }
       })
 
@@ -572,5 +581,71 @@ describe("横幅の上限と、つづら折り（SPEC 6.5 節）", () => {
     )
     expect(layout.size[0]).toBe(NODE_SPAN)
     expect(warnings).toEqual([])
+  })
+})
+
+describe("操作ごとに、行を分ける（SPEC 6.2 節）", () => {
+  const user = (key: string, actor: string | null, boundary: string): SceneDef => ({
+    ...system(key),
+    actor,
+    boundary
+  })
+  const at = (layout: Layout, id: string): Cell => layout.at.get(id)!
+  /** 2 つの操作の、短い基本コース（交わりも、名前を通る線も無い） */
+  const scenes = (actor2: string | null): SceneDef[] => [
+    user("ユーザは申し込む", null, "申し込みの画面"),
+    system("システムは申し込みを受け付ける"),
+    user("ユーザは承認する", actor2, "承認の画面"),
+    system("システムは承認を記録する")
+  ]
+
+  it("アクターが違えば、2 つめの操作は、1 つめの行の下に、アクターから左に揃えて始める", () => {
+    const { diagram, layout } = layoutOf(scenes("管理者"))
+    const m = measureLayout(diagram, layout)
+    // 交わりも、名前を通る線も無い図でも、行を分ける
+    expect(m.edgeCrossings + m.crossings + m.ownNameCrossings).toBe(0)
+    const row1 = [
+      "actor:ユーザ",
+      "boundary:申し込みの画面",
+      "control:basics/システムは申し込みを受け付ける"
+    ]
+    const row2 = ["actor:管理者", "boundary:承認の画面", "control:basics/システムは承認を記録する"]
+    for (const row of [row1, row2]) {
+      for (let i = 1; i < row.length; i++) {
+        expect(at(layout, row[i]!)[0]).toBeGreaterThan(at(layout, row[i - 1]!)[0])
+      }
+    }
+    const bottom1 = Math.max(...row1.map((id) => at(layout, id)[1]))
+    for (const id of row2) expect(at(layout, id)[1]).toBeGreaterThan(bottom1)
+    expect(at(layout, "actor:管理者")[0]).toBe(at(layout, "actor:ユーザ")[0])
+    // 行は、まっすぐ（同じ升の行）
+    for (const row of [row1, row2]) {
+      expect(new Set(row.map((id) => at(layout, id)[1])).size).toBe(1)
+    }
+  })
+
+  it("同じアクターなら、アクターは 1 つのまま、そのアクターから、2 つめの行のバウンダリへ線を引く", () => {
+    const { diagram, layout } = layoutOf(scenes(null))
+    expect(diagram.nodes.filter((n) => n.kind === "actor").map((n) => n.id)).toEqual([
+      "actor:ユーザ"
+    ])
+    expect(diagram.edges.map((e) => e.id)).toContain("actor:ユーザ->boundary:承認の画面")
+    const first = at(layout, "boundary:申し込みの画面")
+    const second = at(layout, "boundary:承認の画面")
+    // 2 つめの行のバウンダリは、1 つめの行のバウンダリの真下（アクターの右）
+    expect(second[0]).toBe(first[0])
+    expect(second[1]).toBeGreaterThan(
+      at(layout, "control:basics/システムは申し込みを受け付ける")[1]
+    )
+    expect(at(layout, "control:basics/システムは承認を記録する")[0]).toBeGreaterThan(second[0])
+  })
+
+  it("操作が 1 つなら、行の印を付けない", () => {
+    const { diagram } = buildDiagram({
+      name: "x",
+      typeName: "XScenes",
+      scenes: scenes("管理者").slice(0, 2)
+    })
+    expect(diagram.placementOrder.some((s) => s.kind === "node" && s.row === true)).toBe(false)
   })
 })

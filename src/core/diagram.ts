@@ -388,9 +388,16 @@ function planPlacement(
 ): PlacementStep[] {
   const steps: PlacementStep[] = []
   const planned = new Set<string>()
+  /** 次に置く、基本コースの並びの記号から、新しい行を始めるか */
+  let newRow = false
   const plan = (id: string, anchor: string | null, direction: Direction, main = false) => {
     if (planned.has(id)) return
     planned.add(id)
+    if (main && newRow) {
+      newRow = false
+      steps.push({ kind: "node", id, anchor, direction, main, row: true })
+      return
+    }
     steps.push(
       main ? { kind: "node", id, anchor, direction, main } : { kind: "node", id, anchor, direction }
     )
@@ -429,14 +436,6 @@ function planPlacement(
     }
   }
 
-  // 基本コースを、1 つの行に、左から右へ
-  let prevExit: string | null = null
-  for (const scene of usecase.scenes) {
-    if (scene.course !== "basics") continue
-    planScene(scene, prevExit, "right", true)
-    prevExit = endsOf(scene).exits[0] ?? prevExit
-  }
-
   // 代替コースと goals: 元のシーン（初めの元）を置いたら、すぐあとに、その先を置く（深さ優先）。
   // 先のうち、goals を先に置く（goals とその先のバウンダリが、元の近くの升を取れるように）。
   // 元が basics なら右下、そうでなければ右
@@ -462,6 +461,27 @@ function planPlacement(
   }
   const placeAfter = (src: SceneDef): void => {
     for (const scene of nextOf(src)) if (placeOne(src, scene)) placeAfter(scene)
+  }
+  // 基本コースを、1 つの行に、左から右へ。アクターの操作（`ユーザは`）の 2 つめからは、新しい行を、
+  // 左から始める（SPEC 6.2 節）。行を始める前に、前の行の代替コースと goals を置く（行は、その下）
+  let prevExit: string | null = null
+  const rowScenes: SceneDef[] = []
+  let operations = 0
+  for (const scene of usecase.scenes) {
+    if (scene.course !== "basics") continue
+    const e = endsOf(scene)
+    if (scene.subject === "user" && e.actor !== null) {
+      operations++
+      if (operations >= 2) {
+        for (const prior of rowScenes) placeAfter(prior)
+        newRow = true
+        // 同じアクターが、もう置いてあれば、そのアクターから、新しい行のバウンダリへ
+        prevExit = planned.has(e.actor) ? e.actor : null
+      }
+    }
+    planScene(scene, prevExit, "right", true)
+    rowScenes.push(scene)
+    prevExit = e.exits[0] ?? prevExit
   }
   for (const scene of usecase.scenes) if (scene.course === "basics") placeAfter(scene)
 
