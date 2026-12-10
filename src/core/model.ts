@@ -53,8 +53,15 @@ export interface UsecaseDef {
 export interface UsecaseFacts {
   /** behavior から読んだつながり（from のシーンの処理が、to のシーンを返す） */
   readonly transitions: readonly { readonly from: string; readonly to: string }[]
-  /** 画面のコードから読んだ、シーンを始めるファイルの名前（拡張子を除く） */
-  readonly triggers: readonly { readonly scene: string; readonly boundary: string }[]
+  /**
+   * コードから読んだ、シーンを始めるファイルの名前（拡張子を除く）。
+   * screen は、画面のファイル（`.vue`、`.tsx`）か。画面でない所は、バウンダリにしない（SPEC 4.4 節）
+   */
+  readonly triggers: readonly {
+    readonly scene: string
+    readonly boundary: string
+    readonly screen: boolean
+  }[]
   /** goals の処理から読んだ、移る先の画面の名前 */
   readonly navigations: readonly { readonly goal: string; readonly boundary: string }[]
   /** 型の宣言の `@entity` から読んだエンティティ */

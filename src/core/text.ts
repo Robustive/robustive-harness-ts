@@ -1,6 +1,7 @@
 /**
  * 文字の幅の見積もりと、折り返し（SPEC 6.1 節）。
- * 描く環境の字形に寄らないので、同じ入力から同じ結果になる。
+ * 幅は、描く環境の字形に寄らない。言葉の切れ目は、実行環境の標準の機能（Intl.Segmenter）で見分けるので、
+ * 同じ実行環境では、同じ入力から同じ結果になる（SPEC D-5）。
  */
 
 /**
@@ -26,7 +27,79 @@ export function textWidth(text: string, fontSize: number): number {
   return w
 }
 
-/** 幅いっぱいまで詰めて、残りを次の行へ送る折り返し（行の数を決めるのに使う） */
+/** 言葉の切れ目を見分ける機能（実行環境の標準。SPEC 6.1 節） */
+const segmenter = new Intl.Segmenter("ja", { granularity: "word" })
+
+const isKatakanaWord = (s: string): boolean => /^[\u30a1-\u30fa\u30fc]+$/.test(s)
+/** 1 文字の平仮名で、助詞でないもの（「入力さ|れ|た」の「れ」「た」のような、語尾の切れ端） */
+const isKanaTail = (s: string): boolean => /^[\u3041-\u3096]$/.test(s) && !PARTICLES.has(s)
+/** このあとで切ると読みやすい、助詞（SPEC 6.1 節） */
+const PARTICLES = new Set(["は", "を", "が", "に", "の", "で", "と", "へ"])
+/** このあとで切ると読みやすい、区切りの文字 */
+const SEPARATORS = new Set(["、", "，", "_"])
+
+/**
+ * 文字を、行を切ってよい単位（言葉）に分ける。
+ * - 言葉の切れ目は、Intl.Segmenter（日本語、言葉の単位）で見分ける
+ * - 分けすぎる所は、つなぐ: カタカナの並びで、どちらかが 2 文字以下の所（「サイン|イン」「トーク|ン」「リ|ダイレクト」。
+ *   「サインイン|ボタン」「アクセス|トークン」は、つながない）、1 文字の平仮名の語尾（「さ|れ|た」）
+ * - 言葉でないもの（句読点、括弧など）は、閉じる側と区切りは前に、開く側は後ろにつなぐ。`_` は、その前の言葉につなぐ
+ */
+export function splitWords(text: string): string[] {
+  return wordsOf(text).map((w) => w.text)
+}
+
+/** 行を切ってよい単位（言葉）と、そのあとが読みやすい切れ目（助詞、読点、`_` のあと）か */
+interface Word {
+  readonly text: string
+  readonly goodBreakAfter: boolean
+}
+
+function wordsOf(text: string): Word[] {
+  const raw: { text: string; word: boolean }[] = []
+  for (const seg of segmenter.segment(text)) {
+    // `_` は、区切りとして前につなぐ（「場合|_システム」を「場合_|システム」に）
+    const parts = seg.segment.split(/(?<=_)/)
+    for (const part of parts) raw.push({ text: part, word: seg.isWordLike === true })
+  }
+  const words: { text: string; goodBreakAfter: boolean }[] = []
+  let pendingOpen = ""
+  for (const { text: t, word } of raw) {
+    const prev = words[words.length - 1]
+    if (!word && /^[（(「『【［[{〈《]+$/.test(t)) {
+      pendingOpen += t
+      continue
+    }
+    const piece = pendingOpen + t
+    pendingOpen = ""
+    const particle = PARTICLES.has(t)
+    const separator = SEPARATORS.has(Array.from(t).pop() ?? "")
+    const joinPrev =
+      prev !== undefined &&
+      (!word ||
+        t === "_" ||
+        // 助詞は、前の言葉につなぐ（行の頭に、助詞を置かない）
+        particle ||
+        // カタカナの並びは、どちらかが 2 文字以下ならつなぐ（「サイン|イン」「トーク|ン」「リ|ダイレクト」）
+        (isKatakanaWord(prev.text) &&
+          isKatakanaWord(t) &&
+          (Array.from(prev.text).length <= 2 || Array.from(t).length <= 2)) ||
+        // 1 文字の平仮名の語尾は、前につなぐ（「入力さ|れ|た」）
+        (isKanaTail(t) && !prev.goodBreakAfter))
+    if (joinPrev && prev !== undefined) {
+      words[words.length - 1] = {
+        text: prev.text + piece,
+        goodBreakAfter: particle || separator || (!word && prev.goodBreakAfter)
+      }
+    } else {
+      words.push({ text: piece, goodBreakAfter: particle || separator })
+    }
+  }
+  if (pendingOpen !== "") words.push({ text: pendingOpen, goodBreakAfter: false })
+  return words
+}
+
+/** 幅いっぱいまで詰めて、残りを次の行へ送ったときの行の数（行の数を決めるのに使う） */
 function greedyLineCount(widths: readonly number[], maxWidth: number): number {
   let lines = 1
   let width = 0
@@ -40,62 +113,57 @@ function greedyLineCount(widths: readonly number[], maxWidth: number): number {
   return lines
 }
 
-/** この文字の前では、行を切らない（小さい仮名、長音、句読点、閉じ括弧など） */
-const NO_BREAK_BEFORE = new Set(
-  Array.from(
-    "ぁぃぅぇぉっゃゅょゎゕゖァィゥェォッャュョヮヵヶー〜、。，．,.・：；:;！？!?）」』】〕］｝〉》)]}"
-  )
-)
-/** この文字のあとで切ると読みやすい（助詞、読点、`_`） */
-const GOOD_BREAK_AFTER = new Set(Array.from("はをがにのでとへ、，_"))
-const isAlnum = (ch: string): boolean => /^[A-Za-z0-9]$/.test(ch)
-const isKatakana = (ch: string): boolean => /^[\u30a1-\u30fa\u30fc]$/.test(ch)
+/** 読みやすい切れ目（助詞、読点のあと）の、重みの値引き（文字の大きさに対する割合） */
+const GOOD_BREAK_BONUS = 1.5
 
 /**
- * chars[i - 1] と chars[i] の間で切るときの、足す重み（小さいほど良い）。
- * 切らない所は、とても重い（ほかに切る所が無いときだけ切る）。
- * 英数字の並びの途中は重く、カタカナの並びの途中は少し重い（語の途中なので）
+ * 幅に収まるよう折り返す（SPEC 6.1 節）。
+ * - 切る所は、言葉の切れ目だけ（splitWords）。1 つの言葉が幅より長いときだけ、その言葉を文字で切る
+ * - 行の数は、言葉の単位で幅いっぱいまで詰めたときと同じに保ち、行の長さをそろえる
+ * - いちばん長い行の幅から、読みやすい切れ目の値引きを引いた値が、最も小さい切り方を選ぶ。
+ *   同じなら、行の長さの差が小さい方。それも同じなら、先に見つかる（前の行が短い）方
  */
-function breakCost(chars: readonly string[], i: number, fontSize: number): number {
-  const prev = chars[i - 1] ?? ""
-  const next = chars[i] ?? ""
-  if (NO_BREAK_BEFORE.has(next)) return fontSize * 100
-  if (isAlnum(prev) && isAlnum(next)) return fontSize * 3
-  if (isKatakana(prev) && isKatakana(next)) return fontSize * 2
-  if (GOOD_BREAK_AFTER.has(prev)) return -fontSize * 1.5
-  return 0
+export function wrapText(text: string, maxWidth: number, fontSize: number): string[] {
+  return wrapTextDetail(text, maxWidth, fontSize).lines
 }
 
 export interface Wrapped {
   readonly lines: string[]
-  /** 切った所の重みのうち、良くない所（語の途中、切らない文字の前）の和。0 なら、良くない所で切っていない */
-  readonly badness: number
+  /** 幅より長い言葉を、途中で切ったか */
+  readonly brokeWord: boolean
 }
 
-/**
- * 幅に収まるよう折り返す。行の数は、幅いっぱいまで詰めたときと同じに保ち、
- * いちばん長い行が短くなる所で切る（行の長さをそろえる。SPEC 6.1 節）。
- * 切る所は、いちばん長い行の幅と、切る所の重み（助詞や読点のあとは軽く、
- * 小さい仮名や長音などの前、英数字やカタカナの並びの途中は重い）の和が、最も小さいもの。
- * 和が同じなら、行の長さの差が小さいもの。それも同じなら、先に見つかる（前の行が短い）もの。
- * 1 文字でも幅を超えるときは、その文字だけの行にする。
- */
-export function wrapTextScored(text: string, maxWidth: number, fontSize: number): Wrapped {
-  const chars = Array.from(text)
-  const widths = chars.map((ch) => charWidth(ch, fontSize))
+/** wrapText の行と、言葉を途中で切ったか */
+export function wrapTextDetail(text: string, maxWidth: number, fontSize: number): Wrapped {
+  if (textWidth(text, fontSize) <= maxWidth) return { lines: [text], brokeWord: false }
+  // 切ってよい単位。幅より長い言葉は、文字に分ける（1 文字でも幅を超えれば、その文字だけの行）
+  const units: string[] = []
+  const goodAfter: boolean[] = []
+  let brokeWord = false
+  for (const { text: word, goodBreakAfter } of wordsOf(text)) {
+    if (textWidth(word, fontSize) <= maxWidth) {
+      units.push(word)
+      goodAfter.push(goodBreakAfter)
+      continue
+    }
+    brokeWord = true
+    for (const ch of Array.from(word)) {
+      units.push(ch)
+      goodAfter.push(SEPARATORS.has(ch))
+    }
+  }
+  const widths = units.map((u) => textWidth(u, fontSize))
   const count = greedyLineCount(widths, maxWidth)
-  if (count <= 1) return { lines: [text], badness: 0 }
-  // 1 文字で幅を超える文字があれば、幅の上限をその文字まで広げる（その文字だけの行を許す）
+  if (count <= 1) return { lines: [text], brokeWord }
   const limit = Math.max(maxWidth, ...widths)
   const prefix = [0]
   for (const w of widths) prefix.push((prefix[prefix.length - 1] ?? 0) + w)
   const widthOf = (from: number, to: number): number => (prefix[to] ?? 0) - (prefix[from] ?? 0)
-  const n = chars.length
+  const n = units.length
 
   interface Candidate {
     readonly score: number
     readonly spread: number
-    readonly badness: number
     readonly breaks: number[]
   }
   const found: { best: Candidate | null } = { best: null }
@@ -105,17 +173,17 @@ export function wrapTextScored(text: string, maxWidth: number, fontSize: number)
     linesLeft: number,
     maxLine: number,
     minLine: number,
-    cost: number,
-    badness: number
+    bonus: number
   ): void => {
     if (linesLeft === 1) {
       const last = widthOf(start, n)
       if (last > limit) return
-      const score = Math.max(maxLine, last) + cost
-      const spread = Math.max(maxLine, last) - Math.min(minLine, last)
+      const top = Math.max(maxLine, last)
+      const score = top - bonus
+      const spread = top - Math.min(minLine, last)
       const best = found.best
       if (best === null || score < best.score || (score === best.score && spread < best.spread)) {
-        found.best = { score, spread, badness, breaks: [...breaks] }
+        found.best = { score, spread, breaks: [...breaks] }
       }
       return
     }
@@ -124,32 +192,20 @@ export function wrapTextScored(text: string, maxWidth: number, fontSize: number)
       if (w > limit) break
       // 残りが、残りの行に収まらないなら、まだ切れない
       if (widthOf(end, n) > limit * (linesLeft - 1)) continue
-      const c = breakCost(chars, end, fontSize)
       breaks.push(end)
-      search(
-        end,
-        linesLeft - 1,
-        Math.max(maxLine, w),
-        Math.min(minLine, w),
-        cost + c,
-        badness + Math.max(0, c)
-      )
+      const b = goodAfter[end - 1] === true ? fontSize * GOOD_BREAK_BONUS : 0
+      search(end, linesLeft - 1, Math.max(maxLine, w), Math.min(minLine, w), bonus + b)
       breaks.pop()
     }
   }
-  search(0, count, 0, Infinity, 0, 0)
+  search(0, count, 0, Infinity, 0)
   const best = found.best
-  if (best === null) return { lines: [text], badness: 0 }
+  if (best === null) return { lines: [text], brokeWord }
   const lines: string[] = []
   let from = 0
   for (const b of [...best.breaks, n]) {
-    lines.push(chars.slice(from, b).join(""))
+    lines.push(units.slice(from, b).join(""))
     from = b
   }
-  return { lines, badness: best.badness }
-}
-
-/** 幅に収まるよう、行の長さをそろえて折り返す（wrapTextScored の行） */
-export function wrapText(text: string, maxWidth: number, fontSize: number): string[] {
-  return wrapTextScored(text, maxWidth, fontSize).lines
+  return { lines, brokeWord }
 }

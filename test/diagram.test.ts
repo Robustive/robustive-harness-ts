@@ -207,6 +207,7 @@ describe("buildDiagram（コードから読んだこと）", () => {
       scene("basics", "システムは確定する"),
       scene("alternatives", "NGの場合_システムは断る"),
       scene("alternatives", "システムは内側で始まる"),
+      scene("alternatives", "システムは画面から始まる"),
       scene("goals", "システムは完了を出す"),
       scene("goals", "失敗した場合_システムは理由を出す"),
       scene("goals", "システムは注記で移る", { boundary: "注記の画面" }),
@@ -225,9 +226,13 @@ describe("buildDiagram（コードから読んだこと）", () => {
       { from: "システムは確定する", to: "システムは画面を移らない" }
     ],
     triggers: [
-      { scene: "ユーザは押す", boundary: "CartPage" },
-      { scene: "ユーザは押す", boundary: "QuickOrder" },
-      { scene: "システムは内側で始まる", boundary: "main" }
+      { scene: "ユーザは押す", boundary: "CartPage", screen: true },
+      { scene: "ユーザは押す", boundary: "QuickOrder", screen: true },
+      // 画面でない所からも始めている: 画面の分だけ、バウンダリを出す
+      { scene: "ユーザは押す", boundary: "main", screen: false },
+      { scene: "システムは画面から始まる", boundary: "Panel", screen: true },
+      // 画面でない所から始める `システムは` のシーンには、何も足さない
+      { scene: "システムは内側で始まる", boundary: "main", screen: false }
     ],
     navigations: [
       { goal: "システムは完了を出す", boundary: "完了の画面" },
@@ -248,7 +253,17 @@ describe("buildDiagram（コードから読んだこと）", () => {
   })
 
   it("ユーザは でないシーンを始める画面は、そのコントロールへの線にする", () => {
-    expect(edge("boundary:main->control:alternatives/システムは内側で始まる")).toEqual([[], false])
+    expect(edge("boundary:Panel->control:alternatives/システムは画面から始まる")).toEqual([
+      [],
+      false
+    ])
+  })
+
+  it("画面でない所（.vue でも .tsx でもないファイル）は、バウンダリにしない（SPEC 4.4 節）", () => {
+    expect(diagram.nodes.some((n) => n.id === "boundary:main")).toBe(false)
+    expect(diagram.edges.some((e) => e.to === "control:alternatives/システムは内側で始まる")).toBe(
+      false
+    )
   })
 
   it("basics の飛び越しは黒。隣り合う並びは緑のまま", () => {
@@ -297,6 +312,66 @@ describe("buildDiagram（コードから読んだこと）", () => {
       name: "注文",
       control: "control:basics/システムは確定する"
     })
+    // 画面でない所から始める `システムは` のシーンは、入る線が無いまま
+    expect(warnings).toEqual([
+      "alternatives/システムは内側で始まる: 入る線が（コードにも @from にも）無いので、線なしで置く"
+    ])
+  })
+})
+
+describe("buildDiagram（画面でない所から始める `ユーザは` のシーン。SPEC 4.4 節）", () => {
+  const usecase: UsecaseDef = {
+    name: "boot",
+    typeName: "BootScenes",
+    scenes: [
+      scene("basics", "ユーザはサイトを開く"),
+      scene("basics", "システムは確かめる"),
+      scene("alternatives", "ユーザは入り直す"),
+      scene("alternatives", "ユーザは注記の画面で押す", { boundary: "注記の画面" }),
+      scene("alternatives", "Xの場合_システムは続ける")
+    ]
+  }
+  const facts: UsecaseFacts = {
+    transitions: [
+      { from: "ユーザは入り直す", to: "Xの場合_システムは続ける" },
+      { from: "ユーザは注記の画面で押す", to: "Xの場合_システムは続ける" }
+    ],
+    triggers: [
+      { scene: "ユーザはサイトを開く", boundary: "main", screen: false },
+      { scene: "ユーザは入り直す", boundary: "startup", screen: false },
+      { scene: "ユーザは注記の画面で押す", boundary: "startup", screen: false }
+    ],
+    navigations: [],
+    entities: []
+  }
+  const { diagram, warnings } = buildDiagram(usecase, facts)
+  const edge = (id: string) => {
+    const x = diagram.edges.find((e) => e.id === id)
+    return x ? [x.labels, x.basics] : undefined
+  }
+
+  it("アクターから、次のシーンのコントロールへ、直に線を引く。文字はシーンの名前、basics なら緑", () => {
+    expect(diagram.nodes.some((n) => n.kind === "boundary")).toBe(true)
+    expect(diagram.nodes.some((n) => n.id === "boundary:main")).toBe(false)
+    expect(edge("actor:ユーザ->control:basics/システムは確かめる")).toEqual([
+      ["ユーザはサイトを開く"],
+      true
+    ])
+  })
+
+  it("次のシーンに条件があれば、線の文字に、シーンの名前と条件を出す。代替コースは黒", () => {
+    expect(edge("actor:ユーザ->control:alternatives/Xの場合_システムは続ける")).toEqual([
+      ["ユーザは入り直す", "Xの場合"],
+      false
+    ])
+  })
+
+  it("@boundary があれば、今までどおり、その名前のバウンダリを出す", () => {
+    expect(edge("actor:ユーザ->boundary:注記の画面")).toEqual([["ユーザは注記の画面で押す"], false])
+    expect(edge("boundary:注記の画面->control:alternatives/Xの場合_システムは続ける")).toEqual([
+      ["Xの場合"],
+      false
+    ])
     expect(warnings).toEqual([])
   })
 })

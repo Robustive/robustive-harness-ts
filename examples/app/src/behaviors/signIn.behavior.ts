@@ -27,6 +27,8 @@ export function createSignInBehavior(port: SignInPort) {
     [Basic.資格が正しい場合_システムはセッションを開始する]: () =>
       scenario.just(scenario.goals.システムはホーム画面を表示する()),
     [Alt.資格が正しくない場合_システムは理由を伝える]: () =>
-      scenario.just(scenario.goals.システムは理由を表示する({ reason: "" }))
+      scenario.just(scenario.goals.システムは理由を表示する({ reason: "" })),
+    [Alt.ユーザは保存した資格で入り直す]: () =>
+      scenario.just(scenario.basics.システムは資格を確かめる({ email: "" }))
   })
 }

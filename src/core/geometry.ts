@@ -1,8 +1,8 @@
 import type { Cell, DiagramEdge, DiagramNode, NodeKind } from "./model.js"
-import { textWidth, wrapText, wrapTextScored } from "./text.js"
+import { textWidth, wrapText, wrapTextDetail } from "./text.js"
 
 /** 細かい升の幅（SPEC 6.1 節） */
-export const UNIT_WIDTH = 60
+export const UNIT_WIDTH = 64
 /** 細かい升の高さの初めの値。名前の行が記号の升に収まらなければ、図の全体で増やす */
 export const BASE_UNIT_HEIGHT = 60
 /** 記号が占める、細かい升の数（横、縦） */
@@ -23,7 +23,7 @@ export const SYMBOL_CENTER_Y = 36
 /** 記号の升の上から、名前の文字の 1 行目の上まで */
 export const LABEL_TOP = 64
 /** 名前の文字の、升の左右の余白 */
-export const LABEL_PADDING_X = 12
+export const LABEL_PADDING_X = 4
 /** 名前の文字の下の余白 */
 export const LABEL_PADDING_BOTTOM = 8
 /** 名前の文字を折り返す幅 */
@@ -78,18 +78,18 @@ export function edgeLabelRows(lines: number, unitHeight: number): number {
 /** 線の文字の形。文字の無い線は null */
 export function edgeLabelShape(edge: DiagramEdge, unitHeight: number): EdgeLabelShape | null {
   if (edge.labels.length === 0) return null
-  const wrap = (cols: number): { lines: string[]; badness: number } => {
-    const parts = edge.labels.map((l) => wrapTextScored(l, edgeLabelMaxWidth(cols), FONT_SIZE))
+  const wrap = (cols: number): { lines: string[]; brokeWord: boolean } => {
+    const parts = edge.labels.map((l) => wrapTextDetail(l, edgeLabelMaxWidth(cols), FONT_SIZE))
     return {
       lines: parts.flatMap((p) => p.lines),
-      badness: parts.reduce((sum, p) => sum + p.badness, 0)
+      brokeWord: parts.some((p) => p.brokeWord)
     }
   }
   const wide = wrap(EDGE_LABEL_SPAN)
   const narrow = wrap(1)
   const one =
     narrow.lines.length <= ONE_COLUMN_MAX_LINES &&
-    narrow.badness === 0 &&
+    !narrow.brokeWord &&
     narrow.lines.length <= wide.lines.length + 1
   const lines = one ? narrow.lines : wide.lines
   const cols = one ? 1 : EDGE_LABEL_SPAN

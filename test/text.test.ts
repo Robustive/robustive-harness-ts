@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { textWidth, wrapText } from "../src/core/text.js"
+import { splitWords, textWidth, wrapText, wrapTextDetail } from "../src/core/text.js"
 
 describe("text", () => {
   it("全角は文字の大きさ、半角はその 0.75 倍と見積もる（描く字形より狭くしない）", () => {
@@ -13,33 +13,57 @@ describe("text", () => {
     expect(wrapText("", 36, 12)).toEqual([""])
   })
 
-  it("行の数は、詰めたときと同じに保ち、行の長さをそろえる（SPEC 6.1 節）", () => {
-    // 詰めると「あいうえおかき / くけこ」。そろえると、5 文字ずつ
-    expect(wrapText("あいうえおかきくけこ", 96, 12)).toEqual(["あいうえお", "かきくけこ"])
-    // 詰めると「システムはアカウントを確 / かめる」。助詞のあとで、そろえて切る
-    expect(wrapText("システムはアカウントを確かめる", 144, 12)).toEqual([
+  it("行の数は、言葉の単位で詰めたときと同じに保ち、行の長さをそろえる（SPEC 6.1 節）", () => {
+    // 詰めると「東京都の大きな図 / 書館で本を読む」の形になる長さ。言葉の切れ目で、そろえて切る
+    expect(wrapText("東京都の大きな図書館で本を読む", 96, 12)).toEqual([
+      "東京都の大きな",
+      "図書館で本を読む"
+    ])
+  })
+
+  it("言葉の切れ目で切る。助詞や読点のあとを優先する（SPEC 6.1 節の例）", () => {
+    expect(wrapText("システムはアカウントを確かめる", 120, 12)).toEqual([
       "システムは",
       "アカウントを確かめる"
     ])
-  })
-
-  it("助詞や読点のあとを優先して切る", () => {
-    expect(wrapText("アクセストークンが無効の場合", 108, 12)).toEqual([
+    expect(wrapText("ユーザはサインインボタンを押下する", 116, 12)).toEqual([
+      "ユーザはサインイン",
+      "ボタンを押下する"
+    ])
+    expect(wrapText("サインインできない場合", 116, 12)).toEqual(["サインイン", "できない場合"])
+    expect(wrapText("システムはセッションを開始する", 120, 12)).toEqual([
+      "システムは",
+      "セッションを開始する"
+    ])
+    expect(wrapText("アクセストークンが無効の場合", 116, 12)).toEqual([
       "アクセストークンが",
       "無効の場合"
     ])
-    expect(wrapText("サインインできない場合", 108, 12)).toEqual(["サインインで", "きない場合"])
   })
 
-  it("小さい仮名、長音、句読点、閉じ括弧の前では切らない", () => {
-    expect(wrapText("あいうえっお", 48, 12)).toEqual(["あいう", "えっお"])
-    expect(wrapText("あいうえーお", 48, 12)).toEqual(["あいう", "えーお"])
-    expect(wrapText("あいうえ、お", 48, 12)).toEqual(["あいう", "え、お"])
-    expect(wrapText("あいうえ）お", 48, 12)).toEqual(["あいう", "え）お"])
+  it("分けすぎる所（短いカタカナの切れ端、1 文字の語尾）は、つなぐ。助詞は、前の言葉につなぐ", () => {
+    expect(splitWords("サインインできない場合")).toEqual(["サインイン", "でき", "ない", "場合"])
+    expect(splitWords("ユーザはサインインボタンを押下する")).toEqual([
+      "ユーザは",
+      "サインイン",
+      "ボタンを",
+      "押下",
+      "する"
+    ])
+    expect(splitWords("Googleからリダイレクトされた場合")).toContain("リダイレクトされた")
   })
 
-  it("英数字の並びの途中は、なるべく切らない", () => {
-    expect(wrapText("あいうえGoogle", 96, 12)).toEqual(["あいうえ", "Google"])
+  it("句読点、括弧は、言葉につなぐ（行の頭に、閉じ括弧や読点を置かない）", () => {
+    expect(splitWords("（元の画面）")).toEqual(["（元の", "画面）"])
+    for (const word of splitWords("あれは、これです")) expect(word.startsWith("、")).toBe(false)
+  })
+
+  it("1 つの言葉が幅より長いときだけ、言葉の途中で切る", () => {
+    expect(wrapTextDetail("システムはGoogleOAuthを行う", 120, 12)).toEqual({
+      lines: ["システムは", "GoogleOAuthを", "行う"],
+      brokeWord: false
+    })
+    expect(wrapTextDetail("subscription", 72, 12).brokeWord).toBe(true)
   })
 
   it("1 文字でも幅を超えるときは、その文字だけの行にする", () => {

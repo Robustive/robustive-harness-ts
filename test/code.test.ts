@@ -19,7 +19,8 @@ describe("collectSourceFiles と vueScript", () => {
   it(".ts、.tsx、.vue を、パスの順で集める。試験のファイルと .d.ts は除く", () => {
     const files = collectSourceFiles([join(APP, "src")]).map((f) => f.slice(APP.length + 1))
     expect(files).toContain("src/screens/SignIn.vue")
-    expect(files).toContain("src/screens/CartPage.ts")
+    expect(files).toContain("src/screens/CartPage.tsx")
+    expect(files).toContain("src/frontend/startup.ts")
     expect(files).not.toContain("src/screens/CartPage.spec.ts")
     expect([...files].sort()).toEqual(files)
   })
@@ -51,16 +52,18 @@ describe("readCode（見本のアプリ、--project なし）", () => {
         to: "システムは入荷待ちを受け付けたことを表示する"
       }
     ])
-    expect(signIn.transitions).toHaveLength(5)
+    expect(signIn.transitions).toHaveLength(6)
   })
 
   it("始める呼び出しを、別名と .vue を含めて読む。試験のファイルとほかのユースケースは、飛ばす", () => {
     expect(placeOrder.triggers).toEqual([
-      { scene: "ユーザは注文ボタンを押す", boundary: "CartPage" },
-      { scene: "ユーザは入荷の知らせを申し込む", boundary: "StockNotice" }
+      { scene: "ユーザは注文ボタンを押す", boundary: "CartPage", screen: true },
+      { scene: "ユーザは入荷の知らせを申し込む", boundary: "StockNotice", screen: true }
     ])
+    // 画面でない所（startup.ts）の始める呼び出しは、screen: false
     expect(signIn.triggers).toEqual([
-      { scene: "ユーザはサインインボタンを押す", boundary: "SignIn" }
+      { scene: "ユーザは保存した資格で入り直す", boundary: "startup", screen: false },
+      { scene: "ユーザはサインインボタンを押す", boundary: "SignIn", screen: true }
     ])
   })
 

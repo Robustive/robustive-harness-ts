@@ -41,6 +41,11 @@ interface SceneEnds {
   readonly goalBoundary: string | null
   /** `ユーザは` でないシーンを始める画面（コントロールの前に置く） */
   readonly starters: readonly string[]
+  /**
+   * 画面でない所から始める `ユーザは` のシーン（SPEC 4.4 節）。バウンダリを出さず、アクターから、
+   * 次のシーンのコントロールへ、直に線を引く。この値は、その線の文字（シーンの名前）
+   */
+  readonly direct: string | null
 }
 
 /** `@boundary` も移る先も無い goals の先に置くバウンダリの名前（SPEC 4.6 節） */
@@ -106,8 +111,11 @@ export function buildDiagram(usecase: UsecaseDef, facts: UsecaseFacts = NO_FACTS
       found.filter((s, i) => found.indexOf(s) === i)
     )
   }
+  // 画面のファイルの始める呼び出し（バウンダリになる）と、画面でない所の始める呼び出し（SPEC 4.4 節）
   const triggersOf = (scene: SceneDef): string[] =>
-    unique(facts.triggers.filter((t) => t.scene === scene.key).map((t) => t.boundary))
+    unique(facts.triggers.filter((t) => t.scene === scene.key && t.screen).map((t) => t.boundary))
+  const startedElsewhere = (scene: SceneDef): boolean =>
+    facts.triggers.some((t) => t.scene === scene.key && !t.screen)
   // 入る線があるか（`ユーザは` でないシーンを始める画面からの線も、入る線）
   const hasIncoming = (scene: SceneDef): boolean =>
     (scene.course === "basics" && basicsScenes.indexOf(scene) > 0) ||
@@ -121,6 +129,18 @@ export function buildDiagram(usecase: UsecaseDef, facts: UsecaseFacts = NO_FACTS
     if (scene.subject === "user" && scene.course !== "goals") {
       // 操作を受けるバウンダリ: `@boundary`、始める画面（それぞれ）、ユースケースの名前の順
       const actor = addNode("actor", scene.actor ?? DEFAULT_ACTOR, scene.actor ?? DEFAULT_ACTOR)
+      if (scene.boundary === null && triggersOf(scene).length === 0 && startedElsewhere(scene)) {
+        // 画面でない所からだけ始めている: バウンダリを出さず、アクターから直に（SPEC 4.4 節）
+        ends.set(scene, {
+          entries: [actor],
+          exits: [actor],
+          actor,
+          goalBoundary: null,
+          starters: [],
+          direct: shown
+        })
+        continue
+      }
       const names =
         scene.boundary !== null
           ? [scene.boundary]
@@ -134,7 +154,8 @@ export function buildDiagram(usecase: UsecaseDef, facts: UsecaseFacts = NO_FACTS
         exits: boundaries,
         actor,
         goalBoundary: null,
-        starters: []
+        starters: [],
+        direct: null
       })
       continue
     }
@@ -157,7 +178,14 @@ export function buildDiagram(usecase: UsecaseDef, facts: UsecaseFacts = NO_FACTS
           ? addNode("boundary", name, name)
           : addNode("boundary", SAME_SCREEN, SAME_SCREEN, `${scene.course}/${scene.key}`)
     }
-    ends.set(scene, { entries: [id], exits: [id], actor: null, goalBoundary, starters })
+    ends.set(scene, {
+      entries: [id],
+      exits: [id],
+      actor: null,
+      goalBoundary,
+      starters,
+      direct: null
+    })
   }
   const endsOf = (scene: SceneDef): SceneEnds => {
     const e = ends.get(scene)
@@ -165,8 +193,16 @@ export function buildDiagram(usecase: UsecaseDef, facts: UsecaseFacts = NO_FACTS
     return e
   }
   const connect = (src: SceneDef, dst: SceneDef, label: string | null, basics: boolean) => {
-    for (const from of endsOf(src).exits) {
-      for (const to of endsOf(dst).entries) addEdge(from, to, label, basics)
+    const s = endsOf(src)
+    const d = endsOf(dst)
+    // アクターから直に始めるシーンへは、線を引かない（アクターへ入る線は出さない）
+    if (d.direct !== null) return
+    for (const from of s.exits) {
+      for (const to of d.entries) {
+        // アクターから直に引く線の文字は、始めるシーンの名前（次のシーンの条件があれば、それも）
+        if (s.direct !== null) addEdge(from, to, s.direct, basics)
+        addEdge(from, to, label, basics)
+      }
     }
   }
 
@@ -185,8 +221,9 @@ export function buildDiagram(usecase: UsecaseDef, facts: UsecaseFacts = NO_FACTS
       connect(src, scene, scene.condition, basics)
     }
     // 画面が始める `ユーザは` のシーンは、アクターから始まるので、入る線が無くてよい
-    const startedByScreen = scene.subject === "user" && triggersOf(scene).length > 0
-    if (scene.course !== "basics" && !hasIncoming(scene) && !startedByScreen) {
+    const startedByCode =
+      scene.subject === "user" && (triggersOf(scene).length > 0 || startedElsewhere(scene))
+    if (scene.course !== "basics" && !hasIncoming(scene) && !startedByCode) {
       warnings.push(`${sceneLabel(scene)}: 入る線が（コードにも @from にも）無いので、線なしで置く`)
     }
   }
@@ -301,31 +338,57 @@ function planPlacement(
     prevExit = endsOf(scene).exits[0] ?? prevExit
   }
 
-  // 代替コースと goals: 元のシーンが置かれたものから。元が basics なら右下、そうでなければ右
-  const pending = usecase.scenes.filter((s) => s.course !== "basics")
+  // 代替コースと goals: 元のシーン（初めの元）を置いたら、すぐあとに、その先を置く（深さ優先）。
+  // 先のうち、goals を先に置く（goals とその先のバウンダリが、元の近くの升を取れるように）。
+  // 元が basics なら右下、そうでなければ右
+  const rest = usecase.scenes.filter((s) => s.course !== "basics")
   const firstSource = (scene: SceneDef): SceneDef | null => sources.get(scene)?.[0] ?? null
-  let progressed = true
-  while (pending.length > 0 && progressed) {
-    progressed = false
-    for (let i = 0; i < pending.length; i++) {
-      const scene = pending[i]
-      if (!scene) continue
-      const src = firstSource(scene)
-      const srcExit = src === null ? undefined : endsOf(src).exits[0]
-      if (src === null || srcExit === undefined || !planned.has(srcExit)) continue
-      const direction = scene.course === "goals" || src.course !== "basics" ? "right" : "rightDown"
-      planScene(scene, srcExit, direction)
-      pending.splice(i, 1)
-      i--
-      progressed = true
-    }
+  const done = new Set<SceneDef>(usecase.scenes.filter((s) => s.course === "basics"))
+  const placeOne = (src: SceneDef, scene: SceneDef): boolean => {
+    if (done.has(scene)) return false
+    const srcExit = endsOf(src).exits[0]
+    if (srcExit === undefined || !planned.has(srcExit)) return false
+    const direction = scene.course === "goals" || src.course !== "basics" ? "right" : "rightDown"
+    planScene(scene, srcExit, direction)
+    done.add(scene)
+    return true
   }
-  // 元の無いもの（と、元が置けないもの）は、下の行に
-  for (const scene of pending) planScene(scene, null, "right")
+  /** シーンの先（初めの元がこのシーンのもの）。goals を先に、ほかは定義の順 */
+  const nextOf = (src: SceneDef): SceneDef[] => {
+    const next = rest.filter((s) => !done.has(s) && firstSource(s) === src)
+    return [
+      ...next.filter((s) => s.course === "goals"),
+      ...next.filter((s) => s.course !== "goals")
+    ]
+  }
+  const placeAfter = (src: SceneDef): void => {
+    for (const scene of nextOf(src)) if (placeOne(src, scene)) placeAfter(scene)
+  }
+  for (const scene of usecase.scenes) if (scene.course === "basics") placeAfter(scene)
+
+  // 元を置けないシーン（入る線が無いか、元も置けない）: 先（そのシーンから進むシーン）が置かれていれば、
+  // 先の手前（左）の近くに。先も無ければ、図の下の端に、まとめて（横に並べて）置く
+  let bottom: string | null = null
+  for (;;) {
+    const scene = rest.find((s) => !done.has(s))
+    if (scene === undefined) break
+    const placedNext = rest
+      .concat(usecase.scenes.filter((s) => s.course === "basics"))
+      .find((s) => (sources.get(s) ?? []).includes(scene) && done.has(s))
+    const nextEntry = placedNext === undefined ? undefined : endsOf(placedNext).entries[0]
+    if (nextEntry !== undefined && planned.has(nextEntry)) {
+      planScene(scene, nextEntry, "left")
+    } else {
+      planScene(scene, bottom, "right")
+      bottom = endsOf(scene).exits[0] ?? bottom
+    }
+    done.add(scene)
+    placeAfter(scene)
+  }
 
   // 漏れ（無いはず）は、id の順で
-  const rest = [...nodes.keys()].filter((id) => !planned.has(id)).sort(compareStrings)
-  for (const id of rest) plan(id, null, "right")
+  const leftover = [...nodes.keys()].filter((id) => !planned.has(id)).sort(compareStrings)
+  for (const id of leftover) plan(id, null, "right")
 
   return steps
 }

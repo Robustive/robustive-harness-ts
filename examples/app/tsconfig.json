@@ -16,5 +16,5 @@
       "@behaviors/*": ["src/behaviors/*"]
     }
   },
-  "include": ["src/**/*.ts"]
+  "include": ["src/**/*.ts", "src/**/*.tsx"]
 }

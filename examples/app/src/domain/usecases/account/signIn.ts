@@ -10,6 +10,7 @@ export type SignInScenes = {
   }
   alternatives: {
     資格が正しくない場合_システムは理由を伝える: { reason: string }
+    ユーザは保存した資格で入り直す: { email: string }
   }
   goals: {
     システムはホーム画面を表示する: Empty

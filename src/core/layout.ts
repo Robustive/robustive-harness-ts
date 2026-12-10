@@ -56,6 +56,9 @@ const DETOUR_COST = 2
 const COLUMN_COST = 1
 /** 望む升から、縦に 1 つ離れる重み */
 const ROW_COST = 1.5
+/** 置いたあとの直しで、動かす先を探す範囲（細かい升の数）と、繰り返す回数の上限 */
+const REPAIR_RADIUS = 8
+const REPAIR_ROUNDS = 3
 /** 探す範囲の、置いたものの外への広がり（細かい升の数） */
 const SEARCH_MARGIN = 4
 /**
@@ -405,6 +408,110 @@ export function layoutDiagram(diagram: Diagram): LayoutResult {
     return false
   }
 
+  /** 置いたものを、格子から外す */
+  const unoccupy = (id: string): void => {
+    const item = items.get(id)
+    if (!item) return
+    for (let r = item.cell[1]; r < item.cell[1] + item.rows; r++) {
+      for (let c = item.cell[0]; c < item.cell[0] + item.cols; c++) owner.delete(keyOf(c, r))
+    }
+    items.delete(id)
+  }
+
+  /**
+   * 図の全体の重み: 線が、両端でない記号の絵か名前、ほかの線の文字を通る数（CROSSING_COST）、
+   * 両端の記号の名前を通る数（OWN_LABEL_COST）、線の長さ（細かい升の幅 1 つ分あたり DETOUR_COST）
+   */
+  const totalCost = (): { cost: number; crossings: number } => {
+    let cost = 0
+    let crossings = 0
+    for (const edge of edges) {
+      const route = routeOf(edge)
+      if (!route) continue
+      for (let i = 0; i + 1 < route.length; i++) {
+        const a = route[i]
+        const b = route[i + 1]
+        if (a && b) cost += (Math.hypot(b.x - a.x, b.y - a.y) / UNIT_WIDTH) * DETOUR_COST
+      }
+      for (const [id, box] of boxes) {
+        if (id === edge.from || id === edge.to) {
+          if (pathHitsRect(route, box.label)) cost += OWN_LABEL_COST
+        } else if (pathHitsRect(route, box.symbol) || pathHitsRect(route, box.label)) {
+          crossings++
+        }
+      }
+      for (const [edgeId, rect] of labelRects) {
+        if (edgeId !== edge.id && pathHitsRect(route, rect)) crossings++
+      }
+    }
+    return { cost: cost + crossings * CROSSING_COST, crossings }
+  }
+
+  /**
+   * 置いたあとの直し: 線が、ほかの記号、名前、文字の上を通っていれば、記号か線の文字を、近くの空いた升へ
+   * 動かして、図の全体の重みが下がる所を探す（決まった順で試し、下がるときだけ動かす）
+   */
+  const repair = (): void => {
+    for (let round = 0; round < REPAIR_ROUNDS; round++) {
+      let current = totalCost()
+      if (current.crossings === 0) return
+      let improved = false
+      const ids = [...items.keys()].sort(compareStrings)
+      for (const id of ids) {
+        const item = items.get(id)
+        if (!item) continue
+        const labelEdge = id.startsWith("label:")
+          ? edges.find((e) => edgeLabelId(e) === id)
+          : undefined
+        const node = nodeById.get(id)
+        if (!labelEdge && !node) continue
+        const shape = labelEdge ? shapes.get(labelEdge.id) : undefined
+        const from = item.cell
+        let best: { cell: Cell; cost: number } | null = null
+        const step = node ? NODE_SPAN : 1
+        for (let dr = -REPAIR_RADIUS; dr <= REPAIR_RADIUS; dr++) {
+          for (let dc = -REPAIR_RADIUS; dc <= REPAIR_RADIUS; dc += step) {
+            if (dc === 0 && dr === 0) continue
+            const cell: Cell = [from[0] + dc, from[1] + dr]
+            unoccupy(id)
+            const free = isFree(cell, item.cols, item.rows)
+            const apply = (at: Cell): void => {
+              occupy(id, at, item.cols, item.rows)
+              if (node) boxes.set(id, nodeBoxes(node, at, unitHeight))
+              if (labelEdge && shape) {
+                labelRects.set(labelEdge.id, edgeLabelRect(shape, at, unitHeight))
+                labelCenters.set(labelEdge.id, edgeLabelCenter(shape, at, unitHeight))
+              }
+            }
+            if (!free) {
+              apply(from)
+              continue
+            }
+            apply(cell)
+            const trial = totalCost().cost
+            unoccupy(id)
+            apply(from)
+            if (trial < current.cost && (best === null || trial < best.cost))
+              best = { cell, cost: trial }
+          }
+        }
+        if (best) {
+          unoccupy(id)
+          occupy(id, best.cell, item.cols, item.rows)
+          if (node) boxes.set(id, nodeBoxes(node, best.cell, unitHeight))
+          if (labelEdge && shape) {
+            labelRects.set(labelEdge.id, edgeLabelRect(shape, best.cell, unitHeight))
+            labelCenters.set(labelEdge.id, edgeLabelCenter(shape, best.cell, unitHeight))
+          }
+          current = totalCost()
+          improved = true
+          if (current.crossings === 0) return
+        }
+      }
+      if (!improved) return
+    }
+  }
+
   const groups: EntityGroup[] = []
   const addEntityEdge = (control: string, entity: string): void => {
     const id = `${control}->${entity}`
@@ -437,6 +544,27 @@ export function layoutDiagram(diagram: Diagram): LayoutResult {
     addEntityEdge(step.control, group.id)
     placeNear(group.id, step.control, "up")
   }
+
+  // 詰めると線の向きが変わるので、詰めてから直し、もう一度詰める
+  const reposition = (at: ReadonlyMap<string, Cell>): void => {
+    const all = [...items.entries()]
+    for (const [id] of all) unoccupy(id)
+    for (const [id, item] of all) {
+      const cell = at.get(id) ?? item.cell
+      occupy(id, cell, item.cols, item.rows)
+      const node = nodeById.get(id)
+      if (node) boxes.set(id, nodeBoxes(node, cell, unitHeight))
+    }
+    for (const edge of edges) {
+      const shape = shapes.get(edge.id)
+      const cell = items.get(edgeLabelId(edge))?.cell
+      if (!shape || !cell) continue
+      labelRects.set(edge.id, edgeLabelRect(shape, cell, unitHeight))
+      labelCenters.set(edge.id, edgeLabelCenter(shape, cell, unitHeight))
+    }
+  }
+  reposition(compact(items, unitHeight).at)
+  repair()
 
   const layout = compact(items, unitHeight)
 

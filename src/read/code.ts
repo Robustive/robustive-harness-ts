@@ -20,7 +20,7 @@ export interface CodeResult {
 
 interface MutableFacts {
   transitions: { from: string; to: string }[]
-  triggers: { scene: string; boundary: string }[]
+  triggers: { scene: string; boundary: string; screen: boolean }[]
   navigations: { goal: string; boundary: string }[]
 }
 
@@ -255,6 +255,8 @@ export function readCode(
 
     // 4. 始める呼び出し（`trigger(R.x.y.basics.X(…))`）
     const fileName = fileStem(sourceFile.fileName)
+    // 画面のファイル（`.vue`、`.tsx`）か。画面でない所の始める呼び出しは、バウンダリにしない（SPEC 4.4 節）
+    const screen = /\.(vue|tsx)$/.test(sourceFile.fileName)
     const collectTriggers = (node: ts.Node): void => {
       if (ts.isCallExpression(node) && calleeName(node) === options.trigger) {
         const arg = node.arguments[0]
@@ -288,7 +290,7 @@ export function readCode(
               f &&
               !f.triggers.some((t) => t.scene === scene.key && t.boundary === fileName)
             ) {
-              f.triggers.push({ scene: scene.key, boundary: fileName })
+              f.triggers.push({ scene: scene.key, boundary: fileName, screen })
             }
           }
         }

@@ -127,8 +127,8 @@ describe("layoutDiagram（見本のすべてのユースケース）", () => {
         expect(measureLayout(diagram, layout).overlaps).toBe(0)
       })
 
-      it("線は、ほかの記号の絵と名前、ほかの線の文字の上を、ほぼ通らない（R4 は努力）", () => {
-        expect(measureLayout(diagram, layout).crossings).toBeLessThanOrEqual(2)
+      it("線は、ほかの記号の絵と名前、ほかの線の文字の上を通らない（見本では 0。R4 は努力）", () => {
+        expect(measureLayout(diagram, layout).crossings).toBe(0)
       })
 
       it("同じ入力からは、同じ置き方", () => {
@@ -285,5 +285,55 @@ describe("線の文字の升（SPEC 7.1 節）", () => {
     expect(renderSvg(d2, l2)).toContain(
       `<g data-id="${plain.id.replace(/>/g, "&gt;")}" data-kind="edge" data-course="basics"><line `
     )
+  })
+})
+
+describe("置き方の直し（T-3.4）", () => {
+  const sc = (course: SceneDef["course"], key: string, from: string[] = []): SceneDef => ({
+    ...system(key),
+    course,
+    from
+  })
+
+  it("入る線の無いシーンは、先（そのシーンから進むシーン）の手前（左）の近くに置く", () => {
+    const { layout } = layoutOf([
+      sc("basics", "システムはAをする"),
+      sc("basics", "システムはBをする"),
+      sc("alternatives", "システムはCをする", ["システムはAをする"]),
+      sc("alternatives", "システムはXをする"),
+      sc("goals", "システムはDを出す", ["システムはCをする", "システムはXをする"])
+    ])
+    const orphan = layout.at.get("control:alternatives/システムはXをする")!
+    const next = layout.at.get("control:goals/システムはDを出す")!
+    expect(orphan[0]).toBeLessThan(next[0])
+    expect(Math.abs(orphan[1] - next[1])).toBeLessThanOrEqual(NODE_SPAN * 2)
+  })
+
+  it("先も無い、入る線の無いシーンは、図の下の端に、横に並べて置く", () => {
+    const { layout } = layoutOf([
+      sc("basics", "システムはAをする"),
+      sc("basics", "システムはBをする"),
+      sc("alternatives", "システムはXをする"),
+      sc("alternatives", "システムはYをする")
+    ])
+    const a = layout.at.get("control:basics/システムはAをする")!
+    const x = layout.at.get("control:alternatives/システムはXをする")!
+    const y = layout.at.get("control:alternatives/システムはYをする")!
+    expect(x[1]).toBeGreaterThan(a[1])
+    expect(y[1]).toBe(x[1])
+    expect(y[0]).toBeGreaterThan(x[0])
+  })
+
+  it("goals は、元のシーンを置いた直後に置く（元の右の升を取る）", () => {
+    const { layout } = layoutOf([
+      sc("basics", "システムはAをする"),
+      sc("alternatives", "Pの場合_システムはCをする", ["システムはAをする"]),
+      sc("alternatives", "システムはEをする", ["Pの場合_システムはCをする"]),
+      sc("goals", "システムはDを出す", ["Pの場合_システムはCをする"])
+    ])
+    const c = layout.at.get("control:alternatives/Pの場合_システムはCをする")!
+    const d = layout.at.get("control:goals/システムはDを出す")!
+    expect(d[1]).toBe(c[1])
+    expect(d[0]).toBe(c[0] + NODE_SPAN)
   })
 })
