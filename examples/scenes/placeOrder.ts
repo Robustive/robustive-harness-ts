@@ -52,15 +52,9 @@ export type PlaceOrderScenes = {
      * @from 支払いができた場合_システムは注文を確定する
      */
     システムは注文の完了を表示する: Empty
-    /**
-     * @boundary 入荷待ちの画面
-     * @from システムは入荷の知らせを登録する
-     */
+    /** @from システムは入荷の知らせを登録する */
     登録できた場合_システムは登録を知らせる: Empty
-    /**
-     * @boundary 支払いの画面
-     * @from システムは支払いをやり直す
-     */
+    /** @from システムは支払いをやり直す */
     やり直しもできない場合_サービスは注文を取り消す: Empty
   }
 }
@@ -76,10 +70,10 @@ export type CancelOrderScenes = {
   }
   alternatives: Empty
   goals: {
-    /**
-     * @boundary 注文の一覧
-     * @from システムは注文を取り消す
-     */
-    システムは取り消したことを表示する: Empty
+    /** @from システムは注文を取り消す */
+    システムは取り消したことを表示する: {
+      /** @entity 注文 */
+      order: OrderRecord
+    }
   }
 }

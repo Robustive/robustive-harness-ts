@@ -4,13 +4,13 @@ import type { UsecaseDef } from "./model.js"
 import { renderSvg } from "./svg.js"
 
 export * from "./model.js"
-export { buildDiagram, DEFAULT_ACTOR } from "./diagram.js"
+export { buildDiagram, DEFAULT_ACTOR, SAME_SCREEN } from "./diagram.js"
 export { layoutDiagram } from "./layout.js"
 export { renderSvg, FORMAT_VERSION } from "./svg.js"
 export { splitSceneName, usecaseNameOf } from "./sceneName.js"
 
 export interface DiagramFile {
-  /** `<ユースケース>.robustness.svg` */
+  /** `<ユースケース>.robustive.svg` */
   readonly fileName: string
   readonly svg: string
   readonly warnings: readonly string[]
@@ -20,5 +20,5 @@ export interface DiagramFile {
 export function generateDiagram(usecase: UsecaseDef): DiagramFile {
   const { diagram, warnings } = buildDiagram(usecase)
   const layout = layoutDiagram(diagram)
-  return { fileName: `${usecase.name}.robustness.svg`, svg: renderSvg(diagram, layout), warnings }
+  return { fileName: `${usecase.name}.robustive.svg`, svg: renderSvg(diagram, layout), warnings }
 }

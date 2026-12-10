@@ -7,14 +7,14 @@ import { run } from "../src/command.js"
 import { DIAGRAMS_DIR, SCENES_DIR, exampleFiles, exampleUsecases } from "./helpers.js"
 
 const expectedFiles = readdirSync(DIAGRAMS_DIR)
-  .filter((f) => f.endsWith(".robustness.svg"))
+  .filter((f) => f.endsWith(".robustive.svg"))
   .sort()
 
 describe("見本の図（文の見本と、1 バイトも違わない）", () => {
   it("見本のユースケースと、図のファイルが、1 対 1", () => {
     expect(
       exampleUsecases()
-        .map((u) => `${u.name}.robustness.svg`)
+        .map((u) => `${u.name}.robustive.svg`)
         .sort()
     ).toEqual(expectedFiles)
   })

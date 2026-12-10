@@ -6,7 +6,7 @@ import { readScenesFile } from "./read/scenes.js"
 export const USAGE = `使い方: robustive-d generate <Scenes のファイル…> [--out <フォルダ>]
 
   <Scenes のファイル…>  Robustive-ts の Scenes の型を書いた TypeScript のファイル
-  --out <フォルダ>      図（<ユースケース>.robustness.svg）を書くフォルダ。既定は、今のフォルダ
+  --out <フォルダ>      図（<ユースケース>.robustive.svg）を書くフォルダ。既定は、今のフォルダ
 `
 
 export interface Io {

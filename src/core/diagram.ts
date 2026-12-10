@@ -34,7 +34,12 @@ interface SceneEnds {
   readonly exit: string
   /** `ユーザは` のシーンのアクター */
   readonly actor: string | null
+  /** goals のコントロールの先に置くバウンダリ（SPEC 4.6 節） */
+  readonly goalBoundary: string | null
 }
+
+/** `@boundary` の無い goals の先に置くバウンダリの名前（SPEC 4.6 節） */
+export const SAME_SCREEN = "（元の画面）"
 
 function sceneLabel(scene: SceneDef): string {
   return `${scene.course}/${scene.key}`
@@ -98,15 +103,19 @@ export function buildDiagram(usecase: UsecaseDef): BuildResult {
     // 条件の文字は、入る線に出す。入る線が無ければ、条件ごと、記号や線の文字に出す（条件を落とさない）
     const shown = hasIncoming(scene) ? scene.body : scene.key
     if (scene.course === "goals") {
-      const name = scene.boundary ?? scene.body
-      const id = addNode("boundary", name, name)
-      ends.set(scene, { entry: id, exit: id, actor: null })
+      // goals は、コントロールと、その先のバウンダリ。`@boundary` が無ければ、シーンごとの「（元の画面）」
+      const id = addNode("control", scene.key, shown, `${scene.course}/${scene.key}`)
+      const boundary =
+        scene.boundary !== null
+          ? addNode("boundary", scene.boundary, scene.boundary)
+          : addNode("boundary", SAME_SCREEN, SAME_SCREEN, `${scene.course}/${scene.key}`)
+      ends.set(scene, { entry: id, exit: id, actor: null, goalBoundary: boundary })
     } else if (scene.subject === "user") {
       const actor = addNode("actor", scene.actor ?? DEFAULT_ACTOR, scene.actor ?? DEFAULT_ACTOR)
       const name = scene.boundary ?? usecase.name
       const boundary = addNode("boundary", name, name)
       addEdge(actor, boundary, shown, scene.course === "basics")
-      ends.set(scene, { entry: boundary, exit: boundary, actor })
+      ends.set(scene, { entry: boundary, exit: boundary, actor, goalBoundary: null })
     } else {
       if (scene.subject === "unknown") {
         warnings.push(
@@ -114,7 +123,7 @@ export function buildDiagram(usecase: UsecaseDef): BuildResult {
         )
       }
       const id = addNode("control", scene.key, shown, `${scene.course}/${scene.key}`)
-      ends.set(scene, { entry: id, exit: id, actor: null })
+      ends.set(scene, { entry: id, exit: id, actor: null, goalBoundary: null })
     }
   }
   const endsOf = (scene: SceneDef): SceneEnds => {
@@ -139,6 +148,14 @@ export function buildDiagram(usecase: UsecaseDef): BuildResult {
     if (scene.course !== "basics" && scene.from.length === 0) {
       warnings.push(`${sceneLabel(scene)}: @from が無いので、線なしで置く`)
     }
+  }
+
+  // goals のコントロールから、その先のバウンダリへ。文字は付けず、色は入る線に合わせる（緑が 1 本でもあれば緑）
+  for (const scene of usecase.scenes) {
+    const e = endsOf(scene)
+    if (e.goalBoundary === null) continue
+    const basics = [...edges.values()].some((x) => x.to === e.entry && x.basics)
+    addEdge(e.entry, e.goalBoundary, null, basics)
   }
 
   // エンティティ（引数の `@entity`）。コントロールとだけ、つなぐ
@@ -221,6 +238,7 @@ function planPlacement(
     } else {
       plan(e.entry, anchor, direction)
     }
+    if (e.goalBoundary !== null) plan(e.goalBoundary, e.entry, "right")
     for (const entity of sceneEntities.get(scene) ?? []) plan(entity, e.entry, "up")
   }
 
