@@ -124,7 +124,8 @@ export function planDiagrams(usecase: UsecaseDef, facts: UsecaseFacts): PlanResu
   for (let i = 1; i < basics.length; i++) {
     const prev = basics[i - 1]
     const cur = basics[i]
-    if (prev && cur) next.get(prev)?.push(cur)
+    // `ユーザは` のシーンへは、並びの順では進まない（いつも始まり。SPEC 5.2 節）
+    if (prev && cur && cur.subject !== "user") next.get(prev)?.push(cur)
   }
   for (const scene of usecase.scenes) {
     for (const src of sources.get(scene) ?? []) {
@@ -135,7 +136,7 @@ export function planDiagrams(usecase: UsecaseDef, facts: UsecaseFacts): PlanResu
   const triggered = (scene: SceneDef, screenOnly: boolean): boolean =>
     facts.triggers.some((t) => t.scene === scene.key && (t.screen || !screenOnly))
   const incoming = (scene: SceneDef): boolean =>
-    (scene.course === "basics" && basics.indexOf(scene) > 0) ||
+    (scene.course === "basics" && basics.indexOf(scene) > 0 && scene.subject !== "user") ||
     (sources.get(scene)?.length ?? 0) > 0
   // 始まり: 始める呼び出しがあるか、どこからも線が入らない `ユーザは` のシーン。画面が始める、ほかのシーンも
   const starts = usecase.scenes.filter(

@@ -60,7 +60,8 @@ export function readDiagramFile(svg: string): ReadFileResult {
         to: row.to,
         labels: row.labels ?? [],
         basics: row.basics === true,
-        arrow: true
+        arrow: true,
+        ...(row.error === true ? { error: true } : {})
       })
       continue
     }
@@ -70,6 +71,7 @@ export function readDiagramFile(svg: string): ReadFileResult {
       id: row.id,
       kind: row.kind,
       label: row.label ?? row.id,
+      ...(row.error === true ? { error: true } : {}),
       ...(row.kind === "entity" ? { for: row.for ?? [] } : {}),
       ...(row.side !== undefined
         ? { labelSide: row.side }
@@ -123,7 +125,12 @@ function definitionOf(model: DiagramFileModel): Diagram {
   const entityIds = new Set(model.diagram.nodes.filter((n) => n.kind === "entity").map((n) => n.id))
   const nodes = model.diagram.nodes
     .filter((n) => n.kind !== "entity")
-    .map((n) => ({ id: n.id, kind: n.kind, label: n.label }))
+    .map((n) => ({
+      id: n.id,
+      kind: n.kind,
+      label: n.label,
+      ...(n.error === true ? { error: true } : {})
+    }))
   const placementOrder: PlacementStep[] = nodes.map((n) => ({
     kind: "node",
     id: n.id,

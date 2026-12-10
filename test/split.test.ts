@@ -162,10 +162,12 @@ describe("分けた図の generate と check（見本のアプリ）", () => {
   const first = join(out, "placeOrder.ユーザは注文ボタンを押す.robustive.svg")
   const second = join(out, "placeOrder.ユーザは入荷の知らせを申し込む.robustive.svg")
 
-  it("1 つの画面（カート）から 2 つの操作が始まるので、2 枚に分ける。check は 0", () => {
+  it("1 つの画面（カート）から 2 つの操作が始まるので、操作ごとに分ける。check は 0", () => {
     expect(capture(["generate", ...args]).code).toBe(0)
     expect(readdirSync(out).sort()).toEqual([
       "placeOrder.ユーザは入荷の知らせを申し込む.robustive.svg",
+      // 画面から呼ばれていない操作も、始まり（その操作の 1 枚。SPEC 5.2 節）
+      "placeOrder.ユーザは注文を取り消す.robustive.svg",
       "placeOrder.ユーザは注文ボタンを押す.robustive.svg"
     ])
     // 分けるかは、まとめる前の画面（カート）で決める。カートと品物が始める操作は、その 1 枚の中で 1 つのバウンダリ（カート / 品物）

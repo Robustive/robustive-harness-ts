@@ -22,16 +22,19 @@ function rowKey(row: {
   readonly from?: string | undefined
   readonly to?: string | undefined
   readonly basics?: boolean | undefined
+  readonly error?: boolean | undefined
   readonly labels?: readonly string[] | undefined
 }): string {
   const parts: string[] = [row.kind]
   if (row.kind === "edge") {
     parts.push(`${row.from ?? "?"} から ${row.to ?? "?"}`)
     if (row.basics === true) parts.push("基本コース")
+    if (row.error === true) parts.push("誤り")
     if (row.labels !== undefined && row.labels.length > 0)
       parts.push(`文字: ${row.labels.join(" / ")}`)
   } else if (row.kind !== "label") {
     parts.push(`名前: ${row.label ?? "?"}`)
+    if (row.error === true) parts.push("誤り")
     if (row.kind === "entity") parts.push(`for: ${(row.for ?? []).join(", ")}`)
   }
   return `${row.id} (${parts.join(", ")})`
@@ -133,6 +136,18 @@ export function checkDiagram(part: DiagramPart, maxWidth: number, data: DiagramD
   const names = [...issues.nameCrossings, ...issues.ownNameCrossings]
   if (names.length > 0) {
     warnings.push(`線が名前の上を通る（${names.length}）: ${pairs(names, "が")}`)
+  }
+  // つながらないシーン（赤。SPEC 5.2 節）は、警告だけ
+  const unreached = [
+    ...diagram.edges
+      .filter((e) => e.error === true && kindOf.get(e.to) === "missing")
+      .map((e) => e.to),
+    ...diagram.nodes.filter((n) => n.error === true).map((n) => n.id)
+  ].sort(compareStrings)
+  if (unreached.length > 0) {
+    warnings.push(
+      `つながらないシーン（図では赤。画面から呼ばれていない操作か、入る線の無いシーン）（${unreached.length}）: ${unreached.join("、")}`
+    )
   }
   const width = maxC * UNIT_WIDTH
   if (maxWidth > 0 && width > maxWidth) {

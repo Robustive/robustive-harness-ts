@@ -29,6 +29,7 @@ interface MutableEdge {
   labels: string[]
   basics: boolean
   arrow: boolean
+  error: boolean
 }
 
 /** シーンが、図のどの記号に当たるか */
@@ -108,6 +109,8 @@ export function buildDiagram(
   const inc = (scene: SceneDef): boolean => only === null || only.has(scene)
   const nodes = new Map<string, DiagramNode>()
   const edges = new Map<string, MutableEdge>()
+  /** 誤りとして赤で描く記号（入る線の無いシーン。SPEC 5.2 節） */
+  const errorNodes = new Set<string>()
 
   const addNode = (kind: NodeKind, name: string, label: string, idName = name): string => {
     const id = `${kind}:${idName}`
@@ -115,16 +118,25 @@ export function buildDiagram(
     return id
   }
 
-  const addEdge = (from: string, to: string, label: string | null, basics: boolean): void => {
+  const addEdge = (
+    from: string,
+    to: string,
+    label: string | null,
+    basics: boolean,
+    error = false
+  ): void => {
     if (from === to) return
+    // 見えない記号（画面から呼ばれていない操作）からは、線を引かない（置き方のためだけ。SPEC 5.2 節）
+    if (nodes.get(from)?.kind === "missing") return
     const id = `${from}->${to}`
     const edge = edges.get(id)
     if (edge) {
       if (label !== null && !edge.labels.includes(label)) edge.labels.push(label)
       edge.basics = edge.basics || basics
+      edge.error = edge.error || error
       return
     }
-    edges.set(id, { from, to, labels: label === null ? [] : [label], basics, arrow: true })
+    edges.set(id, { from, to, labels: label === null ? [] : [label], basics, arrow: true, error })
   }
 
   const basicsScenes = usecase.scenes.filter((s) => s.course === "basics")
@@ -165,9 +177,10 @@ export function buildDiagram(
   }
   const startedElsewhere = (scene: SceneDef): boolean =>
     facts.triggers.some((t) => t.scene === scene.key && !t.screen)
-  // 入る線があるか（`ユーザは` でないシーンを始める画面からの線も、入る線）
+  // 入る線があるか（`ユーザは` でないシーンを始める画面からの線も、入る線）。
+  // `ユーザは` のシーンへは、basics の並びの順では、線を引かない（いつも始まり。SPEC 5.2 節）
   const hasIncoming = (scene: SceneDef): boolean =>
-    (scene.course === "basics" && basicsScenes.indexOf(scene) > 0) ||
+    (scene.course === "basics" && basicsScenes.indexOf(scene) > 0 && scene.subject !== "user") ||
     (sources.get(scene)?.length ?? 0) > 0 ||
     (scene.subject !== "user" && triggersOf(scene).length > 0)
 
@@ -188,6 +201,29 @@ export function buildDiagram(
           goalBoundary: null,
           starters: [],
           direct: shown
+        })
+        continue
+      }
+      if (
+        facts.sourceRead === true &&
+        scene.boundary === null &&
+        triggersOf(scene).length === 0 &&
+        !startedElsewhere(scene)
+      ) {
+        // 画面から呼ばれていない操作: バウンダリを出さず、アクターからの赤い矢印を、何も無い所
+        // （見えない記号）で終わらせる（SPEC 5.2 節）
+        const missing = addNode("missing", sceneLabel(scene), "")
+        addEdge(actor, missing, shown, scene.course === "basics", true)
+        warnings.push(
+          `${sceneLabel(scene)}: 画面から呼ばれていない操作（始める呼び出しも @boundary も無い）。バウンダリを出さず、アクターからの線を赤で、どこにも着けずに描く`
+        )
+        ends.set(scene, {
+          entries: [missing],
+          exits: [missing],
+          actor,
+          goalBoundary: null,
+          starters: [],
+          direct: null
         })
         continue
       }
@@ -257,11 +293,11 @@ export function buildDiagram(
     }
   }
 
-  // basics の並び（緑の線）
+  // basics の並び（緑の線）。`ユーザは` のシーンへは、引かない（SPEC 5.2 節）
   for (let i = 1; i < basicsScenes.length; i++) {
     const prev = basicsScenes[i - 1]
     const cur = basicsScenes[i]
-    if (!prev || !cur) continue
+    if (!prev || !cur || cur.subject === "user") continue
     connect(prev, cur, cur.condition, true)
   }
 
@@ -274,8 +310,17 @@ export function buildDiagram(
     // 画面が始める `ユーザは` のシーンは、アクターから始まるので、入る線が無くてよい
     const startedByCode =
       scene.subject === "user" && (triggersOf(scene).length > 0 || startedElsewhere(scene))
-    if (inc(scene) && scene.course !== "basics" && !hasIncoming(scene) && !startedByCode) {
+    const missing = inc(scene) && nodes.get(endsOf(scene).entries[0] ?? "")?.kind === "missing"
+    if (
+      inc(scene) &&
+      scene.course !== "basics" &&
+      !hasIncoming(scene) &&
+      !startedByCode &&
+      !missing
+    ) {
       warnings.push(`${sceneLabel(scene)}: 入る線が（コードにも @from にも）無いので、線なしで置く`)
+      // `ユーザは` でないシーンの記号と名前を、誤りとして赤で描く（SPEC 5.2 節）
+      if (scene.subject !== "user") for (const id of endsOf(scene).entries) errorNodes.add(id)
     }
   }
 
@@ -323,7 +368,9 @@ export function buildDiagram(
     nodes
   )
 
-  const sortedNodes = [...nodes.values()].sort((a, b) => compareStrings(a.id, b.id))
+  const sortedNodes = [...nodes.values()]
+    .map((n) => (errorNodes.has(n.id) ? { ...n, error: true } : n))
+    .sort((a, b) => compareStrings(a.id, b.id))
   const sortedEdges: DiagramEdge[] = [...edges.entries()]
     .sort(([a], [b]) => compareStrings(a, b))
     .map(([id, e]) => ({
@@ -332,7 +379,8 @@ export function buildDiagram(
       to: e.to,
       labels: e.labels,
       basics: e.basics,
-      arrow: e.arrow
+      arrow: e.arrow,
+      ...(e.error ? { error: true } : {})
     }))
 
   return {

@@ -37,6 +37,8 @@ const FONT_FAMILY =
   "'Hiragino Sans','Hiragino Kaku Gothic ProN','Noto Sans CJK JP','Noto Sans JP','Yu Gothic','Meiryo',sans-serif"
 const STROKE = "#222222"
 const BASICS_STROKE = "#2e7d32"
+/** 誤り（つながらないシーン。SPEC 5.2 節）の色 */
+const ERROR_STROKE = "#c62828"
 const TEXT_FILL = "#222222"
 const BACKGROUND = "#ffffff"
 const ARROW_HALF_WIDTH = 4
@@ -78,40 +80,45 @@ function multilineText(
 }
 
 function symbolSvg(node: DiagramNode, c: Point): string {
-  const s = `fill="${BACKGROUND}" stroke="${STROKE}" stroke-width="1.5"`
+  const stroke = node.error === true ? ERROR_STROKE : STROKE
+  const s = `fill="${BACKGROUND}" stroke="${stroke}" stroke-width="1.5"`
   const { x, y } = c
   switch (node.kind) {
+    case "missing":
+      // 見えない記号（絵なし）
+      return ""
     case "actor":
       // 棒人間
       return (
         `<circle cx="${num(x)}" cy="${num(y - 17)}" r="7" ${s}/>` +
         `<path d="M${num(x)} ${num(y - 10)}V${num(y + 6)}M${num(x - 12)} ${num(y - 4)}H${num(x + 12)}` +
-        `M${num(x - 10)} ${num(y + 22)}L${num(x)} ${num(y + 6)}L${num(x + 10)} ${num(y + 22)}" fill="none" stroke="${STROKE}" stroke-width="1.5"/>`
+        `M${num(x - 10)} ${num(y + 22)}L${num(x)} ${num(y + 6)}L${num(x + 10)} ${num(y + 22)}" fill="none" stroke="${stroke}" stroke-width="1.5"/>`
       )
     case "boundary":
       // 円の左に縦棒と、つなぐ短い横棒
       return (
-        `<path d="M${num(x - 22)} ${num(y - 18)}V${num(y + 18)}M${num(x - 22)} ${num(y)}H${num(x - 12)}" fill="none" stroke="${STROKE}" stroke-width="1.5"/>` +
+        `<path d="M${num(x - 22)} ${num(y - 18)}V${num(y + 18)}M${num(x - 22)} ${num(y)}H${num(x - 12)}" fill="none" stroke="${stroke}" stroke-width="1.5"/>` +
         `<circle cx="${num(x + 6)}" cy="${num(y)}" r="18" ${s}/>`
       )
     case "control":
       // 円の上に矢じり
       return (
         `<circle cx="${num(x)}" cy="${num(y)}" r="20" ${s}/>` +
-        `<path d="M${num(x + 5)} ${num(y - 26)}L${num(x - 3)} ${num(y - 20)}L${num(x + 5)} ${num(y - 14)}" fill="none" stroke="${STROKE}" stroke-width="1.5"/>`
+        `<path d="M${num(x + 5)} ${num(y - 26)}L${num(x - 3)} ${num(y - 20)}L${num(x + 5)} ${num(y - 14)}" fill="none" stroke="${stroke}" stroke-width="1.5"/>`
       )
     case "entity":
       // 円の下に横棒
       return (
         `<circle cx="${num(x)}" cy="${num(y)}" r="20" ${s}/>` +
-        `<path d="M${num(x - 20)} ${num(y + 20)}H${num(x + 20)}" fill="none" stroke="${STROKE}" stroke-width="1.5"/>`
+        `<path d="M${num(x - 20)} ${num(y + 20)}H${num(x + 20)}" fill="none" stroke="${stroke}" stroke-width="1.5"/>`
       )
   }
 }
 
 function nodeSvg(node: DiagramNode, layout: Layout): string {
   const cell = layout.at.get(node.id)
-  if (!cell) return ""
+  // 見えない記号は、絵も名前も描かない（データの行だけ。SPEC 5.2 節）
+  if (!cell || node.kind === "missing") return ""
   const cellHeight = layout.cell[1]
   const c = nodeCenter(node, cell, cellHeight)
   const a = nodeLabelAnchor(node, cell, cellHeight)
@@ -120,7 +127,7 @@ function nodeSvg(node: DiagramNode, layout: Layout): string {
     a.x,
     a.top,
     // 白い縁取り: 名前の上を線が通っても、文字が読めるように
-    ` fill="${TEXT_FILL}" stroke="${BACKGROUND}" stroke-width="3" stroke-linejoin="round" paint-order="stroke"`,
+    ` fill="${node.error === true ? ERROR_STROKE : TEXT_FILL}" stroke="${BACKGROUND}" stroke-width="3" stroke-linejoin="round" paint-order="stroke"`,
     a.anchor
   )
   return `<g data-id="${escapeXml(node.id)}" data-kind="${node.kind}">${symbolSvg(node, c)}${label}</g>`
@@ -296,7 +303,7 @@ function edgeSvg(
   const len = Math.hypot(b.x - a.x, b.y - a.y)
   const ux = (b.x - a.x) / len
   const uy = (b.y - a.y) / len
-  const color = edge.basics ? BASICS_STROKE : STROKE
+  const color = edge.error === true ? ERROR_STROKE : edge.basics ? BASICS_STROKE : STROKE
   let out = `<g data-id="${escapeXml(edge.id)}" data-kind="edge"${edge.basics ? ` data-course="basics"` : ""}>`
   if (jumps.length === 0) {
     out += `<line x1="${num(s.x)}" y1="${num(s.y)}" x2="${num(e.x)}" y2="${num(e.y)}" stroke="${color}" stroke-width="1.5"/>`
@@ -369,6 +376,7 @@ export function renderSvg(diagram: Diagram, layout: Layout, start: string | null
       kind: node.kind,
       at: [at[0], at[1]],
       label: node.label,
+      ...(node.error === true ? { error: true } : {}),
       ...(node.for === undefined ? {} : { for: node.for }),
       ...(node.labelAbove === true
         ? { name: "above" }
@@ -388,6 +396,7 @@ export function renderSvg(diagram: Diagram, layout: Layout, start: string | null
       from: edge.from,
       to: edge.to,
       ...(edge.basics ? { basics: true } : {}),
+      ...(edge.error === true ? { error: true } : {}),
       ...(edge.labels.length > 0 ? { labels: edge.labels } : {})
     }
     rows.push({ id: edge.id, json: JSON.stringify(row) })

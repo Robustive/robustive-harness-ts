@@ -16,6 +16,8 @@ export interface DataRow {
   readonly to?: string
   /** 基本コースの線か */
   readonly basics?: boolean
+  /** 誤りとして赤で描く記号か線か（SPEC 5.2 節） */
+  readonly error?: boolean
   /** 線の文字（行ごと） */
   readonly labels?: readonly string[]
   /** 記号の升 */
@@ -42,7 +44,7 @@ export interface DiagramData {
   readonly rows: readonly DataRow[]
 }
 
-const KINDS = new Set(["actor", "boundary", "control", "entity", "edge", "label"])
+const KINDS = new Set(["actor", "boundary", "control", "entity", "missing", "edge", "label"])
 
 function unescapeMetadata(text: string): string {
   return text.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&")
@@ -93,12 +95,14 @@ export function readDiagramData(svg: string): DiagramData | null {
       from?: string
       to?: string
       basics?: boolean
+      error?: boolean
       labels?: string[]
     } = { id: v.id, kind: v.kind as DataRow["kind"] }
     if (typeof v.label === "string") row.label = v.label
     if (typeof v.from === "string") row.from = v.from
     if (typeof v.to === "string") row.to = v.to
     if (v.basics === true) row.basics = true
+    if (v.error === true) row.error = true
     if (Array.isArray(v.labels) && v.labels.every((x) => typeof x === "string")) {
       row.labels = [...(v.labels as string[])]
     }

@@ -256,7 +256,9 @@ function load(options: GenerateOptions, io: Io): Loaded[] | null {
     usecase,
     facts: {
       ...(code?.facts.get(usecase.name) ?? NO_FACTS),
-      entities: typeEntities.get(usecase.name) ?? []
+      entities: typeEntities.get(usecase.name) ?? [],
+      // コードを読んだか（読んだのに、画面から呼ばれていない操作は、誤りとして見せる。SPEC 5.2 節）
+      sourceRead: code !== null
     }
   }))
 }

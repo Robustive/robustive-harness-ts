@@ -139,7 +139,7 @@ describe("見本のアプリの図（コードから読む。文の見本と、1
   const out = mkdtempSync(join(tmpdir(), "robustive-d-app-"))
   afterAll(() => rmSync(out, { recursive: true, force: true }))
 
-  it("generate --source --project の結果が、examples/app/diagrams と同じ。警告は無い", () => {
+  it("generate --source --project の結果が、examples/app/diagrams と同じ。警告は、画面から呼ばれていない操作の 1 つだけ", () => {
     const stderr: string[] = []
     const code = run(
       [
@@ -155,12 +155,51 @@ describe("見本のアプリの図（コードから読む。文の見本と、1
       ],
       { stdout: () => undefined, stderr: (t) => stderr.push(t) }
     )
-    expect(stderr.join("")).toBe("")
+    expect(stderr.join("")).toBe(
+      `警告: ${join(app, "src/domain/usecases/shop/placeOrder.ts")}: PlaceOrderScenes: alternatives/ユーザは注文を取り消す: 画面から呼ばれていない操作（始める呼び出しも @boundary も無い）。バウンダリを出さず、アクターからの線を赤で、どこにも着けずに描く\n`
+    )
     expect(code).toBe(0)
     const expected = readdirSync(join(app, "diagrams")).sort()
     expect(readdirSync(out).sort()).toEqual(expected)
     for (const f of expected) {
       expect(readFileSync(join(out, f))).toEqual(readFileSync(join(app, "diagrams", f)))
     }
+  })
+})
+
+describe("つながらないシーンを、誤りとして赤で見せる（SPEC 5.2 節）", () => {
+  const RED = `#c62828`
+  const app = (f: string): string =>
+    readFileSync(join(SCENES_DIR, "..", "app", "diagrams", f), "utf8")
+  const line = (svg: string, id: string): string =>
+    svg.split("\n").find((l) => l.startsWith(`  <g data-id="${id.replace(/>/g, "&gt;")}"`)) ?? ""
+
+  it("画面から呼ばれていない操作: アクターからの赤い矢印と赤い文字。バウンダリは無く、見えない記号は描かない", () => {
+    const svg = app("placeOrder.ユーザは注文を取り消す.robustive.svg")
+    const missing = "missing:alternatives/ユーザは注文を取り消す"
+    const arrow = line(svg, `actor:ユーザ->${missing}`)
+    expect(arrow).toContain(`stroke="${RED}"`)
+    expect(arrow).toContain(`<text text-anchor="middle" fill="${RED}">`)
+    expect(svg).toContain(`{"id":"${missing}","kind":"missing","at":`)
+    expect(svg).not.toContain(`data-id="${missing}"`)
+    expect(svg).not.toContain(`"kind":"boundary"`)
+    // 先のコントロールへは、線を引かない（赤くもしない）
+    expect(svg).not.toContain(`${missing}-&gt;`)
+    expect(line(svg, "control:alternatives/システムは注文を取り消す")).not.toContain(RED)
+  })
+
+  it("入る線の無い代替コースのシーン: 記号と名前を赤で描き、データの行に error を持つ", () => {
+    const svg = readFileSync(join(DIAGRAMS_DIR, "placeOrder.robustive.svg"), "utf8")
+    const id = "control:alternatives/システムは注文の控えを送り直す"
+    expect(svg).toMatch(
+      new RegExp(
+        `\\{"id":"${id}","kind":"control","at":\\[\\d+,\\d+\\],"label":"[^"]*","error":true\\}`
+      )
+    )
+    const g = line(svg, id)
+    expect(g).toContain(`<circle cx`)
+    expect(g.match(new RegExp(RED, "g"))?.length).toBe(3)
+    // ほかの記号は、赤くない
+    expect(svg.split("\n").filter((l) => l.includes(RED))).toEqual([g])
   })
 })

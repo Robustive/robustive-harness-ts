@@ -25,7 +25,8 @@ const diagramEl = document.getElementById("diagram") as HTMLDivElement
 let model: DiagramFileModel | null = null
 let drag: { state: DragState; pointerId: number } | null = null
 
-const MOVABLE = new Set(["actor", "boundary", "control", "entity"])
+const MOVABLE = new Set(["actor", "boundary", "control", "entity", "missing"])
+const SVG_NS = "http://www.w3.org/2000/svg"
 
 function setStatus(text: string, error = false): void {
   statusEl.textContent = text
@@ -48,14 +49,32 @@ function toDiagram(e: PointerEvent): Point | null {
 /** 図を描く。target は、動かしている記号の行き先（置けるかで、色を分ける） */
 function draw(shown: DiagramFileModel, target?: { id: string; cell: Cell; ok: boolean }): void {
   diagramEl.innerHTML = writeDiagramFile(shown)
-  if (!target) return
   const svg = svgOf()
   if (!svg) return
+  // 見えない記号（画面から呼ばれていない操作の行き先。SPEC 5.2 節）は、ファイルには絵が無い。
+  // エディタでは、掴めるように、うすい点線の枠を出す（ファイルには書かない）
+  const [cw, ch] = shown.layout.cell
+  for (const node of shown.diagram.nodes) {
+    const at = shown.layout.at.get(node.id)
+    if (node.kind !== "missing" || !at) continue
+    const g = document.createElementNS(SVG_NS, "g")
+    g.setAttribute("data-id", node.id)
+    g.setAttribute("data-kind", "missing")
+    const frame = document.createElementNS(SVG_NS, "rect")
+    frame.setAttribute("x", String(at[0] * cw + 8))
+    frame.setAttribute("y", String(at[1] * ch + 8))
+    frame.setAttribute("width", String(NODE_SPAN * cw - 16))
+    frame.setAttribute("height", String(NODE_SPAN * ch - 16))
+    frame.setAttribute("class", "missing")
+    g.appendChild(frame)
+    svg.appendChild(g)
+  }
+  if (!target) return
   for (const g of svg.querySelectorAll("g[data-id]")) {
     if (g.getAttribute("data-id") === target.id) g.classList.add("moving")
   }
   const [w, h] = shown.layout.cell
-  const rect = document.createElementNS("http://www.w3.org/2000/svg", "rect")
+  const rect = document.createElementNS(SVG_NS, "rect")
   rect.setAttribute("x", String(Math.max(0, target.cell[0]) * w))
   rect.setAttribute("y", String(Math.max(0, target.cell[1]) * h))
   rect.setAttribute("width", String(NODE_SPAN * w))

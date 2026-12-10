@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="448" height="120" viewBox="0 0 448 120" font-family="'Hiragino Sans','Hiragino Kaku Gothic ProN','Noto Sans CJK JP','Noto Sans JP','Yu Gothic','Meiryo',sans-serif" font-size="12">
+  <metadata id="robustive-d">
+{"format":2,"usecase":"placeOrder","start":"alternatives/ユーザは注文を取り消す","cell":[64,60],"size":[7,2]}
+{"id":"actor:ユーザ","kind":"actor","at":[0,0],"label":"ユーザ"}
+{"id":"actor:ユーザ-&gt;missing:alternatives/ユーザは注文を取り消す","kind":"edge","from":"actor:ユーザ","to":"missing:alternatives/ユーザは注文を取り消す","error":true,"labels":["ユーザは注文を取り消す"]}
+{"id":"control:alternatives/システムは注文を取り消す","kind":"control","at":[5,0],"label":"システムは注文を取り消す"}
+{"id":"label:actor:ユーザ-&gt;missing:alternatives/ユーザは注文を取り消す","kind":"label","t":0.5}
+{"id":"missing:alternatives/ユーザは注文を取り消す","kind":"missing","at":[3,0],"label":""}
+  </metadata>
+  <title>placeOrder</title>
+  <rect width="448" height="120" fill="#ffffff"/>
+  <g data-id="actor:ユーザ-&gt;missing:alternatives/ユーザは注文を取り消す" data-kind="edge"><line x1="88" y1="36" x2="230" y2="36" stroke="#c62828" stroke-width="1.5"/><rect x="114" y="19" width="90" height="34" fill="#ffffff"/><text text-anchor="middle" fill="#c62828"><tspan x="159" y="33">ユーザは</tspan><tspan x="159" y="49">注文を取り消す</tspan></text><path d="M230 36L221 40L221 32Z" fill="#c62828"/></g>
+  <g data-id="actor:ユーザ" data-kind="actor"><circle cx="64" cy="19" r="7" fill="#ffffff" stroke="#222222" stroke-width="1.5"/><path d="M64 26V42M52 32H76M54 58L64 42L74 58" fill="none" stroke="#222222" stroke-width="1.5"/><text text-anchor="middle" fill="#222222" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke"><tspan x="64" y="77">ユーザ</tspan></text></g>
+  <g data-id="control:alternatives/システムは注文を取り消す" data-kind="control"><circle cx="384" cy="36" r="20" fill="#ffffff" stroke="#222222" stroke-width="1.5"/><path d="M389 10L381 16L389 22" fill="none" stroke="#222222" stroke-width="1.5"/><text text-anchor="middle" fill="#222222" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke"><tspan x="384" y="77">システムは</tspan><tspan x="384" y="93">注文を取り消す</tspan></text></g>
+</svg>

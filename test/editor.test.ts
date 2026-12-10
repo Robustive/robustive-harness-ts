@@ -202,6 +202,27 @@ describe("エディタで動かした図は、CLI の check を通り、generate
       }
     })
   }
+
+  it("見えない記号（画面から呼ばれていない操作の行き先。SPEC 5.2 節）も動かせ、check と generate に合う", () => {
+    const c = cases[1]!
+    const out = join(dir, "見えない記号")
+    mkdirSync(out, { recursive: true })
+    for (const path of svgFiles(c.from)) copyFileSync(path, join(out, path.split("/").pop()!))
+    const path = join(out, "placeOrder.ユーザは注文を取り消す.robustive.svg")
+    const model = modelOf(path)
+    const id = "missing:alternatives/ユーザは注文を取り消す"
+    const [col, row] = model.layout.at.get(id)!
+    const moved = moveNode(model, id, [col, row + 2])
+    expect(moved.ok).toBe(true)
+    if (!moved.ok) return
+    expect(moved.svg).toContain(
+      `{"id":"${id}","kind":"missing","at":[${col},${row + 2}],"label":""}`
+    )
+    writeFileSync(path, moved.svg, "utf8")
+    expect(cli(["check", ...c.args, "--out", out])).toBe(0)
+    expect(cli(["generate", ...c.args, "--out", out])).toBe(0)
+    expect(readFileSync(path, "utf8")).toBe(moved.svg)
+  })
 })
 
 describe("エディタの束（esbuild）", () => {
@@ -235,7 +256,9 @@ describe("エディタの束（esbuild）", () => {
       textContent: "",
       className: "",
       classList: { add: () => undefined, remove: () => undefined },
-      addEventListener: () => undefined
+      addEventListener: () => undefined,
+      // DOM が無いので、描いた SVG は見つからない（点線の枠と、行き先の印は、出さない）
+      querySelector: () => null
     })
     const elements = { status: element(), diagram: element() }
     runInNewContext(code, {

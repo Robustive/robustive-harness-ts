@@ -88,6 +88,8 @@ function pageHtml(webview: vscode.Webview, script: vscode.Uri): string {
   #diagram g[data-kind="control"], #diagram g[data-kind="entity"] { cursor: grab; }
   #diagram.dragging, #diagram.dragging g { cursor: grabbing; }
   #diagram g.moving { opacity: 0.75; }
+  #diagram g[data-kind="missing"] { cursor: grab; }
+  #diagram rect.missing { fill: rgba(198, 40, 40, 0.04); stroke: #c62828; stroke-opacity: 0.45; stroke-width: 1; stroke-dasharray: 3 3; }
   #diagram rect.target { fill: none; stroke-width: 2; stroke-dasharray: 4 3; pointer-events: none; }
   #diagram rect.target.ok { stroke: #1565c0; }
   #diagram rect.target.ng { stroke: #d32f2f; fill: rgba(211, 47, 47, 0.08); }

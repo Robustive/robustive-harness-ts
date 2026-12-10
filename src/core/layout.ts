@@ -603,6 +603,13 @@ export function layoutDiagram(
     const first = group.controls[0]
     if (first !== undefined) parent.set(group.id, first)
   }
+  // 見えない記号（画面から呼ばれていない操作）と、その右隣に置く記号（線の無い所も、並びを保つ。SPEC 5.2 節）
+  const ties: [string, string][] = []
+  for (const step of diagram.placementOrder) {
+    if (step.kind !== "node" || step.anchor === null || step.direction !== "right") continue
+    const missing = (id: string): boolean => nodeById.get(id)?.kind === "missing"
+    if (missing(step.anchor) || missing(step.id)) ties.push([step.anchor, step.id])
+  }
   const improved = improveLayout({
     maxCols,
     nodes: [...nodeById.values()],
@@ -613,6 +620,7 @@ export function layoutDiagram(
     parent,
     fixed,
     unitHeight,
+    ties,
     ...(previous
       ? {
           keep: {

@@ -70,6 +70,11 @@ export interface UsecaseFacts {
   readonly navigations: readonly { readonly goal: string; readonly boundary: string }[]
   /** 型の宣言の `@entity` から読んだエンティティ */
   readonly entities: readonly { readonly scene: string; readonly entity: EntityRef }[]
+  /**
+   * コード（`--source`）を読んだか。読んだのに、始める呼び出しも `@boundary` も無い `ユーザは` のシーンは、
+   * 画面から呼ばれていない操作として、誤りの形で出す（SPEC 5.2 節）。無ければ、読んでいない
+   */
+  readonly sourceRead?: boolean
 }
 
 export const NO_FACTS: UsecaseFacts = {
@@ -79,7 +84,8 @@ export const NO_FACTS: UsecaseFacts = {
   entities: []
 }
 
-export type NodeKind = "actor" | "boundary" | "control" | "entity"
+/** missing: 画面から呼ばれていない操作の、バウンダリがあるはずの所（見えない記号。SPEC 5.2 節） */
+export type NodeKind = "actor" | "boundary" | "control" | "entity" | "missing"
 
 /** 図の記号 */
 export interface DiagramNode {
@@ -97,6 +103,8 @@ export interface DiagramNode {
    * labelAbove とは、どちらか 1 つ
    */
   readonly labelSide?: LabelSide
+  /** 誤り（入る線の無いシーン）として、赤で描くか（SPEC 5.2 節） */
+  readonly error?: boolean
 }
 
 /** 名前を、記号の横に出す側 */
@@ -114,6 +122,8 @@ export interface DiagramEdge {
   readonly basics: boolean
   /** 矢印を付けるか（エンティティへの線には付けない） */
   readonly arrow: boolean
+  /** 誤り（画面から呼ばれていない操作）として、赤で描くか（SPEC 5.2 節） */
+  readonly error?: boolean
 }
 
 export interface Diagram {
