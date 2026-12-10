@@ -1,4 +1,4 @@
-import type { Cell, NodeKind } from "./model.js"
+import type { Cell, LabelSide, NodeKind } from "./model.js"
 import { compareStrings } from "./model.js"
 
 /**
@@ -13,6 +13,8 @@ export interface DataRow {
   readonly at?: Cell
   /** 名前を記号の上に出すか（`"name":"above"`） */
   readonly above?: boolean
+  /** 名前を記号の横に出すか（`"name":"left"`、`"name":"right"`） */
+  readonly side?: LabelSide
   /** エンティティを共有するコントロール */
   readonly for?: readonly string[]
   /** 線の文字の t */
@@ -72,11 +74,13 @@ export function readDiagramData(svg: string): DiagramData | null {
       kind: DataRow["kind"]
       at?: Cell
       above?: boolean
+      side?: LabelSide
       for?: string[]
       t?: number
     } = { id: v.id, kind: v.kind as DataRow["kind"] }
     if (isCell(v.at)) row.at = [v.at[0], v.at[1]]
     if (v.name === "above") row.above = true
+    if (v.name === "left" || v.name === "right") row.side = v.name
     if (Array.isArray(v.for) && v.for.every((x) => typeof x === "string")) {
       row.for = [...(v.for as string[])]
     }
@@ -94,6 +98,8 @@ export interface PreviousLayout {
   readonly nodes: ReadonlyMap<string, { kind: NodeKind; at: Cell }>
   /** 名前を記号の上に出していた記号 */
   readonly above: ReadonlySet<string>
+  /** 名前を記号の横に出していた記号 */
+  readonly sides: ReadonlyMap<string, LabelSide>
   /** 線の文字の id から、t */
   readonly t: ReadonlyMap<string, number>
   /** エンティティの id から、共有するコントロール */
@@ -104,6 +110,7 @@ export interface PreviousLayout {
 export function previousLayoutOf(data: DiagramData): PreviousLayout {
   const nodes = new Map<string, { kind: NodeKind; at: Cell }>()
   const above = new Set<string>()
+  const sides = new Map<string, LabelSide>()
   const t = new Map<string, number>()
   const entities = new Map<string, readonly string[]>()
   for (const row of data.rows) {
@@ -114,9 +121,10 @@ export function previousLayoutOf(data: DiagramData): PreviousLayout {
     if (!row.at) continue
     nodes.set(row.id, { kind: row.kind, at: row.at })
     if (row.above === true) above.add(row.id)
+    if (row.side !== undefined) sides.set(row.id, row.side)
     if (row.kind === "entity") entities.set(row.id, row.for ?? [])
   }
-  return { nodes, above, t, entities }
+  return { nodes, above, sides, t, entities }
 }
 
 /** エンティティの id（`entity:<名前>@<コース>/<シーンの鍵>`）から、名前 */

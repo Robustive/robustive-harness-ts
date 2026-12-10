@@ -21,7 +21,13 @@ import {
   type Point,
   type Rect
 } from "./geometry.js"
-import { compareStrings, type Cell, type DiagramEdge, type DiagramNode } from "./model.js"
+import {
+  compareStrings,
+  type Cell,
+  type DiagramEdge,
+  type DiagramNode,
+  type LabelSide
+} from "./model.js"
 
 /**
  * 置いたあとの直し（SPEC 6.6 節）。初めの置き方（重みの小さい升を、1 つずつ選ぶ）のあとで、
@@ -101,8 +107,12 @@ export interface Improved {
   readonly size: [number, number]
   /** 名前を記号の上に出す記号 */
   readonly above: ReadonlySet<string>
+  /** 名前を記号の横に出す記号と、その側 */
+  readonly sides: ReadonlyMap<string, LabelSide>
   /** 引き継いだ t が重なったので、選び直した線の文字（線の id） */
   readonly replaced: readonly string[]
+  /** 引き継いだ横の名前が重なったので、下に戻した記号 */
+  readonly namesReset: readonly string[]
 }
 
 export interface ImproveInput {
@@ -139,6 +149,8 @@ export interface ImproveInput {
     readonly labels: ReadonlySet<string>
     /** 名前を記号の上に出していた記号 */
     readonly above: ReadonlySet<string>
+    /** 名前を記号の横に出していた記号 */
+    readonly sides?: ReadonlyMap<string, LabelSide>
   }
 }
 
@@ -214,6 +226,8 @@ export function improveLayout(input: ImproveInput): Improved {
   }
   /** 名前を記号の上に出す記号（SPEC 6.6 節。ほかは下） */
   const above = new Set<string>(input.keep?.above ?? [])
+  /** 名前を記号の横に出す記号（上とは、どちらか 1 つ） */
+  const sides = new Map<string, LabelSide>(input.keep?.sides ?? [])
   const keptNodes = input.keep?.nodes ?? new Set<string>()
   const keptLabels = input.keep?.labels ?? new Set<string>()
   const inherit = input.keep !== undefined
@@ -298,7 +312,13 @@ export function improveLayout(input: ImproveInput): Improved {
     const node = nodeById.get(id)
     const cell = items.get(id)?.cell
     if (!node || !cell) return undefined
-    const shown: DiagramNode = above.has(id) ? { ...node, labelAbove: true } : node
+    const side = sides.get(id)
+    const shown: DiagramNode =
+      side !== undefined
+        ? { ...node, labelSide: side }
+        : above.has(id)
+          ? { ...node, labelAbove: true }
+          : node
     const g = {
       center: nodeCenter(shown, cell, unitHeight),
       boxes: nodeBoxes(shown, cell, unitHeight)
@@ -350,6 +370,14 @@ export function improveLayout(input: ImproveInput): Improved {
   const usedLines = (): { cols: Set<number>; rows: Set<number> } => {
     const cols = new Set(colCount.keys())
     const rows = new Set(rowCount.keys())
+    // 横に出した名前が掛かる升も、図の大きさに入れる
+    for (const id of sides.keys()) {
+      const g = geomOf(id)
+      if (!g) continue
+      const [c0, r0, c1, r1] = rectCells(g.boxes.label, unitHeight)
+      for (let c = c0; c <= c1; c++) cols.add(c)
+      for (let r = r0; r <= r1; r++) rows.add(r)
+    }
     for (const e of labelled) {
       const place = labelOf(e)
       if (!place) continue
@@ -454,6 +482,20 @@ export function improveLayout(input: ImproveInput): Improved {
         }
       } else {
         for (const id of movedNodes) overlaps += labelNodeOverlaps(rect, id)
+      }
+    }
+    // 横に出した名前と、ほかの記号の絵と名前の重なり（R2。下と上の名前は、記号の升の中に収まる）
+    for (const s of sides.keys()) {
+      const gs = geomOf(s)
+      if (!gs) continue
+      for (const id of nodeIds) {
+        if (id === s || !(movedNodes.has(s) || movedNodes.has(id))) continue
+        const g = geomOf(id)
+        if (!g) continue
+        if (rectsOverlap(gs.boxes.label, g.boxes.symbol)) overlaps++
+        // 横どうしは、1 度だけ数える
+        if (sides.has(id) && compareStrings(id, s) < 0) continue
+        if (rectsOverlap(gs.boxes.label, g.boxes.label)) overlaps++
       }
     }
     return [overlaps, 0, crossings, hits, soft]
@@ -931,7 +973,7 @@ export function improveLayout(input: ImproveInput): Improved {
    * 上から下へは、点数が上がらなければ採る（同じなら、下）
    */
   const trySides = (ids: readonly string[]): boolean => {
-    for (const id of ids) if (keptNodes.has(id)) return false
+    for (const id of ids) if (keptNodes.has(id) || sides.has(id)) return false
     for (const id of ids) if (!above.has(id) && !nameCrossed(id)) return false
     const toBelow = ids.every((id) => above.has(id))
     const scope = affected(ids, [])
@@ -946,9 +988,77 @@ export function improveLayout(input: ImproveInput): Improved {
     current = fullScore()
     return true
   }
+  type NameSide = "below" | "above" | LabelSide
+  /**
+   * 横に出す名前を試すか。初めは、上と下だけで探し、そのあとで、横も試して、続けて探す
+   * （採るのは点数が下がる動きだけなので、横を足しても、上と下だけの結果より悪くならない）
+   */
+  let allowSides = false
+  const sideOf = (id: string): NameSide => sides.get(id) ?? (above.has(id) ? "above" : "below")
+  const setSide = (id: string, side: NameSide): void => {
+    above.delete(id)
+    sides.delete(id)
+    if (side === "above") above.add(id)
+    else if (side !== "below") sides.set(id, side)
+    forgetNode(id)
+  }
+  /** 線が、記号 id の名前の上を通るか（つながる線でなくても） */
+  const nameHitByAny = (id: string): boolean => {
+    const g = geomOf(id)
+    if (!g) return false
+    return edges.some((e) => {
+      const route = routeOf(e)
+      return route !== null && routeHitsRect(route, g.boxes.label)
+    })
+  }
+  /** 使っている列の範囲（左の端、右の端） */
+  const colExtent = (): [number, number] => {
+    const { cols } = usedLines()
+    return [Math.min(...cols), Math.max(...cols)]
+  }
+  /**
+   * 名前を、記号の横（右、左）に出すかを決める（1 つの記号）。
+   * - 今が下か上で、その名前の上を線が通るときだけ、右と左を試し、点数が下がる側を採る
+   * - 今が横なら、下、上、もう片方の横を試す。下と上は、点数が上がらなければ採る（横から戻す）
+   * 横は、図の列の範囲を広げるなら、試さない
+   */
+  const trySideways = (id: string): boolean => {
+    if (keptNodes.has(id)) return false
+    const cur = sideOf(id)
+    const sideways = cur === "left" || cur === "right"
+    if (!sideways && !nameHitByAny(id)) return false
+    const scope = affected([id], [])
+    const extent = colExtent()
+    const base = scoreOf(scope)
+    let best: { side: NameSide; score: Score } = { side: cur, score: base }
+    const candidates: NameSide[] = sideways
+      ? ["below", "above", "right", "left"]
+      : ["right", "left"]
+    for (const side of candidates) {
+      if (side === cur) continue
+      setSide(id, side)
+      if (side === "left" || side === "right") {
+        const [lo, hi] = colExtent()
+        if (lo < extent[0] || hi > extent[1]) continue
+      }
+      const score = scoreOf(scope)
+      const back = side === "below" || side === "above"
+      if (better(score, best.score) || (back && best.side === cur && !better(base, score))) {
+        best = { side, score }
+      }
+    }
+    setSide(id, best.side)
+    if (best.side === cur) return false
+    current = fullScore()
+    return true
+  }
   const sidePass = (): boolean => {
     let improved = false
-    for (const id of nodeIds) if (trySides([id])) improved = true
+    // 上と下（つながる線が、下の名前を通るときに、上を試す）。そのあとで、横
+    for (const id of nodeIds) {
+      if (trySides([id])) improved = true
+      if (allowSides && trySideways(id)) improved = true
+    }
     // 線でつながる 2 つを、同時に
     for (const e of edges) if (e.from !== e.to && trySides([e.from, e.to])) improved = true
     return improved
@@ -956,7 +1066,30 @@ export function improveLayout(input: ImproveInput): Improved {
 
   load({ items: new Map(input.items), t: new Map(input.t) })
   const replaced: string[] = []
+  const namesReset: string[] = []
   if (inherit) {
+    // 引き継いだ横の名前が、ほかの記号の絵か名前、線の文字に重なるか、図の左へはみ出すなら、下に戻す
+    for (const id of [...sides.keys()].sort(compareStrings)) {
+      const g = geomOf(id)
+      if (!g) continue
+      const name = g.boxes.label
+      let bad = name.x < 0
+      for (const other of nodeIds) {
+        if (bad || other === id) continue
+        const o = geomOf(other)
+        if (o && (rectsOverlap(name, o.boxes.symbol) || rectsOverlap(name, o.boxes.label))) {
+          bad = true
+        }
+      }
+      for (const e of labelled) {
+        const place = bad ? null : labelOf(e)
+        if (place && rectsOverlap(inflateRect(place.rect, EDGE_LABEL_CLEARANCE), name)) bad = true
+      }
+      if (bad) {
+        setSide(id, "below")
+        namesReset.push(id)
+      }
+    }
     // 引き継いだ t が重なるものは、選び直す（SPEC 6.3 節）。記号は動かさない
     for (const e of labelled) {
       if (!conflicts(e)) continue
@@ -973,26 +1106,32 @@ export function improveLayout(input: ImproveInput): Improved {
     }
   }
   current = fullScore()
-  // 初めに、名前の側を決める（動かす動きを、名前の側を決めたうえで比べるため）
-  sidePass()
-  for (let round = 0; round < MAX_ROUNDS; round++) {
-    let improved = false
-    // まとまり（枝）: 根の id の順
-    for (const root of nodeIds) {
-      if (!children.has(root) && !input.parent.has(root)) continue
-      if (tryBest(groupTrials(root))) improved = true
+  const search = (): void => {
+    // 初めに、名前の側を決める（動かす動きを、名前の側を決めたうえで比べるため）
+    sidePass()
+    for (let round = 0; round < MAX_ROUNDS; round++) {
+      let improved = false
+      // まとまり（枝）: 根の id の順
+      for (const root of nodeIds) {
+        if (!children.has(root) && !input.parent.has(root)) continue
+        if (tryBest(groupTrials(root))) improved = true
+      }
+      // 1 つずつ: 記号の id の順、線の文字（線の id の順）
+      for (const id of [...items.keys()].sort(compareStrings)) {
+        if (tryBest(nodeTrials(id))) improved = true
+      }
+      for (const id of labelledIds) if (tryBest(labelTrials(id))) improved = true
+      // 交わる線の、端の記号どうしの入れ替え
+      if (current[2] > 0 && tryBest(swapTrials())) improved = true
+      // 名前の側: 記号の id の順、線の id の順
+      if (sidePass()) improved = true
+      if (!improved) break
     }
-    // 1 つずつ: 記号の id の順、線の文字（線の id の順）
-    for (const id of [...items.keys()].sort(compareStrings)) {
-      if (tryBest(nodeTrials(id))) improved = true
-    }
-    for (const id of labelledIds) if (tryBest(labelTrials(id))) improved = true
-    // 交わる線の、端の記号どうしの入れ替え
-    if (current[2] > 0 && tryBest(swapTrials())) improved = true
-    // 名前の側: 記号の id の順、線の id の順
-    if (sidePass()) improved = true
-    if (!improved) break
   }
+  search()
+  // 横に出す名前も試して、続けて探す（SPEC 6.6 節）
+  allowSides = true
+  search()
 
   const { cols, rows } = usedLines()
   const at = new Map<string, Cell>()
@@ -1006,6 +1145,8 @@ export function improveLayout(input: ImproveInput): Improved {
     // 左上は 0, 0。線の文字の置き場のために、詰めずに残した空の列と行も含む
     size: [Math.max(Math.max(...cols) + 1, NODE_SPAN), Math.max(Math.max(...rows) + 1, NODE_SPAN)],
     above: new Set([...above].sort(compareStrings)),
-    replaced
+    sides: new Map([...sides].sort(([a], [b]) => compareStrings(a, b))),
+    replaced,
+    namesReset
   }
 }

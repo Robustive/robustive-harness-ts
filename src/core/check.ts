@@ -1,5 +1,5 @@
 import { type DiagramData, previousLayoutOf } from "./data.js"
-import { NODE_SPAN, UNIT_WIDTH, edgeLabelId } from "./geometry.js"
+import { NODE_SPAN, UNIT_WIDTH, edgeLabelId, nodeBoxes } from "./geometry.js"
 import { layoutDiagram } from "./layout.js"
 import { layoutIssues } from "./measure.js"
 import { compareStrings, type Cell, type Diagram, type Layout } from "./model.js"
@@ -83,8 +83,17 @@ export function checkDiagram(part: DiagramPart, maxWidth: number, data: DiagramD
     ...diagram,
     nodes: diagram.nodes.map((n) => {
       const rest = { id: n.id, kind: n.kind, label: n.label, ...(n.for ? { for: n.for } : {}) }
-      return byId.get(n.id)?.above === true ? { ...rest, labelAbove: true } : rest
+      const row = byId.get(n.id)
+      if (row?.side !== undefined) return { ...rest, labelSide: row.side }
+      return row?.above === true ? { ...rest, labelAbove: true } : rest
     })
+  }
+  // 横に出した名前が、記号の升の外へ出る分も、図の幅に入れる
+  for (const node of raw.nodes) {
+    const cell = at.get(node.id)
+    if (!cell || node.labelSide === undefined) continue
+    const name = nodeBoxes(node, cell, data.cell[1]).label
+    maxC = Math.max(maxC, Math.ceil((name.x + name.w) / UNIT_WIDTH))
   }
   const layout: Layout = { cell: [UNIT_WIDTH, data.cell[1]], size: [maxC, maxR], at, t }
   const issues = layoutIssues(raw, layout)

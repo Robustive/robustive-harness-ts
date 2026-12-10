@@ -618,11 +618,15 @@ export function layoutDiagram(
           keep: {
             nodes: keptNodes,
             labels: keptLabels,
-            above: new Set([...previous.above].filter((id) => keptNodes.has(id)))
+            above: new Set([...previous.above].filter((id) => keptNodes.has(id))),
+            sides: new Map([...previous.sides].filter(([id]) => keptNodes.has(id)))
           }
         }
       : {})
   })
+  for (const id of improved.namesReset) {
+    notices.push(`引き継いだ名前の側（横）が重なるので、下に戻した: ${id}`)
+  }
   for (const id of improved.replaced) {
     notices.push(`引き継いだ線の文字の位置が重なるので、置き直した: label:${id}`)
   }
@@ -640,8 +644,11 @@ export function layoutDiagram(
   }
 
   // 名前の側は、置いたあとの探しが決める（SPEC 6.6 節）。上のときだけ、labelAbove を持つ
-  const shown = (node: DiagramNode): DiagramNode =>
-    improved.above.has(node.id) ? { ...node, labelAbove: true } : node
+  const shown = (node: DiagramNode): DiagramNode => {
+    const side = improved.sides.get(node.id)
+    if (side !== undefined) return { ...node, labelSide: side }
+    return improved.above.has(node.id) ? { ...node, labelAbove: true } : node
+  }
   const nodes: DiagramNode[] = diagram.nodes.map(shown)
   for (const group of groups) {
     nodes.push(

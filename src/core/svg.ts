@@ -9,7 +9,7 @@ import {
   edgeLabelPlace,
   edgeLabelShape,
   edgeLine,
-  labelTop,
+  nodeLabelAnchor,
   nodeCenter,
   nodeBoxes,
   nodeLabelLines,
@@ -58,14 +58,20 @@ function escapeMetadata(json: string): string {
 }
 
 /** 複数行の文字（`<tspan>` で行を分ける）。y は 1 行目の上 */
-function multilineText(lines: readonly string[], cx: number, top: number, attrs: string): string {
+function multilineText(
+  lines: readonly string[],
+  cx: number,
+  top: number,
+  attrs: string,
+  anchor: "middle" | "start" | "end" = "middle"
+): string {
   const spans = lines
     .map(
       (line, i) =>
         `<tspan x="${num(cx)}" y="${num(top + (i + 1) * LINE_HEIGHT - 3)}">${escapeXml(line)}</tspan>`
     )
     .join("")
-  return `<text text-anchor="middle"${attrs}>${spans}</text>`
+  return `<text text-anchor="${anchor}"${attrs}>${spans}</text>`
 }
 
 function symbolSvg(node: DiagramNode, c: Point): string {
@@ -105,12 +111,14 @@ function nodeSvg(node: DiagramNode, layout: Layout): string {
   if (!cell) return ""
   const cellHeight = layout.cell[1]
   const c = nodeCenter(node, cell, cellHeight)
+  const a = nodeLabelAnchor(node, cell, cellHeight)
   const label = multilineText(
     nodeLabelLines(node),
-    c.x,
-    cell[1] * cellHeight + labelTop(node),
+    a.x,
+    a.top,
     // 白い縁取り: 名前の上を線が通っても、文字が読めるように
-    ` fill="${TEXT_FILL}" stroke="${BACKGROUND}" stroke-width="3" stroke-linejoin="round" paint-order="stroke"`
+    ` fill="${TEXT_FILL}" stroke="${BACKGROUND}" stroke-width="3" stroke-linejoin="round" paint-order="stroke"`,
+    a.anchor
   )
   return `<g data-id="${escapeXml(node.id)}" data-kind="${node.kind}">${symbolSvg(node, c)}${label}</g>`
 }
@@ -357,7 +365,11 @@ export function renderSvg(diagram: Diagram, layout: Layout, start: string | null
       kind: node.kind,
       at: [at[0], at[1]],
       ...(node.for === undefined ? {} : { for: node.for }),
-      ...(node.labelAbove === true ? { name: "above" } : {})
+      ...(node.labelAbove === true
+        ? { name: "above" }
+        : node.labelSide !== undefined
+          ? { name: node.labelSide }
+          : {})
     }
     rows.push({ id: node.id, json: JSON.stringify(row) })
   }

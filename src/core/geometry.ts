@@ -258,7 +258,8 @@ export function labelTop(node: DiagramNode): number {
  * 升の高さは、名前が下にあるときの高さ LABEL_TOP + 行 × LINE_HEIGHT + 余白 以上なので、足りる）
  */
 export function nodeCenter(node: DiagramNode, cell: Cell, unitHeight: number): Point {
-  if (node.labelAbove !== true) return symbolCenter(cell, unitHeight)
+  if (node.labelAbove !== true || node.labelSide !== undefined)
+    return symbolCenter(cell, unitHeight)
   const lines = nodeLabelLines(node).length
   return {
     x: cell[0] * UNIT_WIDTH + NODE_WIDTH / 2,
@@ -268,6 +269,25 @@ export function nodeCenter(node: DiagramNode, cell: Cell, unitHeight: number): P
 
 /** 記号の絵の半分の大きさ（四角で見積もる） */
 export const SYMBOL_HALF = 24
+/** 名前を記号の横に出すとき: 記号の絵の端から、名前の端まで */
+export const LABEL_SIDE_GAP = 6
+
+/** 名前の文字の置き方（左右の基準の x と、1 行目の上の y、寄せ方） */
+export function nodeLabelAnchor(
+  node: DiagramNode,
+  cell: Cell,
+  unitHeight: number
+): { x: number; top: number; anchor: "middle" | "start" | "end" } {
+  const c = nodeCenter(node, cell, unitHeight)
+  if (node.labelSide !== undefined) {
+    // 横に出す名前は、記号の側に寄せ、縦は、記号の真ん中に合わせる
+    const top = c.y - (nodeLabelLines(node).length * LINE_HEIGHT) / 2
+    return node.labelSide === "right"
+      ? { x: c.x + SYMBOL_HALF + LABEL_SIDE_GAP, top, anchor: "start" }
+      : { x: c.x - SYMBOL_HALF - LABEL_SIDE_GAP, top, anchor: "end" }
+  }
+  return { x: c.x, top: cell[1] * unitHeight + labelTop(node), anchor: "middle" }
+}
 
 export interface NodeBoxes {
   /** 記号の絵 */
@@ -283,11 +303,13 @@ export function nodeBoxes(node: DiagramNode, cell: Cell, unitHeight: number): No
   let w = 0
   for (const line of lines) w = Math.max(w, textWidth(line, FONT_SIZE))
   const pad = 2
+  const a = nodeLabelAnchor(node, cell, unitHeight)
+  const left = a.anchor === "middle" ? a.x - w / 2 : a.anchor === "start" ? a.x : a.x - w
   return {
     symbol: { x: c.x - SYMBOL_HALF, y: c.y - SYMBOL_HALF, w: SYMBOL_HALF * 2, h: SYMBOL_HALF * 2 },
     label: {
-      x: c.x - w / 2 - pad,
-      y: cell[1] * unitHeight + labelTop(node) - pad,
+      x: left - pad,
+      y: a.top - pad,
       w: w + pad * 2,
       h: lines.length * LINE_HEIGHT + pad * 2
     }

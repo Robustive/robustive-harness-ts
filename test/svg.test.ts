@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { UNIT_WIDTH } from "../src/core/geometry.js"
+import { UNIT_WIDTH, nodeBoxes } from "../src/core/geometry.js"
 import type { Cell, Diagram, DiagramEdge, Layout } from "../src/core/model.js"
 import { JUMP_RADIUS, edgeJumps, renderSvg } from "../src/core/svg.js"
 
@@ -86,5 +86,40 @@ describe("線のジャンプ（SPEC 7.2 節）", () => {
     const one: Diagram = { ...d, edges: d.edges.slice(0, 1) }
     expect(edgeJumps(one, l).size).toBe(0)
     expect(renderSvg(one, l)).not.toContain(" A")
+  })
+})
+
+describe("名前を記号の横に出す（SPEC 6.6 節）", () => {
+  const { d, l } = crossing(false, false)
+  const sided: Diagram = {
+    ...d,
+    nodes: d.nodes.map((n) =>
+      n.id === "control:a"
+        ? { ...n, labelSide: "right" as const }
+        : n.id === "control:b"
+          ? { ...n, labelSide: "left" as const }
+          : n
+    )
+  }
+
+  it("右は左寄せ、左は右寄せ。縦は記号の真ん中。データの行は name に left か right", () => {
+    const svg = renderSvg(sided, l)
+    expect(svg).toContain(`{"id":"control:a","kind":"control","at":[0,0],"name":"right"}`)
+    expect(svg).toContain(`{"id":"control:b","kind":"control","at":[6,0],"name":"left"}`)
+    const a = edgeRow(svg, "control:a")
+    const b = edgeRow(svg, "control:b")
+    expect(a).toContain(`text-anchor="start"`)
+    expect(b).toContain(`text-anchor="end"`)
+    expect(edgeRow(svg, "control:c")).toContain(`text-anchor="middle"`)
+  })
+
+  it("名前の範囲は、記号の絵の横に並び、縦は記号の真ん中に合う", () => {
+    const node = sided.nodes.find((n) => n.id === "control:a")!
+    const right = nodeBoxes(node, [0, 0], 60)
+    expect(right.label.x).toBeGreaterThan(right.symbol.x + right.symbol.w)
+    const mid = (r: { y: number; h: number }) => r.y + r.h / 2
+    expect(Math.abs(mid(right.label) - mid(right.symbol))).toBeLessThan(1)
+    const left = nodeBoxes({ ...node, labelSide: "left" }, [4, 0], 60)
+    expect(left.label.x + left.label.w).toBeLessThan(left.symbol.x)
   })
 })

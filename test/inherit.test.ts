@@ -114,6 +114,25 @@ describe("位置の引き継ぎ（SPEC 6.3 節）", () => {
     expect(readFileSync(svg, "utf8")).toBe(fresh)
   })
 
+  it("手で横に出した名前（name: right）を保つ。重なる横の名前は、下に戻して知らせる。check は重なりを落とす", () => {
+    const { file, out, svg } = setup(scenes("Empty", GOALS))
+    cli(["generate", file, "--out", out])
+    const END = "boundary:goals/システムは保存したことを知らせる"
+    edit(svg, END, (r) => (r.name = "right"))
+    expect(cli(["check", file, "--out", out]).code).toBe(0)
+    expect(cli(["generate", file, "--out", out]).code).toBe(0)
+    expect(dataRows(readFileSync(svg, "utf8")).get(END)).toContain(`"name":"right"`)
+    // 画面の名前を左に出すと、アクターからの線の文字に重なる
+    edit(svg, SCREEN, (r) => (r.name = "left"))
+    const c = cli(["check", file, "--out", out])
+    expect(c.code).toBe(1)
+    expect(c.stderr).toContain("重なる")
+    const g = cli(["generate", file, "--out", out])
+    expect(g.stderr).toContain(`引き継いだ名前の側（横）が重なるので、下に戻した: ${SCREEN}`)
+    expect(dataRows(readFileSync(svg, "utf8")).get(SCREEN)).not.toContain(`"name"`)
+    expect(cli(["check", file, "--out", out]).code).toBe(0)
+  })
+
   it("シーンを足すと、今ある記号は動かず、新しい記号は重ならずに置かれる。check は、作り直す前は 1", () => {
     const { file, out, svg } = setup(scenes("Empty", GOALS))
     cli(["generate", file, "--out", out])
@@ -208,5 +227,25 @@ describe("check（SPEC 8 節）", () => {
     expect(c.code).toBe(1)
     expect(c.stderr).toContain("writeNote.robustive.svg: 図のファイルが無い")
     expect(c.stdout).toContain("合っている:")
+  })
+})
+
+describe("readDiagramData の名前の側", () => {
+  it('"name" の "left"、"right" を読み、引き継ぐ位置に持つ', async () => {
+    const { previousLayoutOf } = await import("../src/core/data.js")
+    const svg = `<metadata id="robustive-d">
+{"format":1,"usecase":"x","cell":[64,60]}
+{"id":"control:a","kind":"control","at":[0,0],"name":"left"}
+{"id":"control:b","kind":"control","at":[2,0],"name":"right"}
+{"id":"control:c","kind":"control","at":[4,0],"name":"above"}
+  </metadata>`
+    const data = readDiagramData(svg)!
+    expect(data.rows.map((r) => r.side ?? null)).toEqual(["left", "right", null])
+    const prev = previousLayoutOf(data)
+    expect([...prev.sides]).toEqual([
+      ["control:a", "left"],
+      ["control:b", "right"]
+    ])
+    expect([...prev.above]).toEqual(["control:c"])
   })
 })

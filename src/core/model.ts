@@ -90,7 +90,15 @@ export interface DiagramNode {
   readonly for?: readonly string[]
   /** 名前を記号の上に出すか（下の名前の上を線が通るとき。置いたあとの探しが決める。SPEC 6.6 節） */
   readonly labelAbove?: boolean
+  /**
+   * 名前を記号の右か左に出すか（上と下のどちらでも線が通るとき。置いたあとの探しが決める）。
+   * labelAbove とは、どちらか 1 つ
+   */
+  readonly labelSide?: LabelSide
 }
+
+/** 名前を、記号の横に出す側 */
+export type LabelSide = "left" | "right"
 
 /** 図の線 */
 export interface DiagramEdge {
