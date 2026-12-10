@@ -9,9 +9,11 @@ import {
   edgeLabelId,
   edgeLabelPlace,
   edgeLabelShape,
+  edgeLine,
   inflateRect,
   nodeBoxes,
   nodeLabelLines,
+  pairedEdges,
   pathHitsRect,
   pathsCross,
   rectsOverlap,
@@ -133,6 +135,8 @@ export function layoutDiagram(
     }
   }
   for (const edge of diagram.edges) addEdge(edge)
+  /** 同じ 2 つの記号を、行きと帰りで結ぶ線（平行にずらす。SPEC 7.1 節） */
+  const paired = pairedEdges(diagram.edges)
 
   /** 文字のある線の、文字の形（線の id から） */
   const shapes = new Map<string, EdgeLabelShape>()
@@ -199,7 +203,7 @@ export function layoutDiagram(
       override !== undefined && override.id === id ? centerAt(override.cell) : centerOf(id)
     const a = at(edge.from)
     const b = at(edge.to)
-    return a && b ? [a, b] : null
+    return a && b ? edgeLine(a, b, paired.has(edge.id)) : null
   }
 
   /**
@@ -268,7 +272,9 @@ export function layoutDiagram(
     const from = nodeById.get(edge.from)
     const to = nodeById.get(edge.to)
     if (!shape || !from || !to) return null
-    return edgeLabelPlace(shape, a, CLIP_RADIUS[from.kind], b, CLIP_RADIUS[to.kind], t)
+    const pair = paired.has(edge.id)
+    const [p, q] = edgeLine(a, b, pair)
+    return edgeLabelPlace(shape, p, CLIP_RADIUS[from.kind], q, CLIP_RADIUS[to.kind], t, pair)
   }
 
   /** 線の文字を置ける t が、1 つでもあるか（記号 id を、仮に here に置くとき） */

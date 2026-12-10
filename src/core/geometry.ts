@@ -169,12 +169,21 @@ export function edgeLabelPlace(
   ra: number,
   b: Point,
   rb: number,
-  t: number
+  t: number,
+  paired = false
 ): EdgeLabelPlace | null {
   const seg = clipSegment(a, b, ra, rb)
   if (!seg) return null
   const { s, e } = seg
-  const center = { x: s.x + (e.x - s.x) * t, y: s.y + (e.y - s.y) * t }
+  let center = { x: s.x + (e.x - s.x) * t, y: s.y + (e.y - s.y) * t }
+  if (paired) {
+    // 行きと帰りの線: 白い下地が、相手の線（進む向きの右、PAIR_OFFSET の 2 倍の所）を隠さないよう、
+    // 文字を、自分の線の外側（左）へ、要るだけ寄せる
+    const n = leftNormal(a, b)
+    const reach = (Math.abs(n.x) * shape.w + Math.abs(n.y) * shape.h) / 2
+    const shift = Math.max(0, reach + PAIR_LABEL_GAP - PAIR_OFFSET * 2)
+    center = { x: center.x + n.x * shift, y: center.y + n.y * shift }
+  }
   const rect = { x: center.x - shape.w / 2, y: center.y - shape.h / 2, w: shape.w, h: shape.h }
   const len = Math.hypot(e.x - s.x, e.y - s.y)
   const k = Math.min(1, EDGE_END_CLEAR / len)
@@ -182,6 +191,36 @@ export function edgeLabelPlace(
   const e2 = { x: e.x - (e.x - s.x) * k, y: e.y - (e.y - s.y) * k }
   const clearsEnds = !segmentHitsRect(s, s2, rect) && !segmentHitsRect(e2, e, rect)
   return { center, rect, clearsEnds }
+}
+
+/** 行きと帰りの 2 本の線を、それぞれ進む向きの左へ、ずらす幅（SPEC 7.1 節。矢印の頭が、互いに重ならない） */
+export const PAIR_OFFSET = 6
+/** 行きと帰りの線の文字の下地と、相手の線との間の、少なくとも空ける幅 */
+const PAIR_LABEL_GAP = 3
+
+/** a から b へ進む向きの、左の向き（長さ 1。画面の座標は、下が正） */
+export function leftNormal(a: Point, b: Point): Point {
+  const len = Math.hypot(b.x - a.x, b.y - a.y)
+  if (len === 0) return { x: 0, y: 0 }
+  return { x: (b.y - a.y) / len, y: -(b.x - a.x) / len }
+}
+
+/** 線の道（記号の中心から中心へ）。行きと帰りの線は、進む向きの左へ PAIR_OFFSET だけ、平行にずらす */
+export function edgeLine(a: Point, b: Point, paired: boolean): [Point, Point] {
+  if (!paired) return [a, b]
+  const n = leftNormal(a, b)
+  return [
+    { x: a.x + n.x * PAIR_OFFSET, y: a.y + n.y * PAIR_OFFSET },
+    { x: b.x + n.x * PAIR_OFFSET, y: b.y + n.y * PAIR_OFFSET }
+  ]
+}
+
+/** 同じ 2 つの記号を、行きと帰りで結ぶ線（線の id） */
+export function pairedEdges(edges: readonly DiagramEdge[]): Set<string> {
+  const keys = new Set(edges.map((e) => `${e.from}\n${e.to}`))
+  return new Set(
+    edges.filter((e) => e.from !== e.to && keys.has(`${e.to}\n${e.from}`)).map((e) => e.id)
+  )
 }
 
 /** 四角を、まわりに m だけ広げる */
@@ -320,4 +359,22 @@ export function pathsCross(p: readonly Point[], q: readonly Point[]): boolean {
     }
   }
   return false
+}
+
+/**
+ * 2 本の線（記号の中心から中心への p と q。縁までの距離 pr、qr）が、見える所で交わるか。
+ * 端の記号を共にする線は、記号の中で交わっても見えない（行きと帰りの線を、ずらしたとき）ので、
+ * 記号の縁で切った区間で比べる
+ */
+export function linesCross(
+  p: readonly [Point, Point],
+  pr: readonly [number, number],
+  q: readonly [Point, Point],
+  qr: readonly [number, number],
+  shareEnd: boolean
+): boolean {
+  if (!shareEnd) return segmentsCross(p[0], p[1], q[0], q[1])
+  const a = clipSegment(p[0], p[1], pr[0], pr[1])
+  const b = clipSegment(q[0], q[1], qr[0], qr[1])
+  return a !== null && b !== null && segmentsCross(a.s, a.e, b.s, b.e)
 }

@@ -9,6 +9,8 @@ import {
   LABEL_MAX_WIDTH,
   FONT_SIZE,
   NODE_SPAN,
+  PAIR_OFFSET,
+  SYMBOL_CENTER_Y,
   UNIT_WIDTH,
   clipSegment,
   edgeLabelId,
@@ -25,7 +27,7 @@ import { DEFAULT_MAX_WIDTH, layoutDiagram } from "../src/core/layout.js"
 import { measureLayout } from "../src/core/measure.js"
 import { edgeLabelIn, edgeRoute, renderSvg } from "../src/core/svg.js"
 import { textWidth } from "../src/core/text.js"
-import type { Cell, Diagram, Layout } from "../src/core/model.js"
+import type { Cell, Diagram, DiagramEdge, DiagramNode, Layout } from "../src/core/model.js"
 import { exampleUsecases } from "./helpers.js"
 
 /** 記号の占める升の範囲 */
@@ -163,7 +165,7 @@ describe("layoutDiagram（見本のすべてのユースケース）", () => {
         expect(measureLayout(diagram, layout).coveredEnds).toBe(0)
       })
 
-      it("線は、ほかの記号の絵と名前の上を通らない（見本では 0。R4 は努力）", () => {
+      it("線は、ほかの記号の名前の上を通らない（見本では 0。R4 は努力）", () => {
         expect(measureLayout(diagram, layout).crossings).toBe(0)
       })
 
@@ -193,10 +195,12 @@ describe("layoutDiagram（見本のすべてのユースケース）", () => {
         }
       })
 
-      it("線どうしが交わらず、線が、ほかの線の文字の上を通らない（見本では 0。SPEC 6.6 節）", () => {
+      it("線どうしが交わらず、線が、ほかの線の文字と、ほかの記号の絵の上を通らない（見本では 0。SPEC 6.6 節）", () => {
         const m = measureLayout(diagram, layout)
         expect(m.edgeCrossings).toBe(0)
         expect(m.labelCrossings).toBe(0)
+        // ほかの記号の絵の上を通るのも、交わりに数える（別のつながりに見えるので）
+        expect(m.symbolCrossings).toBe(0)
       })
 
       it("図の横幅は、既定の上限（1200）を超えない（SPEC 6.5 節）", () => {
@@ -383,6 +387,92 @@ describe("線の文字（SPEC 7.1 節）", () => {
     expect(renderSvg(d2, l2)).toContain(
       `<g data-id="${plain.id.replace(/>/g, "&gt;")}" data-kind="edge" data-course="basics"><line `
     )
+  })
+})
+
+describe("行きと帰りの 2 本の線（SPEC 7.1 節）", () => {
+  const nodes: DiagramNode[] = [
+    { id: "control:a", kind: "control", label: "システムはAをする" },
+    { id: "control:b", kind: "control", label: "システムはBをする" }
+  ]
+  const pairDiagram = (go: string, back: string): Diagram => ({
+    usecase: "x",
+    nodes,
+    edges: [
+      {
+        id: "control:a->control:b",
+        from: "control:a",
+        to: "control:b",
+        labels: [go],
+        basics: false,
+        arrow: true
+      },
+      {
+        id: "control:b->control:a",
+        from: "control:b",
+        to: "control:a",
+        labels: [back],
+        basics: false,
+        arrow: true
+      }
+    ],
+    placementOrder: [
+      { kind: "node", id: "control:a", anchor: null, direction: "right" },
+      { kind: "node", id: "control:b", anchor: "control:a", direction: "right" }
+    ]
+  })
+  const fixedLayout = (b: Cell): Layout => ({
+    cell: [UNIT_WIDTH, 60],
+    size: [b[0] + NODE_SPAN, b[1] + NODE_SPAN],
+    at: new Map<string, Cell>([
+      ["control:a", [0, 0]],
+      ["control:b", b]
+    ]),
+    t: new Map([
+      // 文字は、互いに重ならない t に（それぞれ、元の記号の側）
+      ["label:control:a->control:b", 0.3],
+      ["label:control:b->control:a", 0.3]
+    ])
+  })
+
+  it("それぞれを、進む向きの左へ PAIR_OFFSET だけ、平行にずらす", () => {
+    const d = pairDiagram("行きの場合", "帰りの場合")
+    const l = fixedLayout([6, 0])
+    const [go, back] = d.edges as [DiagramEdge, DiagramEdge]
+    const p = edgeRoute(go, d, l)!
+    const q = edgeRoute(back, d, l)!
+    // 右へ進む線の左は、上（画面の y が小さい方）
+    expect(p[0]!.y).toBeCloseTo(SYMBOL_CENTER_Y - PAIR_OFFSET, 6)
+    expect(p[1]!.y).toBeCloseTo(SYMBOL_CENTER_Y - PAIR_OFFSET, 6)
+    expect(q[0]!.y).toBeCloseTo(SYMBOL_CENTER_Y + PAIR_OFFSET, 6)
+    const m = measureLayout(d, l)
+    expect(m.edgeCrossings).toBe(0)
+    expect(m.labelCrossings).toBe(0)
+    expect(m.overlaps).toBe(0)
+  })
+
+  it("文字の白い下地は、相手の線を隠さない（縦に並ぶ 2 本でも、2 行の文字でも）", () => {
+    for (const b of [[8, 0] as Cell, [0, 6] as Cell]) {
+      const d = pairDiagram("在庫がまだ届いていない場合の長い条件", "帰りの場合")
+      const l = fixedLayout(b)
+      const [go, back] = d.edges as [DiagramEdge, DiagramEdge]
+      for (const [mine, other] of [
+        [go, back],
+        [back, go]
+      ] as const) {
+        const rect = edgeLabelIn(mine, d, l)!.place.rect
+        expect(pathHitsRect(edgeRoute(other, d, l)!, rect)).toBe(false)
+      }
+      expect(measureLayout(d, l).labelCrossings).toBe(0)
+    }
+  })
+
+  it("置き方は、2 本を交わりに数えず、文字を互いに重ねない", () => {
+    const { diagram: d, layout: l } = layoutDiagram(pairDiagram("行きの場合", "帰りの場合"))
+    const m = measureLayout(d, l)
+    expect(m.overlaps).toBe(0)
+    expect(m.coveredEnds).toBe(0)
+    expect(m.edgeCrossings + m.labelCrossings + m.symbolCrossings).toBe(0)
   })
 })
 

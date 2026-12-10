@@ -8,6 +8,7 @@ import {
   edgeLabelId,
   edgeLabelPlace,
   edgeLabelShape,
+  edgeLine,
   labelTop,
   nodeCenter,
   nodeLabelLines,
@@ -119,7 +120,18 @@ export function edgeRoute(edge: DiagramEdge, diagram: Diagram, layout: Layout): 
   const toCell = layout.at.get(edge.to)
   if (!fromNode || !toNode || !fromCell || !toCell) return null
   const unitHeight = layout.cell[1]
-  return [nodeCenter(fromNode, fromCell, unitHeight), nodeCenter(toNode, toCell, unitHeight)]
+  return edgeLine(
+    nodeCenter(fromNode, fromCell, unitHeight),
+    nodeCenter(toNode, toCell, unitHeight),
+    isPaired(edge, diagram)
+  )
+}
+
+/** 同じ 2 つの記号を、行きと帰りで結ぶ線か（SPEC 7.1 節） */
+function isPaired(edge: DiagramEdge, diagram: Diagram): boolean {
+  return (
+    edge.from !== edge.to && diagram.edges.some((f) => f.from === edge.to && f.to === edge.from)
+  )
 }
 
 /** 線の文字の形と、置き場（線の上の割合 t の点）。文字の無い線や、置けない線は null */
@@ -136,7 +148,15 @@ export function edgeLabelIn(
   const [a, b] = route
   if (!a || !b) return null
   const t = layout.t.get(edgeLabelId(edge)) ?? DEFAULT_EDGE_LABEL_T
-  const place = edgeLabelPlace(shape, a, CLIP_RADIUS[fromNode.kind], b, CLIP_RADIUS[toNode.kind], t)
+  const place = edgeLabelPlace(
+    shape,
+    a,
+    CLIP_RADIUS[fromNode.kind],
+    b,
+    CLIP_RADIUS[toNode.kind],
+    t,
+    isPaired(edge, diagram)
+  )
   return place ? { shape, place } : null
 }
 

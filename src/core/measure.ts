@@ -1,14 +1,15 @@
 import {
+  CLIP_RADIUS,
   EDGE_LABEL_CLEARANCE,
   inflateRect,
+  linesCross,
   nodeBoxes,
   pathHitsRect,
-  pathsCross,
   rectsOverlap,
   type Point,
   type Rect
 } from "./geometry.js"
-import type { Diagram, Layout } from "./model.js"
+import type { Diagram, DiagramEdge, Layout } from "./model.js"
 import { edgeLabelIn, edgeRoute } from "./svg.js"
 
 /** 図の中の、文字や絵の範囲 1 つ */
@@ -28,8 +29,10 @@ export interface LayoutMeasure {
   readonly overlaps: number
   /** 線の文字が、自分の線の両端（矢印）を隠す数。置けない（線が短すぎる）線の文字も数える */
   readonly coveredEnds: number
-  /** 線が、両端でない記号の絵か名前の上を通る数（線と、通るものの組の数。R4） */
+  /** 線が、両端でない記号の名前の上を通る数（線と、通るものの組の数。R4） */
   readonly crossings: number
+  /** 線が、両端でない記号の絵の上を通る数（SPEC 6.6 節では、線どうしの交わりに数える） */
+  readonly symbolCrossings: number
   /** 線が、両端の記号の名前の上を通る数 */
   readonly ownNameCrossings: number
   /** 線どうしが交わる組の数（R4） */
@@ -74,28 +77,52 @@ export function measureLayout(diagram: Diagram, layout: Layout): LayoutMeasure {
   let crossings = 0
   let ownNameCrossings = 0
   let labelCrossings = 0
-  const routes: Point[][] = []
+  let symbolCrossings = 0
+  const lines: {
+    edge: DiagramEdge
+    points: [Point, Point]
+    radii: [number, number]
+  }[] = []
   for (const edge of diagram.edges) {
     const route = edgeRoute(edge, diagram, layout)
-    if (!route) continue
-    routes.push(route)
+    const from = diagram.nodes.find((n) => n.id === edge.from)
+    const to = diagram.nodes.find((n) => n.id === edge.to)
+    if (!route || !from || !to) continue
+    const [a, b] = route
+    if (!a || !b) continue
+    lines.push({
+      edge,
+      points: [a, b],
+      radii: [CLIP_RADIUS[from.kind], CLIP_RADIUS[to.kind]]
+    })
     for (const part of parts) {
       if (part.owner === edge.id) continue
       const end = part.owner === edge.from || part.owner === edge.to
       if (end && part.what === "symbol") continue
       if (!pathHitsRect(route, part.rect)) continue
       if (part.what === "label") labelCrossings++
+      else if (part.what === "symbol") symbolCrossings++
       else if (end) ownNameCrossings++
       else crossings++
     }
   }
   let edgeCrossings = 0
-  for (let i = 0; i < routes.length; i++) {
-    for (let j = i + 1; j < routes.length; j++) {
-      const p = routes[i]
-      const q = routes[j]
-      if (p && q && pathsCross(p, q)) edgeCrossings++
+  for (let i = 0; i < lines.length; i++) {
+    for (let j = i + 1; j < lines.length; j++) {
+      const p = lines[i]
+      const q = lines[j]
+      if (!p || !q) continue
+      const share = [p.edge.from, p.edge.to].some((id) => id === q.edge.from || id === q.edge.to)
+      if (linesCross(p.points, p.radii, q.points, q.radii, share)) edgeCrossings++
     }
   }
-  return { overlaps, coveredEnds, crossings, ownNameCrossings, edgeCrossings, labelCrossings }
+  return {
+    overlaps,
+    coveredEnds,
+    crossings,
+    symbolCrossings,
+    ownNameCrossings,
+    edgeCrossings,
+    labelCrossings
+  }
 }
