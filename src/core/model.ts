@@ -46,6 +46,28 @@ export interface UsecaseDef {
   readonly scenes: readonly SceneDef[]
 }
 
+/**
+ * コードから読んだこと（SPEC 4.3 節から 4.6 節）。読む所（src/read）が作り、組み立てが受け取る。
+ * シーンは、すべて鍵（定義の項目の名前）で指す。並びは、読んだ順（ファイルの名前の順）で、重なり無し。
+ */
+export interface UsecaseFacts {
+  /** behavior から読んだつながり（from のシーンの処理が、to のシーンを返す） */
+  readonly transitions: readonly { readonly from: string; readonly to: string }[]
+  /** 画面のコードから読んだ、シーンを始めるファイルの名前（拡張子を除く） */
+  readonly triggers: readonly { readonly scene: string; readonly boundary: string }[]
+  /** goals の処理から読んだ、移る先の画面の名前 */
+  readonly navigations: readonly { readonly goal: string; readonly boundary: string }[]
+  /** 型の宣言の `@entity` から読んだエンティティ */
+  readonly entities: readonly { readonly scene: string; readonly entity: EntityRef }[]
+}
+
+export const NO_FACTS: UsecaseFacts = {
+  transitions: [],
+  triggers: [],
+  navigations: [],
+  entities: []
+}
+
 export type NodeKind = "actor" | "boundary" | "control" | "entity"
 
 /** 図の記号 */

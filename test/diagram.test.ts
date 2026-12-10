@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest"
 import { buildDiagram } from "../src/core/diagram.js"
-import { compareStrings, type SceneDef, type UsecaseDef } from "../src/core/model.js"
+import {
+  compareStrings,
+  type SceneDef,
+  type UsecaseDef,
+  type UsecaseFacts
+} from "../src/core/model.js"
 import { splitSceneName } from "../src/core/sceneName.js"
 
 function scene(
@@ -161,7 +166,7 @@ describe("buildDiagram", () => {
   it("@from の無い代替コース、見つからない @from を、警告する", () => {
     expect(warnings).toEqual([
       "goals/失敗した場合_システムは理由を出す: @from のシーン「無いシーン」が見つからない",
-      "alternatives/システムは迷子: @from が無いので、線なしで置く"
+      "alternatives/システムは迷子: 入る線が（コードにも @from にも）無いので、線なしで置く"
     ])
   })
 
@@ -189,5 +194,109 @@ describe("buildDiagram", () => {
   it("置く順に、すべての記号が 1 度ずつ出る", () => {
     const ids = diagram.placementOrder.flatMap((s) => (s.kind === "node" ? [s.id] : []))
     expect([...ids].sort()).toEqual(diagram.nodes.map((n) => n.id))
+  })
+})
+
+describe("buildDiagram（コードから読んだこと）", () => {
+  const usecase: UsecaseDef = {
+    name: "order",
+    typeName: "OrderScenes",
+    scenes: [
+      scene("basics", "ユーザは押す"),
+      scene("basics", "システムは確かめる"),
+      scene("basics", "システムは確定する"),
+      scene("alternatives", "NGの場合_システムは断る"),
+      scene("alternatives", "システムは内側で始まる"),
+      scene("goals", "システムは完了を出す"),
+      scene("goals", "失敗した場合_システムは理由を出す"),
+      scene("goals", "システムは注記で移る", { boundary: "注記の画面" }),
+      scene("goals", "システムは画面を移らない", { from: ["システムは確定する"] })
+    ]
+  }
+  const facts: UsecaseFacts = {
+    transitions: [
+      { from: "ユーザは押す", to: "システムは確かめる" },
+      { from: "ユーザは押す", to: "システムは確定する" },
+      { from: "システムは確かめる", to: "NGの場合_システムは断る" },
+      { from: "システムは確定する", to: "システムは完了を出す" },
+      { from: "システムは確定する", to: "失敗した場合_システムは理由を出す" },
+      { from: "NGの場合_システムは断る", to: "システムは注記で移る" },
+      // @from と重なるもの（1 本になる）
+      { from: "システムは確定する", to: "システムは画面を移らない" }
+    ],
+    triggers: [
+      { scene: "ユーザは押す", boundary: "CartPage" },
+      { scene: "ユーザは押す", boundary: "QuickOrder" },
+      { scene: "システムは内側で始まる", boundary: "main" }
+    ],
+    navigations: [
+      { goal: "システムは完了を出す", boundary: "完了の画面" },
+      { goal: "システムは注記で移る", boundary: "読んだ画面" }
+    ],
+    entities: [{ scene: "システムは確定する", entity: { name: "注文", param: "order" } }]
+  }
+  const { diagram, warnings } = buildDiagram(usecase, facts)
+  const edge = (id: string) => {
+    const x = diagram.edges.find((e) => e.id === id)
+    return x ? [x.labels, x.basics] : undefined
+  }
+
+  it("同じシーンを始める画面が 2 つあれば、バウンダリを、それぞれ出す", () => {
+    expect(edge("actor:ユーザ->boundary:CartPage")).toEqual([["ユーザは押す"], true])
+    expect(edge("actor:ユーザ->boundary:QuickOrder")).toEqual([["ユーザは押す"], true])
+    expect(edge("boundary:QuickOrder->control:basics/システムは確かめる")).toEqual([[], true])
+  })
+
+  it("ユーザは でないシーンを始める画面は、そのコントロールへの線にする", () => {
+    expect(edge("boundary:main->control:alternatives/システムは内側で始まる")).toEqual([[], false])
+  })
+
+  it("basics の飛び越しは黒。隣り合う並びは緑のまま", () => {
+    expect(edge("boundary:CartPage->control:basics/システムは確定する")).toEqual([[], false])
+    expect(
+      edge("control:basics/システムは確かめる->control:alternatives/NGの場合_システムは断る")
+    ).toEqual([["NGの場合"], false])
+  })
+
+  it("基本コースの最後から、条件の無い goals へは緑。その先のバウンダリへも緑。条件付きは黒", () => {
+    expect(edge("control:basics/システムは確定する->control:goals/システムは完了を出す")).toEqual([
+      [],
+      true
+    ])
+    expect(edge("control:goals/システムは完了を出す->boundary:完了の画面")).toEqual([[], true])
+    expect(
+      edge("control:basics/システムは確定する->control:goals/失敗した場合_システムは理由を出す")
+    ).toEqual([["失敗した場合"], false])
+    expect(
+      edge(
+        "control:goals/失敗した場合_システムは理由を出す->boundary:goals/失敗した場合_システムは理由を出す"
+      )
+    ).toEqual([[], false])
+  })
+
+  it("goals の行き先: @boundary が、読んだ名前より先。読んだ名前が無ければ（元の画面）", () => {
+    expect(edge("control:goals/システムは注記で移る->boundary:注記の画面")).toBeDefined()
+    expect(diagram.nodes.some((n) => n.id === "boundary:読んだ画面")).toBe(false)
+    expect(
+      edge("control:goals/システムは画面を移らない->boundary:goals/システムは画面を移らない")
+    ).toEqual([[], true])
+  })
+
+  it("@from と、コードから読んだつながりは、重なれば 1 本", () => {
+    const ids = diagram.edges.map((e) => e.id)
+    expect(
+      ids.filter(
+        (id) => id === "control:basics/システムは確定する->control:goals/システムは画面を移らない"
+      )
+    ).toHaveLength(1)
+  })
+
+  it("型から読んだエンティティを、コントロールの印にする", () => {
+    expect(diagram.placementOrder).toContainEqual({
+      kind: "entity",
+      name: "注文",
+      control: "control:basics/システムは確定する"
+    })
+    expect(warnings).toEqual([])
   })
 })

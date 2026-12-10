@@ -7,7 +7,9 @@ import {
   type NodeKind,
   type PlacementStep,
   type SceneDef,
-  type UsecaseDef
+  type UsecaseDef,
+  type UsecaseFacts,
+  NO_FACTS
 } from "./model.js"
 
 /** `@actor` の無い `ユーザは` のシーンのアクター（SPEC 4.2 節） */
@@ -29,28 +31,34 @@ interface MutableEdge {
 
 /** シーンが、図のどの記号に当たるか */
 interface SceneEnds {
-  /** 入る線の先 */
-  readonly entry: string
+  /** 入る線の先（`ユーザは` のシーンを、2 つ以上の画面が始めていれば、2 つ以上） */
+  readonly entries: readonly string[]
   /** 出る線の元 */
-  readonly exit: string
+  readonly exits: readonly string[]
   /** `ユーザは` のシーンのアクター */
   readonly actor: string | null
   /** goals のコントロールの先に置くバウンダリ（SPEC 4.6 節） */
   readonly goalBoundary: string | null
+  /** `ユーザは` でないシーンを始める画面（コントロールの前に置く） */
+  readonly starters: readonly string[]
 }
 
-/** `@boundary` の無い goals の先に置くバウンダリの名前（SPEC 4.6 節） */
+/** `@boundary` も移る先も無い goals の先に置くバウンダリの名前（SPEC 4.6 節） */
 export const SAME_SCREEN = "（元の画面）"
 
 function sceneLabel(scene: SceneDef): string {
   return `${scene.course}/${scene.key}`
 }
 
+function unique(values: readonly string[]): string[] {
+  return values.filter((v, i) => values.indexOf(v) === i)
+}
+
 /**
- * Scenes の定義から、記号と線の一覧を組み立てる（SPEC 4 節、5 節）。
- * つながりは、basics の並びと、`@from` だけから作る（behavior を読むのは T-2）。
+ * Scenes の定義と、コードから読んだこと（facts）から、記号と線の一覧を組み立てる（SPEC 4 節、5 節）。
+ * つながりは、basics の並び、`@from`、behavior から読んだつながり。
  */
-export function buildDiagram(usecase: UsecaseDef): BuildResult {
+export function buildDiagram(usecase: UsecaseDef, facts: UsecaseFacts = NO_FACTS): BuildResult {
   const warnings: string[] = []
   const nodes = new Map<string, DiagramNode>()
   const edges = new Map<string, MutableEdge>()
@@ -61,13 +69,7 @@ export function buildDiagram(usecase: UsecaseDef): BuildResult {
     return id
   }
 
-  const addEdge = (
-    from: string,
-    to: string,
-    label: string | null,
-    basics: boolean,
-    arrow = true
-  ): void => {
+  const addEdge = (from: string, to: string, label: string | null, basics: boolean): void => {
     if (from === to) return
     const id = `${from}->${to}`
     const edge = edges.get(id)
@@ -76,15 +78,16 @@ export function buildDiagram(usecase: UsecaseDef): BuildResult {
       edge.basics = edge.basics || basics
       return
     }
-    edges.set(id, { from, to, labels: label === null ? [] : [label], basics, arrow })
+    edges.set(id, { from, to, labels: label === null ? [] : [label], basics, arrow: true })
   }
 
-  // シーンの鍵から、シーンを引く（`@from` のため）。同じ鍵が 2 つのコースにあれば、basics、alternatives、goals の順で先のもの
+  // シーンの鍵から、シーンを引く（`@from` とコードのため）。同じ鍵が 2 つのコースにあれば、basics、alternatives、goals の順で先のもの
   const byKey = new Map<string, SceneDef>()
   for (const scene of usecase.scenes) if (!byKey.has(scene.key)) byKey.set(scene.key, scene)
 
-  // 各シーンの入る所と出る所（`@from` の元が、あとのコースにあってもよいよう、先に全部決める）
+  // 各シーンへ入る元: `@from`（書かれた順）と、behavior から読んだつながり（読んだ順）。重なれば 1 つ
   const basicsScenes = usecase.scenes.filter((s) => s.course === "basics")
+  const lastBasics = basicsScenes[basicsScenes.length - 1] ?? null
   const sources = new Map<SceneDef, SceneDef[]>()
   for (const scene of usecase.scenes) {
     const found: SceneDef[] = []
@@ -93,44 +96,78 @@ export function buildDiagram(usecase: UsecaseDef): BuildResult {
       if (src) found.push(src)
       else warnings.push(`${sceneLabel(scene)}: @from のシーン「${key}」が見つからない`)
     }
-    sources.set(scene, found)
+    for (const t of facts.transitions) {
+      if (t.to !== scene.key) continue
+      const src = byKey.get(t.from)
+      if (src) found.push(src)
+    }
+    sources.set(
+      scene,
+      found.filter((s, i) => found.indexOf(s) === i)
+    )
   }
+  const triggersOf = (scene: SceneDef): string[] =>
+    unique(facts.triggers.filter((t) => t.scene === scene.key).map((t) => t.boundary))
+  // 入る線があるか（`ユーザは` でないシーンを始める画面からの線も、入る線）
   const hasIncoming = (scene: SceneDef): boolean =>
     (scene.course === "basics" && basicsScenes.indexOf(scene) > 0) ||
-    (sources.get(scene)?.length ?? 0) > 0
+    (sources.get(scene)?.length ?? 0) > 0 ||
+    (scene.subject !== "user" && triggersOf(scene).length > 0)
 
   const ends = new Map<SceneDef, SceneEnds>()
   for (const scene of usecase.scenes) {
     // 条件の文字は、入る線に出す。入る線が無ければ、条件ごと、記号や線の文字に出す（条件を落とさない）
     const shown = hasIncoming(scene) ? scene.body : scene.key
-    if (scene.course === "goals") {
-      // goals は、コントロールと、その先のバウンダリ。`@boundary` が無ければ、シーンごとの「（元の画面）」
-      const id = addNode("control", scene.key, shown, `${scene.course}/${scene.key}`)
-      const boundary =
-        scene.boundary !== null
-          ? addNode("boundary", scene.boundary, scene.boundary)
-          : addNode("boundary", SAME_SCREEN, SAME_SCREEN, `${scene.course}/${scene.key}`)
-      ends.set(scene, { entry: id, exit: id, actor: null, goalBoundary: boundary })
-    } else if (scene.subject === "user") {
+    if (scene.subject === "user" && scene.course !== "goals") {
+      // 操作を受けるバウンダリ: `@boundary`、始める画面（それぞれ）、ユースケースの名前の順
       const actor = addNode("actor", scene.actor ?? DEFAULT_ACTOR, scene.actor ?? DEFAULT_ACTOR)
-      const name = scene.boundary ?? usecase.name
-      const boundary = addNode("boundary", name, name)
-      addEdge(actor, boundary, shown, scene.course === "basics")
-      ends.set(scene, { entry: boundary, exit: boundary, actor, goalBoundary: null })
-    } else {
-      if (scene.subject === "unknown") {
-        warnings.push(
-          `${sceneLabel(scene)}: 主語（ユーザは、システムは、サービスは）が無いので、コントロールとして出す`
-        )
-      }
-      const id = addNode("control", scene.key, shown, `${scene.course}/${scene.key}`)
-      ends.set(scene, { entry: id, exit: id, actor: null, goalBoundary: null })
+      const names =
+        scene.boundary !== null
+          ? [scene.boundary]
+          : triggersOf(scene).length > 0
+            ? triggersOf(scene)
+            : [usecase.name]
+      const boundaries = names.map((name) => addNode("boundary", name, name))
+      for (const b of boundaries) addEdge(actor, b, shown, scene.course === "basics")
+      ends.set(scene, {
+        entries: boundaries,
+        exits: boundaries,
+        actor,
+        goalBoundary: null,
+        starters: []
+      })
+      continue
     }
+    if (scene.subject === "unknown" && scene.course !== "goals") {
+      warnings.push(
+        `${sceneLabel(scene)}: 主語（ユーザは、システムは、サービスは）が無いので、コントロールとして出す`
+      )
+    }
+    const id = addNode("control", scene.key, shown, `${scene.course}/${scene.key}`)
+    // `ユーザは` でないシーンを、画面が始めていれば、その画面から、コントロールへ線を引く
+    const starters = triggersOf(scene).map((name) => addNode("boundary", name, name))
+    for (const b of starters) addEdge(b, id, scene.condition, false)
+    let goalBoundary: string | null = null
+    if (scene.course === "goals") {
+      // goals の先のバウンダリ: `@boundary`、移る先の画面、シーンごとの「（元の画面）」の順
+      const navigated = facts.navigations.find((n) => n.goal === scene.key)?.boundary ?? null
+      const name = scene.boundary ?? navigated
+      goalBoundary =
+        name !== null
+          ? addNode("boundary", name, name)
+          : addNode("boundary", SAME_SCREEN, SAME_SCREEN, `${scene.course}/${scene.key}`)
+    }
+    ends.set(scene, { entries: [id], exits: [id], actor: null, goalBoundary, starters })
   }
   const endsOf = (scene: SceneDef): SceneEnds => {
     const e = ends.get(scene)
     if (!e) throw new Error(`内部の誤り: ${sceneLabel(scene)} の記号が無い`)
     return e
+  }
+  const connect = (src: SceneDef, dst: SceneDef, label: string | null, basics: boolean) => {
+    for (const from of endsOf(src).exits) {
+      for (const to of endsOf(dst).entries) addEdge(from, to, label, basics)
+    }
   }
 
   // basics の並び（緑の線）
@@ -138,16 +175,19 @@ export function buildDiagram(usecase: UsecaseDef): BuildResult {
     const prev = basicsScenes[i - 1]
     const cur = basicsScenes[i]
     if (!prev || !cur) continue
-    addEdge(endsOf(prev).exit, endsOf(cur).entry, cur.condition, true)
+    connect(prev, cur, cur.condition, true)
   }
 
-  // `@from`（黒の線）
+  // `@from` とコードから読んだつながり（黒。ただし、基本コースの最後から、条件の無い goals へは緑。SPEC 4.6 節）
   for (const scene of usecase.scenes) {
     for (const src of sources.get(scene) ?? []) {
-      addEdge(endsOf(src).exit, endsOf(scene).entry, scene.condition, false)
+      const basics = src === lastBasics && scene.course === "goals" && scene.condition === null
+      connect(src, scene, scene.condition, basics)
     }
-    if (scene.course !== "basics" && scene.from.length === 0) {
-      warnings.push(`${sceneLabel(scene)}: @from が無いので、線なしで置く`)
+    // 画面が始める `ユーザは` のシーンは、アクターから始まるので、入る線が無くてよい
+    const startedByScreen = scene.subject === "user" && triggersOf(scene).length > 0
+    if (scene.course !== "basics" && !hasIncoming(scene) && !startedByScreen) {
+      warnings.push(`${sceneLabel(scene)}: 入る線が（コードにも @from にも）無いので、線なしで置く`)
     }
   }
 
@@ -155,17 +195,23 @@ export function buildDiagram(usecase: UsecaseDef): BuildResult {
   for (const scene of usecase.scenes) {
     const e = endsOf(scene)
     if (e.goalBoundary === null) continue
-    const basics = [...edges.values()].some((x) => x.to === e.entry && x.basics)
-    addEdge(e.entry, e.goalBoundary, null, basics)
+    for (const entry of e.entries) {
+      const basics = [...edges.values()].some((x) => x.to === entry && x.basics)
+      addEdge(entry, e.goalBoundary, null, basics)
+    }
   }
 
-  // エンティティ（引数の `@entity`）。コントロールとだけ、つなぐ。
+  // エンティティ（引数の `@entity` と、型の宣言の `@entity`）。コントロールとだけ、つなぐ。
   // 記号と線は、ここでは作らない。同じ名前を共有するか分けるかは、置き方が決める（SPEC 4.5 節）
   const sceneEntities = new Map<SceneDef, string[]>()
   for (const scene of usecase.scenes) {
-    for (const ref of scene.entities) {
-      const e = endsOf(scene)
-      const isControl = nodes.get(e.entry)?.kind === "control"
+    const refs = [
+      ...scene.entities,
+      ...facts.entities.filter((x) => x.scene === scene.key).map((x) => x.entity)
+    ]
+    for (const ref of refs) {
+      const entry = endsOf(scene).entries[0]
+      const isControl = entry !== undefined && nodes.get(entry)?.kind === "control"
       if (!isControl) {
         warnings.push(
           `${sceneLabel(scene)}: 引数「${ref.param}」の @entity は、コントロールでないシーンなので出さない`
@@ -225,20 +271,25 @@ function planPlacement(
    */
   const planScene = (scene: SceneDef, anchor: string | null, direction: Direction) => {
     const e = endsOf(scene)
+    const [first, ...others] = e.entries
+    if (first === undefined) return
     if (e.actor !== null && !planned.has(e.actor)) {
       if (anchor === null) {
         plan(e.actor, null, "right")
-        plan(e.entry, e.actor, "right")
+        plan(first, e.actor, "right")
       } else {
-        plan(e.entry, anchor, direction)
-        plan(e.actor, e.entry, "down")
+        plan(first, anchor, direction)
+        plan(e.actor, first, "down")
       }
     } else {
-      plan(e.entry, anchor, direction)
+      plan(first, anchor, direction)
     }
-    if (e.goalBoundary !== null) plan(e.goalBoundary, e.entry, "right")
+    // 同じシーンを始める、ほかの画面は、初めの画面の下に
+    for (const other of others) plan(other, first, "down")
+    for (const starter of e.starters) plan(starter, first, "left")
+    if (e.goalBoundary !== null) plan(e.goalBoundary, first, "right")
     for (const name of sceneEntities.get(scene) ?? []) {
-      steps.push({ kind: "entity", name, control: e.entry })
+      steps.push({ kind: "entity", name, control: first })
     }
   }
 
@@ -247,7 +298,7 @@ function planPlacement(
   for (const scene of usecase.scenes) {
     if (scene.course !== "basics") continue
     planScene(scene, prevExit, "right")
-    prevExit = endsOf(scene).exit
+    prevExit = endsOf(scene).exits[0] ?? prevExit
   }
 
   // 代替コースと goals: 元のシーンが置かれたものから。元が basics なら右下、そうでなければ右
@@ -260,9 +311,10 @@ function planPlacement(
       const scene = pending[i]
       if (!scene) continue
       const src = firstSource(scene)
-      if (src === null || !planned.has(endsOf(src).exit)) continue
+      const srcExit = src === null ? undefined : endsOf(src).exits[0]
+      if (src === null || srcExit === undefined || !planned.has(srcExit)) continue
       const direction = scene.course === "goals" || src.course !== "basics" ? "right" : "rightDown"
-      planScene(scene, endsOf(src).exit, direction)
+      planScene(scene, srcExit, direction)
       pending.splice(i, 1)
       i--
       progressed = true

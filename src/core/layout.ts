@@ -38,8 +38,8 @@ const OWN_LABEL_COST = 2
 const BACKWARD_COST = 6
 /** 探す範囲の、置いた記号の外への広がり */
 const SEARCH_MARGIN = 2
-/** 共有するエンティティと、コントロールの、升の数で測った遠さの上限（SPEC 4.5 節の (c)） */
-const ENTITY_SHARE_REACH = 2
+/** 共有するエンティティと、コントロールの、升の数で測った遠さの上限。隣の升（縦、横、斜め）まで（SPEC 4.5 節の (c)） */
+const ENTITY_SHARE_REACH = 1
 
 const keyOf = (c: number, r: number): string => `${c},${r}`
 
@@ -194,7 +194,7 @@ export function layoutDiagram(diagram: Diagram): LayoutResult {
 
   /**
    * 置いたエンティティ group から、コントロールへ線を引くと、混み合うか（SPEC 4.5 節）。
-   * (a) ほかの記号か、その名前の上を通る、(b) ほかの線と交わる、(c) 升 2 つ分より遠い
+   * (a) ほかの記号か、その名前の上を通る、(b) ほかの線と交わる、(c) 隣の升より遠い
    */
   const crowded = (group: EntityGroup, control: string): boolean => {
     const ga = pos.get(group.id)

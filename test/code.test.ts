@@ -1,0 +1,170 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { afterAll, describe, expect, it } from "vitest"
+import { readCode } from "../src/read/code.js"
+import { readTypeEntities } from "../src/read/entities.js"
+import { loadProject } from "../src/read/project.js"
+import { readScenesFile, parseScenesSource } from "../src/read/scenes.js"
+import { collectSourceFiles, vueScript } from "../src/read/source.js"
+import { ROOT } from "./helpers.js"
+
+const APP = join(ROOT, "examples", "app")
+const SIGN_IN = join(APP, "src/domain/usecases/account/signIn.ts")
+const PLACE_ORDER = join(APP, "src/domain/usecases/shop/placeOrder.ts")
+const usecases = [...readScenesFile(SIGN_IN).usecases, ...readScenesFile(PLACE_ORDER).usecases]
+const OPTIONS = { trigger: "trigger", navigate: "navigateTo", project: null }
+
+describe("collectSourceFiles と vueScript", () => {
+  it(".ts、.tsx、.vue を、パスの順で集める。試験のファイルと .d.ts は除く", () => {
+    const files = collectSourceFiles([join(APP, "src")]).map((f) => f.slice(APP.length + 1))
+    expect(files).toContain("src/screens/SignIn.vue")
+    expect(files).toContain("src/screens/CartPage.ts")
+    expect(files).not.toContain("src/screens/CartPage.spec.ts")
+    expect([...files].sort()).toEqual(files)
+  })
+
+  it(".vue は、<script> の中だけを残し、行の番号を保つ", () => {
+    const src =
+      '<template>\n  <p>x</p>\n</template>\n<script setup lang="ts">\nconst a = 1\n</script>\n'
+    const { text } = vueScript(src)
+    expect(text.length).toBe(src.length)
+    expect(text.split("\n")[4]).toBe("const a = 1")
+    expect(text).not.toContain("template")
+  })
+})
+
+describe("readCode（見本のアプリ、--project なし）", () => {
+  const { facts, warnings } = readCode(collectSourceFiles([join(APP, "src")]), usecases, OPTIONS)
+  const placeOrder = facts.get("placeOrder")!
+  const signIn = facts.get("signIn")!
+
+  it("処理の表から、つながりを読む。同じファイルの関数（循環を含む）の中も、たどる", () => {
+    expect(placeOrder.transitions).toEqual([
+      { from: "ユーザは注文ボタンを押す", to: "システムは在庫を確かめる" },
+      { from: "システムは在庫を確かめる", to: "在庫がない場合_システムは入荷待ちを案内する" },
+      { from: "システムは在庫を確かめる", to: "在庫がある場合_システムは注文を確定する" },
+      { from: "在庫がある場合_システムは注文を確定する", to: "システムは注文の完了を表示する" },
+      { from: "ユーザは入荷の知らせを申し込む", to: "システムは入荷の知らせを登録する" },
+      {
+        from: "システムは入荷の知らせを登録する",
+        to: "システムは入荷待ちを受け付けたことを表示する"
+      }
+    ])
+    expect(signIn.transitions).toHaveLength(5)
+  })
+
+  it("始める呼び出しを、別名と .vue を含めて読む。試験のファイルとほかのユースケースは、飛ばす", () => {
+    expect(placeOrder.triggers).toEqual([
+      { scene: "ユーザは注文ボタンを押す", boundary: "CartPage" },
+      { scene: "ユーザは入荷の知らせを申し込む", boundary: "StockNotice" }
+    ])
+    expect(signIn.triggers).toEqual([
+      { scene: "ユーザはサインインボタンを押す", boundary: "SignIn" }
+    ])
+  })
+
+  it("goals の移る先は、検査器が無ければ、引数の文字。呼ばない goals は無い", () => {
+    expect(signIn.navigations).toEqual([
+      { goal: "システムはホーム画面を表示する", boundary: "Boundaries.home" }
+    ])
+    expect(placeOrder.navigations).toEqual([
+      { goal: "システムは注文の完了を表示する", boundary: "Boundaries.orderDone" }
+    ])
+  })
+
+  it("見本では、警告が無い", () => {
+    expect(warnings).toEqual([])
+  })
+})
+
+describe("readCode と readTypeEntities（--project あり）", () => {
+  const { project, warnings: projectWarnings } = loadProject(join(APP, "tsconfig.json"))
+
+  it("移る先は、Boundaries の値の name の文字", () => {
+    const { facts } = readCode(collectSourceFiles([join(APP, "src")]), usecases, {
+      ...OPTIONS,
+      project
+    })
+    expect(projectWarnings).toEqual([])
+    expect(facts.get("signIn")!.navigations).toEqual([
+      { goal: "システムはホーム画面を表示する", boundary: "ホーム" }
+    ])
+    expect(facts.get("placeOrder")!.navigations).toEqual([
+      { goal: "システムは注文の完了を表示する", boundary: "注文の完了" }
+    ])
+  })
+
+  it("型の宣言の @entity を、配列、| null、入れ子の入れ物、別のファイルまでたどる。印の無い型は拾わない", () => {
+    const placeOrder = readScenesFile(PLACE_ORDER).usecases
+    const { entities, warnings } = readTypeEntities(project, PLACE_ORDER, placeOrder)
+    expect(warnings).toEqual([])
+    expect(entities.get("placeOrder")).toEqual([
+      { scene: "システムは在庫を確かめる", entity: { name: "在庫", param: "stock" } },
+      {
+        scene: "在庫がある場合_システムは注文を確定する",
+        entity: { name: "注文", param: "order" }
+      },
+      {
+        scene: "在庫がない場合_システムは入荷待ちを案内する",
+        entity: { name: "在庫", param: "stock" }
+      },
+      { scene: "システムは注文の完了を表示する", entity: { name: "注文", param: "order" } }
+    ])
+  })
+})
+
+describe("readCode（読めないものの警告）", () => {
+  const dir = mkdtempSync(join(tmpdir(), "robustive-d-code-"))
+  afterAll(() => rmSync(dir, { recursive: true, force: true }))
+  const scenes = parseScenesSource(
+    "x.ts",
+    `type Empty = Record<string, never>
+export type OrderScenes = {
+  basics: { ユーザは押す: Empty; システムは確かめる: Empty }
+  alternatives: Empty
+  goals: { システムは出す: Empty }
+}`
+  ).usecases
+  const file = join(dir, "order.behavior.ts")
+  writeFileSync(
+    file,
+    `const { basics: B, goals: G } = R.shop.order.keys
+const loop = () => again()
+const again = () => loop()
+export const behavior = {
+  [B.ユーザは押す]: () => { loop(); return scenario.just(scenario.basics.システムは確かめる()) },
+  [B.無い鍵]: () => scenario.just(scenario.goals.システムは出す()),
+  [B.システムは確かめる]: () => scenario.just(scenario.goals.無いゴール()),
+  [G.システムは出す]: () => { go(Pages.a); go("/b") }
+}
+start(R.shop.order.basics.無いシーン())
+start(R.other.usecase.basics.ほかのシーン())
+start(someContext)
+`
+  )
+  const { facts, warnings } = readCode([file], scenes, {
+    trigger: "start",
+    navigate: "go",
+    project: null
+  })
+
+  it("定義に無い鍵、たどれない呼び出し、2 つ以上の移る先を、警告する。ほかのユースケースは、警告しない", () => {
+    expect(warnings.map((w) => w.slice(file.length))).toEqual([
+      ":6: order の basics に、シーン「無い鍵」が無い（処理の鍵）",
+      ":7: order の goals に、シーン「無いゴール」が無い",
+      ":8: order の システムは出す は、移る先が 2 つ以上ある。初めの「Pages.a」を使う（ほか: /b）",
+      ":10: order の basics に、シーン「無いシーン」が無い（始める呼び出し）",
+      ":12: start の引数から、ユースケースのシーンが読めない"
+    ])
+  })
+
+  it("循環する関数でも止まり、名前を変えた始める関数と移る関数を使う", () => {
+    expect(facts.get("order")!.transitions).toEqual([
+      { from: "ユーザは押す", to: "システムは確かめる" }
+    ])
+    expect(facts.get("order")!.navigations).toEqual([
+      { goal: "システムは出す", boundary: "Pages.a" }
+    ])
+  })
+})

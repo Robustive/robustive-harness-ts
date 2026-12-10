@@ -10,7 +10,7 @@ function runCapture(argv: string[]) {
 
 describe("run", () => {
   it("知らない引数は、断る（符号 2）", () => {
-    for (const arg of ["--behavior", "--relayout", "--project", "--presentation", "-x"]) {
+    for (const arg of ["--behavior", "--relayout", "--presentation", "-x"]) {
       const r = runCapture(["generate", "a.ts", arg])
       expect(r.code).toBe(2)
       expect(r.stderr).toContain(`知らない引数: ${arg}`)
@@ -22,9 +22,18 @@ describe("run", () => {
     expect(runCapture([]).code).toBe(2)
   })
 
-  it("ファイルが無い、--out に値が無いときは、符号 2", () => {
+  it("ファイルが無い、値を取る引数に値が無いときは、符号 2", () => {
     expect(runCapture(["generate"]).code).toBe(2)
     expect(runCapture(["generate", "a.ts", "--out"]).code).toBe(2)
+    expect(runCapture(["generate", "a.ts", "--project"]).code).toBe(2)
+    expect(runCapture(["generate", "a.ts", "--source", "--out", "x"]).code).toBe(2)
+    expect(runCapture(["generate", "a.ts", "--out", "x", "--out", "y"]).code).toBe(2)
+  })
+
+  it("--trigger と --navigate は、--source が無ければ断る", () => {
+    const r = runCapture(["generate", "a.ts", "--trigger", "start"])
+    expect(r.code).toBe(2)
+    expect(r.stderr).toContain("--source と一緒に使う")
   })
 
   it("読めないファイルは、符号 1", () => {

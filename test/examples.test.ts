@@ -92,6 +92,37 @@ describe("generate のコマンド", () => {
       expect(readFileSync(join(out, f))).toEqual(readFileSync(join(DIAGRAMS_DIR, f)))
     }
     // @from の無い代替コースは、警告を標準エラーに出す
-    expect(stderr.join("")).toContain("@from が無いので、線なしで置く")
+    expect(stderr.join("")).toContain("入る線が（コードにも @from にも）無いので、線なしで置く")
+  })
+})
+
+describe("見本のアプリの図（コードから読む。文の見本と、1 バイトも違わない）", () => {
+  const app = join(SCENES_DIR, "..", "app")
+  const out = mkdtempSync(join(tmpdir(), "robustive-d-app-"))
+  afterAll(() => rmSync(out, { recursive: true, force: true }))
+
+  it("generate --source --project の結果が、examples/app/diagrams と同じ。警告は無い", () => {
+    const stderr: string[] = []
+    const code = run(
+      [
+        "generate",
+        join(app, "src/domain/usecases/account/signIn.ts"),
+        join(app, "src/domain/usecases/shop/placeOrder.ts"),
+        "--source",
+        join(app, "src"),
+        "--project",
+        join(app, "tsconfig.json"),
+        "--out",
+        out
+      ],
+      { stdout: () => undefined, stderr: (t) => stderr.push(t) }
+    )
+    expect(stderr.join("")).toBe("")
+    expect(code).toBe(0)
+    const expected = readdirSync(join(app, "diagrams")).sort()
+    expect(readdirSync(out).sort()).toEqual(expected)
+    for (const f of expected) {
+      expect(readFileSync(join(out, f))).toEqual(readFileSync(join(app, "diagrams", f)))
+    }
   })
 })

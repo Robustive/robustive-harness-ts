@@ -1,12 +1,27 @@
 import { mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
-import { generateDiagram, type UsecaseDef } from "./core/index.js"
+import {
+  generateDiagram,
+  NO_FACTS,
+  type EntityRef,
+  type UsecaseDef,
+  type UsecaseFacts
+} from "./core/index.js"
+import { readCode } from "./read/code.js"
+import { readTypeEntities } from "./read/entities.js"
+import { loadProject, type Project } from "./read/project.js"
 import { readScenesFile } from "./read/scenes.js"
+import { collectSourceFiles } from "./read/source.js"
 
-export const USAGE = `使い方: robustive-d generate <Scenes のファイル…> [--out <フォルダ>]
+export const USAGE = `使い方: robustive-d generate <Scenes のファイル…> [--source <フォルダかファイル…>] [--project <tsconfig>]
+                     [--trigger <名前>] [--navigate <名前>] [--out <フォルダ>]
 
-  <Scenes のファイル…>  Robustive-ts の Scenes の型を書いた TypeScript のファイル
-  --out <フォルダ>      図（<ユースケース>.robustive.svg）を書くフォルダ。既定は、今のフォルダ
+  <Scenes のファイル…>           Robustive-ts の Scenes の型を書いた TypeScript のファイル
+  --source <フォルダかファイル…>  behavior、choreography、画面のコード（.ts、.tsx、.vue）。次の -- で始まる引数までを読む
+  --project <tsconfig>           型の宣言の @entity と、移る先の画面の名前を、ファイルをまたいでたどるのに使う
+  --trigger <名前>               始める関数の名前（既定は trigger）
+  --navigate <名前>              移る関数の名前（既定は navigateTo）
+  --out <フォルダ>               図（<ユースケース>.robustive.svg）を書くフォルダ。既定は、今のフォルダ
 `
 
 export interface Io {
@@ -17,26 +32,56 @@ export interface Io {
 interface GenerateOptions {
   readonly files: readonly string[]
   readonly out: string
+  readonly sources: readonly string[]
+  readonly project: string | null
+  readonly trigger: string
+  readonly navigate: string
 }
 
 class UsageError extends Error {}
 
+/** 値を 1 つ取る引数 */
+const SINGLE = ["--out", "--project", "--trigger", "--navigate"] as const
+type Single = (typeof SINGLE)[number]
+
 function parseGenerateArgs(args: readonly string[]): GenerateOptions {
   const files: string[] = []
-  let out: string | null = null
+  const sources: string[] = []
+  const single = new Map<Single, string>()
+  let sourceGiven = false
+  const setSingle = (name: Single, value: string | undefined): void => {
+    if (value === undefined || value === "" || value.startsWith("--")) {
+      throw new UsageError(`${name} に、値が無い`)
+    }
+    if (single.has(name)) throw new UsageError(`${name} が 2 つある`)
+    single.set(name, value)
+  }
   for (let i = 0; i < args.length; i++) {
     const arg = args[i] ?? ""
-    if (arg === "--out") {
-      const value = args[i + 1]
-      if (value === undefined || value === "") throw new UsageError("--out に、フォルダが無い")
-      if (out !== null) throw new UsageError("--out が 2 つある")
-      out = value
-      i++
-    } else if (arg.startsWith("--out=")) {
-      const value = arg.slice("--out=".length)
-      if (value === "") throw new UsageError("--out に、フォルダが無い")
-      if (out !== null) throw new UsageError("--out が 2 つある")
-      out = value
+    const eq = arg.indexOf("=")
+    const name = arg.startsWith("--") && eq > 0 ? arg.slice(0, eq) : arg
+    const inline = arg.startsWith("--") && eq > 0 ? arg.slice(eq + 1) : undefined
+    if ((SINGLE as readonly string[]).includes(name)) {
+      if (inline !== undefined) {
+        setSingle(name as Single, inline)
+      } else {
+        setSingle(name as Single, args[i + 1])
+        i++
+      }
+    } else if (name === "--source") {
+      sourceGiven = true
+      if (inline !== undefined) {
+        if (inline === "") throw new UsageError("--source に、フォルダかファイルが無い")
+        sources.push(inline)
+        continue
+      }
+      let n = 0
+      while (i + 1 < args.length && !(args[i + 1] ?? "").startsWith("-")) {
+        sources.push(args[i + 1] ?? "")
+        i++
+        n++
+      }
+      if (n === 0) throw new UsageError("--source に、フォルダかファイルが無い")
     } else if (arg.startsWith("-")) {
       throw new UsageError(`知らない引数: ${arg}`)
     } else {
@@ -44,7 +89,17 @@ function parseGenerateArgs(args: readonly string[]): GenerateOptions {
     }
   }
   if (files.length === 0) throw new UsageError("Scenes のファイルが無い")
-  return { files, out: out ?? "." }
+  if (!sourceGiven && (single.has("--trigger") || single.has("--navigate"))) {
+    throw new UsageError("--trigger と --navigate は、--source と一緒に使う")
+  }
+  return {
+    files,
+    sources,
+    out: single.get("--out") ?? ".",
+    project: single.get("--project") ?? null,
+    trigger: single.get("--trigger") ?? "trigger",
+    navigate: single.get("--navigate") ?? "navigateTo"
+  }
 }
 
 /**
@@ -87,7 +142,7 @@ function generate(options: GenerateOptions, io: Io): number {
     try {
       result = readScenesFile(file)
     } catch (e) {
-      io.stderr(`誤り: ${file}: 読めない（${(e as NodeJS.ErrnoException).code ?? String(e)}）\n`)
+      io.stderr(`誤り: ${file}: 読めない（${errorCode(e)}）\n`)
       failed = true
       continue
     }
@@ -108,15 +163,66 @@ function generate(options: GenerateOptions, io: Io): number {
       all.push({ file, usecase })
     }
   }
+
+  // `--project`: 型の検査器（無ければ、たどらない）
+  let project: Project | null = null
+  if (options.project !== null) {
+    try {
+      const loaded = loadProject(options.project)
+      for (const w of loaded.warnings) io.stderr(`警告: ${w}\n`)
+      project = loaded.project
+    } catch (e) {
+      io.stderr(`誤り: ${options.project}: 読めない（${errorCode(e)}）\n`)
+      failed = true
+    }
+  }
+
+  // `--source`: コードから読む
+  let sourceFiles: string[] = []
+  try {
+    sourceFiles = collectSourceFiles(options.sources)
+  } catch (e) {
+    io.stderr(`誤り: --source: 読めない（${errorCode(e)}）\n`)
+    failed = true
+  }
   if (failed) return 1
+
+  const usecases = all.map((u) => u.usecase)
+  const code =
+    options.sources.length > 0
+      ? readCode(sourceFiles, usecases, {
+          trigger: options.trigger,
+          navigate: options.navigate,
+          project
+        })
+      : null
+  for (const w of code?.warnings ?? []) io.stderr(`警告: ${w}\n`)
+
+  const typeEntities = new Map<string, readonly { scene: string; entity: EntityRef }[]>()
+  if (project !== null) {
+    for (const file of options.files) {
+      const ofFile = all.filter((u) => u.file === file).map((u) => u.usecase)
+      const r = readTypeEntities(project, file, ofFile)
+      for (const w of r.warnings) io.stderr(`警告: ${w}\n`)
+      for (const [name, list] of r.entities) typeEntities.set(name, list)
+    }
+  }
 
   mkdirSync(options.out, { recursive: true })
   for (const { file, usecase } of all) {
-    const diagram = generateDiagram(usecase)
+    const facts: UsecaseFacts = {
+      ...(code?.facts.get(usecase.name) ?? NO_FACTS),
+      entities: typeEntities.get(usecase.name) ?? []
+    }
+    const diagram = generateDiagram(usecase, facts)
     for (const w of diagram.warnings) io.stderr(`警告: ${file}: ${usecase.typeName}: ${w}\n`)
     const path = join(options.out, diagram.fileName)
     writeFileSync(path, diagram.svg, "utf8")
     io.stdout(`作った: ${path}\n`)
   }
   return 0
+}
+
+function errorCode(e: unknown): string {
+  return (e as NodeJS.ErrnoException).code ?? String(e)
 }

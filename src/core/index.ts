@@ -1,6 +1,6 @@
 import { buildDiagram } from "./diagram.js"
 import { layoutDiagram } from "./layout.js"
-import type { UsecaseDef } from "./model.js"
+import { NO_FACTS, type UsecaseDef, type UsecaseFacts } from "./model.js"
 import { renderSvg } from "./svg.js"
 
 export * from "./model.js"
@@ -17,8 +17,8 @@ export interface DiagramFile {
 }
 
 /** 1 つのユースケースから、図のファイルの名前と中身を作る（組み立て、置き方、書き出し） */
-export function generateDiagram(usecase: UsecaseDef): DiagramFile {
-  const built = buildDiagram(usecase)
+export function generateDiagram(usecase: UsecaseDef, facts: UsecaseFacts = NO_FACTS): DiagramFile {
+  const built = buildDiagram(usecase, facts)
   const { diagram, layout } = layoutDiagram(built.diagram)
   const warnings = built.warnings
   return { fileName: `${usecase.name}.robustive.svg`, svg: renderSvg(diagram, layout), warnings }

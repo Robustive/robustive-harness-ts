@@ -14,11 +14,11 @@
   "packageManager": "yarn@4.12.0",
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p examples/app/tsconfig.json --noEmit",
     "test": "vitest run",
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
-    "examples": "node dist/cli.js generate examples/scenes/saveNote.ts examples/scenes/placeOrder.ts examples/scenes/registerLongNames.ts --out examples/diagrams"
+    "examples": "node dist/cli.js generate examples/scenes/saveNote.ts examples/scenes/placeOrder.ts examples/scenes/registerLongNames.ts --out examples/diagrams && node dist/cli.js generate examples/app/src/domain/usecases/account/signIn.ts examples/app/src/domain/usecases/shop/placeOrder.ts --source examples/app/src --project examples/app/tsconfig.json --out examples/app/diagrams"
   },
   "dependencies": {
     "typescript": "^5.9.3"
