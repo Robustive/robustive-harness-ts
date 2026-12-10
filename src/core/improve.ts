@@ -30,6 +30,13 @@ const OVER_COST = 100
 const EDGE_CROSS_COST = 24
 /** 線が、両端の記号の名前の上を通る、1 つあたりの点 */
 const OWN_NAME_COST = 20
+/**
+ * 水平でも垂直でもない線の区間の点の上限。傾きがわずかなほど重い（記号が半升ずれて並ぶ所が、いちばん気になる）。
+ * 45 度では 0
+ */
+const SLANT_COST = 8
+/** 基本コースの並びの線が斜めになるときの、SLANT_COST の倍率（名前の側を変えて、並びの高さがずれるとき） */
+const MAIN_SLANT_FACTOR = 8
 /** 線の長さ、細かい升の幅 1 つ分あたりの点 */
 const LENGTH_COST = 1
 /** 図の幅と高さ、細かい升の幅 1 つ分あたりの点 */
@@ -54,6 +61,13 @@ export interface Placed {
   readonly cell: Cell
   readonly cols: number
   readonly rows: number
+}
+
+export interface Improved {
+  /** 記号と線の文字の升（空の列と行は、詰めてある） */
+  readonly items: Map<string, Placed>
+  /** 名前を記号の上に出す記号 */
+  readonly above: ReadonlySet<string>
 }
 
 export interface ImproveInput {
@@ -109,6 +123,22 @@ function routeWithBounds(points: readonly Point[]): Route {
   return { points, length, minX, minY, maxX, maxY }
 }
 
+/** 線の区間ごとの、斜めの点（水平か垂直なら 0。傾きが小さいほど SLANT_COST に近い） */
+function slantCost(points: readonly Point[]): number {
+  let cost = 0
+  for (let i = 0; i + 1 < points.length; i++) {
+    const p = points[i]
+    const q = points[i + 1]
+    if (!p || !q) continue
+    const dx = Math.abs(q.x - p.x)
+    const dy = Math.abs(q.y - p.y)
+    const small = Math.min(dx, dy)
+    if (small < 0.5) continue
+    cost += SLANT_COST * (1 - small / Math.max(dx, dy))
+  }
+  return cost
+}
+
 function routeHitsRect(route: Route, r: Rect): boolean {
   if (route.maxX < r.x || r.x + r.w < route.minX || route.maxY < r.y || r.y + r.h < route.minY) {
     return false
@@ -120,7 +150,7 @@ function routeHitsRect(route: Route, r: Rect): boolean {
  * 置いたあとの直し。動かしたあとの、記号と線の文字の升を返す（空の列と行は、詰めてある）。
  * 同じ入力からは、同じ結果になる（試す順は、id の順と、決まった動きの順）。
  */
-export function improveLayout(input: ImproveInput): Map<string, Placed> {
+export function improveLayout(input: ImproveInput): Improved {
   const { unitHeight, shapes } = input
   const nodeIds = input.nodes.map((n) => n.id).sort(compareStrings)
   const nodeById = new Map(input.nodes.map((n) => [n.id, n]))
@@ -132,14 +162,12 @@ export function improveLayout(input: ImproveInput): Map<string, Placed> {
   for (const e of edges) {
     for (const end of [e.from, e.to]) edgesOfNode.set(end, [...(edgesOfNode.get(end) ?? []), e])
   }
-  // エンティティの名前は、線の来る側と反対に出る（置いたあとで決まる）。コントロールを動かすと変わりうる
-  const entitiesOf = new Map<string, string[]>()
-  const controlsOf = new Map<string, string[]>()
-  for (const e of edges) {
-    if (nodeById.get(e.to)?.kind !== "entity") continue
-    entitiesOf.set(e.from, [...(entitiesOf.get(e.from) ?? []), e.to])
-    controlsOf.set(e.to, [...(controlsOf.get(e.to) ?? []), e.from])
-  }
+  /** 基本コースの並びの、隣どうしをつなぐ線（斜めになると、並びが崩れて見える） */
+  const mainEdges = new Set(
+    edges.filter((e) => input.fixed.has(e.from) && input.fixed.has(e.to)).map((e) => e.id)
+  )
+  /** 名前を記号の上に出す記号（SPEC 6.6 節。ほかは下） */
+  const above = new Set<string>()
 
   function labelIdOf(e: DiagramEdge): string {
     return input.labelIds.get(e.id) ?? `label:${e.id}`
@@ -204,19 +232,6 @@ export function improveLayout(input: ImproveInput): Map<string, Placed> {
     nodeGeom.delete(id)
     const edge = edgeByLabel.get(id)
     if (edge) labelGeom.delete(edge.id)
-    // コントロールが動くと、エンティティの名前の側が変わりうる
-    for (const entity of entitiesOf.get(id) ?? []) nodeGeom.delete(entity)
-  }
-  const labelAbove = (id: string, cell: Cell): boolean => {
-    let below = 0
-    let above = 0
-    for (const control of controlsOf.get(id) ?? []) {
-      const at = items.get(control)?.cell
-      if (!at) continue
-      if (at[1] > cell[1]) below++
-      else if (at[1] < cell[1]) above++
-    }
-    return below > above
   }
   const geomOf = (id: string): { center: Point; boxes: NodeBoxes } | undefined => {
     const cached = nodeGeom.get(id)
@@ -224,8 +239,7 @@ export function improveLayout(input: ImproveInput): Map<string, Placed> {
     const node = nodeById.get(id)
     const cell = items.get(id)?.cell
     if (!node || !cell) return undefined
-    const shown: DiagramNode =
-      node.kind === "entity" && labelAbove(id, cell) ? { ...node, labelAbove: true } : node
+    const shown: DiagramNode = above.has(id) ? { ...node, labelAbove: true } : node
     const g = {
       center: nodeCenter(shown, cell, unitHeight),
       boxes: nodeBoxes(shown, cell, unitHeight)
@@ -284,7 +298,9 @@ export function improveLayout(input: ImproveInput): Map<string, Placed> {
       const route = routes[i]
       if (!e || !route) continue
       if (changed.has(e.id)) {
-        cost += (route.length / UNIT_WIDTH) * LENGTH_COST
+        cost +=
+          (route.length / UNIT_WIDTH) * LENGTH_COST +
+          slantCost(route.points) * (mainEdges.has(e.id) ? MAIN_SLANT_FACTOR : 1)
         for (const id of nodeIds) cost += nodeHitCost(e, route, id)
         for (const f of labelled) {
           if (f.id === e.id) continue
@@ -334,10 +350,7 @@ export function improveLayout(input: ImproveInput): Map<string, Placed> {
     const movedNodes = new Set<string>()
     const movedLabels = new Set<string>()
     for (const id of ids) {
-      if (nodeById.has(id)) {
-        movedNodes.add(id)
-        for (const entity of entitiesOf.get(id) ?? []) movedNodes.add(entity)
-      }
+      if (nodeById.has(id)) movedNodes.add(id)
       const edge = edgeByLabel.get(id)
       if (edge) movedLabels.add(edge.id)
     }
@@ -605,9 +618,46 @@ export function improveLayout(input: ImproveInput): Map<string, Placed> {
     return false
   }
 
+  /**
+   * 名前の側を変える動き（SPEC 6.6 節）。下の名前の上を、つながる線が通るときだけ、上を試す。
+   * 上の名前は、下に戻して点数が上がらなければ、下に戻す（同じなら、下）
+   */
+  const trySide = (id: string): boolean => {
+    const g = geomOf(id)
+    if (!g) return false
+    const mine = edgesOfNode.get(id) ?? []
+    const toAbove = !above.has(id)
+    if (toAbove) {
+      const crossed = mine.some((e) => {
+        const points = routeOf(e)
+        return points !== null && pathHitsRect(points, g.boxes.label)
+      })
+      if (!crossed) return false
+    }
+    const changed = new Set(mine.map((e) => e.id))
+    const moved = new Set([id])
+    const before = partial(changed, moved, new Set())
+    const flip = (): void => {
+      if (above.has(id)) above.delete(id)
+      else above.add(id)
+      nodeGeom.delete(id)
+    }
+    flip()
+    const after = partial(changed, moved, new Set())
+    const take = toAbove ? after < before - EPSILON : after <= before + EPSILON
+    if (!take) {
+      flip()
+      return false
+    }
+    current = fullScore()
+    return true
+  }
+
   loadAll(input.items)
   compactAll()
   current = fullScore()
+  // 初めに、名前の側を決める（動かす動きを、名前の側を決めたうえで比べるため）
+  for (const id of nodeIds) trySide(id)
   for (let round = 0; round < MAX_ROUNDS; round++) {
     let improved = false
     // まとまり（枝）: 根の id の順
@@ -619,7 +669,9 @@ export function improveLayout(input: ImproveInput): Map<string, Placed> {
     for (const id of [...items.keys()].sort(compareStrings)) {
       if (tryBest(singleTrials(id))) improved = true
     }
+    // 名前の側: 記号の id の順
+    for (const id of nodeIds) if (trySide(id)) improved = true
     if (!improved) break
   }
-  return snapshot()
+  return { items: snapshot(), above: new Set([...above].sort(compareStrings)) }
 }

@@ -10,7 +10,7 @@
 {"id":"control:basics/資格が正しい場合_システムはセッションを開始する","kind":"control","at":[10,2]}
 {"id":"control:goals/システムはホーム画面を表示する","kind":"control","at":[12,2]}
 {"id":"control:goals/システムは理由を表示する","kind":"control","at":[10,4]}
-{"id":"entity:アカウント@basics/資格が正しい場合_システムはセッションを開始する","kind":"entity","at":[10,0],"for":["control:basics/資格が正しい場合_システムはセッションを開始する"]}
+{"id":"entity:アカウント@basics/資格が正しい場合_システムはセッションを開始する","kind":"entity","at":[10,0],"for":["control:basics/資格が正しい場合_システムはセッションを開始する"],"name":"above"}
 {"id":"label:actor:ユーザ-&gt;boundary:SignIn","kind":"label","at":[2,4]}
 {"id":"label:actor:ユーザ-&gt;control:basics/システムは資格を確かめる","kind":"label","at":[3,3]}
 {"id":"label:control:basics/システムは資格を確かめる-&gt;control:alternatives/資格が正しくない場合_システムは理由を伝える","kind":"label","at":[8,3]}

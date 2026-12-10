@@ -547,27 +547,21 @@ export function layoutDiagram(
     unitHeight
   })
 
-  const layout = compact(improved, unitHeight)
+  const layout = compact(improved.items, unitHeight)
 
-  // エンティティの名前は、線の来る側と反対に出す: 下から来る線が、上から来る線より多ければ、上に
-  const nodes: DiagramNode[] = diagram.nodes.map((n) => n)
+  // 名前の側は、置いたあとの探しが決める（SPEC 6.6 節）。上のときだけ、labelAbove を持つ
+  const shown = (node: DiagramNode): DiagramNode =>
+    improved.above.has(node.id) ? { ...node, labelAbove: true } : node
+  const nodes: DiagramNode[] = diagram.nodes.map(shown)
   for (const group of groups) {
-    const at = layout.at.get(group.id)
-    let below = 0
-    let above = 0
-    for (const control of group.controls) {
-      const ca = layout.at.get(control)
-      if (!at || !ca) continue
-      if (ca[1] > at[1]) below++
-      else if (ca[1] < at[1]) above++
-    }
-    const node: DiagramNode = {
-      id: group.id,
-      kind: "entity",
-      label: group.name,
-      for: [...group.controls].sort(compareStrings)
-    }
-    nodes.push(below > above ? { ...node, labelAbove: true } : node)
+    nodes.push(
+      shown({
+        id: group.id,
+        kind: "entity",
+        label: group.name,
+        for: [...group.controls].sort(compareStrings)
+      })
+    )
   }
 
   // 上限は、1 つの記号が収まる幅までは広げる（SPEC 6.5 節）。広げた上限も超えたら、知らせる

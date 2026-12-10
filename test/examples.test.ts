@@ -33,6 +33,10 @@ describe("見本の図（文の見本と、1 バイトも違わない）", () =>
       expect(rows[0]).toEqual({ format: 1, usecase: usecase.name, cell: expect.any(Array) })
       const ids = rows.slice(1).map((r) => r.id as string)
       expect([...ids].sort()).toEqual(ids)
+      // 名前の側は、上のときだけ持つ（SPEC 6.6 節）
+      for (const row of rows.slice(1)) {
+        if ("name" in row) expect(row.name).toBe("above")
+      }
       const drawn = [...svg.matchAll(/^ {2}<g data-id="([^"]*)" data-kind="(\w+)"/gm)]
       const edges = drawn.filter((m) => m[2] === "edge").map((m) => m[1]!)
       const nodes = drawn.filter((m) => m[2] !== "edge").map((m) => m[1]!)

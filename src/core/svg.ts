@@ -195,10 +195,14 @@ export function renderSvg(diagram: Diagram, layout: Layout): string {
   for (const node of diagram.nodes) {
     const at = layout.at.get(node.id)
     if (!at) continue
-    const row =
-      node.for === undefined
-        ? { id: node.id, kind: node.kind, at: [at[0], at[1]] }
-        : { id: node.id, kind: node.kind, at: [at[0], at[1]], for: node.for }
+    // 名前が記号の上のときだけ、"name":"above" を持つ（SPEC 6.6 節）
+    const row = {
+      id: node.id,
+      kind: node.kind,
+      at: [at[0], at[1]],
+      ...(node.for === undefined ? {} : { for: node.for }),
+      ...(node.labelAbove === true ? { name: "above" } : {})
+    }
     rows.push({ id: node.id, json: JSON.stringify(row) })
   }
   for (const edge of diagram.edges) {

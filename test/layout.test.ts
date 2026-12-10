@@ -14,11 +14,12 @@ import {
   edgeLabelMaxWidth,
   edgeLabelShape,
   nodeBoxes,
-  nodeLabelLines
+  nodeLabelLines,
+  pathHitsRect
 } from "../src/core/geometry.js"
 import { DEFAULT_MAX_WIDTH, layoutDiagram } from "../src/core/layout.js"
 import { measureLayout } from "../src/core/measure.js"
-import { renderSvg } from "../src/core/svg.js"
+import { edgeRoute, renderSvg } from "../src/core/svg.js"
 import { textWidth } from "../src/core/text.js"
 import type { Cell, Diagram, Layout } from "../src/core/model.js"
 import { exampleUsecases } from "./helpers.js"
@@ -129,6 +130,36 @@ describe("layoutDiagram（見本のすべてのユースケース）", () => {
 
       it("線は、ほかの記号の絵と名前、ほかの線の文字の上を通らない（見本では 0。R4 は努力）", () => {
         expect(measureLayout(diagram, layout).crossings).toBe(0)
+      })
+
+      it("名前を上に出すのは、下の名前の上を、つながる線が通るときだけ（SPEC 6.6 節）", () => {
+        for (const node of diagram.nodes.filter((n) => n.labelAbove === true)) {
+          const below: Diagram = {
+            ...diagram,
+            nodes: diagram.nodes.map((n) => (n.id === node.id ? { ...n, labelAbove: false } : n))
+          }
+          const box = nodeBoxes({ ...node, labelAbove: false }, layout.at.get(node.id)!, unitH)
+          const crossed = diagram.edges
+            .filter((e) => e.from === node.id || e.to === node.id)
+            .some((e) => {
+              const route = edgeRoute(e, below, layout)
+              return route !== null && pathHitsRect(route, box.label)
+            })
+          expect(crossed, node.id).toBe(true)
+        }
+      })
+
+      it("基本コースの並びで、同じ行の隣どうしは、記号の高さがそろう（名前の側を変えても。6.6 節）", () => {
+        const main = new Set(
+          diagram.placementOrder.flatMap((s) =>
+            s.kind === "node" && s.main === true ? [s.id] : []
+          )
+        )
+        for (const e of diagram.edges.filter((x) => main.has(x.from) && main.has(x.to))) {
+          if (layout.at.get(e.from)![1] !== layout.at.get(e.to)![1]) continue
+          const route = edgeRoute(e, diagram, layout)!
+          expect(route[0]!.y, e.id).toBe(route[route.length - 1]!.y)
+        }
       })
 
       it("線どうしが交わらない（置いたあとの直し。見本では 0。T-3.8）", () => {
@@ -313,7 +344,8 @@ describe("置き方の直し（T-3.4）", () => {
     ])
     const orphan = layout.at.get("control:alternatives/システムはXをする")!
     const next = layout.at.get("control:goals/システムはDを出す")!
-    expect(orphan[0]).toBeLessThan(next[0])
+    // 初めは左に置く。置いたあとの直しで、隣の升（縦か横）へ動くことはある（T-3.8）
+    expect(Math.abs(orphan[0] - next[0])).toBeLessThanOrEqual(NODE_SPAN * 2)
     expect(Math.abs(orphan[1] - next[1])).toBeLessThanOrEqual(NODE_SPAN * 2)
   })
 

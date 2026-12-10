@@ -6,7 +6,7 @@
 {"id":"boundary:メモの画面","kind":"boundary","at":[4,2]}
 {"id":"control:basics/システムはメモを保存する","kind":"control","at":[6,2]}
 {"id":"control:goals/システムは保存したことを知らせる","kind":"control","at":[8,2]}
-{"id":"entity:メモ@basics/システムはメモを保存する","kind":"entity","at":[6,0],"for":["control:basics/システムはメモを保存する"]}
+{"id":"entity:メモ@basics/システムはメモを保存する","kind":"entity","at":[6,0],"for":["control:basics/システムはメモを保存する"],"name":"above"}
 {"id":"label:actor:ユーザ-&gt;boundary:メモの画面","kind":"label","at":[2,2]}
   </metadata>
   <title>saveNote</title>

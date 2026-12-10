@@ -86,7 +86,7 @@ export interface DiagramNode {
   readonly label: string
   /** エンティティ: 共有するコントロールの id（UTF-16 の符号の順。SPEC 5 節の `for`） */
   readonly for?: readonly string[]
-  /** 名前を記号の上に出すか（線が下から来るエンティティ。SPEC 4.5 節） */
+  /** 名前を記号の上に出すか（下の名前の上を線が通るとき。置いたあとの探しが決める。SPEC 6.6 節） */
   readonly labelAbove?: boolean
 }
 
