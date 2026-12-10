@@ -246,10 +246,16 @@ describe("buildDiagram（コードから読んだこと）", () => {
     return x ? [x.labels, x.basics] : undefined
   }
 
-  it("同じシーンを始める画面が 2 つあれば、バウンダリを、それぞれ出す", () => {
-    expect(edge("actor:ユーザ->boundary:CartPage")).toEqual([["ユーザは押す"], true])
-    expect(edge("actor:ユーザ->boundary:QuickOrder")).toEqual([["ユーザは押す"], true])
-    expect(edge("boundary:QuickOrder->control:basics/システムは確かめる")).toEqual([[], true])
+  it("同じシーンを始める画面が 2 つあれば、1 つのバウンダリにまとめる（名前は ` / `、id は `+` でつなぐ。SPEC 5.1 節）", () => {
+    expect(diagram.nodes.find((n) => n.id === "boundary:CartPage+QuickOrder")?.label).toBe(
+      "CartPage / QuickOrder"
+    )
+    expect(edge("actor:ユーザ->boundary:CartPage+QuickOrder")).toEqual([["ユーザは押す"], true])
+    expect(edge("boundary:CartPage+QuickOrder->control:basics/システムは確かめる")).toEqual([
+      [],
+      true
+    ])
+    expect(diagram.nodes.some((n) => n.id === "boundary:CartPage")).toBe(false)
   })
 
   it("ユーザは でないシーンを始める画面は、そのコントロールへの線にする", () => {
@@ -267,7 +273,10 @@ describe("buildDiagram（コードから読んだこと）", () => {
   })
 
   it("basics の飛び越しは黒。隣り合う並びは緑のまま", () => {
-    expect(edge("boundary:CartPage->control:basics/システムは確定する")).toEqual([[], false])
+    expect(edge("boundary:CartPage+QuickOrder->control:basics/システムは確定する")).toEqual([
+      [],
+      false
+    ])
     expect(
       edge("control:basics/システムは確かめる->control:alternatives/NGの場合_システムは断る")
     ).toEqual([["NGの場合"], false])
@@ -389,24 +398,32 @@ describe("buildDiagram（Boundaries の鍵でたどれた、操作を受ける�
   const facts: UsecaseFacts = {
     transitions: [{ from: "ユーザは押す", to: "システムは終える" }],
     triggers: [
-      { scene: "ユーザは押す", boundary: "サインイン", screen: true, key: "SignIn" },
-      { scene: "ユーザは押す", boundary: "サインイン", screen: true, key: "SignIn" },
-      { scene: "ユーザは押す", boundary: "個人設定", screen: true, key: "Profile" }
+      { scene: "ユーザは押す", boundary: "個人設定", screen: true, key: "Profile", order: 2 },
+      { scene: "ユーザは押す", boundary: "サインイン", screen: true, key: "SignIn", order: 1 },
+      { scene: "ユーザは押す", boundary: "サインイン", screen: true, key: "SignIn", order: 1 },
+      // たどれずファイルの名前になった画面は、後ろに、名前の順で
+      { scene: "ユーザは押す", boundary: "Zeta", screen: true },
+      { scene: "ユーザは押す", boundary: "Alpha", screen: true }
     ],
     navigations: [{ goal: "システムはサインインを出す", boundary: "サインイン" }],
     entities: []
   }
   const { diagram } = buildDiagram(usecase, facts)
 
-  it("記号の id は boundary:<鍵>、名前は Boundaries の名前。同じ鍵は 1 つ", () => {
-    const starters = diagram.nodes.filter((n) => n.id === "boundary:SignIn")
-    expect(starters).toEqual([{ id: "boundary:SignIn", kind: "boundary", label: "サインイン" }])
-    expect(diagram.nodes.some((n) => n.id === "boundary:Profile")).toBe(true)
+  it("記号の id は鍵を + でつなぎ、名前は Boundaries の名前を ` / ` でつなぐ。順は鍵の並び、たどれない画面は後ろ", () => {
+    const id = "boundary:SignIn+Profile+Alpha+Zeta"
+    const starters = diagram.nodes.filter((n) => n.id === id)
+    expect(starters).toEqual([
+      { id, kind: "boundary", label: "サインイン / 個人設定 / Alpha / Zeta" }
+    ])
+    expect(diagram.nodes.some((n) => n.id === "boundary:Profile")).toBe(false)
   })
 
   it("goals の行き先が同じ画面でも、記号は分けたまま（goals の側の id は、名前のまま）", () => {
     expect(diagram.nodes.some((n) => n.id === "boundary:サインイン")).toBe(true)
-    expect(diagram.edges.some((e) => e.id === "actor:ユーザ->boundary:SignIn")).toBe(true)
+    expect(
+      diagram.edges.some((e) => e.id === "actor:ユーザ->boundary:SignIn+Profile+Alpha+Zeta")
+    ).toBe(true)
     expect(
       diagram.edges.some(
         (e) => e.id === "control:goals/システムはサインインを出す->boundary:サインイン"

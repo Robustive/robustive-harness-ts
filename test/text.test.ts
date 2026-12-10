@@ -75,3 +75,18 @@ describe("text", () => {
     expect(wrapText(text, 96, 12)).toEqual(wrapText(text, 96, 12))
   })
 })
+
+describe("まとめた画面の名前の折り返し（SPEC 5.1 節）", () => {
+  it("` / ` の所で切り、` /` は行の終わりに残す。行の頭に / を置かない", () => {
+    const lines = wrapText("組織 / 品物 / プロジェクト / プロジェクトの設定", 120, 12)
+    expect(lines).toEqual(["組織 / 品物 /", "プロジェクト /", "プロジェクトの設定"])
+    for (const line of lines) {
+      expect(line.startsWith("/")).toBe(false)
+      expect(line.endsWith(" ")).toBe(false)
+    }
+  })
+
+  it("幅に収まれば、1 行のまま", () => {
+    expect(wrapText("カート / 品物", 120, 12)).toEqual(["カート / 品物"])
+  })
+})

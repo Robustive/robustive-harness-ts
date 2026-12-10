@@ -23,7 +23,7 @@ export interface CodeResult {
 
 interface MutableFacts {
   transitions: { from: string; to: string }[]
-  triggers: { scene: string; boundary: string; screen: boolean; key?: string }[]
+  triggers: { scene: string; boundary: string; screen: boolean; key?: string; order?: number }[]
   navigations: { goal: string; boundary: string }[]
 }
 
@@ -268,7 +268,7 @@ export function readCode(
       if (fileBoundaries === null) {
         fileBoundaries = screen
           ? boundariesOfFile()
-          : [{ name: fileStem(sourceFile.fileName), key: null }]
+          : [{ name: fileStem(sourceFile.fileName), key: null, order: null }]
       }
       return fileBoundaries
     }
@@ -310,7 +310,13 @@ export function readCode(
                 f.triggers.push(
                   b.key === null
                     ? { scene: scene.key, boundary: b.name, screen }
-                    : { scene: scene.key, boundary: b.name, screen, key: b.key }
+                    : {
+                        scene: scene.key,
+                        boundary: b.name,
+                        screen,
+                        key: b.key,
+                        ...(b.order === null ? {} : { order: b.order })
+                      }
                 )
               }
             }

@@ -50,6 +50,9 @@ interface SceneEnds {
   readonly direct: string | null
 }
 
+/** 同じ操作を始める画面をまとめたバウンダリの、名前のつなぎ（SPEC 5.1 節） */
+export const BOUNDARY_JOIN = " / "
+
 /** `@boundary` も移る先も無い goals の先に置くバウンダリの名前（SPEC 4.6 節） */
 export const SAME_SCREEN = "（元の画面）"
 
@@ -97,7 +100,9 @@ export function buildDiagram(
   usecase: UsecaseDef,
   facts: UsecaseFacts = NO_FACTS,
   /** 分けた図（SPEC 5.1 節）のとき、図に入れるシーン。null なら全部 */
-  only: ReadonlySet<SceneDef> | null = null
+  only: ReadonlySet<SceneDef> | null = null,
+  /** 同じ操作を始める画面を、1 つにまとめるか（SPEC 5.1 節。分けるかを決めるときだけ、まとめずに見る） */
+  mergeScreens = true
 ): BuildResult {
   const warnings: string[] = []
   const inc = (scene: SceneDef): boolean => only === null || only.has(scene)
@@ -126,14 +131,37 @@ export function buildDiagram(
   const lastBasics = basicsScenes[basicsScenes.length - 1] ?? null
   const sources = sceneSources(usecase, facts, warnings)
   // 画面のファイルの始める呼び出し（バウンダリになる）と、画面でない所の始める呼び出し（SPEC 4.4 節）
+  // 同じシーンを 2 つ以上の画面が始めるときは、1 つのバウンダリにまとめる（SPEC 5.1 節）。
+  // 名前は ` / ` で、id は `+` でつなぐ。順は `Boundaries` の鍵の並び、たどれない画面は後ろに名前の順
   const triggersOf = (scene: SceneDef): { name: string; idName: string }[] => {
-    const out: { name: string; idName: string }[] = []
+    const screens: { name: string; idName: string; order: number | null }[] = []
     for (const t of facts.triggers) {
       if (t.scene !== scene.key || !t.screen) continue
       const idName = t.key ?? t.boundary
-      if (!out.some((o) => o.idName === idName)) out.push({ name: t.boundary, idName })
+      if (screens.some((o) => o.idName === idName)) continue
+      screens.push({
+        name: t.boundary,
+        idName,
+        order: t.key === undefined ? null : (t.order ?? null)
+      })
     }
-    return out
+    if (screens.length <= 1 || !mergeScreens) {
+      return screens.map(({ name, idName }) => ({ name, idName }))
+    }
+    screens.sort((a, b) => {
+      if (a.order !== null && b.order !== null) {
+        return a.order - b.order || compareStrings(a.idName, b.idName)
+      }
+      if (a.order !== null) return -1
+      if (b.order !== null) return 1
+      return compareStrings(a.name, b.name) || compareStrings(a.idName, b.idName)
+    })
+    return [
+      {
+        name: screens.map((x) => x.name).join(BOUNDARY_JOIN),
+        idName: screens.map((x) => x.idName).join("+")
+      }
+    ]
   }
   const startedElsewhere = (scene: SceneDef): boolean =>
     facts.triggers.some((t) => t.scene === scene.key && !t.screen)

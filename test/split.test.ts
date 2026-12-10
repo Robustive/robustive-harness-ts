@@ -89,10 +89,10 @@ describe("planDiagrams（図を、操作ごとに分ける。SPEC 5.1 節）", (
     expect(cycle!.diagram.nodes.map((n) => n.id)).toContain(
       "control:goals/変えられない場合_システムは理由を伝える"
     )
-    // 同じ操作を 2 つの画面が始めるときは、同じ 1 枚に、それぞれ
+    // 同じ操作を 2 つの画面が始めるときは、1 つのバウンダリにまとめる
     const applyIds = apply!.diagram.nodes.map((n) => n.id)
-    expect(applyIds).toContain("boundary:Organization")
-    expect(applyIds).toContain("boundary:Plan")
+    expect(applyIds).toContain("boundary:Plan+Organization")
+    expect(applyIds).not.toContain("boundary:Organization")
     expect(applyIds).not.toContain("control:basics/システムは解約を予約する")
   })
 
@@ -168,6 +168,8 @@ describe("分けた図の generate と check（見本のアプリ）", () => {
       "placeOrder.ユーザは入荷の知らせを申し込む.robustive.svg",
       "placeOrder.ユーザは注文ボタンを押す.robustive.svg"
     ])
+    // 分けるかは、まとめる前の画面（カート）で決める。カートと品物が始める操作は、その 1 枚の中で 1 つのバウンダリ（カート / 品物）
+    expect(readFileSync(second, "utf8")).toContain(`{"id":"boundary:cart+item","kind":"boundary"`)
     expect(capture(["check", ...args]).code).toBe(0)
   })
 

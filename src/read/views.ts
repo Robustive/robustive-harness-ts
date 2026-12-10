@@ -8,6 +8,8 @@ import { fileStem, readSourceText } from "./source.js"
 export interface ScreenBoundary {
   readonly name: string
   readonly key: string | null
+  /** `Boundaries` の鍵の並びでの順（一覧に書かれた順）。たどれなければ null */
+  readonly order: number | null
 }
 
 /** 画面の一覧（`Views`）から読んだ、`Boundaries` の項目と、画面のファイルの対応 */
@@ -16,6 +18,8 @@ interface ViewEntry {
   readonly name: string
   /** 画面のファイル（絶対のパス） */
   readonly file: string
+  /** `Boundaries` の鍵の並びでの順。`Boundaries` が分からなければ、一覧に書かれた順 */
+  readonly order: number
 }
 
 export interface ViewsReader {
@@ -45,7 +49,9 @@ export function readViews(
   viewsName: string
 ): ViewsReader {
   const warnings: string[] = []
-  const fallback = (file: string): ScreenBoundary[] => [{ name: fileStem(file), key: null }]
+  const fallback = (file: string): ScreenBoundary[] => [
+    { name: fileStem(file), key: null, order: null }
+  ]
   if (project === null) return { boundariesOf: fallback, warnings }
 
   const found = findViews(sourceFiles, project, viewsName, warnings)
@@ -90,7 +96,7 @@ export function readViews(
     for (const e of [...entries].sort((a, b) => compare(a.key, b.key))) {
       if (seen.has(e.key)) continue
       seen.add(e.key)
-      out.push({ name: e.name, key: e.key })
+      out.push({ name: e.name, key: e.key, order: e.order })
     }
     return out
   }
@@ -235,6 +241,11 @@ function readEntries(
     if (ts.isPropertyAccessExpression(e) && named !== null) return { key: e.name.text, name: named }
     return null
   }
+  // `Boundaries` の鍵の並び（一覧に書かれた順。同じ操作を始める画面を、まとめるときの順）
+  const boundaryKeys =
+    boundaries === null
+      ? []
+      : checker.getPropertiesOfType(checker.getTypeAtLocation(boundaries)).map((p) => p.name)
   const nameFromBoundaries = (key: string, node: ts.Node): string | null => {
     if (boundaries === null) return null
     const prop = checker.getTypeAtLocation(boundaries).getProperty(key)
@@ -255,7 +266,13 @@ function readEntries(
       warnings.push(`${at(node)}: 画面の一覧の「${key}」の、画面のファイルが読めない`)
       return
     }
-    out.push({ key, name: name ?? nameFromBoundaries(key, node) ?? key, file })
+    const order = boundaryKeys.indexOf(key)
+    out.push({
+      key,
+      name: name ?? nameFromBoundaries(key, node) ?? key,
+      file,
+      order: order >= 0 ? order : boundaryKeys.length + out.length
+    })
   }
 
   if (ts.isObjectLiteralExpression(table)) {

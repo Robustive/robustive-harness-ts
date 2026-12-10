@@ -30,6 +30,10 @@ const TSCONFIG = JSON.stringify({
   include: ["src/**/*.ts", "src/**/*.tsx"]
 })
 
+/** 名前と鍵だけ（順は、別の試験で見る） */
+const strip = (list: readonly { name: string; key: string | null }[]) =>
+  list.map(({ name, key }) => ({ name, key }))
+
 const vue = (script: string): string =>
   `<template><div /></template>\n<script setup lang="ts">\n${script}\n</script>\n`
 
@@ -76,7 +80,7 @@ export const routes = [{ ...Views.Main, children: [Views.A, Views.B, Views.C, Vi
   const { project } = loadProject(join(dir, "tsconfig.json"))
   const files = collectSourceFiles([join(dir, "src")])
   const views = readViews(files, project, "Views")
-  const of = (path: string) => views.boundariesOf(join(dir, path))
+  const of = (path: string) => strip(views.boundariesOf(join(dir, path)))
 
   it("画面のファイルは、その画面の Boundaries の名前。2 つの鍵が同じファイルなら、両方", () => {
     expect(views.warnings).toEqual([])
@@ -85,6 +89,12 @@ export const routes = [{ ...Views.Main, children: [Views.A, Views.B, Views.C, Vi
       { name: "画面C", key: "C" }
     ])
     expect(of("src/views/Main.vue")).toEqual([{ name: "枠", key: "Main" }])
+  })
+
+  it("順は、Boundaries の鍵の並び（一覧に書かれた順）", () => {
+    expect(views.boundariesOf(join(dir, "src/components/Shared.vue")).map((b) => b.order)).toEqual([
+      1, 3, 4
+    ])
   })
 
   it("component: () => import(…) の形と、.tsx の画面も読む", () => {
@@ -111,10 +121,14 @@ export const routes = [{ ...Views.Main, children: [Views.A, Views.B, Views.C, Vi
 
   it("--project が無ければ、ファイルの名前のまま。一覧が無ければ、警告して、ファイルの名前", () => {
     const none = readViews(files, null, "Views")
-    expect(none.boundariesOf(join(dir, "src/views/A.vue"))).toEqual([{ name: "A", key: null }])
+    expect(strip(none.boundariesOf(join(dir, "src/views/A.vue")))).toEqual([
+      { name: "A", key: null }
+    ])
     expect(none.warnings).toEqual([])
     const missing = readViews(files, project, "Pages")
-    expect(missing.boundariesOf(join(dir, "src/views/A.vue"))).toEqual([{ name: "A", key: null }])
+    expect(strip(missing.boundariesOf(join(dir, "src/views/A.vue")))).toEqual([
+      { name: "A", key: null }
+    ])
     expect(missing.warnings).toEqual([
       "画面の一覧「Pages」が、--source の中に見つからない。操作を受けるバウンダリは、ファイルの名前にする"
     ])
@@ -151,14 +165,14 @@ export const Routes = [{ name: Boundaries.Help.id, path: "/h", component: Help }
   it("[PageId.X]: { … } の形は、鍵を名前にする（--views で値の名前を変える）", () => {
     const views = readViews(files, project, "Pages")
     expect(views.warnings).toEqual([])
-    expect(views.boundariesOf(join(dir, "src/views/Settings.vue"))).toEqual([
+    expect(strip(views.boundariesOf(join(dir, "src/views/Settings.vue")))).toEqual([
       { name: "Settings", key: "Settings" }
     ])
   })
 
   it("{ name: Boundaries.X.id, component } の並びは、Boundaries の名前", () => {
     const views = readViews(files, project, "Routes")
-    expect(views.boundariesOf(join(dir, "src/views/Help.vue"))).toEqual([
+    expect(strip(views.boundariesOf(join(dir, "src/views/Help.vue")))).toEqual([
       { name: "ヘルプ", key: "Help" }
     ])
   })

@@ -133,9 +133,45 @@ export interface Wrapped {
   readonly brokeWord: boolean
 }
 
+/** まとめた画面の名前の区切り（SPEC 5.1 節） */
+const SLASH = " / "
+
+/**
+ * ` / ` でつないだ名前（まとめた画面。SPEC 5.1 節）の折り返し。
+ * 画面の名前を、前から、幅に収まるだけ 1 行に詰める。` /` は行の終わりに残し、行の頭に `/` を置かない。
+ * 1 つの画面の名前が幅に収まらないときだけ、その名前を、ふだんの決まりで折り返す
+ */
+function wrapSlashed(text: string, maxWidth: number, fontSize: number): Wrapped {
+  const names = text.split(SLASH)
+  const fits = (s: string): boolean => textWidth(s, fontSize) <= maxWidth
+  const lines: string[] = []
+  let brokeWord = false
+  let current = ""
+  names.forEach((name, i) => {
+    const piece = i < names.length - 1 ? `${name} /` : name
+    const joined = current === "" ? piece : `${current} ${piece}`
+    if (fits(joined)) {
+      current = joined
+      return
+    }
+    if (current !== "") lines.push(current)
+    if (fits(piece)) {
+      current = piece
+      return
+    }
+    const inner = wrapTextDetail(piece, maxWidth, fontSize)
+    brokeWord ||= inner.brokeWord
+    lines.push(...inner.lines.slice(0, -1))
+    current = inner.lines[inner.lines.length - 1] ?? ""
+  })
+  if (current !== "") lines.push(current)
+  return { lines, brokeWord }
+}
+
 /** wrapText の行と、言葉を途中で切ったか */
 export function wrapTextDetail(text: string, maxWidth: number, fontSize: number): Wrapped {
   if (textWidth(text, fontSize) <= maxWidth) return { lines: [text], brokeWord: false }
+  if (text.includes(SLASH)) return wrapSlashed(text, maxWidth, fontSize)
   // 切ってよい単位。幅より長い言葉は、文字に分ける（1 文字でも幅を超えれば、その文字だけの行）
   const units: string[] = []
   const goodAfter: boolean[] = []

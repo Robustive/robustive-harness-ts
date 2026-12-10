@@ -100,6 +100,7 @@ function controlWarnings(built: BuildResult): string[] {
 /**
  * 1 つのユースケースの図を、何枚に分けるかを決めて、それぞれを組み立てる（SPEC 5.1 節）。
  * 条件の文字の無い流れの線が、1 つのバウンダリから 2 本以上出るなら、始まりの操作ごとに 1 枚。
+ * バウンダリは、同じ操作を始める画面をまとめる前の、画面ごとに見る（まとめるのは、それぞれの図の中）。
  * コントロールから 2 本以上出るのは、分けずに、警告する（分けたときは、分けた図ごとに見る）
  */
 export function planDiagrams(usecase: UsecaseDef, facts: UsecaseFacts): PlanResult {
@@ -109,7 +110,8 @@ export function planDiagrams(usecase: UsecaseDef, facts: UsecaseFacts): PlanResu
     parts: [{ fileName: `${usecase.name}.robustive.svg`, start: null, diagram: full.diagram }],
     warnings: [...warnings, ...controlWarnings(full)]
   }
-  const { kindOf, groups } = flowGroups(full)
+  // 分けるかどうかは、まとめる前の、画面ごとに決める（SPEC 5.1 節）
+  const { kindOf, groups } = flowGroups(buildDiagram(usecase, facts, null, false))
   const split = [...groups].some(
     ([from, list]) => kindOf.get(from) === "boundary" && list.length >= 2
   )

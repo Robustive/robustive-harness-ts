@@ -63,6 +63,8 @@ export interface UsecaseFacts {
     readonly boundary: string
     readonly screen: boolean
     readonly key?: string
+    /** `Boundaries` の鍵の並びでの順（同じ操作を始める画面を、まとめるときの順。SPEC 5.1 節） */
+    readonly order?: number
   }[]
   /** goals の処理から読んだ、移る先の画面の名前 */
   readonly navigations: readonly { readonly goal: string; readonly boundary: string }[]

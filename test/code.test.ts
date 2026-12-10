@@ -106,9 +106,27 @@ describe("readCode と readTypeEntities（--project あり）", () => {
     expect(warnings).toEqual([])
     // 画面のファイル（CartPage.tsx）と、2 つの画面（カート、遅れて読む品物）が読み込む部品（StockNotice.vue）
     expect(facts.get("placeOrder")!.triggers).toEqual([
-      { scene: "ユーザは入荷の知らせを申し込む", boundary: "カート", screen: true, key: "cart" },
-      { scene: "ユーザは入荷の知らせを申し込む", boundary: "品物", screen: true, key: "item" },
-      { scene: "ユーザは注文ボタンを押す", boundary: "カート", screen: true, key: "cart" }
+      {
+        scene: "ユーザは入荷の知らせを申し込む",
+        boundary: "カート",
+        screen: true,
+        key: "cart",
+        order: 3
+      },
+      {
+        scene: "ユーザは入荷の知らせを申し込む",
+        boundary: "品物",
+        screen: true,
+        key: "item",
+        order: 4
+      },
+      {
+        scene: "ユーザは注文ボタンを押す",
+        boundary: "カート",
+        screen: true,
+        key: "cart",
+        order: 3
+      }
     ])
     // 1 つの画面（SignIn.vue）だけが読み込む部品（SignInForm.vue）。画面でない所は、ファイルの名前のまま
     expect(facts.get("signIn")!.triggers).toEqual([
@@ -116,7 +134,8 @@ describe("readCode と readTypeEntities（--project あり）", () => {
         scene: "ユーザはサインインボタンを押す",
         boundary: "サインイン",
         screen: true,
-        key: "signIn"
+        key: "signIn",
+        order: 2
       },
       { scene: "ユーザは保存した資格で入り直す", boundary: "startup", screen: false }
     ])
