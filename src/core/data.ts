@@ -5,10 +5,19 @@ import { compareStrings } from "./model.js"
  * 図のファイルのデータの行（SPEC 5 節）を読む。文の処理だけ（ファイルは読まない。エディタも使う）。
  */
 
-/** データの 1 行（記号か、線の文字） */
+/** データの 1 行（記号、線、線の文字） */
 export interface DataRow {
   readonly id: string
-  readonly kind: NodeKind | "label"
+  readonly kind: NodeKind | "edge" | "label"
+  /** 記号の名前（形の版 2 から） */
+  readonly label?: string
+  /** 線の元と先（形の版 2 から） */
+  readonly from?: string
+  readonly to?: string
+  /** 基本コースの線か */
+  readonly basics?: boolean
+  /** 線の文字（行ごと） */
+  readonly labels?: readonly string[]
   /** 記号の升 */
   readonly at?: Cell
   /** 名前を記号の上に出すか（`"name":"above"`） */
@@ -27,11 +36,13 @@ export interface DiagramData {
   /** 操作ごとに分けた図の、始まりのシーン（SPEC 5.1 節）。分けない図は null */
   readonly start: string | null
   readonly cell: readonly [number, number]
+  /** 図の、細かい升の列の数と行の数（形の版 2 から。無ければ null） */
+  readonly size: readonly [number, number] | null
   /** id の順 */
   readonly rows: readonly DataRow[]
 }
 
-const KINDS = new Set(["actor", "boundary", "control", "entity", "label"])
+const KINDS = new Set(["actor", "boundary", "control", "entity", "edge", "label"])
 
 function unescapeMetadata(text: string): string {
   return text.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&")
@@ -60,6 +71,7 @@ export function readDiagramData(svg: string): DiagramData | null {
     usecase?: unknown
     start?: unknown
     cell?: unknown
+    size?: unknown
   } | null
   if (!head || typeof head.format !== "number" || typeof head.usecase !== "string") return null
   const cell = isCell(head.cell) ? head.cell : ([0, 0] as [number, number])
@@ -77,7 +89,19 @@ export function readDiagramData(svg: string): DiagramData | null {
       side?: LabelSide
       for?: string[]
       t?: number
+      label?: string
+      from?: string
+      to?: string
+      basics?: boolean
+      labels?: string[]
     } = { id: v.id, kind: v.kind as DataRow["kind"] }
+    if (typeof v.label === "string") row.label = v.label
+    if (typeof v.from === "string") row.from = v.from
+    if (typeof v.to === "string") row.to = v.to
+    if (v.basics === true) row.basics = true
+    if (Array.isArray(v.labels) && v.labels.every((x) => typeof x === "string")) {
+      row.labels = [...(v.labels as string[])]
+    }
     if (isCell(v.at)) row.at = [v.at[0], v.at[1]]
     if (v.name === "above") row.above = true
     if (v.name === "left" || v.name === "right") row.side = v.name
@@ -89,7 +113,8 @@ export function readDiagramData(svg: string): DiagramData | null {
   }
   rows.sort((a, b) => compareStrings(a.id, b.id))
   const start = typeof head.start === "string" ? head.start : null
-  return { format: head.format, usecase: head.usecase, start, cell, rows }
+  const size = isCell(head.size) ? ([head.size[0], head.size[1]] as [number, number]) : null
+  return { format: head.format, usecase: head.usecase, start, cell, size, rows }
 }
 
 /** 引き継ぐ位置（SPEC 6.3 節）。layoutDiagram に渡す */
@@ -114,6 +139,7 @@ export function previousLayoutOf(data: DiagramData): PreviousLayout {
   const t = new Map<string, number>()
   const entities = new Map<string, readonly string[]>()
   for (const row of data.rows) {
+    if (row.kind === "edge") continue
     if (row.kind === "label") {
       if (row.t !== undefined && row.t >= 0 && row.t <= 1) t.set(row.id, row.t)
       continue

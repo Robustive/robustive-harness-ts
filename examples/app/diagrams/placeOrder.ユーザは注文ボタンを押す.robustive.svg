@@ -1,16 +1,22 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="896" height="420" viewBox="0 0 896 420" font-family="'Hiragino Sans','Hiragino Kaku Gothic ProN','Noto Sans CJK JP','Noto Sans JP','Yu Gothic','Meiryo',sans-serif" font-size="12">
   <metadata id="robustive-d">
-{"format":1,"usecase":"placeOrder","start":"basics/ユーザは注文ボタンを押す","cell":[64,60]}
-{"id":"actor:ユーザ","kind":"actor","at":[0,2]}
-{"id":"boundary:cart","kind":"boundary","at":[3,2]}
-{"id":"boundary:注文の完了","kind":"boundary","at":[12,2]}
-{"id":"control:alternatives/在庫がない場合_システムは入荷待ちを案内する","kind":"control","at":[10,5]}
-{"id":"control:basics/システムは在庫を確かめる","kind":"control","at":[5,2]}
-{"id":"control:basics/在庫がある場合_システムは注文を確定する","kind":"control","at":[8,2]}
-{"id":"control:goals/システムは注文の完了を表示する","kind":"control","at":[10,2]}
-{"id":"entity:在庫@alternatives/在庫がない場合_システムは入荷待ちを案内する","kind":"entity","at":[12,5],"for":["control:alternatives/在庫がない場合_システムは入荷待ちを案内する"]}
-{"id":"entity:在庫@basics/システムは在庫を確かめる","kind":"entity","at":[5,0],"for":["control:basics/システムは在庫を確かめる"],"name":"above"}
-{"id":"entity:注文@basics/在庫がある場合_システムは注文を確定する","kind":"entity","at":[8,0],"for":["control:basics/在庫がある場合_システムは注文を確定する","control:goals/システムは注文の完了を表示する"],"name":"above"}
+{"format":2,"usecase":"placeOrder","start":"basics/ユーザは注文ボタンを押す","cell":[64,60],"size":[14,7]}
+{"id":"actor:ユーザ","kind":"actor","at":[0,2],"label":"ユーザ"}
+{"id":"actor:ユーザ-&gt;boundary:cart","kind":"edge","from":"actor:ユーザ","to":"boundary:cart","basics":true,"labels":["ユーザは注文ボタンを押す"]}
+{"id":"boundary:cart","kind":"boundary","at":[3,2],"label":"カート"}
+{"id":"boundary:cart-&gt;control:basics/システムは在庫を確かめる","kind":"edge","from":"boundary:cart","to":"control:basics/システムは在庫を確かめる","basics":true}
+{"id":"boundary:注文の完了","kind":"boundary","at":[12,2],"label":"注文の完了"}
+{"id":"control:alternatives/在庫がない場合_システムは入荷待ちを案内する","kind":"control","at":[10,5],"label":"システムは入荷待ちを案内する"}
+{"id":"control:basics/システムは在庫を確かめる","kind":"control","at":[5,2],"label":"システムは在庫を確かめる"}
+{"id":"control:basics/システムは在庫を確かめる-&gt;control:alternatives/在庫がない場合_システムは入荷待ちを案内する","kind":"edge","from":"control:basics/システムは在庫を確かめる","to":"control:alternatives/在庫がない場合_システムは入荷待ちを案内する","labels":["在庫がない場合"]}
+{"id":"control:basics/システムは在庫を確かめる-&gt;control:basics/在庫がある場合_システムは注文を確定する","kind":"edge","from":"control:basics/システムは在庫を確かめる","to":"control:basics/在庫がある場合_システムは注文を確定する","basics":true,"labels":["在庫がある場合"]}
+{"id":"control:basics/在庫がある場合_システムは注文を確定する","kind":"control","at":[8,2],"label":"システムは注文を確定する"}
+{"id":"control:basics/在庫がある場合_システムは注文を確定する-&gt;control:goals/システムは注文の完了を表示する","kind":"edge","from":"control:basics/在庫がある場合_システムは注文を確定する","to":"control:goals/システムは注文の完了を表示する","basics":true}
+{"id":"control:goals/システムは注文の完了を表示する","kind":"control","at":[10,2],"label":"システムは注文の完了を表示する"}
+{"id":"control:goals/システムは注文の完了を表示する-&gt;boundary:注文の完了","kind":"edge","from":"control:goals/システムは注文の完了を表示する","to":"boundary:注文の完了","basics":true}
+{"id":"entity:在庫@alternatives/在庫がない場合_システムは入荷待ちを案内する","kind":"entity","at":[12,5],"label":"在庫","for":["control:alternatives/在庫がない場合_システムは入荷待ちを案内する"]}
+{"id":"entity:在庫@basics/システムは在庫を確かめる","kind":"entity","at":[5,0],"label":"在庫","for":["control:basics/システムは在庫を確かめる"],"name":"above"}
+{"id":"entity:注文@basics/在庫がある場合_システムは注文を確定する","kind":"entity","at":[8,0],"label":"注文","for":["control:basics/在庫がある場合_システムは注文を確定する","control:goals/システムは注文の完了を表示する"],"name":"above"}
 {"id":"label:actor:ユーザ-&gt;boundary:cart","kind":"label","t":0.5}
 {"id":"label:control:basics/システムは在庫を確かめる-&gt;control:alternatives/在庫がない場合_システムは入荷待ちを案内する","kind":"label","t":0.5}
 {"id":"label:control:basics/システムは在庫を確かめる-&gt;control:basics/在庫がある場合_システムは注文を確定する","kind":"label","t":0.5}

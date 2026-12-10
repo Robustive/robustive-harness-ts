@@ -80,7 +80,7 @@ node dist/cli.js check examples/scenes/placeOrder.ts --out examples/diagrams
 
 - 図のファイルが無い。分けた図（「図が分かれる決まり」の節）の 1 枚が無いときも含みます
 - 図のデータが読めない。図の形の版が違う
-- 図の中身（記号と線の文字の id と種類、エンティティの組み分け）が、定義から作ったものと違う
+- 図の中身（記号と線の文字の id と種類、記号の名前、線の元と先と文字、エンティティの組み分け）が、定義から作ったものと違う
 - 記号、名前、線の文字が重なっている
 - 余る図がある（分け方が変わって、今の定義では作らないファイル）
 
@@ -229,14 +229,17 @@ export type PlaceOrderScenes = {
 図のファイルの頭の `<metadata id="robustive-d">` に、データが 1 要素 1 行、id の順で並んでいます。
 
 ```text
-{"format":1,"usecase":"placeOrder","cell":[64,60]}
-{"id":"actor:ユーザ","kind":"actor","at":[0,8]}
-{"id":"boundary:カートの画面","kind":"boundary","at":[4,8]}
-{"id":"boundary:goals/登録できた場合_システムは登録を知らせる","kind":"boundary","at":[15,0],"name":"above"}
-{"id":"label:actor:ユーザ-&gt;boundary:カートの画面","kind":"label","t":0.5}
+{"format":2,"usecase":"saveNote","cell":[64,60],"size":[11,4]}
+{"id":"actor:ユーザ","kind":"actor","at":[0,2],"label":"ユーザ"}
+{"id":"actor:ユーザ-&gt;boundary:メモの画面","kind":"edge","from":"actor:ユーザ","to":"boundary:メモの画面","basics":true,"labels":["ユーザは保存ボタンを押す"]}
+{"id":"boundary:メモの画面","kind":"boundary","at":[3,2],"label":"メモの画面"}
+{"id":"entity:メモ@basics/システムはメモを保存する","kind":"entity","at":[5,0],"label":"メモ","for":["control:basics/システムはメモを保存する"],"name":"above"}
+{"id":"label:actor:ユーザ-&gt;boundary:メモの画面","kind":"label","t":0.5}
 ```
 
-人が直せるのは、次の値です。直したら、同じ引数で `generate` を流します。データに合わせて、絵が描き直されます。
+記号の行は、升（`at`）と名前（`label`）を持ちます。線の行（`"kind":"edge"`）は、元と先、基本コースか（`basics`）、線の文字（`labels`）を持ちます。エンティティへの線は、エンティティの `for` から分かるので、行を持ちません。1 行めの `size` は、図の大きさ（升の列の数、行の数）です。名前と線は定義から作るもので、エディタが図のファイルだけから描き直すために持っています（直しても、`generate` が定義から書き直します）。
+
+位置は、[エディタ](editor/README.md)（VS Code の拡張）で、記号を掴んで動かせます。文として直すこともできます。人が直せるのは、次の値です。直したら、同じ引数で `generate` を流します。データに合わせて、絵が描き直されます。
 
 | 値 | 意味 |
 | --- | --- |
@@ -284,4 +287,4 @@ export type PlaceOrderScenes = {
 - 図の向き（今は左から右）。
 - ユースケースをまたぐつながり（ある goals から、別のユースケースが始まる）を図に出すか（今は出しません）。
 - 操作を受ける画面と goals の行き先が同じ画面のとき、記号を 1 つにまとめるか（今は分けたままです）。
-- 位置をマウスで直すエディタ（VS Code の拡張）は、あとの段で作ります。それまでは、データの行を文として直します。
+- エディタ（[editor/](editor/README.md)）の初めの版は、記号を動かすだけです。線の文字（`t`）と名前の側は、まだ動かせません。

@@ -1,12 +1,16 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="768" height="240" viewBox="0 0 768 240" font-family="'Hiragino Sans','Hiragino Kaku Gothic ProN','Noto Sans CJK JP','Noto Sans JP','Yu Gothic','Meiryo',sans-serif" font-size="12">
   <metadata id="robustive-d">
-{"format":1,"usecase":"cancelOrder","cell":[64,60]}
-{"id":"actor:ユーザ","kind":"actor","at":[0,2]}
-{"id":"boundary:goals/システムは取り消したことを表示する","kind":"boundary","at":[10,2]}
-{"id":"boundary:注文の一覧","kind":"boundary","at":[4,2]}
-{"id":"control:basics/システムは注文を取り消す","kind":"control","at":[6,2]}
-{"id":"control:goals/システムは取り消したことを表示する","kind":"control","at":[8,2]}
-{"id":"entity:注文@basics/システムは注文を取り消す","kind":"entity","at":[6,0],"for":["control:basics/システムは注文を取り消す","control:goals/システムは取り消したことを表示する"],"name":"above"}
+{"format":2,"usecase":"cancelOrder","cell":[64,60],"size":[12,4]}
+{"id":"actor:ユーザ","kind":"actor","at":[0,2],"label":"ユーザ"}
+{"id":"actor:ユーザ-&gt;boundary:注文の一覧","kind":"edge","from":"actor:ユーザ","to":"boundary:注文の一覧","basics":true,"labels":["ユーザは注文を取り消す"]}
+{"id":"boundary:goals/システムは取り消したことを表示する","kind":"boundary","at":[10,2],"label":"（元の画面）"}
+{"id":"boundary:注文の一覧","kind":"boundary","at":[4,2],"label":"注文の一覧"}
+{"id":"boundary:注文の一覧-&gt;control:basics/システムは注文を取り消す","kind":"edge","from":"boundary:注文の一覧","to":"control:basics/システムは注文を取り消す","basics":true}
+{"id":"control:basics/システムは注文を取り消す","kind":"control","at":[6,2],"label":"システムは注文を取り消す"}
+{"id":"control:basics/システムは注文を取り消す-&gt;control:goals/システムは取り消したことを表示する","kind":"edge","from":"control:basics/システムは注文を取り消す","to":"control:goals/システムは取り消したことを表示する","basics":true}
+{"id":"control:goals/システムは取り消したことを表示する","kind":"control","at":[8,2],"label":"システムは取り消したことを表示する"}
+{"id":"control:goals/システムは取り消したことを表示する-&gt;boundary:goals/システムは取り消したことを表示する","kind":"edge","from":"control:goals/システムは取り消したことを表示する","to":"boundary:goals/システムは取り消したことを表示する","basics":true}
+{"id":"entity:注文@basics/システムは注文を取り消す","kind":"entity","at":[6,0],"label":"注文","for":["control:basics/システムは注文を取り消す","control:goals/システムは取り消したことを表示する"],"name":"above"}
 {"id":"label:actor:ユーザ-&gt;boundary:注文の一覧","kind":"label","t":0.5}
   </metadata>
   <title>cancelOrder</title>

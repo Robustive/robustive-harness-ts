@@ -1,12 +1,16 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="704" height="240" viewBox="0 0 704 240" font-family="'Hiragino Sans','Hiragino Kaku Gothic ProN','Noto Sans CJK JP','Noto Sans JP','Yu Gothic','Meiryo',sans-serif" font-size="12">
   <metadata id="robustive-d">
-{"format":1,"usecase":"saveNote","cell":[64,60]}
-{"id":"actor:ユーザ","kind":"actor","at":[0,2]}
-{"id":"boundary:goals/システムは保存したことを知らせる","kind":"boundary","at":[9,2]}
-{"id":"boundary:メモの画面","kind":"boundary","at":[3,2]}
-{"id":"control:basics/システムはメモを保存する","kind":"control","at":[5,2]}
-{"id":"control:goals/システムは保存したことを知らせる","kind":"control","at":[7,2]}
-{"id":"entity:メモ@basics/システムはメモを保存する","kind":"entity","at":[5,0],"for":["control:basics/システムはメモを保存する"],"name":"above"}
+{"format":2,"usecase":"saveNote","cell":[64,60],"size":[11,4]}
+{"id":"actor:ユーザ","kind":"actor","at":[0,2],"label":"ユーザ"}
+{"id":"actor:ユーザ-&gt;boundary:メモの画面","kind":"edge","from":"actor:ユーザ","to":"boundary:メモの画面","basics":true,"labels":["ユーザは保存ボタンを押す"]}
+{"id":"boundary:goals/システムは保存したことを知らせる","kind":"boundary","at":[9,2],"label":"（元の画面）"}
+{"id":"boundary:メモの画面","kind":"boundary","at":[3,2],"label":"メモの画面"}
+{"id":"boundary:メモの画面-&gt;control:basics/システムはメモを保存する","kind":"edge","from":"boundary:メモの画面","to":"control:basics/システムはメモを保存する","basics":true}
+{"id":"control:basics/システムはメモを保存する","kind":"control","at":[5,2],"label":"システムはメモを保存する"}
+{"id":"control:basics/システムはメモを保存する-&gt;control:goals/システムは保存したことを知らせる","kind":"edge","from":"control:basics/システムはメモを保存する","to":"control:goals/システムは保存したことを知らせる","basics":true}
+{"id":"control:goals/システムは保存したことを知らせる","kind":"control","at":[7,2],"label":"システムは保存したことを知らせる"}
+{"id":"control:goals/システムは保存したことを知らせる-&gt;boundary:goals/システムは保存したことを知らせる","kind":"edge","from":"control:goals/システムは保存したことを知らせる","to":"boundary:goals/システムは保存したことを知らせる","basics":true}
+{"id":"entity:メモ@basics/システムはメモを保存する","kind":"entity","at":[5,0],"label":"メモ","for":["control:basics/システムはメモを保存する"],"name":"above"}
 {"id":"label:actor:ユーザ-&gt;boundary:メモの画面","kind":"label","t":0.5}
   </metadata>
   <title>saveNote</title>

@@ -13,9 +13,28 @@ export interface CheckResult {
   readonly warnings: readonly string[]
 }
 
-/** データの行の、比べる形（id、種類、エンティティの for） */
-function rowKey(id: string, kind: string, forList?: readonly string[]): string {
-  return forList === undefined ? `${id} (${kind})` : `${id} (${kind}, for: ${forList.join(", ")})`
+/** データの行の、比べる形（id、種類、記号の名前、エンティティの for、線の元と先と文字） */
+function rowKey(row: {
+  readonly id: string
+  readonly kind: string
+  readonly label?: string | undefined
+  readonly for?: readonly string[] | undefined
+  readonly from?: string | undefined
+  readonly to?: string | undefined
+  readonly basics?: boolean | undefined
+  readonly labels?: readonly string[] | undefined
+}): string {
+  const parts: string[] = [row.kind]
+  if (row.kind === "edge") {
+    parts.push(`${row.from ?? "?"} から ${row.to ?? "?"}`)
+    if (row.basics === true) parts.push("基本コース")
+    if (row.labels !== undefined && row.labels.length > 0)
+      parts.push(`文字: ${row.labels.join(" / ")}`)
+  } else if (row.kind !== "label") {
+    parts.push(`名前: ${row.label ?? "?"}`)
+    if (row.kind === "entity") parts.push(`for: ${(row.for ?? []).join(", ")}`)
+  }
+  return `${row.id} (${parts.join(", ")})`
 }
 
 const pairs = (list: readonly (readonly [string, string])[], sep: string): string =>
@@ -51,13 +70,14 @@ export function checkDiagram(part: DiagramPart, maxWidth: number, data: DiagramD
   // 定義から作る図（エンティティのまとめ方は、ファイルから引き継ぐ）
   const { diagram } = layoutDiagram(part.diagram, { maxWidth, previous: previousLayoutOf(data) })
   const expected = new Set<string>()
-  for (const node of diagram.nodes) expected.add(rowKey(node.id, node.kind, node.for))
+  const kindOf = new Map(diagram.nodes.map((n) => [n.id, n.kind]))
+  for (const node of diagram.nodes) expected.add(rowKey(node))
   for (const edge of diagram.edges) {
-    if (edge.labels.length > 0) expected.add(rowKey(edgeLabelId(edge), "label"))
+    // エンティティへの線は、エンティティの for で分かるので、行を持たない
+    if (kindOf.get(edge.to) !== "entity") expected.add(rowKey({ ...edge, kind: "edge" }))
+    if (edge.labels.length > 0) expected.add(rowKey({ id: edgeLabelId(edge), kind: "label" }))
   }
-  const actual = new Set(
-    data.rows.map((r) => rowKey(r.id, r.kind, r.kind === "entity" ? (r.for ?? []) : undefined))
-  )
+  const actual = new Set(data.rows.map(rowKey))
   const missing = [...expected].filter((k) => !actual.has(k)).sort(compareStrings)
   const extra = [...actual].filter((k) => !expected.has(k)).sort(compareStrings)
   const errors: string[] = []

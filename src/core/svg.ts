@@ -27,8 +27,11 @@ import {
   type Layout
 } from "./model.js"
 
-/** 図のファイルの形の版（SPEC 5 節の `format`） */
-export const FORMAT_VERSION = 1
+/**
+ * 図のファイルの形の版（SPEC 5 節の `format`）。
+ * 2: データの行に、図の中身（記号の名前、線）と、図の大きさを持つ（エディタが、ファイルだけから描き直すため。SPEC 9.1 節）
+ */
+export const FORMAT_VERSION = 2
 
 const FONT_FAMILY =
   "'Hiragino Sans','Hiragino Kaku Gothic ProN','Noto Sans CJK JP','Noto Sans JP','Yu Gothic','Meiryo',sans-serif"
@@ -350,7 +353,8 @@ export function renderSvg(diagram: Diagram, layout: Layout, start: string | null
         usecase: diagram.usecase,
         // 操作ごとに分けた図の、始まりのシーン（SPEC 5.1 節）
         ...(start === null ? {} : { start }),
-        cell: [cellW, cellH]
+        cell: [cellW, cellH],
+        size: [layout.size[0], layout.size[1]]
       })
     )
   )
@@ -364,6 +368,7 @@ export function renderSvg(diagram: Diagram, layout: Layout, start: string | null
       id: node.id,
       kind: node.kind,
       at: [at[0], at[1]],
+      label: node.label,
       ...(node.for === undefined ? {} : { for: node.for }),
       ...(node.labelAbove === true
         ? { name: "above" }
@@ -372,6 +377,20 @@ export function renderSvg(diagram: Diagram, layout: Layout, start: string | null
           : {})
     }
     rows.push({ id: node.id, json: JSON.stringify(row) })
+  }
+  // 線（エンティティへの線は、エンティティの for から分かるので、持たない）
+  const kindOf = new Map(diagram.nodes.map((n) => [n.id, n.kind]))
+  for (const edge of diagram.edges) {
+    if (kindOf.get(edge.to) === "entity") continue
+    const row = {
+      id: edge.id,
+      kind: "edge",
+      from: edge.from,
+      to: edge.to,
+      ...(edge.basics ? { basics: true } : {}),
+      ...(edge.labels.length > 0 ? { labels: edge.labels } : {})
+    }
+    rows.push({ id: edge.id, json: JSON.stringify(row) })
   }
   for (const edge of diagram.edges) {
     const id = edgeLabelId(edge)

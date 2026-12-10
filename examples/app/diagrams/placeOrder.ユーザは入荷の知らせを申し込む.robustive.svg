@@ -1,11 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="704" height="120" viewBox="0 0 704 120" font-family="'Hiragino Sans','Hiragino Kaku Gothic ProN','Noto Sans CJK JP','Noto Sans JP','Yu Gothic','Meiryo',sans-serif" font-size="12">
   <metadata id="robustive-d">
-{"format":1,"usecase":"placeOrder","start":"alternatives/ユーザは入荷の知らせを申し込む","cell":[64,60]}
-{"id":"actor:ユーザ","kind":"actor","at":[0,0]}
-{"id":"boundary:cart+item","kind":"boundary","at":[3,0]}
-{"id":"boundary:goals/システムは入荷待ちを受け付けたことを表示する","kind":"boundary","at":[9,0]}
-{"id":"control:alternatives/システムは入荷の知らせを登録する","kind":"control","at":[5,0]}
-{"id":"control:goals/システムは入荷待ちを受け付けたことを表示する","kind":"control","at":[7,0]}
+{"format":2,"usecase":"placeOrder","start":"alternatives/ユーザは入荷の知らせを申し込む","cell":[64,60],"size":[11,2]}
+{"id":"actor:ユーザ","kind":"actor","at":[0,0],"label":"ユーザ"}
+{"id":"actor:ユーザ-&gt;boundary:cart+item","kind":"edge","from":"actor:ユーザ","to":"boundary:cart+item","labels":["ユーザは入荷の知らせを申し込む"]}
+{"id":"boundary:cart+item","kind":"boundary","at":[3,0],"label":"カート / 品物"}
+{"id":"boundary:cart+item-&gt;control:alternatives/システムは入荷の知らせを登録する","kind":"edge","from":"boundary:cart+item","to":"control:alternatives/システムは入荷の知らせを登録する"}
+{"id":"boundary:goals/システムは入荷待ちを受け付けたことを表示する","kind":"boundary","at":[9,0],"label":"（元の画面）"}
+{"id":"control:alternatives/システムは入荷の知らせを登録する","kind":"control","at":[5,0],"label":"システムは入荷の知らせを登録する"}
+{"id":"control:alternatives/システムは入荷の知らせを登録する-&gt;control:goals/システムは入荷待ちを受け付けたことを表示する","kind":"edge","from":"control:alternatives/システムは入荷の知らせを登録する","to":"control:goals/システムは入荷待ちを受け付けたことを表示する"}
+{"id":"control:goals/システムは入荷待ちを受け付けたことを表示する","kind":"control","at":[7,0],"label":"システムは入荷待ちを受け付けたことを表示する"}
+{"id":"control:goals/システムは入荷待ちを受け付けたことを表示する-&gt;boundary:goals/システムは入荷待ちを受け付けたことを表示する","kind":"edge","from":"control:goals/システムは入荷待ちを受け付けたことを表示する","to":"boundary:goals/システムは入荷待ちを受け付けたことを表示する"}
 {"id":"label:actor:ユーザ-&gt;boundary:cart+item","kind":"label","t":0.5}
   </metadata>
   <title>placeOrder</title>

@@ -34,10 +34,11 @@ describe("見本の図（文の見本と、1 バイトも違わない）", () =>
       expect(meta).not.toBeNull()
       const rows = meta![1]!.split("\n").map((l) => JSON.parse(l) as Record<string, unknown>)
       expect(rows[0]).toEqual({
-        format: 1,
+        format: 2,
         usecase: usecase.name,
         ...(start === null ? {} : { start }),
-        cell: expect.any(Array)
+        cell: expect.any(Array),
+        size: expect.any(Array)
       })
       const ids = rows.slice(1).map((r) => r.id as string)
       expect([...ids].sort()).toEqual(ids)
@@ -50,7 +51,20 @@ describe("見本の図（文の見本と、1 バイトも違わない）", () =>
       const nodes = drawn.filter((m) => m[2] !== "edge").map((m) => m[1]!)
       // 線の文字の行（kind: "label"）は、文字のある線の絵の中に描く
       const labels = rows.slice(1).filter((r) => r.kind === "label")
-      expect(nodes).toEqual(ids.filter((id) => !id.startsWith("label:")))
+      const edgeRows = rows.slice(1).filter((r) => r.kind === "edge")
+      expect(nodes).toEqual(
+        rows
+          .slice(1)
+          .filter((r) => r.kind !== "label" && r.kind !== "edge")
+          .map((r) => r.id as string)
+      )
+      // 線の行は、エンティティへの線を除く、全部の線（元と先を持つ。SPEC 9.1 節）
+      const entities = new Set(nodes.filter((id) => id.startsWith("entity:")))
+      expect(edgeRows.map((r) => r.id)).toEqual(
+        edges.filter((id) => ![...entities].some((e) => id.endsWith(`-&gt;${e}`)))
+      )
+      for (const row of edgeRows)
+        expect(row.id).toBe(`${row.from as string}-&gt;${row.to as string}`)
       for (const row of labels) expect(edges).toContain((row.id as string).slice("label:".length))
       expect([...edges].sort()).toEqual(edges)
       // 絵は、記号ごと、線ごとに 1 行

@@ -36,8 +36,9 @@ yarn 4（`nodeLinker: node-modules`）。Node は 20 以上。
 yarn install
 yarn test          # vitest（test/**/*.test.ts）
 yarn lint          # eslint と prettier の検査（src/core が node: と typescript を読み込むと落ちる）
-yarn typecheck     # tsc --noEmit（本体と、examples/app の見本のアプリ）
+yarn typecheck     # tsc --noEmit（本体と、examples/app の見本のアプリと、editor/）
 yarn build         # tsc で dist/ に出す（bin: dist/cli.js）
+yarn editor:build  # esbuild で、エディタ（VS Code の拡張。editor/）の 2 つの束を editor/dist/ に出す
 yarn format        # prettier で整形
 yarn examples      # build のあと。examples/diagrams と examples/app/diagrams の図を、--relayout で作り直す
 node dist/cli.js generate <Scenes のファイル…> [--source <フォルダかファイル…>] [--project <tsconfig>] [--trigger <名前>] [--navigate <名前>] [--views <名前>] [--max-width <数>] --out <フォルダ> [--relayout]   # 今の図があれば、位置を引き継ぐ。1 つの画面から 2 つ以上の操作が始まれば、操作ごとに分ける

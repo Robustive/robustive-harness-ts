@@ -104,8 +104,12 @@ describe("名前を記号の横に出す（SPEC 6.6 節）", () => {
 
   it("右は左寄せ、左は右寄せ。縦は記号の真ん中。データの行は name に left か right", () => {
     const svg = renderSvg(sided, l)
-    expect(svg).toContain(`{"id":"control:a","kind":"control","at":[0,0],"name":"right"}`)
-    expect(svg).toContain(`{"id":"control:b","kind":"control","at":[6,0],"name":"left"}`)
+    expect(svg).toContain(
+      `{"id":"control:a","kind":"control","at":[0,0],"label":"control:a","name":"right"}`
+    )
+    expect(svg).toContain(
+      `{"id":"control:b","kind":"control","at":[6,0],"label":"control:b","name":"left"}`
+    )
     const a = edgeRow(svg, "control:a")
     const b = edgeRow(svg, "control:b")
     expect(a).toContain(`text-anchor="start"`)

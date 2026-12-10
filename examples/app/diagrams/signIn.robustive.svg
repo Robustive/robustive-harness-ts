@@ -1,16 +1,25 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="960" height="360" viewBox="0 0 960 360" font-family="'Hiragino Sans','Hiragino Kaku Gothic ProN','Noto Sans CJK JP','Noto Sans JP','Yu Gothic','Meiryo',sans-serif" font-size="12">
   <metadata id="robustive-d">
-{"format":1,"usecase":"signIn","cell":[64,60]}
-{"id":"actor:ユーザ","kind":"actor","at":[0,3]}
-{"id":"boundary:goals/システムは理由を表示する","kind":"boundary","at":[13,4]}
-{"id":"boundary:signIn","kind":"boundary","at":[3,4]}
-{"id":"boundary:ホーム","kind":"boundary","at":[13,2]}
-{"id":"control:alternatives/資格が正しくない場合_システムは理由を伝える","kind":"control","at":[8,4]}
-{"id":"control:basics/システムは資格を確かめる","kind":"control","at":[5,3]}
-{"id":"control:basics/資格が正しい場合_システムはセッションを開始する","kind":"control","at":[9,2]}
-{"id":"control:goals/システムはホーム画面を表示する","kind":"control","at":[11,2]}
-{"id":"control:goals/システムは理由を表示する","kind":"control","at":[11,4]}
-{"id":"entity:アカウント@basics/資格が正しい場合_システムはセッションを開始する","kind":"entity","at":[9,0],"for":["control:basics/資格が正しい場合_システムはセッションを開始する"],"name":"above"}
+{"format":2,"usecase":"signIn","cell":[64,60],"size":[15,6]}
+{"id":"actor:ユーザ","kind":"actor","at":[0,3],"label":"ユーザ"}
+{"id":"actor:ユーザ-&gt;boundary:signIn","kind":"edge","from":"actor:ユーザ","to":"boundary:signIn","basics":true,"labels":["ユーザはサインインボタンを押す"]}
+{"id":"actor:ユーザ-&gt;control:basics/システムは資格を確かめる","kind":"edge","from":"actor:ユーザ","to":"control:basics/システムは資格を確かめる","labels":["ユーザは保存した資格で入り直す"]}
+{"id":"boundary:goals/システムは理由を表示する","kind":"boundary","at":[13,4],"label":"（元の画面）"}
+{"id":"boundary:signIn","kind":"boundary","at":[3,4],"label":"サインイン"}
+{"id":"boundary:signIn-&gt;control:basics/システムは資格を確かめる","kind":"edge","from":"boundary:signIn","to":"control:basics/システムは資格を確かめる","basics":true}
+{"id":"boundary:ホーム","kind":"boundary","at":[13,2],"label":"ホーム"}
+{"id":"control:alternatives/資格が正しくない場合_システムは理由を伝える","kind":"control","at":[8,4],"label":"システムは理由を伝える"}
+{"id":"control:alternatives/資格が正しくない場合_システムは理由を伝える-&gt;control:goals/システムは理由を表示する","kind":"edge","from":"control:alternatives/資格が正しくない場合_システムは理由を伝える","to":"control:goals/システムは理由を表示する"}
+{"id":"control:basics/システムは資格を確かめる","kind":"control","at":[5,3],"label":"システムは資格を確かめる"}
+{"id":"control:basics/システムは資格を確かめる-&gt;control:alternatives/資格が正しくない場合_システムは理由を伝える","kind":"edge","from":"control:basics/システムは資格を確かめる","to":"control:alternatives/資格が正しくない場合_システムは理由を伝える","labels":["資格が正しくない場合"]}
+{"id":"control:basics/システムは資格を確かめる-&gt;control:basics/資格が正しい場合_システムはセッションを開始する","kind":"edge","from":"control:basics/システムは資格を確かめる","to":"control:basics/資格が正しい場合_システムはセッションを開始する","basics":true,"labels":["資格が正しい場合"]}
+{"id":"control:basics/資格が正しい場合_システムはセッションを開始する","kind":"control","at":[9,2],"label":"システムはセッションを開始する"}
+{"id":"control:basics/資格が正しい場合_システムはセッションを開始する-&gt;control:goals/システムはホーム画面を表示する","kind":"edge","from":"control:basics/資格が正しい場合_システムはセッションを開始する","to":"control:goals/システムはホーム画面を表示する","basics":true}
+{"id":"control:goals/システムはホーム画面を表示する","kind":"control","at":[11,2],"label":"システムはホーム画面を表示する"}
+{"id":"control:goals/システムはホーム画面を表示する-&gt;boundary:ホーム","kind":"edge","from":"control:goals/システムはホーム画面を表示する","to":"boundary:ホーム","basics":true}
+{"id":"control:goals/システムは理由を表示する","kind":"control","at":[11,4],"label":"システムは理由を表示する"}
+{"id":"control:goals/システムは理由を表示する-&gt;boundary:goals/システムは理由を表示する","kind":"edge","from":"control:goals/システムは理由を表示する","to":"boundary:goals/システムは理由を表示する"}
+{"id":"entity:アカウント@basics/資格が正しい場合_システムはセッションを開始する","kind":"entity","at":[9,0],"label":"アカウント","for":["control:basics/資格が正しい場合_システムはセッションを開始する"],"name":"above"}
 {"id":"label:actor:ユーザ-&gt;boundary:signIn","kind":"label","t":0.5}
 {"id":"label:actor:ユーザ-&gt;control:basics/システムは資格を確かめる","kind":"label","t":0.7}
 {"id":"label:control:basics/システムは資格を確かめる-&gt;control:alternatives/資格が正しくない場合_システムは理由を伝える","kind":"label","t":0.5}

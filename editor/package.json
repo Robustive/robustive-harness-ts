@@ -1,0 +1,32 @@
+{
+  "name": "robustive-d-editor",
+  "displayName": "robustive-d の図のエディタ",
+  "description": "robustive-d が作ったロバストネス図（*.robustive.svg）の記号を、升から升へ動かす",
+  "version": "0.0.0",
+  "private": true,
+  "publisher": "robustive-d",
+  "license": "UNLICENSED",
+  "type": "module",
+  "engines": {
+    "vscode": "^1.95.0"
+  },
+  "categories": [
+    "Visualization"
+  ],
+  "main": "./dist/extension.cjs",
+  "activationEvents": [],
+  "contributes": {
+    "customEditors": [
+      {
+        "viewType": "robustiveD.diagram",
+        "displayName": "robustive-d の図",
+        "selector": [
+          {
+            "filenamePattern": "*.robustive.svg"
+          }
+        ],
+        "priority": "option"
+      }
+    ]
+  }
+}

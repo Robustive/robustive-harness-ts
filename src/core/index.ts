@@ -66,3 +66,15 @@ export {
   type PreviousLayout
 } from "./data.js"
 export { checkDiagram, type CheckResult } from "./check.js"
+export {
+  readDiagramFile,
+  writeDiagramFile,
+  previewMove,
+  canPlace,
+  moveNode,
+  nodeCell,
+  type DiagramFileModel,
+  type ReadFileResult,
+  type PlaceCheck,
+  type MoveResult
+} from "./edit.js"
