@@ -5,7 +5,8 @@ import { FORMAT_VERSION } from "./svg.js"
 
 /**
  * 図の目次（SPEC 5.3 節）。出力先のフォルダにある図のファイルの文から、Markdown の目次を作る。
- * 文の処理だけ（フォルダは読まない）。同じファイルの一覧からは、1 バイトも違わない文になる
+ * 文の処理だけ（フォルダも、時刻も、git も読まない）。同じファイルの一覧からは、作った日時と元の行を除いて、
+ * 1 バイトも違わない文になる
  */
 
 /** 目次のファイルの名前 */
@@ -17,6 +18,64 @@ export const TOC_MARK = "<!-- robustive-d: この目次は、generate が作る�
 /** 目次の文か（1 行めが印か） */
 export function isToc(text: string): boolean {
   return text.split("\n")[0]?.replace(/\r$/, "") === TOC_MARK
+}
+
+/** 元になったリポジトリの、ブランチとハッシュ（git に訊いた結果） */
+export interface TocGit {
+  /** ブランチの名前。ブランチの上に居ないときは null */
+  readonly branch: string | null
+  /** 短い形のハッシュ */
+  readonly hash: string
+  /** 作業の木に、コミットしていない変更があるか */
+  readonly dirty: boolean
+}
+
+/**
+ * 目次の、作った日時と元の行（SPEC 5.3 節）。値は、外から受ける（ここでは時刻も git も読まない）。
+ * この 1 行だけは、流すたびに変わる（同じ入力から同じ出力、の決まりの外）
+ */
+export interface TocStamp {
+  /** 日時の文（`formatStampTime` で作る。分まで、時差つき） */
+  readonly time: string
+  /** git の管理の外、または git が使えないときは null */
+  readonly git: TocGit | null
+}
+
+const STAMP_HEAD = "作成: "
+
+const pad2 = (n: number): string => String(n).padStart(2, "0")
+
+/**
+ * 日時の文（`2026-12-10 21:30 +09:00`）。`offsetMinutes` は、UTC からの時差（分。東へ正。
+ * `Date#getTimezoneOffset` の符号を逆にしたもの）
+ */
+export function formatStampTime(epochMs: number, offsetMinutes: number): string {
+  const d = new Date(epochMs + offsetMinutes * 60_000)
+  const sign = offsetMinutes < 0 ? "-" : "+"
+  const abs = Math.abs(offsetMinutes)
+  const date = `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())}`
+  const time = `${pad2(d.getUTCHours())}:${pad2(d.getUTCMinutes())}`
+  return `${date} ${time} ${sign}${pad2(Math.floor(abs / 60))}:${pad2(abs % 60)}`
+}
+
+/** 作った日時と元の行 */
+export function stampLine(stamp: TocStamp): string {
+  const git = stamp.git
+  if (git === null) return `${STAMP_HEAD}${stamp.time} / ブランチ: （git の管理の外）`
+  const branch = git.branch ?? "（ブランチなし）"
+  const dirty = git.dirty ? "（未コミットの変更あり）" : ""
+  return `${STAMP_HEAD}${stamp.time} / ブランチ: ${branch} / コミット: ${git.hash}${dirty}`
+}
+
+/**
+ * 目次の文から、作った日時と元の行（と、そのあとの空行）を除く。`check` と試験が、残りを比べるのに使う。
+ * その行が無ければ、null
+ */
+export function withoutStamp(text: string): string | null {
+  const lines = text.split("\n")
+  // 印、見出し、空行、作成の行、空行
+  if (!(lines[3] ?? "").startsWith(STAMP_HEAD) || lines[4] !== "") return null
+  return [...lines.slice(0, 3), ...lines.slice(5)].join("\n")
 }
 
 /** 図のファイル（名前と文） */
@@ -78,11 +137,12 @@ const link = (text: string, fileName: string): string =>
   `[${escapeText(text)}](${encodeURIComponent(fileName)})`
 
 /** 図のファイルの一覧から、目次の文を作る（SPEC 5.3 節） */
-export function buildToc(sources: readonly TocSource[]): string {
+export function buildToc(sources: readonly TocSource[], stamp: TocStamp | null = null): string {
   const entries = sources
     .map(entryOf)
     .sort((a, b) => compareStrings(a.usecase, b.usecase) || compareStrings(a.fileName, b.fileName))
   const lines: string[] = [TOC_MARK, "# ロバストネス図", ""]
+  if (stamp !== null) lines.push(stampLine(stamp), "")
 
   // 誤りのまとめ: 種類、ユースケース、シーンの順。1 つのシーンが 2 枚以上の図に出れば、リンクを並べる
   const summary: string[] = []

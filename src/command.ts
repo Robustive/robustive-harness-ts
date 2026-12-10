@@ -1,5 +1,6 @@
+import { execFileSync } from "node:child_process"
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
 import {
   DEFAULT_MAX_WIDTH,
   FORMAT_VERSION,
@@ -11,8 +12,12 @@ import {
   readDiagramData,
   redScenesOf,
   buildToc,
+  formatStampTime,
   isToc,
+  withoutStamp,
   TOC_FILE,
+  type TocGit,
+  type TocStamp,
   type RedKind,
   type RedScene,
   type EntityRef,
@@ -48,6 +53,46 @@ export const USAGE = `使い方: robustive-d generate <Scenes のファイル…
 export interface Io {
   readonly stdout: (text: string) => void
   readonly stderr: (text: string) => void
+  /**
+   * 目次の、作った日時と元の行の値（SPEC 5.3 節）。引数は、初めの Scenes のファイル。
+   * 無ければ、今の時刻と、そのファイルのフォルダで git に訊いた値（試験は、決まった値を渡す）
+   */
+  readonly stamp?: (scenesFile: string) => TocStamp
+}
+
+/** git に、読む命令だけで訊く（シェルを通さない）。失敗したら null */
+function gitOut(cwd: string, args: readonly string[]): string | null {
+  try {
+    return execFileSync("git", [...args], {
+      cwd,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"]
+    }).trim()
+  } catch {
+    return null
+  }
+}
+
+/** Scenes のファイルのあるリポジトリの、ブランチ、短いハッシュ、未コミットの変更の有無。管理の外なら null */
+function gitInfo(scenesFile: string): TocGit | null {
+  const cwd = dirname(scenesFile)
+  const hash = gitOut(cwd, ["rev-parse", "--short", "HEAD"])
+  if (hash === null || hash === "") return null
+  const branch = gitOut(cwd, ["rev-parse", "--abbrev-ref", "HEAD"])
+  const status = gitOut(cwd, ["status", "--porcelain"])
+  return {
+    branch: branch === null || branch === "" || branch === "HEAD" ? null : branch,
+    hash,
+    dirty: status !== null && status !== ""
+  }
+}
+
+function defaultStamp(scenesFile: string): TocStamp {
+  const now = new Date()
+  return {
+    time: formatStampTime(now.getTime(), -now.getTimezoneOffset()),
+    git: gitInfo(scenesFile)
+  }
 }
 
 interface GenerateOptions {
@@ -307,26 +352,27 @@ function printRedList(entries: readonly RedEntry[], io: Io): void {
 }
 
 /** 出力先のフォルダにある図の全部（`*.robustive.svg`。名前の符号の順）から、目次の文を作る（SPEC 5.3 節） */
-function tocOf(out: string): string {
+function tocOf(out: string, stamp: TocStamp | null = null): string {
   const files = existsSync(out)
     ? readdirSync(out)
         .filter((f) => f.endsWith(".robustive.svg"))
         .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
     : []
   return buildToc(
-    files.map((fileName) => ({ fileName, svg: readFileSync(join(out, fileName), "utf8") }))
+    files.map((fileName) => ({ fileName, svg: readFileSync(join(out, fileName), "utf8") })),
+    stamp
   )
 }
 
 /** 目次を書く。印の無い README.md は、人の文書なので、書き換えずに警告する */
-function writeToc(out: string, io: Io): void {
+function writeToc(out: string, scenesFile: string, io: Io): void {
   const path = join(out, TOC_FILE)
   if (existsSync(path) && !isToc(readFileSync(path, "utf8"))) {
     io.stderr(`警告: ${path}: 目次の印の無い ${TOC_FILE} があるので、目次を書かない\n`)
     return
   }
-  const text = tocOf(out)
-  if (existsSync(path) && readFileSync(path, "utf8") === text) return
+  // 作った日時と元の行があるので、流すたびに書き直す
+  const text = tocOf(out, (io.stamp ?? defaultStamp)(scenesFile))
   writeFileSync(path, text, "utf8")
   io.stdout(`作った: ${path}\n`)
 }
@@ -344,7 +390,8 @@ function checkToc(out: string, io: Io): boolean {
     io.stderr(`警告: ${path}: 目次の印の無い ${TOC_FILE} なので、目次を見ない\n`)
     return true
   }
-  if (text !== tocOf(out)) {
+  // 作った日時と元の行は、比べない（その行の無い古い目次は、違うとする）
+  if (withoutStamp(text) !== tocOf(out)) {
     io.stderr(`誤り: ${path}: 目次が、今の図と違う\n`)
     io.stderr(`直し方: robustive-d generate を、同じ引数で流す\n`)
     return false
@@ -391,7 +438,7 @@ function generate(options: GenerateOptions, io: Io): number {
       }
     }
   }
-  writeToc(options.out, io)
+  writeToc(options.out, options.files[0] ?? options.out, io)
   printRedList(red, io)
   return 0
 }

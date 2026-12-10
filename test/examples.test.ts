@@ -2,7 +2,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterAll, describe, expect, it } from "vitest"
-import { generateDiagrams, type DiagramFile } from "../src/core/index.js"
+import { generateDiagrams, withoutStamp, type DiagramFile } from "../src/core/index.js"
 import { run } from "../src/command.js"
 import { DIAGRAMS_DIR, SCENES_DIR, exampleFiles, exampleUsecases } from "./helpers.js"
 
@@ -116,9 +116,13 @@ describe("generate のコマンド", () => {
     )
     expect(code).toBe(0)
     expect(readdirSync(out).sort()).toEqual(["README.md", ...expectedFiles])
-    for (const f of ["README.md", ...expectedFiles]) {
+    for (const f of expectedFiles) {
       expect(readFileSync(join(out, f))).toEqual(readFileSync(join(DIAGRAMS_DIR, f)))
     }
+    // 目次は、作った日時と元の行を除いて比べる（SPEC 5.3 節。その行は、流すたびに変わる）
+    const toc = (dir: string) => withoutStamp(readFileSync(join(dir, "README.md"), "utf8"))
+    expect(toc(out)).not.toBeNull()
+    expect(toc(out)).toBe(toc(DIAGRAMS_DIR))
     // @from の無い代替コースは、実行の終わりの一覧に出す（SPEC 5.2 節）
     expect(stderr.join("")).toBe(
       "入る線の無いシーン（1）:\n  placeOrder: alternatives/システムは注文の控えを送り直す — placeOrder.robustive.svg\n"
@@ -189,9 +193,13 @@ describe("見本のアプリの図（コードから読む。文の見本と、1
     expect(code).toBe(0)
     const expected = readdirSync(join(app, "diagrams")).sort()
     expect(readdirSync(out).sort()).toEqual(expected)
-    for (const f of expected) {
+    for (const f of expected.filter((x) => x !== "README.md")) {
       expect(readFileSync(join(out, f))).toEqual(readFileSync(join(app, "diagrams", f)))
     }
+    // 目次は、作った日時と元の行を除いて比べる（SPEC 5.3 節）
+    const toc = (dir: string) => withoutStamp(readFileSync(join(dir, "README.md"), "utf8"))
+    expect(toc(out)).not.toBeNull()
+    expect(toc(out)).toBe(toc(join(app, "diagrams")))
   })
 })
 
