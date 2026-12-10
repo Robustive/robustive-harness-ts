@@ -1,0 +1,625 @@
+import {
+  UNIT_WIDTH,
+  edgeLabelCenter,
+  edgeLabelRect,
+  nodeBoxes,
+  nodeCenter,
+  pathHitsRect,
+  pathsCross,
+  type EdgeLabelShape,
+  type NodeBoxes,
+  type Point,
+  type Rect
+} from "./geometry.js"
+import { compareStrings, type Cell, type DiagramEdge, type DiagramNode } from "./model.js"
+
+/**
+ * 置いたあとの直し（TASK-TREE の T-3.8）。初めの置き方（重みの小さい升を、1 つずつ選ぶ）のあとで、
+ * 図の全体の点数が下がる動きを、決まった順で試して、採る。点数は、小さいほど良い:
+ * - 線が、両端でない記号の絵か名前、ほかの線の文字の上を通る数（OVER_COST。R4 の中で、いちばん重い）
+ * - 線どうしが交わる組の数（EDGE_CROSS_COST）
+ * - 線が、両端の記号の名前の上を通る数（OWN_NAME_COST）
+ * - 線の長さ（細かい升の幅 1 つ分あたり LENGTH_COST）
+ * - 図の大きさ（空の列と行を詰めたあとの、列と行の数。AREA_COST）と、横幅の上限を超えた列の数（OVER_WIDTH_COST）
+ * 重なり（R2）は、格子の升を 2 つのものが占めない形でしか動かさないので、起きない。
+ */
+
+/** 線が、両端でない記号の絵か名前、ほかの線の文字の上を通る、1 つあたりの点 */
+const OVER_COST = 100
+/** 線どうしが交わる、1 組あたりの点 */
+const EDGE_CROSS_COST = 24
+/** 線が、両端の記号の名前の上を通る、1 つあたりの点 */
+const OWN_NAME_COST = 20
+/** 線の長さ、細かい升の幅 1 つ分あたりの点 */
+const LENGTH_COST = 1
+/** 図の幅と高さ、細かい升の幅 1 つ分あたりの点 */
+const AREA_COST = 3
+/** 図の横幅の上限（SPEC 6.5 節）を、細かい升 1 つ分超えるごとの点 */
+const OVER_WIDTH_COST = 200
+/** 1 つのものを動かす先を探す範囲（細かい升の数。今の升から、縦横に） */
+const MOVE_RADIUS = 4
+/** 線の文字を置き直す先を探す範囲（線の中ほどの、まわりの細かい升の数） */
+const LABEL_RADIUS = 2
+/** まとまり（枝）を、縦にずらす量（細かい升の数） */
+const GROUP_SHIFTS = [-6, -4, -2, 2, 4, 6]
+/** まとまりの大きさの上限（記号の数の割合）。これより大きいものは、動かさない */
+const GROUP_MAX_SHARE = 0.6
+/** 繰り返しの上限（すべての動きを、ひと通り試すのを 1 回と数える） */
+const MAX_ROUNDS = 6
+/** 下がったと見なす、点の差の下限（小数の誤差で、行き来しないように） */
+const EPSILON = 1e-6
+
+/** 格子に置いたもの（記号か、線の文字）の、左上の升と大きさ */
+export interface Placed {
+  readonly cell: Cell
+  readonly cols: number
+  readonly rows: number
+}
+
+export interface ImproveInput {
+  /** 記号（エンティティを含む） */
+  readonly nodes: readonly DiagramNode[]
+  readonly edges: readonly DiagramEdge[]
+  /** 文字のある線の、文字の形（線の id から） */
+  readonly shapes: ReadonlyMap<string, EdgeLabelShape>
+  /** 線の文字の id（線の id から） */
+  readonly labelIds: ReadonlyMap<string, string>
+  /** 記号と線の文字の、今の升 */
+  readonly items: ReadonlyMap<string, Placed>
+  /**
+   * 記号の親（初めの置き方で、近くに置いた記号。エンティティは、使うコントロール）。
+   * 親から子へたどれる記号を、1 つのまとまり（枝）として動かす
+   */
+  readonly parent: ReadonlyMap<string, string>
+  /** 動かさない記号と線の文字（基本コースの並びと、その間の線の文字） */
+  readonly fixed: ReadonlySet<string>
+  readonly unitHeight: number
+  /** 図の横幅の上限（細かい升の数。上限なしは Infinity）。超えると、超えた列ごとに OVER_WIDTH_COST */
+  readonly maxCols: number
+}
+
+const keyOf = (c: number, r: number): string => `${c},${r}`
+
+/** 線の道と、その長さ、囲む範囲（先に範囲で、掛からないものを除く） */
+interface Route {
+  readonly points: readonly Point[]
+  readonly length: number
+  readonly minX: number
+  readonly minY: number
+  readonly maxX: number
+  readonly maxY: number
+}
+
+function routeWithBounds(points: readonly Point[]): Route {
+  let length = 0
+  let minX = Infinity
+  let minY = Infinity
+  let maxX = -Infinity
+  let maxY = -Infinity
+  for (let i = 0; i < points.length; i++) {
+    const p = points[i]
+    if (!p) continue
+    minX = Math.min(minX, p.x)
+    minY = Math.min(minY, p.y)
+    maxX = Math.max(maxX, p.x)
+    maxY = Math.max(maxY, p.y)
+    const q = points[i + 1]
+    if (q) length += Math.hypot(q.x - p.x, q.y - p.y)
+  }
+  return { points, length, minX, minY, maxX, maxY }
+}
+
+function routeHitsRect(route: Route, r: Rect): boolean {
+  if (route.maxX < r.x || r.x + r.w < route.minX || route.maxY < r.y || r.y + r.h < route.minY) {
+    return false
+  }
+  return pathHitsRect(route.points, r)
+}
+
+/**
+ * 置いたあとの直し。動かしたあとの、記号と線の文字の升を返す（空の列と行は、詰めてある）。
+ * 同じ入力からは、同じ結果になる（試す順は、id の順と、決まった動きの順）。
+ */
+export function improveLayout(input: ImproveInput): Map<string, Placed> {
+  const { unitHeight, shapes } = input
+  const nodeIds = input.nodes.map((n) => n.id).sort(compareStrings)
+  const nodeById = new Map(input.nodes.map((n) => [n.id, n]))
+  const edges = [...input.edges].sort((a, b) => compareStrings(a.id, b.id))
+  const labelled = edges.filter((e) => shapes.has(e.id) && input.items.has(labelIdOf(e)))
+  const edgeByLabel = new Map(labelled.map((e) => [labelIdOf(e), e]))
+  const labelledById = new Map(labelled.map((e) => [e.id, e]))
+  const edgesOfNode = new Map<string, DiagramEdge[]>()
+  for (const e of edges) {
+    for (const end of [e.from, e.to]) edgesOfNode.set(end, [...(edgesOfNode.get(end) ?? []), e])
+  }
+  // エンティティの名前は、線の来る側と反対に出る（置いたあとで決まる）。コントロールを動かすと変わりうる
+  const entitiesOf = new Map<string, string[]>()
+  const controlsOf = new Map<string, string[]>()
+  for (const e of edges) {
+    if (nodeById.get(e.to)?.kind !== "entity") continue
+    entitiesOf.set(e.from, [...(entitiesOf.get(e.from) ?? []), e.to])
+    controlsOf.set(e.to, [...(controlsOf.get(e.to) ?? []), e.from])
+  }
+
+  function labelIdOf(e: DiagramEdge): string {
+    return input.labelIds.get(e.id) ?? `label:${e.id}`
+  }
+
+  // --- 格子 ---
+  const items = new Map<string, Placed>()
+  const owner = new Map<string, string>()
+  const colCount = new Map<number, number>()
+  const rowCount = new Map<number, number>()
+  const bump = (m: Map<number, number>, k: number, d: number): void => {
+    const v = (m.get(k) ?? 0) + d
+    if (v === 0) m.delete(k)
+    else m.set(k, v)
+  }
+  const put = (id: string, cell: Cell, cols: number, rows: number): void => {
+    items.set(id, { cell, cols, rows })
+    for (let r = cell[1]; r < cell[1] + rows; r++) {
+      bump(rowCount, r, 1)
+      for (let c = cell[0]; c < cell[0] + cols; c++) owner.set(keyOf(c, r), id)
+    }
+    for (let c = cell[0]; c < cell[0] + cols; c++) bump(colCount, c, 1)
+    invalidate(id)
+  }
+  const lift = (id: string): Placed | undefined => {
+    const item = items.get(id)
+    if (!item) return undefined
+    const { cell, cols, rows } = item
+    for (let r = cell[1]; r < cell[1] + rows; r++) {
+      bump(rowCount, r, -1)
+      for (let c = cell[0]; c < cell[0] + cols; c++) owner.delete(keyOf(c, r))
+    }
+    for (let c = cell[0]; c < cell[0] + cols; c++) bump(colCount, c, -1)
+    items.delete(id)
+    invalidate(id)
+    return item
+  }
+  const isFree = (cell: Cell, cols: number, rows: number): boolean => {
+    for (let r = cell[1]; r < cell[1] + rows; r++) {
+      for (let c = cell[0]; c < cell[0] + cols; c++) if (owner.has(keyOf(c, r))) return false
+    }
+    return true
+  }
+  const loadAll = (from: ReadonlyMap<string, Placed>): void => {
+    items.clear()
+    owner.clear()
+    colCount.clear()
+    rowCount.clear()
+    nodeGeom.clear()
+    labelGeom.clear()
+    for (const id of [...from.keys()].sort(compareStrings)) {
+      const p = from.get(id)
+      if (p) put(id, p.cell, p.cols, p.rows)
+    }
+  }
+  const snapshot = (): Map<string, Placed> => new Map(items)
+
+  // --- 形（記号の絵と名前、線の文字）。動かしたものだけ、作り直す ---
+  const nodeGeom = new Map<string, { center: Point; boxes: NodeBoxes }>()
+  const labelGeom = new Map<string, { center: Point; rect: Rect }>()
+  function invalidate(id: string): void {
+    nodeGeom.delete(id)
+    const edge = edgeByLabel.get(id)
+    if (edge) labelGeom.delete(edge.id)
+    // コントロールが動くと、エンティティの名前の側が変わりうる
+    for (const entity of entitiesOf.get(id) ?? []) nodeGeom.delete(entity)
+  }
+  const labelAbove = (id: string, cell: Cell): boolean => {
+    let below = 0
+    let above = 0
+    for (const control of controlsOf.get(id) ?? []) {
+      const at = items.get(control)?.cell
+      if (!at) continue
+      if (at[1] > cell[1]) below++
+      else if (at[1] < cell[1]) above++
+    }
+    return below > above
+  }
+  const geomOf = (id: string): { center: Point; boxes: NodeBoxes } | undefined => {
+    const cached = nodeGeom.get(id)
+    if (cached) return cached
+    const node = nodeById.get(id)
+    const cell = items.get(id)?.cell
+    if (!node || !cell) return undefined
+    const shown: DiagramNode =
+      node.kind === "entity" && labelAbove(id, cell) ? { ...node, labelAbove: true } : node
+    const g = {
+      center: nodeCenter(shown, cell, unitHeight),
+      boxes: nodeBoxes(shown, cell, unitHeight)
+    }
+    nodeGeom.set(id, g)
+    return g
+  }
+  const labelOf = (edge: DiagramEdge): { center: Point; rect: Rect } | undefined => {
+    const cached = labelGeom.get(edge.id)
+    if (cached) return cached
+    const shape = shapes.get(edge.id)
+    const cell = items.get(labelIdOf(edge))?.cell
+    if (!shape || !cell) return undefined
+    const g = {
+      center: edgeLabelCenter(shape, cell, unitHeight),
+      rect: edgeLabelRect(shape, cell, unitHeight)
+    }
+    labelGeom.set(edge.id, g)
+    return g
+  }
+  const routeOf = (edge: DiagramEdge): Point[] | null => {
+    const a = geomOf(edge.from)?.center
+    const b = geomOf(edge.to)?.center
+    if (!a || !b) return null
+    const m = labelOf(edge)?.center
+    return m ? [a, m, b] : [a, b]
+  }
+
+  // --- 点数 ---
+  const areaCost = (): number =>
+    AREA_COST * (colCount.size + (rowCount.size * unitHeight) / UNIT_WIDTH) +
+    OVER_WIDTH_COST * Math.max(0, colCount.size - input.maxCols)
+
+  /**
+   * 点数のうち、線の組 changed（道が変わる線）と、記号 movedNodes、線の文字 movedLabels（範囲が変わるもの）に
+   * かかわる分。動かす前とあとで、この差を比べれば、全体の差になる。changed に、すべての線を渡せば、全体の点数
+   */
+  const partial = (
+    changed: ReadonlySet<string>,
+    movedNodes: ReadonlySet<string>,
+    movedLabels: ReadonlySet<string>
+  ): number => {
+    let cost = 0
+    const routes: (Route | null)[] = edges.map((e) => {
+      const points = routeOf(e)
+      return points ? routeWithBounds(points) : null
+    })
+    const movedLabelRects: { id: string; rect: Rect }[] = []
+    for (const edgeId of movedLabels) {
+      const f = labelledById.get(edgeId)
+      const rect = f ? labelOf(f)?.rect : undefined
+      if (rect) movedLabelRects.push({ id: edgeId, rect })
+    }
+    for (let i = 0; i < edges.length; i++) {
+      const e = edges[i]
+      const route = routes[i]
+      if (!e || !route) continue
+      if (changed.has(e.id)) {
+        cost += (route.length / UNIT_WIDTH) * LENGTH_COST
+        for (const id of nodeIds) cost += nodeHitCost(e, route, id)
+        for (const f of labelled) {
+          if (f.id === e.id) continue
+          const rect = labelOf(f)?.rect
+          if (rect && routeHitsRect(route, rect)) cost += OVER_COST
+        }
+      } else {
+        for (const id of movedNodes) cost += nodeHitCost(e, route, id)
+        for (const { id, rect } of movedLabelRects) {
+          if (id !== e.id && routeHitsRect(route, rect)) cost += OVER_COST
+        }
+      }
+    }
+    for (let i = 0; i < edges.length; i++) {
+      const e = edges[i]
+      const p = routes[i]
+      if (!e || !p) continue
+      const ci = changed.has(e.id)
+      for (let j = i + 1; j < edges.length; j++) {
+        const f = edges[j]
+        const q = routes[j]
+        if (!f || !q || !(ci || changed.has(f.id))) continue
+        if (p.maxX < q.minX || q.maxX < p.minX || p.maxY < q.minY || q.maxY < p.minY) continue
+        if (pathsCross(p.points, q.points)) cost += EDGE_CROSS_COST
+      }
+    }
+    return cost
+  }
+  function nodeHitCost(e: DiagramEdge, route: Route, id: string): number {
+    const g = geomOf(id)
+    if (!g) return 0
+    if (id === e.from || id === e.to) {
+      return routeHitsRect(route, g.boxes.label) ? OWN_NAME_COST : 0
+    }
+    let cost = 0
+    if (routeHitsRect(route, g.boxes.symbol)) cost += OVER_COST
+    if (routeHitsRect(route, g.boxes.label)) cost += OVER_COST
+    return cost
+  }
+  const allEdgeIds = new Set(edges.map((e) => e.id))
+  const fullScore = (): number => partial(allEdgeIds, new Set(), new Set()) + areaCost()
+
+  /** 動かすものの組から、道が変わる線、範囲が変わる記号と線の文字 */
+  const affected = (
+    ids: readonly string[]
+  ): { changed: Set<string>; movedNodes: Set<string>; movedLabels: Set<string> } => {
+    const movedNodes = new Set<string>()
+    const movedLabels = new Set<string>()
+    for (const id of ids) {
+      if (nodeById.has(id)) {
+        movedNodes.add(id)
+        for (const entity of entitiesOf.get(id) ?? []) movedNodes.add(entity)
+      }
+      const edge = edgeByLabel.get(id)
+      if (edge) movedLabels.add(edge.id)
+    }
+    const changed = new Set<string>(movedLabels)
+    for (const id of movedNodes) for (const e of edgesOfNode.get(id) ?? []) changed.add(e.id)
+    return { changed, movedNodes, movedLabels }
+  }
+
+  /** 空の列と行を詰める（左上を 0, 0 に） */
+  const compactAll = (): void => {
+    const cols = [...colCount.keys()].sort((a, b) => a - b)
+    const rows = [...rowCount.keys()].sort((a, b) => a - b)
+    const ci = new Map(cols.map((c, i) => [c, i]))
+    const ri = new Map(rows.map((r, i) => [r, i]))
+    const next = new Map<string, Placed>()
+    for (const [id, p] of items) {
+      next.set(id, { ...p, cell: [ci.get(p.cell[0]) ?? 0, ri.get(p.cell[1]) ?? 0] })
+    }
+    loadAll(next)
+  }
+
+  /**
+   * 動き（moves: 動かすものと、行き先）を試す。置けなければ null。置けたら、label の置き直し
+   * （relabel の線の文字を、点数の最も下がる升へ）をしたうえで、その点数の差を返し、元に戻す
+   */
+  interface Trial {
+    readonly moves: ReadonlyMap<string, Cell>
+    readonly relabel: readonly DiagramEdge[]
+  }
+  const applyMoves = (moves: ReadonlyMap<string, Cell>): Map<string, Placed> | null => {
+    const lifted = new Map<string, Placed>()
+    for (const id of moves.keys()) {
+      const p = lift(id)
+      if (p) lifted.set(id, p)
+    }
+    for (const [id, cell] of moves) {
+      const p = lifted.get(id)
+      if (!p || !isFree(cell, p.cols, p.rows)) {
+        // 戻す
+        for (const placedId of moves.keys()) if (items.has(placedId)) lift(placedId)
+        for (const [back, q] of lifted) put(back, q.cell, q.cols, q.rows)
+        return null
+      }
+      put(id, cell, p.cols, p.rows)
+    }
+    return lifted
+  }
+  const undoMoves = (lifted: ReadonlyMap<string, Placed>): void => {
+    for (const id of lifted.keys()) lift(id)
+    for (const [id, p] of lifted) put(id, p.cell, p.cols, p.rows)
+  }
+
+  /** 線の文字を、まわりの空いた升のうち、点数の最も小さい所へ置き直す（今の升も候補）。差を返す */
+  const relabelBest = (edge: DiagramEdge): void => {
+    const id = labelIdOf(edge)
+    const cur = items.get(id)
+    if (!cur) return
+    const a = items.get(edge.from)?.cell
+    const b = items.get(edge.to)?.cell
+    if (!a || !b) return
+    const { changed, movedNodes, movedLabels } = affected([id])
+    // 線の中ほどのまわりと、今の升のまわり
+    const windows: { center: Cell; radius: number }[] = [
+      {
+        center: [Math.round((a[0] + b[0]) / 2), Math.round((a[1] + b[1]) / 2)],
+        radius: LABEL_RADIUS
+      },
+      { center: cur.cell, radius: 1 }
+    ]
+    const seen = new Set<string>()
+    let best: { cell: Cell; cost: number } = {
+      cell: cur.cell,
+      cost: partial(changed, movedNodes, movedLabels) + areaCost()
+    }
+    lift(id)
+    for (const { center, radius } of windows) {
+      for (let dr = -radius; dr <= radius; dr++) {
+        for (let dc = -radius; dc <= radius; dc++) {
+          const cell: Cell = [center[0] + dc, center[1] + dr]
+          const k = keyOf(cell[0], cell[1])
+          if (seen.has(k)) continue
+          seen.add(k)
+          if (!isFree(cell, cur.cols, cur.rows)) continue
+          put(id, cell, cur.cols, cur.rows)
+          const cost = partial(changed, movedNodes, movedLabels) + areaCost()
+          lift(id)
+          if (cost < best.cost - EPSILON) best = { cell, cost }
+        }
+      }
+    }
+    put(id, best.cell, cur.cols, cur.rows)
+  }
+
+  /** 動きを試し、点数の差（あと − 前）を返して、元に戻す。置けなければ null */
+  const tryTrial = (trial: Trial): number | null => {
+    const ids = [...trial.moves.keys(), ...trial.relabel.map((e) => labelIdOf(e))]
+    const { changed, movedNodes, movedLabels } = affected(ids)
+    const before = partial(changed, movedNodes, movedLabels) + areaCost()
+    const relabelBefore = new Map<string, Placed>()
+    for (const e of trial.relabel) {
+      const p = items.get(labelIdOf(e))
+      if (p) relabelBefore.set(labelIdOf(e), p)
+    }
+    const lifted = applyMoves(trial.moves)
+    if (!lifted) return null
+    for (const e of trial.relabel) relabelBest(e)
+    const after = partial(changed, movedNodes, movedLabels) + areaCost()
+    // 戻す
+    for (const id of relabelBefore.keys()) lift(id)
+    undoMoves(lifted)
+    for (const [id, p] of relabelBefore) put(id, p.cell, p.cols, p.rows)
+    return after - before
+  }
+  const commitTrial = (trial: Trial): void => {
+    applyMoves(trial.moves)
+    for (const e of trial.relabel) relabelBest(e)
+  }
+
+  // --- まとまり（枝） ---
+  const children = new Map<string, string[]>()
+  for (const id of nodeIds) {
+    const p = input.parent.get(id)
+    if (p !== undefined) children.set(p, [...(children.get(p) ?? []), id])
+  }
+  const subtree = (root: string): string[] => {
+    const out: string[] = []
+    const stack = [root]
+    const seen = new Set<string>()
+    while (stack.length > 0) {
+      const id = stack.pop()
+      if (id === undefined || seen.has(id)) continue
+      seen.add(id)
+      out.push(id)
+      for (const c of children.get(id) ?? []) stack.push(c)
+    }
+    return out.sort(compareStrings)
+  }
+
+  /** まとまりの動き: 記号と、両端がまとまりの中の線の文字を、同じ変え方で動かす。片方だけの線の文字は、置き直す */
+  const groupTrials = (root: string): Trial[] => {
+    const members = new Set(subtree(root))
+    if (members.size > nodeIds.length * GROUP_MAX_SHARE) return []
+    for (const id of members) if (input.fixed.has(id)) return []
+    const inner: string[] = [...members]
+    const relabel: DiagramEdge[] = []
+    for (const e of labelled) {
+      const inFrom = members.has(e.from)
+      const inTo = members.has(e.to)
+      if (inFrom && inTo) inner.push(labelIdOf(e))
+      else if (inFrom || inTo) relabel.push(e)
+    }
+    const placed = inner.filter((id) => items.has(id))
+    if (placed.length === 0) return []
+    let minR = Infinity
+    let maxR = -Infinity
+    for (const id of placed) {
+      const p = items.get(id)
+      if (!p) continue
+      minR = Math.min(minR, p.cell[1])
+      maxR = Math.max(maxR, p.cell[1] + p.rows)
+    }
+    let allMinR = Infinity
+    let allMaxR = -Infinity
+    for (const [id, p] of items) {
+      if (inner.includes(id)) continue
+      allMinR = Math.min(allMinR, p.cell[1])
+      allMaxR = Math.max(allMaxR, p.cell[1] + p.rows)
+    }
+    const transforms: ((p: Placed) => Cell)[] = []
+    const parentId = input.parent.get(root)
+    const parentCell = parentId === undefined ? undefined : items.get(parentId)
+    if (parentCell) {
+      // 親の記号の行を軸に、鏡に映す（基本コースの下の枝を、上へ。上の枝を、下へ）
+      const axis = parentCell.cell[1] * 2 + parentCell.rows
+      transforms.push((p) => [p.cell[0], axis - p.cell[1] - p.rows])
+      // 親の記号の列を軸に、左右に映す（右へ伸びる枝を、左へ。横幅の上限に近いとき）
+      const axisC = parentCell.cell[0] * 2 + parentCell.cols
+      transforms.push((p) => [axisC - p.cell[0] - p.cols, p.cell[1]])
+    }
+    for (const dc of GROUP_SHIFTS) transforms.push((p) => [p.cell[0] + dc, p.cell[1]])
+    for (const dr of GROUP_SHIFTS) transforms.push((p) => [p.cell[0], p.cell[1] + dr])
+    if (Number.isFinite(allMinR)) {
+      // ほかのすべての上へ、下へ
+      const up = allMinR - maxR
+      const down = allMaxR - minR
+      if (up < 0) transforms.push((p) => [p.cell[0], p.cell[1] + up])
+      if (down > 0) transforms.push((p) => [p.cell[0], p.cell[1] + down])
+    }
+    return transforms.map((t) => {
+      const moves = new Map<string, Cell>()
+      for (const id of placed) {
+        const p = items.get(id)
+        if (p) moves.set(id, t(p))
+      }
+      return { moves, relabel }
+    })
+  }
+
+  /** 1 つのものの動き: まわりの空いた升へ。記号なら、つながる線の文字も置き直す */
+  const singleTrials = (id: string): Trial[] => {
+    const p = items.get(id)
+    if (!p || input.fixed.has(id)) return []
+    const relabel = nodeById.has(id)
+      ? (edgesOfNode.get(id) ?? []).filter((e) => edgeByLabel.has(labelIdOf(e)))
+      : []
+    const out: Trial[] = []
+    for (let dr = -MOVE_RADIUS; dr <= MOVE_RADIUS; dr++) {
+      for (let dc = -MOVE_RADIUS; dc <= MOVE_RADIUS; dc++) {
+        if (dc === 0 && dr === 0) continue
+        out.push({ moves: new Map([[id, [p.cell[0] + dc, p.cell[1] + dr]]]), relabel: [] })
+      }
+    }
+    // 記号は、線の文字を置き直す形も、隣の升で試す
+    if (relabel.length > 0) {
+      for (let dr = -1; dr <= 1; dr++) {
+        for (let dc = -1; dc <= 1; dc++) {
+          if (dc === 0 && dr === 0) continue
+          out.push({ moves: new Map([[id, [p.cell[0] + dc, p.cell[1] + dr]]]), relabel })
+        }
+      }
+    }
+    return out
+  }
+
+  /** 1 つの組の動きのうち、点数の最も下がるものを採る。採ったら、詰めて、全体の点数を確かめる */
+  let current = 0
+  const tryBest = (trials: readonly Trial[]): boolean => {
+    let best: { trial: Trial; delta: number } | null = null
+    for (const trial of trials) {
+      // 置けない升は、先に除く（安い）
+      let free = true
+      for (const [id, cell] of trial.moves) {
+        const p = items.get(id)
+        if (!p) {
+          free = false
+          break
+        }
+        for (let r = cell[1]; r < cell[1] + p.rows && free; r++) {
+          for (let c = cell[0]; c < cell[0] + p.cols; c++) {
+            const o = owner.get(keyOf(c, r))
+            if (o !== undefined && !trial.moves.has(o)) {
+              free = false
+              break
+            }
+          }
+        }
+        if (!free) break
+      }
+      if (!free) continue
+      const delta = tryTrial(trial)
+      if (delta !== null && delta < -EPSILON && (best === null || delta < best.delta - EPSILON)) {
+        best = { trial, delta }
+      }
+    }
+    if (!best) return false
+    const before = snapshot()
+    commitTrial(best.trial)
+    compactAll()
+    const score = fullScore()
+    if (score < current - EPSILON) {
+      current = score
+      return true
+    }
+    loadAll(before)
+    return false
+  }
+
+  loadAll(input.items)
+  compactAll()
+  current = fullScore()
+  for (let round = 0; round < MAX_ROUNDS; round++) {
+    let improved = false
+    // まとまり（枝）: 根の id の順
+    for (const root of nodeIds) {
+      if (!children.has(root) && !input.parent.has(root)) continue
+      if (tryBest(groupTrials(root))) improved = true
+    }
+    // 1 つずつ: 記号、線の文字の id の順
+    for (const id of [...items.keys()].sort(compareStrings)) {
+      if (tryBest(singleTrials(id))) improved = true
+    }
+    if (!improved) break
+  }
+  return snapshot()
+}

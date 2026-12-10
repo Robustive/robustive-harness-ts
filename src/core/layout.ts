@@ -18,6 +18,7 @@ import {
   type Point,
   type Rect
 } from "./geometry.js"
+import { improveLayout } from "./improve.js"
 import {
   compareStrings,
   type Cell,
@@ -32,6 +33,7 @@ import {
 const OFFSETS: Readonly<Record<Direction, Cell>> = {
   right: [1, 0],
   rightDown: [1, 1],
+  leftDown: [-1, 1],
   down: [0, 1],
   left: [-1, 0],
   up: [0, -1]
@@ -56,9 +58,15 @@ const DETOUR_COST = 2
 const COLUMN_COST = 1
 /** 望む升から、縦に 1 つ離れる重み */
 const ROW_COST = 1.5
-/** 置いたあとの直しで、動かす先を探す範囲（細かい升の数）と、繰り返す回数の上限 */
-const REPAIR_RADIUS = 8
-const REPAIR_ROUNDS = 3
+/** 図の横幅の上限を、細かい升 1 つ分超えるごとの重み（SPEC 6.5 節。縦へ回す置き方を、先に選ぶ） */
+const OVER_WIDTH_COST = 60
+/**
+ * つづら折りで、次の段を置く、前の段からの縦の空き（細かい升の数）。間には、枝と線の文字が入る。
+ * 使わなかった行は、置いたあとで詰める
+ */
+const BAND_GAP = 24
+/** 図の横幅の上限の既定（SPEC 6.5 節） */
+export const DEFAULT_MAX_WIDTH = 1200
 /** 探す範囲の、置いたものの外への広がり（細かい升の数） */
 const SEARCH_MARGIN = 4
 /**
@@ -69,11 +77,18 @@ const ENTITY_SHARE_GAP: Cell = [0, 1]
 
 const keyOf = (c: number, r: number): string => `${c},${r}`
 
+export interface LayoutOptions {
+  /** 図の横幅の上限（SPEC 6.5 節）。0 なら、上限なし */
+  readonly maxWidth: number
+}
+
 export interface LayoutResult {
   /** エンティティの記号と線を足した、図の中身（id の順） */
   readonly diagram: Diagram
   /** 記号と線の文字の升（細かい升。SPEC 6.1 節、7.1 節） */
   readonly layout: Layout
+  /** 横幅の上限を超えたときの、知らせ */
+  readonly warnings: readonly string[]
 }
 
 /** エンティティの組（同じ名前を共有する記号 1 つ） */
@@ -96,8 +111,16 @@ interface Item {
  * 線が、ほかの記号や文字の上を通りにくい升を、重みの小さい順で選ぶ（R4 は努力）。
  * エンティティは、ここで組み分ける（共有か、分けるか。SPEC 4.5 節）。だから、記号と線の一覧も返す。
  */
-export function layoutDiagram(diagram: Diagram): LayoutResult {
+export function layoutDiagram(
+  diagram: Diagram,
+  options: LayoutOptions = { maxWidth: DEFAULT_MAX_WIDTH }
+): LayoutResult {
   const unitHeight = unitHeightOf(diagram)
+  /** 横幅の上限（細かい升の数）。1 つの記号が収まらないほど狭いときは、収まる幅まで広げる */
+  const maxCols =
+    options.maxWidth > 0
+      ? Math.max(NODE_SPAN, Math.floor(options.maxWidth / UNIT_WIDTH))
+      : Number.POSITIVE_INFINITY
   const nodeById = new Map<string, DiagramNode>(diagram.nodes.map((n) => [n.id, n]))
   const edges: DiagramEdge[] = []
   const edgesOf = new Map<string, DiagramEdge[]>()
@@ -152,6 +175,15 @@ export function layoutDiagram(diagram: Diagram): LayoutResult {
       maxR = Math.max(maxR, cell[1] + rows)
     }
     return items.size === 0 ? [0, 0, 0, 0] : [minC, minR, maxC, maxR]
+  }
+
+  /** 升 cell から cols 列を占めるものを置いたとき、図の横幅が上限を超える列の数 */
+  const overWidth = (cell: Cell, cols: number): number => {
+    if (!Number.isFinite(maxCols)) return 0
+    const [minC, , maxC] = bounds()
+    const left = items.size === 0 ? cell[0] : Math.min(minC, cell[0])
+    const right = items.size === 0 ? cell[0] + cols : Math.max(maxC, cell[0] + cols)
+    return Math.max(0, right - left - maxCols)
   }
 
   // 置く間は、名前は記号の下として計る（エンティティの名前を上に出すかは、置いたあとで決める）
@@ -269,6 +301,7 @@ export function layoutDiagram(diagram: Diagram): LayoutResult {
         cost += ((length - straight) / UNIT_WIDTH) * DETOUR_COST
         if (best !== null && cost > best.cost) continue
         cost += routeCost(edge, [a, m, b], undefined, LABEL_OWN_NAME_COST)
+        cost += overWidth(cell, cols) * OVER_WIDTH_COST
         const rect = edgeLabelRect(shape, cell, unitHeight)
         for (const other of others) if (pathHitsRect(other.route, rect)) cost += CROSSING_COST
         if (best === null || cost < best.cost) best = { cell, cost }
@@ -305,7 +338,12 @@ export function layoutDiagram(diagram: Diagram): LayoutResult {
   }
 
   /** 記号を、anchor の direction の向きを望んで、重みの最も小さい空いた升に置く */
-  const placeNear = (id: string, anchor: string | null, direction: Direction): void => {
+  const placeNear = (
+    id: string,
+    anchor: string | null,
+    direction: Direction,
+    extraRows = 0
+  ): void => {
     const node = nodeById.get(id)
     if (!node || items.has(id)) return
     const anchorItem = anchor === null ? undefined : items.get(anchor)
@@ -317,7 +355,9 @@ export function layoutDiagram(diagram: Diagram): LayoutResult {
       const [dc, dr] = OFFSETS[direction]
       preferred = [
         anchorItem.cell[0] + dc * (NODE_SPAN + gapC),
-        anchorItem.cell[1] + dr * (NODE_SPAN + (dc === 0 || direction === "rightDown" ? rows : 0))
+        anchorItem.cell[1] +
+          dr * (NODE_SPAN + (dc === 0 || dr !== 0 ? rows : 0)) +
+          (dr > 0 ? extraRows : 0)
       ]
     } else if (items.size === 0) {
       preferred = [0, 0]
@@ -350,13 +390,13 @@ export function layoutDiagram(diagram: Diagram): LayoutResult {
         if (!isFree(cell, NODE_SPAN, NODE_SPAN)) continue
         const near = Math.abs(c - preferred[0]) + Math.abs(r - preferred[1])
         let cost = Math.abs(c - preferred[0]) * COLUMN_COST + Math.abs(r - preferred[1]) * ROW_COST
-        if (
-          anchorItem &&
-          (direction === "right" || direction === "rightDown") &&
-          c <= anchorItem.cell[0]
-        ) {
-          cost += BACKWARD_COST
+        if (anchorItem && (direction === "right" || direction === "rightDown")) {
+          if (c <= anchorItem.cell[0]) cost += BACKWARD_COST
         }
+        if (anchorItem && (direction === "left" || direction === "leftDown")) {
+          if (c >= anchorItem.cell[0]) cost += BACKWARD_COST
+        }
+        cost += overWidth(cell, NODE_SPAN) * OVER_WIDTH_COST
         if (best !== null && cost > best.cost) continue
         const mine = nodeBoxes(node, cell, unitHeight)
         const self: Item = { cell, cols: NODE_SPAN, rows: NODE_SPAN }
@@ -408,110 +448,6 @@ export function layoutDiagram(diagram: Diagram): LayoutResult {
     return false
   }
 
-  /** 置いたものを、格子から外す */
-  const unoccupy = (id: string): void => {
-    const item = items.get(id)
-    if (!item) return
-    for (let r = item.cell[1]; r < item.cell[1] + item.rows; r++) {
-      for (let c = item.cell[0]; c < item.cell[0] + item.cols; c++) owner.delete(keyOf(c, r))
-    }
-    items.delete(id)
-  }
-
-  /**
-   * 図の全体の重み: 線が、両端でない記号の絵か名前、ほかの線の文字を通る数（CROSSING_COST）、
-   * 両端の記号の名前を通る数（OWN_LABEL_COST）、線の長さ（細かい升の幅 1 つ分あたり DETOUR_COST）
-   */
-  const totalCost = (): { cost: number; crossings: number } => {
-    let cost = 0
-    let crossings = 0
-    for (const edge of edges) {
-      const route = routeOf(edge)
-      if (!route) continue
-      for (let i = 0; i + 1 < route.length; i++) {
-        const a = route[i]
-        const b = route[i + 1]
-        if (a && b) cost += (Math.hypot(b.x - a.x, b.y - a.y) / UNIT_WIDTH) * DETOUR_COST
-      }
-      for (const [id, box] of boxes) {
-        if (id === edge.from || id === edge.to) {
-          if (pathHitsRect(route, box.label)) cost += OWN_LABEL_COST
-        } else if (pathHitsRect(route, box.symbol) || pathHitsRect(route, box.label)) {
-          crossings++
-        }
-      }
-      for (const [edgeId, rect] of labelRects) {
-        if (edgeId !== edge.id && pathHitsRect(route, rect)) crossings++
-      }
-    }
-    return { cost: cost + crossings * CROSSING_COST, crossings }
-  }
-
-  /**
-   * 置いたあとの直し: 線が、ほかの記号、名前、文字の上を通っていれば、記号か線の文字を、近くの空いた升へ
-   * 動かして、図の全体の重みが下がる所を探す（決まった順で試し、下がるときだけ動かす）
-   */
-  const repair = (): void => {
-    for (let round = 0; round < REPAIR_ROUNDS; round++) {
-      let current = totalCost()
-      if (current.crossings === 0) return
-      let improved = false
-      const ids = [...items.keys()].sort(compareStrings)
-      for (const id of ids) {
-        const item = items.get(id)
-        if (!item) continue
-        const labelEdge = id.startsWith("label:")
-          ? edges.find((e) => edgeLabelId(e) === id)
-          : undefined
-        const node = nodeById.get(id)
-        if (!labelEdge && !node) continue
-        const shape = labelEdge ? shapes.get(labelEdge.id) : undefined
-        const from = item.cell
-        let best: { cell: Cell; cost: number } | null = null
-        const step = node ? NODE_SPAN : 1
-        for (let dr = -REPAIR_RADIUS; dr <= REPAIR_RADIUS; dr++) {
-          for (let dc = -REPAIR_RADIUS; dc <= REPAIR_RADIUS; dc += step) {
-            if (dc === 0 && dr === 0) continue
-            const cell: Cell = [from[0] + dc, from[1] + dr]
-            unoccupy(id)
-            const free = isFree(cell, item.cols, item.rows)
-            const apply = (at: Cell): void => {
-              occupy(id, at, item.cols, item.rows)
-              if (node) boxes.set(id, nodeBoxes(node, at, unitHeight))
-              if (labelEdge && shape) {
-                labelRects.set(labelEdge.id, edgeLabelRect(shape, at, unitHeight))
-                labelCenters.set(labelEdge.id, edgeLabelCenter(shape, at, unitHeight))
-              }
-            }
-            if (!free) {
-              apply(from)
-              continue
-            }
-            apply(cell)
-            const trial = totalCost().cost
-            unoccupy(id)
-            apply(from)
-            if (trial < current.cost && (best === null || trial < best.cost))
-              best = { cell, cost: trial }
-          }
-        }
-        if (best) {
-          unoccupy(id)
-          occupy(id, best.cell, item.cols, item.rows)
-          if (node) boxes.set(id, nodeBoxes(node, best.cell, unitHeight))
-          if (labelEdge && shape) {
-            labelRects.set(labelEdge.id, edgeLabelRect(shape, best.cell, unitHeight))
-            labelCenters.set(labelEdge.id, edgeLabelCenter(shape, best.cell, unitHeight))
-          }
-          current = totalCost()
-          improved = true
-          if (current.crossings === 0) return
-        }
-      }
-      if (!improved) return
-    }
-  }
-
   const groups: EntityGroup[] = []
   const addEntityEdge = (control: string, entity: string): void => {
     const id = `${control}->${entity}`
@@ -519,9 +455,48 @@ export function layoutDiagram(diagram: Diagram): LayoutResult {
     addEdge({ id, from: control, to: entity, labels: [], basics: false, arrow: false })
   }
 
+  // つづら折り（SPEC 6.5 節）: 基本コースの並びが横幅の上限に届いたら、下の段へ折り返し、逆向きに進む。
+  // 逆向きの段の記号と、そこから出る枝（近くに置く記号）は、右と左を入れ替えて置く
+  const reversed = new Set<string>()
+  let bandLeft = false
+  let bandOrigin: number | null = null
+  const mirrored = (direction: Direction): Direction => {
+    switch (direction) {
+      case "right":
+        return "left"
+      case "left":
+        return "right"
+      case "rightDown":
+        return "leftDown"
+      case "leftDown":
+        return "rightDown"
+      default:
+        return direction
+    }
+  }
   for (const step of diagram.placementOrder) {
     if (step.kind === "node") {
-      placeNear(step.id, step.anchor, step.direction)
+      const flip = step.anchor !== null && reversed.has(step.anchor)
+      let direction = flip ? mirrored(step.direction) : step.direction
+      let extraRows = 0
+      const anchorItem = step.anchor === null ? undefined : items.get(step.anchor)
+      if (step.main === true && anchorItem && bandOrigin !== null) {
+        const [gapC] = labelSizeBetween(step.id, step.anchor ?? "")
+        const next = anchorItem.cell[0] + (bandLeft ? -1 : 1) * (NODE_SPAN + gapC)
+        if (bandLeft ? next < bandOrigin : next + NODE_SPAN > bandOrigin + maxCols) {
+          // 折り返す: 段の終わりの記号の、真下へ
+          bandLeft = !bandLeft
+          direction = "down"
+          extraRows = BAND_GAP
+        }
+      }
+      placeNear(step.id, step.anchor, direction, extraRows)
+      if (step.main === true) {
+        if (bandOrigin === null) bandOrigin = items.get(step.id)?.cell[0] ?? null
+        if (bandLeft) reversed.add(step.id)
+      } else if (flip) {
+        reversed.add(step.id)
+      }
       continue
     }
     // エンティティ: 同じ名前の組のうち、混み合わない初めの組を共有する。無ければ、新しい組を、コントロールの上に
@@ -545,28 +520,34 @@ export function layoutDiagram(diagram: Diagram): LayoutResult {
     placeNear(group.id, step.control, "up")
   }
 
-  // 詰めると線の向きが変わるので、詰めてから直し、もう一度詰める
-  const reposition = (at: ReadonlyMap<string, Cell>): void => {
-    const all = [...items.entries()]
-    for (const [id] of all) unoccupy(id)
-    for (const [id, item] of all) {
-      const cell = at.get(id) ?? item.cell
-      occupy(id, cell, item.cols, item.rows)
-      const node = nodeById.get(id)
-      if (node) boxes.set(id, nodeBoxes(node, cell, unitHeight))
-    }
-    for (const edge of edges) {
-      const shape = shapes.get(edge.id)
-      const cell = items.get(edgeLabelId(edge))?.cell
-      if (!shape || !cell) continue
-      labelRects.set(edge.id, edgeLabelRect(shape, cell, unitHeight))
-      labelCenters.set(edge.id, edgeLabelCenter(shape, cell, unitHeight))
-    }
+  // 置いたあとの直し: 線の交わりと、上を通る所を減らす形を探す（T-3.8）
+  const parent = new Map<string, string>()
+  const fixed = new Set<string>()
+  for (const step of diagram.placementOrder) {
+    if (step.kind !== "node") continue
+    if (step.anchor !== null) parent.set(step.id, step.anchor)
+    if (step.main === true) fixed.add(step.id)
   }
-  reposition(compact(items, unitHeight).at)
-  repair()
+  for (const edge of edges) {
+    if (fixed.has(edge.from) && fixed.has(edge.to)) fixed.add(edgeLabelId(edge))
+  }
+  for (const group of groups) {
+    const first = group.controls[0]
+    if (first !== undefined) parent.set(group.id, first)
+  }
+  const improved = improveLayout({
+    maxCols,
+    nodes: [...nodeById.values()],
+    edges,
+    shapes,
+    labelIds: new Map(edges.map((e) => [e.id, edgeLabelId(e)])),
+    items,
+    parent,
+    fixed,
+    unitHeight
+  })
 
-  const layout = compact(items, unitHeight)
+  const layout = compact(improved, unitHeight)
 
   // エンティティの名前は、線の来る側と反対に出す: 下から来る線が、上から来る線より多ければ、上に
   const nodes: DiagramNode[] = diagram.nodes.map((n) => n)
@@ -589,6 +570,16 @@ export function layoutDiagram(diagram: Diagram): LayoutResult {
     nodes.push(below > above ? { ...node, labelAbove: true } : node)
   }
 
+  // 上限は、1 つの記号が収まる幅までは広げる（SPEC 6.5 節）。広げた上限も超えたら、知らせる
+  const width = layout.size[0] * UNIT_WIDTH
+  const limit = maxCols * UNIT_WIDTH
+  const warnings =
+    width > limit
+      ? [
+          `図の横幅（${width}）が、上限（${limit}）を超えた。記号と線の文字が、上限の中に収まらなかった`
+        ]
+      : []
+
   return {
     diagram: {
       usecase: diagram.usecase,
@@ -596,7 +587,8 @@ export function layoutDiagram(diagram: Diagram): LayoutResult {
       edges: edges.sort((a, b) => compareStrings(a.id, b.id)),
       placementOrder: diagram.placementOrder
     },
-    layout
+    layout,
+    warnings
   }
 }
 

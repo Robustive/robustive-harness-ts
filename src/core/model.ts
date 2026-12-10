@@ -117,7 +117,7 @@ export interface Diagram {
   readonly placementOrder: readonly PlacementStep[]
 }
 
-export type Direction = "right" | "rightDown" | "down" | "left" | "up"
+export type Direction = "right" | "rightDown" | "leftDown" | "down" | "left" | "up"
 
 /**
  * 初めの置き方の手がかり。
@@ -132,6 +132,11 @@ export type PlacementStep =
       readonly anchor: string | null
       /** 置きたい向き */
       readonly direction: Direction
+      /**
+       * 基本コースの並び（SPEC 6.2 節の行、6.5 節の段）の記号か。置いたあとの直しでは、動かさない。
+       * 並びでない記号には、付けない
+       */
+      readonly main?: true
     }
   | {
       readonly kind: "entity"

@@ -30,6 +30,14 @@ describe("run", () => {
     expect(runCapture(["generate", "a.ts", "--out", "x", "--out", "y"]).code).toBe(2)
   })
 
+  it("--max-width は、0 以上の整数だけ受ける", () => {
+    expect(runCapture(["generate", "a.ts", "--max-width", "-1"]).code).toBe(2)
+    expect(runCapture(["generate", "a.ts", "--max-width", "wide"]).code).toBe(2)
+    expect(runCapture(["generate", "a.ts", "--max-width=1.5"]).stderr).toContain("--max-width")
+    // 値が正しければ、引数の誤りにはならない（ファイルが無いので、符号 1）
+    expect(runCapture(["generate", "no/such/file.ts", "--max-width", "0"]).code).toBe(1)
+  })
+
   it("--trigger と --navigate は、--source が無ければ断る", () => {
     const r = runCapture(["generate", "a.ts", "--trigger", "start"])
     expect(r.code).toBe(2)

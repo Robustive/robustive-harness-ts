@@ -296,30 +296,37 @@ function planPlacement(
 ): PlacementStep[] {
   const steps: PlacementStep[] = []
   const planned = new Set<string>()
-  const plan = (id: string, anchor: string | null, direction: Direction) => {
+  const plan = (id: string, anchor: string | null, direction: Direction, main = false) => {
     if (planned.has(id)) return
     planned.add(id)
-    steps.push({ kind: "node", id, anchor, direction })
+    steps.push(
+      main ? { kind: "node", id, anchor, direction, main } : { kind: "node", id, anchor, direction }
+    )
   }
 
   /**
    * シーンの記号を置く。アクターは、初めて出るときに、バウンダリの左（前に何も無ければ）か下。
    * エンティティは、そのシーンのすぐあとに置く（あとで置くと、空いた升が遠くなる）
    */
-  const planScene = (scene: SceneDef, anchor: string | null, direction: Direction) => {
+  const planScene = (
+    scene: SceneDef,
+    anchor: string | null,
+    direction: Direction,
+    main = false
+  ) => {
     const e = endsOf(scene)
     const [first, ...others] = e.entries
     if (first === undefined) return
     if (e.actor !== null && !planned.has(e.actor)) {
       if (anchor === null) {
-        plan(e.actor, null, "right")
-        plan(first, e.actor, "right")
+        plan(e.actor, null, "right", main)
+        plan(first, e.actor, "right", main)
       } else {
-        plan(first, anchor, direction)
+        plan(first, anchor, direction, main)
         plan(e.actor, first, "down")
       }
     } else {
-      plan(first, anchor, direction)
+      plan(first, anchor, direction, main)
     }
     // 同じシーンを始める、ほかの画面は、初めの画面の下に
     for (const other of others) plan(other, first, "down")
@@ -334,7 +341,7 @@ function planPlacement(
   let prevExit: string | null = null
   for (const scene of usecase.scenes) {
     if (scene.course !== "basics") continue
-    planScene(scene, prevExit, "right")
+    planScene(scene, prevExit, "right", true)
     prevExit = endsOf(scene).exits[0] ?? prevExit
   }
 

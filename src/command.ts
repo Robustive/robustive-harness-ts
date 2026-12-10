@@ -1,6 +1,7 @@
 import { mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import {
+  DEFAULT_MAX_WIDTH,
   generateDiagram,
   NO_FACTS,
   type EntityRef,
@@ -14,7 +15,7 @@ import { readScenesFile } from "./read/scenes.js"
 import { collectSourceFiles } from "./read/source.js"
 
 export const USAGE = `使い方: robustive-d generate <Scenes のファイル…> [--source <フォルダかファイル…>] [--project <tsconfig>]
-                     [--trigger <名前>] [--navigate <名前>] [--out <フォルダ>]
+                     [--trigger <名前>] [--navigate <名前>] [--out <フォルダ>] [--max-width <数>]
 
   <Scenes のファイル…>           Robustive-ts の Scenes の型を書いた TypeScript のファイル
   --source <フォルダかファイル…>  behavior、choreography、画面のコード（.ts、.tsx、.vue）。次の -- で始まる引数までを読む
@@ -22,6 +23,7 @@ export const USAGE = `使い方: robustive-d generate <Scenes のファイル…
   --trigger <名前>               始める関数の名前（既定は trigger）
   --navigate <名前>              移る関数の名前（既定は navigateTo）
   --out <フォルダ>               図（<ユースケース>.robustive.svg）を書くフォルダ。既定は、今のフォルダ
+  --max-width <数>               図の横幅の上限（既定は 1200。0 で上限なし）。基本コースの並びを、折り返す
 `
 
 export interface Io {
@@ -36,12 +38,13 @@ interface GenerateOptions {
   readonly project: string | null
   readonly trigger: string
   readonly navigate: string
+  readonly maxWidth: number
 }
 
 class UsageError extends Error {}
 
 /** 値を 1 つ取る引数 */
-const SINGLE = ["--out", "--project", "--trigger", "--navigate"] as const
+const SINGLE = ["--out", "--project", "--trigger", "--navigate", "--max-width"] as const
 type Single = (typeof SINGLE)[number]
 
 function parseGenerateArgs(args: readonly string[]): GenerateOptions {
@@ -92,9 +95,18 @@ function parseGenerateArgs(args: readonly string[]): GenerateOptions {
   if (!sourceGiven && (single.has("--trigger") || single.has("--navigate"))) {
     throw new UsageError("--trigger と --navigate は、--source と一緒に使う")
   }
+  const maxWidthText = single.get("--max-width")
+  let maxWidth = DEFAULT_MAX_WIDTH
+  if (maxWidthText !== undefined) {
+    if (!/^\d+$/.test(maxWidthText)) {
+      throw new UsageError(`--max-width は、0 以上の整数: ${maxWidthText}`)
+    }
+    maxWidth = Number(maxWidthText)
+  }
   return {
     files,
     sources,
+    maxWidth,
     out: single.get("--out") ?? ".",
     project: single.get("--project") ?? null,
     trigger: single.get("--trigger") ?? "trigger",
@@ -214,7 +226,7 @@ function generate(options: GenerateOptions, io: Io): number {
       ...(code?.facts.get(usecase.name) ?? NO_FACTS),
       entities: typeEntities.get(usecase.name) ?? []
     }
-    const diagram = generateDiagram(usecase, facts)
+    const diagram = generateDiagram(usecase, facts, { maxWidth: options.maxWidth })
     for (const w of diagram.warnings) io.stderr(`警告: ${file}: ${usecase.typeName}: ${w}\n`)
     const path = join(options.out, diagram.fileName)
     writeFileSync(path, diagram.svg, "utf8")

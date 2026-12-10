@@ -16,7 +16,7 @@ import {
   nodeBoxes,
   nodeLabelLines
 } from "../src/core/geometry.js"
-import { layoutDiagram } from "../src/core/layout.js"
+import { DEFAULT_MAX_WIDTH, layoutDiagram } from "../src/core/layout.js"
 import { measureLayout } from "../src/core/measure.js"
 import { renderSvg } from "../src/core/svg.js"
 import { textWidth } from "../src/core/text.js"
@@ -129,6 +129,14 @@ describe("layoutDiagram（見本のすべてのユースケース）", () => {
 
       it("線は、ほかの記号の絵と名前、ほかの線の文字の上を通らない（見本では 0。R4 は努力）", () => {
         expect(measureLayout(diagram, layout).crossings).toBe(0)
+      })
+
+      it("線どうしが交わらない（置いたあとの直し。見本では 0。T-3.8）", () => {
+        expect(measureLayout(diagram, layout).edgeCrossings).toBe(0)
+      })
+
+      it("図の横幅は、既定の上限（1200）を超えない（SPEC 6.5 節）", () => {
+        expect(layout.size[0] * unitW).toBeLessThanOrEqual(DEFAULT_MAX_WIDTH)
       })
 
       it("同じ入力からは、同じ置き方", () => {
@@ -333,7 +341,55 @@ describe("置き方の直し（T-3.4）", () => {
     ])
     const c = layout.at.get("control:alternatives/Pの場合_システムはCをする")!
     const d = layout.at.get("control:goals/システムはDを出す")!
-    expect(d[1]).toBe(c[1])
+    // 置いたあとの直しで、縦に半分ずれることはある（T-3.8）
     expect(d[0]).toBe(c[0] + NODE_SPAN)
+    expect(Math.abs(d[1] - c[1])).toBeLessThanOrEqual(1)
+  })
+})
+
+describe("横幅の上限と、つづら折り（SPEC 6.5 節）", () => {
+  const keys = Array.from({ length: 12 }, (_, i) => `システムは手順${String(i + 1)}をする`)
+  const scenes = keys.map((k) => system(k))
+  const ids = keys.map((k) => `control:basics/${k}`)
+  const at = (layout: Layout, id: string): Cell => layout.at.get(id)!
+
+  it("基本コースの並びが上限に届いたら、下の段へ折り返し、逆向きに進む", () => {
+    const { layout, warnings } = layoutDiagram(
+      buildDiagram({ name: "x", typeName: "XScenes", scenes }).diagram,
+      { maxWidth: 1200 }
+    )
+    const cells = ids.map((id) => at(layout, id))
+    const rows = [...new Set(cells.map((c) => c[1]))]
+    expect(rows).toHaveLength(2)
+    const [first, second] = rows as [number, number]
+    expect(second).toBeGreaterThan(first)
+    const band1 = cells.filter((c) => c[1] === first)
+    const band2 = cells.filter((c) => c[1] === second)
+    // 1 段めは左から右、2 段めは右から左（定義の順に並べて）
+    for (let i = 1; i < band1.length; i++) expect(band1[i]![0]).toBeGreaterThan(band1[i - 1]![0])
+    for (let i = 1; i < band2.length; i++) expect(band2[i]![0]).toBeLessThan(band2[i - 1]![0])
+    // 段の終わりの、真下に、次の段の初め
+    expect(band2[0]![0]).toBe(band1[band1.length - 1]![0])
+    expect(layout.size[0] * UNIT_WIDTH).toBeLessThanOrEqual(1200)
+    expect(warnings).toEqual([])
+  })
+
+  it("上限を 0 にすると、今までどおり 1 段に並べる", () => {
+    const { layout } = layoutDiagram(
+      buildDiagram({ name: "x", typeName: "XScenes", scenes }).diagram,
+      { maxWidth: 0 }
+    )
+    const cells = ids.map((id) => at(layout, id))
+    expect(new Set(cells.map((c) => c[1])).size).toBe(1)
+    for (let i = 1; i < cells.length; i++) expect(cells[i]![0]).toBeGreaterThan(cells[i - 1]![0])
+  })
+
+  it("1 つの記号が収まらないほど狭い上限は、収まる幅まで広げる（知らせない）", () => {
+    const { layout, warnings } = layoutDiagram(
+      buildDiagram({ name: "x", typeName: "XScenes", scenes: scenes.slice(0, 3) }).diagram,
+      { maxWidth: 100 }
+    )
+    expect(layout.size[0]).toBe(NODE_SPAN)
+    expect(warnings).toEqual([])
   })
 })
