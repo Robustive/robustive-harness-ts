@@ -36,7 +36,10 @@ describe("見本の図（文の見本と、1 バイトも違わない）", () =>
       const drawn = [...svg.matchAll(/^ {2}<g data-id="([^"]*)" data-kind="(\w+)"/gm)]
       const edges = drawn.filter((m) => m[2] === "edge").map((m) => m[1]!)
       const nodes = drawn.filter((m) => m[2] !== "edge").map((m) => m[1]!)
-      expect(nodes).toEqual(ids)
+      // 線の文字の行（kind: "label"）は、文字のある線の絵の中に描く
+      const labels = rows.slice(1).filter((r) => r.kind === "label")
+      expect(nodes).toEqual(ids.filter((id) => !id.startsWith("label:")))
+      for (const row of labels) expect(edges).toContain((row.id as string).slice("label:".length))
       expect([...edges].sort()).toEqual(edges)
       // 絵は、記号ごと、線ごとに 1 行
       expect(drawn.length).toBe(svg.split("\n").filter((l) => l.startsWith("  <g ")).length)

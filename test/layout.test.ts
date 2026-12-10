@@ -3,62 +3,134 @@ import { buildDiagram } from "../src/core/diagram.js"
 import type { SceneDef } from "../src/core/model.js"
 import { splitSceneName } from "../src/core/sceneName.js"
 import {
-  CELL_WIDTH,
+  EDGE_LABEL_MAX_WIDTH,
+  EDGE_LABEL_SPAN,
   LABEL_MAX_WIDTH,
   FONT_SIZE,
+  NODE_SPAN,
+  UNIT_WIDTH,
+  edgeLabelCenter,
+  edgeLabelId,
+  edgeLabelLines,
+  edgeLabelRect,
+  edgeLabelRows,
   nodeBoxes,
   nodeLabelLines
 } from "../src/core/geometry.js"
 import { layoutDiagram } from "../src/core/layout.js"
+import { measureLayout } from "../src/core/measure.js"
+import { renderSvg } from "../src/core/svg.js"
 import { textWidth } from "../src/core/text.js"
+import type { Cell, Diagram, Layout } from "../src/core/model.js"
 import { exampleUsecases } from "./helpers.js"
+
+/** 置いたもの（記号と線の文字）の、占める升の範囲 */
+function blocks(
+  diagram: Diagram,
+  layout: Layout
+): { id: string; at: Cell; cols: number; rows: number }[] {
+  const out: { id: string; at: Cell; cols: number; rows: number }[] = []
+  for (const node of diagram.nodes) {
+    out.push({ id: node.id, at: layout.at.get(node.id)!, cols: NODE_SPAN, rows: NODE_SPAN })
+  }
+  for (const edge of diagram.edges) {
+    const lines = edgeLabelLines(edge)
+    if (lines.length === 0) continue
+    const rows = edgeLabelRows(lines.length, layout.cell[1])
+    out.push({
+      id: edgeLabelId(edge),
+      at: layout.at.get(edgeLabelId(edge))!,
+      cols: EDGE_LABEL_SPAN,
+      rows
+    })
+  }
+  return out
+}
 
 describe("layoutDiagram（見本のすべてのユースケース）", () => {
   for (const usecase of exampleUsecases()) {
     describe(usecase.name, () => {
       const { diagram, layout } = layoutDiagram(buildDiagram(usecase).diagram)
-      const [cellW, cellH] = layout.cell
+      const [unitW, unitH] = layout.cell
+      const labelled = diagram.edges.filter((e) => e.labels.length > 0)
 
-      it("すべての記号を、図の中の升に置く", () => {
-        expect([...layout.at.keys()].sort()).toEqual(diagram.nodes.map((n) => n.id))
-        for (const [c, r] of layout.at.values()) {
-          expect(c).toBeGreaterThanOrEqual(0)
-          expect(r).toBeGreaterThanOrEqual(0)
-          expect(c).toBeLessThan(layout.size[0])
-          expect(r).toBeLessThan(layout.size[1])
+      it("すべての記号と、文字のある線の文字を、図の中の升に置く", () => {
+        expect([...layout.at.keys()].sort()).toEqual(
+          [...diagram.nodes.map((n) => n.id), ...labelled.map((e) => edgeLabelId(e))].sort()
+        )
+        for (const b of blocks(diagram, layout)) {
+          expect(b.at[0]).toBeGreaterThanOrEqual(0)
+          expect(b.at[1]).toBeGreaterThanOrEqual(0)
+          expect(b.at[0] + b.cols).toBeLessThanOrEqual(layout.size[0])
+          expect(b.at[1] + b.rows).toBeLessThanOrEqual(layout.size[1])
         }
       })
 
-      it("1 つの升に、記号は 1 つ", () => {
-        const cells = [...layout.at.values()].map(([c, r]) => `${c},${r}`)
-        expect(new Set(cells).size).toBe(cells.length)
+      it("1 つの細かい升を、2 つのものが占めない（SPEC 6.1 節）", () => {
+        const owner = new Map<string, string>()
+        for (const b of blocks(diagram, layout)) {
+          for (let c = b.at[0]; c < b.at[0] + b.cols; c++) {
+            for (let r = b.at[1]; r < b.at[1] + b.rows; r++) {
+              expect(owner.get(`${c},${r}`)).toBeUndefined()
+              owner.set(`${c},${r}`, b.id)
+            }
+          }
+        }
       })
 
       it("空の列と行が無い（詰めてある）", () => {
-        const cols = new Set([...layout.at.values()].map(([c]) => c))
-        const rows = new Set([...layout.at.values()].map(([, r]) => r))
+        const cols = new Set<number>()
+        const rows = new Set<number>()
+        for (const b of blocks(diagram, layout)) {
+          for (let c = b.at[0]; c < b.at[0] + b.cols; c++) cols.add(c)
+          for (let r = b.at[1]; r < b.at[1] + b.rows; r++) rows.add(r)
+        }
         expect(cols.size).toBe(layout.size[0])
         expect(rows.size).toBe(layout.size[1])
       })
 
-      it("記号の絵と名前の文字が、その升に収まる（だから、ほかの記号と重ならない）", () => {
-        expect(cellW).toBe(CELL_WIDTH)
+      it("記号の絵と名前の文字が、記号の升に収まる", () => {
+        expect(unitW).toBe(UNIT_WIDTH)
         for (const node of diagram.nodes) {
           const at = layout.at.get(node.id)!
           for (const line of nodeLabelLines(node)) {
             expect(textWidth(line, FONT_SIZE)).toBeLessThanOrEqual(LABEL_MAX_WIDTH)
           }
-          const { symbol, label } = nodeBoxes(node, at, cellH)
+          const { symbol, label } = nodeBoxes(node, at, unitH)
           for (const box of [symbol, label]) {
-            expect(box.x).toBeGreaterThanOrEqual(at[0] * cellW)
-            expect(box.x + box.w).toBeLessThanOrEqual((at[0] + 1) * cellW)
-            expect(box.y).toBeGreaterThanOrEqual(at[1] * cellH)
-            expect(box.y + box.h).toBeLessThanOrEqual((at[1] + 1) * cellH)
+            expect(box.x).toBeGreaterThanOrEqual(at[0] * unitW)
+            expect(box.x + box.w).toBeLessThanOrEqual((at[0] + NODE_SPAN) * unitW)
+            expect(box.y).toBeGreaterThanOrEqual(at[1] * unitH)
+            expect(box.y + box.h).toBeLessThanOrEqual((at[1] + NODE_SPAN) * unitH)
           }
           // 記号の絵と、名前の文字は、重ならない（名前は、記号の下か、上）
           if (node.labelAbove === true) expect(label.y + label.h).toBeLessThanOrEqual(symbol.y)
           else expect(symbol.y + symbol.h).toBeLessThanOrEqual(label.y)
         }
+      })
+
+      it("線の文字が、文字の升に収まる（SPEC 7.1 節）", () => {
+        for (const edge of labelled) {
+          const at = layout.at.get(edgeLabelId(edge))!
+          const lines = edgeLabelLines(edge)
+          for (const line of lines) {
+            expect(textWidth(line, FONT_SIZE)).toBeLessThanOrEqual(EDGE_LABEL_MAX_WIDTH)
+          }
+          const rows = edgeLabelRows(lines.length, unitH)
+          const rect = edgeLabelRect(lines, at, unitH)
+          expect(rect.x).toBeGreaterThanOrEqual(at[0] * unitW)
+          expect(rect.x + rect.w).toBeLessThanOrEqual((at[0] + EDGE_LABEL_SPAN) * unitW)
+          expect(rect.y).toBeGreaterThanOrEqual(at[1] * unitH)
+          expect(rect.y + rect.h).toBeLessThanOrEqual((at[1] + rows) * unitH)
+        }
+      })
+
+      it("記号の絵、名前、線の文字が、互いに重ならない（R2）", () => {
+        expect(measureLayout(diagram, layout).overlaps).toBe(0)
+      })
+
+      it("線は、ほかの記号の絵と名前、ほかの線の文字の上を、ほぼ通らない（R4 は努力）", () => {
+        expect(measureLayout(diagram, layout).crossings).toBeLessThanOrEqual(2)
       })
 
       it("同じ入力からは、同じ置き方", () => {
@@ -90,7 +162,7 @@ describe("layoutDiagram（見本のすべてのユースケース）", () => {
       ]
     })
     const { layout } = layoutDiagram(diagram)
-    expect(layout.cell[1]).toBeGreaterThan(120)
+    expect(layout.cell[1]).toBeGreaterThan(60)
   })
 })
 
@@ -144,12 +216,12 @@ describe("エンティティの共有と分割（SPEC 4.5 節）", () => {
       ["entity:記録@basics/システムはAをする", "記録", ["control:basics/システムはAをする"]],
       ["entity:記録@basics/システムはEをする", "記録", ["control:basics/システムはEをする"]]
     ])
+    // それぞれ、コントロールの隣の記号の升（縦は、文字の行 1 つ分の空きまで）
     for (const e of entities) {
       const at = layout.at.get(e.id)!
       const control = layout.at.get(e.for![0]!)!
-      expect(
-        Math.max(Math.abs(at[0] - control[0]), Math.abs(at[1] - control[1]))
-      ).toBeLessThanOrEqual(1)
+      expect(Math.abs(at[0] - control[0])).toBeLessThanOrEqual(NODE_SPAN)
+      expect(Math.abs(at[1] - control[1])).toBeLessThanOrEqual(NODE_SPAN + 1)
     }
   })
 
@@ -159,5 +231,47 @@ describe("エンティティの共有と分割（SPEC 4.5 節）", () => {
     const control = layout.at.get("control:basics/システムはAをする")!
     expect(layout.at.get(entity.id)![1]).toBeLessThan(control[1])
     expect(entity.labelAbove).toBe(true)
+  })
+})
+
+describe("線の文字の升（SPEC 7.1 節）", () => {
+  const scenes = [system("システムはAをする"), system("Bの場合_システムはCをする")]
+  const { diagram, layout } = layoutOf(scenes)
+  const edge = diagram.edges.find((e) => e.labels.length > 0)!
+  const from = layout.at.get(edge.from)!
+  const to = layout.at.get(edge.to)!
+  const label = layout.at.get(edgeLabelId(edge))!
+
+  it("文字のある線でつながる記号は、隣に詰めず、間に文字の升を置く", () => {
+    expect(edge.labels).toEqual(["Bの場合"])
+    expect(to[1]).toBe(from[1])
+    expect(to[0] - from[0]).toBe(NODE_SPAN + EDGE_LABEL_SPAN)
+    expect(label).toEqual([from[0] + NODE_SPAN, from[1]])
+  })
+
+  it("データの行と、元の記号から文字の升の中心を通って先の記号へ引く線を描く", () => {
+    const svg = renderSvg(diagram, layout)
+    const id = `label:${edge.id}`.replace(/>/g, "&gt;")
+    expect(svg).toContain(`{"id":"${id}","kind":"label","at":[${label[0]},${label[1]}]}`)
+    const unitH = layout.cell[1]
+    const center = edgeLabelCenter(edgeLabelLines(edge), label, unitH)
+    expect(svg).toMatch(
+      new RegExp(`<path d="M[0-9.]+ [0-9.]+L${center.x} ${center.y}L[0-9.]+ [0-9.]+" fill="none"`)
+    )
+  })
+
+  it("文字の無い線は、まっすぐ", () => {
+    const { diagram: d2, layout: l2 } = layoutOf([
+      system("システムはAをする"),
+      system("システムはCをする")
+    ])
+    const plain = d2.edges.find(
+      (e) => e.from.startsWith("control:") && e.to.startsWith("control:")
+    )!
+    expect(plain.labels).toEqual([])
+    expect(l2.at.get(plain.to)![0] - l2.at.get(plain.from)![0]).toBe(NODE_SPAN)
+    expect(renderSvg(d2, l2)).toContain(
+      `<g data-id="${plain.id.replace(/>/g, "&gt;")}" data-kind="edge" data-course="basics"><line `
+    )
   })
 })

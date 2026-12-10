@@ -1,6 +1,6 @@
 # robustive-d の仕様
 
-最終更新: 2026-12-10（線の文字にも升を取る決まりを書いた）
+最終更新: 2026-12-10（5 節の例を、細かい升と線の文字の行に合わせた）
 
 Robustive-ts の Scenes の定義から、ロバストネス図を作る CLI の、仕様と決定。「案」は、まだユーザーに確かめていない設計。「未確定」は、確かめるまで作らない所（10 節）。
 
@@ -191,10 +191,11 @@ Scenes の型の JSDoc に書く。どれも、自動で読めない所を補う
 ```xml
 <svg xmlns="http://www.w3.org/2000/svg" …>
   <metadata id="robustive-d">
-{"format":1,"usecase":"signIn","cell":[160,120]}
+{"format":1,"usecase":"signIn","cell":[80,60]}
 {"id":"actor:ユーザ","kind":"actor","at":[0,1]}
 {"id":"boundary:サインイン","kind":"boundary","at":[1,1]}
-{"id":"control:basics/GoogleOAuthの場合_システムはGoogleOAuthを行う","kind":"control","at":[2,1]}
+{"id":"control:basics/GoogleOAuthの場合_システムはGoogleOAuthを行う","kind":"control","at":[6,2]}
+{"id":"label:…","kind":"label","at":[4,2]}
   </metadata>
   <!-- 絵（記号ごと、線ごとに 1 行。id の順） -->
 </svg>

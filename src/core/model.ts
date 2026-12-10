@@ -137,12 +137,16 @@ export type PlacementStep =
 /** 升（列、行） */
 export type Cell = readonly [number, number]
 
+/**
+ * 置き方（SPEC 6.1 節、7.1 節）。格子は、細かい升。記号は 2 × 2、線の文字は 横 2 × 縦（行の数による）を占める。
+ * 位置は、占める升の左上。
+ */
 export interface Layout {
-  /** 升の大きさ（幅、高さ） */
+  /** 細かい升の大きさ（幅、高さ） */
   readonly cell: readonly [number, number]
-  /** 列の数、行の数 */
+  /** 細かい升の、列の数、行の数 */
   readonly size: readonly [number, number]
-  /** id から升 */
+  /** 記号の id と、線の文字の id（`label:<線の id>`）から、左上の升 */
   readonly at: ReadonlyMap<string, Cell>
 }
 

@@ -1,16 +1,23 @@
 import {
-  BASE_CELL_HEIGHT,
-  CELL_WIDTH,
-  LABEL_PADDING_BOTTOM,
-  LABEL_TOP,
-  LINE_HEIGHT,
+  EDGE_LABEL_SPAN,
+  NODE_SPAN,
+  UNIT_WIDTH,
+  blockRect,
+  edgeLabelCenter,
+  edgeLabelId,
+  edgeLabelLines,
+  edgeLabelRect,
+  edgeLabelRows,
   nodeBoxes,
   nodeLabelLines,
-  segmentHitsRect,
-  segmentsCross,
+  pathHitsRect,
+  pathsCross,
+  rectCenter,
   symbolCenter,
+  unitHeightFor,
   type NodeBoxes,
-  type Point
+  type Point,
+  type Rect
 } from "./geometry.js"
 import {
   compareStrings,
@@ -22,6 +29,7 @@ import {
   type Layout
 } from "./model.js"
 
+/** 向きごとの、記号の升 1 つ分の動き（細かい升の数は、NODE_SPAN 倍） */
 const OFFSETS: Readonly<Record<Direction, Cell>> = {
   right: [1, 0],
   rightDown: [1, 1],
@@ -30,22 +38,39 @@ const OFFSETS: Readonly<Record<Direction, Cell>> = {
   up: [0, -1]
 }
 
-/** 線が、ほかの記号や名前の上を通るときの重み。距離より、ずっと重い */
+/** 線が、ほかの記号、名前、線の文字の上を通るときの重み。距離より、ずっと重い */
 const CROSSING_COST = 100
 /** 線が、その線の両端の記号の名前を通るときの重み */
 const OWN_LABEL_COST = 2
+/**
+ * 線の文字の升を選ぶとき、線が両端の記号の名前を通る重み。記号を置くときより重い
+ * （文字の升は、少し横にずらせば、名前を避けられることが多い）
+ */
+const LABEL_OWN_NAME_COST = 8
 /** 右へ流したいのに、元の記号より左（か同じ列）に置くときの重み */
 const BACKWARD_COST = 6
-/** 探す範囲の、置いた記号の外への広がり */
-const SEARCH_MARGIN = 2
-/** 共有するエンティティと、コントロールの、升の数で測った遠さの上限。隣の升（縦、横、斜め）まで（SPEC 4.5 節の (c)） */
-const ENTITY_SHARE_REACH = 1
+/** 文字のある線の、両端の記号の間に、文字の升が空いていないときの重み */
+const LABEL_ROOM_COST = 30
+/** 文字の升に寄り道して、線が長くなるときの重み（細かい升の幅 1 つ分あたり） */
+const DETOUR_COST = 2
+/** 望む升から、横に 1 つ離れる重み */
+const COLUMN_COST = 1
+/** 望む升から、縦に 1 つ離れる重み */
+const ROW_COST = 1.5
+/** 探す範囲の、置いたものの外への広がり（細かい升の数） */
+const SEARCH_MARGIN = 4
+/**
+ * 共有するエンティティと、コントロールの、記号の升の間の空き（細かい升の数）の上限（SPEC 4.5 節の (c)）。
+ * 隣の記号の升（縦、横、斜め）まで。縦は、線の文字の行 1 つ分の空きを許す
+ */
+const ENTITY_SHARE_GAP: Cell = [0, 1]
 
 const keyOf = (c: number, r: number): string => `${c},${r}`
 
 export interface LayoutResult {
   /** エンティティの記号と線を足した、図の中身（id の順） */
   readonly diagram: Diagram
+  /** 記号と線の文字の升（細かい升。SPEC 6.1 節、7.1 節） */
   readonly layout: Layout
 }
 
@@ -56,134 +81,304 @@ interface EntityGroup {
   readonly controls: string[]
 }
 
+/** 格子に置いたもの（記号か、線の文字）の、左上の升と大きさ */
+interface Item {
+  readonly cell: Cell
+  readonly cols: number
+  readonly rows: number
+}
+
 /**
- * 初めの置き方（SPEC 6.1 節、6.2 節）。1 升に 1 つ。置いたあと、空の列と行を詰める。
- * 線が、ほかの記号の升の上を通りにくい升を、重みの小さい順で選ぶ（R4 は努力）。
+ * 初めの置き方（SPEC 6.1 節、6.2 節、7.1 節）。記号と線の文字は、細かい升の格子に、互いに重ならずに置く。
+ * 置いたあと、空の列と行を詰める。
+ * 線が、ほかの記号や文字の上を通りにくい升を、重みの小さい順で選ぶ（R4 は努力）。
  * エンティティは、ここで組み分ける（共有か、分けるか。SPEC 4.5 節）。だから、記号と線の一覧も返す。
  */
 export function layoutDiagram(diagram: Diagram): LayoutResult {
-  const cellHeight = cellHeightOf(diagram)
+  const unitHeight = unitHeightOf(diagram)
   const nodeById = new Map<string, DiagramNode>(diagram.nodes.map((n) => [n.id, n]))
-  const edges: DiagramEdge[] = [...diagram.edges]
-  const neighbors = new Map<string, string[]>()
-  const link = (a: string, b: string): void => {
-    for (const [x, y] of [
-      [a, b],
-      [b, a]
-    ] as const) {
-      const list = neighbors.get(x) ?? []
-      if (!list.includes(y)) list.push(y)
-      neighbors.set(x, list)
+  const edges: DiagramEdge[] = []
+  const edgesOf = new Map<string, DiagramEdge[]>()
+  const addEdge = (edge: DiagramEdge): void => {
+    edges.push(edge)
+    for (const end of [edge.from, edge.to]) {
+      const list = edgesOf.get(end) ?? []
+      list.push(edge)
+      edgesOf.set(end, list)
     }
   }
-  for (const edge of edges) link(edge.from, edge.to)
+  for (const edge of diagram.edges) addEdge(edge)
 
-  const pos = new Map<string, Cell>()
+  const labelLines = new Map<string, string[]>()
+  for (const edge of edges) {
+    const lines = edgeLabelLines(edge)
+    if (lines.length > 0) labelLines.set(edge.id, lines)
+  }
+  const labelRowsOf = (edge: DiagramEdge): number =>
+    edgeLabelRows(labelLines.get(edge.id)?.length ?? 0, unitHeight)
+
+  const items = new Map<string, Item>()
+  const owner = new Map<string, string>()
+  /** 記号の絵と名前の範囲 */
   const boxes = new Map<string, NodeBoxes>()
-  const occupied = new Set<string>()
+  /** 線の文字の下地の範囲（線の id から） */
+  const labelRects = new Map<string, Rect>()
+  /** 線の文字の升の中心（線の id から） */
+  const labelCenters = new Map<string, Point>()
 
-  const place = (id: string, cell: Cell): void => {
-    const node = nodeById.get(id)
-    if (!node) return
-    pos.set(id, cell)
-    boxes.set(id, nodeBoxes(node, cell, cellHeight))
-    occupied.add(keyOf(cell[0], cell[1]))
+  const isFree = (cell: Cell, cols: number, rows: number): boolean => {
+    for (let r = cell[1]; r < cell[1] + rows; r++) {
+      for (let c = cell[0]; c < cell[0] + cols; c++) if (owner.has(keyOf(c, r))) return false
+    }
+    return true
+  }
+  const occupy = (id: string, cell: Cell, cols: number, rows: number): void => {
+    items.set(id, { cell, cols, rows })
+    for (let r = cell[1]; r < cell[1] + rows; r++) {
+      for (let c = cell[0]; c < cell[0] + cols; c++) owner.set(keyOf(c, r), id)
+    }
+  }
+  /** 置いたものの範囲（左、上、右の外、下の外） */
+  const bounds = (): [number, number, number, number] => {
+    let minC = Infinity
+    let minR = Infinity
+    let maxC = -Infinity
+    let maxR = -Infinity
+    for (const { cell, cols, rows } of items.values()) {
+      minC = Math.min(minC, cell[0])
+      minR = Math.min(minR, cell[1])
+      maxC = Math.max(maxC, cell[0] + cols)
+      maxR = Math.max(maxR, cell[1] + rows)
+    }
+    return items.size === 0 ? [0, 0, 0, 0] : [minC, minR, maxC, maxR]
   }
 
   // 置く間は、名前は記号の下として計る（エンティティの名前を上に出すかは、置いたあとで決める）
-  const center = (cell: Cell): Point => symbolCenter(cell, cellHeight)
+  const centerAt = (cell: Cell): Point => symbolCenter(cell, unitHeight)
+  const centerOf = (id: string): Point | undefined => {
+    const item = items.get(id)
+    return item ? centerAt(item.cell) : undefined
+  }
+
+  /** 線の道（元の記号の中心、文字の升の中心、先の記号の中心）。override は、まだ置いていない記号の仮の升 */
+  const routeOf = (edge: DiagramEdge, override?: { id: string; cell: Cell }): Point[] | null => {
+    const at = (id: string): Point | undefined =>
+      override !== undefined && override.id === id ? centerAt(override.cell) : centerOf(id)
+    const a = at(edge.from)
+    const b = at(edge.to)
+    if (!a || !b) return null
+    const m = labelCenters.get(edge.id)
+    return m ? [a, m, b] : [a, b]
+  }
 
   /**
-   * 升に置いたときの、線の重なりの重み。
-   * - この記号の線が、ほかの記号の絵か名前の上を通る: CROSSING_COST
-   * - 置いた記号どうしの線が、この記号の絵か名前の上を通る: CROSSING_COST
-   * - この記号の線が、両端の記号の名前を通る: OWN_LABEL_COST（名前は記号の下にあるので、下へ向かう線は、
-   *   ほぼ必ず通る。重くすると、代替コースを右下に置く決まり（SPEC 6.2 節）が守れない）
+   * 線の道の重み。両端でない記号の絵か名前、ほかの線の文字を通る: CROSSING_COST。
+   * 両端の記号の名前を通る: OWN_LABEL_COST（名前は記号の下にあるので、下へ向かう線は、ほぼ必ず通る）
    */
-  const crossingCost = (id: string, node: DiagramNode, cell: Cell): number => {
-    const here = center(cell)
-    const mine = nodeBoxes(node, cell, cellHeight)
+  const routeCost = (
+    edge: DiagramEdge,
+    route: readonly Point[],
+    extra?: { id: string; boxes: NodeBoxes },
+    ownLabelCost = OWN_LABEL_COST
+  ): number => {
     let cost = 0
-    for (const other of neighbors.get(id) ?? []) {
-      const at = pos.get(other)
-      if (!at) continue
-      const there = center(at)
-      for (const [boxId, box] of boxes) {
-        if (boxId === other) {
-          if (segmentHitsRect(here, there, box.label)) cost += OWN_LABEL_COST
-        } else if (
-          segmentHitsRect(here, there, box.symbol) ||
-          segmentHitsRect(here, there, box.label)
-        ) {
-          cost += CROSSING_COST
-        }
-      }
-      if (segmentHitsRect(here, there, mine.label)) cost += OWN_LABEL_COST
-    }
-    for (const edge of edges) {
-      const a = pos.get(edge.from)
-      const b = pos.get(edge.to)
-      if (!a || !b || edge.from === id || edge.to === id) continue
-      const pa = center(a)
-      const pb = center(b)
-      if (segmentHitsRect(pa, pb, mine.symbol) || segmentHitsRect(pa, pb, mine.label)) {
+    const check = (id: string, box: NodeBoxes): void => {
+      if (id === edge.from || id === edge.to) {
+        if (pathHitsRect(route, box.label)) cost += ownLabelCost
+      } else if (pathHitsRect(route, box.symbol) || pathHitsRect(route, box.label)) {
         cost += CROSSING_COST
       }
     }
+    for (const [id, box] of boxes) check(id, box)
+    if (extra) check(extra.id, extra.boxes)
+    for (const [edgeId, rect] of labelRects) {
+      if (edgeId !== edge.id && pathHitsRect(route, rect)) cost += CROSSING_COST
+    }
     return cost
+  }
+
+  /** 置いたものの、線の道（両端を置いた線） */
+  const placedRoutes = (): { edge: DiagramEdge; route: Point[] }[] => {
+    const out: { edge: DiagramEdge; route: Point[] }[] = []
+    for (const edge of edges) {
+      const route = routeOf(edge)
+      if (route) out.push({ edge, route })
+    }
+    return out
+  }
+
+  /** a と b の間に、線の文字の升（横 2 × 縦 rows）が空いているか。skip の範囲は、空きと見なさない */
+  const hasLabelRoom = (a: Point, b: Point, rows: number, skip: Item): boolean => {
+    const minX = Math.min(a.x, b.x)
+    const maxX = Math.max(a.x, b.x)
+    const minY = Math.min(a.y, b.y)
+    const maxY = Math.max(a.y, b.y)
+    const slackX = UNIT_WIDTH / 2
+    const slackY = unitHeight / 2
+    for (let r = Math.floor(minY / unitHeight) - rows; r <= Math.ceil(maxY / unitHeight); r++) {
+      for (
+        let c = Math.floor(minX / UNIT_WIDTH) - EDGE_LABEL_SPAN;
+        c <= Math.ceil(maxX / UNIT_WIDTH);
+        c++
+      ) {
+        const center = rectCenter(blockRect([c, r], EDGE_LABEL_SPAN, rows, unitHeight))
+        if (center.x < minX - slackX || center.x > maxX + slackX) continue
+        if (center.y < minY - slackY || center.y > maxY + slackY) continue
+        if (!isFree([c, r], EDGE_LABEL_SPAN, rows)) continue
+        const overlapsSkip =
+          c < skip.cell[0] + skip.cols &&
+          skip.cell[0] < c + EDGE_LABEL_SPAN &&
+          r < skip.cell[1] + skip.rows &&
+          skip.cell[1] < r + rows
+        if (!overlapsSkip) return true
+      }
+    }
+    return false
+  }
+
+  /** 線の文字を、両端の記号の間の、重みの最も小さい空いた升に置く */
+  const placeLabel = (edge: DiagramEdge): void => {
+    const lines = labelLines.get(edge.id)
+    const a = centerOf(edge.from)
+    const b = centerOf(edge.to)
+    if (!lines || !a || !b || labelCenters.has(edge.id)) return
+    const rows = labelRowsOf(edge)
+    const mid: Point = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
+    const preferred: Cell = [
+      Math.round(mid.x / UNIT_WIDTH - EDGE_LABEL_SPAN / 2),
+      Math.round(mid.y / unitHeight - rows / 2)
+    ]
+    const straight = Math.hypot(b.x - a.x, b.y - a.y)
+    const others = placedRoutes().filter((p) => p.edge.id !== edge.id)
+    const [minC, minR, maxC, maxR] = bounds()
+    let best: { cell: Cell; cost: number } | null = null
+    for (
+      let r = Math.min(minR, preferred[1]) - SEARCH_MARGIN;
+      r <= Math.max(maxR, preferred[1]) + SEARCH_MARGIN;
+      r++
+    ) {
+      for (
+        let c = Math.min(minC, preferred[0]) - SEARCH_MARGIN;
+        c <= Math.max(maxC, preferred[0]) + SEARCH_MARGIN;
+        c++
+      ) {
+        const cell: Cell = [c, r]
+        let cost = Math.abs(c - preferred[0]) * COLUMN_COST + Math.abs(r - preferred[1]) * ROW_COST
+        if (best !== null && cost > best.cost) continue
+        if (!isFree(cell, EDGE_LABEL_SPAN, rows)) continue
+        const m = edgeLabelCenter(lines, cell, unitHeight)
+        const length = Math.hypot(m.x - a.x, m.y - a.y) + Math.hypot(b.x - m.x, b.y - m.y)
+        cost += ((length - straight) / UNIT_WIDTH) * DETOUR_COST
+        if (best !== null && cost > best.cost) continue
+        cost += routeCost(edge, [a, m, b], undefined, LABEL_OWN_NAME_COST)
+        const rect = edgeLabelRect(lines, cell, unitHeight)
+        for (const other of others) if (pathHitsRect(other.route, rect)) cost += CROSSING_COST
+        if (best === null || cost < best.cost) best = { cell, cost }
+      }
+    }
+    if (!best) return
+    occupy(edgeLabelId(edge), best.cell, EDGE_LABEL_SPAN, rows)
+    labelRects.set(edge.id, edgeLabelRect(lines, best.cell, unitHeight))
+    labelCenters.set(edge.id, edgeLabelCenter(lines, best.cell, unitHeight))
+  }
+
+  /** 記号を置き、両端がそろった、文字のある線の文字を置く（線の id の順） */
+  const place = (id: string, cell: Cell): void => {
+    const node = nodeById.get(id)
+    if (!node) return
+    occupy(id, cell, NODE_SPAN, NODE_SPAN)
+    boxes.set(id, nodeBoxes(node, cell, unitHeight))
+    const mine = [...(edgesOf.get(id) ?? [])].sort((x, y) => compareStrings(x.id, y.id))
+    for (const edge of mine) if (labelLines.has(edge.id)) placeLabel(edge)
+  }
+
+  /** anchor と id の間の、文字のある線の、文字の升の縦の数（無ければ 0） */
+  const labelRowsBetween = (id: string, anchor: string): number => {
+    let rows = 0
+    for (const edge of edgesOf.get(id) ?? []) {
+      const other = edge.from === id ? edge.to : edge.from
+      if (other === anchor && labelLines.has(edge.id)) rows = Math.max(rows, labelRowsOf(edge))
+    }
+    return rows
   }
 
   /** 記号を、anchor の direction の向きを望んで、重みの最も小さい空いた升に置く */
   const placeNear = (id: string, anchor: string | null, direction: Direction): void => {
     const node = nodeById.get(id)
-    if (!node || pos.has(id)) return
-    const anchorCell = anchor === null ? undefined : pos.get(anchor)
+    if (!node || items.has(id)) return
+    const anchorItem = anchor === null ? undefined : items.get(anchor)
 
     let preferred: Cell
-    if (anchorCell) {
+    if (anchorItem && anchor !== null) {
+      // 文字のある線でつながる記号は、隣に詰めず、文字の分をあける（SPEC 7.1 節）
+      const rows = labelRowsBetween(id, anchor)
+      const gapC = rows > 0 ? EDGE_LABEL_SPAN : 0
       const [dc, dr] = OFFSETS[direction]
-      preferred = [anchorCell[0] + dc, anchorCell[1] + dr]
-    } else if (pos.size === 0) {
+      preferred = [
+        anchorItem.cell[0] + dc * (NODE_SPAN + gapC),
+        anchorItem.cell[1] + dr * (NODE_SPAN + (dc === 0 || direction === "rightDown" ? rows : 0))
+      ]
+    } else if (items.size === 0) {
       preferred = [0, 0]
     } else {
-      // 元の無い記号は、置いた記号の下の行の、左から
-      let minCol = Infinity
-      let maxRow = -Infinity
-      for (const [c, r] of pos.values()) {
-        minCol = Math.min(minCol, c)
-        maxRow = Math.max(maxRow, r)
-      }
-      preferred = [minCol, maxRow + 1]
+      // 元の無い記号は、置いたものの下の行の、左から
+      const [minC, , , maxR] = bounds()
+      preferred = [minC, maxR + 1]
     }
 
-    let minC = preferred[0]
-    let maxC = preferred[0]
-    let minR = preferred[1]
-    let maxR = preferred[1]
-    for (const [c, r] of pos.values()) {
-      minC = Math.min(minC, c)
-      maxC = Math.max(maxC, c)
-      minR = Math.min(minR, r)
-      maxR = Math.max(maxR, r)
-    }
+    const [minC, minR, maxC, maxR] = bounds()
+    const routes = placedRoutes()
+    const myEdges = (edgesOf.get(id) ?? []).filter((e) => {
+      const other = e.from === id ? e.to : e.from
+      return items.has(other)
+    })
 
     // 重みが同じなら、望む升に近い方。それも同じなら、行、列の順に見て先の方（決まった結果になる）
+    // 記号の列は、望む升と同じ偶奇に揃える（記号の升の縦の線が揃う）
     let best: { cell: Cell; cost: number; near: number } | null = null
-    for (let r = minR - SEARCH_MARGIN; r <= maxR + SEARCH_MARGIN; r++) {
-      for (let c = minC - SEARCH_MARGIN; c <= maxC + SEARCH_MARGIN; c++) {
-        if (occupied.has(keyOf(c, r))) continue
+    const startC = Math.min(minC, preferred[0]) - SEARCH_MARGIN
+    const parity = ((preferred[0] % NODE_SPAN) + NODE_SPAN) % NODE_SPAN
+    const firstC = startC + ((((parity - startC) % NODE_SPAN) + NODE_SPAN) % NODE_SPAN)
+    for (
+      let r = Math.min(minR, preferred[1]) - SEARCH_MARGIN;
+      r <= Math.max(maxR, preferred[1]) + SEARCH_MARGIN;
+      r++
+    ) {
+      for (let c = firstC; c <= Math.max(maxC, preferred[0]) + SEARCH_MARGIN; c += NODE_SPAN) {
         const cell: Cell = [c, r]
+        if (!isFree(cell, NODE_SPAN, NODE_SPAN)) continue
         const near = Math.abs(c - preferred[0]) + Math.abs(r - preferred[1])
-        let cost = Math.abs(c - preferred[0]) * 2 + Math.abs(r - preferred[1]) * 3
+        let cost = Math.abs(c - preferred[0]) * COLUMN_COST + Math.abs(r - preferred[1]) * ROW_COST
         if (
-          anchorCell &&
+          anchorItem &&
           (direction === "right" || direction === "rightDown") &&
-          c <= anchorCell[0]
+          c <= anchorItem.cell[0]
         ) {
           cost += BACKWARD_COST
         }
         if (best !== null && cost > best.cost) continue
-        cost += crossingCost(id, node, cell)
+        const mine = nodeBoxes(node, cell, unitHeight)
+        const self: Item = { cell, cols: NODE_SPAN, rows: NODE_SPAN }
+        const here = centerAt(cell)
+        for (const edge of myEdges) {
+          const route = routeOf(edge, { id, cell })
+          if (route) cost += routeCost(edge, route, { id, boxes: mine })
+          const other = edge.from === id ? edge.to : edge.from
+          const there = centerOf(other)
+          if (
+            labelLines.has(edge.id) &&
+            there &&
+            !hasLabelRoom(here, there, labelRowsOf(edge), self)
+          ) {
+            cost += LABEL_ROOM_COST
+          }
+        }
+        for (const { edge, route } of routes) {
+          if (edge.from === id || edge.to === id) continue
+          if (pathHitsRect(route, mine.symbol) || pathHitsRect(route, mine.label)) {
+            cost += CROSSING_COST
+          }
+        }
         if (best === null || cost < best.cost || (cost === best.cost && near < best.near)) {
           best = { cell, cost, near }
         }
@@ -194,28 +389,25 @@ export function layoutDiagram(diagram: Diagram): LayoutResult {
 
   /**
    * 置いたエンティティ group から、コントロールへ線を引くと、混み合うか（SPEC 4.5 節）。
-   * (a) ほかの記号か、その名前の上を通る、(b) ほかの線と交わる、(c) 隣の升より遠い
+   * (a) ほかの記号か、その名前、線の文字の上を通る、(b) ほかの線と交わる、(c) 隣の記号の升より遠い
    */
   const crowded = (group: EntityGroup, control: string): boolean => {
-    const ga = pos.get(group.id)
-    const ca = pos.get(control)
-    if (!ga || !ca) return true
-    if (Math.max(Math.abs(ga[0] - ca[0]), Math.abs(ga[1] - ca[1])) > ENTITY_SHARE_REACH) {
-      return true
-    }
-    const a = center(ga)
-    const b = center(ca)
+    const g = items.get(group.id)
+    const k = items.get(control)
+    if (!g || !k) return true
+    const gapC = Math.max(0, Math.abs(g.cell[0] - k.cell[0]) - NODE_SPAN)
+    const gapR = Math.max(0, Math.abs(g.cell[1] - k.cell[1]) - NODE_SPAN)
+    if (gapC > ENTITY_SHARE_GAP[0] || gapR > ENTITY_SHARE_GAP[1]) return true
+    const line = [centerAt(g.cell), centerAt(k.cell)]
     for (const [id, box] of boxes) {
       if (id === group.id || id === control) continue
-      if (segmentHitsRect(a, b, box.symbol) || segmentHitsRect(a, b, box.label)) return true
+      if (pathHitsRect(line, box.symbol) || pathHitsRect(line, box.label)) return true
     }
-    for (const edge of edges) {
+    for (const rect of labelRects.values()) if (pathHitsRect(line, rect)) return true
+    for (const { edge, route } of placedRoutes()) {
       if (edge.from === group.id || edge.to === group.id) continue
       if (edge.from === control || edge.to === control) continue
-      const pa = pos.get(edge.from)
-      const pb = pos.get(edge.to)
-      if (!pa || !pb) continue
-      if (segmentsCross(a, b, center(pa), center(pb))) return true
+      if (pathsCross(line, route)) return true
     }
     return false
   }
@@ -224,8 +416,7 @@ export function layoutDiagram(diagram: Diagram): LayoutResult {
   const addEntityEdge = (control: string, entity: string): void => {
     const id = `${control}->${entity}`
     if (edges.some((e) => e.id === id)) return
-    edges.push({ id, from: control, to: entity, labels: [], basics: false, arrow: false })
-    link(control, entity)
+    addEdge({ id, from: control, to: entity, labels: [], basics: false, arrow: false })
   }
 
   for (const step of diagram.placementOrder) {
@@ -254,7 +445,7 @@ export function layoutDiagram(diagram: Diagram): LayoutResult {
     placeNear(group.id, step.control, "up")
   }
 
-  const layout = compact(pos, cellHeight)
+  const layout = compact(items, unitHeight)
 
   // エンティティの名前は、線の来る側と反対に出す: 下から来る線が、上から来る線より多ければ、上に
   const nodes: DiagramNode[] = diagram.nodes.map((n) => n)
@@ -288,8 +479,8 @@ export function layoutDiagram(diagram: Diagram): LayoutResult {
   }
 }
 
-/** すべての名前（エンティティの名前を含む）が収まる、升の高さ */
-function cellHeightOf(diagram: Diagram): number {
+/** すべての名前（エンティティの名前を含む）が記号の升に収まる、細かい升の高さ */
+function unitHeightOf(diagram: Diagram): number {
   let lines = 0
   for (const node of diagram.nodes) lines = Math.max(lines, nodeLabelLines(node).length)
   for (const step of diagram.placementOrder) {
@@ -297,20 +488,31 @@ function cellHeightOf(diagram: Diagram): number {
     const probe: DiagramNode = { id: "", kind: "entity", label: step.name }
     lines = Math.max(lines, nodeLabelLines(probe).length)
   }
-  return Math.max(BASE_CELL_HEIGHT, LABEL_TOP + lines * LINE_HEIGHT + LABEL_PADDING_BOTTOM)
+  return unitHeightFor(lines)
 }
 
-/** 空の列と行を詰め、左上を (0, 0) にする */
-function compact(pos: ReadonlyMap<string, Cell>, cellHeight: number): Layout {
-  const cols = [...new Set([...pos.values()].map(([c]) => c))].sort((a, b) => a - b)
-  const rows = [...new Set([...pos.values()].map(([, r]) => r))].sort((a, b) => a - b)
-  const colIndex = new Map(cols.map((c, i) => [c, i]))
-  const rowIndex = new Map(rows.map((r, i) => [r, i]))
+/** 空の列と行（どれも占めない、細かい升の列と行）を詰め、左上を (0, 0) にする */
+function compact(items: ReadonlyMap<string, Item>, unitHeight: number): Layout {
+  const usedCols = new Set<number>()
+  const usedRows = new Set<number>()
+  for (const { cell, cols, rows } of items.values()) {
+    for (let c = cell[0]; c < cell[0] + cols; c++) usedCols.add(c)
+    for (let r = cell[1]; r < cell[1] + rows; r++) usedRows.add(r)
+  }
+  const colList = [...usedCols].sort((a, b) => a - b)
+  const rowList = [...usedRows].sort((a, b) => a - b)
+  const colIndex = new Map(colList.map((c, i) => [c, i]))
+  const rowIndex = new Map(rowList.map((r, i) => [r, i]))
   const at = new Map<string, Cell>()
-  for (const [id, [c, r]] of pos) at.set(id, [colIndex.get(c) ?? 0, rowIndex.get(r) ?? 0])
+  const ids = [...items.keys()].sort(compareStrings)
+  for (const id of ids) {
+    const item = items.get(id)
+    if (!item) continue
+    at.set(id, [colIndex.get(item.cell[0]) ?? 0, rowIndex.get(item.cell[1]) ?? 0])
+  }
   return {
-    cell: [CELL_WIDTH, cellHeight],
-    size: [Math.max(cols.length, 1), Math.max(rows.length, 1)],
+    cell: [UNIT_WIDTH, unitHeight],
+    size: [Math.max(colList.length, NODE_SPAN), Math.max(rowList.length, NODE_SPAN)],
     at
   }
 }

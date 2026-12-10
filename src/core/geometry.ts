@@ -1,24 +1,36 @@
-import type { Cell, DiagramNode, NodeKind } from "./model.js"
-import { textWidth, wrapText } from "./text.js"
+import type { Cell, DiagramEdge, DiagramNode, NodeKind } from "./model.js"
+import { charWidth, textWidth, wrapText } from "./text.js"
 
-/** 升の幅（SPEC 6.1 節の案） */
-export const CELL_WIDTH = 160
-/** 升の高さの初めの値。名前の行が収まらなければ、図の全体で増やす */
-export const BASE_CELL_HEIGHT = 120
+/** 細かい升の幅（SPEC 6.1 節の案） */
+export const UNIT_WIDTH = 80
+/** 細かい升の高さの初めの値。名前の行が記号の升に収まらなければ、図の全体で増やす */
+export const BASE_UNIT_HEIGHT = 60
+/** 記号が占める、細かい升の数（横、縦） */
+export const NODE_SPAN = 2
+/** 線の文字が占める、細かい升の横の数（縦は、行の数で決まる） */
+export const EDGE_LABEL_SPAN = 2
+/** 記号の升の幅 */
+export const NODE_WIDTH = UNIT_WIDTH * NODE_SPAN
 export const FONT_SIZE = 12
 export const LINE_HEIGHT = 16
-/** 升の上から、記号の中心まで */
+/** 記号の升の上から、記号の中心まで */
 export const SYMBOL_CENTER_Y = 36
-/** 升の上から、名前の文字の 1 行目の上まで */
+/** 記号の升の上から、名前の文字の 1 行目の上まで */
 export const LABEL_TOP = 64
 /** 名前の文字の、升の左右の余白 */
 export const LABEL_PADDING_X = 12
 /** 名前の文字の下の余白 */
 export const LABEL_PADDING_BOTTOM = 8
 /** 名前の文字を折り返す幅 */
-export const LABEL_MAX_WIDTH = CELL_WIDTH - LABEL_PADDING_X * 2
+export const LABEL_MAX_WIDTH = NODE_WIDTH - LABEL_PADDING_X * 2
+/** 線の文字の下地の、文字の左右の余白 */
+const EDGE_LABEL_PAD_X = 3
+/** 線の文字の、升の左右の余白（下地を含めて、升に収まる） */
+const EDGE_LABEL_MARGIN_X = 8
 /** 線の文字を折り返す幅 */
-export const EDGE_LABEL_MAX_WIDTH = 96
+export const EDGE_LABEL_MAX_WIDTH = UNIT_WIDTH * EDGE_LABEL_SPAN - EDGE_LABEL_MARGIN_X * 2
+/** 線の文字の、升の上下の余白の合計 */
+const EDGE_LABEL_PADDING_Y = 8
 
 /** 線を切る、記号の中心からの距離（記号の縁） */
 export const CLIP_RADIUS: Readonly<Record<NodeKind, number>> = {
@@ -32,14 +44,85 @@ export function nodeLabelLines(node: DiagramNode): string[] {
   return wrapText(node.label, LABEL_MAX_WIDTH, FONT_SIZE)
 }
 
+/** すべての名前（行の数 lines まで）が、記号の升（縦 2 つ）に収まる、細かい升の高さ */
+export function unitHeightFor(lines: number): number {
+  const need = LABEL_TOP + lines * LINE_HEIGHT + LABEL_PADDING_BOTTOM
+  return Math.max(BASE_UNIT_HEIGHT, Math.ceil(need / NODE_SPAN))
+}
+
+/** 線の文字の id（SPEC 7.1 節） */
+export function edgeLabelId(edge: DiagramEdge): string {
+  return `label:${edge.id}`
+}
+
+/** 線の文字の行（1 本にまとめた線は、文字ごとに行を分ける）。無ければ空 */
+export function edgeLabelLines(edge: DiagramEdge): string[] {
+  return edge.labels.flatMap((l) => wrapText(l, EDGE_LABEL_MAX_WIDTH, FONT_SIZE))
+}
+
+/** 線の文字が占める、細かい升の縦の数 */
+export function edgeLabelRows(lines: number, unitHeight: number): number {
+  return Math.max(1, Math.ceil((lines * LINE_HEIGHT + EDGE_LABEL_PADDING_Y) / unitHeight))
+}
+
 export interface Point {
   readonly x: number
   readonly y: number
 }
 
-/** 升の記号の中心 */
-export function symbolCenter(cell: Cell, cellHeight: number): Point {
-  return { x: cell[0] * CELL_WIDTH + CELL_WIDTH / 2, y: cell[1] * cellHeight + SYMBOL_CENTER_Y }
+export interface Rect {
+  readonly x: number
+  readonly y: number
+  readonly w: number
+  readonly h: number
+}
+
+/** 占める升（左上の細かい升から、横 cols、縦 rows）の範囲 */
+export function blockRect(cell: Cell, cols: number, rows: number, unitHeight: number): Rect {
+  return {
+    x: cell[0] * UNIT_WIDTH,
+    y: cell[1] * unitHeight,
+    w: cols * UNIT_WIDTH,
+    h: rows * unitHeight
+  }
+}
+
+export function rectCenter(r: Rect): Point {
+  return { x: r.x + r.w / 2, y: r.y + r.h / 2 }
+}
+
+/** 線の文字の下地の、半角の文字 1 つあたりの足し（半角の見積もりは、描く字形より狭いことが多い） */
+const HALF_WIDTH_ALLOWANCE = FONT_SIZE * 0.15
+
+/**
+ * 線の文字の升の、線が通る点（文字の中心）。横は升の中ほど。縦は、升に収まる範囲で、記号の中心と同じ高さ
+ * （記号の升と同じ行の文字なら、横の線がまっすぐになる）
+ */
+export function edgeLabelCenter(lines: readonly string[], cell: Cell, unitHeight: number): Point {
+  const rows = edgeLabelRows(lines.length, unitHeight)
+  const block = blockRect(cell, EDGE_LABEL_SPAN, rows, unitHeight)
+  const half = (lines.length * LINE_HEIGHT + EDGE_LABEL_PADDING_Y) / 2
+  const y = Math.max(half, Math.min(SYMBOL_CENTER_Y, block.h - half))
+  return { x: block.x + block.w / 2, y: block.y + y }
+}
+
+/** 線の文字の、白い下地の範囲（升の中に収まる）。線が通ると読みにくい所 */
+export function edgeLabelRect(lines: readonly string[], cell: Cell, unitHeight: number): Rect {
+  const c = edgeLabelCenter(lines, cell, unitHeight)
+  let w = 0
+  for (const line of lines) {
+    let half = 0
+    for (const ch of Array.from(line)) if (charWidth(ch, FONT_SIZE) < FONT_SIZE) half++
+    w = Math.max(w, textWidth(line, FONT_SIZE) + half * HALF_WIDTH_ALLOWANCE)
+  }
+  w = Math.min(w + EDGE_LABEL_PAD_X * 2, UNIT_WIDTH * EDGE_LABEL_SPAN - 2)
+  const h = lines.length * LINE_HEIGHT + 2
+  return { x: c.x - w / 2, y: c.y - h / 2, w, h }
+}
+
+/** 記号の升の、記号の中心（名前を下に出すとき） */
+export function symbolCenter(cell: Cell, unitHeight: number): Point {
+  return { x: cell[0] * UNIT_WIDTH + NODE_WIDTH / 2, y: cell[1] * unitHeight + SYMBOL_CENTER_Y }
 }
 
 /** 名前を記号の上に出すとき: 升の上から、名前の 1 行目の上まで */
@@ -53,23 +136,16 @@ export function labelTop(node: DiagramNode): number {
 }
 
 /**
- * 記号の中心。名前を上に出す記号は、名前の行の分だけ、記号を下げる（升の中に収まる。
+ * 記号の中心。名前を上に出す記号は、名前の行の分だけ、記号を下げる（記号の升の中に収まる。
  * 升の高さは、名前が下にあるときの高さ LABEL_TOP + 行 × LINE_HEIGHT + 余白 以上なので、足りる）
  */
-export function nodeCenter(node: DiagramNode, cell: Cell, cellHeight: number): Point {
-  if (node.labelAbove !== true) return symbolCenter(cell, cellHeight)
+export function nodeCenter(node: DiagramNode, cell: Cell, unitHeight: number): Point {
+  if (node.labelAbove !== true) return symbolCenter(cell, unitHeight)
   const lines = nodeLabelLines(node).length
   return {
-    x: cell[0] * CELL_WIDTH + CELL_WIDTH / 2,
-    y: cell[1] * cellHeight + LABEL_ABOVE_TOP + lines * LINE_HEIGHT + LABEL_ABOVE_GAP + SYMBOL_HALF
+    x: cell[0] * UNIT_WIDTH + NODE_WIDTH / 2,
+    y: cell[1] * unitHeight + LABEL_ABOVE_TOP + lines * LINE_HEIGHT + LABEL_ABOVE_GAP + SYMBOL_HALF
   }
-}
-
-export interface Rect {
-  readonly x: number
-  readonly y: number
-  readonly w: number
-  readonly h: number
 }
 
 /** 記号の絵の半分の大きさ（四角で見積もる） */
@@ -83,8 +159,8 @@ export interface NodeBoxes {
 }
 
 /** 升に置いた記号の、絵と名前の文字の範囲。線が通ると読みにくい所 */
-export function nodeBoxes(node: DiagramNode, cell: Cell, cellHeight: number): NodeBoxes {
-  const c = nodeCenter(node, cell, cellHeight)
+export function nodeBoxes(node: DiagramNode, cell: Cell, unitHeight: number): NodeBoxes {
+  const c = nodeCenter(node, cell, unitHeight)
   const lines = nodeLabelLines(node)
   let w = 0
   for (const line of lines) w = Math.max(w, textWidth(line, FONT_SIZE))
@@ -93,7 +169,7 @@ export function nodeBoxes(node: DiagramNode, cell: Cell, cellHeight: number): No
     symbol: { x: c.x - SYMBOL_HALF, y: c.y - SYMBOL_HALF, w: SYMBOL_HALF * 2, h: SYMBOL_HALF * 2 },
     label: {
       x: c.x - w / 2 - pad,
-      y: cell[1] * cellHeight + labelTop(node) - pad,
+      y: cell[1] * unitHeight + labelTop(node) - pad,
       w: w + pad * 2,
       h: lines.length * LINE_HEIGHT + pad * 2
     }
@@ -127,6 +203,16 @@ export function segmentHitsRect(a: Point, b: Point, r: Rect): boolean {
   )
 }
 
+/** 折れ線（点の並び）が、四角に掛かるか */
+export function pathHitsRect(points: readonly Point[], r: Rect): boolean {
+  for (let i = 0; i + 1 < points.length; i++) {
+    const a = points[i]
+    const b = points[i + 1]
+    if (a && b && segmentHitsRect(a, b, r)) return true
+  }
+  return false
+}
+
 /** 2 つの四角が重なるか（辺が接するだけなら、重ならない） */
 export function rectsOverlap(a: Rect, b: Rect): boolean {
   return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
@@ -141,4 +227,18 @@ export function segmentsCross(a: Point, b: Point, c: Point, d: Point): boolean {
   const d3 = cross(a, b, c)
   const d4 = cross(a, b, d)
   return d1 * d2 < 0 && d3 * d4 < 0
+}
+
+/** 2 つの折れ線が、端以外の所で交わるか */
+export function pathsCross(p: readonly Point[], q: readonly Point[]): boolean {
+  for (let i = 0; i + 1 < p.length; i++) {
+    for (let j = 0; j + 1 < q.length; j++) {
+      const a = p[i]
+      const b = p[i + 1]
+      const c = q[j]
+      const d = q[j + 1]
+      if (a && b && c && d && segmentsCross(a, b, c, d)) return true
+    }
+  }
+  return false
 }

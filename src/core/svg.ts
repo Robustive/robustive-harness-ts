@@ -1,18 +1,23 @@
 import {
   CLIP_RADIUS,
-  EDGE_LABEL_MAX_WIDTH,
   FONT_SIZE,
   LINE_HEIGHT,
-  nodeBoxes,
-  nodeLabelLines,
-  rectsOverlap,
+  edgeLabelCenter,
+  edgeLabelId,
+  edgeLabelLines,
+  edgeLabelRect,
   labelTop,
   nodeCenter,
-  type Point,
-  type Rect
+  nodeLabelLines,
+  type Point
 } from "./geometry.js"
-import type { Diagram, DiagramEdge, DiagramNode, Layout } from "./model.js"
-import { textWidth, wrapText } from "./text.js"
+import {
+  compareStrings,
+  type Diagram,
+  type DiagramEdge,
+  type DiagramNode,
+  type Layout
+} from "./model.js"
 
 /** 図のファイルの形の版（SPEC 5 節の `format`） */
 export const FORMAT_VERSION = 1
@@ -103,66 +108,60 @@ function nodeSvg(node: DiagramNode, layout: Layout): string {
   return `<g data-id="${escapeXml(node.id)}" data-kind="${node.kind}">${symbolSvg(node, c)}${label}</g>`
 }
 
-/** 線の文字を置く所の候補（線の上の割合）。中ほどから順に、少しずつ離れる */
-const LABEL_POSITIONS = [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8]
-
-interface LabelSpace {
-  /** 記号の絵と名前の範囲 */
-  readonly nodes: readonly Rect[]
-  /** すでに置いた、線の文字の範囲（置くたびに足す） */
-  readonly placed: Rect[]
-}
-
-function edgeSvg(edge: DiagramEdge, diagram: Diagram, layout: Layout, space: LabelSpace): string {
+/** 線の道: 元の記号の中心、（文字があれば）文字の升の中心、先の記号の中心（SPEC 7.1 節） */
+export function edgeRoute(edge: DiagramEdge, diagram: Diagram, layout: Layout): Point[] | null {
   const fromNode = diagram.nodes.find((n) => n.id === edge.from)
   const toNode = diagram.nodes.find((n) => n.id === edge.to)
   const fromCell = layout.at.get(edge.from)
   const toCell = layout.at.get(edge.to)
-  if (!fromNode || !toNode || !fromCell || !toCell) return ""
-  const cellHeight = layout.cell[1]
-  const a = nodeCenter(fromNode, fromCell, cellHeight)
-  const b = nodeCenter(toNode, toCell, cellHeight)
-  const dx = b.x - a.x
-  const dy = b.y - a.y
-  const len = Math.hypot(dx, dy)
+  if (!fromNode || !toNode || !fromCell || !toCell) return null
+  const unitHeight = layout.cell[1]
+  const a = nodeCenter(fromNode, fromCell, unitHeight)
+  const b = nodeCenter(toNode, toCell, unitHeight)
+  const lines = edgeLabelLines(edge)
+  const labelCell = layout.at.get(edgeLabelId(edge))
+  if (lines.length === 0 || !labelCell) return [a, b]
+  return [a, edgeLabelCenter(lines, labelCell, unitHeight), b]
+}
+
+function edgeSvg(edge: DiagramEdge, diagram: Diagram, layout: Layout): string {
+  const fromNode = diagram.nodes.find((n) => n.id === edge.from)
+  const toNode = diagram.nodes.find((n) => n.id === edge.to)
+  const route = edgeRoute(edge, diagram, layout)
+  if (!fromNode || !toNode || !route) return ""
+  const a = route[0]
+  const b = route[route.length - 1]
+  const first = route[1]
+  const last = route[route.length - 2]
+  if (!a || !b || !first || !last) return ""
   const ra = CLIP_RADIUS[fromNode.kind]
   const rb = CLIP_RADIUS[toNode.kind]
-  if (len <= ra + rb) return ""
-  const ux = dx / len
-  const uy = dy / len
-  // 記号の縁で切る
-  const sx = a.x + ux * ra
-  const sy = a.y + uy * ra
+  // 記号の縁で切る（文字の所で折れる線は、それぞれの区間の向きで）
+  const len1 = Math.hypot(first.x - a.x, first.y - a.y)
+  const len2 = Math.hypot(b.x - last.x, b.y - last.y)
+  if (route.length === 2 ? len1 <= ra + rb : len1 <= ra || len2 <= rb) return ""
+  const u1x = (first.x - a.x) / len1
+  const u1y = (first.y - a.y) / len1
+  const ux = (b.x - last.x) / len2
+  const uy = (b.y - last.y) / len2
+  const sx = a.x + u1x * ra
+  const sy = a.y + u1y * ra
   const ex = b.x - ux * rb
   const ey = b.y - uy * rb
   const color = edge.basics ? BASICS_STROKE : STROKE
   let out = `<g data-id="${escapeXml(edge.id)}" data-kind="edge"${edge.basics ? ` data-course="basics"` : ""}>`
-  out += `<line x1="${num(sx)}" y1="${num(sy)}" x2="${num(ex)}" y2="${num(ey)}" stroke="${color}" stroke-width="1.5"/>`
-  const lines = edge.labels.flatMap((l) => wrapText(l, EDGE_LABEL_MAX_WIDTH, FONT_SIZE))
-  if (lines.length > 0) {
-    // 線の中ほどに、白い下地を敷いて置く。記号、名前、ほかの線の文字に重なるなら、線に沿って少しずらす
-    let w = 0
-    for (const line of lines) w = Math.max(w, textWidth(line, FONT_SIZE))
-    const h = lines.length * LINE_HEIGHT
-    let best: { rect: Rect; hits: number } = { rect: { x: 0, y: 0, w: 0, h: 0 }, hits: Infinity }
-    for (const t of LABEL_POSITIONS) {
-      const cx = sx + (ex - sx) * t
-      const cy = sy + (ey - sy) * t
-      const rect: Rect = { x: cx - w / 2 - 3, y: cy - h / 2 - 1, w: w + 6, h: h + 2 }
-      let hits = 0
-      for (const r of space.nodes) if (rectsOverlap(rect, r)) hits++
-      for (const r of space.placed) if (rectsOverlap(rect, r)) hits++
-      if (hits < best.hits) best = { rect, hits }
-      if (hits === 0) break
-    }
-    const { rect } = best
-    space.placed.push(rect)
-    const mx = rect.x + rect.w / 2
-    const top = rect.y + 1
+  const lines = edgeLabelLines(edge)
+  const labelCell = layout.at.get(edgeLabelId(edge))
+  if (route.length === 3 && labelCell) {
+    out += `<path d="M${num(sx)} ${num(sy)}L${num(first.x)} ${num(first.y)}L${num(ex)} ${num(ey)}" fill="none" stroke="${color}" stroke-width="1.5"/>`
+    // 文字の升の中ほどに、白い下地を敷いて置く
+    const rect = edgeLabelRect(lines, labelCell, layout.cell[1])
     out += `<rect x="${num(rect.x)}" y="${num(rect.y)}" width="${num(rect.w)}" height="${num(rect.h)}" fill="${BACKGROUND}"/>`
-    out += multilineText(lines, mx, top, ` fill="${color}"`)
+    out += multilineText(lines, rect.x + rect.w / 2, rect.y + 1, ` fill="${color}"`)
+  } else {
+    out += `<line x1="${num(sx)}" y1="${num(sy)}" x2="${num(ex)}" y2="${num(ey)}" stroke="${color}" stroke-width="1.5"/>`
   }
-  // 矢印は、線の文字の下地に隠れないよう、最後に描く
+  // 矢印は、先の記号の側の区間に。線の文字の下地に隠れないよう、最後に描く
   if (edge.arrow) {
     const bx = ex - ux * ARROW_LENGTH
     const by = ey - uy * ARROW_LENGTH
@@ -191,6 +190,8 @@ export function renderSvg(diagram: Diagram, layout: Layout): string {
       JSON.stringify({ format: FORMAT_VERSION, usecase: diagram.usecase, cell: [cellW, cellH] })
     )
   )
+  // 記号と線の文字の行を、id の順で
+  const rows: { id: string; json: string }[] = []
   for (const node of diagram.nodes) {
     const at = layout.at.get(node.id)
     if (!at) continue
@@ -198,21 +199,21 @@ export function renderSvg(diagram: Diagram, layout: Layout): string {
       node.for === undefined
         ? { id: node.id, kind: node.kind, at: [at[0], at[1]] }
         : { id: node.id, kind: node.kind, at: [at[0], at[1]], for: node.for }
-    lines.push(escapeMetadata(JSON.stringify(row)))
+    rows.push({ id: node.id, json: JSON.stringify(row) })
   }
+  for (const edge of diagram.edges) {
+    const id = edgeLabelId(edge)
+    const at = layout.at.get(id)
+    if (!at || edgeLabelLines(edge).length === 0) continue
+    rows.push({ id, json: JSON.stringify({ id, kind: "label", at: [at[0], at[1]] }) })
+  }
+  rows.sort((a, b) => compareStrings(a.id, b.id))
+  for (const row of rows) lines.push(escapeMetadata(row.json))
   lines.push(`  </metadata>`)
   lines.push(`  <title>${escapeXml(diagram.usecase)}</title>`)
   lines.push(`  <rect width="${width}" height="${height}" fill="${BACKGROUND}"/>`)
-  const nodeRects: Rect[] = []
-  for (const node of diagram.nodes) {
-    const at = layout.at.get(node.id)
-    if (!at) continue
-    const box = nodeBoxes(node, at, cellH)
-    nodeRects.push(box.symbol, box.label)
-  }
-  const space: LabelSpace = { nodes: nodeRects, placed: [] }
   for (const edge of diagram.edges) {
-    const svg = edgeSvg(edge, diagram, layout, space)
+    const svg = edgeSvg(edge, diagram, layout)
     if (svg !== "") lines.push(`  ${svg}`)
   }
   for (const node of diagram.nodes) {

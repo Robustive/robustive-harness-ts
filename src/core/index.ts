@@ -6,7 +6,7 @@ import { renderSvg } from "./svg.js"
 export * from "./model.js"
 export { buildDiagram, DEFAULT_ACTOR, SAME_SCREEN } from "./diagram.js"
 export { layoutDiagram, type LayoutResult } from "./layout.js"
-export { renderSvg, FORMAT_VERSION } from "./svg.js"
+export { renderSvg, edgeRoute, FORMAT_VERSION } from "./svg.js"
 export { splitSceneName, usecaseNameOf } from "./sceneName.js"
 
 export interface DiagramFile {
@@ -23,3 +23,4 @@ export function generateDiagram(usecase: UsecaseDef, facts: UsecaseFacts = NO_FA
   const warnings = built.warnings
   return { fileName: `${usecase.name}.robustive.svg`, svg: renderSvg(diagram, layout), warnings }
 }
+export { measureLayout, type LayoutMeasure } from "./measure.js"
