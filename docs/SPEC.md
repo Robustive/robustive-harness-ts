@@ -1,6 +1,6 @@
 # robustive-d の仕様
 
-最終更新: 2026-12-10（升の幅を 60 に、半角の見積もりを 0.75 倍に改めた）
+最終更新: 2026-12-10（Boundaries は id と名前だけを持ち、道は Views が持つ形に、例を改めた）
 
 Robustive-ts の Scenes の定義から、ロバストネス図を作る CLI の、仕様と決定。「案」は、まだユーザーに確かめていない設計。「未確定」は、確かめるまで作らない所（10 節）。
 
@@ -140,15 +140,21 @@ goals のシーンは、ほかの `システムは` のシーンと同じく、*
 画面を移るかどうかは、**goals の処理（フロントの mutation）が、`navigateTo` を呼んでいるか**で決める。
 
 ```ts
-// 画面（バウンダリ）の一覧。使う側のコードに、1 か所で持つ
+// ドメイン: 画面（バウンダリ）の一覧。id と、人が読む名前だけを持つ（道は、持たない）
 export const Boundaries = {
-  signIn: { name: "サインイン", path: "/" },
-  tree: { name: "ツリー", path: (projectId: string) => `/tree/${projectId}` }
+  SignIn: { id: "SignIn", name: "サインイン" },
+  TaskTree: { id: "TaskTree", name: "ツリー" }
 } as const
 
-// goals の処理
+// Presentation: 道と、画面のファイルは、こちらが持つ（Boundaries と、同じ鍵でそろえる）
+export const Views = {
+  SignIn: { name: Boundaries.SignIn.id, path: "", component: SignIn },
+  TaskTree: { name: Boundaries.TaskTree.id, path: "tree/:projectId", component: TaskView }
+}
+
+// アプリケーション層: goals の処理。道ではなく、Boundaries の項目で移る
 [G.システムはホーム画面を表示する]: () => {
-  service.helpers.navigateTo(Boundaries.signIn, { replace: true })
+  service.helpers.navigateTo(Boundaries.SignIn, { replace: true })
 }
 ```
 
@@ -165,6 +171,8 @@ export const Boundaries = {
 - 始める関数（`trigger`）と同じく、移る関数の名前（既定は `navigateTo`）は、設定で変えられる。
 - `navigateTo` を使わない移り方（外のサイトへ送り出す、など）は、読めない。`@boundary` で補う。
 - 1 つの goals が、条件によって移ったり移らなかったりするときは、移るものとして出す。
+- 層の分担: 名前の正は `Boundaries`（ドメイン）。道と、画面のファイルとの対応の正は `Views`（Presentation。画面のファイルを読み込むので、ドメインには置けない）。アプリケーション層の `navigateTo` は、道を知らず、`Boundaries` の項目で移る。`Views` は、`Boundaries` の鍵を全部持つ型にして、そろっていることを、型の検査で守る。
+- `Boundaries` と `Views` を、短く書くための関数（`defineBoundaries`、`defineViews` のようなもの）を通していても、`--project` で値をたどって `name` を読む。
 - `Boundaries` の形にするのは、使う側（Inspector、ボイラープレート）の仕事。このツールは、古い形（道の文字を渡す）でも動く。
 
 - 条件の文字は、goals のコントロールへ入る線に出す。コントロールからバウンダリへの線には、文字を付けない。
