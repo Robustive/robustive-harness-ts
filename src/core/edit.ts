@@ -1,5 +1,13 @@
-import { previousLayoutOf, readDiagramData, type DiagramData } from "./data.js"
-import { NODE_SPAN } from "./geometry.js"
+import { previousLayoutOf, readDiagramData, type DataRow, type DiagramData } from "./data.js"
+import {
+  CLIP_RADIUS,
+  EDGE_LABEL_TS,
+  NODE_SPAN,
+  clipSegment,
+  edgeLabelId,
+  nodeBoxes,
+  type Point
+} from "./geometry.js"
 import { DEFAULT_MAX_WIDTH, layoutDiagram } from "./layout.js"
 import { layoutIssues } from "./measure.js"
 import {
@@ -8,10 +16,11 @@ import {
   type Diagram,
   type DiagramEdge,
   type DiagramNode,
+  type LabelSide,
   type Layout,
   type PlacementStep
 } from "./model.js"
-import { FORMAT_VERSION, renderSvg } from "./svg.js"
+import { FORMAT_VERSION, edgeRoute, renderSvg } from "./svg.js"
 
 /**
  * 図のファイルだけから、図を組み立て直し、記号を動かして、書き出す（エディタが使う。SPEC 9.1 節）。
@@ -243,4 +252,246 @@ export function moveNode(
 /** 記号の、左上の升 */
 export function nodeCell(model: DiagramFileModel, id: string): Cell | null {
   return model.layout.at.get(id) ?? null
+}
+
+// --- 線の文字の位置（t）と、名前の側（T-4.7。SPEC 9.1 節） ---
+
+/** 線の文字の t の、動かせる範囲（CLI が選ぶ範囲と同じ）と、刻み */
+export const LABEL_T_MIN = Math.min(...EDGE_LABEL_TS)
+export const LABEL_T_MAX = Math.max(...EDGE_LABEL_TS)
+export const LABEL_T_STEP = 0.05
+
+/** t を、刻みに吸い付け、範囲に収める（小数 2 桁） */
+export function snapT(t: number): number {
+  const snapped = Math.round(t / LABEL_T_STEP) * LABEL_T_STEP
+  return Math.round(Math.min(LABEL_T_MAX, Math.max(LABEL_T_MIN, snapped)) * 100) / 100
+}
+
+/** 線の文字の id（`label:<線の id>`）から、線 */
+function edgeOfLabel(model: DiagramFileModel, labelId: string): DiagramEdge | null {
+  return model.diagram.edges.find((e) => edgeLabelId(e) === labelId && e.labels.length > 0) ?? null
+}
+
+/** 線の文字の、今の t */
+export function labelT(model: DiagramFileModel, labelId: string): number | null {
+  if (!edgeOfLabel(model, labelId)) return null
+  return model.layout.t.get(labelId) ?? 0.5
+}
+
+/** 図の点に、いちばん近い、線の上の t（刻みに吸い付けたもの）。線が無いか、短すぎれば null */
+export function labelTAt(model: DiagramFileModel, labelId: string, point: Point): number | null {
+  const edge = edgeOfLabel(model, labelId)
+  if (!edge) return null
+  const route = edgeRoute(edge, model.diagram, model.layout)
+  const from = model.diagram.nodes.find((n) => n.id === edge.from)
+  const to = model.diagram.nodes.find((n) => n.id === edge.to)
+  const [a, b] = route ?? []
+  if (!a || !b || !from || !to) return null
+  const seg = clipSegment(a, b, CLIP_RADIUS[from.kind], CLIP_RADIUS[to.kind])
+  if (!seg) return null
+  const dx = seg.e.x - seg.s.x
+  const dy = seg.e.y - seg.s.y
+  const len2 = dx * dx + dy * dy
+  if (len2 === 0) return null
+  return snapT(((point.x - seg.s.x) * dx + (point.y - seg.s.y) * dy) / len2)
+}
+
+/** 線の文字を t に置いたとき（ほかは、そのまま）の、図と位置 */
+export function previewLabel(
+  model: DiagramFileModel,
+  labelId: string,
+  t: number
+): DiagramFileModel {
+  const map = new Map(model.layout.t)
+  map.set(labelId, t)
+  return { ...model, layout: { ...model.layout, t: map } }
+}
+
+/** moved で、新しく重なる組のうち、subject に掛かるもの（相手の id）。ignore の相手は、数えない */
+function newOverlaps(
+  model: DiagramFileModel,
+  moved: DiagramFileModel,
+  subject: string,
+  ignore: ReadonlySet<string> = new Set()
+): string[] {
+  const before = new Set(layoutIssues(model.diagram, model.layout).overlaps.map(overlapKey))
+  const hits = new Set<string>()
+  for (const pair of layoutIssues(moved.diagram, moved.layout).overlaps) {
+    if (before.has(overlapKey(pair))) continue
+    const [a, b] = pair
+    const other = a === subject ? b : b === subject ? a : null
+    if (other === null || ignore.has(other)) continue
+    hits.add(other)
+  }
+  return [...hits].sort(compareStrings)
+}
+
+/**
+ * 線の文字を t に置けるか（動かしている間の、赤い印に使う）。断るのは: 範囲の外、刻みに合わない t、
+ * ほかの記号の絵か名前、ほかの線の文字と重なる、線の両端（矢印）を隠す（R2）
+ */
+export function canMoveLabel(model: DiagramFileModel, labelId: string, t: number): PlaceCheck {
+  if (!edgeOfLabel(model, labelId)) return { ok: false, reason: "図に無い線の文字", with: [] }
+  if (snapT(t) !== t) return { ok: false, reason: "線の文字の位置の範囲の外", with: [] }
+  const moved = previewLabel(model, labelId, t)
+  const before = new Set(layoutIssues(model.diagram, model.layout).coveredEnds)
+  if (layoutIssues(moved.diagram, moved.layout).coveredEnds.some((id) => !before.has(id))) {
+    return { ok: false, reason: "線の両端（矢印）を隠す", with: [] }
+  }
+  const hits = newOverlaps(model, moved, labelId)
+  if (hits.length > 0) return { ok: false, reason: "ほかのものと重なる", with: hits }
+  return { ok: true }
+}
+
+/**
+ * 置いたものを、CLI の作り直し（位置の引き継ぎ。SPEC 6.3 節）と同じ道で書き出す。rows は、直したデータの行。
+ * 記号の升が、shown のとおりにならないか、新しい重なりがあれば、断る
+ */
+function relayout(
+  model: DiagramFileModel,
+  shown: DiagramFileModel,
+  rows: readonly DataRow[],
+  maxWidth: number
+): MoveResult & { layout?: Layout; diagram?: Diagram } {
+  const previous = previousLayoutOf({ ...model.data, rows })
+  const { diagram, layout } = layoutDiagram(definitionOf(shown), { maxWidth, previous })
+  for (const [nodeId, want] of shown.layout.at) {
+    const got = layout.at.get(nodeId)
+    if (!got || got[0] !== want[0] || got[1] !== want[1]) {
+      return { ok: false, reason: `置けない（${nodeId} が重なる）` }
+    }
+  }
+  const before = new Set(layoutIssues(model.diagram, model.layout).overlaps.map(overlapKey))
+  const after = layoutIssues(diagram, layout).overlaps.filter((p) => !before.has(overlapKey(p)))
+  if (after.length > 0) {
+    return { ok: false, reason: `重なる: ${after.map(([a, b]) => `${a} と ${b}`).join("、")}` }
+  }
+  const svg = renderSvg(diagram, layout, model.start)
+  const reread = readDiagramFile(svg)
+  if (!reread.ok) return { ok: false, reason: reread.reason }
+  return { ok: true, model: reread.model, svg }
+}
+
+/**
+ * 線の文字を t に動かして、図を書き出し直す（放したとき）。データの行の、その線の文字の t だけが変わる。
+ * 記号を動かすときと同じ道（CLI の作り直し）を通すので、結果のファイルに generate を流しても、変わらない
+ */
+export function moveLabel(
+  model: DiagramFileModel,
+  labelId: string,
+  t: number,
+  maxWidth: number = DEFAULT_MAX_WIDTH
+): MoveResult {
+  const check = canMoveLabel(model, labelId, t)
+  if (!check.ok) return { ok: false, reason: check.reason }
+  const rows = model.data.rows.some((r) => r.id === labelId)
+    ? model.data.rows.map((r) => (r.id === labelId ? { ...r, t } : r))
+    : [...model.data.rows, { id: labelId, kind: "label" as const, t }]
+  const result = relayout(model, previewLabel(model, labelId, t), rows, maxWidth)
+  if (!result.ok) return result
+  if (result.model.layout.t.get(labelId) !== t) {
+    return { ok: false, reason: "置けない（線の文字が、ほかのものと重なる）" }
+  }
+  return result
+}
+
+/** 名前の側（下は、書かない。上は `above`、横は `right` か `left`） */
+export type NameSide = "below" | "above" | LabelSide
+
+/** 記号の名前の、今の側 */
+export function nameSide(model: DiagramFileModel, nodeId: string): NameSide | null {
+  const node = model.diagram.nodes.find((n) => n.id === nodeId)
+  if (!node) return null
+  return node.labelSide ?? (node.labelAbove === true ? "above" : "below")
+}
+
+/** 記号の中心から見て、図の点がある向きの、名前の側 */
+export function nameSideAt(model: DiagramFileModel, nodeId: string, point: Point): NameSide | null {
+  const node = model.diagram.nodes.find((n) => n.id === nodeId)
+  const cell = model.layout.at.get(nodeId)
+  if (!node || !cell) return null
+  const box = nodeBoxes(node, cell, model.layout.cell[1]).symbol
+  const dx = point.x - (box.x + box.w / 2)
+  const dy = point.y - (box.y + box.h / 2)
+  if (Math.abs(dx) > Math.abs(dy)) return dx > 0 ? "right" : "left"
+  return dy < 0 ? "above" : "below"
+}
+
+const withSide = (node: DiagramNode, side: NameSide): DiagramNode => {
+  const rest: DiagramNode = {
+    id: node.id,
+    kind: node.kind,
+    label: node.label,
+    ...(node.error === true ? { error: true } : {}),
+    ...(node.for !== undefined ? { for: node.for } : {})
+  }
+  if (side === "above") return { ...rest, labelAbove: true }
+  if (side === "left" || side === "right") return { ...rest, labelSide: side }
+  return rest
+}
+
+/** 記号の名前を side に出したとき（ほかは、そのまま）の、図と位置 */
+export function previewNameSide(
+  model: DiagramFileModel,
+  nodeId: string,
+  side: NameSide
+): DiagramFileModel {
+  const nodes = model.diagram.nodes.map((n) => (n.id === nodeId ? withSide(n, side) : n))
+  return { ...model, diagram: { ...model.diagram, nodes } }
+}
+
+/**
+ * 記号の名前を side に出せるか。断るのは: 図の左か上にはみ出す。記号の絵か名前が、ほかの記号、名前、
+ * 線の文字と重なる（R2）。つながる線の文字が重なるのは、断らない（放したときに、その t を選び直す）
+ */
+export function canSetNameSide(
+  model: DiagramFileModel,
+  nodeId: string,
+  side: NameSide
+): PlaceCheck {
+  const node = model.diagram.nodes.find((n) => n.id === nodeId)
+  const cell = model.layout.at.get(nodeId)
+  if (!node || !cell) return { ok: false, reason: "図に無い記号", with: [] }
+  const moved = previewNameSide(model, nodeId, side)
+  const shown = moved.diagram.nodes.find((n) => n.id === nodeId)
+  if (!shown) return { ok: false, reason: "図に無い記号", with: [] }
+  const box = nodeBoxes(shown, cell, model.layout.cell[1]).label
+  if (box.x < 0 || box.y < 0) return { ok: false, reason: "図の左か上にはみ出す", with: [] }
+  const own = new Set(
+    model.diagram.edges
+      .filter((e) => e.from === nodeId || e.to === nodeId)
+      .map((e) => edgeLabelId(e))
+  )
+  const hits = newOverlaps(model, moved, nodeId, own)
+  if (hits.length > 0) return { ok: false, reason: "ほかのものと重なる", with: hits }
+  return { ok: true }
+}
+
+/**
+ * 記号の名前を side に出して、図を書き出し直す（放したとき）。データの行の、その記号の `name` が変わる。
+ * 記号を動かすときと同じ道（CLI の作り直し）を通す
+ */
+export function setNameSide(
+  model: DiagramFileModel,
+  nodeId: string,
+  side: NameSide,
+  maxWidth: number = DEFAULT_MAX_WIDTH
+): MoveResult {
+  const check = canSetNameSide(model, nodeId, side)
+  if (!check.ok) return { ok: false, reason: check.reason }
+  const rows = model.data.rows.map((r) => {
+    if (r.id !== nodeId) return r
+    const rest: DataRow = { ...r }
+    delete (rest as { above?: boolean }).above
+    delete (rest as { side?: LabelSide }).side
+    if (side === "above") return { ...rest, above: true }
+    if (side === "left" || side === "right") return { ...rest, side }
+    return rest
+  })
+  const result = relayout(model, previewNameSide(model, nodeId, side), rows, maxWidth)
+  if (!result.ok) return result
+  if (nameSide(result.model, nodeId) !== side) {
+    return { ok: false, reason: "置けない（名前が、ほかのものと重なる）" }
+  }
+  return result
 }

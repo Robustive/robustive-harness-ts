@@ -86,7 +86,11 @@ function pageHtml(webview: vscode.Webview, script: vscode.Uri): string {
   #diagram svg { display: block; background: #ffffff; }
   #diagram g[data-kind="actor"], #diagram g[data-kind="boundary"],
   #diagram g[data-kind="control"], #diagram g[data-kind="entity"] { cursor: grab; }
-  #diagram.dragging, #diagram.dragging g { cursor: grabbing; }
+  #diagram g[data-kind] text { cursor: move; }
+  #diagram g[data-kind="edge"] rect, #diagram g[data-kind="edge"] text { cursor: ew-resize; }
+  #diagram.dragging, #diagram.dragging g, #diagram.dragging text, #diagram.dragging rect { cursor: grabbing; }
+  #diagram g.editing text { fill: #1565c0; }
+  #diagram g.refused text { fill: #d32f2f; }
   #diagram g.moving { opacity: 0.75; }
   #diagram rect.target { fill: none; stroke-width: 2; stroke-dasharray: 4 3; pointer-events: none; }
   #diagram rect.target.ok { stroke: #1565c0; }

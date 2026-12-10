@@ -5,7 +5,22 @@ import {
   type Cell,
   type DiagramFileModel
 } from "../../src/core/index.js"
-import { dragTo, drop, startDrag, type DragState, type Point } from "./drag.js"
+import {
+  dragTo,
+  drop,
+  dropLabel,
+  dropName,
+  labelDragTo,
+  nameDragTo,
+  startDrag,
+  startLabelDrag,
+  startNameDrag,
+  type DragState,
+  type DropResult,
+  type LabelDragState,
+  type NameDragState,
+  type Point
+} from "./drag.js"
 import { isToWebview, type ToExtension } from "./messages.js"
 
 /**
@@ -23,7 +38,15 @@ const statusEl = document.getElementById("status") as HTMLDivElement
 const diagramEl = document.getElementById("diagram") as HTMLDivElement
 
 let model: DiagramFileModel | null = null
-let drag: { state: DragState; pointerId: number } | null = null
+/** 掴んだもの: 記号（升から升へ）、線の文字（線に沿って）、名前（記号の 4 つの側へ） */
+type Grab =
+  | { readonly what: "node"; readonly state: DragState }
+  | { readonly what: "label"; readonly state: LabelDragState }
+  | { readonly what: "name"; readonly state: NameDragState }
+let drag: { grab: Grab; pointerId: number } | null = null
+
+const HINT =
+  "記号を掴んで升から升へ、線の文字を掴んで線に沿って、名前を掴んで記号の上下左右へ、動かせます。"
 
 const MOVABLE = new Set(["actor", "boundary", "control", "entity"])
 
@@ -46,8 +69,19 @@ function toDiagram(e: PointerEvent): Point | null {
 }
 
 /** 図を描く。target は、動かしている記号の行き先（置けるかで、色を分ける） */
-function draw(shown: DiagramFileModel, target?: { id: string; cell: Cell; ok: boolean }): void {
+function draw(
+  shown: DiagramFileModel,
+  target?: { id: string; cell: Cell; ok: boolean },
+  marked?: { id: string; ok: boolean }
+): void {
   diagramEl.innerHTML = writeDiagramFile(shown)
+  if (marked) {
+    // 動かしている線の文字か名前の、持ち主（線か記号）に印を付ける（置けなければ、赤）
+    for (const g of svgOf()?.querySelectorAll("g[data-id]") ?? []) {
+      if (g.getAttribute("data-id") === marked.id)
+        g.classList.add(marked.ok ? "editing" : "refused")
+    }
+  }
   if (!target) return
   const svg = svgOf()
   if (!svg) return
@@ -75,20 +109,43 @@ function load(text: string): void {
     return
   }
   model = read.model
-  setStatus("記号を掴んで、升から升へ動かせます。")
+  setStatus(HINT)
   draw(model)
 }
 
+/** 掴んだ所から、何を掴んだか（記号の絵、記号の名前、線の文字）。掴めない所なら null */
+function grabAt(target: Element | null, point: Point): Grab | null {
+  if (!model) return null
+  const g = target?.closest("g[data-id]")
+  const id = g?.getAttribute("data-id")
+  const kind = g?.getAttribute("data-kind") ?? ""
+  if (!g || !id) return null
+  const onText = (target?.closest("text") ?? null) !== null
+  if (kind === "edge") {
+    // 線の文字（白い下地か、文字）だけを掴める。線そのものは、掴まない
+    if (!onText && target?.tagName.toLowerCase() !== "rect") return null
+    const state = startLabelDrag(model, `label:${id}`)
+    return state ? { what: "label", state } : null
+  }
+  if (!MOVABLE.has(kind)) return null
+  if (onText) {
+    const state = startNameDrag(model, id)
+    return state ? { what: "name", state } : null
+  }
+  const state = startDrag(model, id, point)
+  return state ? { what: "node", state } : null
+}
+
+const reasonText = (check: { reason: string; with: readonly string[] }): string =>
+  `置けない: ${check.reason}${check.with.length > 0 ? `（${check.with.join("、")}）` : ""}`
+
 diagramEl.addEventListener("pointerdown", (e) => {
   if (!model || e.button !== 0) return
-  const g = (e.target as Element | null)?.closest("g[data-id]")
-  const id = g?.getAttribute("data-id")
-  if (!g || !id || !MOVABLE.has(g.getAttribute("data-kind") ?? "")) return
   const point = toDiagram(e)
   if (!point) return
-  const state = startDrag(model, id, point)
-  if (!state) return
-  drag = { state, pointerId: e.pointerId }
+  const grab = grabAt(e.target as Element | null, point)
+  if (!grab) return
+  drag = { grab, pointerId: e.pointerId }
   diagramEl.setPointerCapture(e.pointerId)
   diagramEl.classList.add("dragging")
   e.preventDefault()
@@ -98,24 +155,49 @@ diagramEl.addEventListener("pointermove", (e) => {
   if (!model || !drag || e.pointerId !== drag.pointerId) return
   const point = toDiagram(e)
   if (!point) return
-  const view = dragTo(model, drag.state, point)
-  draw(view.model, { id: drag.state.id, cell: view.cell, ok: view.check.ok })
-  setStatus(
-    view.check.ok
-      ? `${drag.state.id} → [${view.cell[0]}, ${view.cell[1]}]`
-      : `置けない: ${view.check.reason}${view.check.with.length > 0 ? `（${view.check.with.join("、")}）` : ""}`,
-    !view.check.ok
-  )
+  const { grab } = drag
+  if (grab.what === "node") {
+    const view = dragTo(model, grab.state, point)
+    draw(view.model, { id: grab.state.id, cell: view.cell, ok: view.check.ok })
+    setStatus(
+      view.check.ok
+        ? `${grab.state.id} → [${view.cell[0]}, ${view.cell[1]}]`
+        : reasonText(view.check),
+      !view.check.ok
+    )
+  } else if (grab.what === "label") {
+    const view = labelDragTo(model, grab.state, point)
+    draw(view.model, undefined, {
+      id: grab.state.labelId.slice("label:".length),
+      ok: view.check.ok
+    })
+    setStatus(
+      view.check.ok ? `${grab.state.labelId} → t = ${view.t.toFixed(2)}` : reasonText(view.check),
+      !view.check.ok
+    )
+  } else {
+    const view = nameDragTo(model, grab.state, point)
+    draw(view.model, undefined, { id: grab.state.id, ok: view.check.ok })
+    setStatus(
+      view.check.ok ? `${grab.state.id} の名前 → ${view.side}` : reasonText(view.check),
+      !view.check.ok
+    )
+  }
 })
 
 function finish(e: PointerEvent, cancel: boolean): void {
   if (!model || !drag || e.pointerId !== drag.pointerId) return
-  const { state } = drag
+  const { grab } = drag
   drag = null
   diagramEl.classList.remove("dragging")
   if (diagramEl.hasPointerCapture(e.pointerId)) diagramEl.releasePointerCapture(e.pointerId)
   const point = cancel ? null : toDiagram(e)
-  const result = point ? drop(model, state, point) : ({ kind: "none" } as const)
+  let result: DropResult = { kind: "none" }
+  if (point) {
+    if (grab.what === "node") result = drop(model, grab.state, point)
+    else if (grab.what === "label") result = dropLabel(model, grab.state, point)
+    else result = dropName(model, grab.state, point)
+  }
   if (result.kind === "moved") {
     model = result.model
     draw(model)
@@ -126,7 +208,7 @@ function finish(e: PointerEvent, cancel: boolean): void {
   // 置けないとき、元の升に放したときは、元へ戻す
   draw(model)
   if (result.kind === "refused") setStatus(`置けないので、元へ戻しました: ${result.reason}`, true)
-  else setStatus("記号を掴んで、升から升へ動かせます。")
+  else setStatus(HINT)
 }
 
 diagramEl.addEventListener("pointerup", (e) => finish(e, false))

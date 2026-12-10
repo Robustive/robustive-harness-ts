@@ -7,13 +7,33 @@ import { build } from "esbuild"
 import { afterAll, describe, expect, it } from "vitest"
 import { run } from "../src/command.js"
 import {
+  canMoveLabel,
   canPlace,
+  canSetNameSide,
+  labelT,
+  labelTAt,
+  moveLabel,
   moveNode,
+  nameSide,
+  nameSideAt,
+  previewLabel,
   readDiagramFile,
+  setNameSide,
+  snapT,
   writeDiagramFile,
   type DiagramFileModel
 } from "../src/core/index.js"
-import { dragTo, drop, startDrag } from "../editor/src/drag.js"
+import {
+  dragTo,
+  drop,
+  dropLabel,
+  dropName,
+  labelDragTo,
+  nameDragTo,
+  startDrag,
+  startLabelDrag,
+  startNameDrag
+} from "../editor/src/drag.js"
 import { extensionOptions, webviewOptions } from "../editor/esbuild.config.mjs"
 import { DIAGRAMS_DIR, ROOT } from "./helpers.js"
 
@@ -257,5 +277,220 @@ describe("エディタの束（esbuild）", () => {
     listeners.get("message")!({ data: { type: "update", text: "<svg/>" } })
     expect(elements.diagram.innerHTML).toBe("")
     expect(elements.status.className).toBe("error")
+  })
+})
+
+describe("線の文字の位置（t）と、名前の側を動かす（T-4.7）", () => {
+  const dir = mkdtempSync(join(tmpdir(), "robustive-d-editor-label-"))
+  afterAll(() => rmSync(dir, { recursive: true, force: true }))
+  const labelIdsOf = (model: DiagramFileModel): string[] =>
+    model.diagram.edges.filter((e) => e.labels.length > 0).map((e) => `label:${e.id}`)
+  const escaped = (id: string): string => id.replace(/>/g, "&gt;")
+
+  for (const path of ALL) {
+    it(`${relative(ROOT, path)}: 今の t と今の側に置き直しても、1 バイトも違わない`, () => {
+      const text = readFileSync(path, "utf8")
+      const model = modelOf(path)
+      for (const id of labelIdsOf(model)) {
+        const result = moveLabel(model, id, labelT(model, id)!)
+        expect(result.ok && result.svg).toBe(text)
+      }
+      for (const node of model.diagram.nodes) {
+        const result = setNameSide(model, node.id, nameSide(model, node.id)!)
+        expect(result.ok && result.svg).toBe(text)
+      }
+    })
+  }
+
+  /** 見本の図のうち、t を動かせる、初めの線の文字と t（決まった順で探す） */
+  const firstMovable = (): { path: string; id: string; t: number } => {
+    for (const path of ALL) {
+      const model = modelOf(path)
+      for (const id of labelIdsOf(model)) {
+        const cur = labelT(model, id)!
+        for (const t of [0.3, 0.35, 0.4, 0.6, 0.65, 0.7]) {
+          if (t !== cur && canMoveLabel(model, id, t).ok) return { path, id, t }
+        }
+      }
+    }
+    throw new Error("動かせる線の文字が無い")
+  }
+
+  it("線の文字を動かすと、その t の行と、その線の絵だけが変わる。元へ戻すと、1 バイトも違わない", () => {
+    const { path, id, t } = firstMovable()
+    const text = readFileSync(path, "utf8")
+    const model = modelOf(path)
+    const before = labelT(model, id)!
+    const moved = moveLabel(model, id, t)
+    expect(moved.ok).toBe(true)
+    if (!moved.ok) return
+    const changed = changedLines(text, moved.svg)
+    expect(changed).toEqual(
+      expect.arrayContaining([`{"id":"${escaped(id)}","kind":"label","t":${t}}`])
+    )
+    const edgeId = escaped(id.slice("label:".length))
+    expect(
+      changed
+        .filter((l) => !l.startsWith("{"))
+        .every((l) => l.startsWith(`  <g data-id="${edgeId}"`))
+    ).toBe(true)
+    expect(changed.length).toBe(2)
+    const back = moveLabel(moved.model, id, before)
+    expect(back.ok && back.svg).toBe(text)
+  })
+
+  it("線の文字は、範囲の外（0.2 から 0.8）と、刻みに合わない t、重なる t を、断る", () => {
+    const model = modelOf(SAVE_NOTE)
+    const id = labelIdsOf(model)[0]!
+    expect(canMoveLabel(model, id, 0.9).ok).toBe(false)
+    expect(canMoveLabel(model, id, 0.52).ok).toBe(false)
+    expect(snapT(0.52)).toBe(0.5)
+    expect(snapT(0.99)).toBe(0.8)
+    expect(snapT(0.01)).toBe(0.2)
+    // 見本のどこかに、重なる t がある。それは、断る
+    let refused = 0
+    for (const path of ALL) {
+      const m = modelOf(path)
+      for (const l of labelIdsOf(m)) {
+        for (const t of [0.2, 0.25, 0.3, 0.7, 0.75, 0.8]) {
+          const check = canMoveLabel(m, l, t)
+          if (check.ok) continue
+          refused++
+          expect(moveLabel(m, l, t).ok).toBe(false)
+        }
+      }
+    }
+    expect(refused).toBeGreaterThan(0)
+  })
+
+  it("掴んで動かす操作: 線の上の、いちばん近い t（0.05 刻み）に吸い付く", () => {
+    const { path, id, t } = firstMovable()
+    const model = modelOf(path)
+    const state = startLabelDrag(model, id)!
+    expect(state.origin).toBe(labelT(model, id))
+    const target = previewLabel(model, id, t)
+    const label = target.diagram.edges.find((e) => `label:${e.id}` === id)!
+    // 置いた t の、文字の真ん中を指す
+    const route = labelTAt(target, id, { x: 0, y: 0 })
+    expect(route).not.toBeNull()
+    const center = (() => {
+      // t の点を、線の上で探す（0 から 1 を細かく見て、labelTAt が t になる点）
+      for (let x = 0; x <= target.layout.size[0] * 64; x += 4) {
+        for (let y = 0; y <= target.layout.size[1] * 60; y += 4) {
+          if (labelTAt(target, id, { x, y }) === t) return { x, y }
+        }
+      }
+      return null
+    })()
+    expect(center).not.toBeNull()
+    expect(label).toBeDefined()
+    const view = labelDragTo(model, state, center!)
+    expect(view.t).toBe(t)
+    expect(view.check.ok).toBe(true)
+    expect(dropLabel(model, state, center!).kind).toBe("moved")
+  })
+
+  it("名前を横に出すと、その記号の name の行と、記号の絵だけが変わる。元へ戻すと、1 バイトも違わない", () => {
+    for (const path of ALL) {
+      const text = readFileSync(path, "utf8")
+      const model = modelOf(path)
+      for (const node of model.diagram.nodes) {
+        if (nameSide(model, node.id) !== "below") continue
+        for (const side of ["right", "left"] as const) {
+          if (!canSetNameSide(model, node.id, side).ok) continue
+          const moved = setNameSide(model, node.id, side)
+          if (!moved.ok) continue
+          const changed = changedLines(text, moved.svg).filter(
+            (l) => !l.startsWith("<svg") && !l.startsWith("  <rect") && !l.includes('"format":2')
+          )
+          expect(changed.length).toBe(2)
+          expect(changed.some((l) => l.includes(`"name":"${side}"`))).toBe(true)
+          expect(changed.some((l) => l.startsWith(`  <g data-id="${escaped(node.id)}"`))).toBe(true)
+          const back = setNameSide(moved.model, node.id, "below")
+          expect(back.ok && back.svg).toBe(text)
+          return
+        }
+      }
+    }
+    throw new Error("名前を横に出せる記号が無い")
+  })
+
+  it("名前の側は、記号の中心から見た向きで決まる。図の左か上にはみ出す側、重なる側は、断る", () => {
+    const model = modelOf(SAVE_NOTE)
+    const actor = model.diagram.nodes.find((n) => n.kind === "actor")!
+    const at = model.layout.at.get(actor.id)!
+    const [w, h] = model.layout.cell
+    const cx = at[0] * w + w
+    const cy = at[1] * h + 40
+    expect(nameSideAt(model, actor.id, { x: cx + 50, y: cy + 5 })).toBe("right")
+    expect(nameSideAt(model, actor.id, { x: cx - 50, y: cy })).toBe("left")
+    expect(nameSideAt(model, actor.id, { x: cx + 3, y: cy - 40 })).toBe("above")
+    expect(nameSideAt(model, actor.id, { x: cx, y: cy + 40 })).toBe("below")
+    // アクターは図の左の端にあるので、左に出すと、はみ出す
+    expect(at[0]).toBe(0)
+    const left = canSetNameSide(model, actor.id, "left")
+    expect(!left.ok && left.reason).toBe("図の左か上にはみ出す")
+    expect(setNameSide(model, actor.id, "left").ok).toBe(false)
+    // 掴んで放す操作も、断る
+    const state = startNameDrag(model, actor.id)!
+    expect(nameDragTo(model, state, { x: cx - 50, y: cy }).check.ok).toBe(false)
+    expect(dropName(model, state, { x: cx - 50, y: cy }).kind).toBe("refused")
+    expect(dropName(model, state, { x: cx, y: cy + 40 })).toEqual({ kind: "none" })
+    // 見本のどこかに、重なる側がある。それは、断る
+    let refused = 0
+    for (const path of ALL) {
+      const m = modelOf(path)
+      for (const node of m.diagram.nodes) {
+        for (const side of ["above", "right", "left"] as const) {
+          const check = canSetNameSide(m, node.id, side)
+          if (check.ok || check.reason !== "ほかのものと重なる") continue
+          refused++
+          expect(setNameSide(m, node.id, side).ok).toBe(false)
+        }
+      }
+    }
+    expect(refused).toBeGreaterThan(0)
+  })
+
+  it("動かした t と側は、CLI の check を通り、generate（--relayout なし）で 1 バイトも変わらない", () => {
+    const out = join(dir, "cli")
+    mkdirSync(out, { recursive: true })
+    for (const path of svgFiles(DIAGRAMS_DIR)) copyFileSync(path, join(out, path.split("/").pop()!))
+    copyFileSync(join(DIAGRAMS_DIR, "README.md"), join(out, "README.md"))
+    let edits = 0
+    for (const path of svgFiles(out)) {
+      let model = modelOf(path)
+      for (const id of labelIdsOf(model)) {
+        const cur = labelT(model, id)!
+        const t = [0.4, 0.6, 0.35, 0.65].find((x) => x !== cur && canMoveLabel(model, id, x).ok)
+        if (t === undefined) continue
+        const r = moveLabel(model, id, t)
+        if (!r.ok) continue
+        model = r.model
+        edits++
+        break
+      }
+      for (const node of model.diagram.nodes) {
+        const side = (["right", "above", "left"] as const).find(
+          (s) => s !== nameSide(model, node.id) && canSetNameSide(model, node.id, s).ok
+        )
+        if (side === undefined) continue
+        const r = setNameSide(model, node.id, side)
+        if (!r.ok) continue
+        model = r.model
+        edits++
+        break
+      }
+      writeFileSync(path, writeDiagramFile(model), "utf8")
+    }
+    expect(edits).toBeGreaterThan(2)
+    const args = ["saveNote.ts", "placeOrder.ts", "registerLongNames.ts"].map((f) =>
+      join(ROOT, "examples", "scenes", f)
+    )
+    const quiet = { stdout: () => undefined, stderr: () => undefined }
+    const before = svgFiles(out).map((p) => readFileSync(p, "utf8"))
+    expect(run(["check", ...args, "--out", out], quiet)).toBe(0)
+    expect(run(["generate", ...args, "--out", out], quiet)).toBe(0)
+    expect(svgFiles(out).map((p) => readFileSync(p, "utf8"))).toEqual(before)
   })
 })
