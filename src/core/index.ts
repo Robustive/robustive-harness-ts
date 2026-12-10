@@ -1,0 +1,24 @@
+import { buildDiagram } from "./diagram.js"
+import { layoutDiagram } from "./layout.js"
+import type { UsecaseDef } from "./model.js"
+import { renderSvg } from "./svg.js"
+
+export * from "./model.js"
+export { buildDiagram, DEFAULT_ACTOR } from "./diagram.js"
+export { layoutDiagram } from "./layout.js"
+export { renderSvg, FORMAT_VERSION } from "./svg.js"
+export { splitSceneName, usecaseNameOf } from "./sceneName.js"
+
+export interface DiagramFile {
+  /** `<ユースケース>.robustness.svg` */
+  readonly fileName: string
+  readonly svg: string
+  readonly warnings: readonly string[]
+}
+
+/** 1 つのユースケースから、図のファイルの名前と中身を作る（組み立て、置き方、書き出し） */
+export function generateDiagram(usecase: UsecaseDef): DiagramFile {
+  const { diagram, warnings } = buildDiagram(usecase)
+  const layout = layoutDiagram(diagram)
+  return { fileName: `${usecase.name}.robustness.svg`, svg: renderSvg(diagram, layout), warnings }
+}

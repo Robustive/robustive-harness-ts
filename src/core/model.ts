@@ -1,0 +1,108 @@
+/**
+ * 読む所（src/read）が作り、置く・描く所（src/core）が受け取る、定義の形。
+ * 何にも寄らない、ただのデータ（SPEC D-9）。
+ */
+
+export type Course = "basics" | "alternatives" | "goals"
+
+export const COURSES: readonly Course[] = ["basics", "alternatives", "goals"]
+
+/** シーンの名前の主語。どれでもなければ "unknown" */
+export type Subject = "user" | "system" | "service" | "unknown"
+
+/** シーンの引数のうち、`@entity` の印が付いたもの（SPEC 4.5 節） */
+export interface EntityRef {
+  /** 図に出す名前（タグのあとの文字。無ければ引数の名前） */
+  readonly name: string
+  /** 引数の名前 */
+  readonly param: string
+}
+
+export interface SceneDef {
+  readonly course: Course
+  /** シーンの鍵（型の項目の名前、そのまま） */
+  readonly key: string
+  /** 初めの `場合_` の `_` より前（`アカウントがない場合`）。無ければ null */
+  readonly condition: string | null
+  /** 条件を除いた残り */
+  readonly body: string
+  readonly subject: Subject
+  /** `@actor` */
+  readonly actor: string | null
+  /** `@boundary` */
+  readonly boundary: string | null
+  /** `@from`（書かれた順） */
+  readonly from: readonly string[]
+  /** 引数の `@entity`（書かれた順） */
+  readonly entities: readonly EntityRef[]
+}
+
+export interface UsecaseDef {
+  /** 図の名前（`SignInScenes` → `signIn`） */
+  readonly name: string
+  /** 型の名前（`SignInScenes`） */
+  readonly typeName: string
+  /** basics、alternatives、goals の順。各コースの中は、書かれた順 */
+  readonly scenes: readonly SceneDef[]
+}
+
+export type NodeKind = "actor" | "boundary" | "control" | "entity"
+
+/** 図の記号 */
+export interface DiagramNode {
+  /** `actor:<名前>`、`boundary:<名前>`、`control:<コース>/<シーンの鍵>`、`entity:<名前>`（SPEC 5 節） */
+  readonly id: string
+  readonly kind: NodeKind
+  /** 記号の下に出す名前 */
+  readonly label: string
+}
+
+/** 図の線 */
+export interface DiagramEdge {
+  /** `<元の id>-><先の id>` */
+  readonly id: string
+  readonly from: string
+  readonly to: string
+  /** 線の中ほどに出す文字（行ごと）。無ければ空 */
+  readonly labels: readonly string[]
+  /** 基本コースの線（緑）か */
+  readonly basics: boolean
+  /** 矢印を付けるか（エンティティへの線には付けない） */
+  readonly arrow: boolean
+}
+
+export interface Diagram {
+  readonly usecase: string
+  /** id の順 */
+  readonly nodes: readonly DiagramNode[]
+  /** id の順 */
+  readonly edges: readonly DiagramEdge[]
+  /** 置く順（初めの置き方で使う。出力には出さない） */
+  readonly placementOrder: readonly PlacementStep[]
+}
+
+/** 初めの置き方の手がかり: どの記号を、どの記号の近くに置くか */
+export interface PlacementStep {
+  readonly id: string
+  /** 近くに置きたい、すでに置いた記号。無ければ null */
+  readonly anchor: string | null
+  /** 置きたい向き */
+  readonly direction: "right" | "rightDown" | "down" | "left" | "up"
+}
+
+/** 升（列、行） */
+export type Cell = readonly [number, number]
+
+export interface Layout {
+  /** 升の大きさ（幅、高さ） */
+  readonly cell: readonly [number, number]
+  /** 列の数、行の数 */
+  readonly size: readonly [number, number]
+  /** id から升 */
+  readonly at: ReadonlyMap<string, Cell>
+}
+
+/** 文字の並びを、環境に寄らない順で比べる（UTF-16 の符号の順） */
+export function compareStrings(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0
+}

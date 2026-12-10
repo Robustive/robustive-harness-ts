@@ -1,0 +1,71 @@
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { afterAll, describe, expect, it } from "vitest"
+import { generateDiagram } from "../src/core/index.js"
+import { run } from "../src/command.js"
+import { DIAGRAMS_DIR, SCENES_DIR, exampleFiles, exampleUsecases } from "./helpers.js"
+
+const expectedFiles = readdirSync(DIAGRAMS_DIR)
+  .filter((f) => f.endsWith(".robustness.svg"))
+  .sort()
+
+describe("見本の図（文の見本と、1 バイトも違わない）", () => {
+  it("見本のユースケースと、図のファイルが、1 対 1", () => {
+    expect(
+      exampleUsecases()
+        .map((u) => `${u.name}.robustness.svg`)
+        .sort()
+    ).toEqual(expectedFiles)
+  })
+
+  for (const usecase of exampleUsecases()) {
+    it(`${usecase.name}: 作り直した結果が、examples/diagrams と同じ`, () => {
+      const { fileName, svg } = generateDiagram(usecase)
+      expect(svg).toBe(readFileSync(join(DIAGRAMS_DIR, fileName), "utf8"))
+    })
+
+    it(`${usecase.name}: データは 1 要素 1 行、id の順。絵も id の順`, () => {
+      const { svg } = generateDiagram(usecase)
+      const meta = /<metadata id="robustive-d">\n([\s\S]*?)\n {2}<\/metadata>/.exec(svg)
+      expect(meta).not.toBeNull()
+      const rows = meta![1]!.split("\n").map((l) => JSON.parse(l) as Record<string, unknown>)
+      expect(rows[0]).toEqual({ format: 1, usecase: usecase.name, cell: expect.any(Array) })
+      const ids = rows.slice(1).map((r) => r.id as string)
+      expect([...ids].sort()).toEqual(ids)
+      const drawn = [...svg.matchAll(/^ {2}<g data-id="([^"]*)" data-kind="(\w+)"/gm)]
+      const edges = drawn.filter((m) => m[2] === "edge").map((m) => m[1]!)
+      const nodes = drawn.filter((m) => m[2] !== "edge").map((m) => m[1]!)
+      expect(nodes).toEqual(ids)
+      expect([...edges].sort()).toEqual(edges)
+      // 絵は、記号ごと、線ごとに 1 行
+      expect(drawn.length).toBe(svg.split("\n").filter((l) => l.startsWith("  <g ")).length)
+      // 環境で変わる値（絶対パス）を入れない
+      expect(svg).not.toContain(SCENES_DIR)
+    })
+  }
+})
+
+describe("generate のコマンド", () => {
+  const out = mkdtempSync(join(tmpdir(), "robustive-d-"))
+  afterAll(() => rmSync(out, { recursive: true, force: true }))
+
+  it("見本から作った図が、examples/diagrams と 1 バイトも違わない", () => {
+    const stdout: string[] = []
+    const stderr: string[] = []
+    const code = run(
+      ["generate", ...exampleFiles().map((f) => join(SCENES_DIR, f)), "--out", out],
+      {
+        stdout: (t) => stdout.push(t),
+        stderr: (t) => stderr.push(t)
+      }
+    )
+    expect(code).toBe(0)
+    expect(readdirSync(out).sort()).toEqual(expectedFiles)
+    for (const f of expectedFiles) {
+      expect(readFileSync(join(out, f))).toEqual(readFileSync(join(DIAGRAMS_DIR, f)))
+    }
+    // @from の無い代替コースは、警告を標準エラーに出す
+    expect(stderr.join("")).toContain("@from が無いので、線なしで置く")
+  })
+})

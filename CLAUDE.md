@@ -30,15 +30,20 @@ Robustive-ts の Scenes の定義から、ロバストネス図を作る CLI。�
 
 ## コマンド
 
-T-1.1 で用意し、この節を実際の形に直す。目指す形:
+yarn 4（`nodeLinker: node-modules`）。Node は 20 以上。
 
 ```bash
 yarn install
-yarn test          # vitest
-yarn lint          # eslint と prettier の検査
-yarn typecheck
-yarn build
+yarn test          # vitest（test/**/*.test.ts）
+yarn lint          # eslint と prettier の検査（src/core が node: と typescript を読み込むと落ちる）
+yarn typecheck     # tsc --noEmit
+yarn build         # tsc で dist/ に出す（bin: dist/cli.js）
+yarn format        # prettier で整形
+yarn examples      # build のあと。examples/scenes から examples/diagrams の図を作り直す
+node dist/cli.js generate <Scenes のファイル…> --out <フォルダ>
 ```
+
+見本の図（`examples/diagrams/*.robustness.svg`）は、文の見本。試験が、作り直した結果と 1 バイトずつ比べる。出力を変えたら、`yarn build && yarn examples` で作り直し、差分を読んでから持つ。
 
 作業の完了を報告する前に、変えた所に最も近い試験、`yarn lint`、`yarn typecheck` を通す。
 

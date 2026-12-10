@@ -1,0 +1,45 @@
+/**
+ * 見本 3: 名前が長いもの。会員を登録し、管理者が承認する。英字の混じる名前、2 人のアクター、2 つの @from を含む。
+ * `@robustive/robustive-ts` には寄らないので、`Empty` は、ここで宣言する。
+ */
+type Empty = Record<string, never>
+
+export type RegisterMemberScenes = {
+  basics: {
+    /** @boundary 会員登録の入力フォームと利用規約への同意の画面 */
+    ユーザは氏名とメールアドレスと所属する組織の名前を入力して登録ボタンを押下する: {
+      name: string
+      email: string
+    }
+    システムは入力されたメールアドレスがすでに登録されていないかを確かめる: {
+      /** @entity 会員のアカウント */
+      account: { email: string } | null
+    }
+    登録されていない場合_システムは確認のためのメールをSMTPServerから送信する: { email: string }
+    /**
+     * @actor 組織の管理者
+     * @boundary 承認待ちの会員の一覧と承認の操作の画面
+     */
+    ユーザは承認待ちの会員の申し込みの内容を確かめて承認する: { memberId: string }
+    システムは会員のアカウントを有効にしてWelcomeMailを送る: {
+      /** @entity 会員のアカウント */
+      account: { email: string }
+    }
+  }
+  alternatives: {
+    /** @from システムは入力されたメールアドレスがすでに登録されていないかを確かめる */
+    すでに同じメールアドレスで登録されている場合_システムはパスワードの再設定の案内を表示する: Empty
+    /**
+     * @from 登録されていない場合_システムは確認のためのメールをSMTPServerから送信する
+     * @from システムは会員のアカウントを有効にしてWelcomeMailを送る
+     */
+    メールの送信に失敗した場合_システムは時間をおいて送信をやり直す予定を登録する: Empty
+  }
+  goals: {
+    /**
+     * @boundary 登録が完了したことと次にすることを知らせる画面
+     * @from システムは会員のアカウントを有効にしてWelcomeMailを送る
+     */
+    システムは登録の完了を知らせる: Empty
+  }
+}
