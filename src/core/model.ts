@@ -55,12 +55,14 @@ export interface UsecaseFacts {
   readonly transitions: readonly { readonly from: string; readonly to: string }[]
   /**
    * コードから読んだ、シーンを始めるファイルの名前（拡張子を除く）。
-   * screen は、画面のファイル（`.vue`、`.tsx`）か。画面でない所は、バウンダリにしない（SPEC 4.4 節）
+   * screen は、画面のファイル（`.vue`、`.tsx`）か。画面でない所は、バウンダリにしない（SPEC 4.4 節）。
+   * 画面の一覧からたどれたときは、boundary が `Boundaries` の名前、key が その鍵（記号の id に使う）
    */
   readonly triggers: readonly {
     readonly scene: string
     readonly boundary: string
     readonly screen: boolean
+    readonly key?: string
   }[]
   /** goals の処理から読んだ、移る先の画面の名前 */
   readonly navigations: readonly { readonly goal: string; readonly boundary: string }[]

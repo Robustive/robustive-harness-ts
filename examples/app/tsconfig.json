@@ -6,6 +6,7 @@
     "moduleResolution": "Bundler",
     "strict": true,
     "noEmit": true,
+    "jsx": "preserve",
     "skipLibCheck": true,
     "types": [],
     "baseUrl": ".",
@@ -13,7 +14,8 @@
       "@domain/*": ["src/domain/*"],
       "@lib/*": ["src/lib/*"],
       "@frontend/*": ["src/frontend/*"],
-      "@behaviors/*": ["src/behaviors/*"]
+      "@behaviors/*": ["src/behaviors/*"],
+      "@/*": ["src/*"]
     }
   },
   "include": ["src/**/*.ts", "src/**/*.tsx"]

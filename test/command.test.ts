@@ -38,10 +38,12 @@ describe("run", () => {
     expect(runCapture(["generate", "no/such/file.ts", "--max-width", "0"]).code).toBe(1)
   })
 
-  it("--trigger と --navigate は、--source が無ければ断る", () => {
+  it("--trigger、--navigate、--views は、--source が無ければ断る", () => {
     const r = runCapture(["generate", "a.ts", "--trigger", "start"])
     expect(r.code).toBe(2)
     expect(r.stderr).toContain("--source と一緒に使う")
+    expect(runCapture(["generate", "a.ts", "--views", "Pages"]).code).toBe(2)
+    expect(runCapture(["generate", "a.ts", "--views"]).stderr).toContain("--views に、値が無い")
   })
 
   it("読めないファイルは、符号 1", () => {

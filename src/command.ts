@@ -20,7 +20,8 @@ import { readScenesFile } from "./read/scenes.js"
 import { collectSourceFiles } from "./read/source.js"
 
 export const USAGE = `使い方: robustive-d generate <Scenes のファイル…> [--source <フォルダかファイル…>] [--project <tsconfig>]
-                     [--trigger <名前>] [--navigate <名前>] [--out <フォルダ>] [--max-width <数>] [--relayout]
+                     [--trigger <名前>] [--navigate <名前>] [--views <名前>] [--out <フォルダ>] [--max-width <数>]
+                     [--relayout]
         robustive-d check <generate と同じ引数>
 
   generate                       図を作る。出力先に今の図があれば、位置を引き継ぐ
@@ -31,6 +32,8 @@ export const USAGE = `使い方: robustive-d generate <Scenes のファイル…
   --project <tsconfig>           型の宣言の @entity と、移る先の画面の名前を、ファイルをまたいでたどるのに使う
   --trigger <名前>               始める関数の名前（既定は trigger）
   --navigate <名前>              移る関数の名前（既定は navigateTo）
+  --views <名前>                 画面の一覧の値の名前（既定は Views）。--project があるとき、操作を受けるバウンダリの名前を、
+                                 Boundaries の名前にそろえるのに使う
   --out <フォルダ>               図（<ユースケース>.robustive.svg）を書くフォルダ。既定は、今のフォルダ
   --max-width <数>               図の横幅の上限（既定は 1200。0 で上限なし）。基本コースの並びを、折り返す
   --relayout                     今の図の位置を引き継がず、全部を置き直す
@@ -48,6 +51,7 @@ interface GenerateOptions {
   readonly project: string | null
   readonly trigger: string
   readonly navigate: string
+  readonly views: string
   readonly maxWidth: number
   readonly relayout: boolean
 }
@@ -55,7 +59,7 @@ interface GenerateOptions {
 class UsageError extends Error {}
 
 /** 値を 1 つ取る引数 */
-const SINGLE = ["--out", "--project", "--trigger", "--navigate", "--max-width"] as const
+const SINGLE = ["--out", "--project", "--trigger", "--navigate", "--views", "--max-width"] as const
 type Single = (typeof SINGLE)[number]
 
 function parseGenerateArgs(args: readonly string[]): GenerateOptions {
@@ -106,8 +110,11 @@ function parseGenerateArgs(args: readonly string[]): GenerateOptions {
     }
   }
   if (files.length === 0) throw new UsageError("Scenes のファイルが無い")
-  if (!sourceGiven && (single.has("--trigger") || single.has("--navigate"))) {
-    throw new UsageError("--trigger と --navigate は、--source と一緒に使う")
+  if (
+    !sourceGiven &&
+    (single.has("--trigger") || single.has("--navigate") || single.has("--views"))
+  ) {
+    throw new UsageError("--trigger、--navigate、--views は、--source と一緒に使う")
   }
   const maxWidthText = single.get("--max-width")
   let maxWidth = DEFAULT_MAX_WIDTH
@@ -125,7 +132,8 @@ function parseGenerateArgs(args: readonly string[]): GenerateOptions {
     out: single.get("--out") ?? ".",
     project: single.get("--project") ?? null,
     trigger: single.get("--trigger") ?? "trigger",
-    navigate: single.get("--navigate") ?? "navigateTo"
+    navigate: single.get("--navigate") ?? "navigateTo",
+    views: single.get("--views") ?? "Views"
   }
 }
 
@@ -227,6 +235,7 @@ function load(options: GenerateOptions, io: Io): Loaded[] | null {
       ? readCode(sourceFiles, usecases, {
           trigger: options.trigger,
           navigate: options.navigate,
+          views: options.views,
           project
         })
       : null

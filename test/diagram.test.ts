@@ -375,3 +375,42 @@ describe("buildDiagram（画面でない所から始める `ユーザは` のシ
     expect(warnings).toEqual([])
   })
 })
+
+describe("buildDiagram（Boundaries の鍵でたどれた、操作を受けるバウンダリ。SPEC 4.4 節）", () => {
+  const usecase: UsecaseDef = {
+    name: "signOut",
+    typeName: "SignOutScenes",
+    scenes: [
+      scene("basics", "ユーザは押す"),
+      scene("basics", "システムは終える"),
+      scene("goals", "システムはサインインを出す", { from: ["システムは終える"] })
+    ]
+  }
+  const facts: UsecaseFacts = {
+    transitions: [{ from: "ユーザは押す", to: "システムは終える" }],
+    triggers: [
+      { scene: "ユーザは押す", boundary: "サインイン", screen: true, key: "SignIn" },
+      { scene: "ユーザは押す", boundary: "サインイン", screen: true, key: "SignIn" },
+      { scene: "ユーザは押す", boundary: "個人設定", screen: true, key: "Profile" }
+    ],
+    navigations: [{ goal: "システムはサインインを出す", boundary: "サインイン" }],
+    entities: []
+  }
+  const { diagram } = buildDiagram(usecase, facts)
+
+  it("記号の id は boundary:<鍵>、名前は Boundaries の名前。同じ鍵は 1 つ", () => {
+    const starters = diagram.nodes.filter((n) => n.id === "boundary:SignIn")
+    expect(starters).toEqual([{ id: "boundary:SignIn", kind: "boundary", label: "サインイン" }])
+    expect(diagram.nodes.some((n) => n.id === "boundary:Profile")).toBe(true)
+  })
+
+  it("goals の行き先が同じ画面でも、記号は分けたまま（goals の側の id は、名前のまま）", () => {
+    expect(diagram.nodes.some((n) => n.id === "boundary:サインイン")).toBe(true)
+    expect(diagram.edges.some((e) => e.id === "actor:ユーザ->boundary:SignIn")).toBe(true)
+    expect(
+      diagram.edges.some(
+        (e) => e.id === "control:goals/システムはサインインを出す->boundary:サインイン"
+      )
+    ).toBe(true)
+  })
+})

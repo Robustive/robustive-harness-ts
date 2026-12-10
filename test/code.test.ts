@@ -13,7 +13,7 @@ const APP = join(ROOT, "examples", "app")
 const SIGN_IN = join(APP, "src/domain/usecases/account/signIn.ts")
 const PLACE_ORDER = join(APP, "src/domain/usecases/shop/placeOrder.ts")
 const usecases = [...readScenesFile(SIGN_IN).usecases, ...readScenesFile(PLACE_ORDER).usecases]
-const OPTIONS = { trigger: "trigger", navigate: "navigateTo", project: null }
+const OPTIONS = { trigger: "trigger", navigate: "navigateTo", views: "Views", project: null }
 
 describe("collectSourceFiles と vueScript", () => {
   it(".ts、.tsx、.vue を、パスの順で集める。試験のファイルと .d.ts は除く", () => {
@@ -57,13 +57,13 @@ describe("readCode（見本のアプリ、--project なし）", () => {
 
   it("始める呼び出しを、別名と .vue を含めて読む。試験のファイルとほかのユースケースは、飛ばす", () => {
     expect(placeOrder.triggers).toEqual([
-      { scene: "ユーザは注文ボタンを押す", boundary: "CartPage", screen: true },
-      { scene: "ユーザは入荷の知らせを申し込む", boundary: "StockNotice", screen: true }
+      { scene: "ユーザは入荷の知らせを申し込む", boundary: "StockNotice", screen: true },
+      { scene: "ユーザは注文ボタンを押す", boundary: "CartPage", screen: true }
     ])
-    // 画面でない所（startup.ts）の始める呼び出しは、screen: false
+    // 画面でない所（startup.ts）の始める呼び出しは、screen: false。--project が無ければ、部品のファイルの名前のまま
     expect(signIn.triggers).toEqual([
-      { scene: "ユーザは保存した資格で入り直す", boundary: "startup", screen: false },
-      { scene: "ユーザはサインインボタンを押す", boundary: "SignIn", screen: true }
+      { scene: "ユーザはサインインボタンを押す", boundary: "SignInForm", screen: true },
+      { scene: "ユーザは保存した資格で入り直す", boundary: "startup", screen: false }
     ])
   })
 
@@ -95,6 +95,30 @@ describe("readCode と readTypeEntities（--project あり）", () => {
     ])
     expect(facts.get("placeOrder")!.navigations).toEqual([
       { goal: "システムは注文の完了を表示する", boundary: "注文の完了" }
+    ])
+  })
+
+  it("操作を受けるバウンダリは、画面の一覧（Views）から、Boundaries の名前にそろう。部品は、読み込む画面までたどる", () => {
+    const { facts, warnings } = readCode(collectSourceFiles([join(APP, "src")]), usecases, {
+      ...OPTIONS,
+      project
+    })
+    expect(warnings).toEqual([])
+    // 画面のファイル（CartPage.tsx）と、2 つの画面（カート、遅れて読む品物）が読み込む部品（StockNotice.vue）
+    expect(facts.get("placeOrder")!.triggers).toEqual([
+      { scene: "ユーザは入荷の知らせを申し込む", boundary: "カート", screen: true, key: "cart" },
+      { scene: "ユーザは入荷の知らせを申し込む", boundary: "品物", screen: true, key: "item" },
+      { scene: "ユーザは注文ボタンを押す", boundary: "カート", screen: true, key: "cart" }
+    ])
+    // 1 つの画面（SignIn.vue）だけが読み込む部品（SignInForm.vue）。画面でない所は、ファイルの名前のまま
+    expect(facts.get("signIn")!.triggers).toEqual([
+      {
+        scene: "ユーザはサインインボタンを押す",
+        boundary: "サインイン",
+        screen: true,
+        key: "signIn"
+      },
+      { scene: "ユーザは保存した資格で入り直す", boundary: "startup", screen: false }
     ])
   })
 
@@ -148,6 +172,7 @@ start(someContext)
   )
   const { facts, warnings } = readCode([file], scenes, {
     trigger: "start",
+    views: "Views",
     navigate: "go",
     project: null
   })

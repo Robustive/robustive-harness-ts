@@ -1,4 +1,4 @@
-import { resolve } from "node:path"
+import { dirname, resolve } from "node:path"
 import ts from "typescript"
 
 /**
@@ -12,7 +12,16 @@ export interface Project {
   ): { readonly sourceFile: ts.SourceFile; readonly checker: ts.TypeChecker } | null
   /** そのファイルが、ライブラリ（node_modules、標準の型）のものか */
   isLibrary(sourceFile: ts.SourceFile): boolean
+  /**
+   * import の指定（`./views/SignIn.vue`、`@presentation/x`）を、ファイルのパスにする（SPEC 4.4 節）。
+   * 相対のパスと、tsconfig の `paths` の別名を読む。拡張子の無い指定は、`.ts`、`.tsx`、`.vue`、`/index.*` を試す。
+   * 見つからなければ null
+   */
+  resolveImport(spec: string, fromFile: string): string | null
 }
+
+/** 拡張子の無い import の指定に、試す後ろ */
+const IMPORT_SUFFIXES = ["", ".ts", ".tsx", ".vue", "/index.ts", "/index.tsx", "/index.vue"]
 
 export interface ProjectResult {
   readonly project: Project
@@ -55,6 +64,47 @@ export function loadProject(tsconfigPath: string): ProjectResult {
         for (const program of programs) {
           const sourceFile = program.getSourceFile(abs)
           if (sourceFile) return { sourceFile, checker: program.getTypeChecker() }
+        }
+        return null
+      },
+      resolveImport(spec, fromFile) {
+        const candidates: string[] = []
+        if (spec.startsWith(".")) {
+          candidates.push(resolve(dirname(fromFile), spec))
+        } else {
+          for (const c of configs) {
+            const paths = c.options.paths
+            if (!paths) continue
+            const base =
+              c.options.baseUrl ??
+              (c.options as { pathsBasePath?: string }).pathsBasePath ??
+              dirname(c.options.configFilePath as string)
+            for (const [pattern, targets] of Object.entries(paths)) {
+              const star = pattern.indexOf("*")
+              let rest: string | null = null
+              if (star < 0) {
+                if (spec === pattern) rest = ""
+              } else {
+                const pre = pattern.slice(0, star)
+                const suf = pattern.slice(star + 1)
+                if (
+                  spec.startsWith(pre) &&
+                  spec.endsWith(suf) &&
+                  spec.length >= pre.length + suf.length
+                ) {
+                  rest = spec.slice(pre.length, spec.length - suf.length)
+                }
+              }
+              if (rest === null) continue
+              for (const t of targets) candidates.push(resolve(base, t.replace("*", rest)))
+            }
+          }
+        }
+        for (const c of candidates) {
+          const stem = c.replace(/\.js$/, "")
+          for (const suffix of IMPORT_SUFFIXES) {
+            if (ts.sys.fileExists(stem + suffix)) return stem + suffix
+          }
         }
         return null
       },

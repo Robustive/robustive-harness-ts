@@ -6,6 +6,7 @@
 </template>
 
 <script lang="ts">
+// 部品。カートの画面と品物の画面の両方が読み込むので、バウンダリを、それぞれ出す（SPEC 4.4 節の 3）
 export default { name: "StockNotice" }
 </script>
 

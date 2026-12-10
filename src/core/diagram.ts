@@ -55,10 +55,6 @@ function sceneLabel(scene: SceneDef): string {
   return `${scene.course}/${scene.key}`
 }
 
-function unique(values: readonly string[]): string[] {
-  return values.filter((v, i) => values.indexOf(v) === i)
-}
-
 /**
  * Scenes の定義と、コードから読んだこと（facts）から、記号と線の一覧を組み立てる（SPEC 4 節、5 節）。
  * つながりは、basics の並び、`@from`、behavior から読んだつながり。
@@ -112,8 +108,15 @@ export function buildDiagram(usecase: UsecaseDef, facts: UsecaseFacts = NO_FACTS
     )
   }
   // 画面のファイルの始める呼び出し（バウンダリになる）と、画面でない所の始める呼び出し（SPEC 4.4 節）
-  const triggersOf = (scene: SceneDef): string[] =>
-    unique(facts.triggers.filter((t) => t.scene === scene.key && t.screen).map((t) => t.boundary))
+  const triggersOf = (scene: SceneDef): { name: string; idName: string }[] => {
+    const out: { name: string; idName: string }[] = []
+    for (const t of facts.triggers) {
+      if (t.scene !== scene.key || !t.screen) continue
+      const idName = t.key ?? t.boundary
+      if (!out.some((o) => o.idName === idName)) out.push({ name: t.boundary, idName })
+    }
+    return out
+  }
   const startedElsewhere = (scene: SceneDef): boolean =>
     facts.triggers.some((t) => t.scene === scene.key && !t.screen)
   // 入る線があるか（`ユーザは` でないシーンを始める画面からの線も、入る線）
@@ -143,11 +146,11 @@ export function buildDiagram(usecase: UsecaseDef, facts: UsecaseFacts = NO_FACTS
       }
       const names =
         scene.boundary !== null
-          ? [scene.boundary]
+          ? [{ name: scene.boundary, idName: scene.boundary }]
           : triggersOf(scene).length > 0
             ? triggersOf(scene)
-            : [usecase.name]
-      const boundaries = names.map((name) => addNode("boundary", name, name))
+            : [{ name: usecase.name, idName: usecase.name }]
+      const boundaries = names.map((b) => addNode("boundary", b.name, b.name, b.idName))
       for (const b of boundaries) addEdge(actor, b, shown, scene.course === "basics")
       ends.set(scene, {
         entries: boundaries,
@@ -166,7 +169,7 @@ export function buildDiagram(usecase: UsecaseDef, facts: UsecaseFacts = NO_FACTS
     }
     const id = addNode("control", scene.key, shown, `${scene.course}/${scene.key}`)
     // `ユーザは` でないシーンを、画面が始めていれば、その画面から、コントロールへ線を引く
-    const starters = triggersOf(scene).map((name) => addNode("boundary", name, name))
+    const starters = triggersOf(scene).map((b) => addNode("boundary", b.name, b.name, b.idName))
     for (const b of starters) addEdge(b, id, scene.condition, false)
     let goalBoundary: string | null = null
     if (scene.course === "goals") {

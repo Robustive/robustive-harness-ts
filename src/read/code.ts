@@ -2,6 +2,7 @@ import ts from "typescript"
 import { COURSES, type Course, type UsecaseDef, type UsecaseFacts } from "../core/model.js"
 import type { Project } from "./project.js"
 import { fileStem, readSourceText } from "./source.js"
+import { readViews, type ScreenBoundary } from "./views.js"
 
 export interface CodeOptions {
   /** 始める関数の名前（既定は `trigger`。SPEC 4.4 節） */
@@ -10,6 +11,8 @@ export interface CodeOptions {
   readonly navigate: string
   /** `--project` の読み口。無ければ、型の検査器を使わない */
   readonly project: Project | null
+  /** 画面の一覧の値の名前（既定は `Views`。SPEC 4.4 節） */
+  readonly views: string
 }
 
 export interface CodeResult {
@@ -20,7 +23,7 @@ export interface CodeResult {
 
 interface MutableFacts {
   transitions: { from: string; to: string }[]
-  triggers: { scene: string; boundary: string; screen: boolean }[]
+  triggers: { scene: string; boundary: string; screen: boolean; key?: string }[]
   navigations: { goal: string; boundary: string }[]
 }
 
@@ -78,6 +81,8 @@ export function readCode(
   )
   const hasScene = (usecase: string, course: Course, key: string): boolean =>
     known.get(usecase)?.get(course)?.has(key) ?? false
+  const views = readViews(files, options.project, options.views)
+  warnings.push(...views.warnings)
 
   for (const file of files) {
     const fromProject = file.endsWith(".vue") ? null : (options.project?.find(file) ?? null)
@@ -93,13 +98,14 @@ export function readCode(
       const { line } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile))
       return `${file}:${line + 1}`
     }
-    readFile(sourceFile, checker, at)
+    readFile(sourceFile, checker, at, () => views.boundariesOf(file))
   }
 
   function readFile(
     sourceFile: ts.SourceFile,
     checker: ts.TypeChecker | null,
-    at: (node: ts.Node) => string
+    at: (node: ts.Node) => string,
+    boundariesOfFile: () => readonly ScreenBoundary[]
   ): void {
     // 1. 同じファイルの中の、名前のある関数と、別名（`const S = R.x.y`、`const { basics: B } = R.x.y.keys`）
     const functions = new Map<string, ts.Node[]>()
@@ -254,9 +260,18 @@ export function readCode(
     }
 
     // 4. 始める呼び出し（`trigger(R.x.y.basics.X(…))`）
-    const fileName = fileStem(sourceFile.fileName)
     // 画面のファイル（`.vue`、`.tsx`）か。画面でない所の始める呼び出しは、バウンダリにしない（SPEC 4.4 節）
     const screen = /\.(vue|tsx)$/.test(sourceFile.fileName)
+    // 操作を受けるバウンダリ: 画面の一覧からたどった `Boundaries` の名前か、ファイルの名前（要るときに読む）
+    let fileBoundaries: readonly ScreenBoundary[] | null = null
+    const boundaries = (): readonly ScreenBoundary[] => {
+      if (fileBoundaries === null) {
+        fileBoundaries = screen
+          ? boundariesOfFile()
+          : [{ name: fileStem(sourceFile.fileName), key: null }]
+      }
+      return fileBoundaries
+    }
     const collectTriggers = (node: ts.Node): void => {
       if (ts.isCallExpression(node) && calleeName(node) === options.trigger) {
         const arg = node.arguments[0]
@@ -286,11 +301,18 @@ export function readCode(
               warnings.push(
                 `${at(node)}: ${owner} の ${scene.course} に、シーン「${scene.key}」が無い（始める呼び出し）`
               )
-            } else if (
-              f &&
-              !f.triggers.some((t) => t.scene === scene.key && t.boundary === fileName)
-            ) {
-              f.triggers.push({ scene: scene.key, boundary: fileName, screen })
+            } else if (f) {
+              for (const b of boundaries()) {
+                const same = f.triggers.some(
+                  (t) => t.scene === scene.key && t.boundary === b.name && (t.key ?? null) === b.key
+                )
+                if (same) continue
+                f.triggers.push(
+                  b.key === null
+                    ? { scene: scene.key, boundary: b.name, screen }
+                    : { scene: scene.key, boundary: b.name, screen, key: b.key }
+                )
+              }
             }
           }
         }
