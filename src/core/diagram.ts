@@ -197,14 +197,10 @@ export function buildDiagram(
         })
         continue
       }
-      // 画面から呼ばれていない操作: 名前を「呼び出し箇所なし」とした、赤いバウンダリ（SPEC 5.2 節）
+      // 画面から呼ばれていない操作: 名前を「呼び出し箇所なし」とした、赤いバウンダリ（SPEC 5.2 節）。
+      // 1 つずつの警告は出さない（実行の終わりの一覧に出る）
       const uncalled =
         facts.sourceRead === true && scene.boundary === null && triggersOf(scene).length === 0
-      if (uncalled) {
-        warnings.push(
-          `${sceneLabel(scene)}: 画面から呼ばれていない操作（始める呼び出しも @boundary も無い）。バウンダリを「${UNCALLED}」として、赤で描く`
-        )
-      }
       const names =
         scene.boundary !== null
           ? [{ name: scene.boundary, idName: scene.boundary }]
@@ -299,9 +295,15 @@ export function buildDiagram(
       !startedByCode &&
       !uncalled
     ) {
-      warnings.push(`${sceneLabel(scene)}: 入る線が（コードにも @from にも）無いので、線なしで置く`)
-      // `ユーザは` でないシーンの記号と名前を、誤りとして赤で描く（SPEC 5.2 節）
-      if (scene.subject !== "user") for (const id of endsOf(scene).entries) errorNodes.add(id)
+      // `ユーザは` でないシーンの記号と名前を、誤りとして赤で描く（SPEC 5.2 節）。
+      // 赤くしたものは、1 つずつの警告を出さない（実行の終わりの一覧に出る）
+      if (scene.subject !== "user") {
+        for (const id of endsOf(scene).entries) errorNodes.add(id)
+      } else {
+        warnings.push(
+          `${sceneLabel(scene)}: 入る線が（コードにも @from にも）無いので、線なしで置く`
+        )
+      }
     }
   }
 

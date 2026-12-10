@@ -119,8 +119,10 @@ describe("generate のコマンド", () => {
     for (const f of expectedFiles) {
       expect(readFileSync(join(out, f))).toEqual(readFileSync(join(DIAGRAMS_DIR, f)))
     }
-    // @from の無い代替コースは、警告を標準エラーに出す
-    expect(stderr.join("")).toContain("入る線が（コードにも @from にも）無いので、線なしで置く")
+    // @from の無い代替コースは、実行の終わりの一覧に出す（SPEC 5.2 節）
+    expect(stderr.join("")).toBe(
+      "入る線の無いシーン（1）:\n  placeOrder: alternatives/システムは注文の控えを送り直す — placeOrder.robustive.svg\n"
+    )
   })
 
   it("もう一度流すと（今の図の位置を引き継いで）、1 バイトも変わらない。check は 0（SPEC 6.3 節、8 節）", () => {
@@ -132,6 +134,32 @@ describe("generate のコマンド", () => {
     }
     expect(run(["check", ...args], quiet)).toBe(0)
   })
+
+  it("check も、終わりに、赤くしたものの一覧を出す（終了の値は 0 のまま）", () => {
+    const args = [...exampleFiles().map((f) => join(SCENES_DIR, f)), "--out", out]
+    const stderr: string[] = []
+    expect(
+      run(["check", ...args], { stdout: () => undefined, stderr: (t) => stderr.push(t) })
+    ).toBe(0)
+    // 図ごとの警告（線が名前の上を通る、など）のあとに、一覧
+    const lines = stderr.join("").split("\n")
+    expect(lines.slice(lines.findIndex((l) => !l.startsWith("警告: ")))).toEqual([
+      "入る線の無いシーン（1）:",
+      "  placeOrder: alternatives/システムは注文の控えを送り直す — placeOrder.robustive.svg",
+      ""
+    ])
+  })
+
+  it("赤くしたものが無ければ、何も出さない", () => {
+    const files = exampleFiles().filter((f) => !f.startsWith("placeOrder"))
+    const stderr: string[] = []
+    const io = { stdout: () => undefined, stderr: (t: string) => stderr.push(t) }
+    const args = [...files.map((f) => join(SCENES_DIR, f)), "--out", out]
+    expect(run(["generate", ...args], io)).toBe(0)
+    expect(run(["check", ...args], io)).toBe(0)
+    // 図ごとの警告のほかに、何も出さない
+    expect(stderr.filter((t) => !t.startsWith("警告: "))).toEqual([])
+  })
 })
 
 describe("見本のアプリの図（コードから読む。文の見本と、1 バイトも違わない）", () => {
@@ -139,7 +167,7 @@ describe("見本のアプリの図（コードから読む。文の見本と、1
   const out = mkdtempSync(join(tmpdir(), "robustive-d-app-"))
   afterAll(() => rmSync(out, { recursive: true, force: true }))
 
-  it("generate --source --project の結果が、examples/app/diagrams と同じ。警告は、画面から呼ばれていない操作の 1 つだけ", () => {
+  it("generate --source --project の結果が、examples/app/diagrams と同じ。標準エラーは、終わりの一覧（呼び出し箇所の無い操作）だけ", () => {
     const stderr: string[] = []
     const code = run(
       [
@@ -156,7 +184,7 @@ describe("見本のアプリの図（コードから読む。文の見本と、1
       { stdout: () => undefined, stderr: (t) => stderr.push(t) }
     )
     expect(stderr.join("")).toBe(
-      `警告: ${join(app, "src/domain/usecases/shop/placeOrder.ts")}: PlaceOrderScenes: alternatives/ユーザは注文を取り消す: 画面から呼ばれていない操作（始める呼び出しも @boundary も無い）。バウンダリを「呼び出し箇所なし」として、赤で描く\n`
+      "呼び出し箇所の無い操作（1）:\n  placeOrder: alternatives/ユーザは注文を取り消す — placeOrder.ユーザは注文を取り消す.robustive.svg\n"
     )
     expect(code).toBe(0)
     const expected = readdirSync(join(app, "diagrams")).sort()

@@ -2,7 +2,7 @@ import { DEFAULT_MAX_WIDTH, layoutDiagram, type LayoutOptions } from "./layout.j
 import { NO_FACTS, type UsecaseDef, type UsecaseFacts } from "./model.js"
 import { renderSvg } from "./svg.js"
 import type { PreviousLayout } from "./data.js"
-import { planDiagrams, type DiagramPart } from "./split.js"
+import { planDiagrams, redScenesOf, type DiagramPart, type RedScene } from "./split.js"
 
 export * from "./model.js"
 export { buildDiagram, DEFAULT_ACTOR, SAME_SCREEN } from "./diagram.js"
@@ -14,7 +14,16 @@ export {
 } from "./layout.js"
 export { renderSvg, edgeRoute, edgeLabelIn, edgeJumps, FORMAT_VERSION } from "./svg.js"
 export { splitSceneName, usecaseNameOf } from "./sceneName.js"
-export { planDiagrams, fileSafe, UNCONNECTED, type DiagramPart, type PlanResult } from "./split.js"
+export {
+  planDiagrams,
+  redScenesOf,
+  fileSafe,
+  UNCONNECTED,
+  type DiagramPart,
+  type PlanResult,
+  type RedKind,
+  type RedScene
+} from "./split.js"
 
 export interface DiagramFile {
   /** `<ユースケース>.robustive.svg` か、`<ユースケース>.<始まりのシーンの鍵>.robustive.svg`（SPEC 5.1 節） */
@@ -30,6 +39,8 @@ export interface GenerateResult {
   readonly files: readonly DiagramFile[]
   /** 組み立ての警告（ユースケースに 1 回） */
   readonly warnings: readonly string[]
+  /** 赤くしたシーン（シーンの並びの順。実行の終わりの一覧に使う。SPEC 5.2 節） */
+  readonly red: readonly RedScene[]
 }
 
 /**
@@ -54,7 +65,7 @@ export function generateDiagrams(
       warnings
     }
   })
-  return { files, warnings: plan.warnings }
+  return { files, warnings: plan.warnings, red: redScenesOf(usecase, plan) }
 }
 export { measureLayout, type LayoutMeasure } from "./measure.js"
 export { layoutIssues, type LayoutIssues } from "./measure.js"

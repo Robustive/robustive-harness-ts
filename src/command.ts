@@ -9,6 +9,9 @@ import {
   NO_FACTS,
   previousLayoutOf,
   readDiagramData,
+  redScenesOf,
+  type RedKind,
+  type RedScene,
   type EntityRef,
   type UsecaseDef,
   type UsecaseFacts
@@ -277,10 +280,34 @@ function diagramFilesOf(out: string, usecase: UsecaseDef): string[] {
     .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
 }
 
+/** 赤くしたもの（ユースケースの名前と、シーン） */
+type RedEntry = { readonly usecase: string; readonly red: RedScene }
+
+const RED_HEADINGS: readonly [RedKind, string][] = [
+  ["uncalled", "呼び出し箇所の無い操作"],
+  ["unreached", "入る線の無いシーン"]
+]
+
+/**
+ * 赤くしたものの一覧（SPEC 5.2 節）。全部の図を作った（見た）あとに、種類ごとに、数と 1 つ 1 行で出す。
+ * 順は、入力のユースケースの順、シーンの並びの順。1 つも無ければ、何も出さない
+ */
+function printRedList(entries: readonly RedEntry[], io: Io): void {
+  for (const [kind, heading] of RED_HEADINGS) {
+    const list = entries.filter((e) => e.red.kind === kind)
+    if (list.length === 0) continue
+    io.stderr(`${heading}（${list.length}）:\n`)
+    for (const { usecase, red } of list) {
+      io.stderr(`  ${usecase}: ${red.scene} — ${red.files.join("、")}\n`)
+    }
+  }
+}
+
 function generate(options: GenerateOptions, io: Io): number {
   const loaded = load(options, io)
   if (loaded === null) return 1
   mkdirSync(options.out, { recursive: true })
+  const red: RedEntry[] = []
   for (const { file, usecase, facts } of loaded) {
     const before = diagramFilesOf(options.out, usecase)
     // 今の図の位置を引き継ぐ（SPEC 6.3 節。同じ名前のファイルどうし）。--relayout なら、全部を置き直す
@@ -299,6 +326,7 @@ function generate(options: GenerateOptions, io: Io): number {
       return undefined
     })
     for (const w of result.warnings) io.stderr(`警告: ${file}: ${usecase.typeName}: ${w}\n`)
+    for (const r of result.red) red.push({ usecase: usecase.name, red: r })
     for (const f of result.files) {
       const path = join(options.out, f.fileName)
       for (const w of f.warnings) io.stderr(`警告: ${file}: ${usecase.typeName}: ${w}\n`)
@@ -313,6 +341,7 @@ function generate(options: GenerateOptions, io: Io): number {
       }
     }
   }
+  printRedList(red, io)
   return 0
 }
 
@@ -324,8 +353,11 @@ function check(options: GenerateOptions, io: Io): number {
   const loaded = load(options, io)
   if (loaded === null) return 1
   let failed = false
+  const red: RedEntry[] = []
   for (const { usecase, facts } of loaded) {
-    const { parts } = planDiagrams(usecase, facts)
+    const plan = planDiagrams(usecase, facts)
+    const { parts } = plan
+    for (const r of redScenesOf(usecase, plan)) red.push({ usecase: usecase.name, red: r })
     for (const part of parts) {
       const path = join(options.out, part.fileName)
       const errors: string[] = []
@@ -360,6 +392,7 @@ function check(options: GenerateOptions, io: Io): number {
       io.stderr(`直し方: このファイルを消す\n`)
     }
   }
+  printRedList(red, io)
   return failed ? 1 : 0
 }
 

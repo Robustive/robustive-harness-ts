@@ -136,13 +136,6 @@ export function checkDiagram(part: DiagramPart, maxWidth: number, data: DiagramD
   if (names.length > 0) {
     warnings.push(`線が名前の上を通る（${names.length}）: ${pairs(names, "が")}`)
   }
-  // つながらないシーン（赤。SPEC 5.2 節）は、警告だけ
-  const unreached = diagram.nodes.filter((n) => n.error === true).map((n) => n.id)
-  if (unreached.length > 0) {
-    warnings.push(
-      `つながらないシーン（図では赤。呼び出し箇所の無い操作のバウンダリか、入る線の無いシーン）（${unreached.length}）: ${unreached.join("、")}`
-    )
-  }
   const width = maxC * UNIT_WIDTH
   if (maxWidth > 0 && width > maxWidth) {
     warnings.push(`図の横幅（${width}）が、上限（${maxWidth}）を超える`)

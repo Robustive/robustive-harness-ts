@@ -166,10 +166,9 @@ describe("buildDiagram", () => {
     expect(errors).toEqual(["control:alternatives/システムは迷子"])
   })
 
-  it("@from の無い代替コース、見つからない @from を、警告する", () => {
+  it("見つからない @from を、警告する。@from の無い代替コースは、赤くするだけ（警告は、実行の終わりの一覧）", () => {
     expect(warnings).toEqual([
-      "goals/失敗した場合_システムは理由を出す: @from のシーン「無いシーン」が見つからない",
-      "alternatives/システムは迷子: 入る線が（コードにも @from にも）無いので、線なしで置く"
+      "goals/失敗した場合_システムは理由を出す: @from のシーン「無いシーン」が見つからない"
     ])
   })
 
@@ -324,10 +323,11 @@ describe("buildDiagram（コードから読んだこと）", () => {
       name: "注文",
       control: "control:basics/システムは確定する"
     })
-    // 画面でない所から始める `システムは` のシーンは、入る線が無いまま
-    expect(warnings).toEqual([
-      "alternatives/システムは内側で始まる: 入る線が（コードにも @from にも）無いので、線なしで置く"
-    ])
+    // 画面でない所から始める `システムは` のシーンは、入る線が無いまま（赤。警告は、実行の終わりの一覧）
+    expect(warnings).toEqual([])
+    expect(
+      diagram.nodes.find((n) => n.id === "control:alternatives/システムは内側で始まる")?.error
+    ).toBe(true)
   })
 })
 
@@ -483,10 +483,8 @@ describe("画面から呼ばれていない操作（SPEC 5.2 節）", () => {
     expect(diagram.edges.some((e) => e.from === "control:basics/システムは一覧を出す")).toBe(false)
   })
 
-  it("警告を出す", () => {
-    expect(warnings).toEqual([
-      "basics/ユーザは自分を加える: 画面から呼ばれていない操作（始める呼び出しも @boundary も無い）。バウンダリを「呼び出し箇所なし」として、赤で描く"
-    ])
+  it("1 つずつの警告は出さない（実行の終わりの一覧に出る）", () => {
+    expect(warnings).toEqual([])
   })
 
   it("--source が無いときは、今までどおり、ユースケースの名前のバウンダリ（誤りにしない）", () => {

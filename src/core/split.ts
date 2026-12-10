@@ -1,4 +1,4 @@
-import { buildDiagram, sceneSources, type BuildResult } from "./diagram.js"
+import { buildDiagram, sceneSources, UNCALLED, type BuildResult } from "./diagram.js"
 import {
   compareStrings,
   type Diagram,
@@ -184,4 +184,37 @@ export function planDiagrams(usecase: UsecaseDef, facts: UsecaseFacts): PlanResu
     parts.push({ fileName, start: UNCONNECTED, diagram: built.diagram })
   }
   return { parts, warnings }
+}
+
+/** 赤くしたもの（SPEC 5.2 節）: 呼び出し箇所の無い操作と、入る線の無いシーン */
+export type RedKind = "uncalled" | "unreached"
+
+export interface RedScene {
+  readonly kind: RedKind
+  /** `<コース>/<シーンの鍵>` */
+  readonly scene: string
+  /** そのシーンが赤く出る図のファイルの名前（分けた図の順） */
+  readonly files: readonly string[]
+}
+
+/**
+ * 分け方の結果から、赤くしたシーンを、シーンの並びの順で挙げる（実行の終わりの一覧に使う。SPEC 5.2 節）。
+ * 呼び出し箇所の無い操作は、`boundary:呼び出し箇所なし@<シーン>`、入る線の無いシーンは、そのコントロール
+ */
+export function redScenesOf(usecase: UsecaseDef, plan: PlanResult): RedScene[] {
+  const out: RedScene[] = []
+  for (const scene of usecase.scenes) {
+    const label = sceneLabel(scene)
+    const kinds: [RedKind, string][] = [
+      ["uncalled", `boundary:${UNCALLED}@${label}`],
+      ["unreached", `control:${label}`]
+    ]
+    for (const [kind, id] of kinds) {
+      const files = plan.parts
+        .filter((p) => p.diagram.nodes.some((n) => n.id === id && n.error === true))
+        .map((p) => p.fileName)
+      if (files.length > 0) out.push({ kind, scene: label, files })
+    }
+  }
+  return out
 }

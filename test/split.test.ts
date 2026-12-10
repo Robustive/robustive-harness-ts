@@ -11,7 +11,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterAll, describe, expect, it } from "vitest"
 import { run } from "../src/command.js"
-import { fileSafe, planDiagrams, UNCONNECTED } from "../src/core/split.js"
+import { fileSafe, planDiagrams, redScenesOf, UNCONNECTED } from "../src/core/split.js"
 import type { SceneDef, UsecaseDef, UsecaseFacts } from "../src/core/model.js"
 import { splitSceneName } from "../src/core/sceneName.js"
 import { SCENES_DIR } from "./helpers.js"
@@ -220,5 +220,39 @@ describe("分けた図の generate と check（見本のアプリ）", () => {
     } finally {
       rmSync(only, { recursive: true, force: true })
     }
+  })
+})
+
+describe("redScenesOf（赤くしたものを、実行の終わりの一覧のために挙げる。SPEC 5.2 節）", () => {
+  const usecase: UsecaseDef = {
+    ...USECASE,
+    scenes: [
+      ...USECASE.scenes.slice(0, 7),
+      scene("alternatives", "ユーザは取り消す"),
+      scene("alternatives", "システムは取り消す", ["ユーザは取り消す"]),
+      ...USECASE.scenes.slice(7)
+    ]
+  }
+  const facts: UsecaseFacts = { ...FACTS, sourceRead: true }
+
+  it("シーンの並びの順に、種類と、出る図のファイルの名前", () => {
+    expect(redScenesOf(usecase, planDiagrams(usecase, facts))).toEqual([
+      {
+        kind: "unreached",
+        scene: "alternatives/システムは迷子",
+        files: [`subscribe.${UNCONNECTED}.robustive.svg`]
+      },
+      {
+        kind: "uncalled",
+        scene: "alternatives/ユーザは取り消す",
+        files: ["subscribe.ユーザは取り消す.robustive.svg"]
+      }
+    ])
+  })
+
+  it("--source が無ければ、呼び出し箇所の無い操作は挙げない", () => {
+    expect(redScenesOf(usecase, planDiagrams(usecase, FACTS)).map((r) => r.kind)).toEqual([
+      "unreached"
+    ])
   })
 })
