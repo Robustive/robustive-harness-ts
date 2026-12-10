@@ -11,6 +11,8 @@ import {
 import { DEFAULT_MAX_WIDTH, layoutDiagram } from "./layout.js"
 import { layoutIssues } from "./measure.js"
 import {
+  ACTOR_ROW_MARK,
+  actorBaseOf,
   compareStrings,
   type Cell,
   type Diagram,
@@ -494,4 +496,228 @@ export function setNameSide(
     return { ok: false, reason: "置けない（名前が、ほかのものと重なる）" }
   }
   return result
+}
+
+// --- アクターをまとめる・分ける（T-3.23。SPEC 6.2 節、9.1 節） ---
+
+/** アクターの切り替え: 分ける（まとめた形の 1 つのアクター）か、まとめる（分けた形のアクター） */
+export type ActorToggle = "split" | "merge"
+
+/** 分けた形の、2 つめからの行のアクター（1 つめの id から。番号の順） */
+function rowActorsOf(model: DiagramFileModel, base: string): string[] {
+  return model.diagram.nodes
+    .filter((n) => actorBaseOf(n.id) === base)
+    .map((n) => n.id)
+    .sort((a, b) => rowNumberOf(a) - rowNumberOf(b) || compareStrings(a, b))
+}
+
+const rowNumberOf = (id: string): number => Number(id.slice(id.lastIndexOf(ACTOR_ROW_MARK) + 1))
+
+/**
+ * まとめた形のアクターの、行の操作の線（基本コースの、アクターからの線）を、行の順（先の記号の、上から下、
+ * 左から右）に。CLI は、行を操作の順に上から下へ置くので、この順が、行の番号になる
+ */
+function rowEdgesOf(model: DiagramFileModel, actor: string): DiagramEdge[] {
+  const cell = (id: string): Cell => model.layout.at.get(id) ?? [0, 0]
+  return model.diagram.edges
+    .filter((e) => e.from === actor && e.basics)
+    .sort(
+      (a, b) =>
+        cell(a.to)[1] - cell(b.to)[1] || cell(a.to)[0] - cell(b.to)[0] || compareStrings(a.to, b.to)
+    )
+}
+
+/** アクターをダブルクリックしたときの切り替え。切り替えられないアクター（行の操作が 1 つ）なら null */
+export function actorToggle(model: DiagramFileModel, id: string): ActorToggle | null {
+  const node = model.diagram.nodes.find((n) => n.id === id)
+  if (!node || node.kind !== "actor") return null
+  const base = actorBaseOf(id) ?? id
+  if (base !== id || rowActorsOf(model, base).length > 0) return "merge"
+  return rowEdgesOf(model, id).length >= 2 ? "split" : null
+}
+
+/** 図の点にある記号（絵か名前）。無ければ null */
+export function nodeAt(model: DiagramFileModel, point: Point): string | null {
+  for (const node of model.diagram.nodes) {
+    const cell = model.layout.at.get(node.id)
+    if (!cell) continue
+    const box = nodeBoxes(node, cell, model.layout.cell[1])
+    for (const r of [box.symbol, box.label]) {
+      if (point.x >= r.x && point.x <= r.x + r.w && point.y >= r.y && point.y <= r.y + r.h) {
+        return node.id
+      }
+    }
+  }
+  return null
+}
+
+/** 線の元を変えた図（線の id と、線の文字の t の持ち主も、変える） */
+function withEdgeFrom(
+  model: DiagramFileModel,
+  rows: readonly DataRow[],
+  edge: DiagramEdge,
+  from: string
+): { model: DiagramFileModel; rows: DataRow[] } {
+  const id = `${from}->${edge.to}`
+  const oldLabel = edgeLabelId(edge)
+  const newLabel = `label:${id}`
+  const existing = model.diagram.edges.find((e) => e.id === id)
+  const labels = existing
+    ? [...existing.labels, ...edge.labels.filter((l) => !existing.labels.includes(l))]
+    : edge.labels
+  const moved: DiagramEdge = {
+    ...edge,
+    id,
+    from,
+    labels,
+    basics: edge.basics || existing?.basics === true
+  }
+  const edges = model.diagram.edges
+    .filter((e) => e.id !== edge.id && e.id !== id)
+    .concat(moved)
+    .sort((a, b) => compareStrings(a.id, b.id))
+  const t = new Map(model.layout.t)
+  const kept = t.get(oldLabel)
+  t.delete(oldLabel)
+  if (kept !== undefined && !t.has(newLabel)) t.set(newLabel, kept)
+  const out: DataRow[] = []
+  for (const r of rows) {
+    if (r.id === edge.id || r.id === id) continue
+    if (r.id === oldLabel) {
+      if (!rows.some((x) => x.id === newLabel)) out.push({ ...r, id: newLabel })
+      continue
+    }
+    out.push(r)
+  }
+  out.push({
+    id,
+    kind: "edge",
+    from,
+    to: edge.to,
+    ...(moved.basics ? { basics: true } : {}),
+    ...(labels.length > 0 ? { labels: [...labels] } : {})
+  })
+  return {
+    model: {
+      ...model,
+      diagram: { ...model.diagram, edges },
+      layout: { ...model.layout, t }
+    },
+    rows: out.sort((a, b) => compareStrings(a.id, b.id))
+  }
+}
+
+/**
+ * 分けるときの、新しいアクターの升: 行のバウンダリ（線の先）の左で、ほかのものと重ならない、いちばん近い升。
+ * 近さは、1 つめのアクターの列と、バウンダリの行の升から測る（CLI の分けた形と同じ所を望む）
+ */
+function rowActorCell(
+  model: DiagramFileModel,
+  id: string,
+  label: string,
+  target: Cell,
+  column: number
+): Cell | null {
+  const right = target[0] - NODE_SPAN
+  if (right < 0) return null
+  const node: DiagramNode = { id, kind: "actor", label }
+  const withNode: DiagramFileModel = {
+    ...model,
+    diagram: { ...model.diagram, nodes: [...model.diagram.nodes, node] }
+  }
+  const before = new Set(layoutIssues(model.diagram, model.layout).overlaps.map(overlapKey))
+  const candidates: { cell: Cell; cost: number }[] = []
+  for (let r = Math.max(0, target[1] - 2 * NODE_SPAN); r <= target[1] + 2 * NODE_SPAN; r++) {
+    for (let c = 0; c <= right; c++) {
+      const cost = Math.abs(c - column) + Math.abs(r - target[1]) * 1.5
+      candidates.push({ cell: [c, r], cost })
+    }
+  }
+  candidates.sort((a, b) => a.cost - b.cost || a.cell[1] - b.cell[1] || a.cell[0] - b.cell[0])
+  for (const { cell } of candidates) {
+    const shown = previewMove(withNode, id, cell)
+    const hits = layoutIssues(shown.diagram, shown.layout).overlaps.filter(
+      (p) => !before.has(overlapKey(p)) && (p[0] === id || p[1] === id)
+    )
+    if (hits.length === 0) return cell
+  }
+  return null
+}
+
+/**
+ * まとめた形のアクターを、分ける（行ごとにアクターを出す）。2 つめからの行のアクター `<id>#<n>` を、
+ * その行のバウンダリの左の、空いたいちばん近い升に置き、その行の線を、そのアクターから引く。
+ * 空いた升が無ければ、断る。書き出しは、記号を動かすときと同じ道（CLI の作り直し）を通す
+ */
+export function splitActor(
+  model: DiagramFileModel,
+  id: string,
+  maxWidth: number = DEFAULT_MAX_WIDTH
+): MoveResult {
+  if (actorToggle(model, id) !== "split") return { ok: false, reason: "分けられるアクターでない" }
+  const node = model.diagram.nodes.find((n) => n.id === id)
+  const origin = model.layout.at.get(id)
+  if (!node || !origin) return { ok: false, reason: "図に無い記号" }
+  let shown: DiagramFileModel = model
+  let rows: DataRow[] = [...model.data.rows]
+  const rowEdges = rowEdgesOf(model, id)
+  for (let i = 1; i < rowEdges.length; i++) {
+    const edge = rowEdges[i]
+    const target = edge ? model.layout.at.get(edge.to) : undefined
+    if (!edge || !target) continue
+    const newId = `${id}${ACTOR_ROW_MARK}${String(i + 1)}`
+    const cell = rowActorCell(shown, newId, node.label, target, origin[0])
+    if (cell === null) {
+      return { ok: false, reason: `${edge.to} の左に、アクターを置く空いた升が無い` }
+    }
+    const added: DiagramNode = { id: newId, kind: "actor", label: node.label }
+    shown = previewMove(
+      {
+        ...shown,
+        diagram: {
+          ...shown.diagram,
+          nodes: [...shown.diagram.nodes, added].sort((a, b) => compareStrings(a.id, b.id))
+        }
+      },
+      newId,
+      cell
+    )
+    rows.push({ id: newId, kind: "actor", label: node.label, at: [cell[0], cell[1]] })
+    const next = withEdgeFrom(shown, rows, edge, newId)
+    shown = next.model
+    rows = next.rows
+  }
+  return relayout(model, shown, rows, maxWidth)
+}
+
+/**
+ * 分けた形のアクターを、まとめる（id は、1 つめでも、`#<n>` でもよい）。`#<n>` のアクターを消し、その線を、
+ * 1 つめのアクターから引く。線の文字が重なるなら、その t を選び直す（CLI の作り直しと同じ道）
+ */
+export function mergeActor(
+  model: DiagramFileModel,
+  id: string,
+  maxWidth: number = DEFAULT_MAX_WIDTH
+): MoveResult {
+  if (actorToggle(model, id) !== "merge") return { ok: false, reason: "まとめられるアクターでない" }
+  const base = actorBaseOf(id) ?? id
+  if (!model.layout.at.has(base)) return { ok: false, reason: `${base} が図に無い` }
+  const extra = rowActorsOf(model, base)
+  let shown: DiagramFileModel = model
+  let rows: DataRow[] = model.data.rows.filter((r) => !extra.includes(r.id))
+  for (const actor of extra) {
+    for (const edge of shown.diagram.edges.filter((e) => e.from === actor)) {
+      const next = withEdgeFrom(shown, rows, edge, base)
+      shown = next.model
+      rows = next.rows
+    }
+  }
+  const at = new Map(shown.layout.at)
+  for (const actor of extra) at.delete(actor)
+  shown = {
+    ...shown,
+    diagram: { ...shown.diagram, nodes: shown.diagram.nodes.filter((n) => !extra.includes(n.id)) },
+    layout: { ...shown.layout, at }
+  }
+  return relayout(model, shown, rows, maxWidth)
 }

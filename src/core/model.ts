@@ -195,3 +195,13 @@ export interface Layout {
 export function compareStrings(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0
 }
+
+/** 分けた形のアクターの id の、行の番号の前の印（`actor:<名前>#<n>`。SPEC 6.2 節） */
+export const ACTOR_ROW_MARK = "#"
+
+/** 分けた形の、2 つめからの行のアクターの id か（`actor:<名前>#<n>`、n は 2 から）。そうなら、1 つめの id */
+export function actorBaseOf(id: string): string | null {
+  const m = /^(actor:.*)#([0-9]+)$/.exec(id)
+  if (!m || m[1] === undefined || m[2] === undefined || Number(m[2]) < 2) return null
+  return m[1]
+}

@@ -1,4 +1,4 @@
-import { DEFAULT_MAX_WIDTH, layoutDiagram, type LayoutOptions } from "./layout.js"
+import { DEFAULT_MAX_WIDTH, layoutActors, type LayoutOptions } from "./layout.js"
 import { NO_FACTS, type UsecaseDef, type UsecaseFacts } from "./model.js"
 import { renderSvg } from "./svg.js"
 import type { PreviousLayout } from "./data.js"
@@ -8,6 +8,7 @@ export * from "./model.js"
 export { buildDiagram, DEFAULT_ACTOR, SAME_SCREEN } from "./diagram.js"
 export {
   DEFAULT_MAX_WIDTH,
+  layoutActors,
   layoutDiagram,
   type LayoutOptions,
   type LayoutResult
@@ -57,7 +58,7 @@ export function generateDiagrams(
   const files = plan.parts.map((part) => {
     const previous = previousOf(part)
     const options: LayoutOptions = previous ? { maxWidth, previous } : { maxWidth }
-    const { diagram, layout, warnings } = layoutDiagram(part.diagram, options)
+    const { diagram, layout, warnings } = layoutActors(part.diagram, part.split, options)
     return {
       fileName: part.fileName,
       start: part.start,
@@ -110,6 +111,11 @@ export {
   previewNameSide,
   canSetNameSide,
   setNameSide,
+  actorToggle,
+  nodeAt,
+  splitActor,
+  mergeActor,
+  type ActorToggle,
   type NameSide,
   type DiagramFileModel,
   type ReadFileResult,

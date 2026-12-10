@@ -1,4 +1,5 @@
 import {
+  ACTOR_ROW_MARK,
   compareStrings,
   type Diagram,
   type DiagramEdge,
@@ -105,7 +106,12 @@ export function buildDiagram(
   /** 分けた図（SPEC 5.1 節）のとき、図に入れるシーン。null なら全部 */
   only: ReadonlySet<SceneDef> | null = null,
   /** 同じ操作を始める画面を、1 つにまとめるか（SPEC 5.1 節。分けるかを決めるときだけ、まとめずに見る） */
-  mergeScreens = true
+  mergeScreens = true,
+  /**
+   * 同じアクターが 2 つ以上の行の操作をするとき、行ごとにアクターを出すか（分けた形。SPEC 6.2 節）。
+   * 2 つめからの行のアクターの id は `actor:<名前>#<n>`（そのアクターの何番めの行か）
+   */
+  splitActors = false
 ): BuildResult {
   const warnings: string[] = []
   const inc = (scene: SceneDef): boolean => only === null || only.has(scene)
@@ -177,6 +183,17 @@ export function buildDiagram(
     (sources.get(scene)?.length ?? 0) > 0 ||
     (scene.subject !== "user" && triggersOf(scene).length > 0)
 
+  /** 基本コースの、図に入れる操作（行。SPEC 6.2 節） */
+  const operations = basicsScenes.filter((s) => s.subject === "user" && inc(s))
+  /** アクターの記号の id の名前。分けた形では、2 つめからの行は `<名前>#<n>` */
+  const actorIdName = (scene: SceneDef, name: string): string => {
+    const index = operations.indexOf(scene)
+    if (!splitActors || index < 0) return name
+    const n =
+      operations.slice(0, index).filter((s) => (s.actor ?? DEFAULT_ACTOR) === name).length + 1
+    return n >= 2 ? `${name}${ACTOR_ROW_MARK}${String(n)}` : name
+  }
+
   const ends = new Map<SceneDef, SceneEnds>()
   for (const scene of usecase.scenes) {
     if (!inc(scene)) continue
@@ -184,7 +201,8 @@ export function buildDiagram(
     const shown = hasIncoming(scene) ? scene.body : scene.key
     if (scene.subject === "user" && scene.course !== "goals") {
       // 操作を受けるバウンダリ: `@boundary`、始める画面（それぞれ）、ユースケースの名前の順
-      const actor = addNode("actor", scene.actor ?? DEFAULT_ACTOR, scene.actor ?? DEFAULT_ACTOR)
+      const actorName = scene.actor ?? DEFAULT_ACTOR
+      const actor = addNode("actor", actorName, actorName, actorIdName(scene, actorName))
       if (scene.boundary === null && triggersOf(scene).length === 0 && startedElsewhere(scene)) {
         // 画面でない所からだけ始めている: バウンダリを出さず、アクターから直に（SPEC 4.4 節）
         ends.set(scene, {

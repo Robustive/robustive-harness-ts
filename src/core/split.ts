@@ -1,5 +1,6 @@
 import { buildDiagram, sceneSources, UNCALLED, type BuildResult } from "./diagram.js"
 import {
+  actorBaseOf,
   compareStrings,
   type Diagram,
   type NodeKind,
@@ -20,7 +21,13 @@ export interface DiagramPart {
    * つながりの無いシーンの図は、UNCONNECTED
    */
   readonly start: string | null
+  /** 組み立てた図（同じアクターの操作の行は、1 つのアクターにまとめた形） */
   readonly diagram: Diagram
+  /**
+   * 同じアクターが 2 つ以上の行の操作をするとき、行ごとにアクターを出した形（SPEC 6.2 節）。
+   * そういうアクターが無ければ null
+   */
+  readonly split: Diagram | null
 }
 
 export interface PlanResult {
@@ -97,6 +104,16 @@ function controlWarnings(built: BuildResult): string[] {
   return out
 }
 
+/** 行ごとにアクターを出した形（SPEC 6.2 節）。分けるアクターが無ければ null */
+function splitOf(
+  usecase: UsecaseDef,
+  facts: UsecaseFacts,
+  only: ReadonlySet<SceneDef> | null
+): Diagram | null {
+  const { diagram } = buildDiagram(usecase, facts, only, true, true)
+  return diagram.nodes.some((n) => actorBaseOf(n.id) !== null) ? diagram : null
+}
+
 /**
  * 1 つのユースケースの図を、何枚に分けるかを決めて、それぞれを組み立てる（SPEC 5.1 節）。
  * 条件の文字の無い流れの線が、1 つのバウンダリから 2 本以上出るなら、始まりの操作ごとに 1 枚。
@@ -107,7 +124,14 @@ export function planDiagrams(usecase: UsecaseDef, facts: UsecaseFacts): PlanResu
   const full = buildDiagram(usecase, facts)
   const warnings = [...full.warnings]
   const single: PlanResult = {
-    parts: [{ fileName: `${usecase.name}.robustive.svg`, start: null, diagram: full.diagram }],
+    parts: [
+      {
+        fileName: `${usecase.name}.robustive.svg`,
+        start: null,
+        diagram: full.diagram,
+        split: splitOf(usecase, facts, null)
+      }
+    ],
     warnings: [...warnings, ...controlWarnings(full)]
   }
   // 分けるかどうかは、まとめる前の、画面ごとに決める（SPEC 5.1 節）
@@ -171,7 +195,12 @@ export function planDiagrams(usecase: UsecaseDef, facts: UsecaseFacts): PlanResu
     for (const s of reach) covered.add(s)
     const built = buildDiagram(usecase, facts, reach)
     for (const w of controlWarnings(built)) if (!warnings.includes(w)) warnings.push(w)
-    parts.push({ fileName: nameFor(start.key), start: sceneLabel(start), diagram: built.diagram })
+    parts.push({
+      fileName: nameFor(start.key),
+      start: sceneLabel(start),
+      diagram: built.diagram,
+      split: splitOf(usecase, facts, reach)
+    })
   }
   const rest = new Set(usecase.scenes.filter((s) => !covered.has(s)))
   if (rest.size > 0) {
@@ -181,7 +210,12 @@ export function planDiagrams(usecase: UsecaseDef, facts: UsecaseFacts): PlanResu
     )
     const built = buildDiagram(usecase, facts, rest)
     for (const w of controlWarnings(built)) if (!warnings.includes(w)) warnings.push(w)
-    parts.push({ fileName, start: UNCONNECTED, diagram: built.diagram })
+    parts.push({
+      fileName,
+      start: UNCONNECTED,
+      diagram: built.diagram,
+      split: splitOf(usecase, facts, rest)
+    })
   }
   return { parts, warnings }
 }

@@ -1,6 +1,10 @@
 import { NODE_SPAN } from "../../src/core/geometry.js"
 import {
+  actorToggle,
+  mergeActor,
+  nodeAt,
   readDiagramFile,
+  splitActor,
   writeDiagramFile,
   type Cell,
   type DiagramFileModel
@@ -46,7 +50,15 @@ type Grab =
 let drag: { grab: Grab; pointerId: number } | null = null
 
 const HINT =
-  "記号を掴んで升から升へ、線の文字を掴んで線に沿って、名前を掴んで記号の上下左右へ、動かせます。"
+  "記号を掴んで升から升へ、線の文字を掴んで線に沿って、名前を掴んで記号の上下左右へ、動かせます。" +
+  "2 つ以上の行の操作をするアクターは、ダブルクリックで、分ける・まとめるを切り替えます。"
+/** アクターの上に来たときの手がかり（切り替えの向きごと） */
+const TOGGLE_HINT = {
+  split: "ダブルクリックで、このアクターを、行ごとに分けます。",
+  merge: "ダブルクリックで、このアクターを、1 つにまとめます。"
+} as const
+/** 状態の行に、アクターの手がかりを出しているか（離れたら、HINT に戻す） */
+let hinting = false
 
 const MOVABLE = new Set(["actor", "boundary", "control", "entity"])
 
@@ -60,7 +72,7 @@ function svgOf(): SVGSVGElement | null {
 }
 
 /** 画面の点を、図の座標（SVG の px）に */
-function toDiagram(e: PointerEvent): Point | null {
+function toDiagram(e: MouseEvent): Point | null {
   const svg = svgOf()
   const m = svg?.getScreenCTM()
   if (!svg || !m) return null
@@ -151,7 +163,26 @@ diagramEl.addEventListener("pointerdown", (e) => {
   e.preventDefault()
 })
 
+/** 掴んでいないとき: 切り替えられるアクターの上なら、状態の行に手がかりを出す */
+function hover(e: PointerEvent): void {
+  if (!model) return
+  const point = toDiagram(e)
+  const id = point ? nodeAt(model, point) : null
+  const toggle = id === null ? null : actorToggle(model, id)
+  if (toggle !== null) {
+    setStatus(TOGGLE_HINT[toggle])
+    hinting = true
+  } else if (hinting) {
+    setStatus(HINT)
+    hinting = false
+  }
+}
+
 diagramEl.addEventListener("pointermove", (e) => {
+  if (model && !drag) {
+    hover(e)
+    return
+  }
   if (!model || !drag || e.pointerId !== drag.pointerId) return
   const point = toDiagram(e)
   if (!point) return
@@ -212,6 +243,31 @@ function finish(e: PointerEvent, cancel: boolean): void {
 }
 
 diagramEl.addEventListener("pointerup", (e) => finish(e, false))
+
+// アクターをダブルクリック: 分ける・まとめる（SPEC 9.1 節）。掴んだ記号は、掴む間 diagramEl が受けるので、
+// 記号は、点から探す
+diagramEl.addEventListener("dblclick", (e) => {
+  if (!model || drag) return
+  const point = toDiagram(e)
+  const id = point ? nodeAt(model, point) : null
+  const toggle = id === null ? null : actorToggle(model, id)
+  if (id === null || toggle === null) return
+  const result = toggle === "split" ? splitActor(model, id) : mergeActor(model, id)
+  hinting = false
+  if (!result.ok) {
+    setStatus(
+      `${toggle === "split" ? "分けられません" : "まとめられません"}: ${result.reason}`,
+      true
+    )
+    return
+  }
+  model = result.model
+  draw(model)
+  setStatus(
+    toggle === "split" ? "アクターを、行ごとに分けました。" : "アクターを、1 つにまとめました。"
+  )
+  vscode.postMessage({ type: "edit", text: result.svg })
+})
 diagramEl.addEventListener("pointercancel", (e) => finish(e, true))
 
 window.addEventListener("message", (e: MessageEvent<unknown>) => {

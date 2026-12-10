@@ -191,7 +191,7 @@ describe("エディタで動かした図は、CLI の check を通り、generate
     {
       name: "見本の定義",
       from: DIAGRAMS_DIR,
-      args: ["saveNote.ts", "placeOrder.ts", "registerLongNames.ts"].map((f) =>
+      args: ["saveNote.ts", "placeOrder.ts", "registerLongNames.ts", "reserveSeat.ts"].map((f) =>
         join(ROOT, "examples", "scenes", f)
       )
     },
@@ -484,8 +484,8 @@ describe("線の文字の位置（t）と、名前の側を動かす（T-4.7）"
       writeFileSync(path, writeDiagramFile(model), "utf8")
     }
     expect(edits).toBeGreaterThan(2)
-    const args = ["saveNote.ts", "placeOrder.ts", "registerLongNames.ts"].map((f) =>
-      join(ROOT, "examples", "scenes", f)
+    const args = ["saveNote.ts", "placeOrder.ts", "registerLongNames.ts", "reserveSeat.ts"].map(
+      (f) => join(ROOT, "examples", "scenes", f)
     )
     const quiet = { stdout: () => undefined, stderr: () => undefined }
     const before = svgFiles(out).map((p) => readFileSync(p, "utf8"))

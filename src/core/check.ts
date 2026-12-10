@@ -2,7 +2,7 @@ import { type DiagramData, previousLayoutOf } from "./data.js"
 import { NODE_SPAN, UNIT_WIDTH, edgeLabelId, nodeBoxes } from "./geometry.js"
 import { layoutDiagram } from "./layout.js"
 import { layoutIssues } from "./measure.js"
-import { compareStrings, type Cell, type Diagram, type Layout } from "./model.js"
+import { actorBaseOf, compareStrings, type Cell, type Diagram, type Layout } from "./model.js"
 import type { DiagramPart } from "./split.js"
 import { FORMAT_VERSION } from "./svg.js"
 
@@ -39,6 +39,24 @@ function rowKey(row: {
   return `${row.id} (${parts.join(", ")})`
 }
 
+/** 分けた形のアクター（`actor:<名前>#<n>`）を、1 つめのアクターに読み替える */
+const mergedId = (id: string): string =>
+  id.replace(/(actor:(?:(?!->).)*?)#([0-9]+)(?=->|$)/g, (all, base: string, n: string) =>
+    Number(n) >= 2 ? base : all
+  )
+
+/** データの行の id、線の元と先を、まとめた形に読み替える */
+function merged<T extends { readonly id: string; readonly from?: string; readonly to?: string }>(
+  row: T
+): T {
+  return {
+    ...row,
+    id: mergedId(row.id),
+    ...(row.from !== undefined ? { from: mergedId(row.from) } : {}),
+    ...(row.to !== undefined ? { to: mergedId(row.to) } : {})
+  }
+}
+
 const pairs = (list: readonly (readonly [string, string])[], sep: string): string =>
   list.map(([a, b]) => `${a} ${sep} ${b}`).join("、")
 
@@ -69,17 +87,26 @@ export function checkDiagram(part: DiagramPart, maxWidth: number, data: DiagramD
       warnings: []
     }
   }
-  // 定義から作る図（エンティティのまとめ方は、ファイルから引き継ぐ）
-  const { diagram } = layoutDiagram(part.diagram, { maxWidth, previous: previousLayoutOf(data) })
+  // 定義から作る図（エンティティのまとめ方は、ファイルから引き継ぐ）。アクターの形も、ファイルのとおり
+  const wasSplit = data.rows.some((r) => actorBaseOf(r.id) !== null)
+  const source = wasSplit && part.split !== null ? part.split : part.diagram
+  const { diagram: expectedDiagram } = layoutDiagram(source, {
+    maxWidth,
+    previous: previousLayoutOf(data)
+  })
+  // アクターをまとめた形か、分けた形かは、見せ方なので、比べない（`#<n>` のアクターを、1 つめと見て比べる。
+  // SPEC 6.2 節）
   const expected = new Set<string>()
-  const kindOf = new Map(diagram.nodes.map((n) => [n.id, n.kind]))
-  for (const node of diagram.nodes) expected.add(rowKey(node))
-  for (const edge of diagram.edges) {
+  const kindOf = new Map(expectedDiagram.nodes.map((n) => [n.id, n.kind]))
+  for (const node of expectedDiagram.nodes) expected.add(rowKey(merged(node)))
+  for (const edge of expectedDiagram.edges) {
     // エンティティへの線は、エンティティの for で分かるので、行を持たない
-    if (kindOf.get(edge.to) !== "entity") expected.add(rowKey({ ...edge, kind: "edge" }))
-    if (edge.labels.length > 0) expected.add(rowKey({ id: edgeLabelId(edge), kind: "label" }))
+    if (kindOf.get(edge.to) !== "entity") expected.add(rowKey(merged({ ...edge, kind: "edge" })))
+    if (edge.labels.length > 0) {
+      expected.add(rowKey(merged({ id: edgeLabelId(edge), kind: "label" })))
+    }
   }
-  const actual = new Set(data.rows.map(rowKey))
+  const actual = new Set(data.rows.map((r) => rowKey(merged(r))))
   const missing = [...expected].filter((k) => !actual.has(k)).sort(compareStrings)
   const extra = [...actual].filter((k) => !expected.has(k)).sort(compareStrings)
   const errors: string[] = []
@@ -87,7 +114,33 @@ export function checkDiagram(part: DiagramPart, maxWidth: number, data: DiagramD
   if (extra.length > 0) errors.push(`図に余る: ${extra.join("、")}`)
   if (errors.length > 0) return { errors, warnings: [] }
 
-  // ファイルの位置のままで、重なりと、線の通り方を見る
+  // ファイルの位置のままで、重なりと、線の通り方を見る。アクターと、アクターからの線は、ファイルの行のとおり
+  const fileActors = data.rows.filter((r) => r.kind === "actor")
+  const actorIds = new Set(fileActors.map((r) => r.id))
+  const diagram: Diagram = {
+    ...expectedDiagram,
+    nodes: [
+      ...expectedDiagram.nodes.filter((n) => n.kind !== "actor"),
+      ...fileActors.map((r) => ({ id: r.id, kind: "actor" as const, label: r.label ?? r.id }))
+    ].sort((a, b) => compareStrings(a.id, b.id)),
+    edges: [
+      ...expectedDiagram.edges.filter((e) => kindOf.get(e.from) !== "actor"),
+      ...data.rows.flatMap((r) =>
+        r.kind === "edge" && r.from !== undefined && r.to !== undefined && actorIds.has(r.from)
+          ? [
+              {
+                id: r.id,
+                from: r.from,
+                to: r.to,
+                labels: r.labels ?? [],
+                basics: r.basics === true,
+                arrow: true
+              }
+            ]
+          : []
+      )
+    ].sort((a, b) => compareStrings(a.id, b.id))
+  }
   const byId = new Map(data.rows.map((r) => [r.id, r]))
   const at = new Map<string, Cell>()
   let maxC = NODE_SPAN

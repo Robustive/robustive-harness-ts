@@ -25,6 +25,12 @@
 | --- | --- |
 | [registerMember](registerMember.robustive.svg) | |
 
+## reserveSeat
+
+| 図 | 誤り |
+| --- | --- |
+| [reserveSeat](reserveSeat.robustive.svg) | |
+
 ## saveNote
 
 | 図 | 誤り |

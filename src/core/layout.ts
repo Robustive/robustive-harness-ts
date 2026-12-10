@@ -30,6 +30,7 @@ import { improveLayout } from "./improve.js"
 import { layeredSeed, type Seed } from "./layered.js"
 import { measureLayout } from "./measure.js"
 import {
+  actorBaseOf,
   compareStrings,
   type Cell,
   type Diagram,
@@ -157,6 +158,30 @@ export function layoutDiagram(
     }
   }
   return best
+}
+
+/**
+ * 同じアクターが 2 つ以上の行の操作をする図の、置き方（SPEC 6.2 節）。merged はアクターを 1 つにまとめた形、
+ * split は行ごとにアクターを出した形（無ければ null）。
+ * 位置を引き継ぐときは、今のファイルの形（`actor:<名前>#<n>` の記号があれば、分けた形）を保つ。
+ * 全部を置き直すときは、まとめた形で置き、点数のどれかが 0 でないときだけ、分けた形も作り、
+ * どれも悪くせず、1 つ以上を良くするときに、分けた形を採る
+ */
+export function layoutActors(
+  merged: Diagram,
+  split: Diagram | null,
+  options: LayoutOptions = { maxWidth: DEFAULT_MAX_WIDTH }
+): LayoutResult {
+  if (split === null) return layoutDiagram(merged, options)
+  if (options.previous !== undefined) {
+    const wasSplit = [...options.previous.nodes.keys()].some((id) => actorBaseOf(id) !== null)
+    return layoutDiagram(wasSplit ? split : merged, options)
+  }
+  const first = layoutDiagram(merged, options)
+  const score = scoreOf(first, options.maxWidth)
+  if (score.every((x) => x === 0)) return first
+  const other = layoutDiagram(split, options)
+  return dominates(scoreOf(other, options.maxWidth), score) ? other : first
 }
 
 /**
