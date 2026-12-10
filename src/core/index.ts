@@ -11,7 +11,7 @@ export {
   type LayoutOptions,
   type LayoutResult
 } from "./layout.js"
-export { renderSvg, edgeRoute, FORMAT_VERSION } from "./svg.js"
+export { renderSvg, edgeRoute, edgeLabelIn, FORMAT_VERSION } from "./svg.js"
 export { splitSceneName, usecaseNameOf } from "./sceneName.js"
 
 export interface DiagramFile {

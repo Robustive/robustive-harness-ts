@@ -32,8 +32,6 @@ export const LABEL_MAX_WIDTH = NODE_WIDTH - LABEL_PADDING_X * 2
 const EDGE_LABEL_PAD_X = 3
 /** 線の文字の、升の左右の余白（下地を含めて、升に収まる） */
 const EDGE_LABEL_MARGIN_X = 6
-/** 線の文字の、升の上下の余白の合計 */
-const EDGE_LABEL_PADDING_Y = 8
 
 /** 横 cols 升の線の文字を、折り返す幅 */
 export function edgeLabelMaxWidth(cols: number): number {
@@ -63,26 +61,19 @@ export function edgeLabelId(edge: DiagramEdge): string {
   return `label:${edge.id}`
 }
 
-/** 線の文字の形: 行（1 本にまとめた線は、文字ごとに行を分ける）と、占める升の数 */
+/** 線の文字の形: 行（1 本にまとめた線は、文字ごとに行を分ける）と、折り返した幅の升の数、白い下地の大きさ */
 export interface EdgeLabelShape {
   readonly lines: readonly string[]
+  /** 折り返した幅の、細かい升の数（1 か EDGE_LABEL_SPAN） */
   readonly cols: number
-  readonly rows: number
-}
-
-/**
- * 線の文字が占める、細かい升の縦の数。線の通る点（文字の縦の中心）を、記号の中心と同じ高さ
- * （升の上から SYMBOL_CENTER_Y）に置けるだけの高さを取る（基本コースの線が、斜めにならないように）。
- * 文字の半分が SYMBOL_CENTER_Y より高いときは、文字の高さだけ
- */
-export function edgeLabelRows(lines: number, unitHeight: number): number {
-  const text = lines * LINE_HEIGHT + EDGE_LABEL_PADDING_Y
-  const need = text / 2 <= SYMBOL_CENTER_Y ? SYMBOL_CENTER_Y + text / 2 : text
-  return Math.max(1, Math.ceil(need / unitHeight))
+  /** 白い下地の幅 */
+  readonly w: number
+  /** 白い下地の高さ */
+  readonly h: number
 }
 
 /** 線の文字の形。文字の無い線は null */
-export function edgeLabelShape(edge: DiagramEdge, unitHeight: number): EdgeLabelShape | null {
+export function edgeLabelShape(edge: DiagramEdge): EdgeLabelShape | null {
   if (edge.labels.length === 0) return null
   const wrap = (cols: number): { lines: string[]; brokeWord: boolean } => {
     const parts = edge.labels.map((l) => wrapTextDetail(l, edgeLabelMaxWidth(cols), FONT_SIZE))
@@ -98,8 +89,40 @@ export function edgeLabelShape(edge: DiagramEdge, unitHeight: number): EdgeLabel
     !narrow.brokeWord &&
     narrow.lines.length <= wide.lines.length + 1
   const lines = one ? narrow.lines : wide.lines
-  const cols = one ? 1 : EDGE_LABEL_SPAN
-  return { lines, cols, rows: edgeLabelRows(lines.length, unitHeight) }
+  let w = 0
+  for (const line of lines) w = Math.max(w, textWidth(line, FONT_SIZE))
+  return {
+    lines,
+    cols: one ? 1 : EDGE_LABEL_SPAN,
+    w: w + EDGE_LABEL_PAD_X * 2,
+    h: lines.length * LINE_HEIGHT + 2
+  }
+}
+
+/**
+ * 線の文字と、ほかの記号の絵、名前、線の文字との間に、少なくとも空ける幅（SPEC 7.1 節。R2 を、四角どうしで確かめる）
+ */
+export const EDGE_LABEL_CLEARANCE = 4
+/** 矢印の長さ */
+export const ARROW_LENGTH = 9
+/** 線の両端（記号の縁）から、文字で隠さない長さ（矢印が見えるように） */
+export const EDGE_END_CLEAR = ARROW_LENGTH + 4
+
+/** 線の文字の t（線の上の割合）の、試す値。0.5 に近い順（同じ点数なら、中ほどを選ぶ） */
+export const EDGE_LABEL_TS: readonly number[] = (() => {
+  const out: number[] = [50]
+  for (let d = 5; d <= 30; d += 5) out.push(50 - d, 50 + d)
+  return out.map((x) => x / 100)
+})()
+/** 線の文字の t の既定 */
+export const DEFAULT_EDGE_LABEL_T = 0.5
+
+/**
+ * 文字のある記号の間を、縦に並べるときの、文字のための空き（細かい升の数。SPEC 7.1 節）。
+ * 文字の高さと、上下の空きが、入るだけ
+ */
+export function edgeLabelGapRows(shape: EdgeLabelShape, unitHeight: number): number {
+  return Math.max(1, Math.ceil((shape.h + EDGE_LABEL_CLEARANCE * 2) / unitHeight))
 }
 
 export interface Point {
@@ -114,39 +137,66 @@ export interface Rect {
   readonly h: number
 }
 
-/** 占める升（左上の細かい升から、横 cols、縦 rows）の範囲 */
-export function blockRect(cell: Cell, cols: number, rows: number, unitHeight: number): Rect {
-  return {
-    x: cell[0] * UNIT_WIDTH,
-    y: cell[1] * unitHeight,
-    w: cols * UNIT_WIDTH,
-    h: rows * unitHeight
-  }
+/** 線分 a-b を、両端の記号の縁（中心から ra、rb）で切った区間。短くて残らなければ null */
+export function clipSegment(
+  a: Point,
+  b: Point,
+  ra: number,
+  rb: number
+): { s: Point; e: Point } | null {
+  const len = Math.hypot(b.x - a.x, b.y - a.y)
+  if (len <= ra + rb) return null
+  const ux = (b.x - a.x) / len
+  const uy = (b.y - a.y) / len
+  return { s: { x: a.x + ux * ra, y: a.y + uy * ra }, e: { x: b.x - ux * rb, y: b.y - uy * rb } }
 }
 
-export function rectCenter(r: Rect): Point {
-  return { x: r.x + r.w / 2, y: r.y + r.h / 2 }
+/** 線の文字の置き場: 中心（切った区間の上の、割合 t の点）と、白い下地の範囲 */
+export interface EdgeLabelPlace {
+  readonly center: Point
+  readonly rect: Rect
+  /** 文字が、線の両端（矢印）を隠さないか */
+  readonly clearsEnds: boolean
 }
 
 /**
- * 線の文字の升の、線が通る点（文字の中心）。横は升の中ほど。縦は、升に収まる範囲で、記号の中心と同じ高さ
- * （記号の升と同じ行の文字なら、横の線がまっすぐになる）
+ * 線の文字の置き場（SPEC 7.1 節）。線は、元の記号の中心 a から、先の記号の中心 b へ、まっすぐ。
+ * 文字の中心は、記号の縁で切った区間の、元の側からの割合 t の点。区間が残らなければ null
  */
-export function edgeLabelCenter(shape: EdgeLabelShape, cell: Cell, unitHeight: number): Point {
-  const block = blockRect(cell, shape.cols, shape.rows, unitHeight)
-  const half = (shape.lines.length * LINE_HEIGHT + EDGE_LABEL_PADDING_Y) / 2
-  const y = Math.max(half, Math.min(SYMBOL_CENTER_Y, block.h - half))
-  return { x: block.x + block.w / 2, y: block.y + y }
+export function edgeLabelPlace(
+  shape: EdgeLabelShape,
+  a: Point,
+  ra: number,
+  b: Point,
+  rb: number,
+  t: number
+): EdgeLabelPlace | null {
+  const seg = clipSegment(a, b, ra, rb)
+  if (!seg) return null
+  const { s, e } = seg
+  const center = { x: s.x + (e.x - s.x) * t, y: s.y + (e.y - s.y) * t }
+  const rect = { x: center.x - shape.w / 2, y: center.y - shape.h / 2, w: shape.w, h: shape.h }
+  const len = Math.hypot(e.x - s.x, e.y - s.y)
+  const k = Math.min(1, EDGE_END_CLEAR / len)
+  const s2 = { x: s.x + (e.x - s.x) * k, y: s.y + (e.y - s.y) * k }
+  const e2 = { x: e.x - (e.x - s.x) * k, y: e.y - (e.y - s.y) * k }
+  const clearsEnds = !segmentHitsRect(s, s2, rect) && !segmentHitsRect(e2, e, rect)
+  return { center, rect, clearsEnds }
 }
 
-/** 線の文字の、白い下地の範囲（升の中に収まる）。線が通ると読みにくい所 */
-export function edgeLabelRect(shape: EdgeLabelShape, cell: Cell, unitHeight: number): Rect {
-  const c = edgeLabelCenter(shape, cell, unitHeight)
-  let w = 0
-  for (const line of shape.lines) w = Math.max(w, textWidth(line, FONT_SIZE))
-  w += EDGE_LABEL_PAD_X * 2
-  const h = shape.lines.length * LINE_HEIGHT + 2
-  return { x: c.x - w / 2, y: c.y - h / 2, w, h }
+/** 四角を、まわりに m だけ広げる */
+export function inflateRect(r: Rect, m: number): Rect {
+  return { x: r.x - m, y: r.y - m, w: r.w + m * 2, h: r.h + m * 2 }
+}
+
+/** 四角が掛かる、細かい升の範囲（左の列、上の行、右の列、下の行。端を含む） */
+export function rectCells(r: Rect, unitHeight: number): [number, number, number, number] {
+  return [
+    Math.floor(r.x / UNIT_WIDTH),
+    Math.floor(r.y / unitHeight),
+    Math.ceil((r.x + r.w) / UNIT_WIDTH) - 1,
+    Math.ceil((r.y + r.h) / unitHeight) - 1
+  ]
 }
 
 /** 記号の升の、記号の中心（名前を下に出すとき） */

@@ -158,8 +158,10 @@ export interface Layout {
   readonly cell: readonly [number, number]
   /** 細かい升の、列の数、行の数 */
   readonly size: readonly [number, number]
-  /** 記号の id と、線の文字の id（`label:<線の id>`）から、左上の升 */
+  /** 記号の id から、左上の升 */
   readonly at: ReadonlyMap<string, Cell>
+  /** 線の文字の id（`label:<線の id>`）から、線の上の割合 t（元の記号の縁が 0、先の記号の縁が 1。SPEC 7.1 節） */
+  readonly t: ReadonlyMap<string, number>
 }
 
 /** 文字の並びを、環境に寄らない順で比べる（UTF-16 の符号の順） */

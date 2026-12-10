@@ -1,11 +1,18 @@
 import {
+  CLIP_RADIUS,
+  EDGE_LABEL_CLEARANCE,
+  EDGE_LABEL_TS,
+  NODE_SPAN,
   UNIT_WIDTH,
-  edgeLabelCenter,
-  edgeLabelRect,
+  edgeLabelPlace,
+  inflateRect,
   nodeBoxes,
   nodeCenter,
   pathHitsRect,
   pathsCross,
+  rectCells,
+  rectsOverlap,
+  type EdgeLabelPlace,
   type EdgeLabelShape,
   type NodeBoxes,
   type Point,
@@ -17,13 +24,14 @@ import { compareStrings, type Cell, type DiagramEdge, type DiagramNode } from ".
  * 置いたあとの直し（SPEC 6.6 節）。初めの置き方（重みの小さい升を、1 つずつ選ぶ）のあとで、
  * 図の全体の点数が下がる動きを、決まった順で試して、採る。点数は、大事さの順の組（辞書の順で比べる。
  * 上のものを悪くして、下のものを良くする動きは、採らない。ユーザーの決定）:
+ * 0. 重なり（R2）: 線の文字が、記号の絵か名前、ほかの線の文字に重なる数と、線の両端（矢印）を隠す数。0 であること
  * 1. 横幅の上限（SPEC 6.5 節）を超えた、細かい升の列の数
- * 2. 線どうしが交わる組の数
- * 3. 線と文字の重なり: 線が、記号の名前（両端の記号の名前も、同じに数える）、ほかの線の文字、
- *    両端でない記号の絵の上を通る数
+ * 2. 線どうしが交わる組の数と、線が、ほかの線の文字の上を通る数（文字は、線の上にあるので）
+ * 3. 線と文字の重なり: 線が、記号の名前（両端の記号の名前も、同じに数える）、両端でない記号の絵の上を通る数
  * 4. そのほか: 線の長さ（細かい升の幅 1 つ分あたり LENGTH_COST）、わずかに斜めの線（SLANT_COST）、
- *    図の大きさ（空の列と行を詰めたあとの、列と行の数。AREA_COST）の和
- * 重なり（R2）は、格子の升を 2 つのものが占めない形でしか動かさないので、起きない。
+ *    線の文字の、線の中ほどからのずれ（LABEL_SHIFT_COST）、図の大きさ（AREA_COST）の和
+ * 線は、記号から記号へ、まっすぐ。線の文字は、その線の上の割合 t の点に置く（SPEC 7.1 節）。
+ * 記号は、格子の升を 2 つのものが占めない形でしか動かさない。線の文字の重なりは、四角どうしで確かめる。
  */
 
 /**
@@ -35,39 +43,45 @@ const SLANT_COST = 8
 const LENGTH_COST = 1
 /** 図の幅と高さ、細かい升の幅 1 つ分あたりの点 */
 const AREA_COST = 3
-/** 1 つのものを動かす先を探す範囲（細かい升の数。今の升から、縦横に） */
+/** 線の文字の、線の中ほど（t = 0.5）からのずれ 1 あたりの点 */
+const LABEL_SHIFT_COST = 6
+/** 1 つの記号を動かす先を探す範囲（細かい升の数。今の升から、縦横に） */
 const MOVE_RADIUS = 4
-/** 線の文字を置き直す先を探す範囲（線の中ほどの、まわりの細かい升の数） */
-const LABEL_RADIUS = 3
 /** まとまり（枝）を、縦にずらす量（細かい升の数） */
 const GROUP_SHIFTS = [-6, -4, -2, 2, 4, 6]
 /** まとまりの大きさの上限（記号の数の割合）。これより大きいものは、動かさない */
 const GROUP_MAX_SHARE = 0.6
 /** 繰り返しの上限（すべての動きを、ひと通り試すのを 1 回と数える） */
 const MAX_ROUNDS = 12
+/** 線の文字の置き場が無いとき、記号の間をあける回数の上限 */
+const MAX_WIDENS = 60
 /** 下がったと見なす、点の差の下限（小数の誤差で、行き来しないように） */
 const EPSILON = 1e-6
 
-/** 点数の組: [横幅の上限を超えた列, 線どうしの交わり, 線と文字の重なり, そのほか]（小さいほど良い） */
-type Score = [number, number, number, number]
+/** 点数の組: [重なり, 横幅の上限を超えた列, 線の交わり, 線と文字の重なり, そのほか]（小さいほど良い） */
+type Score = [number, number, number, number, number]
 
-const ZERO: Score = [0, 0, 0, 0]
+const ZERO: Score = [0, 0, 0, 0, 0]
 
 function add(a: Score, b: Score): Score {
-  return [a[0] + b[0], a[1] + b[1], a[2] + b[2], a[3] + b[3]]
+  return [a[0] + b[0], a[1] + b[1], a[2] + b[2], a[3] + b[3], a[4] + b[4]]
 }
 
-/** a が b より良い（辞書の順で小さい）か。数えるもの（初めの 3 つ）は、ちょうどで比べる */
+function sub(a: Score, b: Score): Score {
+  return [a[0] - b[0], a[1] - b[1], a[2] - b[2], a[3] - b[3], a[4] - b[4]]
+}
+
+/** a が b より良い（辞書の順で小さい）か。数えるもの（初めの 4 つ）は、ちょうどで比べる */
 function better(a: Score, b: Score): boolean {
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < 4; i++) {
     const x = a[i] ?? 0
     const y = b[i] ?? 0
     if (x !== y) return x < y
   }
-  return a[3] < b[3] - EPSILON
+  return a[4] < b[4] - EPSILON
 }
 
-/** 格子に置いたもの（記号か、線の文字）の、左上の升と大きさ */
+/** 格子に置いた記号の、左上の升と大きさ */
 export interface Placed {
   readonly cell: Cell
   readonly cols: number
@@ -75,8 +89,12 @@ export interface Placed {
 }
 
 export interface Improved {
-  /** 記号と線の文字の升（空の列と行は、詰めてある） */
-  readonly items: Map<string, Placed>
+  /** 記号の升（空の列と行は、詰めてある。左上が 0, 0） */
+  readonly at: Map<string, Cell>
+  /** 線の文字の t（線の id から） */
+  readonly t: Map<string, number>
+  /** 図の、細かい升の列の数と、行の数（記号と、線の文字が掛かる升） */
+  readonly size: [number, number]
   /** 名前を記号の上に出す記号 */
   readonly above: ReadonlySet<string>
 }
@@ -87,10 +105,10 @@ export interface ImproveInput {
   readonly edges: readonly DiagramEdge[]
   /** 文字のある線の、文字の形（線の id から） */
   readonly shapes: ReadonlyMap<string, EdgeLabelShape>
-  /** 線の文字の id（線の id から） */
-  readonly labelIds: ReadonlyMap<string, string>
-  /** 記号と線の文字の、今の升 */
+  /** 記号の、今の升 */
   readonly items: ReadonlyMap<string, Placed>
+  /** 線の文字の、今の t（線の id から） */
+  readonly t: ReadonlyMap<string, number>
   /**
    * 記号の親（初めの置き方で、近くに置いた記号。エンティティは、使うコントロール）。
    * 親から子へたどれる記号を、1 つのまとまり（枝）として動かす
@@ -118,39 +136,26 @@ interface Route {
   readonly maxY: number
 }
 
-function routeWithBounds(points: readonly Point[]): Route {
-  let length = 0
-  let minX = Infinity
-  let minY = Infinity
-  let maxX = -Infinity
-  let maxY = -Infinity
-  for (let i = 0; i < points.length; i++) {
-    const p = points[i]
-    if (!p) continue
-    minX = Math.min(minX, p.x)
-    minY = Math.min(minY, p.y)
-    maxX = Math.max(maxX, p.x)
-    maxY = Math.max(maxY, p.y)
-    const q = points[i + 1]
-    if (q) length += Math.hypot(q.x - p.x, q.y - p.y)
+function routeWithBounds(a: Point, b: Point): Route {
+  return {
+    points: [a, b],
+    length: Math.hypot(b.x - a.x, b.y - a.y),
+    minX: Math.min(a.x, b.x),
+    minY: Math.min(a.y, b.y),
+    maxX: Math.max(a.x, b.x),
+    maxY: Math.max(a.y, b.y)
   }
-  return { points, length, minX, minY, maxX, maxY }
 }
 
-/** 線の区間ごとの、斜めの点（水平か垂直なら 0。傾きが小さいほど SLANT_COST に近い） */
-function slantCost(points: readonly Point[]): number {
-  let cost = 0
-  for (let i = 0; i + 1 < points.length; i++) {
-    const p = points[i]
-    const q = points[i + 1]
-    if (!p || !q) continue
-    const dx = Math.abs(q.x - p.x)
-    const dy = Math.abs(q.y - p.y)
-    const small = Math.min(dx, dy)
-    if (small < 0.5) continue
-    cost += SLANT_COST * (1 - small / Math.max(dx, dy))
-  }
-  return cost
+/** 線の斜めの点（水平か垂直なら 0。傾きが小さいほど SLANT_COST に近い） */
+function slantCost(route: Route): number {
+  const [p, q] = route.points
+  if (!p || !q) return 0
+  const dx = Math.abs(q.x - p.x)
+  const dy = Math.abs(q.y - p.y)
+  const small = Math.min(dx, dy)
+  if (small < 0.5) return 0
+  return SLANT_COST * (1 - small / Math.max(dx, dy))
 }
 
 function routeHitsRect(route: Route, r: Rect): boolean {
@@ -160,8 +165,14 @@ function routeHitsRect(route: Route, r: Rect): boolean {
   return pathHitsRect(route.points, r)
 }
 
+/** 置き方の全体（記号の升、線の文字の t、名前の側） */
+interface State {
+  readonly items: Map<string, Placed>
+  readonly t: Map<string, number>
+}
+
 /**
- * 置いたあとの直し。動かしたあとの、記号と線の文字の升を返す（空の列と行は、詰めてある）。
+ * 置いたあとの直し。動かしたあとの、記号の升と、線の文字の t を返す（空の列と行は、詰めてある）。
  * 同じ入力からは、同じ結果になる（試す順は、id の順と、決まった動きの順）。
  */
 export function improveLayout(input: ImproveInput): Improved {
@@ -169,25 +180,24 @@ export function improveLayout(input: ImproveInput): Improved {
   const nodeIds = input.nodes.map((n) => n.id).sort(compareStrings)
   const nodeById = new Map(input.nodes.map((n) => [n.id, n]))
   const edges = [...input.edges].sort((a, b) => compareStrings(a.id, b.id))
-  const labelled = edges.filter((e) => shapes.has(e.id) && input.items.has(labelIdOf(e)))
-  const edgeByLabel = new Map(labelled.map((e) => [labelIdOf(e), e]))
+  const labelled = edges.filter((e) => shapes.has(e.id) && e.from !== e.to)
+  const labelledIds = labelled.map((e) => e.id)
   const labelledById = new Map(labelled.map((e) => [e.id, e]))
   const edgesOfNode = new Map<string, DiagramEdge[]>()
   for (const e of edges) {
-    for (const end of [e.from, e.to]) edgesOfNode.set(end, [...(edgesOfNode.get(end) ?? []), e])
+    for (const end of new Set([e.from, e.to])) {
+      edgesOfNode.set(end, [...(edgesOfNode.get(end) ?? []), e])
+    }
   }
   /** 名前を記号の上に出す記号（SPEC 6.6 節。ほかは下） */
   const above = new Set<string>()
 
-  function labelIdOf(e: DiagramEdge): string {
-    return input.labelIds.get(e.id) ?? `label:${e.id}`
-  }
-
-  // --- 格子 ---
+  // --- 格子（記号だけ。線の文字は、線の上の t で決まる） ---
   const items = new Map<string, Placed>()
   const owner = new Map<string, string>()
   const colCount = new Map<number, number>()
   const rowCount = new Map<number, number>()
+  const tOf = new Map<string, number>()
   const bump = (m: Map<number, number>, k: number, d: number): void => {
     const v = (m.get(k) ?? 0) + d
     if (v === 0) m.delete(k)
@@ -200,7 +210,7 @@ export function improveLayout(input: ImproveInput): Improved {
       for (let c = cell[0]; c < cell[0] + cols; c++) owner.set(keyOf(c, r), id)
     }
     for (let c = cell[0]; c < cell[0] + cols; c++) bump(colCount, c, 1)
-    invalidate(id)
+    nodeGeom.delete(id)
   }
   const lift = (id: string): Placed | undefined => {
     const item = items.get(id)
@@ -212,7 +222,7 @@ export function improveLayout(input: ImproveInput): Improved {
     }
     for (let c = cell[0]; c < cell[0] + cols; c++) bump(colCount, c, -1)
     items.delete(id)
-    invalidate(id)
+    nodeGeom.delete(id)
     return item
   }
   const isFree = (cell: Cell, cols: number, rows: number): boolean => {
@@ -221,28 +231,23 @@ export function improveLayout(input: ImproveInput): Improved {
     }
     return true
   }
-  const loadAll = (from: ReadonlyMap<string, Placed>): void => {
+  const load = (state: State): void => {
     items.clear()
     owner.clear()
     colCount.clear()
     rowCount.clear()
     nodeGeom.clear()
-    labelGeom.clear()
-    for (const id of [...from.keys()].sort(compareStrings)) {
-      const p = from.get(id)
+    for (const id of [...state.items.keys()].sort(compareStrings)) {
+      const p = state.items.get(id)
       if (p) put(id, p.cell, p.cols, p.rows)
     }
+    tOf.clear()
+    for (const id of labelledIds) tOf.set(id, state.t.get(id) ?? 0.5)
   }
-  const snapshot = (): Map<string, Placed> => new Map(items)
+  const snapshot = (): State => ({ items: new Map(items), t: new Map(tOf) })
 
-  // --- 形（記号の絵と名前、線の文字）。動かしたものだけ、作り直す ---
+  // --- 形（記号の絵と名前、線の文字）。記号は、動かしたものだけ、作り直す ---
   const nodeGeom = new Map<string, { center: Point; boxes: NodeBoxes }>()
-  const labelGeom = new Map<string, { center: Point; rect: Rect }>()
-  function invalidate(id: string): void {
-    nodeGeom.delete(id)
-    const edge = edgeByLabel.get(id)
-    if (edge) labelGeom.delete(edge.id)
-  }
   const geomOf = (id: string): { center: Point; boxes: NodeBoxes } | undefined => {
     const cached = nodeGeom.get(id)
     if (cached) return cached
@@ -257,73 +262,89 @@ export function improveLayout(input: ImproveInput): Improved {
     nodeGeom.set(id, g)
     return g
   }
-  const labelOf = (edge: DiagramEdge): { center: Point; rect: Rect } | undefined => {
-    const cached = labelGeom.get(edge.id)
-    if (cached) return cached
+  /** 線の文字の置き場。置けない（線が短すぎる）ときは null */
+  const labelOf = (edge: DiagramEdge, t = tOf.get(edge.id) ?? 0.5): EdgeLabelPlace | null => {
     const shape = shapes.get(edge.id)
-    const cell = items.get(labelIdOf(edge))?.cell
-    if (!shape || !cell) return undefined
-    const g = {
-      center: edgeLabelCenter(shape, cell, unitHeight),
-      rect: edgeLabelRect(shape, cell, unitHeight)
-    }
-    labelGeom.set(edge.id, g)
-    return g
-  }
-  const routeOf = (edge: DiagramEdge): Point[] | null => {
     const a = geomOf(edge.from)?.center
     const b = geomOf(edge.to)?.center
-    if (!a || !b) return null
-    const m = labelOf(edge)?.center
-    return m ? [a, m, b] : [a, b]
+    const from = nodeById.get(edge.from)
+    const to = nodeById.get(edge.to)
+    if (!shape || !a || !b || !from || !to) return null
+    return edgeLabelPlace(shape, a, CLIP_RADIUS[from.kind], b, CLIP_RADIUS[to.kind], t)
+  }
+  const routeOf = (edge: DiagramEdge): Route | null => {
+    const a = geomOf(edge.from)?.center
+    const b = geomOf(edge.to)?.center
+    return a && b ? routeWithBounds(a, b) : null
   }
 
   // --- 点数 ---
-  const areaScore = (): Score => [
-    Math.max(0, colCount.size - input.maxCols),
-    0,
-    0,
-    AREA_COST * (colCount.size + (rowCount.size * unitHeight) / UNIT_WIDTH)
-  ]
+  /** 記号と、線の文字が掛かる、細かい升の列と行 */
+  const usedLines = (): { cols: Set<number>; rows: Set<number> } => {
+    const cols = new Set(colCount.keys())
+    const rows = new Set(rowCount.keys())
+    for (const e of labelled) {
+      const place = labelOf(e)
+      if (!place) continue
+      const [c0, r0, c1, r1] = rectCells(place.rect, unitHeight)
+      for (let c = c0; c <= c1; c++) cols.add(c)
+      for (let r = r0; r <= r1; r++) rows.add(r)
+    }
+    return { cols, rows }
+  }
+  const areaScore = (): Score => {
+    const { cols, rows } = usedLines()
+    return [
+      0,
+      Math.max(0, cols.size - input.maxCols),
+      0,
+      0,
+      AREA_COST * (cols.size + (rows.size * unitHeight) / UNIT_WIDTH)
+    ]
+  }
+
+  /** 線の文字（まわりの空きを含む）が、記号の絵か名前に重なる数 */
+  const labelNodeOverlaps = (rect: Rect, id: string): number => {
+    const g = geomOf(id)
+    if (!g) return 0
+    return (
+      (rectsOverlap(rect, g.boxes.symbol) ? 1 : 0) + (rectsOverlap(rect, g.boxes.label) ? 1 : 0)
+    )
+  }
 
   /**
-   * 点数のうち、線の組 changed（道が変わる線）と、記号 movedNodes、線の文字 movedLabels（範囲が変わるもの）に
-   * かかわる分。動かす前とあとで、この差を比べれば、全体の差になる。changed に、すべての線を渡せば、全体の点数
+   * 点数のうち、道が変わる線 changed、範囲が変わる記号 movedNodes と線の文字 movedLabels にかかわる分。
+   * 動かす前とあとで、この差を比べれば、全体の差になる。すべてを渡せば、全体の点数（横幅と大きさを除く）
    */
   const partial = (
     changed: ReadonlySet<string>,
     movedNodes: ReadonlySet<string>,
     movedLabels: ReadonlySet<string>
   ): Score => {
+    let overlaps = 0
     let crossings = 0
     let hits = 0
     let soft = 0
-    const routes: (Route | null)[] = edges.map((e) => {
-      const points = routeOf(e)
-      return points ? routeWithBounds(points) : null
-    })
-    const movedLabelRects: { id: string; rect: Rect }[] = []
-    for (const edgeId of movedLabels) {
-      const f = labelledById.get(edgeId)
-      const rect = f ? labelOf(f)?.rect : undefined
-      if (rect) movedLabelRects.push({ id: edgeId, rect })
-    }
+    const routes: (Route | null)[] = edges.map((e) => routeOf(e))
+    const places = new Map<string, EdgeLabelPlace | null>()
+    for (const e of labelled) places.set(e.id, labelOf(e))
+    const rectOf = (id: string): Rect | undefined => places.get(id)?.rect
     for (let i = 0; i < edges.length; i++) {
       const e = edges[i]
       const route = routes[i]
       if (!e || !route) continue
       if (changed.has(e.id)) {
-        soft += (route.length / UNIT_WIDTH) * LENGTH_COST + slantCost(route.points)
+        soft += (route.length / UNIT_WIDTH) * LENGTH_COST + slantCost(route)
         for (const id of nodeIds) hits += nodeHits(e, route, id)
-        for (const f of labelled) {
-          if (f.id === e.id) continue
-          const rect = labelOf(f)?.rect
-          if (rect && routeHitsRect(route, rect)) hits++
+        for (const f of labelledIds) {
+          const rect = f === e.id ? undefined : rectOf(f)
+          if (rect && routeHitsRect(route, rect)) crossings++
         }
       } else {
         for (const id of movedNodes) hits += nodeHits(e, route, id)
-        for (const { id, rect } of movedLabelRects) {
-          if (id !== e.id && routeHitsRect(route, rect)) hits++
+        for (const f of movedLabels) {
+          const rect = f === e.id ? undefined : rectOf(f)
+          if (rect && routeHitsRect(route, rect)) crossings++
         }
       }
     }
@@ -340,7 +361,28 @@ export function improveLayout(input: ImproveInput): Improved {
         if (pathsCross(p.points, q.points)) crossings++
       }
     }
-    return [0, crossings, hits, soft]
+    // 重なり（R2）
+    for (const l of labelledIds) {
+      const place = places.get(l)
+      const moved = movedLabels.has(l)
+      if (moved) {
+        soft += Math.abs((tOf.get(l) ?? 0.5) - 0.5) * LABEL_SHIFT_COST
+        if (!place || !place.clearsEnds) overlaps++
+      }
+      if (!place) continue
+      const rect = inflateRect(place.rect, EDGE_LABEL_CLEARANCE)
+      if (moved) {
+        for (const id of nodeIds) overlaps += labelNodeOverlaps(rect, id)
+        for (const m of labelledIds) {
+          if (m === l || (movedLabels.has(m) && compareStrings(m, l) < 0)) continue
+          const other = rectOf(m)
+          if (other && rectsOverlap(rect, other)) overlaps++
+        }
+      } else {
+        for (const id of movedNodes) overlaps += labelNodeOverlaps(rect, id)
+      }
+    }
+    return [overlaps, 0, crossings, hits, soft]
   }
   /** 線が、記号 id の名前（両端の記号でも）と、両端でない記号の絵を通る数 */
   function nodeHits(e: DiagramEdge, route: Route, id: string): number {
@@ -351,44 +393,157 @@ export function improveLayout(input: ImproveInput): Improved {
     return n
   }
   const allEdgeIds = new Set(edges.map((e) => e.id))
-  const fullScore = (): Score => add(partial(allEdgeIds, new Set(), new Set()), areaScore())
+  const allNodeIds = new Set(nodeIds)
+  const allLabelIds = new Set(labelledIds)
+  const fullScore = (): Score => add(partial(allEdgeIds, allNodeIds, allLabelIds), areaScore())
 
-  /** 動かすものの組から、道が変わる線、範囲が変わる記号と線の文字 */
+  /** 動かす記号 nodes と、t を変える線の文字 labels から、道が変わる線、範囲が変わる記号と線の文字 */
   const affected = (
-    ids: readonly string[]
+    nodes: Iterable<string>,
+    labels: Iterable<string>
   ): { changed: Set<string>; movedNodes: Set<string>; movedLabels: Set<string> } => {
     const movedNodes = new Set<string>()
-    const movedLabels = new Set<string>()
-    for (const id of ids) {
-      if (nodeById.has(id)) movedNodes.add(id)
-      const edge = edgeByLabel.get(id)
-      if (edge) movedLabels.add(edge.id)
-    }
-    const changed = new Set<string>(movedLabels)
+    for (const id of nodes) if (nodeById.has(id)) movedNodes.add(id)
+    const changed = new Set<string>()
     for (const id of movedNodes) for (const e of edgesOfNode.get(id) ?? []) changed.add(e.id)
+    const movedLabels = new Set<string>()
+    for (const id of labels) if (labelledById.has(id)) movedLabels.add(id)
+    for (const id of changed) if (labelledById.has(id)) movedLabels.add(id)
     return { changed, movedNodes, movedLabels }
   }
+  const scoreOf = (a: ReturnType<typeof affected>): Score =>
+    add(partial(a.changed, a.movedNodes, a.movedLabels), areaScore())
 
-  /** 空の列と行を詰める（左上を 0, 0 に） */
+  /** 線の文字が、置けないか、矢印を隠すか、ほかのものに重なるか */
+  const conflicts = (edge: DiagramEdge): boolean => {
+    const place = labelOf(edge)
+    if (!place || !place.clearsEnds) return true
+    const rect = inflateRect(place.rect, EDGE_LABEL_CLEARANCE)
+    for (const id of nodeIds) if (labelNodeOverlaps(rect, id) > 0) return true
+    for (const f of labelled) {
+      if (f.id === edge.id) continue
+      const other = labelOf(f)
+      if (other && rectsOverlap(rect, other.rect)) return true
+    }
+    return false
+  }
+  const overlapTotal = (): number => partial(new Set(), allNodeIds, allLabelIds)[0]
+
+  /** 線の文字の t を、点数の最も小さい値に選び直す（今の t も候補。同じなら、今の t、中ほどに近い t の順） */
+  const relabelBest = (edge: DiagramEdge): void => {
+    const cur = tOf.get(edge.id)
+    if (cur === undefined) return
+    const only = affected([], [edge.id])
+    let best: { t: number; cost: Score } = { t: cur, cost: scoreOf(only) }
+    for (const t of EDGE_LABEL_TS) {
+      if (t === cur) continue
+      tOf.set(edge.id, t)
+      const cost = scoreOf(only)
+      if (better(cost, best.cost)) best = { t, cost }
+    }
+    tOf.set(edge.id, best.t)
+  }
+  /** 重なる線の文字の t を、id の順に選び直す */
+  const repairLabels = (ids: Iterable<string> = labelledIds): void => {
+    for (const id of [...ids].sort(compareStrings)) {
+      const e = labelledById.get(id)
+      if (e && conflicts(e)) relabelBest(e)
+    }
+  }
+
+  // --- 詰めることと、あけること ---
+  /** 記号を、列 from より右（以上）を dc、行 from より下（以上）を dr だけ、ずらす */
+  const shiftNodes = (axis: 0 | 1, from: number, d: number): void => {
+    const moves: [string, Placed][] = []
+    for (const id of [...items.keys()].sort(compareStrings)) {
+      const p = items.get(id)
+      if (p && p.cell[axis] >= from) moves.push([id, p])
+    }
+    for (const [id] of moves) lift(id)
+    for (const [id, p] of moves) {
+      const cell: Cell = axis === 0 ? [p.cell[0] + d, p.cell[1]] : [p.cell[0], p.cell[1] + d]
+      put(id, cell, p.cols, p.rows)
+    }
+  }
+  /** 左上を 0, 0 に（すべてを同じだけずらすので、形は変わらない） */
+  const toOrigin = (): void => {
+    const { cols, rows } = usedLines()
+    if (cols.size === 0) return
+    const minC = Math.min(...cols)
+    const minR = Math.min(...rows)
+    if (minC === 0 && minR === 0) return
+    const next = new Map<string, Placed>()
+    for (const [id, p] of items) next.set(id, { ...p, cell: [p.cell[0] - minC, p.cell[1] - minR] })
+    load({ items: next, t: tOf })
+  }
+  /**
+   * 空の列と行（記号も、線の文字も掛からない）を詰める。詰めると線が短くなり、線の文字が重なることがある。
+   * そのときは、線の文字の t を選び直し、それでも重なりが増えるなら、その列か行は詰めない
+   */
   const compactAll = (): void => {
-    const cols = [...colCount.keys()].sort((a, b) => a - b)
-    const rows = [...rowCount.keys()].sort((a, b) => a - b)
-    const ci = new Map(cols.map((c, i) => [c, i]))
-    const ri = new Map(rows.map((r, i) => [r, i]))
+    const before = snapshot()
+    const overlapsBefore = overlapTotal()
+    const { cols, rows } = usedLines()
+    const colList = [...cols].sort((a, b) => a - b)
+    const rowList = [...rows].sort((a, b) => a - b)
+    const ci = new Map(colList.map((c, i) => [c, i]))
+    const ri = new Map(rowList.map((r, i) => [r, i]))
     const next = new Map<string, Placed>()
     for (const [id, p] of items) {
       next.set(id, { ...p, cell: [ci.get(p.cell[0]) ?? 0, ri.get(p.cell[1]) ?? 0] })
     }
-    loadAll(next)
+    load({ items: next, t: tOf })
+    repairLabels()
+    if (overlapTotal() <= overlapsBefore) {
+      toOrigin()
+      return
+    }
+    // 1 つずつ、右と下から
+    load(before)
+    for (const axis of [0, 1] as const) {
+      const used = axis === 0 ? usedLines().cols : usedLines().rows
+      const lo = Math.min(...used)
+      const hi = Math.max(...used)
+      for (let k = hi - 1; k > lo; k--) {
+        const now = axis === 0 ? usedLines().cols : usedLines().rows
+        if (now.has(k)) continue
+        const keep = snapshot()
+        shiftNodes(axis, k + 1, -1)
+        repairLabels()
+        if (overlapTotal() > overlapsBefore) load(keep)
+      }
+    }
+    toOrigin()
   }
 
   /**
-   * 動き（moves: 動かすものと、行き先）を試す。置けなければ null。置けたら、label の置き直し
-   * （relabel の線の文字を、点数の最も下がる升へ）をしたうえで、その点数の差を返し、元に戻す
+   * 線の文字の置き場が無い（どの t でも重なる）ときは、両端の記号の間を、1 列か 1 行ずつあける
+   * （SPEC 7.1 節。文字のある線でつながる記号は、隣に詰めない）
    */
+  const widen = (): void => {
+    for (let n = 0; n < MAX_WIDENS; n++) {
+      repairLabels()
+      const bad = labelled.find((e) => conflicts(e))
+      if (!bad) return
+      const a = items.get(bad.from)?.cell
+      const b = items.get(bad.to)?.cell
+      if (!a || !b) return
+      const dx = Math.abs(b[0] - a[0]) * UNIT_WIDTH
+      const dy = Math.abs(b[1] - a[1]) * unitHeight
+      const axis: 0 | 1 = dx >= dy ? 0 : 1
+      shiftNodes(axis, Math.max(a[axis], b[axis]), 1)
+    }
+    repairLabels()
+  }
+
+  // --- 動き ---
   interface Trial {
+    /** 動かす記号と、行き先 */
     readonly moves: ReadonlyMap<string, Cell>
-    readonly relabel: readonly DiagramEdge[]
+    /** t を選び直す線の文字（線の id） */
+    readonly relabel: readonly string[]
+    /** t を、決めた値にする線の文字 */
+    readonly t?: ReadonlyMap<string, number>
   }
   const applyMoves = (moves: ReadonlyMap<string, Cell>): Map<string, Placed> | null => {
     const lifted = new Map<string, Placed>()
@@ -399,7 +554,6 @@ export function improveLayout(input: ImproveInput): Improved {
     for (const [id, cell] of moves) {
       const p = lifted.get(id)
       if (!p || !isFree(cell, p.cols, p.rows)) {
-        // 戻す
         for (const placedId of moves.keys()) if (items.has(placedId)) lift(placedId)
         for (const [back, q] of lifted) put(back, q.cell, q.cols, q.rows)
         return null
@@ -413,73 +567,61 @@ export function improveLayout(input: ImproveInput): Improved {
     for (const [id, p] of lifted) put(id, p.cell, p.cols, p.rows)
   }
 
-  /** 線の文字を、まわりの空いた升のうち、点数の最も小さい所へ置き直す（今の升も候補）。差を返す */
-  const relabelBest = (edge: DiagramEdge): void => {
-    const id = labelIdOf(edge)
-    const cur = items.get(id)
-    if (!cur) return
-    const a = items.get(edge.from)?.cell
-    const b = items.get(edge.to)?.cell
-    if (!a || !b) return
-    const { changed, movedNodes, movedLabels } = affected([id])
-    // 線の中ほどのまわりと、今の升のまわり
-    const windows: { center: Cell; radius: number }[] = [
-      {
-        center: [Math.round((a[0] + b[0]) / 2), Math.round((a[1] + b[1]) / 2)],
-        radius: LABEL_RADIUS
-      },
-      { center: cur.cell, radius: 1 }
-    ]
-    const seen = new Set<string>()
-    let best: { cell: Cell; cost: Score } = {
-      cell: cur.cell,
-      cost: add(partial(changed, movedNodes, movedLabels), areaScore())
+  /**
+   * 動かしたあと、t を選び直す線の文字: 指定のものと、動いた線の文字か、動いた記号に掛かる線の文字のうち、
+   * 重なるもの（動きは、当ててある）
+   */
+  const repairSet = (trial: Trial, movedNodes: ReadonlySet<string>): string[] => {
+    const out = new Set(trial.relabel)
+    const boxes: Rect[] = []
+    for (const id of movedNodes) {
+      const g = geomOf(id)
+      if (g) boxes.push(g.boxes.symbol, g.boxes.label)
     }
-    lift(id)
-    for (const { center, radius } of windows) {
-      for (let dr = -radius; dr <= radius; dr++) {
-        for (let dc = -radius; dc <= radius; dc++) {
-          const cell: Cell = [center[0] + dc, center[1] + dr]
-          const k = keyOf(cell[0], cell[1])
-          if (seen.has(k)) continue
-          seen.add(k)
-          if (!isFree(cell, cur.cols, cur.rows)) continue
-          put(id, cell, cur.cols, cur.rows)
-          const cost = add(partial(changed, movedNodes, movedLabels), areaScore())
-          lift(id)
-          if (better(cost, best.cost)) best = { cell, cost }
-        }
-      }
+    for (const e of labelled) {
+      if (out.has(e.id)) continue
+      const touches = movedNodes.has(e.from) || movedNodes.has(e.to) || trial.t?.has(e.id) === true
+      const place = labelOf(e)
+      const rect = place ? inflateRect(place.rect, EDGE_LABEL_CLEARANCE) : null
+      const hit = rect !== null && boxes.some((b) => rectsOverlap(rect, b))
+      if ((touches || hit) && conflicts(e)) out.add(e.id)
     }
-    put(id, best.cell, cur.cols, cur.rows)
+    return [...out].sort(compareStrings)
   }
 
   /**
-   * 動きを試し、点数の差（あと − 前。組の要素ごと）を返して、元に戻す。置けなければ null。
-   * 差は、動きにかかわる分だけで数えるので、差どうしを、辞書の順で比べられる
+   * 動きを試し、点数の差（あと − 前。組の要素ごと）と、t を選び直す線の文字を返して、元に戻す。
+   * 置けなければ null。差は、動きにかかわる分だけで数えるので、差どうしを、辞書の順で比べられる
    */
-  const tryTrial = (trial: Trial): Score | null => {
-    const ids = [...trial.moves.keys(), ...trial.relabel.map((e) => labelIdOf(e))]
-    const { changed, movedNodes, movedLabels } = affected(ids)
-    const before = add(partial(changed, movedNodes, movedLabels), areaScore())
-    const relabelBefore = new Map<string, Placed>()
-    for (const e of trial.relabel) {
-      const p = items.get(labelIdOf(e))
-      if (p) relabelBefore.set(labelIdOf(e), p)
-    }
+  const tryTrial = (trial: Trial): { delta: Score; repair: string[] } | null => {
+    const tBefore = new Map(tOf)
     const lifted = applyMoves(trial.moves)
     if (!lifted) return null
-    for (const e of trial.relabel) relabelBest(e)
-    const after = add(partial(changed, movedNodes, movedLabels), areaScore())
-    // 戻す
-    for (const id of relabelBefore.keys()) lift(id)
+    for (const [id, t] of trial.t ?? []) tOf.set(id, t)
+    const movedNodes = new Set(trial.moves.keys())
+    const repair = repairSet(trial, movedNodes)
     undoMoves(lifted)
-    for (const [id, p] of relabelBefore) put(id, p.cell, p.cols, p.rows)
-    return [after[0] - before[0], after[1] - before[1], after[2] - before[2], after[3] - before[3]]
-  }
-  const commitTrial = (trial: Trial): void => {
+    for (const [id, t] of tBefore) tOf.set(id, t)
+    const scope = affected(movedNodes, [...repair, ...(trial.t?.keys() ?? [])])
+    const before = scoreOf(scope)
     applyMoves(trial.moves)
-    for (const e of trial.relabel) relabelBest(e)
+    for (const [id, t] of trial.t ?? []) tOf.set(id, t)
+    for (const id of repair) {
+      const e = labelledById.get(id)
+      if (e) relabelBest(e)
+    }
+    const after = scoreOf(scope)
+    undoMoves(lifted)
+    for (const [id, t] of tBefore) tOf.set(id, t)
+    return { delta: sub(after, before), repair }
+  }
+  const commitTrial = (trial: Trial, repair: readonly string[]): void => {
+    applyMoves(trial.moves)
+    for (const [id, t] of trial.t ?? []) tOf.set(id, t)
+    for (const id of repair) {
+      const e = labelledById.get(id)
+      if (e) relabelBest(e)
+    }
   }
 
   // --- まとまり（枝） ---
@@ -502,21 +644,19 @@ export function improveLayout(input: ImproveInput): Improved {
     return out.sort(compareStrings)
   }
 
-  /** まとまりの動き: 記号と、両端がまとまりの中の線の文字を、同じ変え方で動かす。片方だけの線の文字は、置き直す */
+  /**
+   * まとまりの動き: 記号を、同じ変え方で動かす（両端がまとまりの中の線の文字は、線といっしょに動く）。
+   * 片方だけの線の文字は、t を選び直す
+   */
   const groupTrials = (root: string): Trial[] => {
     const members = new Set(subtree(root))
     if (members.size > nodeIds.length * GROUP_MAX_SHARE) return []
     for (const id of members) if (input.fixed.has(id)) return []
-    const inner: string[] = [...members]
-    const relabel: DiagramEdge[] = []
-    for (const e of labelled) {
-      const inFrom = members.has(e.from)
-      const inTo = members.has(e.to)
-      if (inFrom && inTo) inner.push(labelIdOf(e))
-      else if (inFrom || inTo) relabel.push(e)
-    }
-    const placed = inner.filter((id) => items.has(id))
+    const placed = [...members].filter((id) => items.has(id))
     if (placed.length === 0) return []
+    const relabel = labelled
+      .filter((e) => members.has(e.from) !== members.has(e.to))
+      .map((e) => e.id)
     let minR = Infinity
     let maxR = -Infinity
     for (const id of placed) {
@@ -528,7 +668,7 @@ export function improveLayout(input: ImproveInput): Improved {
     let allMinR = Infinity
     let allMaxR = -Infinity
     for (const [id, p] of items) {
-      if (inner.includes(id)) continue
+      if (members.has(id)) continue
       allMinR = Math.min(allMinR, p.cell[1])
       allMaxR = Math.max(allMaxR, p.cell[1] + p.rows)
     }
@@ -563,19 +703,19 @@ export function improveLayout(input: ImproveInput): Improved {
   }
 
   /**
-   * 1 つのものの動き: まわりの空いた升へ。記号なら、つながる線の文字も置き直す。
-   * 基本コースの記号は、縦にだけ（順を保つ）。線の文字は、線の中ほどと、両端の記号のまわりも試す
+   * 1 つの記号の動き: まわりの空いた升へ。つながる線の文字の t を選び直す形も、近い升で試す。
+   * 基本コースの記号は、縦にだけ（順を保つ）
    */
-  const singleTrials = (id: string): Trial[] => {
+  const nodeTrials = (id: string): Trial[] => {
     const p = items.get(id)
     if (!p) return []
     const vertical = input.fixed.has(id)
-    const relabel = nodeById.has(id)
-      ? (edgesOfNode.get(id) ?? []).filter((e) => edgeByLabel.has(labelIdOf(e)))
-      : []
+    const relabel = (edgesOfNode.get(id) ?? [])
+      .filter((e) => labelledById.has(e.id))
+      .map((e) => e.id)
     const out: Trial[] = []
     const seen = new Set<string>()
-    const push = (cell: Cell, withRelabel: readonly DiagramEdge[]): void => {
+    const push = (cell: Cell, withRelabel: readonly string[]): void => {
       if (cell[0] === p.cell[0] && cell[1] === p.cell[1]) return
       if (vertical && cell[0] !== p.cell[0]) return
       const k = `${keyOf(cell[0], cell[1])}/${String(withRelabel.length)}`
@@ -584,34 +724,26 @@ export function improveLayout(input: ImproveInput): Improved {
       out.push({ moves: new Map([[id, cell]]), relabel: withRelabel })
     }
     for (let dr = -MOVE_RADIUS; dr <= MOVE_RADIUS; dr++) {
-      for (let dc = -MOVE_RADIUS; dc <= MOVE_RADIUS; dc++)
+      for (let dc = -MOVE_RADIUS; dc <= MOVE_RADIUS; dc++) {
         push([p.cell[0] + dc, p.cell[1] + dr], [])
+      }
     }
-    // 記号は、線の文字を置き直す形も、近い升で試す
     if (relabel.length > 0) {
       for (let dr = -2; dr <= 2; dr++) {
         for (let dc = -1; dc <= 1; dc++) push([p.cell[0] + dc, p.cell[1] + dr], relabel)
       }
     }
-    // 線の文字は、線の中ほどと、両端の記号のまわりも
-    const edge = edgeByLabel.get(id)
-    if (edge) {
-      const a = items.get(edge.from)?.cell
-      const b = items.get(edge.to)?.cell
-      if (a && b) {
-        const centers: Cell[] = [
-          [Math.round((a[0] + b[0]) / 2), Math.round((a[1] + b[1]) / 2)],
-          a,
-          b
-        ]
-        for (const c of centers) {
-          for (let dr = -LABEL_RADIUS; dr <= LABEL_RADIUS; dr++) {
-            for (let dc = -LABEL_RADIUS; dc <= LABEL_RADIUS; dc++) push([c[0] + dc, c[1] + dr], [])
-          }
-        }
-      }
-    }
     return out
+  }
+
+  /** 線の文字の動き: 線に沿って、t を変える */
+  const labelTrials = (edgeId: string): Trial[] => {
+    const cur = tOf.get(edgeId)
+    return EDGE_LABEL_TS.filter((t) => t !== cur).map((t) => ({
+      moves: new Map<string, Cell>(),
+      relabel: [],
+      t: new Map([[edgeId, t]])
+    }))
   }
 
   /** 交わる 2 本の線の、端の記号どうしを入れ替える動き（基本コースの記号は除く） */
@@ -625,7 +757,7 @@ export function improveLayout(input: ImproveInput): Improved {
         const f = edges[j]
         const p = routes[i]
         const q = routes[j]
-        if (!e || !f || !p || !q || !pathsCross(p, q)) continue
+        if (!e || !f || !p || !q || !pathsCross(p.points, q.points)) continue
         for (const x of [e.from, e.to]) {
           for (const y of [f.from, f.to]) {
             if (x === y || input.fixed.has(x) || input.fixed.has(y)) continue
@@ -636,8 +768,9 @@ export function improveLayout(input: ImproveInput): Improved {
             const py = items.get(y)
             if (!px || !py || px.cols !== py.cols || px.rows !== py.rows) continue
             const relabel = [...(edgesOfNode.get(x) ?? []), ...(edgesOfNode.get(y) ?? [])]
-              .filter((g) => edgeByLabel.has(labelIdOf(g)))
-              .filter((g, n, all) => all.findIndex((h) => h.id === g.id) === n)
+              .filter((g) => labelledById.has(g.id))
+              .map((g) => g.id)
+              .filter((g, n, all) => all.indexOf(g) === n)
             out.push({
               moves: new Map([
                 [x, py.cell],
@@ -655,7 +788,7 @@ export function improveLayout(input: ImproveInput): Improved {
   /** 1 つの組の動きのうち、点数の最も下がるものを採る。採ったら、詰めて、全体の点数を確かめる */
   let current: Score = ZERO
   const tryBest = (trials: readonly Trial[]): boolean => {
-    let best: { trial: Trial; delta: Score } | null = null
+    let best: { trial: Trial; delta: Score; repair: string[] } | null = null
     for (const trial of trials) {
       // 置けない升は、先に除く（安い）
       let free = true
@@ -677,21 +810,20 @@ export function improveLayout(input: ImproveInput): Improved {
         if (!free) break
       }
       if (!free) continue
-      const delta = tryTrial(trial)
-      if (delta !== null && better(delta, ZERO) && (best === null || better(delta, best.delta))) {
-        best = { trial, delta }
-      }
+      const result = tryTrial(trial)
+      if (result === null || !better(result.delta, ZERO)) continue
+      if (best === null || better(result.delta, best.delta)) best = { trial, ...result }
     }
     if (!best) return false
     const before = snapshot()
-    commitTrial(best.trial)
+    commitTrial(best.trial, best.repair)
     compactAll()
     const score = fullScore()
     if (better(score, current)) {
       current = score
       return true
     }
-    loadAll(before)
+    load(before)
     return false
   }
 
@@ -700,8 +832,8 @@ export function improveLayout(input: ImproveInput): Improved {
     const g = geomOf(id)
     if (!g) return false
     return (edgesOfNode.get(id) ?? []).some((e) => {
-      const points = routeOf(e)
-      return points !== null && pathHitsRect(points, g.boxes.label)
+      const route = routeOf(e)
+      return route !== null && routeHitsRect(route, g.boxes.label)
     })
   }
   const flipSide = (id: string): void => {
@@ -718,12 +850,10 @@ export function improveLayout(input: ImproveInput): Improved {
   const trySides = (ids: readonly string[]): boolean => {
     for (const id of ids) if (!above.has(id) && !nameCrossed(id)) return false
     const toBelow = ids.every((id) => above.has(id))
-    const changed = new Set<string>()
-    for (const id of ids) for (const e of edgesOfNode.get(id) ?? []) changed.add(e.id)
-    const moved = new Set(ids)
-    const before = partial(changed, moved, new Set())
+    const scope = affected(ids, [])
+    const before = scoreOf(scope)
     for (const id of ids) flipSide(id)
-    const after = partial(changed, moved, new Set())
+    const after = scoreOf(scope)
     const take = toBelow ? !better(before, after) : better(after, before)
     if (!take) {
       for (const id of ids) flipSide(id)
@@ -740,8 +870,13 @@ export function improveLayout(input: ImproveInput): Improved {
     return improved
   }
 
-  loadAll(input.items)
+  load({ items: new Map(input.items), t: new Map(input.t) })
   compactAll()
+  // 線の文字の置き場が無ければ、記号の間をあける（R2 が先）
+  if (overlapTotal() > 0) {
+    widen()
+    compactAll()
+  }
   current = fullScore()
   // 初めに、名前の側を決める（動かす動きを、名前の側を決めたうえで比べるため）
   sidePass()
@@ -752,15 +887,29 @@ export function improveLayout(input: ImproveInput): Improved {
       if (!children.has(root) && !input.parent.has(root)) continue
       if (tryBest(groupTrials(root))) improved = true
     }
-    // 1 つずつ: 記号、線の文字の id の順
+    // 1 つずつ: 記号の id の順、線の文字（線の id の順）
     for (const id of [...items.keys()].sort(compareStrings)) {
-      if (tryBest(singleTrials(id))) improved = true
+      if (tryBest(nodeTrials(id))) improved = true
     }
+    for (const id of labelledIds) if (tryBest(labelTrials(id))) improved = true
     // 交わる線の、端の記号どうしの入れ替え
-    if (current[1] > 0 && tryBest(swapTrials())) improved = true
+    if (current[2] > 0 && tryBest(swapTrials())) improved = true
     // 名前の側: 記号の id の順、線の id の順
     if (sidePass()) improved = true
     if (!improved) break
   }
-  return { items: snapshot(), above: new Set([...above].sort(compareStrings)) }
+
+  const { cols, rows } = usedLines()
+  const at = new Map<string, Cell>()
+  for (const id of [...items.keys()].sort(compareStrings)) {
+    const p = items.get(id)
+    if (p) at.set(id, p.cell)
+  }
+  return {
+    at,
+    t: new Map(labelledIds.map((id) => [id, tOf.get(id) ?? 0.5])),
+    // 左上は 0, 0。線の文字の置き場のために、詰めずに残した空の列と行も含む
+    size: [Math.max(Math.max(...cols) + 1, NODE_SPAN), Math.max(Math.max(...rows) + 1, NODE_SPAN)],
+    above: new Set([...above].sort(compareStrings))
+  }
 }

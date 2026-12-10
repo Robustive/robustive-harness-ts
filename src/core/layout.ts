@@ -1,18 +1,23 @@
 import {
+  CLIP_RADIUS,
+  DEFAULT_EDGE_LABEL_T,
+  EDGE_LABEL_CLEARANCE,
+  EDGE_LABEL_TS,
   NODE_SPAN,
   UNIT_WIDTH,
-  blockRect,
-  edgeLabelCenter,
+  edgeLabelGapRows,
   edgeLabelId,
-  edgeLabelRect,
+  edgeLabelPlace,
   edgeLabelShape,
+  inflateRect,
   nodeBoxes,
   nodeLabelLines,
   pathHitsRect,
   pathsCross,
-  rectCenter,
+  rectsOverlap,
   symbolCenter,
   unitHeightFor,
+  type EdgeLabelPlace,
   type EdgeLabelShape,
   type NodeBoxes,
   type Point,
@@ -43,17 +48,12 @@ const OFFSETS: Readonly<Record<Direction, Cell>> = {
 const CROSSING_COST = 100
 /** 線が、その線の両端の記号の名前を通るときの重み */
 const OWN_LABEL_COST = 2
-/**
- * 線の文字の升を選ぶとき、線が両端の記号の名前を通る重み。記号を置くときより重い
- * （文字の升は、少し横にずらせば、名前を避けられることが多い）
- */
-const LABEL_OWN_NAME_COST = 8
 /** 右へ流したいのに、元の記号より左（か同じ列）に置くときの重み */
 const BACKWARD_COST = 6
-/** 文字のある線の、両端の記号の間に、文字の升が空いていないときの重み */
+/** 文字のある線の、両端の記号の間に、文字の置き場が無いときの重み */
 const LABEL_ROOM_COST = 30
-/** 文字の升に寄り道して、線が長くなるときの重み（細かい升の幅 1 つ分あたり） */
-const DETOUR_COST = 2
+/** 線の文字の、線の中ほど（t = 0.5）からのずれ 1 あたりの重み */
+const LABEL_SHIFT_COST = 6
 /** 望む升から、横に 1 つ離れる重み */
 const COLUMN_COST = 1
 /** 望む升から、縦に 1 つ離れる重み */
@@ -85,7 +85,7 @@ export interface LayoutOptions {
 export interface LayoutResult {
   /** エンティティの記号と線を足した、図の中身（id の順） */
   readonly diagram: Diagram
-  /** 記号と線の文字の升（細かい升。SPEC 6.1 節、7.1 節） */
+  /** 記号の升（細かい升。SPEC 6.1 節）と、線の文字の t（7.1 節） */
   readonly layout: Layout
   /** 横幅の上限を超えたときの、知らせ */
   readonly warnings: readonly string[]
@@ -98,7 +98,7 @@ interface EntityGroup {
   readonly controls: string[]
 }
 
-/** 格子に置いたもの（記号か、線の文字）の、左上の升と大きさ */
+/** 格子に置いた記号の、左上の升と大きさ */
 interface Item {
   readonly cell: Cell
   readonly cols: number
@@ -137,8 +137,8 @@ export function layoutDiagram(
   /** 文字のある線の、文字の形（線の id から） */
   const shapes = new Map<string, EdgeLabelShape>()
   for (const edge of edges) {
-    const shape = edgeLabelShape(edge, unitHeight)
-    if (shape) shapes.set(edge.id, shape)
+    const shape = edgeLabelShape(edge)
+    if (shape && edge.from !== edge.to) shapes.set(edge.id, shape)
   }
 
   const items = new Map<string, Item>()
@@ -147,8 +147,8 @@ export function layoutDiagram(
   const boxes = new Map<string, NodeBoxes>()
   /** 線の文字の下地の範囲（線の id から） */
   const labelRects = new Map<string, Rect>()
-  /** 線の文字の升の中心（線の id から） */
-  const labelCenters = new Map<string, Point>()
+  /** 線の文字の t（線の id から） */
+  const labelTs = new Map<string, number>()
 
   const isFree = (cell: Cell, cols: number, rows: number): boolean => {
     for (let r = cell[1]; r < cell[1] + rows; r++) {
@@ -193,15 +193,13 @@ export function layoutDiagram(
     return item ? centerAt(item.cell) : undefined
   }
 
-  /** 線の道（元の記号の中心、文字の升の中心、先の記号の中心）。override は、まだ置いていない記号の仮の升 */
+  /** 線の道（元の記号の中心から、先の記号の中心へ、まっすぐ）。override は、まだ置いていない記号の仮の升 */
   const routeOf = (edge: DiagramEdge, override?: { id: string; cell: Cell }): Point[] | null => {
     const at = (id: string): Point | undefined =>
       override !== undefined && override.id === id ? centerAt(override.cell) : centerOf(id)
     const a = at(edge.from)
     const b = at(edge.to)
-    if (!a || !b) return null
-    const m = labelCenters.get(edge.id)
-    return m ? [a, m, b] : [a, b]
+    return a && b ? [a, b] : null
   }
 
   /**
@@ -211,13 +209,12 @@ export function layoutDiagram(
   const routeCost = (
     edge: DiagramEdge,
     route: readonly Point[],
-    extra?: { id: string; boxes: NodeBoxes },
-    ownLabelCost = OWN_LABEL_COST
+    extra?: { id: string; boxes: NodeBoxes }
   ): number => {
     let cost = 0
     const check = (id: string, box: NodeBoxes): void => {
       if (id === edge.from || id === edge.to) {
-        if (pathHitsRect(route, box.label)) cost += ownLabelCost
+        if (pathHitsRect(route, box.label)) cost += OWN_LABEL_COST
       } else if (pathHitsRect(route, box.symbol) || pathHitsRect(route, box.label)) {
         cost += CROSSING_COST
       }
@@ -240,77 +237,73 @@ export function layoutDiagram(
     return out
   }
 
-  /** a と b の間に、線の文字の升（shape の大きさ）が空いているか。skip の範囲は、空きと見なさない */
-  const hasLabelRoom = (a: Point, b: Point, shape: EdgeLabelShape, skip: Item): boolean => {
-    const { cols, rows } = shape
-    const minX = Math.min(a.x, b.x)
-    const maxX = Math.max(a.x, b.x)
-    const minY = Math.min(a.y, b.y)
-    const maxY = Math.max(a.y, b.y)
-    const slackX = UNIT_WIDTH / 2
-    const slackY = unitHeight / 2
-    for (let r = Math.floor(minY / unitHeight) - rows; r <= Math.ceil(maxY / unitHeight); r++) {
-      for (let c = Math.floor(minX / UNIT_WIDTH) - cols; c <= Math.ceil(maxX / UNIT_WIDTH); c++) {
-        const center = rectCenter(blockRect([c, r], cols, rows, unitHeight))
-        if (center.x < minX - slackX || center.x > maxX + slackX) continue
-        if (center.y < minY - slackY || center.y > maxY + slackY) continue
-        if (!isFree([c, r], cols, rows)) continue
-        const overlapsSkip =
-          c < skip.cell[0] + skip.cols &&
-          skip.cell[0] < c + cols &&
-          r < skip.cell[1] + skip.rows &&
-          skip.cell[1] < r + rows
-        if (!overlapsSkip) return true
-      }
-    }
-    return false
+  /**
+   * 線の文字の置き場（t）が、ほかの記号の絵と名前、ほかの線の文字に重ならず、線の両端を隠さないか（R2）。
+   * extra は、まだ置いていない記号の、仮の範囲
+   */
+  const labelFits = (
+    edgeId: string,
+    place: EdgeLabelPlace | null,
+    extra?: NodeBoxes
+  ): place is EdgeLabelPlace => {
+    if (!place || !place.clearsEnds) return false
+    const rect = inflateRect(place.rect, EDGE_LABEL_CLEARANCE)
+    const hits = (box: NodeBoxes): boolean =>
+      rectsOverlap(rect, box.symbol) || rectsOverlap(rect, box.label)
+    for (const box of boxes.values()) if (hits(box)) return false
+    if (extra && hits(extra)) return false
+    for (const [id, other] of labelRects)
+      if (id !== edgeId && rectsOverlap(rect, other)) return false
+    return true
   }
 
-  /** 線の文字を、両端の記号の間の、重みの最も小さい空いた升に置く */
-  const placeLabel = (edge: DiagramEdge): void => {
+  /** 線の文字の置き場（線の上の割合 t の点）。記号の中心 a、b は、名前を下として計る */
+  const labelPlaceAt = (
+    edge: DiagramEdge,
+    a: Point,
+    b: Point,
+    t: number
+  ): EdgeLabelPlace | null => {
     const shape = shapes.get(edge.id)
+    const from = nodeById.get(edge.from)
+    const to = nodeById.get(edge.to)
+    if (!shape || !from || !to) return null
+    return edgeLabelPlace(shape, a, CLIP_RADIUS[from.kind], b, CLIP_RADIUS[to.kind], t)
+  }
+
+  /** 線の文字を置ける t が、1 つでもあるか（記号 id を、仮に here に置くとき） */
+  const hasLabelRoom = (edge: DiagramEdge, id: string, cell: Cell, mine: NodeBoxes): boolean => {
+    const a = edge.from === id ? centerAt(cell) : centerOf(edge.from)
+    const b = edge.to === id ? centerAt(cell) : centerOf(edge.to)
+    if (!a || !b) return true
+    return EDGE_LABEL_TS.some((t) => labelFits(edge.id, labelPlaceAt(edge, a, b, t), mine))
+  }
+
+  /**
+   * 線の文字を、線の上の、重みの最も小さい t に置く。重なる t しか無ければ、t = 0.5 に置く
+   * （置いたあとの直しで、記号の間をあける）
+   */
+  const placeLabel = (edge: DiagramEdge): void => {
     const a = centerOf(edge.from)
     const b = centerOf(edge.to)
-    if (!shape || !a || !b || labelCenters.has(edge.id)) return
-    const { cols, rows } = shape
-    const mid: Point = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
-    const preferred: Cell = [
-      Math.round(mid.x / UNIT_WIDTH - cols / 2),
-      Math.round(mid.y / unitHeight - rows / 2)
-    ]
-    const straight = Math.hypot(b.x - a.x, b.y - a.y)
+    if (!shapes.has(edge.id) || !a || !b || labelTs.has(edge.id)) return
     const others = placedRoutes().filter((p) => p.edge.id !== edge.id)
-    const [minC, minR, maxC, maxR] = bounds()
-    let best: { cell: Cell; cost: number } | null = null
-    for (
-      let r = Math.min(minR, preferred[1]) - SEARCH_MARGIN;
-      r <= Math.max(maxR, preferred[1]) + SEARCH_MARGIN;
-      r++
-    ) {
-      for (
-        let c = Math.min(minC, preferred[0]) - SEARCH_MARGIN;
-        c <= Math.max(maxC, preferred[0]) + SEARCH_MARGIN;
-        c++
-      ) {
-        const cell: Cell = [c, r]
-        let cost = Math.abs(c - preferred[0]) * COLUMN_COST + Math.abs(r - preferred[1]) * ROW_COST
-        if (best !== null && cost > best.cost) continue
-        if (!isFree(cell, cols, rows)) continue
-        const m = edgeLabelCenter(shape, cell, unitHeight)
-        const length = Math.hypot(m.x - a.x, m.y - a.y) + Math.hypot(b.x - m.x, b.y - m.y)
-        cost += ((length - straight) / UNIT_WIDTH) * DETOUR_COST
-        if (best !== null && cost > best.cost) continue
-        cost += routeCost(edge, [a, m, b], undefined, LABEL_OWN_NAME_COST)
-        cost += overWidth(cell, cols) * OVER_WIDTH_COST
-        const rect = edgeLabelRect(shape, cell, unitHeight)
-        for (const other of others) if (pathHitsRect(other.route, rect)) cost += CROSSING_COST
-        if (best === null || cost < best.cost) best = { cell, cost }
-      }
+    let best: { t: number; rect: Rect; cost: number } | null = null
+    for (const t of EDGE_LABEL_TS) {
+      const place = labelPlaceAt(edge, a, b, t)
+      if (!labelFits(edge.id, place)) continue
+      let cost = Math.abs(t - DEFAULT_EDGE_LABEL_T) * LABEL_SHIFT_COST
+      for (const other of others) if (pathHitsRect(other.route, place.rect)) cost += CROSSING_COST
+      if (best === null || cost < best.cost) best = { t, rect: place.rect, cost }
     }
-    if (!best) return
-    occupy(edgeLabelId(edge), best.cell, cols, rows)
-    labelRects.set(edge.id, edgeLabelRect(shape, best.cell, unitHeight))
-    labelCenters.set(edge.id, edgeLabelCenter(shape, best.cell, unitHeight))
+    if (best === null) {
+      const place = labelPlaceAt(edge, a, b, DEFAULT_EDGE_LABEL_T)
+      labelTs.set(edge.id, DEFAULT_EDGE_LABEL_T)
+      if (place) labelRects.set(edge.id, place.rect)
+      return
+    }
+    labelTs.set(edge.id, best.t)
+    labelRects.set(edge.id, best.rect)
   }
 
   /** 記号を置き、両端がそろった、文字のある線の文字を置く（線の id の順） */
@@ -323,7 +316,7 @@ export function layoutDiagram(
     for (const edge of mine) if (shapes.has(edge.id)) placeLabel(edge)
   }
 
-  /** anchor と id の間の、文字のある線の、文字の升の横と縦の数（無ければ 0） */
+  /** anchor と id の間の、文字のある線の、文字のための空き（細かい升の、横と縦の数。無ければ 0） */
   const labelSizeBetween = (id: string, anchor: string): Cell => {
     let cols = 0
     let rows = 0
@@ -332,7 +325,7 @@ export function layoutDiagram(
       const shape = shapes.get(edge.id)
       if (other !== anchor || !shape) continue
       cols = Math.max(cols, shape.cols)
-      rows = Math.max(rows, shape.rows)
+      rows = Math.max(rows, edgeLabelGapRows(shape, unitHeight))
     }
     return [cols, rows]
   }
@@ -399,15 +392,17 @@ export function layoutDiagram(
         cost += overWidth(cell, NODE_SPAN) * OVER_WIDTH_COST
         if (best !== null && cost > best.cost) continue
         const mine = nodeBoxes(node, cell, unitHeight)
-        const self: Item = { cell, cols: NODE_SPAN, rows: NODE_SPAN }
-        const here = centerAt(cell)
+        // 線の文字に、記号の絵と名前を重ねない（R2）
+        let onLabel = false
+        for (const rect of labelRects.values()) {
+          const r = inflateRect(rect, EDGE_LABEL_CLEARANCE)
+          if (rectsOverlap(r, mine.symbol) || rectsOverlap(r, mine.label)) onLabel = true
+        }
+        if (onLabel) continue
         for (const edge of myEdges) {
           const route = routeOf(edge, { id, cell })
           if (route) cost += routeCost(edge, route, { id, boxes: mine })
-          const other = edge.from === id ? edge.to : edge.from
-          const there = centerOf(other)
-          const shape = shapes.get(edge.id)
-          if (shape && there && !hasLabelRoom(here, there, shape, self)) cost += LABEL_ROOM_COST
+          if (shapes.has(edge.id) && !hasLabelRoom(edge, id, cell, mine)) cost += LABEL_ROOM_COST
         }
         for (const { edge, route } of routes) {
           if (edge.from === id || edge.to === id) continue
@@ -537,14 +532,24 @@ export function layoutDiagram(
     nodes: [...nodeById.values()],
     edges,
     shapes,
-    labelIds: new Map(edges.map((e) => [e.id, edgeLabelId(e)])),
     items,
+    t: labelTs,
     parent,
     fixed,
     unitHeight
   })
 
-  const layout = compact(improved.items, unitHeight)
+  const t = new Map<string, number>()
+  for (const edge of [...edges].sort((x, y) => compareStrings(x.id, y.id))) {
+    const value = improved.t.get(edge.id)
+    if (value !== undefined) t.set(edgeLabelId(edge), value)
+  }
+  const layout: Layout = {
+    cell: [UNIT_WIDTH, unitHeight],
+    size: improved.size,
+    at: improved.at,
+    t
+  }
 
   // 名前の側は、置いたあとの探しが決める（SPEC 6.6 節）。上のときだけ、labelAbove を持つ
   const shown = (node: DiagramNode): DiagramNode =>
@@ -593,30 +598,4 @@ function unitHeightOf(diagram: Diagram): number {
     lines = Math.max(lines, nodeLabelLines(probe).length)
   }
   return unitHeightFor(lines)
-}
-
-/** 空の列と行（どれも占めない、細かい升の列と行）を詰め、左上を (0, 0) にする */
-function compact(items: ReadonlyMap<string, Item>, unitHeight: number): Layout {
-  const usedCols = new Set<number>()
-  const usedRows = new Set<number>()
-  for (const { cell, cols, rows } of items.values()) {
-    for (let c = cell[0]; c < cell[0] + cols; c++) usedCols.add(c)
-    for (let r = cell[1]; r < cell[1] + rows; r++) usedRows.add(r)
-  }
-  const colList = [...usedCols].sort((a, b) => a - b)
-  const rowList = [...usedRows].sort((a, b) => a - b)
-  const colIndex = new Map(colList.map((c, i) => [c, i]))
-  const rowIndex = new Map(rowList.map((r, i) => [r, i]))
-  const at = new Map<string, Cell>()
-  const ids = [...items.keys()].sort(compareStrings)
-  for (const id of ids) {
-    const item = items.get(id)
-    if (!item) continue
-    at.set(id, [colIndex.get(item.cell[0]) ?? 0, rowIndex.get(item.cell[1]) ?? 0])
-  }
-  return {
-    cell: [UNIT_WIDTH, unitHeight],
-    size: [Math.max(colList.length, NODE_SPAN), Math.max(rowList.length, NODE_SPAN)],
-    at
-  }
 }
