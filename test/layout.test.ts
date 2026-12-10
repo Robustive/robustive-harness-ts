@@ -15,7 +15,8 @@ import {
   edgeLabelShape,
   nodeBoxes,
   nodeLabelLines,
-  pathHitsRect
+  pathHitsRect,
+  SYMBOL_CENTER_Y
 } from "../src/core/geometry.js"
 import { DEFAULT_MAX_WIDTH, layoutDiagram } from "../src/core/layout.js"
 import { measureLayout } from "../src/core/measure.js"
@@ -149,16 +150,12 @@ describe("layoutDiagram（見本のすべてのユースケース）", () => {
         }
       })
 
-      it("基本コースの並びで、同じ行の隣どうしは、記号の高さがそろう（名前の側を変えても。6.6 節）", () => {
-        const main = new Set(
-          diagram.placementOrder.flatMap((s) =>
-            s.kind === "node" && s.main === true ? [s.id] : []
-          )
+      it("基本コースの記号は、順（左から右）を保つ。縦にずれるのは、よい（SPEC 6.6 節）", () => {
+        const main = diagram.placementOrder.flatMap((s) =>
+          s.kind === "node" && s.main === true ? [s.id] : []
         )
-        for (const e of diagram.edges.filter((x) => main.has(x.from) && main.has(x.to))) {
-          if (layout.at.get(e.from)![1] !== layout.at.get(e.to)![1]) continue
-          const route = edgeRoute(e, diagram, layout)!
-          expect(route[0]!.y, e.id).toBe(route[route.length - 1]!.y)
+        for (let i = 1; i < main.length; i++) {
+          expect(layout.at.get(main[i]!)![0]).toBeGreaterThan(layout.at.get(main[i - 1]!)![0])
         }
       })
 
@@ -294,10 +291,12 @@ describe("線の文字の升（SPEC 7.1 節）", () => {
     ])
     const long = d2.edges.find((e) => e.labels.length > 0)!
     expect(edgeLabelShape(long, l2.cell[1])?.cols).toBe(EDGE_LABEL_SPAN)
+    // 基本コースの記号は、置いたあとの探しで縦にずれることがある（SPEC 6.6 節）。順（左から右）は保つ
     const a = l2.at.get(long.from)!
     const b = l2.at.get(long.to)!
-    expect(b[0] - a[0]).toBe(NODE_SPAN + EDGE_LABEL_SPAN)
-    expect(l2.at.get(edgeLabelId(long))).toEqual([a[0] + NODE_SPAN, a[1]])
+    const at = l2.at.get(edgeLabelId(long))!
+    expect(b[0]).toBeGreaterThan(a[0])
+    expect(at[0]).toBeGreaterThanOrEqual(a[0] + NODE_SPAN)
   })
 
   it("データの行と、元の記号から文字の升の中心を通って先の記号へ引く線を描く", () => {
@@ -376,6 +375,26 @@ describe("置き方の直し（T-3.4）", () => {
     // 置いたあとの直しで、縦に半分ずれることはある（T-3.8）
     expect(d[0]).toBe(c[0] + NODE_SPAN)
     expect(Math.abs(d[1] - c[1])).toBeLessThanOrEqual(1)
+  })
+})
+
+describe("線の文字の、線が通る点（SPEC 7.1 節）", () => {
+  it("3 行の文字も、線が通る点を、記号の中心と同じ高さに置く（升が足りなければ、縦に増やす）", () => {
+    const edge = {
+      id: "a->b",
+      from: "a",
+      to: "b",
+      labels: ["ユーザはサインアウトボタンを押下する"],
+      basics: true,
+      arrow: true
+    }
+    const shape = edgeLabelShape(edge, 60)!
+    expect(shape.lines).toHaveLength(3)
+    expect(shape.rows).toBe(2)
+    const cell: Cell = [3, 5]
+    expect(edgeLabelCenter(shape, cell, 60).y).toBe(5 * 60 + SYMBOL_CENTER_Y)
+    const rect = edgeLabelRect(shape, cell, 60)
+    expect(rect.y + rect.h).toBeLessThanOrEqual((5 + shape.rows) * 60)
   })
 })
 

@@ -528,9 +528,6 @@ export function layoutDiagram(
     if (step.anchor !== null) parent.set(step.id, step.anchor)
     if (step.main === true) fixed.add(step.id)
   }
-  for (const edge of edges) {
-    if (fixed.has(edge.from) && fixed.has(edge.to)) fixed.add(edgeLabelId(edge))
-  }
   for (const group of groups) {
     const first = group.controls[0]
     if (first !== undefined) parent.set(group.id, first)

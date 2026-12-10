@@ -70,9 +70,15 @@ export interface EdgeLabelShape {
   readonly rows: number
 }
 
-/** 線の文字が占める、細かい升の縦の数 */
+/**
+ * 線の文字が占める、細かい升の縦の数。線の通る点（文字の縦の中心）を、記号の中心と同じ高さ
+ * （升の上から SYMBOL_CENTER_Y）に置けるだけの高さを取る（基本コースの線が、斜めにならないように）。
+ * 文字の半分が SYMBOL_CENTER_Y より高いときは、文字の高さだけ
+ */
 export function edgeLabelRows(lines: number, unitHeight: number): number {
-  return Math.max(1, Math.ceil((lines * LINE_HEIGHT + EDGE_LABEL_PADDING_Y) / unitHeight))
+  const text = lines * LINE_HEIGHT + EDGE_LABEL_PADDING_Y
+  const need = text / 2 <= SYMBOL_CENTER_Y ? SYMBOL_CENTER_Y + text / 2 : text
+  return Math.max(1, Math.ceil(need / unitHeight))
 }
 
 /** 線の文字の形。文字の無い線は null */
