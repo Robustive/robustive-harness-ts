@@ -25,6 +25,7 @@ import {
   type Point,
   type Rect
 } from "./geometry.js"
+import { entityNameOf, type PreviousLayout } from "./data.js"
 import { improveLayout } from "./improve.js"
 import {
   compareStrings,
@@ -82,6 +83,8 @@ const keyOf = (c: number, r: number): string => `${c},${r}`
 export interface LayoutOptions {
   /** 図の横幅の上限（SPEC 6.5 節）。0 なら、上限なし */
   readonly maxWidth: number
+  /** 引き継ぐ位置（SPEC 6.3 節。今のファイルのデータの行から）。無ければ、全部を置く */
+  readonly previous?: PreviousLayout
 }
 
 export interface LayoutResult {
@@ -89,7 +92,7 @@ export interface LayoutResult {
   readonly diagram: Diagram
   /** 記号の升（細かい升。SPEC 6.1 節）と、線の文字の t（7.1 節） */
   readonly layout: Layout
-  /** 横幅の上限を超えたときの、知らせ */
+  /** 横幅の上限を超えたとき、引き継いだ位置を置き直したときの、知らせ */
   readonly warnings: readonly string[]
 }
 
@@ -124,6 +127,9 @@ export function layoutDiagram(
       ? Math.max(NODE_SPAN, Math.floor(options.maxWidth / UNIT_WIDTH))
       : Number.POSITIVE_INFINITY
   const nodeById = new Map<string, DiagramNode>(diagram.nodes.map((n) => [n.id, n]))
+  const previous = options.previous
+  const inherit = previous !== undefined
+  const notices: string[] = []
   const edges: DiagramEdge[] = []
   const edgesOf = new Map<string, DiagramEdge[]>()
   const addEdge = (edge: DiagramEdge): void => {
@@ -293,6 +299,15 @@ export function layoutDiagram(
     const a = centerOf(edge.from)
     const b = centerOf(edge.to)
     if (!shapes.has(edge.id) || !a || !b || labelTs.has(edge.id)) return
+    // 引き継いだ t は、そのまま（重なるかは、置いたあとの直しで確かめる）
+    const kept = previous?.t.get(edgeLabelId(edge))
+    if (kept !== undefined) {
+      keptLabels.add(edge.id)
+      labelTs.set(edge.id, kept)
+      const place = labelPlaceAt(edge, a, b, kept)
+      if (place) labelRects.set(edge.id, place.rect)
+      return
+    }
     const others = placedRoutes().filter((p) => p.edge.id !== edge.id)
     let best: { t: number; rect: Rect; cost: number } | null = null
     for (const t of EDGE_LABEL_TS) {
@@ -386,6 +401,8 @@ export function layoutDiagram(
     ) {
       for (let c = firstC; c <= Math.max(maxC, preferred[0]) + SEARCH_MARGIN; c += NODE_SPAN) {
         const cell: Cell = [c, r]
+        // 引き継ぐときは、図を左と上へは広げない（今ある記号が動くので。SPEC 6.3 節）
+        if (inherit && (c < 0 || r < 0)) continue
         if (!isFree(cell, NODE_SPAN, NODE_SPAN)) continue
         const near = Math.abs(c - preferred[0]) + Math.abs(r - preferred[1])
         let cost = Math.abs(c - preferred[0]) * COLUMN_COST + Math.abs(r - preferred[1]) * ROW_COST
@@ -456,6 +473,52 @@ export function layoutDiagram(
     addEdge({ id, from: control, to: entity, labels: [], basics: false, arrow: false })
   }
 
+  // 引き継ぐ記号を、先に、今の升に置く（SPEC 6.3 節）。重なるものは、新しいものとして置き直す
+  const keptNodes = new Set<string>()
+  const keptLabels = new Set<string>()
+  const covered = new Set<string>()
+  if (previous) {
+    for (const node of [...diagram.nodes].sort((x, y) => compareStrings(x.id, y.id))) {
+      const prev = previous.nodes.get(node.id)
+      if (!prev || prev.kind !== node.kind) continue
+      if (prev.at[0] < 0 || prev.at[1] < 0 || !isFree(prev.at, NODE_SPAN, NODE_SPAN)) {
+        notices.push(`引き継いだ位置が重なるので、置き直した: ${node.id}`)
+        continue
+      }
+      keptNodes.add(node.id)
+      place(node.id, prev.at)
+    }
+    // エンティティのまとめ方（for）を保つ。今の定義で、その名前を使うコントロールだけ
+    const uses = new Set<string>()
+    for (const step of diagram.placementOrder) {
+      if (step.kind === "entity") uses.add(`${step.control}\n${step.name}`)
+    }
+    for (const [id, controls] of [...previous.entities].sort((x, y) =>
+      compareStrings(x[0], y[0])
+    )) {
+      const name = entityNameOf(id)
+      const prev = previous.nodes.get(id)
+      if (name === null || !prev) continue
+      const mine = [...controls]
+        .filter((c) => uses.has(`${c}\n${name}`) && !covered.has(`${c}\n${name}`))
+        .sort(compareStrings)
+      if (mine.length === 0) continue
+      const group: EntityGroup = { id, name, controls: mine }
+      groups.push(group)
+      nodeById.set(id, { id, kind: "entity", label: name })
+      for (const c of mine) {
+        covered.add(`${c}\n${name}`)
+        addEntityEdge(c, id)
+      }
+      if (prev.at[0] < 0 || prev.at[1] < 0 || !isFree(prev.at, NODE_SPAN, NODE_SPAN)) {
+        notices.push(`引き継いだ位置が重なるので、置き直した: ${id}`)
+        continue
+      }
+      keptNodes.add(id)
+      place(id, prev.at)
+    }
+  }
+
   // つづら折り（SPEC 6.5 節）: 基本コースの並びが横幅の上限に届いたら、下の段へ折り返し、逆向きに進む。
   // 逆向きの段の記号と、そこから出る枝（近くに置く記号）は、右と左を入れ替えて置く
   const reversed = new Set<string>()
@@ -501,6 +564,7 @@ export function layoutDiagram(
       continue
     }
     // エンティティ: 同じ名前の組のうち、混み合わない初めの組を共有する。無ければ、新しい組を、コントロールの上に
+    if (covered.has(`${step.control}\n${step.name}`)) continue
     const same = groups.filter((g) => g.name === step.name)
     if (same.some((g) => g.controls.includes(step.control))) continue
     const shared = same.find((g) => !crowded(g, step.control))
@@ -519,6 +583,12 @@ export function layoutDiagram(
     nodeById.set(group.id, { id: group.id, kind: "entity", label: step.name })
     addEntityEdge(step.control, group.id)
     placeNear(group.id, step.control, "up")
+  }
+
+  // 引き継いだのに、重なって置けなかったエンティティを、コントロールの上に
+  for (const group of groups) {
+    const first = group.controls[0]
+    if (!items.has(group.id) && first !== undefined) placeNear(group.id, first, "up")
   }
 
   // 置いたあとの直し: 線の交わりと、上を通る所を減らす形を探す（T-3.8）
@@ -542,8 +612,20 @@ export function layoutDiagram(
     t: labelTs,
     parent,
     fixed,
-    unitHeight
+    unitHeight,
+    ...(previous
+      ? {
+          keep: {
+            nodes: keptNodes,
+            labels: keptLabels,
+            above: new Set([...previous.above].filter((id) => keptNodes.has(id)))
+          }
+        }
+      : {})
   })
+  for (const id of improved.replaced) {
+    notices.push(`引き継いだ線の文字の位置が重なるので、置き直した: label:${id}`)
+  }
 
   const t = new Map<string, number>()
   for (const edge of [...edges].sort((x, y) => compareStrings(x.id, y.id))) {
@@ -575,12 +657,14 @@ export function layoutDiagram(
   // 上限は、1 つの記号が収まる幅までは広げる（SPEC 6.5 節）。広げた上限も超えたら、知らせる
   const width = layout.size[0] * UNIT_WIDTH
   const limit = maxCols * UNIT_WIDTH
+  // 人が位置を直した図は、上限を超えていても、そのまま保つ（知らせない。SPEC 6.5 節）
   const warnings =
-    width > limit
+    width > limit && !inherit
       ? [
           `図の横幅（${width}）が、上限（${limit}）を超えた。記号と線の文字が、上限の中に収まらなかった`
         ]
       : []
+  warnings.push(...notices)
 
   return {
     diagram: {

@@ -1,9 +1,14 @@
-import { mkdirSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import {
   DEFAULT_MAX_WIDTH,
+  FORMAT_VERSION,
+  checkDiagram,
   generateDiagram,
   NO_FACTS,
+  previousLayoutOf,
+  readDiagramData,
+  type PreviousLayout,
   type EntityRef,
   type UsecaseDef,
   type UsecaseFacts
@@ -15,7 +20,11 @@ import { readScenesFile } from "./read/scenes.js"
 import { collectSourceFiles } from "./read/source.js"
 
 export const USAGE = `使い方: robustive-d generate <Scenes のファイル…> [--source <フォルダかファイル…>] [--project <tsconfig>]
-                     [--trigger <名前>] [--navigate <名前>] [--out <フォルダ>] [--max-width <数>]
+                     [--trigger <名前>] [--navigate <名前>] [--out <フォルダ>] [--max-width <数>] [--relayout]
+        robustive-d check <generate と同じ引数>
+
+  generate                       図を作る。出力先に今の図があれば、位置を引き継ぐ
+  check                          今の図が、定義とずれていないかを確かめる（ファイルは書き換えない）
 
   <Scenes のファイル…>           Robustive-ts の Scenes の型を書いた TypeScript のファイル
   --source <フォルダかファイル…>  behavior、choreography、画面のコード（.ts、.tsx、.vue）。次の -- で始まる引数までを読む
@@ -24,6 +33,7 @@ export const USAGE = `使い方: robustive-d generate <Scenes のファイル…
   --navigate <名前>              移る関数の名前（既定は navigateTo）
   --out <フォルダ>               図（<ユースケース>.robustive.svg）を書くフォルダ。既定は、今のフォルダ
   --max-width <数>               図の横幅の上限（既定は 1200。0 で上限なし）。基本コースの並びを、折り返す
+  --relayout                     今の図の位置を引き継がず、全部を置き直す
 `
 
 export interface Io {
@@ -39,6 +49,7 @@ interface GenerateOptions {
   readonly trigger: string
   readonly navigate: string
   readonly maxWidth: number
+  readonly relayout: boolean
 }
 
 class UsageError extends Error {}
@@ -52,6 +63,7 @@ function parseGenerateArgs(args: readonly string[]): GenerateOptions {
   const sources: string[] = []
   const single = new Map<Single, string>()
   let sourceGiven = false
+  let relayout = false
   const setSingle = (name: Single, value: string | undefined): void => {
     if (value === undefined || value === "" || value.startsWith("--")) {
       throw new UsageError(`${name} に、値が無い`)
@@ -71,6 +83,8 @@ function parseGenerateArgs(args: readonly string[]): GenerateOptions {
         setSingle(name as Single, args[i + 1])
         i++
       }
+    } else if (arg === "--relayout") {
+      relayout = true
     } else if (name === "--source") {
       sourceGiven = true
       if (inline !== undefined) {
@@ -107,6 +121,7 @@ function parseGenerateArgs(args: readonly string[]): GenerateOptions {
     files,
     sources,
     maxWidth,
+    relayout,
     out: single.get("--out") ?? ".",
     project: single.get("--project") ?? null,
     trigger: single.get("--trigger") ?? "trigger",
@@ -124,7 +139,7 @@ export function run(argv: readonly string[], io: Io): number {
     io.stdout(USAGE)
     return 0
   }
-  if (command !== "generate") {
+  if (command !== "generate" && command !== "check") {
     io.stderr(command === undefined ? USAGE : `知らないコマンド: ${command}\n\n${USAGE}`)
     return 2
   }
@@ -143,10 +158,17 @@ export function run(argv: readonly string[], io: Io): number {
     }
     throw e
   }
-  return generate(options, io)
+  return command === "check" ? check(options, io) : generate(options, io)
 }
 
-function generate(options: GenerateOptions, io: Io): number {
+interface Loaded {
+  readonly file: string
+  readonly usecase: UsecaseDef
+  readonly facts: UsecaseFacts
+}
+
+/** 定義とコードを読む。読めなければ null（誤りは、標準エラーに出してある） */
+function load(options: GenerateOptions, io: Io): Loaded[] | null {
   const all: { file: string; usecase: UsecaseDef }[] = []
   let failed = false
   for (const file of options.files) {
@@ -197,7 +219,7 @@ function generate(options: GenerateOptions, io: Io): number {
     io.stderr(`誤り: --source: 読めない（${errorCode(e)}）\n`)
     failed = true
   }
-  if (failed) return 1
+  if (failed) return null
 
   const usecases = all.map((u) => u.usecase)
   const code =
@@ -220,19 +242,82 @@ function generate(options: GenerateOptions, io: Io): number {
     }
   }
 
-  mkdirSync(options.out, { recursive: true })
-  for (const { file, usecase } of all) {
-    const facts: UsecaseFacts = {
+  return all.map(({ file, usecase }) => ({
+    file,
+    usecase,
+    facts: {
       ...(code?.facts.get(usecase.name) ?? NO_FACTS),
       entities: typeEntities.get(usecase.name) ?? []
     }
-    const diagram = generateDiagram(usecase, facts, { maxWidth: options.maxWidth })
+  }))
+}
+
+/** 図のファイルの名前（SPEC 5 節） */
+const fileNameOf = (usecase: UsecaseDef): string => `${usecase.name}.robustive.svg`
+
+function generate(options: GenerateOptions, io: Io): number {
+  const loaded = load(options, io)
+  if (loaded === null) return 1
+  mkdirSync(options.out, { recursive: true })
+  for (const { file, usecase, facts } of loaded) {
+    const path = join(options.out, fileNameOf(usecase))
+    // 今の図の位置を引き継ぐ（SPEC 6.3 節）。--relayout なら、全部を置き直す
+    let previous: PreviousLayout | undefined
+    if (!options.relayout && existsSync(path)) {
+      const data = readDiagramData(readFileSync(path, "utf8"))
+      if (data !== null && data.format === FORMAT_VERSION) {
+        previous = previousLayoutOf(data)
+      } else {
+        io.stderr(
+          `知らせ: ${path}: 図の形の版が違う（か、データが読めない）ので、位置を引き継がずに置き直した\n`
+        )
+      }
+    }
+    const diagram = generateDiagram(usecase, facts, {
+      maxWidth: options.maxWidth,
+      ...(previous ? { previous } : {})
+    })
     for (const w of diagram.warnings) io.stderr(`警告: ${file}: ${usecase.typeName}: ${w}\n`)
-    const path = join(options.out, diagram.fileName)
     writeFileSync(path, diagram.svg, "utf8")
     io.stdout(`作った: ${path}\n`)
   }
   return 0
+}
+
+/**
+ * 今の図が、定義とずれていないかを確かめる（SPEC 8 節）。ファイルは書き換えない。
+ * 図が 2 つ以上でも、全部を見てから、符号を決める（0: 合っている、1: ずれている）
+ */
+function check(options: GenerateOptions, io: Io): number {
+  const loaded = load(options, io)
+  if (loaded === null) return 1
+  let failed = false
+  for (const { usecase, facts } of loaded) {
+    const path = join(options.out, fileNameOf(usecase))
+    const errors: string[] = []
+    const warnings: string[] = []
+    if (!existsSync(path)) {
+      errors.push("図のファイルが無い")
+    } else {
+      const data = readDiagramData(readFileSync(path, "utf8"))
+      if (data === null) {
+        errors.push('図のデータ（<metadata id="robustive-d">）が読めない')
+      } else {
+        const r = checkDiagram(usecase, facts, options.maxWidth, data)
+        errors.push(...r.errors)
+        warnings.push(...r.warnings)
+      }
+    }
+    for (const w of warnings) io.stderr(`警告: ${path}: ${w}\n`)
+    if (errors.length > 0) {
+      failed = true
+      for (const e of errors) io.stderr(`誤り: ${path}: ${e}\n`)
+      io.stderr(`直し方: robustive-d generate を、同じ引数で流す\n`)
+    } else {
+      io.stdout(`合っている: ${path}\n`)
+    }
+  }
+  return failed ? 1 : 0
 }
 
 function errorCode(e: unknown): string {

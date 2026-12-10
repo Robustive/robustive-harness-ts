@@ -10,7 +10,7 @@ function runCapture(argv: string[]) {
 
 describe("run", () => {
   it("知らない引数は、断る（符号 2）", () => {
-    for (const arg of ["--behavior", "--relayout", "--presentation", "-x"]) {
+    for (const arg of ["--behavior", "--presentation", "-x"]) {
       const r = runCapture(["generate", "a.ts", arg])
       expect(r.code).toBe(2)
       expect(r.stderr).toContain(`知らない引数: ${arg}`)
@@ -18,7 +18,7 @@ describe("run", () => {
   })
 
   it("知らないコマンドと、コマンドの無いときは、符号 2", () => {
-    expect(runCapture(["check", "a.ts"]).code).toBe(2)
+    expect(runCapture(["inspect", "a.ts"]).code).toBe(2)
     expect(runCapture([]).code).toBe(2)
   })
 

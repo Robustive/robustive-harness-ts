@@ -11,10 +11,13 @@ import {
   edgeLine,
   labelTop,
   nodeCenter,
+  nodeBoxes,
   nodeLabelLines,
+  rectsOverlap,
   type EdgeLabelPlace,
   type EdgeLabelShape,
-  type Point
+  type Point,
+  type Rect
 } from "./geometry.js"
 import {
   compareStrings,
@@ -160,7 +163,115 @@ export function edgeLabelIn(
   return place ? { shape, place } : null
 }
 
-function edgeSvg(edge: DiagramEdge, diagram: Diagram, layout: Layout): string {
+/** 線のジャンプの半円の半径（SPEC 7.2 節） */
+export const JUMP_RADIUS = 6
+/** 半円と、記号の縁、線の文字、矢印の頭、ほかのジャンプとの間に、少なくとも空ける幅 */
+const JUMP_CLEARANCE = 3
+
+/** 線の見える区間（記号の縁で切ったもの）と、進む向き */
+interface Visible {
+  readonly edge: DiagramEdge
+  readonly s: Point
+  readonly e: Point
+  readonly ux: number
+  readonly uy: number
+  readonly length: number
+}
+
+function visibleOf(edge: DiagramEdge, diagram: Diagram, layout: Layout): Visible | null {
+  const fromNode = diagram.nodes.find((n) => n.id === edge.from)
+  const toNode = diagram.nodes.find((n) => n.id === edge.to)
+  const route = edgeRoute(edge, diagram, layout)
+  if (!fromNode || !toNode || !route) return null
+  const [a, b] = route
+  if (!a || !b) return null
+  const seg = clipSegment(a, b, CLIP_RADIUS[fromNode.kind], CLIP_RADIUS[toNode.kind])
+  if (!seg) return null
+  const { s, e } = seg
+  const length = Math.hypot(e.x - s.x, e.y - s.y)
+  return { edge, s, e, ux: (e.x - s.x) / length, uy: (e.y - s.y) / length, length }
+}
+
+/** 2 つの区間が交わる点の、p の上の距離（端を除く。交わらなければ null） */
+function crossingAt(p: Visible, q: Visible): number | null {
+  const rx = p.e.x - p.s.x
+  const ry = p.e.y - p.s.y
+  const sx = q.e.x - q.s.x
+  const sy = q.e.y - q.s.y
+  const den = rx * sy - ry * sx
+  if (den === 0) return null
+  const qx = q.s.x - p.s.x
+  const qy = q.s.y - p.s.y
+  const t = (qx * sy - qy * sx) / den
+  const u = (qx * ry - qy * rx) / den
+  if (t <= 0 || t >= 1 || u <= 0 || u >= 1) return null
+  return t * p.length
+}
+
+/**
+ * 線のジャンプ（SPEC 7.2 節）: 線の id から、半円を置く所（見える区間の、元の側からの距離。近い順）。
+ * 交わる 2 本のうち、基本コースでない方が飛び越える（同じなら、線の id が後の方）。
+ * 交わる点が、記号の縁、線の文字、矢印の頭、ほかのジャンプに近すぎるときは、出さない。
+ * 位置から、毎回、計算する（データの行には持たない）
+ */
+export function edgeJumps(diagram: Diagram, layout: Layout): Map<string, number[]> {
+  const edges = [...diagram.edges].sort((x, y) => compareStrings(x.id, y.id))
+  const lines: Visible[] = []
+  for (const edge of edges) {
+    const v = visibleOf(edge, diagram, layout)
+    if (v) lines.push(v)
+  }
+  const labels: Rect[] = []
+  for (const edge of edges) {
+    const label = edgeLabelIn(edge, diagram, layout)
+    if (label) labels.push(label.place.rect)
+  }
+  const symbols: Rect[] = []
+  for (const node of diagram.nodes) {
+    const at = layout.at.get(node.id)
+    if (at) symbols.push(nodeBoxes(node, at, layout.cell[1]).symbol)
+  }
+  /** 線 v の、元の側から d の所が、端（矢印の頭を含む）から十分に離れているか */
+  const awayFromEnds = (v: Visible, d: number): boolean => {
+    const head = v.edge.arrow ? ARROW_LENGTH : 0
+    return d >= JUMP_RADIUS + JUMP_CLEARANCE && v.length - d >= JUMP_RADIUS + JUMP_CLEARANCE + head
+  }
+  const placed: Point[] = []
+  const out = new Map<string, number[]>()
+  const reach = JUMP_RADIUS + JUMP_CLEARANCE
+  for (let i = 0; i < lines.length; i++) {
+    for (let j = i + 1; j < lines.length; j++) {
+      const p = lines[i]
+      const q = lines[j]
+      if (!p || !q) continue
+      // 基本コースでない方。同じなら、id が後の方（j）
+      const [jumper, other] =
+        p.edge.basics === q.edge.basics ? [q, p] : p.edge.basics ? [q, p] : [p, q]
+      const d = crossingAt(jumper, other)
+      const d2 = crossingAt(other, jumper)
+      if (d === null || d2 === null) continue
+      if (!awayFromEnds(jumper, d) || !awayFromEnds(other, d2)) continue
+      const at = { x: jumper.s.x + jumper.ux * d, y: jumper.s.y + jumper.uy * d }
+      const box = { x: at.x - reach, y: at.y - reach, w: reach * 2, h: reach * 2 }
+      if (labels.some((r) => rectsOverlap(box, r))) continue
+      if (symbols.some((r) => rectsOverlap(box, r))) continue
+      if (placed.some((c) => Math.hypot(c.x - at.x, c.y - at.y) < reach * 2)) continue
+      placed.push(at)
+      out.set(
+        jumper.edge.id,
+        [...(out.get(jumper.edge.id) ?? []), d].sort((x, y) => x - y)
+      )
+    }
+  }
+  return out
+}
+
+function edgeSvg(
+  edge: DiagramEdge,
+  diagram: Diagram,
+  layout: Layout,
+  jumps: readonly number[]
+): string {
   const fromNode = diagram.nodes.find((n) => n.id === edge.from)
   const toNode = diagram.nodes.find((n) => n.id === edge.to)
   const route = edgeRoute(edge, diagram, layout)
@@ -176,7 +287,23 @@ function edgeSvg(edge: DiagramEdge, diagram: Diagram, layout: Layout): string {
   const uy = (b.y - a.y) / len
   const color = edge.basics ? BASICS_STROKE : STROKE
   let out = `<g data-id="${escapeXml(edge.id)}" data-kind="edge"${edge.basics ? ` data-course="basics"` : ""}>`
-  out += `<line x1="${num(s.x)}" y1="${num(s.y)}" x2="${num(e.x)}" y2="${num(e.y)}" stroke="${color}" stroke-width="1.5"/>`
+  if (jumps.length === 0) {
+    out += `<line x1="${num(s.x)}" y1="${num(s.y)}" x2="${num(e.x)}" y2="${num(e.y)}" stroke="${color}" stroke-width="1.5"/>`
+  } else {
+    // 線と、交わる所の半円（進む向きの左へふくらむ）を、1 本の path で
+    const vx = (e.x - s.x) / Math.hypot(e.x - s.x, e.y - s.y)
+    const vy = (e.y - s.y) / Math.hypot(e.x - s.x, e.y - s.y)
+    let d = `M${num(s.x)} ${num(s.y)}`
+    for (const at of jumps) {
+      const x1 = s.x + vx * (at - JUMP_RADIUS)
+      const y1 = s.y + vy * (at - JUMP_RADIUS)
+      const x2 = s.x + vx * (at + JUMP_RADIUS)
+      const y2 = s.y + vy * (at + JUMP_RADIUS)
+      d += `L${num(x1)} ${num(y1)}A${JUMP_RADIUS} ${JUMP_RADIUS} 0 0 1 ${num(x2)} ${num(y2)}`
+    }
+    d += `L${num(e.x)} ${num(e.y)}`
+    out += `<path d="${d}" fill="none" stroke="${color}" stroke-width="1.5"/>`
+  }
   const label = edgeLabelIn(edge, diagram, layout)
   if (label) {
     // 線の上の 1 点に、白い下地を敷いて置く
@@ -240,8 +367,9 @@ export function renderSvg(diagram: Diagram, layout: Layout): string {
   lines.push(`  </metadata>`)
   lines.push(`  <title>${escapeXml(diagram.usecase)}</title>`)
   lines.push(`  <rect width="${width}" height="${height}" fill="${BACKGROUND}"/>`)
+  const jumps = edgeJumps(diagram, layout)
   for (const edge of diagram.edges) {
-    const svg = edgeSvg(edge, diagram, layout)
+    const svg = edgeSvg(edge, diagram, layout, jumps.get(edge.id) ?? [])
     if (svg !== "") lines.push(`  ${svg}`)
   }
   for (const node of diagram.nodes) {

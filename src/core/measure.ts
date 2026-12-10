@@ -1,6 +1,7 @@
 import {
   CLIP_RADIUS,
   EDGE_LABEL_CLEARANCE,
+  edgeLabelId,
   inflateRect,
   linesCross,
   nodeBoxes,
@@ -41,43 +42,62 @@ export interface LayoutMeasure {
   readonly labelCrossings: number
 }
 
-/** 置き方の重なりと、線の通り方を数える（SPEC 2 節の R2、R4。6.6 節、7.1 節、7.2 節） */
-export function measureLayout(diagram: Diagram, layout: Layout): LayoutMeasure {
-  const parts: Part[] = []
+/** 置き方の重なりと、線の通り方の、1 つずつ（check の知らせに使う。SPEC 8 節） */
+export interface LayoutIssues {
+  /** 重なる 2 つ（記号の id か、線の文字の id） */
+  readonly overlaps: readonly [string, string][]
+  /** 矢印を隠すか、置けない線の文字（線の文字の id） */
+  readonly coveredEnds: readonly string[]
+  /** 交わる 2 本の線（線の id） */
+  readonly edgeCrossings: readonly [string, string][]
+  /** 線と、その線が上を通る、ほかの線の文字（線の文字の id） */
+  readonly labelCrossings: readonly [string, string][]
+  /** 線と、その線が上を通る、両端でない記号の絵 */
+  readonly symbolCrossings: readonly [string, string][]
+  /** 線と、その線が上を通る、両端でない記号の名前 */
+  readonly nameCrossings: readonly [string, string][]
+  /** 線と、その線が上を通る、両端の記号の名前 */
+  readonly ownNameCrossings: readonly [string, string][]
+}
+
+/** 置き方の重なりと、線の通り方を、1 つずつ挙げる（SPEC 2 節の R2、R4。6.6 節、7.1 節、7.2 節） */
+export function layoutIssues(diagram: Diagram, layout: Layout): LayoutIssues {
+  const parts: (Part & { name: string })[] = []
   for (const node of diagram.nodes) {
     const at = layout.at.get(node.id)
     if (!at) continue
     const box = nodeBoxes(node, at, layout.cell[1])
-    parts.push({ owner: node.id, what: "symbol", rect: box.symbol })
-    parts.push({ owner: node.id, what: "name", rect: box.label })
+    parts.push({ owner: node.id, name: node.id, what: "symbol", rect: box.symbol })
+    parts.push({ owner: node.id, name: node.id, what: "name", rect: box.label })
   }
-  let coveredEnds = 0
+  const coveredEnds: string[] = []
   for (const edge of diagram.edges) {
     if (edge.labels.length === 0) continue
+    const id = edgeLabelId(edge)
     const label = edgeLabelIn(edge, diagram, layout)
     if (!label) {
-      coveredEnds++
+      coveredEnds.push(id)
       continue
     }
-    if (!label.place.clearsEnds) coveredEnds++
-    parts.push({ owner: edge.id, what: "label", rect: label.place.rect })
+    if (!label.place.clearsEnds) coveredEnds.push(id)
+    parts.push({ owner: edge.id, name: id, what: "label", rect: label.place.rect })
   }
 
-  let overlaps = 0
+  const overlaps: [string, string][] = []
   for (let i = 0; i < parts.length; i++) {
     for (let j = i + 1; j < parts.length; j++) {
       const a = parts[i]
       const b = parts[j]
       if (!a || !b || a.owner === b.owner) continue
       const gap = a.what === "label" || b.what === "label" ? EDGE_LABEL_CLEARANCE : 0
-      if (rectsOverlap(inflateRect(a.rect, gap), b.rect)) overlaps++
+      if (rectsOverlap(inflateRect(a.rect, gap), b.rect)) overlaps.push([a.name, b.name])
     }
   }
 
-  let crossings = 0
-  let ownNameCrossings = 0
-  let labelCrossings = 0
-  let symbolCrossings = 0
+  const nameCrossings: [string, string][] = []
+  const ownNameCrossings: [string, string][] = []
+  const labelCrossings: [string, string][] = []
+  const symbolCrossings: [string, string][] = []
   const lines: {
     edge: DiagramEdge
     points: [Point, Point]
@@ -100,29 +120,46 @@ export function measureLayout(diagram: Diagram, layout: Layout): LayoutMeasure {
       const end = part.owner === edge.from || part.owner === edge.to
       if (end && part.what === "symbol") continue
       if (!pathHitsRect(route, part.rect)) continue
-      if (part.what === "label") labelCrossings++
-      else if (part.what === "symbol") symbolCrossings++
-      else if (end) ownNameCrossings++
-      else crossings++
+      const pair: [string, string] = [edge.id, part.name]
+      if (part.what === "label") labelCrossings.push(pair)
+      else if (part.what === "symbol") symbolCrossings.push(pair)
+      else if (end) ownNameCrossings.push(pair)
+      else nameCrossings.push(pair)
     }
   }
-  let edgeCrossings = 0
+  const edgeCrossings: [string, string][] = []
   for (let i = 0; i < lines.length; i++) {
     for (let j = i + 1; j < lines.length; j++) {
       const p = lines[i]
       const q = lines[j]
       if (!p || !q) continue
       const share = [p.edge.from, p.edge.to].some((id) => id === q.edge.from || id === q.edge.to)
-      if (linesCross(p.points, p.radii, q.points, q.radii, share)) edgeCrossings++
+      if (linesCross(p.points, p.radii, q.points, q.radii, share)) {
+        edgeCrossings.push([p.edge.id, q.edge.id])
+      }
     }
   }
   return {
     overlaps,
     coveredEnds,
-    crossings,
-    symbolCrossings,
-    ownNameCrossings,
     edgeCrossings,
-    labelCrossings
+    labelCrossings,
+    symbolCrossings,
+    nameCrossings,
+    ownNameCrossings
+  }
+}
+
+/** 置き方の重なりと、線の通り方を数える（SPEC 2 節の R2、R4。6.6 節、7.1 節、7.2 節） */
+export function measureLayout(diagram: Diagram, layout: Layout): LayoutMeasure {
+  const i = layoutIssues(diagram, layout)
+  return {
+    overlaps: i.overlaps.length,
+    coveredEnds: i.coveredEnds.length,
+    crossings: i.nameCrossings.length,
+    symbolCrossings: i.symbolCrossings.length,
+    ownNameCrossings: i.ownNameCrossings.length,
+    edgeCrossings: i.edgeCrossings.length,
+    labelCrossings: i.labelCrossings.length
   }
 }

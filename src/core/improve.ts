@@ -101,6 +101,8 @@ export interface Improved {
   readonly size: [number, number]
   /** 名前を記号の上に出す記号 */
   readonly above: ReadonlySet<string>
+  /** 引き継いだ t が重なったので、選び直した線の文字（線の id） */
+  readonly replaced: readonly string[]
 }
 
 export interface ImproveInput {
@@ -126,6 +128,18 @@ export interface ImproveInput {
   readonly unitHeight: number
   /** 図の横幅の上限（細かい升の数。上限なしは Infinity） */
   readonly maxCols: number
+  /**
+   * 引き継いだもの（SPEC 6.3 節）。あれば、引き継いだ記号と線の文字は動かさず、空いた列と行も詰めない
+   * （新しいものだけを動かす）
+   */
+  readonly keep?: {
+    /** 位置を保つ記号 */
+    readonly nodes: ReadonlySet<string>
+    /** t を保つ線の文字（線の id） */
+    readonly labels: ReadonlySet<string>
+    /** 名前を記号の上に出していた記号 */
+    readonly above: ReadonlySet<string>
+  }
 }
 
 const keyOf = (c: number, r: number): string => `${c},${r}`
@@ -199,7 +213,10 @@ export function improveLayout(input: ImproveInput): Improved {
     }
   }
   /** 名前を記号の上に出す記号（SPEC 6.6 節。ほかは下） */
-  const above = new Set<string>()
+  const above = new Set<string>(input.keep?.above ?? [])
+  const keptNodes = input.keep?.nodes ?? new Set<string>()
+  const keptLabels = input.keep?.labels ?? new Set<string>()
+  const inherit = input.keep !== undefined
 
   // --- 格子（記号だけ。線の文字は、線の上の t で決まる） ---
   const items = new Map<string, Placed>()
@@ -541,6 +558,8 @@ export function improveLayout(input: ImproveInput): Improved {
    * そのときは、線の文字の t を選び直し、それでも重なりが増えるなら、その列か行は詰めない
    */
   const compactAll = (): void => {
+    // 引き継ぐときは、詰めない（人が置いた位置が、動いてしまうので。SPEC 6.3 節）
+    if (inherit) return
     const before = snapshot()
     const overlapsBefore = overlapTotal()
     const { cols, rows } = usedLines()
@@ -632,14 +651,14 @@ export function improveLayout(input: ImproveInput): Improved {
    * 重なるもの（動きは、当ててある）
    */
   const repairSet = (trial: Trial, movedNodes: ReadonlySet<string>): string[] => {
-    const out = new Set(trial.relabel)
+    const out = new Set(trial.relabel.filter((id) => !keptLabels.has(id)))
     const boxes: Rect[] = []
     for (const id of movedNodes) {
       const g = geomOf(id)
       if (g) boxes.push(g.boxes.symbol, g.boxes.label)
     }
     for (const e of labelled) {
-      if (out.has(e.id)) continue
+      if (out.has(e.id) || keptLabels.has(e.id)) continue
       const touches = movedNodes.has(e.from) || movedNodes.has(e.to) || trial.t?.has(e.id) === true
       const place = labelOf(e)
       const rect = place ? inflateRect(place.rect, EDGE_LABEL_CLEARANCE) : null
@@ -711,7 +730,7 @@ export function improveLayout(input: ImproveInput): Improved {
   const groupTrials = (root: string): Trial[] => {
     const members = new Set(subtree(root))
     if (members.size > nodeIds.length * GROUP_MAX_SHARE) return []
-    for (const id of members) if (input.fixed.has(id)) return []
+    for (const id of members) if (input.fixed.has(id) || keptNodes.has(id)) return []
     const placed = [...members].filter((id) => items.has(id))
     if (placed.length === 0) return []
     const relabel = labelled
@@ -769,6 +788,7 @@ export function improveLayout(input: ImproveInput): Improved {
   const nodeTrials = (id: string): Trial[] => {
     const p = items.get(id)
     if (!p) return []
+    if (keptNodes.has(id)) return []
     const vertical = input.fixed.has(id)
     const relabel = (edgesOfNode.get(id) ?? [])
       .filter((e) => labelledById.has(e.id))
@@ -798,6 +818,7 @@ export function improveLayout(input: ImproveInput): Improved {
 
   /** 線の文字の動き: 線に沿って、t を変える */
   const labelTrials = (edgeId: string): Trial[] => {
+    if (keptLabels.has(edgeId)) return []
     const cur = tOf.get(edgeId)
     return EDGE_LABEL_TS.filter((t) => t !== cur).map((t) => ({
       moves: new Map<string, Cell>(),
@@ -821,6 +842,7 @@ export function improveLayout(input: ImproveInput): Improved {
         for (const x of [e.from, e.to]) {
           for (const y of [f.from, f.to]) {
             if (x === y || input.fixed.has(x) || input.fixed.has(y)) continue
+            if (keptNodes.has(x) || keptNodes.has(y)) continue
             const k = compareStrings(x, y) < 0 ? `${x}|${y}` : `${y}|${x}`
             if (seen.has(k)) continue
             seen.add(k)
@@ -854,7 +876,8 @@ export function improveLayout(input: ImproveInput): Improved {
       let free = true
       for (const [id, cell] of trial.moves) {
         const p = items.get(id)
-        if (!p) {
+        // 引き継ぐときは、図を左と上へは広げない（今ある記号が動くので）
+        if (!p || (inherit && (cell[0] < 0 || cell[1] < 0))) {
           free = false
           break
         }
@@ -908,6 +931,7 @@ export function improveLayout(input: ImproveInput): Improved {
    * 上から下へは、点数が上がらなければ採る（同じなら、下）
    */
   const trySides = (ids: readonly string[]): boolean => {
+    for (const id of ids) if (keptNodes.has(id)) return false
     for (const id of ids) if (!above.has(id) && !nameCrossed(id)) return false
     const toBelow = ids.every((id) => above.has(id))
     const scope = affected(ids, [])
@@ -931,11 +955,22 @@ export function improveLayout(input: ImproveInput): Improved {
   }
 
   load({ items: new Map(input.items), t: new Map(input.t) })
-  compactAll()
-  // 線の文字の置き場が無ければ、記号の間をあける（R2 が先）
-  if (overlapTotal() > 0) {
-    widen()
+  const replaced: string[] = []
+  if (inherit) {
+    // 引き継いだ t が重なるものは、選び直す（SPEC 6.3 節）。記号は動かさない
+    for (const e of labelled) {
+      if (!conflicts(e)) continue
+      const before = tOf.get(e.id)
+      relabelBest(e)
+      if (keptLabels.has(e.id) && tOf.get(e.id) !== before) replaced.push(e.id)
+    }
+  } else {
     compactAll()
+    // 線の文字の置き場が無ければ、記号の間をあける（R2 が先）
+    if (overlapTotal() > 0) {
+      widen()
+      compactAll()
+    }
   }
   current = fullScore()
   // 初めに、名前の側を決める（動かす動きを、名前の側を決めたうえで比べるため）
@@ -970,6 +1005,7 @@ export function improveLayout(input: ImproveInput): Improved {
     t: new Map(labelledIds.map((id) => [id, tOf.get(id) ?? 0.5])),
     // 左上は 0, 0。線の文字の置き場のために、詰めずに残した空の列と行も含む
     size: [Math.max(Math.max(...cols) + 1, NODE_SPAN), Math.max(Math.max(...rows) + 1, NODE_SPAN)],
-    above: new Set([...above].sort(compareStrings))
+    above: new Set([...above].sort(compareStrings)),
+    replaced
   }
 }

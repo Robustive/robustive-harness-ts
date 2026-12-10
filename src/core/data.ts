@@ -1,0 +1,122 @@
+import type { Cell, NodeKind } from "./model.js"
+import { compareStrings } from "./model.js"
+
+/**
+ * 図のファイルのデータの行（SPEC 5 節）を読む。文の処理だけ（ファイルは読まない。エディタも使う）。
+ */
+
+/** データの 1 行（記号か、線の文字） */
+export interface DataRow {
+  readonly id: string
+  readonly kind: NodeKind | "label"
+  /** 記号の升 */
+  readonly at?: Cell
+  /** 名前を記号の上に出すか（`"name":"above"`） */
+  readonly above?: boolean
+  /** エンティティを共有するコントロール */
+  readonly for?: readonly string[]
+  /** 線の文字の t */
+  readonly t?: number
+}
+
+export interface DiagramData {
+  readonly format: number
+  readonly usecase: string
+  readonly cell: readonly [number, number]
+  /** id の順 */
+  readonly rows: readonly DataRow[]
+}
+
+const KINDS = new Set(["actor", "boundary", "control", "entity", "label"])
+
+function unescapeMetadata(text: string): string {
+  return text.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&")
+}
+
+const isCell = (v: unknown): v is [number, number] =>
+  Array.isArray(v) && v.length === 2 && v.every((n) => Number.isInteger(n))
+
+/**
+ * SVG の文から、データの行を読む。`<metadata id="robustive-d">` が無い、形が読めないときは null。
+ * 読めない行は、飛ばす（その id は、新しいものとして置かれる）
+ */
+export function readDiagramData(svg: string): DiagramData | null {
+  const m = /<metadata id="robustive-d">\n([\s\S]*?)\n\s*<\/metadata>/.exec(svg)
+  if (!m) return null
+  const lines = (m[1] ?? "").split("\n").filter((l) => l.trim() !== "")
+  const parse = (line: string): unknown => {
+    try {
+      return JSON.parse(unescapeMetadata(line)) as unknown
+    } catch {
+      return null
+    }
+  }
+  const head = parse(lines[0] ?? "") as {
+    format?: unknown
+    usecase?: unknown
+    cell?: unknown
+  } | null
+  if (!head || typeof head.format !== "number" || typeof head.usecase !== "string") return null
+  const cell = isCell(head.cell) ? head.cell : ([0, 0] as [number, number])
+  const rows: DataRow[] = []
+  for (const line of lines.slice(1)) {
+    const v = parse(line) as Record<string, unknown> | null
+    if (!v || typeof v.id !== "string" || typeof v.kind !== "string" || !KINDS.has(v.kind)) {
+      continue
+    }
+    const row: {
+      id: string
+      kind: DataRow["kind"]
+      at?: Cell
+      above?: boolean
+      for?: string[]
+      t?: number
+    } = { id: v.id, kind: v.kind as DataRow["kind"] }
+    if (isCell(v.at)) row.at = [v.at[0], v.at[1]]
+    if (v.name === "above") row.above = true
+    if (Array.isArray(v.for) && v.for.every((x) => typeof x === "string")) {
+      row.for = [...(v.for as string[])]
+    }
+    if (typeof v.t === "number" && Number.isFinite(v.t)) row.t = v.t
+    rows.push(row)
+  }
+  rows.sort((a, b) => compareStrings(a.id, b.id))
+  return { format: head.format, usecase: head.usecase, cell, rows }
+}
+
+/** 引き継ぐ位置（SPEC 6.3 節）。layoutDiagram に渡す */
+export interface PreviousLayout {
+  /** 記号の id から、升と種類 */
+  readonly nodes: ReadonlyMap<string, { kind: NodeKind; at: Cell }>
+  /** 名前を記号の上に出していた記号 */
+  readonly above: ReadonlySet<string>
+  /** 線の文字の id から、t */
+  readonly t: ReadonlyMap<string, number>
+  /** エンティティの id から、共有するコントロール */
+  readonly entities: ReadonlyMap<string, readonly string[]>
+}
+
+/** データの行から、引き継ぐ位置を作る */
+export function previousLayoutOf(data: DiagramData): PreviousLayout {
+  const nodes = new Map<string, { kind: NodeKind; at: Cell }>()
+  const above = new Set<string>()
+  const t = new Map<string, number>()
+  const entities = new Map<string, readonly string[]>()
+  for (const row of data.rows) {
+    if (row.kind === "label") {
+      if (row.t !== undefined && row.t >= 0 && row.t <= 1) t.set(row.id, row.t)
+      continue
+    }
+    if (!row.at) continue
+    nodes.set(row.id, { kind: row.kind, at: row.at })
+    if (row.above === true) above.add(row.id)
+    if (row.kind === "entity") entities.set(row.id, row.for ?? [])
+  }
+  return { nodes, above, t, entities }
+}
+
+/** エンティティの id（`entity:<名前>@<コース>/<シーンの鍵>`）から、名前 */
+export function entityNameOf(id: string): string | null {
+  const m = /^entity:(.*?)@(basics|alternatives|goals)\//.exec(id)
+  return m ? (m[1] ?? null) : null
+}

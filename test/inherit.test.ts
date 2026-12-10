@@ -1,0 +1,212 @@
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { afterAll, describe, expect, it } from "vitest"
+import { run } from "../src/command.js"
+import { readDiagramData } from "../src/core/data.js"
+
+const BASE = `type Empty = Record<string, never>
+
+export type SaveNoteScenes = {
+  basics: {
+    /** @boundary メモの画面 */
+    ユーザは保存ボタンを押す: { title: string; body: string }
+    システムはメモを保存する: {
+      /** @entity メモ */
+      note: { title: string; body: string }
+    }
+  }
+  alternatives: ALTERNATIVES
+  goals: GOALS
+}
+`
+const GOALS = `{
+    /** @from システムはメモを保存する */
+    システムは保存したことを知らせる: Empty
+  }`
+const ADDED = `{
+    /** @from システムはメモを保存する */
+    タイトルが空の場合_システムは入力を促す: Empty
+  }`
+
+function scenes(alternatives: string, goals: string): string {
+  return BASE.replace("ALTERNATIVES", alternatives).replace("GOALS", goals)
+}
+
+const dir = mkdtempSync(join(tmpdir(), "robustive-d-inherit-"))
+afterAll(() => rmSync(dir, { recursive: true, force: true }))
+let n = 0
+
+/** 定義のファイルと、出力のフォルダを作る */
+function setup(text: string): { file: string; out: string; svg: string } {
+  n++
+  const file = join(dir, `saveNote${String(n)}.ts`)
+  writeFileSync(file, text, "utf8")
+  const out = join(dir, `out${String(n)}`)
+  return { file, out, svg: join(out, "saveNote.robustive.svg") }
+}
+
+function cli(argv: string[]) {
+  const stdout: string[] = []
+  const stderr: string[] = []
+  const code = run(argv, { stdout: (t) => stdout.push(t), stderr: (t) => stderr.push(t) })
+  return { code, stdout: stdout.join(""), stderr: stderr.join("") }
+}
+
+/** データの行（id から、行の文） */
+function dataRows(svg: string): Map<string, string> {
+  const m = /<metadata id="robustive-d">\n([\s\S]*?)\n\s*<\/metadata>/.exec(svg)
+  const rows = new Map<string, string>()
+  for (const line of (m?.[1] ?? "").split("\n").slice(1)) {
+    rows.set((JSON.parse(line.replace(/&gt;/g, ">")) as { id: string }).id, line)
+  }
+  return rows
+}
+
+/** データの行を、書き換える */
+function edit(path: string, id: string, change: (row: Record<string, unknown>) => void): void {
+  const text = readFileSync(path, "utf8")
+  const lines = text.split("\n").map((line) => {
+    if (!line.startsWith("{")) return line
+    const row = JSON.parse(line.replace(/&gt;/g, ">")) as Record<string, unknown>
+    if (row.id !== id) return line
+    change(row)
+    return JSON.stringify(row).replace(/>/g, "&gt;")
+  })
+  writeFileSync(path, lines.join("\n"), "utf8")
+}
+
+const GOAL = "control:goals/システムは保存したことを知らせる"
+const SCREEN = "boundary:メモの画面"
+const LABEL = "label:actor:ユーザ->boundary:メモの画面"
+
+describe("位置の引き継ぎ（SPEC 6.3 節）", () => {
+  it("何も変わっていなければ、2 回流しても、1 バイトも違わない", () => {
+    const { file, out, svg } = setup(scenes("Empty", GOALS))
+    expect(cli(["generate", file, "--out", out]).code).toBe(0)
+    const first = readFileSync(svg, "utf8")
+    expect(cli(["generate", file, "--out", out]).code).toBe(0)
+    expect(readFileSync(svg, "utf8")).toBe(first)
+    expect(cli(["check", file, "--out", out]).code).toBe(0)
+  })
+
+  it("手で直した、記号の升、名前の側、線の文字の t を保つ。--relayout で、全部を置き直す", () => {
+    const { file, out, svg } = setup(scenes("Empty", GOALS))
+    cli(["generate", file, "--out", out])
+    const fresh = readFileSync(svg, "utf8")
+    edit(svg, GOAL, (r) => (r.at = [7, 5]))
+    edit(svg, SCREEN, (r) => (r.name = "above"))
+    edit(svg, LABEL, (r) => (r.t = 0.55))
+    const edited = dataRows(readFileSync(svg, "utf8"))
+    const r = cli(["generate", file, "--out", out])
+    expect(r.code).toBe(0)
+    expect(r.stderr).not.toContain("置き直した")
+    const after = dataRows(readFileSync(svg, "utf8"))
+    for (const id of [GOAL, SCREEN, LABEL]) expect(after.get(id)).toBe(edited.get(id))
+    expect(after.get(GOAL)).toContain(`"at":[7,5]`)
+    expect(after.get(SCREEN)).toContain(`"name":"above"`)
+    expect(after.get(LABEL)).toContain(`"t":0.55`)
+    // ほかの記号も、動かない
+    expect([...after]).toEqual([...edited])
+    expect(cli(["check", file, "--out", out]).code).toBe(0)
+
+    expect(cli(["generate", file, "--out", out, "--relayout"]).code).toBe(0)
+    expect(readFileSync(svg, "utf8")).toBe(fresh)
+  })
+
+  it("シーンを足すと、今ある記号は動かず、新しい記号は重ならずに置かれる。check は、作り直す前は 1", () => {
+    const { file, out, svg } = setup(scenes("Empty", GOALS))
+    cli(["generate", file, "--out", out])
+    const before = dataRows(readFileSync(svg, "utf8"))
+    writeFileSync(file, scenes(ADDED, GOALS), "utf8")
+    const c = cli(["check", file, "--out", out])
+    expect(c.code).toBe(1)
+    expect(c.stderr).toContain(
+      "図に足りない: control:alternatives/タイトルが空の場合_システムは入力を促す"
+    )
+    expect(c.stderr).toContain("直し方: robustive-d generate")
+    expect(cli(["generate", file, "--out", out]).code).toBe(0)
+    const after = dataRows(readFileSync(svg, "utf8"))
+    for (const [id, row] of before) expect(after.get(id)).toBe(row)
+    expect(after.has("control:alternatives/タイトルが空の場合_システムは入力を促す")).toBe(true)
+    // 重ならない（check は、重なりを落とす）
+    expect(cli(["check", file, "--out", out]).code).toBe(0)
+  })
+
+  it("シーンを消すと、その記号は消え、ほかは動かない（空いた列は詰めない）", () => {
+    const { file, out, svg } = setup(scenes("Empty", GOALS))
+    cli(["generate", file, "--out", out])
+    const before = dataRows(readFileSync(svg, "utf8"))
+    writeFileSync(file, scenes("Empty", "Empty"), "utf8")
+    expect(cli(["check", file, "--out", out]).code).toBe(1)
+    expect(cli(["generate", file, "--out", out]).code).toBe(0)
+    const after = dataRows(readFileSync(svg, "utf8"))
+    expect(after.has(GOAL)).toBe(false)
+    for (const [id, row] of after) expect(row).toBe(before.get(id))
+    expect(cli(["check", file, "--out", out]).code).toBe(0)
+  })
+
+  it("重なる位置に書き換えたファイルは、check が 1。generate は、そのものだけ置き直して、警告", () => {
+    const { file, out, svg } = setup(scenes("Empty", GOALS))
+    cli(["generate", file, "--out", out])
+    const before = dataRows(readFileSync(svg, "utf8"))
+    edit(svg, GOAL, (r) => (r.at = [5, 2]))
+    const c = cli(["check", file, "--out", out])
+    expect(c.code).toBe(1)
+    expect(c.stderr).toContain("重なる")
+    const g = cli(["generate", file, "--out", out])
+    expect(g.code).toBe(0)
+    expect(g.stderr).toContain(`引き継いだ位置が重なるので、置き直した: ${GOAL}`)
+    const after = dataRows(readFileSync(svg, "utf8"))
+    expect(after.get(GOAL)).not.toContain(`"at":[5,2]`)
+    expect(after.get("control:basics/システムはメモを保存する")).toBe(
+      before.get("control:basics/システムはメモを保存する")
+    )
+    expect(cli(["check", file, "--out", out]).code).toBe(0)
+  })
+
+  it("形の版が違うファイルは、引き継がずに置き直し、1 行で知らせる", () => {
+    const { file, out, svg } = setup(scenes("Empty", GOALS))
+    cli(["generate", file, "--out", out])
+    const fresh = readFileSync(svg, "utf8")
+    edit(svg, GOAL, (r) => (r.at = [7, 5]))
+    writeFileSync(svg, readFileSync(svg, "utf8").replace(`{"format":1,`, `{"format":0,`), "utf8")
+    expect(readDiagramData(readFileSync(svg, "utf8"))?.format).toBe(0)
+    const g = cli(["generate", file, "--out", out])
+    expect(g.stderr).toContain("図の形の版が違う")
+    expect(readFileSync(svg, "utf8")).toBe(fresh)
+  })
+})
+
+describe("check（SPEC 8 節）", () => {
+  it("図のファイルが無ければ、1", () => {
+    const { file, out } = setup(scenes("Empty", GOALS))
+    const c = cli(["check", file, "--out", out])
+    expect(c.code).toBe(1)
+    expect(c.stderr).toContain("図のファイルが無い")
+  })
+
+  it("位置だけを直した図は、0。ファイルは書き換えない", () => {
+    const { file, out, svg } = setup(scenes("Empty", GOALS))
+    cli(["generate", file, "--out", out])
+    edit(svg, GOAL, (r) => (r.at = [7, 6]))
+    const text = readFileSync(svg, "utf8")
+    expect(cli(["check", file, "--out", out]).code).toBe(0)
+    expect(readFileSync(svg, "utf8")).toBe(text)
+  })
+
+  it("図が 2 つ以上でも、全部を見てから、符号を決める", () => {
+    const a = setup(scenes("Empty", GOALS))
+    cli(["generate", a.file, "--out", a.out])
+    const other = join(dir, "other.ts")
+    writeFileSync(
+      other,
+      scenes("Empty", GOALS).replace("SaveNoteScenes", "WriteNoteScenes"),
+      "utf8"
+    )
+    const c = cli(["check", other, a.file, "--out", a.out])
+    expect(c.code).toBe(1)
+    expect(c.stderr).toContain("writeNote.robustive.svg: 図のファイルが無い")
+    expect(c.stdout).toContain("合っている:")
+  })
+})

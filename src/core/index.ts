@@ -11,7 +11,7 @@ export {
   type LayoutOptions,
   type LayoutResult
 } from "./layout.js"
-export { renderSvg, edgeRoute, edgeLabelIn, FORMAT_VERSION } from "./svg.js"
+export { renderSvg, edgeRoute, edgeLabelIn, edgeJumps, FORMAT_VERSION } from "./svg.js"
 export { splitSceneName, usecaseNameOf } from "./sceneName.js"
 
 export interface DiagramFile {
@@ -34,3 +34,12 @@ export function generateDiagram(
   return { fileName: `${usecase.name}.robustive.svg`, svg: renderSvg(diagram, layout), warnings }
 }
 export { measureLayout, type LayoutMeasure } from "./measure.js"
+export { layoutIssues, type LayoutIssues } from "./measure.js"
+export {
+  readDiagramData,
+  previousLayoutOf,
+  type DataRow,
+  type DiagramData,
+  type PreviousLayout
+} from "./data.js"
+export { checkDiagram, type CheckResult } from "./check.js"

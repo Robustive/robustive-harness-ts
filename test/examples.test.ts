@@ -101,6 +101,16 @@ describe("generate のコマンド", () => {
     // @from の無い代替コースは、警告を標準エラーに出す
     expect(stderr.join("")).toContain("入る線が（コードにも @from にも）無いので、線なしで置く")
   })
+
+  it("もう一度流すと（今の図の位置を引き継いで）、1 バイトも変わらない。check は 0（SPEC 6.3 節、8 節）", () => {
+    const args = [...exampleFiles().map((f) => join(SCENES_DIR, f)), "--out", out]
+    const quiet = { stdout: () => undefined, stderr: () => undefined }
+    expect(run(["generate", ...args], quiet)).toBe(0)
+    for (const f of expectedFiles) {
+      expect(readFileSync(join(out, f))).toEqual(readFileSync(join(DIAGRAMS_DIR, f)))
+    }
+    expect(run(["check", ...args], quiet)).toBe(0)
+  })
 })
 
 describe("見本のアプリの図（コードから読む。文の見本と、1 バイトも違わない）", () => {
