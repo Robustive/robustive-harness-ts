@@ -2,12 +2,12 @@ import {
   CLIP_RADIUS,
   EDGE_LABEL_MAX_WIDTH,
   FONT_SIZE,
-  LABEL_TOP,
   LINE_HEIGHT,
   nodeBoxes,
   nodeLabelLines,
   rectsOverlap,
-  symbolCenter,
+  labelTop,
+  nodeCenter,
   type Point,
   type Rect
 } from "./geometry.js"
@@ -92,11 +92,11 @@ function nodeSvg(node: DiagramNode, layout: Layout): string {
   const cell = layout.at.get(node.id)
   if (!cell) return ""
   const cellHeight = layout.cell[1]
-  const c = symbolCenter(cell, cellHeight)
+  const c = nodeCenter(node, cell, cellHeight)
   const label = multilineText(
     nodeLabelLines(node),
     c.x,
-    cell[1] * cellHeight + LABEL_TOP,
+    cell[1] * cellHeight + labelTop(node),
     // 白い縁取り: 名前の上を線が通っても、文字が読めるように
     ` fill="${TEXT_FILL}" stroke="${BACKGROUND}" stroke-width="3" stroke-linejoin="round" paint-order="stroke"`
   )
@@ -120,8 +120,8 @@ function edgeSvg(edge: DiagramEdge, diagram: Diagram, layout: Layout, space: Lab
   const toCell = layout.at.get(edge.to)
   if (!fromNode || !toNode || !fromCell || !toCell) return ""
   const cellHeight = layout.cell[1]
-  const a = symbolCenter(fromCell, cellHeight)
-  const b = symbolCenter(toCell, cellHeight)
+  const a = nodeCenter(fromNode, fromCell, cellHeight)
+  const b = nodeCenter(toNode, toCell, cellHeight)
   const dx = b.x - a.x
   const dy = b.y - a.y
   const len = Math.hypot(dx, dy)
@@ -194,7 +194,11 @@ export function renderSvg(diagram: Diagram, layout: Layout): string {
   for (const node of diagram.nodes) {
     const at = layout.at.get(node.id)
     if (!at) continue
-    lines.push(escapeMetadata(JSON.stringify({ id: node.id, kind: node.kind, at: [at[0], at[1]] })))
+    const row =
+      node.for === undefined
+        ? { id: node.id, kind: node.kind, at: [at[0], at[1]] }
+        : { id: node.id, kind: node.kind, at: [at[0], at[1]], for: node.for }
+    lines.push(escapeMetadata(JSON.stringify(row)))
   }
   lines.push(`  </metadata>`)
   lines.push(`  <title>${escapeXml(diagram.usecase)}</title>`)

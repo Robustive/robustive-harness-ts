@@ -46,6 +46,32 @@ describe("見本の図（文の見本と、1 バイトも違わない）", () =>
   }
 })
 
+describe("見本のエンティティ（共有と分割の両方が出る）", () => {
+  const rows = exampleUsecases().flatMap((u) => {
+    const { svg } = generateDiagram(u)
+    return [...svg.matchAll(/^(\{"id":"entity:.*)$/gm)].map(
+      (m) => JSON.parse(m[1]!) as { id: string; for: string[] }
+    )
+  })
+
+  it("エンティティの行は、共有するコントロールの一覧（for）を、符号の順で持つ", () => {
+    expect(rows.length).toBeGreaterThan(0)
+    for (const row of rows) {
+      expect(row.for.length).toBeGreaterThan(0)
+      expect([...row.for].sort()).toEqual(row.for)
+      // id は、組の初めのコントロール
+      const first = row.id.slice(row.id.indexOf("@") + 1)
+      expect(row.for).toContain(`control:${first}`)
+    }
+  })
+
+  it("2 つのコントロールが共有する記号と、同じ名前で分けた記号の、両方がある", () => {
+    expect(rows.some((r) => r.for.length >= 2)).toBe(true)
+    const names = rows.map((r) => `${r.id.slice(0, r.id.indexOf("@"))}`)
+    expect(names.some((n, i) => names.indexOf(n) !== i)).toBe(true)
+  })
+})
+
 describe("generate のコマンド", () => {
   const out = mkdtempSync(join(tmpdir(), "robustive-d-"))
   afterAll(() => rmSync(out, { recursive: true, force: true }))

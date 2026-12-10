@@ -53,8 +53,12 @@ export interface DiagramNode {
   /** `actor:<名前>`、`boundary:<名前>`、`control:<コース>/<シーンの鍵>`、`entity:<名前>`（SPEC 5 節） */
   readonly id: string
   readonly kind: NodeKind
-  /** 記号の下に出す名前 */
+  /** 記号の名前（ふつうは記号の下に出す） */
   readonly label: string
+  /** エンティティ: 共有するコントロールの id（UTF-16 の符号の順。SPEC 5 節の `for`） */
+  readonly for?: readonly string[]
+  /** 名前を記号の上に出すか（線が下から来るエンティティ。SPEC 4.5 節） */
+  readonly labelAbove?: boolean
 }
 
 /** 図の線 */
@@ -73,22 +77,40 @@ export interface DiagramEdge {
 
 export interface Diagram {
   readonly usecase: string
-  /** id の順 */
+  /**
+   * id の順。組み立ての段では、エンティティを含まない（エンティティの記号は、置き方で組み分けて決まる）。
+   * 置き方のあと（layoutDiagram の結果）では、エンティティを含む
+   */
   readonly nodes: readonly DiagramNode[]
-  /** id の順 */
+  /** id の順。nodes と同じく、組み立ての段では、エンティティへの線を含まない */
   readonly edges: readonly DiagramEdge[]
   /** 置く順（初めの置き方で使う。出力には出さない） */
   readonly placementOrder: readonly PlacementStep[]
 }
 
-/** 初めの置き方の手がかり: どの記号を、どの記号の近くに置くか */
-export interface PlacementStep {
-  readonly id: string
-  /** 近くに置きたい、すでに置いた記号。無ければ null */
-  readonly anchor: string | null
-  /** 置きたい向き */
-  readonly direction: "right" | "rightDown" | "down" | "left" | "up"
-}
+export type Direction = "right" | "rightDown" | "down" | "left" | "up"
+
+/**
+ * 初めの置き方の手がかり。
+ * - node: どの記号を、どの記号の近くに置くか
+ * - entity: コントロールが、エンティティ（名前）を使う。共有するか、分けるかは、置き方が決める（SPEC 4.5 節）
+ */
+export type PlacementStep =
+  | {
+      readonly kind: "node"
+      readonly id: string
+      /** 近くに置きたい、すでに置いた記号。無ければ null */
+      readonly anchor: string | null
+      /** 置きたい向き */
+      readonly direction: Direction
+    }
+  | {
+      readonly kind: "entity"
+      /** エンティティの名前 */
+      readonly name: string
+      /** 使うコントロールの id */
+      readonly control: string
+    }
 
 /** 升（列、行） */
 export type Cell = readonly [number, number]

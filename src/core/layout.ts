@@ -1,15 +1,28 @@
 import {
+  BASE_CELL_HEIGHT,
   CELL_WIDTH,
-  cellHeightFor,
+  LABEL_PADDING_BOTTOM,
+  LABEL_TOP,
+  LINE_HEIGHT,
   nodeBoxes,
+  nodeLabelLines,
   segmentHitsRect,
+  segmentsCross,
   symbolCenter,
   type NodeBoxes,
   type Point
 } from "./geometry.js"
-import type { Cell, Diagram, DiagramNode, Layout, PlacementStep } from "./model.js"
+import {
+  compareStrings,
+  type Cell,
+  type Diagram,
+  type DiagramEdge,
+  type DiagramNode,
+  type Direction,
+  type Layout
+} from "./model.js"
 
-const OFFSETS: Readonly<Record<PlacementStep["direction"], Cell>> = {
+const OFFSETS: Readonly<Record<Direction, Cell>> = {
   right: [1, 0],
   rightDown: [1, 1],
   down: [0, 1],
@@ -25,27 +38,45 @@ const OWN_LABEL_COST = 2
 const BACKWARD_COST = 6
 /** 探す範囲の、置いた記号の外への広がり */
 const SEARCH_MARGIN = 2
+/** 共有するエンティティと、コントロールの、升の数で測った遠さの上限（SPEC 4.5 節の (c)） */
+const ENTITY_SHARE_REACH = 2
 
 const keyOf = (c: number, r: number): string => `${c},${r}`
+
+export interface LayoutResult {
+  /** エンティティの記号と線を足した、図の中身（id の順） */
+  readonly diagram: Diagram
+  readonly layout: Layout
+}
+
+/** エンティティの組（同じ名前を共有する記号 1 つ） */
+interface EntityGroup {
+  readonly id: string
+  readonly name: string
+  readonly controls: string[]
+}
 
 /**
  * 初めの置き方（SPEC 6.1 節、6.2 節）。1 升に 1 つ。置いたあと、空の列と行を詰める。
  * 線が、ほかの記号の升の上を通りにくい升を、重みの小さい順で選ぶ（R4 は努力）。
+ * エンティティは、ここで組み分ける（共有か、分けるか。SPEC 4.5 節）。だから、記号と線の一覧も返す。
  */
-export function layoutDiagram(diagram: Diagram): Layout {
-  const cellHeight = cellHeightFor(diagram)
+export function layoutDiagram(diagram: Diagram): LayoutResult {
+  const cellHeight = cellHeightOf(diagram)
   const nodeById = new Map<string, DiagramNode>(diagram.nodes.map((n) => [n.id, n]))
+  const edges: DiagramEdge[] = [...diagram.edges]
   const neighbors = new Map<string, string[]>()
-  for (const edge of diagram.edges) {
-    for (const [a, b] of [
-      [edge.from, edge.to],
-      [edge.to, edge.from]
+  const link = (a: string, b: string): void => {
+    for (const [x, y] of [
+      [a, b],
+      [b, a]
     ] as const) {
-      const list = neighbors.get(a) ?? []
-      if (!list.includes(b)) list.push(b)
-      neighbors.set(a, list)
+      const list = neighbors.get(x) ?? []
+      if (!list.includes(y)) list.push(y)
+      neighbors.set(x, list)
     }
   }
+  for (const edge of edges) link(edge.from, edge.to)
 
   const pos = new Map<string, Cell>()
   const boxes = new Map<string, NodeBoxes>()
@@ -59,6 +90,7 @@ export function layoutDiagram(diagram: Diagram): Layout {
     occupied.add(keyOf(cell[0], cell[1]))
   }
 
+  // 置く間は、名前は記号の下として計る（エンティティの名前を上に出すかは、置いたあとで決める）
   const center = (cell: Cell): Point => symbolCenter(cell, cellHeight)
 
   /**
@@ -88,7 +120,7 @@ export function layoutDiagram(diagram: Diagram): Layout {
       }
       if (segmentHitsRect(here, there, mine.label)) cost += OWN_LABEL_COST
     }
-    for (const edge of diagram.edges) {
+    for (const edge of edges) {
       const a = pos.get(edge.from)
       const b = pos.get(edge.to)
       if (!a || !b || edge.from === id || edge.to === id) continue
@@ -101,14 +133,15 @@ export function layoutDiagram(diagram: Diagram): Layout {
     return cost
   }
 
-  for (const step of diagram.placementOrder) {
-    const node = nodeById.get(step.id)
-    if (!node || pos.has(step.id)) continue
-    const anchorCell = step.anchor === null ? undefined : pos.get(step.anchor)
+  /** 記号を、anchor の direction の向きを望んで、重みの最も小さい空いた升に置く */
+  const placeNear = (id: string, anchor: string | null, direction: Direction): void => {
+    const node = nodeById.get(id)
+    if (!node || pos.has(id)) return
+    const anchorCell = anchor === null ? undefined : pos.get(anchor)
 
     let preferred: Cell
     if (anchorCell) {
-      const [dc, dr] = OFFSETS[step.direction]
+      const [dc, dr] = OFFSETS[direction]
       preferred = [anchorCell[0] + dc, anchorCell[1] + dr]
     } else if (pos.size === 0) {
       preferred = [0, 0]
@@ -144,22 +177,127 @@ export function layoutDiagram(diagram: Diagram): Layout {
         let cost = Math.abs(c - preferred[0]) * 2 + Math.abs(r - preferred[1]) * 3
         if (
           anchorCell &&
-          (step.direction === "right" || step.direction === "rightDown") &&
+          (direction === "right" || direction === "rightDown") &&
           c <= anchorCell[0]
         ) {
           cost += BACKWARD_COST
         }
         if (best !== null && cost > best.cost) continue
-        cost += crossingCost(step.id, node, cell)
+        cost += crossingCost(id, node, cell)
         if (best === null || cost < best.cost || (cost === best.cost && near < best.near)) {
           best = { cell, cost, near }
         }
       }
     }
-    if (best) place(step.id, best.cell)
+    if (best) place(id, best.cell)
   }
 
-  return compact(pos, cellHeight)
+  /**
+   * 置いたエンティティ group から、コントロールへ線を引くと、混み合うか（SPEC 4.5 節）。
+   * (a) ほかの記号か、その名前の上を通る、(b) ほかの線と交わる、(c) 升 2 つ分より遠い
+   */
+  const crowded = (group: EntityGroup, control: string): boolean => {
+    const ga = pos.get(group.id)
+    const ca = pos.get(control)
+    if (!ga || !ca) return true
+    if (Math.max(Math.abs(ga[0] - ca[0]), Math.abs(ga[1] - ca[1])) > ENTITY_SHARE_REACH) {
+      return true
+    }
+    const a = center(ga)
+    const b = center(ca)
+    for (const [id, box] of boxes) {
+      if (id === group.id || id === control) continue
+      if (segmentHitsRect(a, b, box.symbol) || segmentHitsRect(a, b, box.label)) return true
+    }
+    for (const edge of edges) {
+      if (edge.from === group.id || edge.to === group.id) continue
+      if (edge.from === control || edge.to === control) continue
+      const pa = pos.get(edge.from)
+      const pb = pos.get(edge.to)
+      if (!pa || !pb) continue
+      if (segmentsCross(a, b, center(pa), center(pb))) return true
+    }
+    return false
+  }
+
+  const groups: EntityGroup[] = []
+  const addEntityEdge = (control: string, entity: string): void => {
+    const id = `${control}->${entity}`
+    if (edges.some((e) => e.id === id)) return
+    edges.push({ id, from: control, to: entity, labels: [], basics: false, arrow: false })
+    link(control, entity)
+  }
+
+  for (const step of diagram.placementOrder) {
+    if (step.kind === "node") {
+      placeNear(step.id, step.anchor, step.direction)
+      continue
+    }
+    // エンティティ: 同じ名前の組のうち、混み合わない初めの組を共有する。無ければ、新しい組を、コントロールの上に
+    const same = groups.filter((g) => g.name === step.name)
+    if (same.some((g) => g.controls.includes(step.control))) continue
+    const shared = same.find((g) => !crowded(g, step.control))
+    if (shared) {
+      shared.controls.push(step.control)
+      addEntityEdge(step.control, shared.id)
+      continue
+    }
+    // id は、組の初めのコントロールから作る（SPEC 5 節）。`control:` を除いた `<コース>/<シーンの鍵>`
+    const group: EntityGroup = {
+      id: `entity:${step.name}@${step.control.replace(/^control:/, "")}`,
+      name: step.name,
+      controls: [step.control]
+    }
+    groups.push(group)
+    nodeById.set(group.id, { id: group.id, kind: "entity", label: step.name })
+    addEntityEdge(step.control, group.id)
+    placeNear(group.id, step.control, "up")
+  }
+
+  const layout = compact(pos, cellHeight)
+
+  // エンティティの名前は、線の来る側と反対に出す: 下から来る線が、上から来る線より多ければ、上に
+  const nodes: DiagramNode[] = diagram.nodes.map((n) => n)
+  for (const group of groups) {
+    const at = layout.at.get(group.id)
+    let below = 0
+    let above = 0
+    for (const control of group.controls) {
+      const ca = layout.at.get(control)
+      if (!at || !ca) continue
+      if (ca[1] > at[1]) below++
+      else if (ca[1] < at[1]) above++
+    }
+    const node: DiagramNode = {
+      id: group.id,
+      kind: "entity",
+      label: group.name,
+      for: [...group.controls].sort(compareStrings)
+    }
+    nodes.push(below > above ? { ...node, labelAbove: true } : node)
+  }
+
+  return {
+    diagram: {
+      usecase: diagram.usecase,
+      nodes: nodes.sort((a, b) => compareStrings(a.id, b.id)),
+      edges: edges.sort((a, b) => compareStrings(a.id, b.id)),
+      placementOrder: diagram.placementOrder
+    },
+    layout
+  }
+}
+
+/** すべての名前（エンティティの名前を含む）が収まる、升の高さ */
+function cellHeightOf(diagram: Diagram): number {
+  let lines = 0
+  for (const node of diagram.nodes) lines = Math.max(lines, nodeLabelLines(node).length)
+  for (const step of diagram.placementOrder) {
+    if (step.kind !== "entity") continue
+    const probe: DiagramNode = { id: "", kind: "entity", label: step.name }
+    lines = Math.max(lines, nodeLabelLines(probe).length)
+  }
+  return Math.max(BASE_CELL_HEIGHT, LABEL_TOP + lines * LINE_HEIGHT + LABEL_PADDING_BOTTOM)
 }
 
 /** 空の列と行を詰め、左上を (0, 0) にする */

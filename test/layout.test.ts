@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { buildDiagram } from "../src/core/diagram.js"
+import type { SceneDef } from "../src/core/model.js"
+import { splitSceneName } from "../src/core/sceneName.js"
 import {
   CELL_WIDTH,
   LABEL_MAX_WIDTH,
@@ -14,8 +16,7 @@ import { exampleUsecases } from "./helpers.js"
 describe("layoutDiagram（見本のすべてのユースケース）", () => {
   for (const usecase of exampleUsecases()) {
     describe(usecase.name, () => {
-      const { diagram } = buildDiagram(usecase)
-      const layout = layoutDiagram(diagram)
+      const { diagram, layout } = layoutDiagram(buildDiagram(usecase).diagram)
       const [cellW, cellH] = layout.cell
 
       it("すべての記号を、図の中の升に置く", () => {
@@ -54,15 +55,17 @@ describe("layoutDiagram（見本のすべてのユースケース）", () => {
             expect(box.y).toBeGreaterThanOrEqual(at[1] * cellH)
             expect(box.y + box.h).toBeLessThanOrEqual((at[1] + 1) * cellH)
           }
-          // 記号の絵と、名前の文字は、重ならない
-          expect(symbol.y + symbol.h).toBeLessThanOrEqual(label.y)
+          // 記号の絵と、名前の文字は、重ならない（名前は、記号の下か、上）
+          if (node.labelAbove === true) expect(label.y + label.h).toBeLessThanOrEqual(symbol.y)
+          else expect(symbol.y + symbol.h).toBeLessThanOrEqual(label.y)
         }
       })
 
       it("同じ入力からは、同じ置き方", () => {
         const again = layoutDiagram(buildDiagram(usecase).diagram)
-        expect([...again.at]).toEqual([...layout.at])
-        expect(again.cell).toEqual(layout.cell)
+        expect([...again.layout.at]).toEqual([...layout.at])
+        expect(again.layout.cell).toEqual(layout.cell)
+        expect(again.diagram).toEqual(diagram)
       })
     })
   }
@@ -86,7 +89,75 @@ describe("layoutDiagram（見本のすべてのユースケース）", () => {
         }
       ]
     })
-    const layout = layoutDiagram(diagram)
+    const { layout } = layoutDiagram(diagram)
     expect(layout.cell[1]).toBeGreaterThan(120)
+  })
+})
+
+function system(key: string, entities: string[] = []): SceneDef {
+  return {
+    course: "basics",
+    key,
+    ...splitSceneName(key),
+    actor: null,
+    boundary: null,
+    from: [],
+    entities: entities.map((name) => ({ name, param: name }))
+  }
+}
+
+function layoutOf(scenes: SceneDef[]) {
+  return layoutDiagram(buildDiagram({ name: "x", typeName: "XScenes", scenes }).diagram)
+}
+
+describe("エンティティの共有と分割（SPEC 4.5 節）", () => {
+  it("近い 2 つのコントロールは、1 つの記号を共有する。for は、符号の順", () => {
+    const { diagram } = layoutOf([
+      system("システムはBを読む", ["記録"]),
+      system("システムはAを書く", ["記録"])
+    ])
+    const entities = diagram.nodes.filter((n) => n.kind === "entity")
+    expect(entities).toHaveLength(1)
+    expect(entities[0]?.id).toBe("entity:記録@basics/システムはBを読む")
+    expect(entities[0]?.for).toEqual([
+      "control:basics/システムはAを書く",
+      "control:basics/システムはBを読む"
+    ])
+    expect(diagram.edges.map((e) => e.id)).toEqual(
+      expect.arrayContaining([
+        "control:basics/システムはAを書く->entity:記録@basics/システムはBを読む",
+        "control:basics/システムはBを読む->entity:記録@basics/システムはBを読む"
+      ])
+    )
+  })
+
+  it("升 2 つ分より遠いコントロールには、記号を分けて、それぞれのそばに置く", () => {
+    const { diagram, layout } = layoutOf([
+      system("システムはAをする", ["記録"]),
+      system("システムはBをする"),
+      system("システムはCをする"),
+      system("システムはDをする"),
+      system("システムはEをする", ["記録"])
+    ])
+    const entities = diagram.nodes.filter((n) => n.kind === "entity")
+    expect(entities.map((n) => [n.id, n.label, n.for])).toEqual([
+      ["entity:記録@basics/システムはAをする", "記録", ["control:basics/システムはAをする"]],
+      ["entity:記録@basics/システムはEをする", "記録", ["control:basics/システムはEをする"]]
+    ])
+    for (const e of entities) {
+      const at = layout.at.get(e.id)!
+      const control = layout.at.get(e.for![0]!)!
+      expect(
+        Math.max(Math.abs(at[0] - control[0]), Math.abs(at[1] - control[1]))
+      ).toBeLessThanOrEqual(1)
+    }
+  })
+
+  it("コントロールの上に置いたエンティティは、名前を記号の上に出す", () => {
+    const { diagram, layout } = layoutOf([system("システムはAをする", ["記録"])])
+    const entity = diagram.nodes.find((n) => n.kind === "entity")!
+    const control = layout.at.get("control:basics/システムはAをする")!
+    expect(layout.at.get(entity.id)![1]).toBeLessThan(control[1])
+    expect(entity.labelAbove).toBe(true)
   })
 })

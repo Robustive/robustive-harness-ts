@@ -3,6 +3,7 @@ import {
   type Diagram,
   type DiagramEdge,
   type DiagramNode,
+  type Direction,
   type NodeKind,
   type PlacementStep,
   type SceneDef,
@@ -158,7 +159,8 @@ export function buildDiagram(usecase: UsecaseDef): BuildResult {
     addEdge(e.entry, e.goalBoundary, null, basics)
   }
 
-  // エンティティ（引数の `@entity`）。コントロールとだけ、つなぐ
+  // エンティティ（引数の `@entity`）。コントロールとだけ、つなぐ。
+  // 記号と線は、ここでは作らない。同じ名前を共有するか分けるかは、置き方が決める（SPEC 4.5 節）
   const sceneEntities = new Map<SceneDef, string[]>()
   for (const scene of usecase.scenes) {
     for (const ref of scene.entities) {
@@ -170,9 +172,8 @@ export function buildDiagram(usecase: UsecaseDef): BuildResult {
         )
         continue
       }
-      const id = addNode("entity", ref.name, ref.name)
-      sceneEntities.set(scene, [...(sceneEntities.get(scene) ?? []), id])
-      addEdge(e.entry, id, null, false, false)
+      const names = sceneEntities.get(scene) ?? []
+      if (!names.includes(ref.name)) sceneEntities.set(scene, [...names, ref.name])
     }
   }
 
@@ -206,26 +207,23 @@ function planPlacement(
   usecase: UsecaseDef,
   endsOf: (scene: SceneDef) => SceneEnds,
   sources: ReadonlyMap<SceneDef, readonly SceneDef[]>,
+  /** シーンが使うエンティティの名前（書かれた順、重なり無し） */
   sceneEntities: ReadonlyMap<SceneDef, readonly string[]>,
   nodes: ReadonlyMap<string, DiagramNode>
 ): PlacementStep[] {
   const steps: PlacementStep[] = []
   const planned = new Set<string>()
-  const plan = (id: string, anchor: string | null, direction: PlacementStep["direction"]) => {
+  const plan = (id: string, anchor: string | null, direction: Direction) => {
     if (planned.has(id)) return
     planned.add(id)
-    steps.push({ id, anchor, direction })
+    steps.push({ kind: "node", id, anchor, direction })
   }
 
   /**
    * シーンの記号を置く。アクターは、初めて出るときに、バウンダリの左（前に何も無ければ）か下。
-   * エンティティは、そのシーンのすぐあとに、コントロールの上に置く（あとで置くと、空いた升が遠くなる）
+   * エンティティは、そのシーンのすぐあとに置く（あとで置くと、空いた升が遠くなる）
    */
-  const planScene = (
-    scene: SceneDef,
-    anchor: string | null,
-    direction: PlacementStep["direction"]
-  ) => {
+  const planScene = (scene: SceneDef, anchor: string | null, direction: Direction) => {
     const e = endsOf(scene)
     if (e.actor !== null && !planned.has(e.actor)) {
       if (anchor === null) {
@@ -239,7 +237,9 @@ function planPlacement(
       plan(e.entry, anchor, direction)
     }
     if (e.goalBoundary !== null) plan(e.goalBoundary, e.entry, "right")
-    for (const entity of sceneEntities.get(scene) ?? []) plan(entity, e.entry, "up")
+    for (const name of sceneEntities.get(scene) ?? []) {
+      steps.push({ kind: "entity", name, control: e.entry })
+    }
   }
 
   // 基本コースを、1 つの行に、左から右へ

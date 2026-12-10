@@ -52,8 +52,7 @@ describe("buildDiagram", () => {
       ["control:basics/OKの場合_システムは通す", "control", "システムは通す"],
       ["control:basics/システムは確かめる", "control", "システムは確かめる"],
       ["control:goals/システムはトップを出す", "control", "システムはトップを出す"],
-      ["control:goals/失敗した場合_システムは理由を出す", "control", "システムは理由を出す"],
-      ["entity:アカウント", "entity", "アカウント"]
+      ["control:goals/失敗した場合_システムは理由を出す", "control", "システムは理由を出す"]
     ]
     expect(diagram.nodes.map((n) => [n.id, n.kind, n.label])).toEqual(
       expected.sort((a, b) => compareStrings(a[0], b[0]))
@@ -85,7 +84,6 @@ describe("buildDiagram", () => {
     expect(
       pick("control:basics/システムは確かめる->control:alternatives/NGの場合_システムは断る")
     ).toEqual([["NGの場合"], false, true])
-    expect(pick("control:basics/システムは確かめる->entity:アカウント")).toEqual([[], false, false])
   })
 
   it("goals は、コントロールと、その先のバウンダリ（SPEC 4.6 節）", () => {
@@ -136,11 +134,18 @@ describe("buildDiagram", () => {
       ["boundary:goals/システムはBを出す", "（元の画面）"],
       ["boundary:画面C", "画面C"]
     ])
-    // goals の引数の @entity は、エンティティとして出す
-    expect(d.edges.map((x) => x.id)).toContain("control:goals/システムはDへ移る->entity:記録")
+    // goals の引数の @entity は、エンティティとして出す（組み分けは置き方で決まるので、ここでは使う印だけ）
+    expect(d.placementOrder).toContainEqual({
+      kind: "entity",
+      name: "記録",
+      control: "control:goals/システムはDへ移る"
+    })
     // バウンダリは、goals のコントロールの右に置く
-    const step = d.placementOrder.find((s) => s.id === "boundary:goals/システムはAを出す")
+    const step = d.placementOrder.find(
+      (s) => s.kind === "node" && s.id === "boundary:goals/システムはAを出す"
+    )
     expect(step).toEqual({
+      kind: "node",
       id: "boundary:goals/システムはAを出す",
       anchor: "control:goals/システムはAを出す",
       direction: "right"
@@ -150,7 +155,7 @@ describe("buildDiagram", () => {
   it("線は id の順で、ほかの線は無い", () => {
     const ids = diagram.edges.map((x) => x.id)
     expect([...ids].sort()).toEqual(ids)
-    expect(ids).toHaveLength(11)
+    expect(ids).toHaveLength(10)
   })
 
   it("@from の無い代替コース、見つからない @from を、警告する", () => {
@@ -169,8 +174,20 @@ describe("buildDiagram", () => {
     expect(d.nodes[0]?.label).toBe("NGの場合_システムは断る")
   })
 
+  it("エンティティは、組み立ての段では記号にせず、使うコントロールの印を、シーンのすぐあとに置く", () => {
+    expect(diagram.nodes.some((n) => n.kind === "entity")).toBe(false)
+    const order = diagram.placementOrder
+    const at = order.findIndex((s) => s.kind === "entity")
+    expect(order[at]).toEqual({
+      kind: "entity",
+      name: "アカウント",
+      control: "control:basics/システムは確かめる"
+    })
+    expect(order[at - 1]).toMatchObject({ kind: "node", id: "control:basics/システムは確かめる" })
+  })
+
   it("置く順に、すべての記号が 1 度ずつ出る", () => {
-    const ids = diagram.placementOrder.map((s) => s.id)
+    const ids = diagram.placementOrder.flatMap((s) => (s.kind === "node" ? [s.id] : []))
     expect([...ids].sort()).toEqual(diagram.nodes.map((n) => n.id))
   })
 })

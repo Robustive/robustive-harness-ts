@@ -5,7 +5,7 @@ import { renderSvg } from "./svg.js"
 
 export * from "./model.js"
 export { buildDiagram, DEFAULT_ACTOR, SAME_SCREEN } from "./diagram.js"
-export { layoutDiagram } from "./layout.js"
+export { layoutDiagram, type LayoutResult } from "./layout.js"
 export { renderSvg, FORMAT_VERSION } from "./svg.js"
 export { splitSceneName, usecaseNameOf } from "./sceneName.js"
 
@@ -18,7 +18,8 @@ export interface DiagramFile {
 
 /** 1 つのユースケースから、図のファイルの名前と中身を作る（組み立て、置き方、書き出し） */
 export function generateDiagram(usecase: UsecaseDef): DiagramFile {
-  const { diagram, warnings } = buildDiagram(usecase)
-  const layout = layoutDiagram(diagram)
+  const built = buildDiagram(usecase)
+  const { diagram, layout } = layoutDiagram(built.diagram)
+  const warnings = built.warnings
   return { fileName: `${usecase.name}.robustive.svg`, svg: renderSvg(diagram, layout), warnings }
 }
