@@ -449,15 +449,16 @@ export function improveLayout(input: ImproveInput): Improved {
         }
       }
     }
+    // 交わる組: 道が変わる線と、ほかの線（どちらも変わる組は、1 度だけ数える）
     for (let i = 0; i < edges.length; i++) {
       const e = edges[i]
       const p = routes[i]
-      if (!e || !p) continue
-      const ci = changed.has(e.id)
-      for (let j = i + 1; j < edges.length; j++) {
+      if (!e || !p || !changed.has(e.id)) continue
+      for (let j = 0; j < edges.length; j++) {
+        if (j === i) continue
         const f = edges[j]
         const q = routes[j]
-        if (!f || !q || !(ci || changed.has(f.id))) continue
+        if (!f || !q || (j < i && changed.has(f.id))) continue
         if (p.maxX < q.minX || q.maxX < p.minX || p.maxY < q.minY || q.maxY < p.minY) continue
         const share = e.from === f.from || e.from === f.to || e.to === f.from || e.to === f.to
         if (linesCross(p.points, p.radii, q.points, q.radii, share)) crossings++

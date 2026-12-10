@@ -27,6 +27,8 @@ import {
 } from "./geometry.js"
 import { entityNameOf, type PreviousLayout } from "./data.js"
 import { improveLayout } from "./improve.js"
+import { layeredSeed, type Seed } from "./layered.js"
+import { measureLayout } from "./measure.js"
 import {
   compareStrings,
   type Cell,
@@ -120,6 +122,86 @@ export function layoutDiagram(
   diagram: Diagram,
   options: LayoutOptions = { maxWidth: DEFAULT_MAX_WIDTH }
 ): LayoutResult {
+  const first = layoutWith(diagram, options, null)
+  // 引き継ぐときは、今の置き方だけ（人が置いた位置を、動かさない。SPEC 6.3 節）
+  if (options.previous !== undefined) return first
+  const score = scoreOf(first, options.maxWidth)
+  // 線の交わりも、名前を通る線も無ければ、そのまま
+  if (score[2] === 0 && score[3] === 0) return first
+  // 層に分ける置き方（横と縦）も作り、大事さの順で、はっきり良いものだけを採る（同じなら、今の置き方）
+  const unitHeight = unitHeightOf(diagram)
+  const shapes = new Map<string, EdgeLabelShape>()
+  for (const edge of diagram.edges) {
+    const shape = edgeLabelShape(edge)
+    if (shape && edge.from !== edge.to) shapes.set(edge.id, shape)
+  }
+  let best = first
+  let bestScore = score
+  const mains = diagram.placementOrder.filter((s) => s.kind === "node" && s.main === true).length
+  for (const vertical of [false, true]) {
+    const seed = layeredSeed(diagram, shapes, unitHeight, vertical)
+    // 縦（上から下）は、基本コースが短く、代替コースが深く続く図だけ（基本コースは、ふつう、左から右。SPEC 6.2 節）
+    if (vertical && mains * VERTICAL_DEPTH_RATIO > seed.layers) continue
+    const other = layoutWith(diagram, options, seed)
+    // 基本コースの並びの順を保つ（横は左から右、縦は上から下。SPEC 6.6 節）。保たない置き方は、採らない
+    if (!mainOrderKept(diagram, other.layout, vertical ? 1 : 0)) continue
+    const otherScore = scoreOf(other, options.maxWidth)
+    if (dominates(otherScore, bestScore)) {
+      best = other
+      bestScore = otherScore
+    }
+  }
+  return best
+}
+
+/** 基本コースの並びの記号が、置く順に、axis の向き（0 は列、1 は行）で、真に増えていくか */
+function mainOrderKept(diagram: Diagram, layout: Layout, axis: 0 | 1): boolean {
+  let prev = -Infinity
+  for (const step of diagram.placementOrder) {
+    if (step.kind !== "node" || step.main !== true) continue
+    const at = layout.at.get(step.id)
+    if (!at) continue
+    if (at[axis] <= prev) return false
+    prev = at[axis]
+  }
+  return true
+}
+
+/**
+ * 縦に層を分ける置き方を試す、図の形の目安: 層の数が、基本コースの並びの記号の数のこの倍以上
+ * （基本コースが短く、代替コースが深い）
+ */
+const VERTICAL_DEPTH_RATIO = 2
+
+/** 置き方の点数: [重なり, 横幅の上限を超えた列, 線の交わり, 線が名前を通る数]（SPEC 6.6 節の大事さの順） */
+function scoreOf(result: LayoutResult, maxWidth: number): [number, number, number, number] {
+  const m = measureLayout(result.diagram, result.layout)
+  const limit = maxWidth > 0 ? Math.max(NODE_SPAN, Math.floor(maxWidth / UNIT_WIDTH)) : Infinity
+  return [
+    m.overlaps + m.coveredEnds,
+    Math.max(0, result.layout.size[0] - limit),
+    m.edgeCrossings + m.labelCrossings + m.symbolCrossings,
+    m.crossings + m.ownNameCrossings
+  ]
+}
+
+/**
+ * a が b より良いか: どの数も b 以下で、1 つ以上が小さい（重なり、横幅、交わり、名前を通る線の、どれも悪くしない。
+ * 大事さの順で 1 つを良くしても、ほかを悪くする置き方は、採らない）
+ */
+function dominates(a: readonly number[], b: readonly number[]): boolean {
+  let less = false
+  for (let i = 0; i < a.length; i++) {
+    const x = a[i] ?? 0
+    const y = b[i] ?? 0
+    if (x > y) return false
+    if (x < y) less = true
+  }
+  return less
+}
+
+/** 置き方の本体。seed があれば、記号を、その望む升の近くに、その順で置く（層に分ける置き方） */
+function layoutWith(diagram: Diagram, options: LayoutOptions, seed: Seed | null): LayoutResult {
   const unitHeight = unitHeightOf(diagram)
   /** 横幅の上限（細かい升の数）。1 つの記号が収まらないほど狭いときは、収まる幅まで広げる */
   const maxCols =
@@ -363,7 +445,10 @@ export function layoutDiagram(
     const anchorItem = anchor === null ? undefined : items.get(anchor)
 
     let preferred: Cell
-    if (anchorItem && anchor !== null) {
+    const seeded = seed?.cells.get(id)
+    if (seeded !== undefined) {
+      preferred = seeded
+    } else if (anchorItem && anchor !== null) {
       // 文字のある線でつながる記号は、隣に詰めず、文字の分をあける（SPEC 7.1 節）
       const [gapC, rows] = labelSizeBetween(id, anchor)
       const [dc, dr] = OFFSETS[direction]
@@ -406,10 +491,10 @@ export function layoutDiagram(
         if (!isFree(cell, NODE_SPAN, NODE_SPAN)) continue
         const near = Math.abs(c - preferred[0]) + Math.abs(r - preferred[1])
         let cost = Math.abs(c - preferred[0]) * COLUMN_COST + Math.abs(r - preferred[1]) * ROW_COST
-        if (anchorItem && (direction === "right" || direction === "rightDown")) {
+        if (!seeded && anchorItem && (direction === "right" || direction === "rightDown")) {
           if (c <= anchorItem.cell[0]) cost += BACKWARD_COST
         }
-        if (anchorItem && (direction === "left" || direction === "leftDown")) {
+        if (!seeded && anchorItem && (direction === "left" || direction === "leftDown")) {
           if (c >= anchorItem.cell[0]) cost += BACKWARD_COST
         }
         cost += overWidth(cell, NODE_SPAN) * OVER_WIDTH_COST
@@ -538,7 +623,13 @@ export function layoutDiagram(
         return direction
     }
   }
-  for (const step of diagram.placementOrder) {
+  // 層に分ける置き方では、記号を、層の順に置く（エンティティは、そのあと）
+  const steps = seed === null ? diagram.placementOrder : seededSteps(diagram, seed)
+  for (const step of steps) {
+    if (step.kind === "node" && seed !== null) {
+      placeNear(step.id, step.anchor, step.direction)
+      continue
+    }
     if (step.kind === "node") {
       const flip = step.anchor !== null && reversed.has(step.anchor)
       let direction = flip ? mirrored(step.direction) : step.direction
@@ -683,6 +774,25 @@ export function layoutDiagram(
     layout,
     warnings
   }
+}
+
+/** 層に分ける置き方の、置く順（記号は seed の順、エンティティは、もとの順で、そのあと） */
+function seededSteps(diagram: Diagram, seed: Seed): Diagram["placementOrder"] {
+  const nodeSteps = new Map<string, Diagram["placementOrder"][number]>()
+  const rest: Diagram["placementOrder"][number][] = []
+  for (const step of diagram.placementOrder) {
+    if (step.kind === "node") nodeSteps.set(step.id, step)
+    else rest.push(step)
+  }
+  const out: Diagram["placementOrder"][number][] = []
+  for (const id of seed.order) {
+    const step = nodeSteps.get(id)
+    if (step) out.push(step)
+  }
+  for (const step of diagram.placementOrder) {
+    if (step.kind === "node" && !seed.order.includes(step.id)) out.push(step)
+  }
+  return [...out, ...rest]
 }
 
 /** すべての名前（エンティティの名前を含む）が記号の升に収まる、細かい升の高さ */
