@@ -58,10 +58,10 @@ let drag: { grab: Grab; pointerId: number; start: Point; moving: boolean } | nul
 /** 前のクリック（動かさずに放した所）。ダブルクリックは、ブラウザの dblclick に頼らず、自分で数える */
 let lastClick: Click | null = null
 
+/** ふだんの手がかり（短く。細かい説明は editor/README.md） */
 const HINT =
-  "記号を掴んで升から升へ、線の文字を掴んで線に沿って、名前を掴んで記号の上下左右へ、動かせます。" +
-  "2 つ以上の行の操作をするアクターは、ダブルクリックで、分ける・まとめるを切り替えます。" +
-  "分けたアクターは、同じ名前のアクターに重ねて放しても、まとめられます。"
+  "掴んで動かせます: 記号は升へ、線の文字は線に沿って、名前は記号の上下左右へ。" +
+  "アクターはダブルクリックで分ける・まとめる"
 /** アクターの上に来たときの手がかり（切り替えの向きごと） */
 const TOGGLE_HINT = {
   split: "ダブルクリックで、このアクターを、行ごとに分けます。",
@@ -74,6 +74,8 @@ const MOVABLE = new Set(["actor", "boundary", "control", "entity"])
 
 function setStatus(text: string, error = false): void {
   statusEl.textContent = text
+  // 欄の高さは固定で、あふれる分は切るので、全文は title に
+  statusEl.title = text
   statusEl.className = error ? "error" : ""
 }
 

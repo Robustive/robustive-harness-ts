@@ -80,7 +80,15 @@ function pageHtml(webview: vscode.Webview, script: vscode.Uri): string {
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <style nonce="${nonce}">
   body { margin: 0; padding: 12px; background: var(--vscode-editor-background); }
-  #status { font: 12px var(--vscode-font-family); color: var(--vscode-descriptionForeground); min-height: 18px; margin-bottom: 8px; }
+  /* 状態の欄: 高さは 2 行に固定（あふれる分は … で切り、全文は title に）。図の始まる位置を、文の長さと
+     画面の幅で変えない。縦に流して見るときも、画面の上に貼り付ける */
+  #status {
+    position: sticky; top: 0; z-index: 1; box-sizing: border-box;
+    height: 44px; margin: -12px -12px 8px; padding: 4px 12px;
+    font: 12px/18px var(--vscode-font-family); color: var(--vscode-descriptionForeground);
+    background: var(--vscode-editor-background);
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+  }
   #status.error { color: var(--vscode-errorForeground); }
   #diagram { display: inline-block; touch-action: none; user-select: none; }
   #diagram svg { display: block; background: #ffffff; }
