@@ -1,6 +1,6 @@
 # TASK-TREE
 
-最終更新: 2026-12-11（Inspector に図を入れる PR（#347）を出した）
+最終更新: 2026-12-11（Inspector に図を入れる PR（#347）がマージされた）
 
 状態: `[ ]` 未着手、`[~]` 進行中、`[x]` 完了、`[?]` ユーザーの確かめ待ち。節の番号は、`docs/SPEC.md` の節。
 
@@ -95,4 +95,5 @@
     - [x] ドメインごとのフォルダと、全体の目次（`--root`。ユーザーの決定）。Inspector の交わりは 31 → 2
     - [ ] 縦に長くなった図（brief は 1152×2460）と、update の置き方を見直す
     - 「（元の画面）」は、今のまま（ユーザーの決定）
-  - [~] T-5.2.3 Inspector に、図、目次、`yarn diagrams`／`yarn diagrams:check`、CLAUDE.md の決まりを入れる（Inspector の PR）。Inspector の PR #347 を出した（202 枚、`scripts/diagrams.sh`、決まり。`check` は 0）。残り: マージ、PR の説明に図を貼る方法の確かめ、attachFile の `@boundary` の注記（Inspector の側）
+  - [x] T-5.2.3 Inspector に、図、目次、`yarn diagrams`／`yarn diagrams:check`、CLAUDE.md の決まりを入れる（Inspector の PR）。Inspector の PR #347 を出した（202 枚、`scripts/diagrams.sh`、決まり。`check` は 0）。2026-12-11 にマージ（main に 202 枚）
+  - [ ] T-5.2.5 Inspector の側の残り: PR の説明に図を貼る方法の確かめ、attachFile の `@boundary` の注記、赤の 26 件を inspector-pmo に知らせる
