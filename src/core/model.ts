@@ -75,6 +75,21 @@ export interface UsecaseFacts {
    * 画面から呼ばれていない操作として、誤りの形で出す（SPEC 5.2 節）。無ければ、読んでいない
    */
   readonly sourceRead?: boolean
+  /**
+   * 画面の外の入口（`--entry`）から読んだ、入るシーン（SPEC 4.4.1 節）。読んだ順、重なり無し。
+   * 図では、アクター → バウンダリ → 入るシーン
+   */
+  readonly entries?: readonly FactEntry[]
+}
+
+/** 画面の外の入口の 1 つ（SPEC 4.4.1 節） */
+export interface FactEntry {
+  /** 入るシーンの鍵 */
+  readonly scene: string
+  /** 入口のバウンダリの名前（`MCP`） */
+  readonly boundary: string
+  /** 入口のアクターの名前（`エージェント`） */
+  readonly actor: string
 }
 
 export const NO_FACTS: UsecaseFacts = {

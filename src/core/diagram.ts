@@ -5,6 +5,7 @@ import {
   type DiagramEdge,
   type DiagramNode,
   type Direction,
+  type FactEntry,
   type NodeKind,
   type PlacementStep,
   type SceneDef,
@@ -12,6 +13,7 @@ import {
   type UsecaseFacts,
   NO_FACTS
 } from "./model.js"
+import { subjectNameOf } from "./sceneName.js"
 
 /** `@actor` の無い `ユーザは` のシーンのアクター（SPEC 4.2 節） */
 export const DEFAULT_ACTOR = "ユーザ"
@@ -49,6 +51,16 @@ interface SceneEnds {
    * 次のシーンのコントロールへ、直に線を引く。この値は、その線の文字（シーンの名前）
    */
   readonly direct: string | null
+  /**
+   * 操作のシーンの、アクターとバウンダリの組（画面からと、画面の外の入口から。SPEC 4.4.1 節）。
+   * 初めの組のアクターが actor
+   */
+  readonly pairs: readonly (readonly [string, string])[]
+  /**
+   * 操作でないシーンへ入る、ほかのアクター（入口のバウンダリの手前のアクターと、主語のアクター）と、
+   * その近くに置く記号（入口のバウンダリか、そのシーンのコントロール）
+   */
+  readonly starterActors: readonly (readonly [string, string])[]
 }
 
 /** 同じ操作を始める画面をまとめたバウンダリの、名前のつなぎ（SPEC 5.1 節） */
@@ -62,6 +74,38 @@ export const SAME_SCREEN = "（元の画面）"
 
 function sceneLabel(scene: SceneDef): string {
   return `${scene.course}/${scene.key}`
+}
+
+/** シーンへの、画面の外の入口（SPEC 4.4.1 節。読んだ順。バウンダリとアクターの組で重なり無し） */
+export function entriesOf(facts: UsecaseFacts, scene: SceneDef): FactEntry[] {
+  const out: FactEntry[] = []
+  for (const e of facts.entries ?? []) {
+    if (e.scene !== scene.key) continue
+    if (out.some((o) => o.boundary === e.boundary && o.actor === e.actor)) continue
+    out.push(e)
+  }
+  return out
+}
+
+/**
+ * 操作（アクターからバウンダリへの線になるシーン）か: `ユーザは` のシーンと、画面の外の入口から入る、
+ * システムでない、goals でないシーン（`サービスは…`、`エージェントは…`。SPEC 4.4.1 節）
+ */
+export function isOperation(scene: SceneDef, facts: UsecaseFacts): boolean {
+  if (scene.subject === "user") return true
+  return (
+    scene.subject !== "system" && scene.course !== "goals" && entriesOf(facts, scene).length > 0
+  )
+}
+
+/**
+ * 主語の名前を、アクターとして出すシーンなら、その名前（SPEC 4.4.1 節）: 主語が `ユーザ`、`システム`、`サービス`
+ * のどれでもなく（`PMOは…`）、goals でも、入口のデータにも無いシーン。アクターから、コントロールへ、直に線を引く
+ */
+export function subjectActorOf(scene: SceneDef, facts: UsecaseFacts): string | null {
+  if (scene.subject !== "unknown" || scene.course === "goals") return null
+  if (entriesOf(facts, scene).length > 0) return null
+  return subjectNameOf(scene.body)
 }
 
 /**
@@ -178,19 +222,59 @@ export function buildDiagram(
     facts.triggers.some((t) => t.scene === scene.key && !t.screen)
   // 入る線があるか（`ユーザは` でないシーンを始める画面からの線も、入る線）。
   // `ユーザは` のシーンへは、basics の並びの順では、線を引かない（いつも始まり。SPEC 5.2 節）
+  const operation = (scene: SceneDef): boolean => isOperation(scene, facts)
+  // 入る線があるか（操作でないシーンを始める画面と、入口と、主語のアクターからの線も、入る線）
   const hasIncoming = (scene: SceneDef): boolean =>
-    (scene.course === "basics" && basicsScenes.indexOf(scene) > 0 && scene.subject !== "user") ||
+    (scene.course === "basics" && basicsScenes.indexOf(scene) > 0 && !operation(scene)) ||
     (sources.get(scene)?.length ?? 0) > 0 ||
-    (scene.subject !== "user" && triggersOf(scene).length > 0)
+    (!operation(scene) &&
+      (triggersOf(scene).length > 0 ||
+        entriesOf(facts, scene).length > 0 ||
+        subjectActorOf(scene, facts) !== null))
+
+  /**
+   * 操作のシーンの、画面のバウンダリと、そのアクターの名前（`@boundary`、始める画面、呼び出し箇所なし、
+   * ユースケースの名前の順）。画面の外の入口だけから入るなら、画面のバウンダリは無い
+   */
+  const screensOf = (
+    scene: SceneDef
+  ): { actor: string; list: { name: string; idName: string; error: boolean }[] } => {
+    const entries = entriesOf(facts, scene)
+    const actor =
+      scene.subject === "user" ? (scene.actor ?? DEFAULT_ACTOR) : (entries[0]?.actor ?? "")
+    if (scene.boundary !== null) {
+      return { actor, list: [{ name: scene.boundary, idName: scene.boundary, error: false }] }
+    }
+    const triggers = triggersOf(scene)
+    if (triggers.length > 0) return { actor, list: triggers.map((t) => ({ ...t, error: false })) }
+    // 入口から入るものと、画面でない所から始めるもの（SPEC 4.4 節。アクターから直に）は、画面のバウンダリを出さない
+    if (entries.length > 0 || scene.subject !== "user" || startedElsewhere(scene)) {
+      return { actor, list: [] }
+    }
+    // 画面から呼ばれていない操作: 名前を「呼び出し箇所なし」とした、赤いバウンダリ（SPEC 5.2 節）
+    if (facts.sourceRead === true) {
+      return {
+        actor,
+        list: [{ name: UNCALLED, idName: `${UNCALLED}@${sceneLabel(scene)}`, error: true }]
+      }
+    }
+    return { actor, list: [{ name: usecase.name, idName: usecase.name, error: false }] }
+  }
+  /** 操作のシーンの、アクターの名前（画面のアクター、入口のアクターの順。重なり無し） */
+  const actorNamesOf = (scene: SceneDef): string[] => {
+    const screens = screensOf(scene)
+    const names = screens.list.length > 0 || startedElsewhere(scene) ? [screens.actor] : []
+    for (const e of entriesOf(facts, scene)) if (!names.includes(e.actor)) names.push(e.actor)
+    return names
+  }
 
   /** 基本コースの、図に入れる操作（行。SPEC 6.2 節） */
-  const operations = basicsScenes.filter((s) => s.subject === "user" && inc(s))
+  const operations = basicsScenes.filter((s) => operation(s) && inc(s))
   /** アクターの記号の id の名前。分けた形では、2 つめからの行は `<名前>#<n>` */
   const actorIdName = (scene: SceneDef, name: string): string => {
     const index = operations.indexOf(scene)
     if (!splitActors || index < 0) return name
-    const n =
-      operations.slice(0, index).filter((s) => (s.actor ?? DEFAULT_ACTOR) === name).length + 1
+    const n = operations.slice(0, index).filter((s) => actorNamesOf(s).includes(name)).length + 1
     return n >= 2 ? `${name}${ACTOR_ROW_MARK}${String(n)}` : name
   }
 
@@ -199,48 +283,75 @@ export function buildDiagram(
     if (!inc(scene)) continue
     // 条件の文字は、入る線に出す。入る線が無ければ、条件ごと、記号や線の文字に出す（条件を落とさない）
     const shown = hasIncoming(scene) ? scene.body : scene.key
-    if (scene.subject === "user" && scene.course !== "goals") {
-      // 操作を受けるバウンダリ: `@boundary`、始める画面（それぞれ）、ユースケースの名前の順
-      const actorName = scene.actor ?? DEFAULT_ACTOR
-      const actor = addNode("actor", actorName, actorName, actorIdName(scene, actorName))
-      if (scene.boundary === null && triggersOf(scene).length === 0 && startedElsewhere(scene)) {
+    const entryList = entriesOf(facts, scene)
+    const basicsLine = scene.course === "basics"
+    if (operation(scene) && scene.course !== "goals") {
+      const screens = screensOf(scene)
+      if (
+        scene.subject === "user" &&
+        screens.list.length === 0 &&
+        entryList.length === 0 &&
+        startedElsewhere(scene)
+      ) {
         // 画面でない所からだけ始めている: バウンダリを出さず、アクターから直に（SPEC 4.4 節）
+        const actor = addNode(
+          "actor",
+          screens.actor,
+          screens.actor,
+          actorIdName(scene, screens.actor)
+        )
         ends.set(scene, {
           entries: [actor],
           exits: [actor],
           actor,
           goalBoundary: null,
           starters: [],
-          direct: shown
+          direct: shown,
+          pairs: [],
+          starterActors: []
         })
         continue
       }
-      // 画面から呼ばれていない操作: 名前を「呼び出し箇所なし」とした、赤いバウンダリ（SPEC 5.2 節）。
-      // 1 つずつの警告は出さない（実行の終わりの一覧に出る）
-      const uncalled =
-        facts.sourceRead === true && scene.boundary === null && triggersOf(scene).length === 0
-      const names =
-        scene.boundary !== null
-          ? [{ name: scene.boundary, idName: scene.boundary }]
-          : triggersOf(scene).length > 0
-            ? triggersOf(scene)
-            : uncalled
-              ? [{ name: UNCALLED, idName: `${UNCALLED}@${sceneLabel(scene)}` }]
-              : [{ name: usecase.name, idName: usecase.name }]
-      const boundaries = names.map((b) => addNode("boundary", b.name, b.name, b.idName))
-      if (uncalled) for (const b of boundaries) errorNodes.add(b)
-      for (const b of boundaries) addEdge(actor, b, shown, scene.course === "basics")
+      // 操作を受けるバウンダリ: 画面（`@boundary`、始める画面、呼び出し箇所なし、ユースケースの名前）と、
+      // 画面の外の入口（SPEC 4.4.1 節）。画面の呼び出し箇所なしは、1 つずつの警告を出さない（実行の終わりの一覧に出る）
+      const pairs: [string, string][] = []
+      const named = [
+        ...screens.list.map((b) => ({ ...b, actor: screens.actor })),
+        ...entryList.map((e) => ({
+          name: e.boundary,
+          idName: e.boundary,
+          error: false,
+          actor: e.actor
+        }))
+      ]
+      for (const b of named) {
+        const boundary = addNode("boundary", b.name, b.name, b.idName)
+        if (b.error) errorNodes.add(boundary)
+        const actor = addNode("actor", b.actor, b.actor, actorIdName(scene, b.actor))
+        addEdge(actor, boundary, shown, basicsLine)
+        if (!pairs.some(([a, x]) => a === actor && x === boundary)) pairs.push([actor, boundary])
+      }
+      const boundaries = pairs.map(([, b]) => b).filter((b, i, all) => all.indexOf(b) === i)
       ends.set(scene, {
         entries: boundaries,
         exits: boundaries,
-        actor,
+        actor: pairs[0]?.[0] ?? null,
         goalBoundary: null,
         starters: [],
-        direct: null
+        direct: null,
+        pairs,
+        starterActors: []
       })
       continue
     }
-    if (scene.subject === "unknown" && scene.course !== "goals") {
+    const subjectActor = subjectActorOf(scene, facts)
+    // 主語の無いシーン（`は` が無い）だけ、警告する（`PMOは…` は、主語のアクター。SPEC 4.4.1 節）
+    if (
+      scene.subject === "unknown" &&
+      scene.course !== "goals" &&
+      subjectActor === null &&
+      entryList.length === 0
+    ) {
       warnings.push(
         `${sceneLabel(scene)}: 主語（ユーザは、システムは、サービスは）が無いので、コントロールとして出す`
       )
@@ -249,6 +360,24 @@ export function buildDiagram(
     // `ユーザは` でないシーンを、画面が始めていれば、その画面から、コントロールへ線を引く
     const starters = triggersOf(scene).map((b) => addNode("boundary", b.name, b.name, b.idName))
     for (const b of starters) addEdge(b, id, scene.condition, false)
+    // 画面の外の入口から、システムのシーンに直に入る: アクター → 入口のバウンダリ → コントロール（SPEC 4.4.1 節）
+    const starterActors: [string, string][] = []
+    for (const e of entryList) {
+      const boundary = addNode("boundary", e.boundary, e.boundary)
+      const actor = addNode("actor", e.actor, e.actor)
+      addEdge(actor, boundary, null, basicsLine)
+      addEdge(boundary, id, scene.condition, basicsLine)
+      if (!starters.includes(boundary)) starters.push(boundary)
+      if (!starterActors.some(([a, b]) => a === actor && b === boundary)) {
+        starterActors.push([actor, boundary])
+      }
+    }
+    // 主語のアクター（`PMOは…`）から、コントロールへ、直に（SPEC 4.4.1 節）
+    if (subjectActor !== null) {
+      const actor = addNode("actor", subjectActor, subjectActor)
+      addEdge(actor, id, scene.condition, basicsLine)
+      starterActors.push([actor, id])
+    }
     let goalBoundary: string | null = null
     if (scene.course === "goals") {
       // goals の先のバウンダリ: `@boundary`、移る先の画面、シーンごとの「（元の画面）」の順
@@ -265,7 +394,9 @@ export function buildDiagram(
       actor: null,
       goalBoundary,
       starters,
-      direct: null
+      direct: null,
+      pairs: [],
+      starterActors
     })
   }
   const endsOf = (scene: SceneDef): SceneEnds => {
@@ -292,7 +423,7 @@ export function buildDiagram(
   for (let i = 1; i < basicsScenes.length; i++) {
     const prev = basicsScenes[i - 1]
     const cur = basicsScenes[i]
-    if (!prev || !cur || cur.subject === "user") continue
+    if (!prev || !cur || operation(cur)) continue
     connect(prev, cur, cur.condition, true)
   }
 
@@ -304,7 +435,10 @@ export function buildDiagram(
     }
     // 画面が始める `ユーザは` のシーンは、アクターから始まるので、入る線が無くてよい
     const startedByCode =
-      scene.subject === "user" && (triggersOf(scene).length > 0 || startedElsewhere(scene))
+      operation(scene) &&
+      (triggersOf(scene).length > 0 ||
+        startedElsewhere(scene) ||
+        entriesOf(facts, scene).length > 0)
     const uncalled = inc(scene) && endsOf(scene).entries.some((id) => errorNodes.has(id))
     if (
       inc(scene) &&
@@ -315,7 +449,7 @@ export function buildDiagram(
     ) {
       // `ユーザは` でないシーンの記号と名前を、誤りとして赤で描く（SPEC 5.2 節）。
       // 赤くしたものは、1 つずつの警告を出さない（実行の終わりの一覧に出る）
-      if (scene.subject !== "user") {
+      if (!operation(scene)) {
         for (const id of endsOf(scene).entries) errorNodes.add(id)
       } else {
         warnings.push(
@@ -445,9 +579,12 @@ function planPlacement(
     } else {
       plan(first, anchor, direction, main)
     }
-    // 同じシーンを始める、ほかの画面は、初めの画面の下に
+    // 同じシーンを始める、ほかの画面（と入口）は、初めの画面の下に。そのアクターは、その左に
     for (const other of others) plan(other, first, "down")
+    for (const [actor, boundary] of e.pairs) plan(actor, boundary, "left")
     for (const starter of e.starters) plan(starter, first, "left")
+    // 入口のバウンダリの手前のアクターと、主語のアクターは、その左に
+    for (const [actor, near] of e.starterActors) plan(actor, near, "left")
     if (e.goalBoundary !== null) plan(e.goalBoundary, first, "right")
     for (const name of sceneEntities.get(scene) ?? []) {
       steps.push({ kind: "entity", name, control: first })
@@ -488,7 +625,7 @@ function planPlacement(
   for (const scene of usecase.scenes) {
     if (scene.course !== "basics") continue
     const e = endsOf(scene)
-    if (scene.subject === "user" && e.actor !== null) {
+    if (e.actor !== null) {
       operations++
       if (operations >= 2) {
         for (const prior of rowScenes) placeAfter(prior)

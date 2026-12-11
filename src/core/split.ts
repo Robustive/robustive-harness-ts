@@ -1,4 +1,12 @@
-import { buildDiagram, sceneSources, UNCALLED, type BuildResult } from "./diagram.js"
+import {
+  buildDiagram,
+  entriesOf,
+  isOperation,
+  sceneSources,
+  subjectActorOf,
+  UNCALLED,
+  type BuildResult
+} from "./diagram.js"
 import { NO_END_SHAPE, splitEnds, type EndShape } from "./ends.js"
 import {
   actorBaseOf,
@@ -167,7 +175,7 @@ export function planDiagrams(
     const prev = basics[i - 1]
     const cur = basics[i]
     // `ユーザは` のシーンへは、並びの順では進まない（いつも始まり。SPEC 5.2 節）
-    if (prev && cur && cur.subject !== "user") next.get(prev)?.push(cur)
+    if (prev && cur && !isOperation(cur, facts)) next.get(prev)?.push(cur)
   }
   for (const scene of usecase.scenes) {
     for (const src of sources.get(scene) ?? []) {
@@ -175,16 +183,21 @@ export function planDiagrams(
       if (list && !list.includes(scene)) list.push(scene)
     }
   }
+  // 画面の外の入口（SPEC 4.4.1 節）も、画面と同じに数える
   const triggered = (scene: SceneDef, screenOnly: boolean): boolean =>
-    facts.triggers.some((t) => t.scene === scene.key && (t.screen || !screenOnly))
+    facts.triggers.some((t) => t.scene === scene.key && (t.screen || !screenOnly)) ||
+    entriesOf(facts, scene).length > 0
   const incoming = (scene: SceneDef): boolean =>
-    (scene.course === "basics" && basics.indexOf(scene) > 0 && scene.subject !== "user") ||
+    (scene.course === "basics" && basics.indexOf(scene) > 0 && !isOperation(scene, facts)) ||
     (sources.get(scene)?.length ?? 0) > 0
-  // 始まり: 始める呼び出しがあるか、どこからも線が入らない `ユーザは` のシーン。画面が始める、ほかのシーンも
+  // 始まり: 始める呼び出しがあるか、どこからも線が入らない操作のシーン。画面と入口が始める、ほかのシーンも。
+  // 主語のアクターから入るシーン（`PMOは…`）は、ほかに入る線が無ければ、始まり
   const starts = usecase.scenes.filter(
     (s) =>
       s.course !== "goals" &&
-      (s.subject === "user" ? triggered(s, false) || !incoming(s) : triggered(s, true))
+      (isOperation(s, facts)
+        ? triggered(s, false) || !incoming(s)
+        : triggered(s, true) || (subjectActorOf(s, facts) !== null && !incoming(s)))
   )
   if (starts.length === 0) return single
   const startSet = new Set(starts)

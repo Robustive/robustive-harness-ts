@@ -173,17 +173,23 @@ describe("見本のアプリの図（コードから読む。文の見本と、1
   const out = mkdtempSync(join(tmpdir(), "robustive-d-app-"))
   afterAll(() => rmSync(out, { recursive: true, force: true }))
 
-  it("generate --source --project の結果が、examples/app/diagrams と同じ。標準エラーは、終わりの一覧（呼び出し箇所の無い操作）だけ", () => {
+  it("generate --source --project --entry の結果が、examples/app/diagrams と同じ。標準エラーは、終わりの一覧（呼び出し箇所の無い操作）だけ", () => {
     const stderr: string[] = []
     const code = run(
       [
         "generate",
         join(app, "src/domain/usecases/account/signIn.ts"),
         join(app, "src/domain/usecases/shop/placeOrder.ts"),
+        join(app, "src/domain/usecases/shop/restock.ts"),
         "--source",
         join(app, "src"),
         "--project",
         join(app, "tsconfig.json"),
+        // 画面の外の入口（SPEC 4.4.1 節）
+        "--entry",
+        `MCP=エージェント:${join(app, "src/agent/tools.ts")}`,
+        "--entry",
+        `Timer=サービス:${join(app, "src/jobs")}`,
         "--out",
         out
       ],

@@ -30,6 +30,14 @@ export function splitSceneName(key: string): SceneName {
   return { condition, body, subject: found ? found[1] : "unknown" }
 }
 
+/**
+ * 主語の名前（本体の、初めの `は` より前。`PMOは会話に返事をする` → `PMO`）。`は` が無ければ null（SPEC 4.4.1 節）
+ */
+export function subjectNameOf(body: string): string | null {
+  const at = body.indexOf("は")
+  return at > 0 ? body.slice(0, at) : null
+}
+
 /** `SignInScenes` → `signIn`。型の名前が `Scenes` で終わらなければ null */
 export function usecaseNameOf(typeName: string): string | null {
   const m = /^(.+)Scenes$/.exec(typeName)

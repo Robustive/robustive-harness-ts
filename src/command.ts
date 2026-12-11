@@ -29,6 +29,7 @@ import {
   type UsecaseFacts
 } from "./core/index.js"
 import { readCode } from "./read/code.js"
+import { parseEntrySpec, readEntries, type EntrySpec } from "./read/entries.js"
 import { readTypeEntities } from "./read/entities.js"
 import { loadProject, type Project } from "./read/project.js"
 import { readScenesFile } from "./read/scenes.js"
@@ -36,7 +37,7 @@ import { collectSourceFiles } from "./read/source.js"
 
 export const USAGE = `使い方: robustive-d generate <Scenes のファイル…> [--source <フォルダかファイル…>] [--project <tsconfig>]
                      [--trigger <名前>] [--navigate <名前>] [--views <名前>] [--out <フォルダ>] [--max-width <数>]
-                     [--relayout] [--root <フォルダ>]
+                     [--relayout] [--root <フォルダ>] [--entry "<バウンダリ>=<アクター>:<ファイルかフォルダ>"]…
         robustive-d check <generate と同じ引数>
 
   generate                       図を作る。出力先に今の図があれば、位置を引き継ぐ
@@ -54,6 +55,9 @@ export const USAGE = `使い方: robustive-d generate <Scenes のファイル…
   --relayout                     今の図の位置を引き継がず、全部を置き直す
   --root <フォルダ>              全体の目次（<フォルダ>/README.md）も作る（check は、確かめる）。--out は、このフォルダの
                                  すぐ下のフォルダであること。中身は、すぐ下の、目次のあるフォルダの全部から
+  --entry "<バウンダリ>=<アクター>:<ファイルかフォルダ>"
+                                 画面の外の入口（MCP の道具、定期のジョブなど）。そのコードの { usecase, course, scene }
+                                 のデータを読み、アクター → バウンダリ → 入るシーン、を図に足す。いくつでも
 `
 
 export interface Io {
@@ -114,6 +118,8 @@ interface GenerateOptions {
   readonly relayout: boolean
   /** 全体の目次を作る根のフォルダ（SPEC 5.4 節）。無ければ null */
   readonly root: string | null
+  /** 画面の外の入口（SPEC 4.4.1 節。渡した順） */
+  readonly entries: readonly EntrySpec[]
 }
 
 class UsageError extends Error {}
@@ -133,6 +139,7 @@ type Single = (typeof SINGLE)[number]
 function parseGenerateArgs(args: readonly string[]): GenerateOptions {
   const files: string[] = []
   const sources: string[] = []
+  const entries: EntrySpec[] = []
   const single = new Map<Single, string>()
   let sourceGiven = false
   let relayout = false
@@ -157,6 +164,19 @@ function parseGenerateArgs(args: readonly string[]): GenerateOptions {
       }
     } else if (arg === "--relayout") {
       relayout = true
+    } else if (name === "--entry") {
+      const value = inline ?? args[i + 1]
+      if (inline === undefined) i++
+      if (value === undefined || value === "" || value.startsWith("--")) {
+        throw new UsageError("--entry に、値が無い")
+      }
+      const spec = parseEntrySpec(value)
+      if (spec === null) {
+        throw new UsageError(
+          `--entry の形が違う（"<バウンダリ>=<アクター>:<ファイルかフォルダ>"）: ${value}`
+        )
+      }
+      entries.push(spec)
     } else if (name === "--source") {
       sourceGiven = true
       if (inline !== undefined) {
@@ -205,6 +225,7 @@ function parseGenerateArgs(args: readonly string[]): GenerateOptions {
     relayout,
     root,
     out,
+    entries,
     project: single.get("--project") ?? null,
     trigger: single.get("--trigger") ?? "trigger",
     navigate: single.get("--navigate") ?? "navigateTo",
@@ -316,6 +337,18 @@ function load(options: GenerateOptions, io: Io): Loaded[] | null {
       : null
   for (const w of code?.warnings ?? []) io.stderr(`警告: ${w}\n`)
 
+  // `--entry`: 画面の外の入口（SPEC 4.4.1 節）
+  let entries: ReturnType<typeof readEntries> | null = null
+  if (options.entries.length > 0) {
+    try {
+      entries = readEntries(options.entries, usecases)
+    } catch (e) {
+      io.stderr(`誤り: --entry: 読めない（${errorCode(e)}）\n`)
+      return null
+    }
+    for (const w of entries.warnings) io.stderr(`警告: ${w}\n`)
+  }
+
   const typeEntities = new Map<string, readonly { scene: string; entity: EntityRef }[]>()
   if (project !== null) {
     for (const file of options.files) {
@@ -332,6 +365,7 @@ function load(options: GenerateOptions, io: Io): Loaded[] | null {
     facts: {
       ...(code?.facts.get(usecase.name) ?? NO_FACTS),
       entities: typeEntities.get(usecase.name) ?? [],
+      entries: entries?.entries.get(usecase.name) ?? [],
       // コードを読んだか（読んだのに、画面から呼ばれていない操作は、誤りとして見せる。SPEC 5.2 節）
       sourceRead: code !== null
     }

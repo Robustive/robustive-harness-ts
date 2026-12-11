@@ -293,7 +293,7 @@ describe("全体の目次（--root。SPEC 5.4 節）", () => {
       "",
       "| フォルダ | ユースケース | 図 | 誤り |",
       "| --- | --- | --- | --- |",
-      "| [app](app/README.md) | 2 | 4 | 1 |",
+      "| [app](app/README.md) | 3 | 8 | 1 |",
       `| [shop](shop/README.md) | ${new Set(sourcesOf(DIAGRAMS_DIR).map((s) => s.fileName.split(".")[0])).size} | ${sourcesOf(DIAGRAMS_DIR).length} | 1 |`,
       ""
     ])
