@@ -1133,6 +1133,18 @@ export function improveLayout(input: ImproveInput): Improved {
   // 横に出す名前も試して、続けて探す（SPEC 6.6 節）
   allowSides = true
   search()
+  // 上に出した名前のうち、下に戻しても、どの点数も悪くならないものは、下に戻す（SPEC 6.6 節。上は、要るときだけ。
+  // 動かしたあとで、要らなくなったもの）。引き継いだ図では、ファイルの側のまま
+  if (!inherit) {
+    for (const id of [...above].sort(compareStrings)) {
+      const before = fullScore()
+      setSide(id, "below")
+      const after = fullScore()
+      // 数えるもの（重なり、横幅、交わり、線と文字の重なり）の、どれかが増えるなら、上のまま
+      if ([0, 1, 2, 3].some((i) => (after[i] ?? 0) > (before[i] ?? 0))) setSide(id, "above")
+    }
+    current = fullScore()
+  }
 
   const { cols, rows } = usedLines()
   const at = new Map<string, Cell>()

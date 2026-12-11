@@ -1,9 +1,18 @@
-import { mkdtempSync, readdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs"
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  unlinkSync,
+  writeFileSync
+} from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterAll, describe, expect, it } from "vitest"
 import { run } from "../src/command.js"
 import {
+  buildRootToc,
   buildToc,
   formatStampTime,
   isToc,
@@ -246,5 +255,102 @@ describe("generate と check の目次（SPEC 5.3 節）", () => {
     const checked = capture(["check", ...scenes, "--out", out])
     expect(checked.code).toBe(0)
     expect(checked.stderr).toContain(`警告: ${path}: 目次の印の無い README.md なので、目次を見ない`)
+  })
+})
+
+describe("全体の目次（--root。SPEC 5.4 節）", () => {
+  const dir = mkdtempSync(join(tmpdir(), "robustive-d-root-"))
+  afterAll(() => rmSync(dir, { recursive: true, force: true }))
+  const scenes = exampleFiles().map((f) => join(SCENES_DIR, f))
+  const io = { stdout: () => undefined, stderr: () => undefined }
+  const capture = (argv: string[]) => {
+    const stderr: string[] = []
+    const code = run(argv, { ...io, stderr: (t) => stderr.push(t) })
+    return { code, stderr: stderr.join("") }
+  }
+
+  it("フォルダごとの表と、全部のフォルダの誤りのまとめ。日時は書かない。渡す順に寄らない", () => {
+    const folders = [
+      { folder: "shop", sources: sourcesOf(DIAGRAMS_DIR) },
+      { folder: "app", sources: sourcesOf(APP_DIAGRAMS) }
+    ]
+    const text = buildRootToc(folders)
+    expect(buildRootToc([...folders].reverse())).toBe(text)
+    expect(isToc(text)).toBe(true)
+    expect(text).not.toMatch(/\d{4}-\d{2}-\d{2}|\d{1,2}:\d{2}/)
+    const lines = text.split("\n")
+    expect(lines).toContain("## 誤り（2）")
+    // 種類ごとに、フォルダの順。リンクは、フォルダからの相対
+    const cancel = encodeURIComponent("placeOrder.ユーザは注文を取り消す.robustive.svg")
+    expect(lines).toContain(
+      `- **呼び出し箇所の無い操作**: app / placeOrder: alternatives/ユーザは注文を取り消す — [ユーザは注文を取り消す](app/${cancel})`
+    )
+    expect(lines).toContain(
+      "- **入る線の無いシーン**: shop / placeOrder: alternatives/システムは注文の控えを送り直す — [placeOrder](shop/placeOrder.robustive.svg)"
+    )
+    expect(lines.slice(lines.indexOf("## フォルダ"))).toEqual([
+      "## フォルダ",
+      "",
+      "| フォルダ | ユースケース | 図 | 誤り |",
+      "| --- | --- | --- | --- |",
+      "| [app](app/README.md) | 2 | 4 | 1 |",
+      `| [shop](shop/README.md) | ${new Set(sourcesOf(DIAGRAMS_DIR).map((s) => s.fileName.split(".")[0])).size} | ${sourcesOf(DIAGRAMS_DIR).length} | 1 |`,
+      ""
+    ])
+    expect(buildRootToc([])).toBe(
+      `${TOC_MARK}\n# ロバストネス図\n\n## 誤りは、ありません\n\n## フォルダ\n\n| フォルダ | ユースケース | 図 | 誤り |\n| --- | --- | --- | --- |\n`
+    )
+  })
+
+  it("generate は、根のすぐ下の、目次のあるフォルダの全部から作る。check は、それも比べる", () => {
+    const root = join(dir, "docs")
+    const saveNote = scenes.filter((f) => f.endsWith("saveNote.ts"))
+    const placeOrder = scenes.filter((f) => f.endsWith("placeOrder.ts"))
+    expect(
+      capture(["generate", ...saveNote, "--out", join(root, "notes"), "--root", root]).code
+    ).toBe(0)
+    expect(
+      capture(["generate", ...placeOrder, "--out", join(root, "shop"), "--root", root]).code
+    ).toBe(0)
+    // 目次の無いフォルダは、並べない
+    mkdirSync(join(root, "old"))
+    writeFileSync(join(root, "old", "README.md"), "# 手描きの図\n", "utf8")
+    expect(
+      capture(["generate", ...saveNote, "--out", join(root, "notes"), "--root", root]).code
+    ).toBe(0)
+    const text = readFileSync(join(root, "README.md"), "utf8")
+    expect(text).toContain("| [notes](notes/README.md) | 1 | 1 | 0 |")
+    expect(text).toContain("| [shop](shop/README.md) | 2 | 2 | 1 |")
+    expect(text).not.toContain("old")
+    // 流し直しても、1 バイトも変わらない
+    expect(
+      capture(["generate", ...saveNote, "--out", join(root, "notes"), "--root", root]).code
+    ).toBe(0)
+    expect(readFileSync(join(root, "README.md"), "utf8")).toBe(text)
+    const args = ["check", ...saveNote, "--out", join(root, "notes"), "--root", root]
+    expect(capture(args).code).toBe(0)
+    writeFileSync(join(root, "README.md"), text.replace("| 1 | 1 | 0 |", "| 1 | 2 | 0 |"), "utf8")
+    const differs = capture(args)
+    expect(differs.code).toBe(1)
+    expect(differs.stderr).toContain(`誤り: ${join(root, "README.md")}: 全体の目次が、今の図と違う`)
+    rmSync(join(root, "README.md"))
+    expect(capture(args).stderr).toContain(`誤り: ${join(root, "README.md")}: 全体の目次が無い`)
+  })
+
+  it("--out が、根のすぐ下でなければ、止まる。印の無い根の README.md は、書き換えない", () => {
+    const root = join(dir, "strict")
+    const saveNote = scenes.filter((f) => f.endsWith("saveNote.ts"))
+    const deep = capture(["generate", ...saveNote, "--out", join(root, "a", "b"), "--root", root])
+    expect(deep.code).toBe(2)
+    expect(deep.stderr).toContain("のすぐ下のフォルダでない")
+    expect(capture(["generate", ...saveNote, "--out", root, "--root", root]).code).toBe(2)
+    mkdirSync(root, { recursive: true })
+    const human = "# 人が書いた文書\n"
+    writeFileSync(join(root, "README.md"), human, "utf8")
+    const made = capture(["generate", ...saveNote, "--out", join(root, "a"), "--root", root])
+    expect(made.code).toBe(0)
+    expect(made.stderr).toContain("目次の印の無い README.md があるので、全体の目次を書かない")
+    expect(readFileSync(join(root, "README.md"), "utf8")).toBe(human)
+    expect(capture(["check", ...saveNote, "--out", join(root, "a"), "--root", root]).code).toBe(0)
   })
 })

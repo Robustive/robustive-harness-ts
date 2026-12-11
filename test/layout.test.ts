@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { buildDiagram } from "../src/core/diagram.js"
+import { splitEnds } from "../src/core/ends.js"
 import type { SceneDef } from "../src/core/model.js"
 import { splitSceneName } from "../src/core/sceneName.js"
 import {
@@ -48,7 +49,8 @@ function labelCells(diagram: Diagram, layout: Layout): [number, number, number, 
 describe("layoutDiagram（見本のすべてのユースケース）", () => {
   for (const usecase of exampleUsecases()) {
     describe(usecase.name, () => {
-      const { diagram, layout } = layoutDiagram(buildDiagram(usecase).diagram)
+      // 作る図と同じく、終わりのシーンは、入る元ごとに分けた形（SPEC 5.5 節）
+      const { diagram, layout } = layoutDiagram(splitEnds(buildDiagram(usecase).diagram))
       const [unitW, unitH] = layout.cell
       const labelled = diagram.edges.filter((e) => e.labels.length > 0)
 
@@ -112,7 +114,8 @@ describe("layoutDiagram（見本のすべてのユースケース）", () => {
             expect(textWidth(line, FONT_SIZE)).toBeLessThanOrEqual(LABEL_MAX_WIDTH)
           }
           const { symbol, label } = nodeBoxes(node, at, unitH)
-          for (const box of [symbol, label]) {
+          // 横に出した名前は、記号の升の外へ出てよい（図の幅には入れる。SPEC 6.6 節）
+          for (const box of node.labelSide === undefined ? [symbol, label] : [symbol]) {
             expect(box.x).toBeGreaterThanOrEqual(at[0] * unitW)
             expect(box.x + box.w).toBeLessThanOrEqual((at[0] + NODE_SPAN) * unitW)
             expect(box.y).toBeGreaterThanOrEqual(at[1] * unitH)
@@ -120,6 +123,10 @@ describe("layoutDiagram（見本のすべてのユースケース）", () => {
           }
           // 記号の絵と、名前の文字は、重ならない（名前は、記号の下か、上）
           if (node.labelAbove === true) expect(label.y + label.h).toBeLessThanOrEqual(symbol.y)
+          else if (node.labelSide === "right")
+            expect(symbol.x + symbol.w).toBeLessThanOrEqual(label.x)
+          else if (node.labelSide === "left")
+            expect(label.x + label.w).toBeLessThanOrEqual(symbol.x)
           else expect(symbol.y + symbol.h).toBeLessThanOrEqual(label.y)
         }
       })
@@ -169,19 +176,17 @@ describe("layoutDiagram（見本のすべてのユースケース）", () => {
         expect(measureLayout(diagram, layout).crossings).toBe(0)
       })
 
-      it("名前を上に出すのは、下の名前の上を、つながる線が通るときだけ（SPEC 6.6 節）", () => {
+      it("名前を上に出すのは、下の名前の上を、線が通るときだけ（SPEC 6.6 節）", () => {
         for (const node of diagram.nodes.filter((n) => n.labelAbove === true)) {
           const below: Diagram = {
             ...diagram,
             nodes: diagram.nodes.map((n) => (n.id === node.id ? { ...n, labelAbove: false } : n))
           }
           const box = nodeBoxes({ ...node, labelAbove: false }, layout.at.get(node.id)!, unitH)
-          const crossed = diagram.edges
-            .filter((e) => e.from === node.id || e.to === node.id)
-            .some((e) => {
-              const route = edgeRoute(e, below, layout)
-              return route !== null && pathHitsRect(route, box.label)
-            })
+          const crossed = diagram.edges.some((e) => {
+            const route = edgeRoute(e, below, layout)
+            return route !== null && pathHitsRect(route, box.label)
+          })
           expect(crossed, node.id).toBe(true)
         }
       })
@@ -217,7 +222,7 @@ describe("layoutDiagram（見本のすべてのユースケース）", () => {
       })
 
       it("同じ入力からは、同じ置き方", () => {
-        const again = layoutDiagram(buildDiagram(usecase).diagram)
+        const again = layoutDiagram(splitEnds(buildDiagram(usecase).diagram))
         expect([...again.layout.at]).toEqual([...layout.at])
         expect([...again.layout.t]).toEqual([...layout.t])
         expect(again.layout.cell).toEqual(layout.cell)

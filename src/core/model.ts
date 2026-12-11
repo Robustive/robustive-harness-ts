@@ -205,3 +205,27 @@ export function actorBaseOf(id: string): string | null {
   if (!m || m[1] === undefined || m[2] === undefined || Number(m[2]) < 2) return null
   return m[1]
 }
+
+/**
+ * 入る元ごとに分けた、終わりのシーンの記号（SPEC 5.5 節）の id か。そうなら、1 つめ（まとめた形）の id。
+ * コントロールは `control:<コース>/<鍵>#<n>`、その先のバウンダリは、シーンごとのバウンダリ（「（元の画面）」）なら
+ * `boundary:<コース>/<鍵>#<n>`、名前で分け合うバウンダリ（移る先の画面）なら `boundary:<名前>@<コース>/<鍵>#<n>`。
+ * n は 2 から
+ */
+export function endBaseOf(id: string): string | null {
+  const m = /^((?:control|boundary):.*)#([0-9]+)$/.exec(id)
+  if (!m || m[1] === undefined || m[2] === undefined || Number(m[2]) < 2) return null
+  const base = m[1]
+  if (base.startsWith("boundary:")) {
+    const at = base.lastIndexOf("@")
+    if (at >= 0 && /^(basics|alternatives|goals)\//.test(base.slice(at + 1))) {
+      return base.slice(0, at)
+    }
+  }
+  return base
+}
+
+/** 分けた記号（アクターの行ごと、終わりのシーンの入る元ごと）の id なら、1 つめの id。そうでなければ null */
+export function copyBaseOf(id: string): string | null {
+  return actorBaseOf(id) ?? endBaseOf(id)
+}

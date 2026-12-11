@@ -14,6 +14,7 @@ import {
   ACTOR_ROW_MARK,
   actorBaseOf,
   compareStrings,
+  endBaseOf,
   type Cell,
   type Diagram,
   type DiagramEdge,
@@ -23,6 +24,7 @@ import {
   type PlacementStep
 } from "./model.js"
 import { FORMAT_VERSION, edgeRoute, renderSvg } from "./svg.js"
+import { endBoundaryCopyId, endCopyId, endGroupsOf, type EndGroup } from "./ends.js"
 
 /**
  * 図のファイルだけから、図を組み立て直し、記号を動かして、書き出す（エディタが使う。SPEC 9.1 節）。
@@ -558,7 +560,18 @@ function withEdgeFrom(
   edge: DiagramEdge,
   from: string
 ): { model: DiagramFileModel; rows: DataRow[] } {
-  const id = `${from}->${edge.to}`
+  return rewire(model, rows, edge, from, edge.to)
+}
+
+/** 線の元と先を変えた図（線の id と、線の文字の t の持ち主も、変える。同じ id の線があれば、文字を足し合わせる） */
+function rewire(
+  model: DiagramFileModel,
+  rows: readonly DataRow[],
+  edge: DiagramEdge,
+  from: string,
+  to: string
+): { model: DiagramFileModel; rows: DataRow[] } {
+  const id = `${from}->${to}`
   const oldLabel = edgeLabelId(edge)
   const newLabel = `label:${id}`
   const existing = model.diagram.edges.find((e) => e.id === id)
@@ -569,6 +582,7 @@ function withEdgeFrom(
     ...edge,
     id,
     from,
+    to,
     labels,
     basics: edge.basics || existing?.basics === true
   }
@@ -593,7 +607,7 @@ function withEdgeFrom(
     id,
     kind: "edge",
     from,
-    to: edge.to,
+    to,
     ...(moved.basics ? { basics: true } : {}),
     ...(labels.length > 0 ? { labels: [...labels] } : {})
   })
@@ -729,21 +743,19 @@ export function mergeActor(
 }
 
 /**
- * アクター id を掴んで、記号の左上を cell に置こうとしているとき、まとめる相手（SPEC 9.1 節）: 同じ名前の、
- * 分けた形の別のアクターのうち、絵が、動かしている絵と重なるもの（重なりの広い方。同じなら id の順で先）。
- * id が分けた形のアクターでなければ、null
+ * 記号 id を掴んで、記号の左上を cell に置こうとしているとき、まとめる相手（SPEC 9.1 節、5.5 節）: 同じ名前の、
+ * 分けた形の別の記号（アクターか、終わりのシーンのコントロール）のうち、絵が、動かしている絵と重なるもの
+ * （重なりの広い方。同じなら id の順で先）。id が分けた形の記号でなければ、null
  */
 export function mergeTargetAt(model: DiagramFileModel, id: string, cell: Cell): string | null {
-  if (actorToggle(model, id) !== "merge") return null
+  if (toggleOf(model, id) !== "merge") return null
   const node = model.diagram.nodes.find((n) => n.id === id)
   if (!node) return null
-  const base = actorBaseOf(id) ?? id
+  const base = splitBaseOf(node)
   const mine = nodeBoxes(node, cell, model.layout.cell[1]).symbol
   let best: { id: string; area: number } | null = null
   for (const other of model.diagram.nodes) {
-    if (other.id === id || other.kind !== "actor" || (actorBaseOf(other.id) ?? other.id) !== base) {
-      continue
-    }
+    if (other.id === id || other.kind !== node.kind || splitBaseOf(other) !== base) continue
     const at = model.layout.at.get(other.id)
     if (!at) continue
     const box = nodeBoxes(other, at, model.layout.cell[1]).symbol
@@ -755,6 +767,10 @@ export function mergeTargetAt(model: DiagramFileModel, id: string, cell: Cell): 
   }
   return best?.id ?? null
 }
+
+/** 分けた形の記号の、1 つめの id（アクターは行ごと、コントロールは入る元ごと） */
+const splitBaseOf = (node: DiagramNode): string =>
+  (node.kind === "actor" ? actorBaseOf(node.id) : endBaseOf(node.id)) ?? node.id
 
 /**
  * アクター id を、同じ名前のアクター target に重ねて放し、まとめる（SPEC 9.1 節）。結果は mergeActor と同じ
@@ -772,4 +788,284 @@ export function mergeActorOnto(
     return { ok: false, reason: "同じ名前の、別のアクターでない" }
   }
   return mergeActor(model, id, maxWidth, cell)
+}
+
+// --- 終わりのシーンを、入る元ごとに分ける・まとめる（SPEC 5.5 節、9.1 節） ---
+
+/** 図の、終わりのシーンのコントロールの組（入る元が 2 つ以上のもの） */
+function endGroupOf(model: DiagramFileModel, control: string): EndGroup | null {
+  return endGroupsOf(model.diagram).find((g) => g.control === control) ?? null
+}
+
+/** 分けた形の、2 つめからのコントロール（番号の順） */
+function endCopiesOf(model: DiagramFileModel, control: string): string[] {
+  return model.diagram.nodes
+    .filter((n) => n.kind === "control" && endBaseOf(n.id) === control)
+    .map((n) => n.id)
+    .sort((a, b) => rowNumberOf(a) - rowNumberOf(b) || compareStrings(a, b))
+}
+
+/**
+ * 終わりのシーンのコントロールを、ダブルクリックしたときの切り替え: 分ける（まとめた形で、入る元が 2 つ以上）か、
+ * まとめる（分けた形の記号）。どちらでもなければ null
+ */
+export function endToggle(model: DiagramFileModel, id: string): ActorToggle | null {
+  const node = model.diagram.nodes.find((n) => n.id === id)
+  if (!node || node.kind !== "control") return null
+  const base = endBaseOf(id) ?? id
+  if (base !== id || endCopiesOf(model, base).length > 0) return "merge"
+  return endGroupOf(model, id) !== null ? "split" : null
+}
+
+/** 記号をダブルクリックしたときの切り替え（アクターと、終わりのシーンのコントロール）。無ければ null */
+export function toggleOf(model: DiagramFileModel, id: string): ActorToggle | null {
+  return actorToggle(model, id) ?? endToggle(model, id)
+}
+
+/** 記号をダブルクリックしたときの切り替えを、する（分ける・まとめる） */
+export function toggleNode(
+  model: DiagramFileModel,
+  id: string,
+  maxWidth: number = DEFAULT_MAX_WIDTH
+): MoveResult {
+  const node = model.diagram.nodes.find((n) => n.id === id)
+  const toggle = toggleOf(model, id)
+  if (!node || toggle === null)
+    return { ok: false, reason: "分けることも、まとめることもできない記号" }
+  if (node.kind === "actor") {
+    return toggle === "split" ? splitActor(model, id, maxWidth) : mergeActor(model, id, maxWidth)
+  }
+  return toggle === "split" ? splitEnd(model, id, maxWidth) : mergeEnd(model, id, maxWidth)
+}
+
+/**
+ * 記号 id を、同じ名前の記号 target に重ねて放し、まとめる（アクターと、終わりのシーンのコントロール）。
+ * 残る 1 つめの記号の升は、target の升
+ */
+export function mergeOnto(
+  model: DiagramFileModel,
+  id: string,
+  target: string,
+  maxWidth: number = DEFAULT_MAX_WIDTH
+): MoveResult {
+  const node = model.diagram.nodes.find((n) => n.id === id)
+  const other = model.diagram.nodes.find((n) => n.id === target)
+  if (!node || !other || node.kind !== other.kind) {
+    return { ok: false, reason: "同じ名前の、別の記号でない" }
+  }
+  if (node.kind === "actor") return mergeActorOnto(model, id, target, maxWidth)
+  const cell = model.layout.at.get(target)
+  if (target === id || splitBaseOf(other) !== splitBaseOf(node) || !cell) {
+    return { ok: false, reason: "同じ名前の、別の記号でない" }
+  }
+  return mergeEnd(model, id, maxWidth, cell)
+}
+
+/**
+ * 記号 node を、want の近くの、ほかのものと重ならない、いちばん近い升に置くとき、その升（左か上にはみ出す升は、
+ * 選ばない）。無ければ null
+ */
+function freeCellNear(model: DiagramFileModel, node: DiagramNode, want: Cell): Cell | null {
+  const withNode: DiagramFileModel = {
+    ...model,
+    diagram: {
+      ...model.diagram,
+      nodes: [...model.diagram.nodes, node].sort((a, b) => compareStrings(a.id, b.id))
+    }
+  }
+  const before = new Set(layoutIssues(model.diagram, model.layout).overlaps.map(overlapKey))
+  const candidates: { cell: Cell; cost: number }[] = []
+  const reach = 4 * NODE_SPAN
+  for (let r = Math.max(0, want[1] - reach); r <= want[1] + reach; r++) {
+    for (let c = Math.max(0, want[0] - reach); c <= want[0] + reach; c++) {
+      candidates.push({ cell: [c, r], cost: Math.abs(c - want[0]) + Math.abs(r - want[1]) * 1.5 })
+    }
+  }
+  candidates.sort((a, b) => a.cost - b.cost || a.cell[1] - b.cell[1] || a.cell[0] - b.cell[0])
+  for (const { cell } of candidates) {
+    const shown = previewMove(withNode, node.id, cell)
+    const hits = layoutIssues(shown.diagram, shown.layout).overlaps.filter(
+      (p) => !before.has(overlapKey(p)) && (p[0] === node.id || p[1] === node.id)
+    )
+    if (hits.length === 0) return cell
+  }
+  return null
+}
+
+/** 図に、記号を 1 つ足す（升と、データの行も） */
+function withNodeAt(
+  model: DiagramFileModel,
+  rows: DataRow[],
+  node: DiagramNode,
+  cell: Cell
+): { model: DiagramFileModel; rows: DataRow[] } {
+  const added: DiagramFileModel = {
+    ...model,
+    diagram: {
+      ...model.diagram,
+      nodes: [...model.diagram.nodes, node].sort((a, b) => compareStrings(a.id, b.id))
+    }
+  }
+  return {
+    model: previewMove(added, node.id, cell),
+    rows: [...rows, { id: node.id, kind: node.kind, label: node.label, at: [cell[0], cell[1]] }]
+  }
+}
+
+/**
+ * まとめた形の、終わりのシーンのコントロールを、入る元ごとに分ける（SPEC 5.5 節）。1 つめ（今の記号）は、いちばん
+ * 近い元の線を残す。ほかの元ごとに、コントロール `<id>#<n>` を、その元の右の、空いたいちばん近い升に置き、
+ * 先のバウンダリ（goals）も、記号ごとに、その右に置く。空いた升が無ければ、断る
+ */
+export function splitEnd(
+  model: DiagramFileModel,
+  id: string,
+  maxWidth: number = DEFAULT_MAX_WIDTH
+): MoveResult {
+  if (endToggle(model, id) !== "split") return { ok: false, reason: "分けられる記号でない" }
+  const group = endGroupOf(model, id)
+  const node = model.diagram.nodes.find((n) => n.id === id)
+  const origin = model.layout.at.get(id)
+  if (!group || !node || !origin) return { ok: false, reason: "図に無い記号" }
+  const cellOf = (x: string): Cell => model.layout.at.get(x) ?? [0, 0]
+  const distance = (x: string): number =>
+    Math.abs(cellOf(x)[0] - origin[0]) + Math.abs(cellOf(x)[1] - origin[1])
+  const nearest = [...group.origins].sort(
+    (a, b) => distance(a) - distance(b) || compareStrings(a, b)
+  )[0]
+  const others = group.origins.filter((o) => o !== nearest)
+  const boundary =
+    group.boundary === null ? null : model.diagram.nodes.find((n) => n.id === group.boundary)
+  const out =
+    group.boundary === null
+      ? undefined
+      : model.diagram.edges.find((e) => e.from === id && e.to === group.boundary)
+  let shown: DiagramFileModel = model
+  let rows: DataRow[] = [...model.data.rows]
+  for (const [i, o] of others.entries()) {
+    const n = i + 2
+    const copyId = endCopyId(id, n)
+    const into = shown.diagram.edges.find((e) => e.from === o && e.to === id)
+    if (!into) continue
+    const near: Cell = [cellOf(o)[0] + 2 * NODE_SPAN, cellOf(o)[1]]
+    const copy: DiagramNode = { id: copyId, kind: "control", label: node.label }
+    const cell = freeCellNear(shown, copy, near)
+    if (cell === null) return { ok: false, reason: `${o} の近くに、記号を置く空いた升が無い` }
+    let next = withNodeAt(shown, rows, copy, cell)
+    next = rewire(next.model, next.rows, into, o, copyId)
+    if (boundary && out && group.boundary !== null) {
+      const bId = endBoundaryCopyId(id, group.boundary, n)
+      const bNode: DiagramNode = { ...boundary, id: bId }
+      const bCell = freeCellNear(next.model, bNode, [cell[0] + 2 * NODE_SPAN, cell[1]])
+      if (bCell === null)
+        return { ok: false, reason: `${copyId} の近くに、バウンダリを置く空いた升が無い` }
+      next = withNodeAt(next.model, next.rows, bNode, bCell)
+      const edge: DiagramEdge = {
+        id: `${copyId}->${bId}`,
+        from: copyId,
+        to: bId,
+        labels: [],
+        basics: into.basics,
+        arrow: true
+      }
+      next = {
+        model: {
+          ...next.model,
+          diagram: {
+            ...next.model.diagram,
+            edges: [...next.model.diagram.edges, edge].sort((a, b) => compareStrings(a.id, b.id))
+          }
+        },
+        rows: [
+          ...next.rows,
+          {
+            id: edge.id,
+            kind: "edge",
+            from: copyId,
+            to: bId,
+            ...(edge.basics ? { basics: true } : {})
+          }
+        ]
+      }
+    }
+    shown = next.model
+    rows = next.rows
+  }
+  return relayout(model, withEndColor(shown, rows, id, group.boundary), rows.sort(byId), maxWidth)
+}
+
+const byId = (a: DataRow, b: DataRow): number => compareStrings(a.id, b.id)
+
+/** 1 つめのコントロールから先への線の色を、残った入る線に合わせる（データの行は、relayout が読み直す） */
+function withEndColor(
+  model: DiagramFileModel,
+  rows: DataRow[],
+  control: string,
+  boundary: string | null
+): DiagramFileModel {
+  if (boundary === null) return model
+  const basics = model.diagram.edges.some((e) => e.to === control && e.basics)
+  const id = `${control}->${boundary}`
+  for (const [i, r] of rows.entries()) {
+    if (r.id !== id) continue
+    const rest: DataRow = { ...r }
+    delete (rest as { basics?: boolean }).basics
+    rows[i] = basics ? { ...rest, basics: true } : rest
+  }
+  return {
+    ...model,
+    diagram: {
+      ...model.diagram,
+      edges: model.diagram.edges.map((e) => (e.id === id ? { ...e, basics } : e))
+    }
+  }
+}
+
+/**
+ * 分けた形の、終わりのシーンの記号を、まとめる（id は、1 つめでも、`#<n>` でもよい）。`#<n>` のコントロールと、
+ * その先のバウンダリを消し、入る線を、1 つめのコントロールへ引く。cell があれば、1 つめをそこに置く
+ */
+export function mergeEnd(
+  model: DiagramFileModel,
+  id: string,
+  maxWidth: number = DEFAULT_MAX_WIDTH,
+  cell?: Cell
+): MoveResult {
+  if (endToggle(model, id) !== "merge") return { ok: false, reason: "まとめられる記号でない" }
+  const base = endBaseOf(id) ?? id
+  if (!model.layout.at.has(base)) return { ok: false, reason: `${base} が図に無い` }
+  const copies = endCopiesOf(model, base)
+  const outEdges = model.diagram.edges.filter((e) => copies.includes(e.from))
+  const removed = new Set<string>([
+    ...copies,
+    ...outEdges.map((e) => e.to).filter((b) => endBaseOf(b) !== null)
+  ])
+  let shown: DiagramFileModel = model
+  let rows: DataRow[] = model.data.rows.filter((r) => !removed.has(r.id))
+  for (const copy of copies) {
+    for (const edge of shown.diagram.edges.filter((e) => e.to === copy)) {
+      const next = rewire(shown, rows, edge, edge.from, base)
+      shown = next.model
+      rows = next.rows
+    }
+  }
+  const dropEdges = new Set(outEdges.map((e) => e.id))
+  rows = rows.filter((r) => !dropEdges.has(r.id) && !dropEdges.has(r.id.replace(/^label:/, "")))
+  const at = new Map(shown.layout.at)
+  for (const x of removed) at.delete(x)
+  if (cell !== undefined) {
+    at.set(base, [cell[0], cell[1]])
+    rows = rows.map((r) => (r.id === base ? { ...r, at: [cell[0], cell[1]] as Cell } : r))
+  }
+  shown = {
+    ...shown,
+    diagram: {
+      ...shown.diagram,
+      nodes: shown.diagram.nodes.filter((n) => !removed.has(n.id)),
+      edges: shown.diagram.edges.filter((e) => !dropEdges.has(e.id))
+    },
+    layout: { ...shown.layout, at }
+  }
+  const boundary = model.diagram.edges.find((e) => e.from === base)?.to ?? null
+  return relayout(model, withEndColor(shown, rows, base, boundary), rows, maxWidth)
 }

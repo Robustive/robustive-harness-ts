@@ -42,9 +42,9 @@ describe("見本の図（文の見本と、1 バイトも違わない）", () =>
       })
       const ids = rows.slice(1).map((r) => r.id as string)
       expect([...ids].sort()).toEqual(ids)
-      // 名前の側は、上のときだけ持つ（SPEC 6.6 節）
+      // 名前の側は、下（既定）でないときだけ持つ（SPEC 6.6 節）
       for (const row of rows.slice(1)) {
-        if ("name" in row) expect(row.name).toBe("above")
+        if ("name" in row) expect(["above", "left", "right"]).toContain(row.name)
       }
       const drawn = [...svg.matchAll(/^ {2}<g data-id="([^"]*)" data-kind="(\w+)"/gm)]
       const edges = drawn.filter((m) => m[2] === "edge").map((m) => m[1]!)

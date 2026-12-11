@@ -2,7 +2,14 @@ import { type DiagramData, previousLayoutOf } from "./data.js"
 import { NODE_SPAN, UNIT_WIDTH, edgeLabelId, nodeBoxes } from "./geometry.js"
 import { layoutDiagram } from "./layout.js"
 import { layoutIssues } from "./measure.js"
-import { actorBaseOf, compareStrings, type Cell, type Diagram, type Layout } from "./model.js"
+import {
+  actorBaseOf,
+  compareStrings,
+  copyBaseOf,
+  type Cell,
+  type Diagram,
+  type Layout
+} from "./model.js"
 import type { DiagramPart } from "./split.js"
 import { FORMAT_VERSION } from "./svg.js"
 
@@ -39,11 +46,16 @@ function rowKey(row: {
   return `${row.id} (${parts.join(", ")})`
 }
 
-/** 分けた形のアクター（`actor:<名前>#<n>`）を、1 つめのアクターに読み替える */
-const mergedId = (id: string): string =>
-  id.replace(/(actor:(?:(?!->).)*?)#([0-9]+)(?=->|$)/g, (all, base: string, n: string) =>
-    Number(n) >= 2 ? base : all
-  )
+/**
+ * 分けた形の記号（アクターの `actor:<名前>#<n>`、終わりのシーンの `control:<シーン>#<n>` とその先のバウンダリ）を、
+ * 1 つめの記号に読み替える。線（`<元>-><先>`）と線の文字（`label:<線>`）は、両端を読み替える
+ */
+const mergedId = (id: string): string => {
+  if (id.startsWith("label:")) return `label:${mergedId(id.slice("label:".length))}`
+  const arrow = id.indexOf("->")
+  if (arrow >= 0) return `${mergedId(id.slice(0, arrow))}->${mergedId(id.slice(arrow + 2))}`
+  return copyBaseOf(id) ?? id
+}
 
 /** データの行の id、線の元と先を、まとめた形に読み替える */
 function merged<T extends { readonly id: string; readonly from?: string; readonly to?: string }>(

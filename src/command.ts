@@ -1,16 +1,19 @@
 import { execFileSync } from "node:child_process"
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
-import { dirname, join } from "node:path"
+import { dirname, join, resolve } from "node:path"
 import {
   DEFAULT_MAX_WIDTH,
   FORMAT_VERSION,
   checkDiagram,
+  endShapeOf,
+  NO_END_SHAPE,
   generateDiagrams,
   planDiagrams,
   NO_FACTS,
   previousLayoutOf,
   readDiagramData,
   redScenesOf,
+  buildRootToc,
   buildToc,
   formatStampTime,
   isToc,
@@ -33,7 +36,7 @@ import { collectSourceFiles } from "./read/source.js"
 
 export const USAGE = `使い方: robustive-d generate <Scenes のファイル…> [--source <フォルダかファイル…>] [--project <tsconfig>]
                      [--trigger <名前>] [--navigate <名前>] [--views <名前>] [--out <フォルダ>] [--max-width <数>]
-                     [--relayout]
+                     [--relayout] [--root <フォルダ>]
         robustive-d check <generate と同じ引数>
 
   generate                       図を作る。出力先に今の図があれば、位置を引き継ぐ
@@ -49,6 +52,8 @@ export const USAGE = `使い方: robustive-d generate <Scenes のファイル…
   --out <フォルダ>               図（<ユースケース>.robustive.svg）を書くフォルダ。既定は、今のフォルダ
   --max-width <数>               図の横幅の上限（既定は 1200。0 で上限なし）。基本コースの並びを、折り返す
   --relayout                     今の図の位置を引き継がず、全部を置き直す
+  --root <フォルダ>              全体の目次（<フォルダ>/README.md）も作る（check は、確かめる）。--out は、このフォルダの
+                                 すぐ下のフォルダであること。中身は、すぐ下の、目次のあるフォルダの全部から
 `
 
 export interface Io {
@@ -107,12 +112,22 @@ interface GenerateOptions {
   readonly views: string
   readonly maxWidth: number
   readonly relayout: boolean
+  /** 全体の目次を作る根のフォルダ（SPEC 5.4 節）。無ければ null */
+  readonly root: string | null
 }
 
 class UsageError extends Error {}
 
 /** 値を 1 つ取る引数 */
-const SINGLE = ["--out", "--project", "--trigger", "--navigate", "--views", "--max-width"] as const
+const SINGLE = [
+  "--out",
+  "--project",
+  "--trigger",
+  "--navigate",
+  "--views",
+  "--max-width",
+  "--root"
+] as const
 type Single = (typeof SINGLE)[number]
 
 function parseGenerateArgs(args: readonly string[]): GenerateOptions {
@@ -177,12 +192,19 @@ function parseGenerateArgs(args: readonly string[]): GenerateOptions {
     }
     maxWidth = Number(maxWidthText)
   }
+  const out = single.get("--out") ?? "."
+  const root = single.get("--root") ?? null
+  // --out は、根のすぐ下のフォルダであること（SPEC 5.4 節）
+  if (root !== null && resolve(dirname(resolve(out))) !== resolve(root)) {
+    throw new UsageError(`--out（${out}）が、--root（${root}）のすぐ下のフォルダでない`)
+  }
   return {
     files,
     sources,
     maxWidth,
     relayout,
-    out: single.get("--out") ?? ".",
+    root,
+    out,
     project: single.get("--project") ?? null,
     trigger: single.get("--trigger") ?? "trigger",
     navigate: single.get("--navigate") ?? "navigateTo",
@@ -412,6 +434,69 @@ function checkToc(out: string, io: Io): boolean {
   return true
 }
 
+/**
+ * 全体の目次の文（SPEC 5.4 節）。根のすぐ下のフォルダのうち、印のある目次（README.md）を持つものの、図の全部から作る。
+ * フォルダは、名前の符号の順
+ */
+function rootTocOf(root: string): string {
+  const folders = readdirSync(root, { withFileTypes: true })
+    .filter((d) => d.isDirectory())
+    .map((d) => d.name)
+    .filter((name) => {
+      const path = join(root, name, TOC_FILE)
+      return existsSync(path) && isToc(readFileSync(path, "utf8"))
+    })
+    .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+  return buildRootToc(
+    folders.map((folder) => {
+      const dir = join(root, folder)
+      const files = readdirSync(dir)
+        .filter((f) => f.endsWith(".robustive.svg"))
+        .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+      return {
+        folder,
+        sources: files.map((fileName) => ({
+          fileName,
+          svg: readFileSync(join(dir, fileName), "utf8")
+        }))
+      }
+    })
+  )
+}
+
+/** 全体の目次を書く。印の無い README.md は、人の文書なので、書き換えずに警告する */
+function writeRootToc(root: string, io: Io): void {
+  const path = join(root, TOC_FILE)
+  if (existsSync(path) && !isToc(readFileSync(path, "utf8"))) {
+    io.stderr(`警告: ${path}: 目次の印の無い ${TOC_FILE} があるので、全体の目次を書かない\n`)
+    return
+  }
+  writeFileSync(path, rootTocOf(root), "utf8")
+  io.stdout(`作った: ${path}\n`)
+}
+
+/** 全体の目次を見る（SPEC 5.4 節）。無い、違う、は、落とす。印の無い README.md は、警告だけ */
+function checkRootToc(root: string, io: Io): boolean {
+  const path = join(root, TOC_FILE)
+  if (!existsSync(path)) {
+    io.stderr(`誤り: ${path}: 全体の目次が無い\n`)
+    io.stderr(`直し方: robustive-d generate を、同じ引数で流す\n`)
+    return false
+  }
+  const text = readFileSync(path, "utf8")
+  if (!isToc(text)) {
+    io.stderr(`警告: ${path}: 目次の印の無い ${TOC_FILE} なので、全体の目次を見ない\n`)
+    return true
+  }
+  if (text !== rootTocOf(root)) {
+    io.stderr(`誤り: ${path}: 全体の目次が、今の図と違う\n`)
+    io.stderr(`直し方: robustive-d generate を、同じ引数で流す\n`)
+    return false
+  }
+  io.stdout(`合っている: ${path}\n`)
+  return true
+}
+
 function generate(options: GenerateOptions, io: Io): number {
   const loaded = load(options, io)
   if (loaded === null) return 1
@@ -463,6 +548,7 @@ function generate(options: GenerateOptions, io: Io): number {
     }
   }
   writeToc(options.out, changed, io)
+  if (options.root !== null) writeRootToc(options.root, io)
   printRedList(red, io)
   return 0
 }
@@ -477,7 +563,13 @@ function check(options: GenerateOptions, io: Io): number {
   let failed = false
   const red: RedEntry[] = []
   for (const { usecase, facts } of loaded) {
-    const plan = planDiagrams(usecase, facts)
+    // 終わりのシーンの形は、今のファイルのとおりに作って比べる（どの分け方も、合っていると見る。SPEC 5.5 節）
+    const plan = planDiagrams(usecase, facts, (fileName) => {
+      const path = join(options.out, fileName)
+      if (!existsSync(path)) return NO_END_SHAPE
+      const data = readDiagramData(readFileSync(path, "utf8"))
+      return data === null ? NO_END_SHAPE : endShapeOf(data.rows)
+    })
     const { parts } = plan
     for (const r of redScenesOf(usecase, plan)) red.push({ usecase: usecase.name, red: r })
     for (const part of parts) {
@@ -515,6 +607,7 @@ function check(options: GenerateOptions, io: Io): number {
     }
   }
   if (!checkToc(options.out, io)) failed = true
+  if (options.root !== null && !checkRootToc(options.root, io)) failed = true
   printRedList(red, io)
   return failed ? 1 : 0
 }

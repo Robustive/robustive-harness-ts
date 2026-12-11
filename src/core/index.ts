@@ -2,6 +2,7 @@ import { DEFAULT_MAX_WIDTH, layoutActors, type LayoutOptions } from "./layout.js
 import { NO_FACTS, type UsecaseDef, type UsecaseFacts } from "./model.js"
 import { renderSvg } from "./svg.js"
 import type { PreviousLayout } from "./data.js"
+import { NO_END_SHAPE } from "./ends.js"
 import { planDiagrams, redScenesOf, type DiagramPart, type RedScene } from "./split.js"
 
 export * from "./model.js"
@@ -52,12 +53,23 @@ export function generateDiagrams(
   usecase: UsecaseDef,
   facts: UsecaseFacts = NO_FACTS,
   maxWidth: number = DEFAULT_MAX_WIDTH,
-  previousOf: (part: DiagramPart) => PreviousLayout | undefined = () => undefined
+  previousOf: (part: Pick<DiagramPart, "fileName" | "start">) => PreviousLayout | undefined = () =>
+    undefined
 ): GenerateResult {
-  const plan = planDiagrams(usecase, facts)
+  // 今のファイルは、1 枚に 1 度だけ読む（終わりのシーンの形と、位置に使う）
+  const previous = new Map<string, PreviousLayout | undefined>()
+  const previousFor = (fileName: string, start: string | null): PreviousLayout | undefined => {
+    if (!previous.has(fileName)) previous.set(fileName, previousOf({ fileName, start }))
+    return previous.get(fileName)
+  }
+  const plan = planDiagrams(
+    usecase,
+    facts,
+    (fileName, start) => previousFor(fileName, start)?.ends ?? NO_END_SHAPE
+  )
   const files = plan.parts.map((part) => {
-    const previous = previousOf(part)
-    const options: LayoutOptions = previous ? { maxWidth, previous } : { maxWidth }
+    const before = previousFor(part.fileName, part.start)
+    const options: LayoutOptions = before ? { maxWidth, previous: before } : { maxWidth }
     const { diagram, layout, warnings } = layoutActors(part.diagram, part.split, options)
     return {
       fileName: part.fileName,
@@ -79,6 +91,16 @@ export {
 } from "./data.js"
 export { checkDiagram, type CheckResult } from "./check.js"
 export {
+  endGroupsOf,
+  endShapeOf,
+  splitEnds,
+  NO_END_SHAPE,
+  type EndGroup,
+  type EndShape
+} from "./ends.js"
+export {
+  buildRootToc,
+  type RootTocFolder,
   buildToc,
   formatStampTime,
   isToc,
@@ -119,6 +141,12 @@ export {
   mergeActor,
   mergeActorOnto,
   mergeTargetAt,
+  endToggle,
+  toggleOf,
+  toggleNode,
+  mergeOnto,
+  splitEnd,
+  mergeEnd,
   type ActorToggle,
   type NameSide,
   type DiagramFileModel,

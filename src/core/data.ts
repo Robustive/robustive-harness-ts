@@ -1,5 +1,6 @@
 import type { Cell, LabelSide, NodeKind } from "./model.js"
 import { compareStrings } from "./model.js"
+import { endShapeOf, type EndShape } from "./ends.js"
 
 /**
  * 図のファイルのデータの行（SPEC 5 節）を読む。文の処理だけ（ファイルは読まない。エディタも使う）。
@@ -133,6 +134,8 @@ export interface PreviousLayout {
   readonly t: ReadonlyMap<string, number>
   /** エンティティの id から、共有するコントロール */
   readonly entities: ReadonlyMap<string, readonly string[]>
+  /** 終わりのシーンの形（どれをまとめ、どれを入る元ごとに分けているか。SPEC 5.5 節） */
+  readonly ends: EndShape
 }
 
 /** データの行から、引き継ぐ位置を作る */
@@ -154,7 +157,7 @@ export function previousLayoutOf(data: DiagramData): PreviousLayout {
     if (row.side !== undefined) sides.set(row.id, row.side)
     if (row.kind === "entity") entities.set(row.id, row.for ?? [])
   }
-  return { nodes, above, sides, t, entities }
+  return { nodes, above, sides, t, entities, ends: endShapeOf(data.rows) }
 }
 
 /** エンティティの id（`entity:<名前>@<コース>/<シーンの鍵>`）から、名前 */

@@ -191,8 +191,91 @@ function entryOf(source: TocSource): TocEntry {
 /** Markdown の文の中で、意味を持つ文字を外す（表の区切り、リンクの括弧） */
 const escapeText = (text: string): string => text.replace(/[\\|[\]]/g, (c) => `\\${c}`)
 
-const link = (text: string, fileName: string): string =>
-  `[${escapeText(text)}](${encodeURIComponent(fileName)})`
+const link = (text: string, fileName: string, folder = ""): string =>
+  `[${escapeText(text)}](${folder === "" ? "" : `${encodeURIComponent(folder)}/`}${encodeURIComponent(fileName)})`
+
+/**
+ * 誤りのまとめの行（種類、ユースケース、シーンの順。1 つのシーンが 2 枚以上の図に出れば、リンクを並べる）。
+ * folder は、全体の目次で、リンクとユースケースの前に付けるフォルダの名前（フォルダの目次では、空）
+ */
+function summaryLines(entries: readonly TocEntry[], folder: string): string[] {
+  const out: string[] = []
+  for (const [kind, heading] of KIND_NAMES) {
+    const byScene = new Map<string, { usecase: string; scene: string; files: TocEntry[] }>()
+    for (const e of entries) {
+      for (const err of e.errors) {
+        if (err.kind !== kind) continue
+        const key = `${e.usecase}\n${err.scene}`
+        const item = byScene.get(key) ?? { usecase: e.usecase, scene: err.scene, files: [] }
+        item.files.push(e)
+        byScene.set(key, item)
+      }
+    }
+    const items = [...byScene.values()].sort(
+      (a, b) => compareStrings(a.usecase, b.usecase) || compareStrings(a.scene, b.scene)
+    )
+    for (const item of items) {
+      const links = item.files.map((f) => link(f.name, f.fileName, folder)).join("、")
+      const where = folder === "" ? "" : `${escapeText(folder)} / `
+      out.push(
+        `- **${heading}**: ${where}${escapeText(item.usecase)}: ${escapeText(item.scene)} — ${links}`
+      )
+    }
+  }
+  return out
+}
+
+/** 全体の目次の、1 つのフォルダ（根のすぐ下。SPEC 5.4 節） */
+export interface RootTocFolder {
+  /** フォルダの名前（根からの相対。区切りを含まない） */
+  readonly folder: string
+  /** そのフォルダの図のファイル */
+  readonly sources: readonly TocSource[]
+}
+
+/**
+ * 全体の目次（根の README.md。SPEC 5.4 節）。フォルダごとの図から作る。日時、ブランチ、コミットは書かない
+ * （同じ図からは、1 バイトも違わない）。誤りのまとめ（全部のフォルダの分。種類ごとに、フォルダの順）と、
+ * フォルダごとの表（フォルダの目次へのリンク、ユースケースの数、図の枚数、誤りの数）
+ */
+export function buildRootToc(folders: readonly RootTocFolder[]): string {
+  const sorted = [...folders].sort((a, b) => compareStrings(a.folder, b.folder))
+  const perFolder = sorted.map((f) => {
+    const entries = f.sources
+      .map(entryOf)
+      .sort(
+        (a, b) => compareStrings(a.usecase, b.usecase) || compareStrings(a.fileName, b.fileName)
+      )
+    return { folder: f.folder, entries, summary: summaryLines(entries, f.folder) }
+  })
+  const lines: string[] = [TOC_MARK, "# ロバストネス図", ""]
+  // 種類ごとに、フォルダの順（フォルダの中は、ユースケース、シーンの順）
+  const summary: string[] = []
+  for (const [, heading] of KIND_NAMES) {
+    for (const f of perFolder) {
+      summary.push(...f.summary.filter((l) => l.startsWith(`- **${heading}**: `)))
+    }
+  }
+  if (summary.length === 0) {
+    lines.push("## 誤りは、ありません", "")
+  } else {
+    lines.push(`## 誤り（${summary.length}）`, "", ...summary, "")
+  }
+  lines.push(
+    "## フォルダ",
+    "",
+    "| フォルダ | ユースケース | 図 | 誤り |",
+    "| --- | --- | --- | --- |"
+  )
+  for (const f of perFolder) {
+    const usecases = new Set(f.entries.map((e) => e.usecase)).size
+    lines.push(
+      `| ${link(f.folder, TOC_FILE, f.folder)} | ${usecases} | ${f.entries.length} | ${f.summary.length} |`
+    )
+  }
+  lines.push("")
+  return lines.join("\n")
+}
 
 /**
  * 図のファイルの一覧から、目次の文を作る（SPEC 5.3 節）。図の行の、作成、ブランチ、コミットは、`changed`（今回の実行で
@@ -211,28 +294,7 @@ export function buildToc(
   const lines: string[] = [TOC_MARK, "# ロバストネス図", ""]
 
   // 誤りのまとめ: 種類、ユースケース、シーンの順。1 つのシーンが 2 枚以上の図に出れば、リンクを並べる
-  const summary: string[] = []
-  for (const [kind, heading] of KIND_NAMES) {
-    const byScene = new Map<string, { usecase: string; scene: string; files: TocEntry[] }>()
-    for (const e of entries) {
-      for (const err of e.errors) {
-        if (err.kind !== kind) continue
-        const key = `${e.usecase}\n${err.scene}`
-        const item = byScene.get(key) ?? { usecase: e.usecase, scene: err.scene, files: [] }
-        item.files.push(e)
-        byScene.set(key, item)
-      }
-    }
-    const items = [...byScene.values()].sort(
-      (a, b) => compareStrings(a.usecase, b.usecase) || compareStrings(a.scene, b.scene)
-    )
-    for (const item of items) {
-      const links = item.files.map((f) => link(f.name, f.fileName)).join("、")
-      summary.push(
-        `- **${heading}**: ${escapeText(item.usecase)}: ${escapeText(item.scene)} — ${links}`
-      )
-    }
-  }
+  const summary = summaryLines(entries, "")
   if (summary.length === 0) {
     lines.push("## 誤りは、ありません", "")
   } else {

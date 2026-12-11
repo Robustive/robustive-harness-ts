@@ -1,10 +1,9 @@
 import { NODE_SPAN } from "../../src/core/geometry.js"
 import {
-  actorToggle,
-  mergeActor,
   nodeAt,
   readDiagramFile,
-  splitActor,
+  toggleNode,
+  toggleOf,
   writeDiagramFile,
   type Cell,
   type DiagramFileModel
@@ -61,13 +60,19 @@ let lastClick: Click | null = null
 /** ふだんの手がかり（短く。細かい説明は editor/README.md） */
 const HINT =
   "掴んで動かせます: 記号は升へ、線の文字は線に沿って、名前は記号の上下左右へ。" +
-  "アクターはダブルクリックで分ける・まとめる"
-/** アクターの上に来たときの手がかり（切り替えの向きごと） */
+  "アクターと終わりのシーンは、ダブルクリックで分ける・まとめる"
+/** 切り替えられる記号の上に来たときの手がかり（記号の種類と、切り替えの向きごと） */
 const TOGGLE_HINT = {
-  split: "ダブルクリックで、このアクターを、行ごとに分けます。",
-  merge: "ダブルクリックで、このアクターを、1 つにまとめます。"
+  actor: {
+    split: "ダブルクリックで、このアクターを、行ごとに分けます。",
+    merge: "ダブルクリックで、このアクターを、1 つにまとめます。"
+  },
+  control: {
+    split: "ダブルクリックで、このシーンを、入る元ごとに分けます。",
+    merge: "ダブルクリックで、このシーンを、1 つにまとめます。"
+  }
 } as const
-/** 状態の行に、アクターの手がかりを出しているか（離れたら、HINT に戻す） */
+/** 状態の行に、切り替えの手がかりを出しているか（離れたら、HINT に戻す） */
 let hinting = false
 
 const MOVABLE = new Set(["actor", "boundary", "control", "entity"])
@@ -182,14 +187,14 @@ diagramEl.addEventListener("pointerdown", (e) => {
   e.preventDefault()
 })
 
-/** 掴んでいないとき: 切り替えられるアクターの上なら、状態の行に手がかりを出す */
+/** 掴んでいないとき: 切り替えられる記号（アクター、終わりのシーン）の上なら、状態の行に手がかりを出す */
 function hover(e: PointerEvent): void {
   if (!model) return
   const point = toDiagram(e)
   const id = point ? nodeAt(model, point) : null
-  const toggle = id === null ? null : actorToggle(model, id)
-  if (toggle !== null) {
-    setStatus(TOGGLE_HINT[toggle])
+  const toggle = id === null ? null : toggleOf(model, id)
+  if (toggle !== null && id !== null) {
+    setStatus(TOGGLE_HINT[kindOf(id)][toggle])
     hinting = true
   } else if (hinting) {
     setStatus(HINT)
@@ -248,12 +253,26 @@ diagramEl.addEventListener("pointermove", (e) => {
   }
 })
 
-/** アクターを、分けるか、まとめる（ダブルクリック） */
-function toggleActor(id: string): void {
+/** 切り替えの手がかりと、結果の文の、記号の種類（アクターか、終わりのシーンのコントロール） */
+function kindOf(id: string): "actor" | "control" {
+  return id.startsWith("actor:") ? "actor" : "control"
+}
+
+/** 終わった切り替えの文 */
+const TOGGLED = {
+  actor: { split: "アクターを、行ごとに分けました。", merge: "アクターを、1 つにまとめました。" },
+  control: {
+    split: "シーンを、入る元ごとに分けました。",
+    merge: "シーンを、1 つにまとめました。"
+  }
+} as const
+
+/** アクターか、終わりのシーンを、分けるか、まとめる（ダブルクリック） */
+function toggleSplit(id: string): void {
   if (!model) return
-  const toggle = actorToggle(model, id)
+  const toggle = toggleOf(model, id)
   if (toggle === null) return
-  const result = toggle === "split" ? splitActor(model, id) : mergeActor(model, id)
+  const result = toggleNode(model, id)
   hinting = false
   if (!result.ok) {
     setStatus(
@@ -264,9 +283,7 @@ function toggleActor(id: string): void {
   }
   model = result.model
   draw(model)
-  setStatus(
-    toggle === "split" ? "アクターを、行ごとに分けました。" : "アクターを、1 つにまとめました。"
-  )
+  setStatus(TOGGLED[kindOf(id)][toggle])
   vscode.postMessage({ type: "edit", text: result.svg })
 }
 
@@ -287,7 +304,7 @@ function finish(e: PointerEvent, cancel: boolean): void {
     lastClick = counted.last
     if (counted.double) {
       const id = nodeAt(model, start)
-      if (id !== null) toggleActor(id)
+      if (id !== null) toggleSplit(id)
     }
     return
   }
@@ -301,7 +318,11 @@ function finish(e: PointerEvent, cancel: boolean): void {
   if (result.kind === "moved" || result.kind === "merged") {
     model = result.model
     draw(model)
-    setStatus(result.kind === "merged" ? "アクターを、1 つにまとめました。" : "動かしました。")
+    setStatus(
+      result.kind === "merged" && grab.what === "node"
+        ? TOGGLED[kindOf(grab.state.id)].merge
+        : "動かしました。"
+    )
     vscode.postMessage({ type: "edit", text: result.svg })
     return
   }
