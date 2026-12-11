@@ -1,4 +1,4 @@
-# robustive-d の図のエディタ（VS Code の拡張）
+# Robustive-diagram Editor（robustive-d の図のエディタ。VS Code の拡張）
 
 robustive-d が作った図（`*.robustive.svg`）を開き、記号、線の文字、名前を掴んで動かす独自のエディタです。同じアクターの、まとめた形と分けた形も、ダブルクリックで切り替えます。どれを掴んだかで、動きが分かれます。カーソルも、掴むものごとに変わります（記号は掴む手、名前は十字の矢印、線の文字は左右の矢印）。
 
@@ -47,7 +47,7 @@ yarn editor:build   # editor/dist/extension.cjs（拡張の側）と editor/dist
    code --extensionDevelopmentPath="$PWD/editor" examples/diagrams
    ```
 
-3. `*.robustive.svg` を右クリックし、「Open With…（エディタを選んで開く）」から「robustive-d の図」を選びます。既定のエディタにはしていないので、ふつうに開くと、SVG の文として開きます。
+3. `*.robustive.svg` を右クリックし、「Open With…（エディタを選んで開く）」から「Robustive-diagram」を選びます。既定のエディタにはしていないので、ふつうに開くと、SVG の文として開きます。
 4. 記号、線の文字、名前を掴んで動かします。元に戻す（Cmd+Z / Ctrl+Z）、保存（Cmd+S / Ctrl+S）を試します。
 5. 保存したあと、同じ引数で `node dist/cli.js check …` を流して、通ることを確かめます。
 

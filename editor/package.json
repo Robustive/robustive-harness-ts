@@ -1,6 +1,6 @@
 {
   "name": "robustive-d-editor",
-  "displayName": "robustive-d の図のエディタ",
+  "displayName": "Robustive-diagram Editor",
   "description": "robustive-d が作ったロバストネス図（*.robustive.svg）の記号を、升から升へ動かす",
   "version": "0.0.0",
   "private": true,
@@ -19,7 +19,7 @@
     "customEditors": [
       {
         "viewType": "robustiveD.diagram",
-        "displayName": "robustive-d の図",
+        "displayName": "Robustive-diagram",
         "selector": [
           {
             "filenamePattern": "*.robustive.svg"
