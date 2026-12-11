@@ -115,6 +115,8 @@ export {
   nodeAt,
   splitActor,
   mergeActor,
+  mergeActorOnto,
+  mergeTargetAt,
   type ActorToggle,
   type NameSide,
   type DiagramFileModel,

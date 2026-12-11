@@ -4,6 +4,8 @@ import {
   canSetNameSide,
   labelT,
   labelTAt,
+  mergeActorOnto,
+  mergeTargetAt,
   moveLabel,
   moveNode,
   nameSide,
@@ -57,20 +59,29 @@ export interface DragView {
   readonly model: DiagramFileModel
   /** 置けるか（置けなければ、赤く示す） */
   readonly check: PlaceCheck
+  /** 放すと、まとめる相手のアクター（同じ名前のアクターに重ねているとき。SPEC 9.1 節）。無ければ null */
+  readonly merge: string | null
 }
 
 /** 動かしている間: 升に吸い付いた位置での、図と、置けるか */
 export function dragTo(model: DiagramFileModel, state: DragState, point: Point): DragView {
   const cell = cellUnder(model, state, point)
   if (cell[0] === state.origin[0] && cell[1] === state.origin[1]) {
-    return { cell, model, check: { ok: true } }
+    return { cell, model, check: { ok: true }, merge: null }
+  }
+  // 分けたアクターを、同じ名前のアクターに重ねている: 放すと、まとめる
+  const merge = mergeTargetAt(model, state.id, cell)
+  if (merge !== null) {
+    const shown: Cell = [Math.max(0, cell[0]), Math.max(0, cell[1])]
+    return { cell, model: previewMove(model, state.id, shown), check: { ok: true }, merge }
   }
   // 左と上へは、はみ出させない（絵は、図の端に留める）
   const shown: Cell = [Math.max(0, cell[0]), Math.max(0, cell[1])]
   return {
     cell,
     model: previewMove(model, state.id, shown),
-    check: canPlace(model, state.id, cell)
+    check: canPlace(model, state.id, cell),
+    merge: null
   }
 }
 
@@ -79,6 +90,8 @@ export type DropResult =
   | { readonly kind: "none" }
   /** 動かした。文書を svg に置き換える */
   | { readonly kind: "moved"; readonly svg: string; readonly model: DiagramFileModel }
+  /** 同じ名前のアクターに重ねて放し、まとめた。文書を svg に置き換える */
+  | { readonly kind: "merged"; readonly svg: string; readonly model: DiagramFileModel }
   /** 置けない。元へ戻す */
   | { readonly kind: "refused"; readonly reason: string }
 
@@ -86,6 +99,12 @@ export type DropResult =
 export function drop(model: DiagramFileModel, state: DragState, point: Point): DropResult {
   const cell = cellUnder(model, state, point)
   if (cell[0] === state.origin[0] && cell[1] === state.origin[1]) return { kind: "none" }
+  const merge = mergeTargetAt(model, state.id, cell)
+  if (merge !== null) {
+    const merged = mergeActorOnto(model, state.id, merge)
+    if (!merged.ok) return { kind: "refused", reason: merged.reason }
+    return { kind: "merged", svg: merged.svg, model: merged.model }
+  }
   const result = moveNode(model, state.id, cell)
   if (!result.ok) return { kind: "refused", reason: result.reason }
   return { kind: "moved", svg: result.svg, model: result.model }
@@ -182,4 +201,47 @@ export function dropName(model: DiagramFileModel, state: NameDragState, point: P
   const result = setNameSide(model, state.id, side)
   if (!result.ok) return { kind: "refused", reason: result.reason }
   return { kind: "moved", svg: result.svg, model: result.model }
+}
+
+// --- クリックを数える（T-4.8。ブラウザの dblclick に頼らない） ---
+
+/** 掴んでから、この距離（図の px）を動くまでは、動かす操作にしない（手の小さな揺れ） */
+export const DRAG_THRESHOLD = 4
+/** 2 回のクリックを、ダブルクリックと見る、間の時間（ms）と、2 つの点の距離（図の px）の上限 */
+export const DOUBLE_CLICK_MS = 400
+export const DOUBLE_CLICK_DISTANCE = 6
+
+/** 掴んだ点から、動かす操作になるほど動いたか */
+export function movedEnough(
+  start: Point,
+  point: Point,
+  threshold: number = DRAG_THRESHOLD
+): boolean {
+  return Math.hypot(point.x - start.x, point.y - start.y) >= threshold
+}
+
+/** 動かさずに放したクリック（どの記号の上か、点、時刻） */
+export interface Click {
+  readonly id: string | null
+  readonly point: Point
+  /** ms */
+  readonly time: number
+}
+
+/**
+ * クリックを数える。前のクリック last と、今のクリック click が、同じ記号の上で、時間と距離の上限の中なら、
+ * ダブルクリック（double）。次に比べる前のクリックは、ダブルクリックなら無し（3 回めは、新しい 1 回め）
+ */
+export function countClick(
+  last: Click | null,
+  click: Click
+): { readonly double: boolean; readonly last: Click | null } {
+  const double =
+    last !== null &&
+    click.id !== null &&
+    last.id === click.id &&
+    click.time - last.time >= 0 &&
+    click.time - last.time <= DOUBLE_CLICK_MS &&
+    Math.hypot(click.point.x - last.point.x, click.point.y - last.point.y) <= DOUBLE_CLICK_DISTANCE
+  return { double, last: double ? null : click }
 }

@@ -92,6 +92,8 @@ function pageHtml(webview: vscode.Webview, script: vscode.Uri): string {
   #diagram g.editing text { fill: #1565c0; }
   #diagram g.refused text { fill: #d32f2f; }
   #diagram g.moving { opacity: 0.75; }
+  #diagram g.merging circle, #diagram g.merging line, #diagram g.merging path { stroke: #1565c0; stroke-width: 3; }
+  #diagram g.merging text { fill: #1565c0; }
   #diagram rect.target { fill: none; stroke-width: 2; stroke-dasharray: 4 3; pointer-events: none; }
   #diagram rect.target.ok { stroke: #1565c0; }
   #diagram rect.target.ng { stroke: #d32f2f; fill: rgba(211, 47, 47, 0.08); }

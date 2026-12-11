@@ -19,6 +19,9 @@ import {
   startDrag,
   startLabelDrag,
   startNameDrag,
+  countClick,
+  movedEnough,
+  type Click,
   type DragState,
   type DropResult,
   type LabelDragState,
@@ -47,11 +50,18 @@ type Grab =
   | { readonly what: "node"; readonly state: DragState }
   | { readonly what: "label"; readonly state: LabelDragState }
   | { readonly what: "name"; readonly state: NameDragState }
-let drag: { grab: Grab; pointerId: number } | null = null
+/**
+ * 掴んでいる間。start は掴んだ点、moving は、手の揺れより大きく動いて、動かす操作になったか
+ * （動かす操作になるまでは、描き直さない。描き直すと、クリックの的の要素が入れ替わる）
+ */
+let drag: { grab: Grab; pointerId: number; start: Point; moving: boolean } | null = null
+/** 前のクリック（動かさずに放した所）。ダブルクリックは、ブラウザの dblclick に頼らず、自分で数える */
+let lastClick: Click | null = null
 
 const HINT =
   "記号を掴んで升から升へ、線の文字を掴んで線に沿って、名前を掴んで記号の上下左右へ、動かせます。" +
-  "2 つ以上の行の操作をするアクターは、ダブルクリックで、分ける・まとめるを切り替えます。"
+  "2 つ以上の行の操作をするアクターは、ダブルクリックで、分ける・まとめるを切り替えます。" +
+  "分けたアクターは、同じ名前のアクターに重ねて放しても、まとめられます。"
 /** アクターの上に来たときの手がかり（切り替えの向きごと） */
 const TOGGLE_HINT = {
   split: "ダブルクリックで、このアクターを、行ごとに分けます。",
@@ -84,9 +94,16 @@ function toDiagram(e: MouseEvent): Point | null {
 function draw(
   shown: DiagramFileModel,
   target?: { id: string; cell: Cell; ok: boolean },
-  marked?: { id: string; ok: boolean }
+  marked?: { id: string; ok: boolean },
+  /** 放すと、まとめる相手のアクター（まとまると分かる色で示す） */
+  merging?: string | null
 ): void {
   diagramEl.innerHTML = writeDiagramFile(shown)
+  if (merging) {
+    for (const g of svgOf()?.querySelectorAll("g[data-id]") ?? []) {
+      if (g.getAttribute("data-id") === merging) g.classList.add("merging")
+    }
+  }
   if (marked) {
     // 動かしている線の文字か名前の、持ち主（線か記号）に印を付ける（置けなければ、赤）
     for (const g of svgOf()?.querySelectorAll("g[data-id]") ?? []) {
@@ -157,7 +174,7 @@ diagramEl.addEventListener("pointerdown", (e) => {
   if (!point) return
   const grab = grabAt(e.target as Element | null, point)
   if (!grab) return
-  drag = { grab, pointerId: e.pointerId }
+  drag = { grab, pointerId: e.pointerId, start: point, moving: false }
   diagramEl.setPointerCapture(e.pointerId)
   diagramEl.classList.add("dragging")
   e.preventDefault()
@@ -186,14 +203,27 @@ diagramEl.addEventListener("pointermove", (e) => {
   if (!model || !drag || e.pointerId !== drag.pointerId) return
   const point = toDiagram(e)
   if (!point) return
+  // 手の小さな揺れでは、動かす操作にしない（クリックのまま）
+  if (!drag.moving) {
+    if (!movedEnough(drag.start, point)) return
+    drag.moving = true
+    lastClick = null
+  }
   const { grab } = drag
   if (grab.what === "node") {
     const view = dragTo(model, grab.state, point)
-    draw(view.model, { id: grab.state.id, cell: view.cell, ok: view.check.ok })
+    draw(
+      view.model,
+      { id: grab.state.id, cell: view.cell, ok: view.check.ok },
+      undefined,
+      view.merge
+    )
     setStatus(
-      view.check.ok
-        ? `${grab.state.id} → [${view.cell[0]}, ${view.cell[1]}]`
-        : reasonText(view.check),
+      view.merge !== null
+        ? `放すと、1 つにまとめます（${view.merge} に重ねています）`
+        : view.check.ok
+          ? `${grab.state.id} → [${view.cell[0]}, ${view.cell[1]}]`
+          : reasonText(view.check),
       !view.check.ok
     )
   } else if (grab.what === "label") {
@@ -216,42 +246,11 @@ diagramEl.addEventListener("pointermove", (e) => {
   }
 })
 
-function finish(e: PointerEvent, cancel: boolean): void {
-  if (!model || !drag || e.pointerId !== drag.pointerId) return
-  const { grab } = drag
-  drag = null
-  diagramEl.classList.remove("dragging")
-  if (diagramEl.hasPointerCapture(e.pointerId)) diagramEl.releasePointerCapture(e.pointerId)
-  const point = cancel ? null : toDiagram(e)
-  let result: DropResult = { kind: "none" }
-  if (point) {
-    if (grab.what === "node") result = drop(model, grab.state, point)
-    else if (grab.what === "label") result = dropLabel(model, grab.state, point)
-    else result = dropName(model, grab.state, point)
-  }
-  if (result.kind === "moved") {
-    model = result.model
-    draw(model)
-    setStatus("動かしました。")
-    vscode.postMessage({ type: "edit", text: result.svg })
-    return
-  }
-  // 置けないとき、元の升に放したときは、元へ戻す
-  draw(model)
-  if (result.kind === "refused") setStatus(`置けないので、元へ戻しました: ${result.reason}`, true)
-  else setStatus(HINT)
-}
-
-diagramEl.addEventListener("pointerup", (e) => finish(e, false))
-
-// アクターをダブルクリック: 分ける・まとめる（SPEC 9.1 節）。掴んだ記号は、掴む間 diagramEl が受けるので、
-// 記号は、点から探す
-diagramEl.addEventListener("dblclick", (e) => {
-  if (!model || drag) return
-  const point = toDiagram(e)
-  const id = point ? nodeAt(model, point) : null
-  const toggle = id === null ? null : actorToggle(model, id)
-  if (id === null || toggle === null) return
+/** アクターを、分けるか、まとめる（ダブルクリック） */
+function toggleActor(id: string): void {
+  if (!model) return
+  const toggle = actorToggle(model, id)
+  if (toggle === null) return
   const result = toggle === "split" ? splitActor(model, id) : mergeActor(model, id)
   hinting = false
   if (!result.ok) {
@@ -267,7 +266,51 @@ diagramEl.addEventListener("dblclick", (e) => {
     toggle === "split" ? "アクターを、行ごとに分けました。" : "アクターを、1 つにまとめました。"
   )
   vscode.postMessage({ type: "edit", text: result.svg })
-})
+}
+
+function finish(e: PointerEvent, cancel: boolean): void {
+  if (!model || !drag || e.pointerId !== drag.pointerId) return
+  const { grab, start, moving } = drag
+  drag = null
+  diagramEl.classList.remove("dragging")
+  if (diagramEl.hasPointerCapture(e.pointerId)) diagramEl.releasePointerCapture(e.pointerId)
+  if (!moving) {
+    // 動かさずに放した: クリック。描き直さない。同じ記号への 2 回めなら、ダブルクリック
+    if (cancel) return
+    const counted = countClick(lastClick, {
+      id: nodeAt(model, start),
+      point: start,
+      time: e.timeStamp
+    })
+    lastClick = counted.last
+    if (counted.double) {
+      const id = nodeAt(model, start)
+      if (id !== null) toggleActor(id)
+    }
+    return
+  }
+  const point = cancel ? null : toDiagram(e)
+  let result: DropResult = { kind: "none" }
+  if (point) {
+    if (grab.what === "node") result = drop(model, grab.state, point)
+    else if (grab.what === "label") result = dropLabel(model, grab.state, point)
+    else result = dropName(model, grab.state, point)
+  }
+  if (result.kind === "moved" || result.kind === "merged") {
+    model = result.model
+    draw(model)
+    setStatus(result.kind === "merged" ? "アクターを、1 つにまとめました。" : "動かしました。")
+    vscode.postMessage({ type: "edit", text: result.svg })
+    return
+  }
+  // 置けないとき、元の升に放したときは、元へ戻す
+  draw(model)
+  if (result.kind === "refused") setStatus(`置けないので、元へ戻しました: ${result.reason}`, true)
+  else setStatus(HINT)
+}
+
+diagramEl.addEventListener("pointerup", (e) => finish(e, false))
+
 diagramEl.addEventListener("pointercancel", (e) => finish(e, true))
 
 window.addEventListener("message", (e: MessageEvent<unknown>) => {

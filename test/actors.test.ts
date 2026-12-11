@@ -11,6 +11,8 @@ import {
   layoutActors,
   NO_FACTS,
   mergeActor,
+  mergeActorOnto,
+  mergeTargetAt,
   nodeAt,
   planDiagrams,
   previousLayoutOf,
@@ -23,6 +25,7 @@ import {
 } from "../src/core/index.js"
 import { splitSceneName } from "../src/core/sceneName.js"
 import { DIAGRAMS_DIR, SCENES_DIR, exampleUsecases } from "./helpers.js"
+import { countClick, dragTo, drop, movedEnough, startDrag } from "../editor/src/drag.js"
 
 /** 同じアクターが 2 つ以上の行の操作をするとき（SPEC 6.2 節、9.1 節。T-3.23） */
 
@@ -247,5 +250,92 @@ describe("エディタで、アクターを分ける・まとめる（SPEC 9.1 �
     const [w, h] = m.layout.cell
     expect(nodeAt(m, { x: (x + 1) * w, y: (y + 1) * h })).toBe("actor:ユーザ")
     expect(nodeAt(m, { x: -10, y: -10 })).toBeNull()
+  })
+})
+
+describe("ダブルクリックを自分で数える、重ねて放してまとめる（T-4.8。SPEC 9.1 節）", () => {
+  const merged = fileOf(reserveSeat())
+  const model = (svg: string) => {
+    const r = readDiagramFile(svg)
+    if (!r.ok) throw new Error(r.reason)
+    return r.model
+  }
+  const split = (() => {
+    const s = splitActor(model(merged), "actor:ユーザ")
+    if (!s.ok) throw new Error(s.reason)
+    return s
+  })()
+
+  it("同じ記号への 2 回のクリックが、400ms と 6px の中なら、ダブルクリック。3 回めは、新しい 1 回め", () => {
+    const a = { id: "actor:ユーザ", point: { x: 10, y: 10 }, time: 1000 }
+    const first = countClick(null, a)
+    expect(first.double).toBe(false)
+    const second = countClick(first.last, { ...a, point: { x: 13, y: 12 }, time: 1350 })
+    expect(second.double).toBe(true)
+    expect(second.last).toBeNull()
+    expect(countClick(second.last, { ...a, time: 1500 }).double).toBe(false)
+    // 遅い、遠い、別の記号、記号の外は、ダブルクリックでない
+    expect(countClick(a, { ...a, time: 1401 }).double).toBe(false)
+    expect(countClick(a, { ...a, point: { x: 20, y: 10 }, time: 1100 }).double).toBe(false)
+    expect(countClick(a, { ...a, id: "actor:ユーザ#2", time: 1100 }).double).toBe(false)
+    expect(countClick({ ...a, id: null }, { ...a, id: null, time: 1100 }).double).toBe(false)
+  })
+
+  it("掴んでから 4px 動くまでは、動かす操作にしない", () => {
+    expect(movedEnough({ x: 0, y: 0 }, { x: 2, y: 3 })).toBe(false)
+    expect(movedEnough({ x: 0, y: 0 }, { x: 3, y: 3 })).toBe(true)
+  })
+
+  it("分けたアクターを、同じ名前のアクターに重ねている間は、まとめる相手を示す（置ける）", () => {
+    const m = split.model
+    const target = m.layout.at.get("actor:ユーザ")!
+    expect(mergeTargetAt(m, "actor:ユーザ#2", target)).toBe("actor:ユーザ")
+    expect(mergeTargetAt(m, "actor:ユーザ", m.layout.at.get("actor:ユーザ#2")!)).toBe(
+      "actor:ユーザ#2"
+    )
+    // まとめた形のアクターや、ほかの記号の上は、まとめない
+    expect(mergeTargetAt(model(merged), "actor:ユーザ", [0, 0])).toBeNull()
+    const boundary = m.layout.at.get("boundary:支払いの画面")!
+    expect(mergeTargetAt(m, "actor:ユーザ#2", boundary)).toBeNull()
+    const state = startDrag(m, "actor:ユーザ#2", { x: 0, y: 0 })!
+    const [w, h] = m.layout.cell
+    const over = {
+      x: target[0] * w + state.grab.x,
+      y: target[1] * h + state.grab.y
+    }
+    const view = dragTo(m, state, over)
+    expect(view.merge).toBe("actor:ユーザ")
+    expect(view.check.ok).toBe(true)
+  })
+
+  it("放すと、まとめる。残るのは 1 つめで、升は、重ねられた側の升。CLI と往復する", () => {
+    const m = split.model
+    for (const [moving, onto] of [
+      ["actor:ユーザ#2", "actor:ユーザ"],
+      ["actor:ユーザ", "actor:ユーザ#2"]
+    ] as const) {
+      const cell = m.layout.at.get(onto)!
+      const state = startDrag(m, moving, { x: 0, y: 0 })!
+      const [w, h] = m.layout.cell
+      const result = drop(m, state, {
+        x: cell[0] * w + state.grab.x,
+        y: cell[1] * h + state.grab.y
+      })
+      if (result.kind !== "merged") throw new Error(`まとまらない: ${result.kind}`)
+      expect(actorsOf(result.svg)).toEqual(["actor:ユーザ"])
+      expect(result.model.layout.at.get("actor:ユーザ")).toEqual(cell)
+      // check が 0、generate（--relayout なし）で変わらない
+      const out = join(dir, `onto-${onto.replace(/[:#]/g, "_")}`)
+      const args = [join(SCENES_DIR, "reserveSeat.ts"), "--out", out]
+      expect(run(["generate", ...args, "--relayout"], quiet)).toBe(0)
+      writeFileSync(join(out, "reserveSeat.robustive.svg"), result.svg, "utf8")
+      expect(run(["check", ...args], quiet)).toBe(0)
+      expect(run(["generate", ...args], quiet)).toBe(0)
+      expect(readFileSync(join(out, "reserveSeat.robustive.svg"), "utf8")).toBe(result.svg)
+    }
+    // 重ねられた側が 1 つめなら、ダブルクリックでまとめたのと同じ（元のまとめた形と、1 バイトも違わない）
+    const onto = mergeActorOnto(m, "actor:ユーザ#2", "actor:ユーザ")
+    if (!onto.ok) throw new Error(onto.reason)
+    expect(onto.svg).toBe(merged)
   })
 })

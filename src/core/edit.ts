@@ -697,7 +697,9 @@ export function splitActor(
 export function mergeActor(
   model: DiagramFileModel,
   id: string,
-  maxWidth: number = DEFAULT_MAX_WIDTH
+  maxWidth: number = DEFAULT_MAX_WIDTH,
+  /** 残る 1 つめのアクターの升（重ねて放したとき、重ねられた側の升）。無ければ、今の升 */
+  cell?: Cell
 ): MoveResult {
   if (actorToggle(model, id) !== "merge") return { ok: false, reason: "まとめられるアクターでない" }
   const base = actorBaseOf(id) ?? id
@@ -714,10 +716,60 @@ export function mergeActor(
   }
   const at = new Map(shown.layout.at)
   for (const actor of extra) at.delete(actor)
+  if (cell !== undefined) {
+    at.set(base, [cell[0], cell[1]])
+    rows = rows.map((r) => (r.id === base ? { ...r, at: [cell[0], cell[1]] as Cell } : r))
+  }
   shown = {
     ...shown,
     diagram: { ...shown.diagram, nodes: shown.diagram.nodes.filter((n) => !extra.includes(n.id)) },
     layout: { ...shown.layout, at }
   }
   return relayout(model, shown, rows, maxWidth)
+}
+
+/**
+ * アクター id を掴んで、記号の左上を cell に置こうとしているとき、まとめる相手（SPEC 9.1 節）: 同じ名前の、
+ * 分けた形の別のアクターのうち、絵が、動かしている絵と重なるもの（重なりの広い方。同じなら id の順で先）。
+ * id が分けた形のアクターでなければ、null
+ */
+export function mergeTargetAt(model: DiagramFileModel, id: string, cell: Cell): string | null {
+  if (actorToggle(model, id) !== "merge") return null
+  const node = model.diagram.nodes.find((n) => n.id === id)
+  if (!node) return null
+  const base = actorBaseOf(id) ?? id
+  const mine = nodeBoxes(node, cell, model.layout.cell[1]).symbol
+  let best: { id: string; area: number } | null = null
+  for (const other of model.diagram.nodes) {
+    if (other.id === id || other.kind !== "actor" || (actorBaseOf(other.id) ?? other.id) !== base) {
+      continue
+    }
+    const at = model.layout.at.get(other.id)
+    if (!at) continue
+    const box = nodeBoxes(other, at, model.layout.cell[1]).symbol
+    const w = Math.min(mine.x + mine.w, box.x + box.w) - Math.max(mine.x, box.x)
+    const h = Math.min(mine.y + mine.h, box.y + box.h) - Math.max(mine.y, box.y)
+    if (w <= 0 || h <= 0) continue
+    const area = w * h
+    if (best === null || area > best.area) best = { id: other.id, area }
+  }
+  return best?.id ?? null
+}
+
+/**
+ * アクター id を、同じ名前のアクター target に重ねて放し、まとめる（SPEC 9.1 節）。結果は mergeActor と同じ
+ * （分けたアクターを全部消し、残るのは 1 つめ）。残るアクターの升は、target の升
+ */
+export function mergeActorOnto(
+  model: DiagramFileModel,
+  id: string,
+  target: string,
+  maxWidth: number = DEFAULT_MAX_WIDTH
+): MoveResult {
+  const base = actorBaseOf(id) ?? id
+  const cell = model.layout.at.get(target)
+  if (target === id || (actorBaseOf(target) ?? target) !== base || !cell) {
+    return { ok: false, reason: "同じ名前の、別のアクターでない" }
+  }
+  return mergeActor(model, id, maxWidth, cell)
 }
