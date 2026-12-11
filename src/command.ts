@@ -14,10 +14,11 @@ import {
   buildToc,
   formatStampTime,
   isToc,
-  withoutStamp,
+  rowStamp,
+  withoutStamps,
   TOC_FILE,
   type TocGit,
-  type TocStamp,
+  type TocRowStamp,
   type RedKind,
   type RedScene,
   type EntityRef,
@@ -54,10 +55,15 @@ export interface Io {
   readonly stdout: (text: string) => void
   readonly stderr: (text: string) => void
   /**
-   * 目次の、作った日時と元の行の値（SPEC 5.3 節）。引数は、初めの Scenes のファイル。
-   * 無ければ、今の時刻と、そのファイルのフォルダで git に訊いた値（試験は、決まった値を渡す）
+   * 目次の、図の行の「作成」の値（SPEC 5.3 節）。1 回の実行で、1 度だけ訊く。
+   * 無ければ、その機械の今の時刻（試験は、決まった値を渡す）
    */
-  readonly stamp?: (scenesFile: string) => TocStamp
+  readonly now?: () => string
+  /**
+   * 目次の、図の行の「ブランチ」と「コミット」の値。引数は、図の定義のファイルのフォルダ（同じフォルダには 1 度だけ訊く）。
+   * 無ければ、そのフォルダで git に訊く。git の管理の外は null
+   */
+  readonly git?: (dir: string) => TocGit | null
 }
 
 /** git に、読む命令だけで訊く（シェルを通さない）。失敗したら null */
@@ -73,13 +79,12 @@ function gitOut(cwd: string, args: readonly string[]): string | null {
   }
 }
 
-/** Scenes のファイルのあるリポジトリの、ブランチ、短いハッシュ、未コミットの変更の有無。管理の外なら null */
-function gitInfo(scenesFile: string): TocGit | null {
-  const cwd = dirname(scenesFile)
-  const hash = gitOut(cwd, ["rev-parse", "--short", "HEAD"])
+/** フォルダのあるリポジトリの、ブランチ、短いハッシュ、未コミットの変更の有無。管理の外なら null */
+function gitInfo(dir: string): TocGit | null {
+  const hash = gitOut(dir, ["rev-parse", "--short", "HEAD"])
   if (hash === null || hash === "") return null
-  const branch = gitOut(cwd, ["rev-parse", "--abbrev-ref", "HEAD"])
-  const status = gitOut(cwd, ["status", "--porcelain"])
+  const branch = gitOut(dir, ["rev-parse", "--abbrev-ref", "HEAD"])
+  const status = gitOut(dir, ["status", "--porcelain"])
   return {
     branch: branch === null || branch === "" || branch === "HEAD" ? null : branch,
     hash,
@@ -87,12 +92,9 @@ function gitInfo(scenesFile: string): TocGit | null {
   }
 }
 
-function defaultStamp(scenesFile: string): TocStamp {
+function nowText(): string {
   const now = new Date()
-  return {
-    time: formatStampTime(now.getTime(), -now.getTimezoneOffset()),
-    git: gitInfo(scenesFile)
-  }
+  return formatStampTime(now.getTime(), -now.getTimezoneOffset())
 }
 
 interface GenerateOptions {
@@ -351,8 +353,15 @@ function printRedList(entries: readonly RedEntry[], io: Io): void {
   }
 }
 
-/** 出力先のフォルダにある図の全部（`*.robustive.svg`。名前の符号の順）から、目次の文を作る（SPEC 5.3 節） */
-function tocOf(out: string, stamp: TocStamp | null = null): string {
+/**
+ * 出力先のフォルダにある図の全部（`*.robustive.svg`。名前の符号の順）から、目次の文を作る（SPEC 5.3 節）。
+ * 図の行の、作成、ブランチ、コミットは、`changed` か、`previous`（今の目次）から
+ */
+function tocOf(
+  out: string,
+  previous: string | null = null,
+  changed: ReadonlyMap<string, TocRowStamp> = new Map()
+): string {
   const files = existsSync(out)
     ? readdirSync(out)
         .filter((f) => f.endsWith(".robustive.svg"))
@@ -360,20 +369,23 @@ function tocOf(out: string, stamp: TocStamp | null = null): string {
     : []
   return buildToc(
     files.map((fileName) => ({ fileName, svg: readFileSync(join(out, fileName), "utf8") })),
-    stamp
+    previous,
+    changed
   )
 }
 
-/** 目次を書く。印の無い README.md は、人の文書なので、書き換えずに警告する */
-function writeToc(out: string, scenesFile: string, io: Io): void {
+/**
+ * 目次を書く。印の無い README.md は、人の文書なので、書き換えずに警告する。
+ * 図の行の、作成、ブランチ、コミットは、今回の実行で中身が変わった図だけ、新しい値にする（ほかは、今の目次の値のまま）
+ */
+function writeToc(out: string, changed: ReadonlyMap<string, TocRowStamp>, io: Io): void {
   const path = join(out, TOC_FILE)
-  if (existsSync(path) && !isToc(readFileSync(path, "utf8"))) {
+  const previous = existsSync(path) ? readFileSync(path, "utf8") : null
+  if (previous !== null && !isToc(previous)) {
     io.stderr(`警告: ${path}: 目次の印の無い ${TOC_FILE} があるので、目次を書かない\n`)
     return
   }
-  // 作った日時と元の行があるので、流すたびに書き直す
-  const text = tocOf(out, (io.stamp ?? defaultStamp)(scenesFile))
-  writeFileSync(path, text, "utf8")
+  writeFileSync(path, tocOf(out, previous, changed), "utf8")
   io.stdout(`作った: ${path}\n`)
 }
 
@@ -390,8 +402,8 @@ function checkToc(out: string, io: Io): boolean {
     io.stderr(`警告: ${path}: 目次の印の無い ${TOC_FILE} なので、目次を見ない\n`)
     return true
   }
-  // 作った日時と元の行は、比べない（その行の無い古い目次は、違うとする）
-  if (withoutStamp(text) !== tocOf(out)) {
+  // 図の行の、作成、ブランチ、コミットは、比べない（その欄の無い古い目次は、違うとする）
+  if (withoutStamps(text) !== withoutStamps(tocOf(out))) {
     io.stderr(`誤り: ${path}: 目次が、今の図と違う\n`)
     io.stderr(`直し方: robustive-d generate を、同じ引数で流す\n`)
     return false
@@ -405,6 +417,16 @@ function generate(options: GenerateOptions, io: Io): number {
   if (loaded === null) return 1
   mkdirSync(options.out, { recursive: true })
   const red: RedEntry[] = []
+  // 中身が変わった図（新しい図を含む）の、目次の行の値。時刻は 1 度、git は、定義のファイルのフォルダごとに 1 度だけ訊く
+  const changed = new Map<string, TocRowStamp>()
+  let time: string | null = null
+  const gitOf = new Map<string, TocGit | null>()
+  const stampOf = (scenesFile: string): TocRowStamp => {
+    time ??= (io.now ?? nowText)()
+    const dir = dirname(scenesFile)
+    if (!gitOf.has(dir)) gitOf.set(dir, (io.git ?? gitInfo)(dir))
+    return rowStamp(time, gitOf.get(dir) ?? null)
+  }
   for (const { file, usecase, facts } of loaded) {
     const before = diagramFilesOf(options.out, usecase)
     // 今の図の位置を引き継ぐ（SPEC 6.3 節。同じ名前のファイルどうし）。--relayout なら、全部を置き直す
@@ -427,6 +449,8 @@ function generate(options: GenerateOptions, io: Io): number {
     for (const f of result.files) {
       const path = join(options.out, f.fileName)
       for (const w of f.warnings) io.stderr(`警告: ${file}: ${usecase.typeName}: ${w}\n`)
+      const old = existsSync(path) ? readFileSync(path, "utf8") : null
+      if (old !== f.svg) changed.set(f.fileName, stampOf(file))
       writeFileSync(path, f.svg, "utf8")
       io.stdout(`作った: ${path}\n`)
     }
@@ -438,7 +462,7 @@ function generate(options: GenerateOptions, io: Io): number {
       }
     }
   }
-  writeToc(options.out, options.files[0] ?? options.out, io)
+  writeToc(options.out, changed, io)
   printRedList(red, io)
   return 0
 }

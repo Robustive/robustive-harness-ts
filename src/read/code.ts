@@ -135,9 +135,28 @@ export function readCode(
     // 1. 同じファイルの中の、名前のある関数と、別名（`const S = R.x.y`、`const { basics: B } = R.x.y.keys`）
     const functions = new Map<string, ts.Node[]>()
     const usecaseAliases = new Map<string, string>()
+    // `const G = { personal: R.x.y, … }`: 名前から、プロパティの名前ごとの値（ユースケースは、あとで読む）
+    const objectAliases = new Map<string, Map<string, ts.Expression>>()
+    // `const A = R.<domain>`（領域の別名）。`A.<usecase>` の `<usecase>` は、定義に無ければ、ほかのユースケース
+    const domainAliases = new Set<string>()
+    // このファイルで宣言した変数の名前（領域の別名を除き、`X.<名前>` の `X` が、これなら、ユースケースは分からない）
+    const localNames = new Set<string>()
     const keyAliases = new Map<string, { usecase: string; course: Course }>()
     const addFunction = (name: string, body: ts.Node): void => {
       functions.set(name, [...(functions.get(name) ?? []), body])
+    }
+    /** オブジェクトの別名のプロパティの値から、ユースケースの名前（`R.<domain>.<usecase>` か、ユースケースの別名） */
+    const usecaseOfValue = (expr: ts.Expression): string | null => {
+      const e = unwrap(expr)
+      if (
+        ts.isPropertyAccessExpression(e) &&
+        e.name.text !== "keys" &&
+        ts.isPropertyAccessExpression(unwrap(e.expression))
+      ) {
+        return e.name.text
+      }
+      if (ts.isIdentifier(e)) return usecaseAliases.get(e.text) ?? null
+      return null
     }
     const usecaseOf = (expr: ts.Expression): string | null => {
       const e = unwrap(expr)
@@ -151,17 +170,43 @@ export function readCode(
       } else if (ts.isVariableDeclaration(node) && node.initializer) {
         const init = unwrap(node.initializer)
         if (ts.isIdentifier(node.name)) {
+          const name = node.name.text
+          localNames.add(name)
           if (ts.isArrowFunction(init) || ts.isFunctionExpression(init)) {
-            addFunction(node.name.text, init.body)
+            addFunction(name, init.body)
           } else if (
             ts.isPropertyAccessExpression(init) &&
             init.name.text !== "keys" &&
             ts.isPropertyAccessExpression(unwrap(init.expression))
           ) {
             // `const S = R.<domain>.<usecase>`
-            usecaseAliases.set(node.name.text, init.name.text)
+            usecaseAliases.set(name, init.name.text)
+          } else if (
+            ts.isPropertyAccessExpression(init) &&
+            ts.isIdentifier(unwrap(init.expression))
+          ) {
+            // `const A = R.<domain>`
+            domainAliases.add(name)
+          } else if (ts.isObjectLiteralExpression(init)) {
+            // `const G = { personal: R.x.y, project: S }`。同じ名前が 2 度あれば、プロパティを足し合わせる
+            const props = objectAliases.get(name) ?? new Map<string, ts.Expression>()
+            for (const p of init.properties) {
+              if (
+                ts.isPropertyAssignment(p) &&
+                (ts.isIdentifier(p.name) || ts.isStringLiteral(p.name))
+              ) {
+                if (!props.has(p.name.text)) props.set(p.name.text, p.initializer)
+              } else if (ts.isShorthandPropertyAssignment(p) && !props.has(p.name.text)) {
+                props.set(p.name.text, p.name)
+              }
+            }
+            objectAliases.set(name, props)
           }
+        } else {
+          for (const el of bindingNames(node.name)) localNames.add(el)
         }
+      } else if (ts.isParameter(node)) {
+        for (const el of bindingNames(node.name)) localNames.add(el)
       }
       ts.forEachChild(node, collectNames)
     }
@@ -299,54 +344,127 @@ export function readCode(
       }
       return fileBoundaries
     }
+    /** 始める呼び出しの、1 つのシーン（`R.x.y.basics.X(…)`）を、事実に足す */
+    const addTrigger = (node: ts.CallExpression, call: ts.CallExpression): void => {
+      const scene = sceneCall(call)
+      if (scene === null) {
+        warnings.push(`${at(node)}: ${options.trigger} の引数から、ユースケースのシーンが読めない`)
+        return
+      }
+      let owner = scene.owner
+      if (owner === null && scene.weakOwner !== null) {
+        // `X.<名前>.<コース>.<鍵>`。定義にある名前なら、そのユースケース。`X` が領域の別名か、このファイルの外の名前なら、
+        // ほかのユースケース（黙って飛ばす）。このファイルの、ほかの変数なら、ユースケースが分からない（警告する）
+        if (known.has(scene.weakOwner)) owner = scene.weakOwner
+        else if (
+          scene.base !== null &&
+          localNames.has(scene.base) &&
+          !domainAliases.has(scene.base)
+        ) {
+          warnings.push(
+            `${at(node)}: ${options.trigger} の引数の、ユースケース（${scene.base}.${scene.weakOwner}）が分からない`
+          )
+          return
+        } else return
+      }
+      if (owner === null) {
+        warnings.push(`${at(node)}: ${options.trigger} の引数から、ユースケースが分からない`)
+        return
+      }
+      if (!known.has(owner)) return
+      const f = facts.get(owner)
+      if (!hasScene(owner, scene.course, scene.key)) {
+        warnings.push(
+          `${at(node)}: ${owner} の ${scene.course} に、シーン「${scene.key}」が無い（始める呼び出し）`
+        )
+        return
+      }
+      if (!f) return
+      for (const b of boundaries()) {
+        const same = f.triggers.some(
+          (t) => t.scene === scene.key && t.boundary === b.name && (t.key ?? null) === b.key
+        )
+        if (same) continue
+        f.triggers.push(
+          b.key === null
+            ? { scene: scene.key, boundary: b.name, screen }
+            : {
+                scene: scene.key,
+                boundary: b.name,
+                screen,
+                key: b.key,
+                ...(b.order === null ? {} : { order: b.order })
+              }
+        )
+      }
+    }
+    /**
+     * 同じファイルの関数が返す、シーンを作る呼び出し（return と、矢印の関数の式。条件式の枝。返す値が、また同じファイルの
+     * 関数の呼び出しなら、その中も。SPEC 4.4 節）。中の関数（入れ子の関数）の return は、見ない
+     */
+    const returnedScenes = (name: string, visited: Set<string>): ts.CallExpression[] => {
+      if (visited.has(name)) return []
+      visited.add(name)
+      const found: ts.CallExpression[] = []
+      const take = (e: ts.Expression): void => {
+        for (const u of branchesOf(e)) {
+          if (!ts.isCallExpression(u)) continue
+          if (sceneCall(u) !== null) found.push(u)
+          else {
+            const callee = unwrap(u.expression)
+            if (ts.isIdentifier(callee) && functions.has(callee.text)) {
+              found.push(...returnedScenes(callee.text, visited))
+            }
+          }
+        }
+      }
+      const walk = (node: ts.Node): void => {
+        if (ts.isReturnStatement(node)) {
+          if (node.expression) take(node.expression)
+          return
+        }
+        if (ts.isFunctionLike(node)) return
+        ts.forEachChild(node, walk)
+      }
+      for (const body of functions.get(name) ?? []) {
+        if (ts.isBlock(body)) ts.forEachChild(body, walk)
+        else if (ts.isExpression(body)) take(body)
+      }
+      return found
+    }
     const collectTriggers = (node: ts.Node): void => {
       if (ts.isCallExpression(node) && calleeName(node) === options.trigger) {
         const arg = node.arguments[0]
         // 引数が `a ? X(…) : Y(…)` なら、両方を読む
-        const calls: ts.Expression[] = []
-        const branches = (e: ts.Expression): void => {
-          const u = unwrap(e)
-          if (ts.isConditionalExpression(u)) {
-            branches(u.whenTrue)
-            branches(u.whenFalse)
-          } else {
-            calls.push(u)
-          }
+        const calls = arg === undefined ? [] : branchesOf(arg)
+        if (calls.length === 0) {
+          warnings.push(
+            `${at(node)}: ${options.trigger} の引数から、ユースケースのシーンが読めない`
+          )
         }
-        if (arg !== undefined) branches(arg)
-        if (calls.length === 0) calls.push(node)
         for (const call of calls) {
-          const scene = ts.isCallExpression(call) ? sceneCall(call) : null
-          const owner = scene === null ? null : (scene.owner ?? scene.weakOwner)
-          if (scene === null || owner === null) {
+          // 関数の引数を、そのまま渡すだけの中継（`const trigger = (usecase) => helpers.trigger(usecase)`、仕組みの側）は、
+          // 飛ばす。中継を通した呼び出しは、その呼び出しの所で読む
+          if (ts.isIdentifier(call) && isParameterName(call)) continue
+          if (ts.isCallExpression(call) && sceneCall(call) === null) {
+            const callee = unwrap(call.expression)
+            if (ts.isIdentifier(callee) && functions.has(callee.text)) {
+              // `trigger(sceneFor(…))`: 同じファイルの関数が返すシーンの、全部
+              const scenes = returnedScenes(callee.text, new Set())
+              if (scenes.length === 0) {
+                warnings.push(
+                  `${at(node)}: ${options.trigger} の引数から、ユースケースのシーンが読めない`
+                )
+              }
+              for (const s of scenes) addTrigger(node, s)
+              continue
+            }
+          }
+          if (ts.isCallExpression(call)) addTrigger(node, call)
+          else {
             warnings.push(
               `${at(node)}: ${options.trigger} の引数から、ユースケースのシーンが読めない`
             )
-          } else if (known.has(owner)) {
-            const f = facts.get(owner)
-            if (!hasScene(owner, scene.course, scene.key)) {
-              warnings.push(
-                `${at(node)}: ${owner} の ${scene.course} に、シーン「${scene.key}」が無い（始める呼び出し）`
-              )
-            } else if (f) {
-              for (const b of boundaries()) {
-                const same = f.triggers.some(
-                  (t) => t.scene === scene.key && t.boundary === b.name && (t.key ?? null) === b.key
-                )
-                if (same) continue
-                f.triggers.push(
-                  b.key === null
-                    ? { scene: scene.key, boundary: b.name, screen }
-                    : {
-                        scene: scene.key,
-                        boundary: b.name,
-                        screen,
-                        key: b.key,
-                        ...(b.order === null ? {} : { order: b.order })
-                      }
-                )
-              }
-            }
           }
         }
       }
@@ -364,6 +482,8 @@ export function readCode(
     function sceneCall(call: ts.CallExpression): {
       owner: string | null
       weakOwner: string | null
+      /** `X.<名前>.<コース>.<鍵>` の `X`（それ以外の形は null） */
+      base: string | null
       course: Course
       key: string
     } | null {
@@ -375,19 +495,52 @@ export function readCode(
       // `R.<domain>.<usecase>` の形（2 段以上のたどり）だけを、ユースケースと見る。`this.scenario` は、それではない
       let owner: string | null = null
       let weakOwner: string | null = null
+      let base: string | null = null
       if (ts.isPropertyAccessExpression(obj)) {
-        if (ts.isPropertyAccessExpression(unwrap(obj.expression))) owner = obj.name.text
-        else if (ts.isIdentifier(unwrap(obj.expression))) weakOwner = obj.name.text
+        const inner = unwrap(obj.expression)
+        if (ts.isPropertyAccessExpression(inner)) {
+          owner = obj.name.text
+        } else if (ts.isIdentifier(inner)) {
+          base = inner.text
+          const props = objectAliases.get(inner.text)
+          // `G.personal` の `G` が、オブジェクトの値の別名なら、そのプロパティの値（`R.x.y` か、ユースケースの別名）
+          const value = props?.get(obj.name.text)
+          if (value !== undefined) owner = usecaseOfValue(value)
+          else if (props === undefined) weakOwner = obj.name.text
+        }
       } else if (ts.isIdentifier(obj)) {
         owner = usecaseAliases.get(obj.text) ?? null
       }
-      return { owner, weakOwner, course: courseExpr.name.text, key: callee.name.text }
+      return { owner, weakOwner, base, course: courseExpr.name.text, key: callee.name.text }
     }
   }
 
   const result = new Map<string, UsecaseFacts>()
   for (const [name, f] of facts) result.set(name, { ...f, entities: [] })
   return { facts: result, warnings }
+}
+
+/** `a ? X : Y` の枝を、外して並べる */
+function branchesOf(e: ts.Expression): ts.Expression[] {
+  const u = unwrap(e)
+  if (ts.isConditionalExpression(u)) return [...branchesOf(u.whenTrue), ...branchesOf(u.whenFalse)]
+  return [u]
+}
+
+/** 名前が、囲む関数の引数の名前か */
+function isParameterName(id: ts.Identifier): boolean {
+  for (let n: ts.Node | undefined = id.parent; n !== undefined; n = n.parent) {
+    if (ts.isFunctionLike(n) && n.parameters.some((p) => bindingNames(p.name).includes(id.text))) {
+      return true
+    }
+  }
+  return false
+}
+
+/** 宣言する名前（`{ a, b: [c] }` の分解を含む） */
+function bindingNames(name: ts.BindingName): string[] {
+  if (ts.isIdentifier(name)) return [name.text]
+  return name.elements.flatMap((el) => (ts.isOmittedExpression(el) ? [] : bindingNames(el.name)))
 }
 
 function addTransition(f: MutableFacts, from: string, to: string): void {

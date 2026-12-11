@@ -2,7 +2,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterAll, describe, expect, it } from "vitest"
-import { generateDiagrams, withoutStamp, type DiagramFile } from "../src/core/index.js"
+import { generateDiagrams, withoutStamps, type DiagramFile } from "../src/core/index.js"
 import { run } from "../src/command.js"
 import { DIAGRAMS_DIR, SCENES_DIR, exampleFiles, exampleUsecases } from "./helpers.js"
 
@@ -119,9 +119,11 @@ describe("generate のコマンド", () => {
     for (const f of expectedFiles) {
       expect(readFileSync(join(out, f))).toEqual(readFileSync(join(DIAGRAMS_DIR, f)))
     }
-    // 目次は、作った日時と元の行を除いて比べる（SPEC 5.3 節。その行は、流すたびに変わる）
-    const toc = (dir: string) => withoutStamp(readFileSync(join(dir, "README.md"), "utf8"))
-    expect(toc(out)).not.toBeNull()
+    // 目次は、図の行の、作成、ブランチ、コミットの欄を除いて比べる（SPEC 5.3 節。その欄は、作り直した図で変わる）
+    const toc = (dir: string) => withoutStamps(readFileSync(join(dir, "README.md"), "utf8"))
+    expect(readFileSync(join(out, "README.md"), "utf8")).toContain(
+      "| 図 | 誤り | 作成 | ブランチ | コミット |"
+    )
     expect(toc(out)).toBe(toc(DIAGRAMS_DIR))
     // @from の無い代替コースは、実行の終わりの一覧に出す（SPEC 5.2 節）
     expect(stderr.join("")).toBe(
@@ -196,9 +198,8 @@ describe("見本のアプリの図（コードから読む。文の見本と、1
     for (const f of expected.filter((x) => x !== "README.md")) {
       expect(readFileSync(join(out, f))).toEqual(readFileSync(join(app, "diagrams", f)))
     }
-    // 目次は、作った日時と元の行を除いて比べる（SPEC 5.3 節）
-    const toc = (dir: string) => withoutStamp(readFileSync(join(dir, "README.md"), "utf8"))
-    expect(toc(out)).not.toBeNull()
+    // 目次は、図の行の、作成、ブランチ、コミットの欄を除いて比べる（SPEC 5.3 節）
+    const toc = (dir: string) => withoutStamps(readFileSync(join(dir, "README.md"), "utf8"))
     expect(toc(out)).toBe(toc(join(app, "diagrams")))
   })
 })

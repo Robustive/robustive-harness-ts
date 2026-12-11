@@ -16,8 +16,17 @@ import type { Helpers } from "@lib/robustive"
 
 declare const helpers: Helpers
 
-const subscribe = () =>
-  helpers.trigger(R.shop.placeOrder.alternatives.ユーザは入荷の知らせを申し込む({ itemId: "" }))
+type Action = "subscribe"
+
+// シーンを返す、手元の関数。`trigger(sceneFor(…))` は、この関数が返すシーンの全部を、始める操作と読む
+const sceneFor = (action: Action, itemId: string) => {
+  switch (action) {
+    case "subscribe":
+      return R.shop.placeOrder.alternatives.ユーザは入荷の知らせを申し込む({ itemId })
+  }
+}
+
+const subscribe = () => helpers.trigger(sceneFor("subscribe", ""))
 // 図にしていないユースケース（読む所は、黙って飛ばす）
 const other = () => helpers.trigger(R.profile.configureLanguage.basics.ユーザは言語を確認する())
 </script>

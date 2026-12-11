@@ -82,13 +82,15 @@ export {
   buildToc,
   formatStampTime,
   isToc,
-  stampLine,
-  withoutStamp,
+  previousRowStamps,
+  rowStamp,
+  withoutStamps,
   TOC_FILE,
   TOC_MARK,
+  UNKNOWN_STAMP,
   type TocGit,
-  type TocSource,
-  type TocStamp
+  type TocRowStamp,
+  type TocSource
 } from "./toc.js"
 export {
   readDiagramFile,

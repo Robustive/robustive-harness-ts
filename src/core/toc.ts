@@ -5,8 +5,8 @@ import { FORMAT_VERSION } from "./svg.js"
 
 /**
  * 図の目次（SPEC 5.3 節）。出力先のフォルダにある図のファイルの文から、Markdown の目次を作る。
- * 文の処理だけ（フォルダも、時刻も、git も読まない）。同じファイルの一覧からは、作った日時と元の行を除いて、
- * 1 バイトも違わない文になる
+ * 文の処理だけ（フォルダも、時刻も、git も読まない）。同じファイルの一覧からは、図の行の、作成、ブランチ、コミットの
+ * 欄を除いて、1 バイトも違わない文になる
  */
 
 /** 目次のファイルの名前 */
@@ -31,17 +31,30 @@ export interface TocGit {
 }
 
 /**
- * 目次の、作った日時と元の行（SPEC 5.3 節）。値は、外から受ける（ここでは時刻も git も読まない）。
- * この 1 行だけは、流すたびに変わる（同じ入力から同じ出力、の決まりの外）
+ * 図の行の、作成、ブランチ、コミットの欄（SPEC 5.3 節。文のまま）。値は、外から受ける（ここでは時刻も git も読まない）。
+ * この 3 つの欄だけは、同じ入力から同じ出力、の決まりの外
  */
-export interface TocStamp {
+export interface TocRowStamp {
   /** 日時の文（`formatStampTime` で作る。分まで、時差つき） */
   readonly time: string
-  /** git の管理の外、または git が使えないときは null */
-  readonly git: TocGit | null
+  /** ブランチの名前。ブランチの上に居なければ「（ブランチなし）」。git の管理の外は「—」 */
+  readonly branch: string
+  /** 短い形のハッシュ。コミットしていない変更があれば「+」を添える。git の管理の外は「—」 */
+  readonly commit: string
 }
 
-const STAMP_HEAD = "作成: "
+/** 前の値が分からない図の欄 */
+export const UNKNOWN_STAMP: TocRowStamp = { time: "—", branch: "—", commit: "—" }
+
+/** 時刻と git の値から、図の行の欄を作る。git の管理の外（null）は、ブランチとコミットが「—」 */
+export function rowStamp(time: string, git: TocGit | null): TocRowStamp {
+  if (git === null) return { time, branch: "—", commit: "—" }
+  return {
+    time,
+    branch: git.branch ?? "（ブランチなし）",
+    commit: `${git.hash}${git.dirty ? "+" : ""}`
+  }
+}
 
 const pad2 = (n: number): string => String(n).padStart(2, "0")
 
@@ -58,24 +71,69 @@ export function formatStampTime(epochMs: number, offsetMinutes: number): string 
   return `${date} ${time} ${sign}${pad2(Math.floor(abs / 60))}:${pad2(abs % 60)}`
 }
 
-/** 作った日時と元の行 */
-export function stampLine(stamp: TocStamp): string {
-  const git = stamp.git
-  if (git === null) return `${STAMP_HEAD}${stamp.time} / ブランチ: （git の管理の外）`
-  const branch = git.branch ?? "（ブランチなし）"
-  const dirty = git.dirty ? "（未コミットの変更あり）" : ""
-  return `${STAMP_HEAD}${stamp.time} / ブランチ: ${branch} / コミット: ${git.hash}${dirty}`
+/** 表の行の、区切りの `|` の位置（`\|` は、区切りでない） */
+function pipesOf(line: string): number[] {
+  const at: number[] = []
+  for (let i = 0; i < line.length; i++) {
+    if (line[i] === "\\") i++
+    else if (line[i] === "|") at.push(i)
+  }
+  return at
+}
+
+/** 表の行（区切りが 6 つ、欄が 5 つ）の、欄の文（前後の空白を除く）。表の行でなければ null */
+function cellsOf(line: string): string[] | null {
+  if (!line.startsWith("|")) return null
+  const at = pipesOf(line)
+  if (at.length !== 6 || at[5] !== line.length - 1) return null
+  return at.slice(0, 5).map((p, i) => line.slice(p + 1, at[i + 1]).trim())
+}
+
+const unescapeText = (text: string): string => text.replace(/\\(.)/g, "$1")
+
+/**
+ * 今の目次の文から、図ごとの、作成、ブランチ、コミットの欄（図のファイルの名前から）。
+ * 目次でない文、欄の無い古い目次からは、空
+ */
+export function previousRowStamps(text: string | null): Map<string, TocRowStamp> {
+  const result = new Map<string, TocRowStamp>()
+  if (text === null || !isToc(text)) return result
+  for (const raw of text.split("\n")) {
+    const cells = cellsOf(raw.replace(/\r$/, ""))
+    if (cells === null) continue
+    // `[名前](ファイル)`。名前の `]` は `\]` にしてあるので、終わりの `](` が、リンクの所
+    const first = cells[0] ?? ""
+    const open = first.lastIndexOf("](")
+    if (open < 0 || !first.endsWith(")")) continue
+    let fileName: string
+    try {
+      fileName = decodeURIComponent(first.slice(open + 2, -1))
+    } catch {
+      continue
+    }
+    result.set(fileName, {
+      time: unescapeText(cells[2] ?? "—"),
+      branch: unescapeText(cells[3] ?? "—"),
+      commit: unescapeText(cells[4] ?? "—")
+    })
+  }
+  return result
 }
 
 /**
- * 目次の文から、作った日時と元の行（と、そのあとの空行）を除く。`check` と試験が、残りを比べるのに使う。
- * その行が無ければ、null
+ * 目次の文から、図の表の、作成、ブランチ、コミットの 3 つの欄の値を除く（「…」に置き換える）。`check` と試験が、
+ * 残りを比べるのに使う（欄の無い古い目次は、そのまま残るので、今の目次とは違う）
  */
-export function withoutStamp(text: string): string | null {
-  const lines = text.split("\n")
-  // 印、見出し、空行、作成の行、空行
-  if (!(lines[3] ?? "").startsWith(STAMP_HEAD) || lines[4] !== "") return null
-  return [...lines.slice(0, 3), ...lines.slice(5)].join("\n")
+export function withoutStamps(text: string): string {
+  return text
+    .split("\n")
+    .map((line) => {
+      if (!line.startsWith("|")) return line
+      const at = pipesOf(line)
+      if (at.length !== 6 || at[5] !== line.length - 1) return line
+      return `${line.slice(0, (at[2] ?? 0) + 1)} … | … | … |`
+    })
+    .join("\n")
 }
 
 /** 図のファイル（名前と文） */
@@ -136,13 +194,21 @@ const escapeText = (text: string): string => text.replace(/[\\|[\]]/g, (c) => `\
 const link = (text: string, fileName: string): string =>
   `[${escapeText(text)}](${encodeURIComponent(fileName)})`
 
-/** 図のファイルの一覧から、目次の文を作る（SPEC 5.3 節） */
-export function buildToc(sources: readonly TocSource[], stamp: TocStamp | null = null): string {
+/**
+ * 図のファイルの一覧から、目次の文を作る（SPEC 5.3 節）。図の行の、作成、ブランチ、コミットは、`changed`（今回の実行で
+ * 中身が変わった図。ファイルの名前から）にあれば、その値。無ければ、`previous`（今の目次の文）の、その図の行の値。
+ * どちらにも無ければ「—」
+ */
+export function buildToc(
+  sources: readonly TocSource[],
+  previous: string | null = null,
+  changed: ReadonlyMap<string, TocRowStamp> = new Map()
+): string {
+  const before = previousRowStamps(previous)
   const entries = sources
     .map(entryOf)
     .sort((a, b) => compareStrings(a.usecase, b.usecase) || compareStrings(a.fileName, b.fileName))
   const lines: string[] = [TOC_MARK, "# ロバストネス図", ""]
-  if (stamp !== null) lines.push(stampLine(stamp), "")
 
   // 誤りのまとめ: 種類、ユースケース、シーンの順。1 つのシーンが 2 枚以上の図に出れば、リンクを並べる
   const summary: string[] = []
@@ -176,7 +242,12 @@ export function buildToc(sources: readonly TocSource[], stamp: TocStamp | null =
   // ユースケースごとの節
   const usecases = [...new Set(entries.map((e) => e.usecase))]
   for (const usecase of usecases) {
-    lines.push(`## ${escapeText(usecase)}`, "", "| 図 | 誤り |", "| --- | --- |")
+    lines.push(
+      `## ${escapeText(usecase)}`,
+      "",
+      "| 図 | 誤り | 作成 | ブランチ | コミット |",
+      "| --- | --- | --- | --- | --- |"
+    )
     for (const e of entries.filter((x) => x.usecase === usecase)) {
       const note = e.stale
         ? "作り直しが要る（図の形の版が違うか、データが読めない）"
@@ -188,7 +259,11 @@ export function buildToc(sources: readonly TocSource[], stamp: TocStamp | null =
             })
               .map(escapeText)
               .join("。")}`
-      lines.push(`| ${link(e.name, e.fileName)} |${note === "" ? "" : ` ${note}`} |`)
+      const stamp = changed.get(e.fileName) ?? before.get(e.fileName) ?? UNKNOWN_STAMP
+      const stampCells = [stamp.time, stamp.branch, stamp.commit].map(escapeText).join(" | ")
+      lines.push(
+        `| ${link(e.name, e.fileName)} |${note === "" ? "" : ` ${note}`} | ${stampCells} |`
+      )
     }
     lines.push("")
   }

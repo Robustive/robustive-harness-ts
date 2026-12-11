@@ -7,11 +7,13 @@ import {
   buildToc,
   formatStampTime,
   isToc,
-  stampLine,
-  withoutStamp,
+  previousRowStamps,
+  rowStamp,
+  withoutStamps,
   TOC_MARK,
-  type TocSource,
-  type TocStamp
+  UNKNOWN_STAMP,
+  type TocGit,
+  type TocSource
 } from "../src/core/toc.js"
 import { DIAGRAMS_DIR, exampleFiles, ROOT, SCENES_DIR } from "./helpers.js"
 
@@ -24,13 +26,13 @@ const sourcesOf = (dir: string): TocSource[] =>
     .map((fileName) => ({ fileName, svg: readFileSync(join(dir, fileName), "utf8") }))
 
 describe("buildToc（図の目次。SPEC 5.3 節）", () => {
-  it("見本の目次は、作った日時と元の行を除いて、フォルダの図から作ったものと、1 バイトも違わない", () => {
-    expect(buildToc(sourcesOf(DIAGRAMS_DIR))).toBe(
-      withoutStamp(readFileSync(join(DIAGRAMS_DIR, "README.md"), "utf8"))
-    )
-    expect(buildToc(sourcesOf(APP_DIAGRAMS))).toBe(
-      withoutStamp(readFileSync(join(APP_DIAGRAMS, "README.md"), "utf8"))
-    )
+  it("見本の目次は、図の行の、作成、ブランチ、コミットの欄を除いて、フォルダの図から作ったものと、1 バイトも違わない", () => {
+    for (const dir of [DIAGRAMS_DIR, APP_DIAGRAMS]) {
+      const readme = readFileSync(join(dir, "README.md"), "utf8")
+      expect(withoutStamps(buildToc(sourcesOf(dir)))).toBe(withoutStamps(readme))
+      // 今の目次を渡せば、欄の値も引き継いで、1 バイトも違わない
+      expect(buildToc(sourcesOf(dir), readme)).toBe(readme)
+    }
   })
 
   it("1 行めは印。誤りのまとめと、図の行の NG。分けた図は始まりのシーンの名前、リンクは URL の形", () => {
@@ -44,10 +46,10 @@ describe("buildToc（図の目次。SPEC 5.3 節）", () => {
       `- **呼び出し箇所の無い操作**: placeOrder: alternatives/ユーザは注文を取り消す — [ユーザは注文を取り消す](${cancel})`
     )
     expect(lines).toContain(
-      `| [ユーザは注文を取り消す](${cancel}) | NG: 呼び出し箇所の無い操作: alternatives/ユーザは注文を取り消す |`
+      `| [ユーザは注文を取り消す](${cancel}) | NG: 呼び出し箇所の無い操作: alternatives/ユーザは注文を取り消す | — | — | — |`
     )
-    // 分けない図は、ユースケースの名前。誤りの無い図は、空の欄
-    expect(lines).toContain("| [signIn](signIn.robustive.svg) | |")
+    // 分けない図は、ユースケースの名前。誤りの無い図は、空の欄。前の値が分からない図は「—」
+    expect(lines).toContain("| [signIn](signIn.robustive.svg) | | — | — | — |")
     // 日付や時刻を書かない
     expect(text).not.toMatch(/\d{4}-\d{2}-\d{2}|\d{1,2}:\d{2}/)
   })
@@ -66,36 +68,68 @@ describe("buildToc（図の目次。SPEC 5.3 節）", () => {
     expect(buildToc([...sources].reverse())).toBe(buildToc(sources))
     const old = { fileName: "old.robustive.svg", svg: "<svg></svg>" }
     expect(buildToc([...sources, old])).toContain(
-      "## old\n\n| 図 | 誤り |\n| --- | --- |\n| [old.robustive.svg](old.robustive.svg) | 作り直しが要る（図の形の版が違うか、データが読めない） |\n"
+      "## old\n\n| 図 | 誤り | 作成 | ブランチ | コミット |\n| --- | --- | --- | --- | --- |\n| [old.robustive.svg](old.robustive.svg) | 作り直しが要る（図の形の版が違うか、データが読めない） | — | — | — |\n"
     )
   })
 
-  it("作った日時と元の行は、見出しのすぐ下。渡した値だけから作る", () => {
-    const stamp: TocStamp = {
-      time: "2026-12-10 21:30 +09:00",
-      git: { branch: "main", hash: "53a68ee", dirty: true }
-    }
-    const text = buildToc(sourcesOf(DIAGRAMS_DIR), stamp)
-    expect(text.split("\n").slice(0, 5)).toEqual([
-      TOC_MARK,
-      "# ロバストネス図",
-      "",
-      "作成: 2026-12-10 21:30 +09:00 / ブランチ: main / コミット: 53a68ee（未コミットの変更あり）",
-      ""
+  it("図の行の欄は、変わった図は渡した値、ほかは今の目次の値、どちらにも無ければ「—」", () => {
+    const sources = sourcesOf(APP_DIAGRAMS)
+    const stamp = rowStamp("2026-12-10 21:30 +09:00", {
+      branch: "main",
+      hash: "53a68ee",
+      dirty: true
+    })
+    const first = buildToc(sources, null, new Map(sources.map((s) => [s.fileName, stamp])))
+    expect(first).toContain(
+      "| [signIn](signIn.robustive.svg) | | 2026-12-10 21:30 +09:00 | main | 53a68ee+ |"
+    )
+    // signIn だけが変わった。ほかの図の行は、今の目次の値のまま
+    const later = rowStamp("2026-12-11 09:05 +09:00", {
+      branch: "feat/x",
+      hash: "abc1234",
+      dirty: false
+    })
+    const second = buildToc(sources, first, new Map([["signIn.robustive.svg", later]]))
+    const changed = first
+      .split("\n")
+      .map((l, i) => [l, second.split("\n")[i]])
+      .filter(([a, b]) => a !== b)
+    expect(changed).toEqual([
+      [
+        "| [signIn](signIn.robustive.svg) | | 2026-12-10 21:30 +09:00 | main | 53a68ee+ |",
+        "| [signIn](signIn.robustive.svg) | | 2026-12-11 09:05 +09:00 | feat/x | abc1234 |"
+      ]
     ])
-    expect(withoutStamp(text)).toBe(buildToc(sourcesOf(DIAGRAMS_DIR)))
-    // 行の無い目次は、null
-    expect(withoutStamp(buildToc(sourcesOf(DIAGRAMS_DIR)))).toBeNull()
+    expect(withoutStamps(second)).toBe(withoutStamps(buildToc(sources)))
+    expect(previousRowStamps(second).get("signIn.robustive.svg")).toEqual(later)
+    expect(
+      previousRowStamps(second).get("placeOrder.ユーザは注文を取り消す.robustive.svg")
+    ).toEqual(stamp)
+  })
+
+  it("欄の値は、表の区切りを含んでも、読み戻せる。目次でない文と、欄の無い古い目次からは、読まない", () => {
+    const sources = sourcesOf(APP_DIAGRAMS)
+    const odd = rowStamp("t", { branch: "a|b", hash: "abc", dirty: false })
+    const text = buildToc(sources, null, new Map([["signIn.robustive.svg", odd]]))
+    expect(text).toContain("| a\\|b |")
+    expect(previousRowStamps(text).get("signIn.robustive.svg")).toEqual(odd)
+    expect(previousRowStamps("# 人の文書\n| [x](x.robustive.svg) | | a | b | c |\n").size).toBe(0)
+    expect(
+      previousRowStamps(`${TOC_MARK}\n| 図 | 誤り |\n| --- | --- |\n| [x](x.robustive.svg) | |\n`)
+        .size
+    ).toBe(0)
+    expect(previousRowStamps(null).size).toBe(0)
   })
 
   it("ブランチなし、変更なし、git の管理の外", () => {
     const time = "2026-12-10 21:30 +09:00"
-    expect(stampLine({ time, git: { branch: null, hash: "abc1234", dirty: false } })).toBe(
-      "作成: 2026-12-10 21:30 +09:00 / ブランチ: （ブランチなし） / コミット: abc1234"
-    )
-    expect(stampLine({ time, git: null })).toBe(
-      "作成: 2026-12-10 21:30 +09:00 / ブランチ: （git の管理の外）"
-    )
+    expect(rowStamp(time, { branch: null, hash: "abc1234", dirty: false })).toEqual({
+      time,
+      branch: "（ブランチなし）",
+      commit: "abc1234"
+    })
+    expect(rowStamp(time, null)).toEqual({ time, branch: "—", commit: "—" })
+    expect(UNKNOWN_STAMP).toEqual({ time: "—", branch: "—", commit: "—" })
   })
 
   it("日時の文は、分まで、時差つき（機械の時刻と時差に寄らず、渡した値から）", () => {
@@ -119,13 +153,13 @@ describe("generate と check の目次（SPEC 5.3 節）", () => {
   // 時刻と git は、外から渡す（試験が、実際の時刻や、このリポジトリのブランチに寄らない）
   let runs = 0
   const asked: string[] = []
-  const stamp = (scenesFile: string): TocStamp => {
-    asked.push(scenesFile)
+  const now = (): string => {
     runs++
-    return {
-      time: `2026-12-10 21:${String(runs).padStart(2, "0")} +09:00`,
-      git: { branch: "main", hash: "abc1234", dirty: false }
-    }
+    return `2026-12-10 21:${String(runs).padStart(2, "0")} +09:00`
+  }
+  const git = (dir: string): TocGit => {
+    asked.push(dir)
+    return { branch: "main", hash: "abc1234", dirty: false }
   }
   const capture = (argv: string[]) => {
     const stdout: string[] = []
@@ -133,49 +167,63 @@ describe("generate と check の目次（SPEC 5.3 節）", () => {
     const code = run(argv, {
       stdout: (t) => stdout.push(t),
       stderr: (t) => stderr.push(t),
-      stamp
+      now,
+      git
     })
     return { code, stdout: stdout.join(""), stderr: stderr.join("") }
   }
-  const expected = buildToc(sourcesOf(DIAGRAMS_DIR))
+  const expected = withoutStamps(buildToc(sourcesOf(DIAGRAMS_DIR)))
+  const rowsOf = (text: string) => text.split("\n").filter((l) => l.startsWith("| ["))
 
-  it("流すたびに、作った日時と元の行だけが変わる。値は、初めの Scenes のファイルについて訊く。check は、その行を比べない", () => {
+  it("新しい図の行は、今の値。何も変わらなければ、流しても、目次は 1 バイトも変わらない。git は、定義のフォルダごとに 1 度", () => {
     const out = join(dir, "twice")
     asked.length = 0
     expect(capture(["generate", ...scenes, "--out", out]).code).toBe(0)
-    expect(asked).toEqual([scenes[0]])
+    expect(asked).toEqual([SCENES_DIR])
     const first = readFileSync(join(out, "README.md"), "utf8")
-    expect(first.split("\n")[3]).toBe(
-      `作成: 2026-12-10 21:${String(runs).padStart(2, "0")} +09:00 / ブランチ: main / コミット: abc1234`
-    )
-    expect(withoutStamp(first)).toBe(expected)
+    const time = `2026-12-10 21:${String(runs).padStart(2, "0")} +09:00`
+    for (const row of rowsOf(first))
+      expect(row.endsWith(` | ${time} | main | abc1234 |`)).toBe(true)
+    expect(withoutStamps(first)).toBe(expected)
     expect(capture(["generate", ...scenes, "--out", out]).code).toBe(0)
-    const second = readFileSync(join(out, "README.md"), "utf8")
-    expect(second).not.toBe(first)
-    expect(withoutStamp(second)).toBe(withoutStamp(first))
+    expect(readFileSync(join(out, "README.md"), "utf8")).toBe(first)
     const checked = capture(["check", ...scenes, "--out", out])
     expect(checked.code).toBe(0)
     expect(checked.stdout).toContain(`合っている: ${join(out, "README.md")}`)
   })
 
-  it("一部のユースケースだけを作り直しても、目次は、フォルダの図の全部を並べる", () => {
+  it("1 つのユースケースだけを作り直すと、中身の変わった図の行だけが変わる。目次は、フォルダの図の全部を並べる", () => {
     const out = join(dir, "partial")
     expect(capture(["generate", ...scenes, "--out", out]).code).toBe(0)
+    const first = readFileSync(join(out, "README.md"), "utf8")
+    // saveNote の図を消して、saveNote だけを作り直す（新しくできた図になる）
+    unlinkSync(join(out, "saveNote.robustive.svg"))
     const saveNote = scenes.filter((f) => f.endsWith("saveNote.ts"))
     expect(capture(["generate", ...saveNote, "--out", out]).code).toBe(0)
-    expect(withoutStamp(readFileSync(join(out, "README.md"), "utf8"))).toBe(expected)
+    const second = readFileSync(join(out, "README.md"), "utf8")
+    expect(withoutStamps(second)).toBe(expected)
+    const before = rowsOf(first)
+    const after = rowsOf(second)
+    const diff = after.filter((row, i) => row !== before[i])
+    expect(diff).toHaveLength(1)
+    expect(diff[0]).toMatch(/^\| \[saveNote\]/)
+    expect(diff[0]).toContain(`| 2026-12-10 21:${String(runs).padStart(2, "0")} +09:00 |`)
+    expect(capture(["check", ...scenes, "--out", out]).code).toBe(0)
   })
 
-  it("check は、目次が無い、違う、で落とす", () => {
+  it("check は、目次が無い、違う、で落とす。欄の値は、比べない", () => {
     const out = join(dir, "check")
     expect(capture(["generate", ...scenes, "--out", out]).code).toBe(0)
     const path = join(out, "README.md")
+    const made = readFileSync(path, "utf8")
+    writeFileSync(path, made.replaceAll("abc1234", "fff0000"), "utf8")
+    expect(capture(["check", ...scenes, "--out", out]).code).toBe(0)
     writeFileSync(path, `${TOC_MARK}\n# 古い目次\n`, "utf8")
     const differs = capture(["check", ...scenes, "--out", out])
     expect(differs.code).toBe(1)
     expect(differs.stderr).toContain(`誤り: ${path}: 目次が、今の図と違う`)
-    // 作った日時と元の行の無い、古い目次も、違うとする
-    writeFileSync(path, expected, "utf8")
+    // 欄の無い、古い目次も、違うとする
+    writeFileSync(path, made.replace(/ \| [^|]* \| [^|]* \| [^|]* \|$/gm, " |"), "utf8")
     expect(capture(["check", ...scenes, "--out", out]).code).toBe(1)
     unlinkSync(path)
     const missing = capture(["check", ...scenes, "--out", out])

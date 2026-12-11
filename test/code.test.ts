@@ -58,7 +58,7 @@ describe("readCode（見本のアプリ、--project なし）", () => {
     expect(signIn.transitions).toHaveLength(6)
   })
 
-  it("始める呼び出しを、別名と .vue を含めて読む。試験のファイルとほかのユースケースは、飛ばす", () => {
+  it("始める呼び出しを、別名、オブジェクトの値の別名、包む関数、シーンを返す手元の関数、.vue を含めて読む。試験のファイルとほかのユースケースは、飛ばす", () => {
     expect(placeOrder.triggers).toEqual([
       { scene: "ユーザは入荷の知らせを申し込む", boundary: "StockNotice", screen: true },
       { scene: "ユーザは注文ボタンを押す", boundary: "CartPage", screen: true }
@@ -275,5 +275,85 @@ export const mutation = {
 
   it("goals の移る先も、引数として渡す関数の中から読む", () => {
     expect(flow.navigations).toEqual([{ goal: "システムは移る", boundary: "Pages.next" }])
+  })
+})
+
+describe("readCode（始める呼び出しの、オブジェクトの別名、シーンを返す関数、中継。SPEC 4.4 節）", () => {
+  const dir = mkdtempSync(join(tmpdir(), "robustive-d-code-"))
+  afterAll(() => rmSync(dir, { recursive: true, force: true }))
+  const scenes = parseScenesSource(
+    "x.ts",
+    `type Empty = Record<string, never>
+export type OrderScenes = {
+  basics: { ユーザは押す: Empty; システムは確かめる: Empty }
+  alternatives: { ユーザは止める: Empty; ユーザは再開する: Empty; ユーザは消す: Empty; ユーザは戻す: Empty }
+  goals: { システムは出す: Empty }
+}
+export type MemberScenes = {
+  basics: { ユーザは加える: Empty }
+  alternatives: Empty
+  goals: Empty
+}`
+  ).usecases
+  const file = join(dir, "Order.vue")
+  writeFileSync(
+    file,
+    `<script setup lang="ts">
+const S = R.team.member
+const G = { order: R.shop.order, member: S }
+const A = R.shop
+const made = make()
+const relay = (usecase) => start(usecase)
+function pass(ctx) { return start(ctx).then(() => 1) }
+const sceneFor = (action) => {
+  const inner = () => { return G.order.alternatives.ユーザは戻す() }
+  switch (action) {
+    case "stop":
+      return G.order.alternatives.ユーザは止める()
+    case "resume":
+      return action ? R.shop.order.alternatives.ユーザは再開する() : more()
+  }
+}
+function more() { return G.order.alternatives.ユーザは消す() }
+start(G.order.basics.ユーザは押す())
+start(G.member.basics.ユーザは加える())
+start(G.nothing.basics.ユーザは押す())
+start(made.thing.basics.ユーザは押す())
+start(A.other.basics.ほかのシーン())
+start(Ext.other.basics.ほかのシーン())
+start(sceneFor("stop"))
+start(noScenes())
+relay(G.order.basics.ユーザは押す())
+function noScenes() { return 1 }
+</script>
+`
+  )
+  const { facts, warnings } = readCode([file], scenes, {
+    trigger: "start",
+    views: "Views",
+    navigate: "go",
+    project: null
+  })
+
+  it("オブジェクトの値の別名のプロパティ（R.x.y と、ユースケースの別名）を、ユースケースとして読む", () => {
+    expect(facts.get("member")!.triggers.map((t) => t.scene)).toEqual(["ユーザは加える"])
+    expect(facts.get("order")!.triggers.map((t) => t.scene)).toEqual([
+      "ユーザは押す",
+      "ユーザは止める",
+      "ユーザは再開する",
+      "ユーザは消す"
+    ])
+  })
+
+  it("シーンを返す手元の関数は、return の全部（switch の枝、条件式、ほかの関数）を読む。入れ子の関数の return は、読まない", () => {
+    expect(facts.get("order")!.triggers.map((t) => t.scene)).not.toContain("ユーザは戻す")
+  })
+
+  it("ユースケースが分からないものは、黙って捨てずに警告する。引数の中継と、ほかのユースケースは、警告しない", () => {
+    expect(warnings.map((w) => w.slice(file.length))).toEqual([
+      ":20: start の引数から、ユースケースが分からない",
+      ":21: start の引数の、ユースケース（made.thing）が分からない",
+      ":25: start の引数から、ユースケースのシーンが読めない"
+    ])
   })
 })
