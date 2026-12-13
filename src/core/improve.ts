@@ -231,6 +231,16 @@ export function improveLayout(input: ImproveInput): Improved {
   const keptNodes = input.keep?.nodes ?? new Set<string>()
   const keptLabels = input.keep?.labels ?? new Set<string>()
   const inherit = input.keep !== undefined
+  /**
+   * 引き継ぐときの、動かしてよい範囲（置いた記号の右の外と、下の外）。新しい記号を、図の外へ動かして、
+   * つながる相手から遠く離さない（SPEC 6.3 節）
+   */
+  let extentC = 0
+  let extentR = 0
+  for (const p of input.items.values()) {
+    extentC = Math.max(extentC, p.cell[0] + p.cols)
+    extentR = Math.max(extentR, p.cell[1] + p.rows)
+  }
 
   // --- 格子（記号だけ。線の文字は、線の上の t で決まる） ---
   const items = new Map<string, Placed>()
@@ -920,7 +930,14 @@ export function improveLayout(input: ImproveInput): Improved {
       for (const [id, cell] of trial.moves) {
         const p = items.get(id)
         // 引き継ぐときは、図を左と上へは広げない（今ある記号が動くので）
-        if (!p || (inherit && (cell[0] < 0 || cell[1] < 0))) {
+        if (
+          !p ||
+          (inherit &&
+            (cell[0] < 0 ||
+              cell[1] < 0 ||
+              cell[0] + p.cols > extentC ||
+              cell[1] + p.rows > extentR))
+        ) {
           free = false
           break
         }

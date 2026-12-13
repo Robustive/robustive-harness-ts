@@ -98,3 +98,6 @@
   - [x] T-5.2.3 Inspector に、図、目次、`yarn diagrams`／`yarn diagrams:check`、CLAUDE.md の決まりを入れる（Inspector の PR）。Inspector の PR #347 を出した（202 枚、`scripts/diagrams.sh`、決まり。`check` は 0）。2026-12-11 にマージ（main に 202 枚）
   - [ ] T-5.2.5 Inspector の側の残り: PR の説明に図を貼る方法の確かめ、attachFile の `@boundary` の注記、赤の 26 件を inspector-pmo に知らせる
   - [~] T-5.2.6 位置を引き継ぐとき、新しい記号が、図の遠くに置かれる（Inspector の schedule「ユーザは定期の回を元に戻す」。ユーザーの報告。6.3 節）
+  - [ ] T-5.2.7 警告を足す（記号が相手から遠い、空いた行や列が大きい。直し方の手がかりつき。8.1 節）
+  - [ ] T-5.2.8 図を見る・直すコマンド（`show`、`move`、`label`、`name`、`split`、`merge`。8.1 節。MCP は、使ってみてから）
+  - [ ] T-5.2.9 Inspector の `scripts/diagrams.sh` に、置き直す口（`--relayout`）を足す（Inspector の PR）

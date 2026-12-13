@@ -26,6 +26,7 @@ import {
   type Rect
 } from "./geometry.js"
 import { entityNameOf, type PreviousLayout } from "./data.js"
+import { withRenames } from "./inherit.js"
 import { improveLayout } from "./improve.js"
 import { layeredSeed, type Seed } from "./layered.js"
 import { measureLayout } from "./measure.js"
@@ -246,6 +247,16 @@ function dominates(a: readonly number[], b: readonly number[]): boolean {
   return less
 }
 
+/** 数の組を、前から順に比べて、a が小さいか */
+function lexLess(a: readonly number[], b: readonly number[]): boolean {
+  for (let i = 0; i < a.length; i++) {
+    const x = a[i] ?? 0
+    const y = b[i] ?? 0
+    if (x !== y) return x < y
+  }
+  return false
+}
+
 /** 置き方の本体。seed があれば、記号を、その望む升の近くに、その順で置く（層に分ける置き方） */
 function layoutWith(diagram: Diagram, options: LayoutOptions, seed: Seed | null): LayoutResult {
   const unitHeight = unitHeightOf(diagram)
@@ -255,7 +266,9 @@ function layoutWith(diagram: Diagram, options: LayoutOptions, seed: Seed | null)
       ? Math.max(NODE_SPAN, Math.floor(options.maxWidth / UNIT_WIDTH))
       : Number.POSITIVE_INFINITY
   const nodeById = new Map<string, DiagramNode>(diagram.nodes.map((n) => [n.id, n]))
-  const previous = options.previous
+  // 入れ替わった記号は、前の記号の位置を継ぐ（SPEC 6.3 節）
+  const previous =
+    options.previous === undefined ? undefined : withRenames(diagram, options.previous)
   const inherit = previous !== undefined
   const notices: string[] = []
   const edges: DiagramEdge[] = []
@@ -479,6 +492,84 @@ function layoutWith(diagram: Diagram, options: LayoutOptions, seed: Seed | null)
     return [cols, rows]
   }
 
+  /**
+   * 位置を引き継ぐときの、新しい記号の置き方（SPEC 6.3 節）: 今の図の範囲（置いた記号のある列と行）の中の、
+   * 空いた升のうち、重なり、交わり、線が名前を通る所を増やさない所を先に、つながる相手（置いたもの）との
+   * 距離の合計が小さい所から。範囲の中に空いた升が無いときだけ、範囲を、右と下へ 1 列と 1 行ずつ広げる。
+   * 置けたら true
+   */
+  const placeInherited = (
+    id: string,
+    node: DiagramNode,
+    preferred: Cell,
+    myEdges: readonly DiagramEdge[],
+    routes: readonly { edge: DiagramEdge; route: Point[] }[],
+    anchorItem: Item | undefined,
+    direction: Direction,
+    line: number | undefined
+  ): boolean => {
+    const [minC, minR, maxC, maxR] = bounds()
+    const left = Math.max(0, items.size === 0 ? 0 : minC)
+    const top = Math.max(0, items.size === 0 ? 0 : minR)
+    const others: Point[] = []
+    for (const edge of myEdges) {
+      const other = centerOf(edge.from === id ? edge.to : edge.from)
+      if (other) others.push(other)
+    }
+    const limit = Math.max(maxC - left, maxR - top) + 2 * NODE_SPAN
+    for (let grow = 0; grow <= limit; grow++) {
+      let best: { cell: Cell; score: [number, number, number] } | null = null
+      for (let r = top; r + NODE_SPAN <= Math.max(maxR, top) + grow; r++) {
+        if (line !== undefined && r !== line) continue
+        for (let c = left; c + NODE_SPAN <= Math.max(maxC, left) + grow; c++) {
+          const cell: Cell = [c, r]
+          if (!isFree(cell, NODE_SPAN, NODE_SPAN)) continue
+          const mine = nodeBoxes(node, cell, unitHeight)
+          // 線の文字に、記号の絵と名前を重ねない（R2）
+          let onLabel = false
+          for (const rect of labelRects.values()) {
+            const x = inflateRect(rect, EDGE_LABEL_CLEARANCE)
+            if (rectsOverlap(x, mine.symbol) || rectsOverlap(x, mine.label)) onLabel = true
+          }
+          if (onLabel) continue
+          let penalty = overWidth(cell, NODE_SPAN) * OVER_WIDTH_COST
+          for (const edge of myEdges) {
+            const route = routeOf(edge, { id, cell })
+            if (route) penalty += routeCost(edge, route, { id, boxes: mine })
+            if (shapes.has(edge.id) && !hasLabelRoom(edge, id, cell, mine)) {
+              penalty += LABEL_ROOM_COST
+            }
+          }
+          for (const { edge, route } of routes) {
+            if (edge.from === id || edge.to === id) continue
+            if (pathHitsRect(route, mine.symbol) || pathHitsRect(route, mine.label)) {
+              penalty += CROSSING_COST
+            }
+          }
+          const center = centerAt(cell)
+          let distance = 0
+          for (const p of others) distance += Math.abs(p.x - center.x) + Math.abs(p.y - center.y)
+          let pos =
+            Math.abs(c - preferred[0]) * COLUMN_COST + Math.abs(r - preferred[1]) * ROW_COST
+          if (anchorItem && (direction === "right" || direction === "rightDown")) {
+            if (c <= anchorItem.cell[0]) pos += BACKWARD_COST
+          }
+          if (anchorItem && (direction === "left" || direction === "leftDown")) {
+            if (c >= anchorItem.cell[0]) pos += BACKWARD_COST
+          }
+          const score: [number, number, number] = [penalty, distance, pos]
+          // 同じなら、行、列の順に見て先の方（決まった結果になる）
+          if (best === null || lexLess(score, best.score)) best = { cell, score }
+        }
+      }
+      if (best) {
+        place(id, best.cell)
+        return true
+      }
+    }
+    return false
+  }
+
   /** 記号を、anchor の direction の向きを望んで、重みの最も小さい空いた升に置く */
   const placeNear = (
     id: string,
@@ -524,6 +615,9 @@ function layoutWith(diagram: Diagram, options: LayoutOptions, seed: Seed | null)
       const other = e.from === id ? e.to : e.from
       return items.has(other)
     })
+    if (inherit && placeInherited(id, node, preferred, myEdges, routes, anchorItem, direction, line)) {
+      return
+    }
 
     // 重みが同じなら、望む升に近い方。それも同じなら、行、列の順に見て先の方（決まった結果になる）
     // 記号の列は、望む升と同じ偶奇に揃える（記号の升の縦の線が揃う）

@@ -136,6 +136,11 @@ export interface PreviousLayout {
   readonly entities: ReadonlyMap<string, readonly string[]>
   /** 終わりのシーンの形（どれをまとめ、どれを入る元ごとに分けているか。SPEC 5.5 節） */
   readonly ends: EndShape
+  /**
+   * 線（元と先の記号の id。データの行の順）。入れ替わった記号を見分けるのに使う（SPEC 6.3 節）。
+   * 無ければ、見分けない
+   */
+  readonly edges?: readonly (readonly [string, string])[]
 }
 
 /** データの行から、引き継ぐ位置を作る */
@@ -145,8 +150,12 @@ export function previousLayoutOf(data: DiagramData): PreviousLayout {
   const sides = new Map<string, LabelSide>()
   const t = new Map<string, number>()
   const entities = new Map<string, readonly string[]>()
+  const edges: [string, string][] = []
   for (const row of data.rows) {
-    if (row.kind === "edge") continue
+    if (row.kind === "edge") {
+      if (row.from !== undefined && row.to !== undefined) edges.push([row.from, row.to])
+      continue
+    }
     if (row.kind === "label") {
       if (row.t !== undefined && row.t >= 0 && row.t <= 1) t.set(row.id, row.t)
       continue
@@ -157,7 +166,7 @@ export function previousLayoutOf(data: DiagramData): PreviousLayout {
     if (row.side !== undefined) sides.set(row.id, row.side)
     if (row.kind === "entity") entities.set(row.id, row.for ?? [])
   }
-  return { nodes, above, sides, t, entities, ends: endShapeOf(data.rows) }
+  return { nodes, above, sides, t, entities, ends: endShapeOf(data.rows), edges }
 }
 
 /** エンティティの id（`entity:<名前>@<コース>/<シーンの鍵>`）から、名前 */
