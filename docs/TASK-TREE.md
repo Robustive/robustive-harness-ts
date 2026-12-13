@@ -1,6 +1,6 @@
 # TASK-TREE
 
-最終更新: 2026-12-11（Inspector に図を入れる PR（#347）がマージされた）
+最終更新: 2026-12-13（引き継ぎで新しい記号が遠くに置かれる件（T-5.2.6）に入った）
 
 状態: `[ ]` 未着手、`[~]` 進行中、`[x]` 完了、`[?]` ユーザーの確かめ待ち。節の番号は、`docs/SPEC.md` の節。
 
@@ -97,3 +97,4 @@
     - 「（元の画面）」は、今のまま（ユーザーの決定）
   - [x] T-5.2.3 Inspector に、図、目次、`yarn diagrams`／`yarn diagrams:check`、CLAUDE.md の決まりを入れる（Inspector の PR）。Inspector の PR #347 を出した（202 枚、`scripts/diagrams.sh`、決まり。`check` は 0）。2026-12-11 にマージ（main に 202 枚）
   - [ ] T-5.2.5 Inspector の側の残り: PR の説明に図を貼る方法の確かめ、attachFile の `@boundary` の注記、赤の 26 件を inspector-pmo に知らせる
+  - [~] T-5.2.6 位置を引き継ぐとき、新しい記号が、図の遠くに置かれる（Inspector の schedule「ユーザは定期の回を元に戻す」。ユーザーの報告。6.3 節）
