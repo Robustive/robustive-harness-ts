@@ -1,5 +1,6 @@
 import { type DiagramData, previousLayoutOf } from "./data.js"
 import { NODE_SPAN, UNIT_WIDTH, edgeLabelId, nodeBoxes } from "./geometry.js"
+import { modelOfData, moveTrier } from "./edit.js"
 import { layoutDiagram } from "./layout.js"
 import { layoutIssues } from "./measure.js"
 import {
@@ -12,12 +13,13 @@ import {
 } from "./model.js"
 import type { DiagramPart } from "./split.js"
 import { FORMAT_VERSION } from "./svg.js"
+import { diagramWarnings, type DiagramWarning } from "./warnings.js"
 
 export interface CheckResult {
   /** 落とす理由（SPEC 8 節）。空なら、合っている */
   readonly errors: readonly string[]
-  /** 警告だけのもの */
-  readonly warnings: readonly string[]
+  /** 警告だけのもの（SPEC 8.1 節。show と同じもの） */
+  readonly warnings: readonly DiagramWarning[]
 }
 
 /** データの行の、比べる形（id、種類、記号の名前、エンティティの for、線の元と先と文字） */
@@ -75,7 +77,8 @@ const pairs = (list: readonly (readonly [string, string])[], sep: string): strin
 /**
  * 今のファイルのデータの行（data）が、定義から作る図と合っているかを確かめる（SPEC 8 節の check）。
  * 落とすのは: 形の版が違う、図の中身（id と種類、エンティティの for）が違う、記号、名前、線の文字の重なり。
- * 警告だけは: 線の交わり（ほかの線の文字、記号の絵の上を通るのを含む）、線が名前を通る所、横幅の上限を超える。
+ * 警告だけは: 線の交わり（ほかの線の文字、記号の絵の上を通るのを含む）、線が名前を通る所、横幅の上限を超える、
+ * 記号がつながる相手から遠い、記号の無い行が続く（SPEC 8.1 節）。
  * 絵の文は、比べない
  */
 export function checkDiagram(part: DiagramPart, maxWidth: number, data: DiagramData): CheckResult {
@@ -187,23 +190,7 @@ export function checkDiagram(part: DiagramPart, maxWidth: number, data: DiagramD
   if (issues.overlaps.length > 0) {
     errors.push(`重なる（${issues.overlaps.length}）: ${pairs(issues.overlaps, "と")}`)
   }
-  const warnings: string[] = []
-  if (issues.coveredEnds.length > 0) {
-    warnings.push(
-      `線の文字が、矢印を隠す（${issues.coveredEnds.length}）: ${issues.coveredEnds.join("、")}`
-    )
-  }
-  const crossings = [...issues.edgeCrossings, ...issues.labelCrossings, ...issues.symbolCrossings]
-  if (crossings.length > 0) {
-    warnings.push(`線の交わり（${crossings.length}）: ${pairs(crossings, "×")}`)
-  }
-  const names = [...issues.nameCrossings, ...issues.ownNameCrossings]
-  if (names.length > 0) {
-    warnings.push(`線が名前の上を通る（${names.length}）: ${pairs(names, "が")}`)
-  }
-  const width = maxC * UNIT_WIDTH
-  if (maxWidth > 0 && width > maxWidth) {
-    warnings.push(`図の横幅（${width}）が、上限（${maxWidth}）を超える`)
-  }
-  return { errors, warnings }
+  const model = modelOfData(data)
+  const tryMove = model.ok ? moveTrier(model.model, maxWidth) : undefined
+  return { errors, warnings: diagramWarnings(raw, layout, maxWidth, tryMove) }
 }

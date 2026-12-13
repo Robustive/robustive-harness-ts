@@ -121,9 +121,88 @@ node dist/cli.js check examples/scenes/placeOrder.ts --out examples/diagrams
 - 余る図がある（分け方が変わって、今の定義では作らないファイル）
 - 目次（`README.md`）が無い、または、今のフォルダの図から作ったものと違う（印の無い `README.md` なら、警告だけ）
 
-線の交わり、線が名前や記号の上を通る所、線の文字が矢印を隠す所、横幅の上限を超えていることは、警告だけで、落としません。折り返しなど、絵の文の違いだけでも落としません。
+線の交わり、線が名前や記号の上を通る所、線の文字が矢印を隠す所、横幅の上限を超えていること、記号がつながる相手から遠いこと、記号の無い行が続くことは、警告だけで、落としません（警告は `show` と同じもので、1 行に、直し方の手がかりが付きます。「[図を見る・直す](#showmovelabelnamesplitmerge-図を見る直す)」の節）。折り返しなど、絵の文の違いだけでも落としません。
 
 落ちたときは、`直し方: robustive-d generate を、同じ引数で流す` と出ます（余る図なら `直し方: このファイルを消す`）。
+
+### show、move、label、name、split、merge: 図を見る・直す
+
+図のファイルだけを読みます（定義とコードは要りません）。エージェントが、シェルから、図の悪い所を知り、直すためのものです。直すコマンドは、[エディタ](editor/README.md)と同じ関数を通すので、エディタで同じ操作をした結果と 1 バイトも違いません。直した図に `generate` を流しても、位置は引き継がれます。
+
+```bash
+node dist/cli.js show <図のファイル…> [--json] [--max-width <数>]   # 大きさ、記号、線、警告と直し方の手がかり
+node dist/cli.js move <図> <記号の id> <列>,<行>                   # 記号を升（左上。0 から）へ
+node dist/cli.js label <図> <線の id> <t>                         # 線の文字を線に沿って（0.2 から 0.8、0.05 刻み）
+node dist/cli.js name <図> <記号の id> below|above|left|right     # 名前の側
+node dist/cli.js split <図> <記号の id>                           # アクター、終わりのシーンを分ける
+node dist/cli.js merge <図> <記号の id>                           # 分けたものを、同じ名前の全部、1 つめへまとめる
+```
+
+- 直すコマンドは、図のファイルを書き換え、`直した: <図>` と、警告の数の前と後（`警告: 4 → 0（4 減った）`）を出します。
+- 置けないとき（ほかのものと重なる、図の左か上の外、id が無い、分けられない記号）は、書き換えずに、`誤り:` で理由を出して、終わりの符号 1。使い方の誤りは 2。
+- `merge` の残る 1 つめは、今の升のままです。ほかの所に置くなら、そのあと `move` します。
+- `label` の線の id は、`show` の線の id（`label:` を付けても同じ）です。
+- `--max-width` は、`show` の横幅の警告と、直したあとの置き直しに使います（既定は 1200）。
+
+`show` の文は、そのままシェルに貼れるように、id を単引用符で囲んで出します。id には `->`（`>` はシェルでは書き出し）、日本語、`#`、空白が入ることがあるので、コマンドに渡すときも単引用符で囲みます（id に `'` があれば `'\''` にします）。
+
+```console
+$ node dist/cli.js show diagrams/schedule.robustive.svg
+図: diagrams/schedule.robustive.svg
+  ユースケース: schedule（始まり: alternatives/ユーザは定期の回を元に戻す）
+  大きさ: 13 列 × 18 行（1 升は 64×60 px。升は 0 から数え、記号は左上の升から 2×2 升を占める）
+  記号（13）: id、種類、升（列,行）、名前の側、名前
+    'actor:ユーザ'  アクター  0,0  下  「ユーザ」
+    'boundary:TaskSchedules'  バウンダリ  1,16  下  「定期タスク」
+    …
+  線（12）: id、文字の位置 t、文字
+    'actor:ユーザ->boundary:TaskSchedules'  t=0.25  「ユーザは定期の回を元に戻す」
+    …
+  警告（4）:
+    - 記号が、つながる相手から遠い（2）: … — 直し方: robustive-d move 'diagrams/schedule.robustive.svg' 'boundary:TaskSchedules' 3,0（相手の近くの空いた升）。全部を置き直すなら generate --relayout
+    …
+$ node dist/cli.js move diagrams/schedule.robustive.svg 'boundary:TaskSchedules' 3,0
+直した: diagrams/schedule.robustive.svg
+警告: 4 → 0（4 減った）
+$ node dist/cli.js label diagrams/schedule.robustive.svg 'actor:ユーザ->boundary:TaskSchedules' 0.4
+```
+
+`--json` は、図ごとの配列です。
+
+```json
+[
+  {
+    "file": "diagrams/schedule.robustive.svg",
+    "usecase": "schedule",
+    "start": "alternatives/ユーザは定期の回を元に戻す",
+    "size": [13, 18],
+    "cell": [64, 60],
+    "nodes": [{ "id": "actor:ユーザ", "kind": "actor", "label": "ユーザ", "at": [0, 0], "name": "below" }],
+    "edges": [
+      {
+        "id": "actor:ユーザ->boundary:TaskSchedules",
+        "from": "actor:ユーザ",
+        "to": "boundary:TaskSchedules",
+        "labels": ["ユーザは定期の回を元に戻す"],
+        "basics": false,
+        "label": { "id": "label:actor:ユーザ->boundary:TaskSchedules", "t": 0.25 }
+      }
+    ],
+    "warnings": [
+      {
+        "kind": "far",
+        "count": 2,
+        "items": ["actor:ユーザ", "boundary:TaskSchedules"],
+        "text": "記号が、つながる相手から遠い（2）: …",
+        "hint": "直し方: robustive-d move 'diagrams/schedule.robustive.svg' 'boundary:TaskSchedules' 3,0（…）",
+        "moves": [{ "id": "boundary:TaskSchedules", "at": [3, 0] }]
+      }
+    ]
+  }
+]
+```
+
+記号の `error`（赤）は、赤の記号だけが持ちます。エンティティへの線は `"entity": true` を持ち、動かせません。警告の `kind` は、`covered-end`（線の文字が矢印を隠す）、`crossing`（線の交わり）、`name-crossing`（線が名前を通る）、`over-width`（横幅）、`far`（遠い記号。`moves` は、この順に動かす先の案）、`empty-rows`（記号の無い行）です。
 
 ### CI で使う
 
@@ -381,6 +460,8 @@ export type PlaceOrderScenes = {
 | `画面の一覧「Views」が、--source の中に見つからない` | `--project` はあるが、画面の一覧が読めない。バウンダリはファイルの名前になる | `--source` に一覧のファイルを含めるか、`--views` で名前を渡す |
 | `… から、条件の無い線が N 本出る` | 1 つのコントロールから、分岐でない線が 2 本以上出る | 定義（基本コースに、別々の操作を並べていないか）か、コードの読み方を見る |
 | `どの始まりからも着けないシーン（…）を、… にまとめた` | 分けた図のどれにも入らないシーンがある | 入る線を、コードか `@from` で補う |
+| `記号が、つながる相手から遠い` | 記号の、いちばん近い相手との距離（記号の幅 2 升を 1 とする、縦と横の和）が 5 以上。位置を引き継いだとき、新しい記号が遠くに置かれた図など。`check`、`show` と、位置を引き継いだ `generate` が出す | 手がかりの `move` を流す（相手の近くの、動かせると確かめた升）。全部を置き直すなら `generate --relayout` |
+| `図の中に、記号の無い行が続く` | 記号のある行の間で、記号の無い行が 3 行以上続く | 下の記号を `move` で上へ詰める（遠い記号を動かすと、消えることが多い） |
 | `図の横幅（…）が、上限（…）を超えた` | 記号と線の文字が、上限の中に収まらなかった | `--max-width` を広げるか、そのままにする |
 | `引数「…」の @entity は、コントロールでないシーンなので出さない` | `ユーザは` のシーン（か、入口から入る主語つきのシーン）の引数に `@entity` がある | エンティティは、コントロールにだけつなぐ |
 | `… に、シーン「…」が無い（入口 …）` | `--entry` のコードのデータが、定義に無いシーンか、違うコースを指している | データか定義を直す |

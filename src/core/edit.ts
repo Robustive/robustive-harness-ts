@@ -50,6 +50,11 @@ export type ReadFileResult =
 export function readDiagramFile(svg: string): ReadFileResult {
   const data = readDiagramData(svg)
   if (data === null) return { ok: false, reason: "robustive-d の図のデータ（metadata）が読めない" }
+  return modelOfData(data)
+}
+
+/** 図のデータの行から、図と位置を組み立て直す */
+export function modelOfData(data: DiagramData): ReadFileResult {
   if (data.format !== FORMAT_VERSION || data.size === null) {
     return {
       ok: false,
@@ -251,6 +256,23 @@ export function moveNode(
   const reread = readDiagramFile(svg)
   if (!reread.ok) return { ok: false, reason: reread.reason }
   return { ok: true, model: reread.model, svg }
+}
+
+/**
+ * 記号を、この順に動かせるかを試す関数（遠い記号の、動かす先の案を確かめるのに使う。SPEC 8.1 節）。
+ * 動かせたら、その結果の上で、次を試す
+ */
+export function moveTrier(
+  model: DiagramFileModel,
+  maxWidth: number = DEFAULT_MAX_WIDTH
+): (id: string, cell: Cell) => boolean {
+  let current = model
+  return (id, cell) => {
+    const result = moveNode(current, id, cell, maxWidth)
+    if (!result.ok) return false
+    current = result.model
+    return true
+  }
 }
 
 /** 記号の、左上の升 */

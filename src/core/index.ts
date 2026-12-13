@@ -15,6 +15,7 @@ export {
   type LayoutResult
 } from "./layout.js"
 export { renderSvg, edgeRoute, edgeLabelIn, edgeJumps, FORMAT_VERSION } from "./svg.js"
+export { edgeLabelId } from "./geometry.js"
 export { splitSceneName, usecaseNameOf } from "./sceneName.js"
 export {
   planDiagrams,
@@ -91,6 +92,17 @@ export {
 } from "./data.js"
 export { checkDiagram, type CheckResult } from "./check.js"
 export {
+  diagramWarnings,
+  warningLine,
+  warningHint,
+  warningCount,
+  shellQuote,
+  FAR_DISTANCE,
+  EMPTY_ROWS,
+  type DiagramWarning,
+  type WarningKind
+} from "./warnings.js"
+export {
   endGroupsOf,
   endShapeOf,
   splitEnds,
@@ -116,6 +128,8 @@ export {
 } from "./toc.js"
 export {
   readDiagramFile,
+  modelOfData,
+  moveTrier,
   writeDiagramFile,
   previewMove,
   canPlace,

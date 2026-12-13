@@ -5,6 +5,11 @@ import {
   DEFAULT_MAX_WIDTH,
   FORMAT_VERSION,
   checkDiagram,
+  diagramWarnings,
+  readDiagramFile,
+  moveTrier,
+  warningLine,
+  type DiagramWarning,
   endShapeOf,
   NO_END_SHAPE,
   generateDiagrams,
@@ -28,6 +33,12 @@ import {
   type UsecaseDef,
   type UsecaseFacts
 } from "./core/index.js"
+import {
+  DIAGRAM_COMMANDS,
+  DIAGRAM_USAGE,
+  runDiagramCommand,
+  type DiagramCommand
+} from "./diagramCommands.js"
 import { readCode } from "./read/code.js"
 import { parseEntrySpec, readEntries, type EntrySpec } from "./read/entries.js"
 import { readTypeEntities } from "./read/entities.js"
@@ -58,7 +69,9 @@ export const USAGE = `使い方: robustive-d generate <Scenes のファイル…
   --entry "<バウンダリ>=<アクター>:<ファイルかフォルダ>"
                                  画面の外の入口（MCP の道具、定期のジョブなど）。そのコードの { usecase, course, scene }
                                  のデータを読み、アクター → バウンダリ → 入るシーン、を図に足す。いくつでも
-`
+
+図を見る・直す（図のファイルだけを読む）:
+${DIAGRAM_USAGE}`
 
 export interface Io {
   readonly stdout: (text: string) => void
@@ -242,6 +255,13 @@ export function run(argv: readonly string[], io: Io): number {
   if (command === "-h" || command === "--help" || command === "help") {
     io.stdout(USAGE)
     return 0
+  }
+  if ((DIAGRAM_COMMANDS as readonly string[]).includes(command ?? "")) {
+    if (rest.includes("-h") || rest.includes("--help")) {
+      io.stdout(USAGE)
+      return 0
+    }
+    return runDiagramCommand(command as DiagramCommand, rest, io, USAGE)
   }
   if (command !== "generate" && command !== "check") {
     io.stderr(command === undefined ? USAGE : `知らないコマンド: ${command}\n\n${USAGE}`)
@@ -548,12 +568,15 @@ function generate(options: GenerateOptions, io: Io): number {
   }
   for (const { file, usecase, facts } of loaded) {
     const before = diagramFilesOf(options.out, usecase)
+    // 位置を引き継いで作った図（遠い記号と、空いた行の警告を、その場で出す。SPEC 8.1 節）
+    const inherited = new Set<string>()
     // 今の図の位置を引き継ぐ（SPEC 6.3 節。同じ名前のファイルどうし）。--relayout なら、全部を置き直す
     const result = generateDiagrams(usecase, facts, options.maxWidth, (part) => {
       const path = join(options.out, part.fileName)
       if (options.relayout || !existsSync(path)) return undefined
       const data = readDiagramData(readFileSync(path, "utf8"))
       if (data !== null && data.format === FORMAT_VERSION && data.start === part.start) {
+        inherited.add(part.fileName)
         return previousLayoutOf(data)
       }
       io.stderr(
@@ -572,6 +595,17 @@ function generate(options: GenerateOptions, io: Io): number {
       if (old !== f.svg) changed.set(f.fileName, stampOf(file))
       writeFileSync(path, f.svg, "utf8")
       io.stdout(`作った: ${path}\n`)
+      if (inherited.has(f.fileName)) {
+        const read = readDiagramFile(f.svg)
+        if (read.ok) {
+          const { diagram, layout } = read.model
+          const tryMove = moveTrier(read.model, options.maxWidth)
+          for (const w of diagramWarnings(diagram, layout, 0, tryMove)) {
+            if (w.kind !== "far" && w.kind !== "empty-rows") continue
+            io.stderr(`警告: ${path}: ${warningLine(w, path)}\n`)
+          }
+        }
+      }
     }
     // 分け方が変わって、要らなくなった図（SPEC 5.1 節）。消さない
     const made = new Set(result.files.map((f) => f.fileName))
@@ -609,7 +643,7 @@ function check(options: GenerateOptions, io: Io): number {
     for (const part of parts) {
       const path = join(options.out, part.fileName)
       const errors: string[] = []
-      const warnings: string[] = []
+      const warnings: DiagramWarning[] = []
       if (!existsSync(path)) {
         errors.push("図のファイルが無い")
       } else {
@@ -622,7 +656,7 @@ function check(options: GenerateOptions, io: Io): number {
           warnings.push(...r.warnings)
         }
       }
-      for (const w of warnings) io.stderr(`警告: ${path}: ${w}\n`)
+      for (const w of warnings) io.stderr(`警告: ${path}: ${warningLine(w, path)}\n`)
       if (errors.length > 0) {
         failed = true
         for (const e of errors) io.stderr(`誤り: ${path}: ${e}\n`)
