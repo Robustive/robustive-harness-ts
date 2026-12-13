@@ -549,8 +549,7 @@ function layoutWith(diagram: Diagram, options: LayoutOptions, seed: Seed | null)
           const center = centerAt(cell)
           let distance = 0
           for (const p of others) distance += Math.abs(p.x - center.x) + Math.abs(p.y - center.y)
-          let pos =
-            Math.abs(c - preferred[0]) * COLUMN_COST + Math.abs(r - preferred[1]) * ROW_COST
+          let pos = Math.abs(c - preferred[0]) * COLUMN_COST + Math.abs(r - preferred[1]) * ROW_COST
           if (anchorItem && (direction === "right" || direction === "rightDown")) {
             if (c <= anchorItem.cell[0]) pos += BACKWARD_COST
           }
@@ -615,7 +614,10 @@ function layoutWith(diagram: Diagram, options: LayoutOptions, seed: Seed | null)
       const other = e.from === id ? e.to : e.from
       return items.has(other)
     })
-    if (inherit && placeInherited(id, node, preferred, myEdges, routes, anchorItem, direction, line)) {
+    if (
+      inherit &&
+      placeInherited(id, node, preferred, myEdges, routes, anchorItem, direction, line)
+    ) {
       return
     }
 

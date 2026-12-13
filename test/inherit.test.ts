@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterAll, describe, expect, it } from "vitest"
@@ -263,5 +263,156 @@ describe("readDiagramData の名前の側", () => {
       ["control:b", "right"]
     ])
     expect([...prev.above]).toEqual(["control:c"])
+  })
+})
+
+describe("入れ替わった記号と、新しい記号の置き方（SPEC 6.3 節）", () => {
+  const MEMO = `type Empty = Record<string, never>
+
+export type MemoScenes = {
+  basics: {
+    ユーザは保存ボタンを押す: Empty
+    システムはメモを保存する: Empty
+  }
+  alternatives: {
+    /** @from システムはメモを保存する */
+    保存できない場合_REASON: Empty
+  }
+  goals: {
+    /** @from システムはメモを保存する */
+    GOAL: Empty
+  }
+}
+`
+  const memo = (reason = "システムは理由を伝える", goal = "システムは保存したことを知らせる") =>
+    MEMO.replace("REASON", reason).replace("GOAL", goal)
+  const UNCALLED = "boundary:呼び出し箇所なし@basics/ユーザは保存ボタンを押す"
+  const rowOf = (svg: string, id: string): Record<string, unknown> => {
+    const line = dataRows(readFileSync(svg, "utf8")).get(id)
+    expect(line, id).toBeDefined()
+    return JSON.parse((line ?? "{}").replace(/&gt;/g, ">")) as Record<string, unknown>
+  }
+  const sizeOf = (svg: string): unknown =>
+    (
+      JSON.parse(
+        /<metadata id="robustive-d">\n(.*)\n/.exec(readFileSync(svg, "utf8"))?.[1] ?? "{}"
+      ) as { size: unknown }
+    ).size
+
+  function memoSetup(text: string): { file: string; out: string; svg: string; src: string } {
+    n++
+    const file = join(dir, `memo${String(n)}.ts`)
+    writeFileSync(file, text, "utf8")
+    const src = join(dir, `src${String(n)}`)
+    mkdirSync(src)
+    writeFileSync(join(src, "other.ts"), "export const nothing = 0\n", "utf8")
+    const out = join(dir, `memoOut${String(n)}`)
+    return { file, out, src, svg: join(out, "memo.robustive.svg") }
+  }
+
+  it("赤い「呼び出し箇所なし」が、画面のバウンダリに変わると、升と線の文字の t を継ぐ。図は広がらない", () => {
+    const a = memoSetup(memo())
+    const args = [a.file, "--source", a.src, "--out", a.out]
+    expect(cli(["generate", ...args, "--relayout"]).code).toBe(0)
+    const before = rowOf(a.svg, UNCALLED)
+    const label = `label:actor:ユーザ->${UNCALLED}`
+    edit(a.svg, label, (row) => (row.t = 0.4))
+    const size = sizeOf(a.svg)
+    // 画面に、始める呼び出しを足す
+    writeFileSync(
+      join(a.src, "Memo.tsx"),
+      `void helpers.trigger(R.memo.memo.basics.ユーザは保存ボタンを押す())\n`,
+      "utf8"
+    )
+    expect(cli(["generate", ...args]).code).toBe(0)
+    expect(rowOf(a.svg, "boundary:Memo").at).toEqual(before.at)
+    expect(rowOf(a.svg, "label:actor:ユーザ->boundary:Memo").t).toBe(0.4)
+    expect(sizeOf(a.svg)).toEqual(size)
+    expect(cli(["check", ...args]).code).toBe(0)
+  })
+
+  it("シーンの名前を変える（つながりは同じ）と、そのコントロールと、goals の先の「（元の画面）」が、位置を継ぐ", () => {
+    const a = memoSetup(memo())
+    const args = [a.file, "--source", a.src, "--out", a.out]
+    expect(cli(["generate", ...args, "--relayout"]).code).toBe(0)
+    const reason = rowOf(a.svg, "control:alternatives/保存できない場合_システムは理由を伝える")
+    const goal = rowOf(a.svg, "control:goals/システムは保存したことを知らせる")
+    const goalScreen = rowOf(a.svg, "boundary:goals/システムは保存したことを知らせる")
+    writeFileSync(a.file, memo("システムは原因を伝える", "システムは保存を知らせる"), "utf8")
+    expect(cli(["generate", ...args]).code).toBe(0)
+    expect(rowOf(a.svg, "control:alternatives/保存できない場合_システムは原因を伝える").at).toEqual(
+      reason.at
+    )
+    expect(rowOf(a.svg, "control:goals/システムは保存を知らせる").at).toEqual(goal.at)
+    expect(rowOf(a.svg, "boundary:goals/システムは保存を知らせる").at).toEqual(goalScreen.at)
+  })
+
+  it("新しいシーンを 1 つ足すと、つながる相手の近くに置かれ、図は大きく広がらない", () => {
+    const a = memoSetup(memo())
+    const args = [a.file, "--source", a.src, "--out", a.out]
+    expect(cli(["generate", ...args, "--relayout"]).code).toBe(0)
+    const [cols, rows] = sizeOf(a.svg) as [number, number]
+    writeFileSync(
+      a.file,
+      memo().replace(
+        "  goals: {",
+        `  goals: {
+    /** @from システムはメモを保存する */
+    混み合う場合_システムは待つように伝える: Empty`
+      ),
+      "utf8"
+    )
+    expect(cli(["generate", ...args]).code).toBe(0)
+    const save = rowOf(a.svg, "control:basics/システムはメモを保存する").at as [number, number]
+    const added = rowOf(a.svg, "control:goals/混み合う場合_システムは待つように伝える").at as [
+      number,
+      number
+    ]
+    const [cols2, rows2] = sizeOf(a.svg) as [number, number]
+    // 図の範囲の外へは、1 列か 1 行ずつしか広げない（記号と、その先のバウンダリの分まで）
+    expect(cols2).toBeLessThanOrEqual(cols + 4)
+    expect(rows2).toBeLessThanOrEqual(rows + 4)
+    expect(Math.abs(added[0] - save[0]) + Math.abs(added[1] - save[1])).toBeLessThanOrEqual(8)
+  })
+
+  it("入れ替わりが 1 つに決まらなければ、継がない", async () => {
+    const { renamedNodes } = await import("../src/core/inherit.js")
+    const node = (id: string) => ({ id, kind: "control" as const, label: id })
+    const edge = (from: string, to: string) => ({
+      id: `${from}->${to}`,
+      from,
+      to,
+      labels: [],
+      basics: false,
+      arrow: true
+    })
+    const diagram = {
+      usecase: "x",
+      nodes: [node("control:a"), node("control:new1"), node("control:new2")],
+      edges: [edge("control:a", "control:new1"), edge("control:a", "control:new2")],
+      placementOrder: []
+    }
+    const previous = {
+      nodes: new Map([
+        ["control:a", { kind: "control" as const, at: [0, 0] as const }],
+        ["control:old1", { kind: "control" as const, at: [2, 0] as const }],
+        ["control:old2", { kind: "control" as const, at: [4, 0] as const }]
+      ]),
+      above: new Set<string>(),
+      sides: new Map(),
+      t: new Map(),
+      entities: new Map(),
+      ends: { merged: new Set<string>(), copies: new Map<string, string>() },
+      edges: [
+        ["control:a", "control:old1"],
+        ["control:a", "control:old2"]
+      ] as const
+    }
+    expect([...renamedNodes(diagram, previous)]).toEqual([])
+    // 1 つだけなら、継ぐ
+    const one = { ...diagram, nodes: diagram.nodes.slice(0, 2), edges: diagram.edges.slice(0, 1) }
+    const prevOne = { ...previous, edges: previous.edges.slice(0, 1) }
+    prevOne.nodes.delete("control:old2")
+    expect([...renamedNodes(one, prevOne)]).toEqual([["control:new1", "control:old1"]])
   })
 })

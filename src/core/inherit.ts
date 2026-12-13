@@ -38,26 +38,37 @@ export function renamedNodes(diagram: Diagram, previous: PreviousLayout): Map<st
   const newNeighbors = neighbors(diagram.edges.map((e) => [e.from, e.to] as const))
   const oldNeighbors = neighbors(prevEdges)
 
+  // 初めは、相手の組が同じものだけ。見つからなくなったら、まだ組の決まらない、入れ替わった相手どうし
+  // （シーンの名前を変えた goals と、その先の「（元の画面）」）を、数だけ合わせて見る
+  let loose = false
   for (;;) {
     /** 前の id を、見つかった組で、新しい id に読み替える */
     const forward = new Map<string, string>()
     for (const [n, o] of renames) forward.set(o, n)
-    const keyOf = (kind: string, set: ReadonlySet<string> | undefined, map = false): string | null => {
+    const matched = new Set(renames.values())
+    const openNew = new Set(added.filter((id) => !renames.has(id)))
+    const openOld = new Set(gone.filter((id) => !matched.has(id)))
+    const keyOf = (
+      kind: string,
+      set: ReadonlySet<string> | undefined,
+      open: ReadonlySet<string>,
+      map: boolean
+    ): string | null => {
       if (!set || set.size === 0) return null
-      const ids = [...set].map((id) => (map ? (forward.get(id) ?? id) : id)).sort(compareStrings)
-      return `${kind}\n${ids.join("\n")}`
+      const ids = [...set].map((id) => (map ? (forward.get(id) ?? id) : id))
+      const known = loose ? ids.filter((id) => !open.has(id)) : ids
+      const unknown = ids.length - known.length
+      if (known.length === 0) return null
+      return `${kind}\n${String(unknown)}\n${known.sort(compareStrings).join("\n")}`
     }
     const byKeyNew = new Map<string, string[]>()
-    for (const id of added) {
-      if (renames.has(id)) continue
-      const key = keyOf(now.get(id) ?? "", newNeighbors.get(id))
+    for (const id of openNew) {
+      const key = keyOf(now.get(id) ?? "", newNeighbors.get(id), openNew, false)
       if (key !== null) byKeyNew.set(key, [...(byKeyNew.get(key) ?? []), id])
     }
-    const matched = new Set(renames.values())
     const byKeyOld = new Map<string, string[]>()
-    for (const id of gone) {
-      if (matched.has(id)) continue
-      const key = keyOf(previous.nodes.get(id)?.kind ?? "", oldNeighbors.get(id), true)
+    for (const id of openOld) {
+      const key = keyOf(previous.nodes.get(id)?.kind ?? "", oldNeighbors.get(id), openOld, true)
       if (key !== null) byKeyOld.set(key, [...(byKeyOld.get(key) ?? []), id])
     }
     let found = false
@@ -68,8 +79,15 @@ export function renamedNodes(diagram: Diagram, previous: PreviousLayout): Map<st
       if (news.length !== 1 || olds?.length !== 1 || n === undefined || o === undefined) continue
       renames.set(n, o)
       found = true
+      // 緩い見方で 1 組見つけたら、相手の組が同じものの見方に戻る
+      if (loose) break
     }
-    if (!found) return renames
+    if (found) {
+      loose = false
+      continue
+    }
+    if (loose) return renames
+    loose = true
   }
 }
 
