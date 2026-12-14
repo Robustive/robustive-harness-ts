@@ -1,6 +1,6 @@
 # TASK-TREE
 
-最終更新: 2026-12-15（設定のファイルと、例外の入口を、T-6.4 と T-7.1 に足した）
+最終更新: 2026-12-15（設定のファイルと、例外の入口を入れた）
 
 状態: `[ ]` 未着手、`[~]` 進行中、`[x]` 完了、`[?]` ユーザーの確かめ待ち。節の番号は、`docs/SPEC.md` の節。
 
@@ -108,7 +108,8 @@
 - [x] T-6.1 `gen:diagram`（コードから図を作る）: `generate` が、そのまま当たる
 - [?] T-6.2 `gen:code`（SPEC の 1.2 節。behavior、choreography、試験の雛形。ファイルは初めの 1 回だけ作り、あとは足りない分を標準出力に出す）。確かめ待ち: 雛形の文の形、置き場と名前、引数（SPEC の 10 節の 6）
 - [?] T-6.3 `check`（口の名前は、長いので `check:code-diagram` から改めた。SPEC の 1.3 節。今の `check` に、シナリオとコードの食い違いで落とす検査を足す）。確かめ待ち: 分かっていて残す赤の通し方（SPEC の 10 節の 7）
-- [~] T-6.4 設定のファイル `robustive.config.ts`（ユーザーの決定。SPEC の 8.2 節。引数の全部と、入口。細かい所は案）
+- [x] T-6.4 設定のファイル `robustive.config.ts`（ユーザーの決定。SPEC の 8.2 節。引数の全部と、入口）。見本は `examples/app/robustive.config.ts`
+  - [?] 細かい所（欄の名前、`usecases` のフォルダの読み方、`index.ts` も読むこと、引数と一緒のときの扱い、import の制限）は案。確かめ待ち（SPEC の 10 節の 10）
 
 ## T-7 書き方の決まりの正を、robustive-d に置く（robustive-java-poc の申し送り）
 
@@ -119,13 +120,14 @@
   - [x] Inspector（main の写し）と `prototype-boilerplate` で流した: Inspector 2、`prototype-boilerplate` 7。どれも、本当に読めていない式
   - [x] 引数の既定値と、呼び出しの結果の変数の式をたどる拡張は、いちど入れて、戻した（ユーザーの決定。SPEC の 1.4 節の方針: 読み手を広げず、コードを直す）
   - [x] 「もう、読めた線が入っているシーンを作る式は、言わない」は、いちど入れて、戻した（ユーザーの決定。見落としが出たため。処理の外でシーンを作る式は、例外なく言う）
-  - [~] 例外の入口: 入口のファイルの中の、シーンを作る式を、入口として読む（ユーザーの決定。SPEC の 4.4.1 節）
+  - [x] 例外の入口: 入口のファイルの中の、シーンを作る式を、入口として読む（ユーザーの決定。SPEC の 4.4.1 節）。Inspector の写しで、`signInHandler` を入口に渡すと、読めなかった式は 1 件（`withOwner`）になり、signIn の図に「Google → OAuthコールバック → アカウントを確かめる」が出る
   - [x] 強さは、警告のまま（ユーザーの決定。エージェントは、警告でも直すことを既定にする。規約の文に書く）
   - [?] `@from` の逃げ道を残すか（SPEC の 10 節の 8）
 - [ ] T-7.2 段 2: 規約の文（`rules/typescript.md`）を持つ。よい例・悪い例を、読み手の試験の入力にする
 - [ ] T-7.3 段 3: 配る命令（`rules sync`、`rules check`）
 - [ ] T-7.4 段 4: 命令の名前を揃え、npm に出す（T-5.1 と同じ確かめ待ち。出すのは人）
 - [ ] T-7.5 段 5: プロダクトの側の置き換え（`prototype-boilerplate`、Inspector。robustive-d の外）
+  - [ ] 引数を組み立てるスクリプト（Inspector の `scripts/diagrams.sh`）を、`robustive.config.ts` に置き換える。Inspector は、`signInHandler` を `entries` に足す（signIn の図が変わる）。`profile/index.ts` の `ProfileScenes` を、図にするか、消すかを決める
   - [ ] 読めなかった式を、コードの側で直してもらう: Inspector の `withOwner` の既定値の goals（1 件）、`prototype-boilerplate` の `goalsByStatus` の goals（7 件）。直し方の例は、SPEC の 4.8 節
 - [ ] T-7.6 段 6: `gen:code`（T-6.2）。申し送りの決めること: Java の道具（robustive-java-poc の `tools/scene-contract/`）を入れるか、シーンが動く側の書き方（`@frontend` か、名前で書き分けるか）、アクターと権限の表の照らし、シナリオを始めてよいシーン
 - [ ] T-7.7 段 7: Java の読み手（実行時の依存を足すなら、ユーザーに確かめる）

@@ -15,8 +15,9 @@
       "@lib/*": ["src/lib/*"],
       "@frontend/*": ["src/frontend/*"],
       "@behaviors/*": ["src/behaviors/*"],
-      "@/*": ["src/*"]
+      "@/*": ["src/*"],
+      "robustive-d": ["../../src/index.ts"]
     }
   },
-  "include": ["src/**/*.ts", "src/**/*.tsx"]
+  "include": ["src/**/*.ts", "src/**/*.tsx", "robustive.config.ts"]
 }

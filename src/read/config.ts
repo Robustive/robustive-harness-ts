@@ -1,0 +1,288 @@
+import { readdirSync, readFileSync, statSync } from "node:fs"
+import { join } from "node:path"
+import { runInThisContext } from "node:vm"
+import ts from "typescript"
+import * as api from "../config.js"
+import type { RobustiveConfig } from "../config.js"
+import { readScenesFile } from "./scenes.js"
+
+/** 設定のファイルの名前（SPEC 8.2 節） */
+export const CONFIG_FILE = "robustive.config.ts"
+
+/** 設定のファイルの誤り（使い方の誤り。終わりの符号 2） */
+export class ConfigError extends Error {}
+
+/** このパッケージの名前（自分の package.json の name。src/read と dist/read の、2 つ上） */
+function packageName(): string {
+  const json = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as {
+    name?: unknown
+  }
+  if (typeof json.name !== "string") throw new Error("package.json に name が無い")
+  return json.name
+}
+
+/** パッケージが外へ出す、型だけの名前（src/index.ts） */
+const TYPE_NAMES: readonly string[] = ["RobustiveConfig", "RobustiveEntry"]
+
+/** 差し込む値の名前（設定のファイルの名前と、重ならないもの） */
+const MODULE = "__robustive_d_module__"
+
+/**
+ * 設定のファイルを読み、実行して、既定の書き出しを返す（SPEC 8.2 節）。
+ * 1. 構文として読み、import を見る。このパッケージからの import は取り除き、代わりに、同じ名前の値を差し込む
+ *    （`defineConfig` は、値をそのまま返す）。プロダクトに、このパッケージが入っていなくても読める。
+ *    ほかの import（ファイル、パッケージ、`export … from`、`import(…)`）は、誤り
+ * 2. 依存している typescript で、JavaScript（CommonJS）に直す
+ * 3. 一時のファイルを書かずに、その場で実行する（`node:vm`）。`require` は渡さない
+ */
+export function loadConfigModule(path: string): unknown {
+  let text: string
+  try {
+    text = readFileSync(path, "utf8")
+  } catch (e) {
+    throw new ConfigError(
+      `設定のファイル ${path} が読めない（${(e as NodeJS.ErrnoException).code ?? String(e)}）`
+    )
+  }
+  const name = packageName()
+  const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
+  const at = (node: ts.Node): string => {
+    const { line } = source.getLineAndCharacterOfPosition(node.getStart(source))
+    return `${path}:${line + 1}`
+  }
+  const exported = api as Readonly<Record<string, unknown>>
+  /** 置き換え（文の始めと終わり、入れる文）。後ろから当てる */
+  const edits: { start: number; end: number; text: string }[] = []
+  const notAllowed = (node: ts.Node, spec: string): ConfigError =>
+    new ConfigError(`${at(node)}: 設定のファイルは、${name} のほかから import できない: "${spec}"`)
+  for (const statement of source.statements) {
+    if (ts.isImportDeclaration(statement)) {
+      const spec = ts.isStringLiteral(statement.moduleSpecifier)
+        ? statement.moduleSpecifier.text
+        : statement.moduleSpecifier.getText(source)
+      if (spec !== name) throw notAllowed(statement, spec)
+      const clause = statement.importClause
+      const lines: string[] = []
+      if (clause !== undefined && !clause.isTypeOnly) {
+        if (clause.name !== undefined) {
+          throw new ConfigError(`${at(statement)}: ${name} に、既定の書き出しは無い`)
+        }
+        const bindings = clause.namedBindings
+        if (bindings !== undefined && ts.isNamespaceImport(bindings)) {
+          lines.push(`const ${bindings.name.text} = ${MODULE};`)
+        } else if (bindings !== undefined) {
+          for (const el of bindings.elements) {
+            if (el.isTypeOnly) continue
+            const imported = (el.propertyName ?? el.name).text
+            // 型だけの名前は、値が無い。JavaScript に直すと消えるので、差し込まない
+            if (TYPE_NAMES.includes(imported)) continue
+            if (!(imported in exported)) {
+              throw new ConfigError(`${at(statement)}: ${name} に、${imported} は無い`)
+            }
+            lines.push(`const ${el.name.text} = ${MODULE}.${imported};`)
+          }
+        }
+      }
+      edits.push({ start: statement.getStart(source), end: statement.end, text: lines.join(" ") })
+    } else if (ts.isImportEqualsDeclaration(statement)) {
+      throw notAllowed(statement, statement.moduleReference.getText(source))
+    } else if (ts.isExportDeclaration(statement) && statement.moduleSpecifier !== undefined) {
+      throw notAllowed(
+        statement,
+        ts.isStringLiteral(statement.moduleSpecifier)
+          ? statement.moduleSpecifier.text
+          : statement.moduleSpecifier.getText(source)
+      )
+    }
+  }
+  const findDynamic = (node: ts.Node): void => {
+    if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
+      const arg = node.arguments[0]
+      throw notAllowed(node, arg === undefined ? "" : arg.getText(source))
+    }
+    ts.forEachChild(node, findDynamic)
+  }
+  findDynamic(source)
+
+  let edited = text
+  for (const e of [...edits].sort((a, b) => b.start - a.start)) {
+    edited = edited.slice(0, e.start) + e.text + edited.slice(e.end)
+  }
+  const out = ts.transpileModule(edited, {
+    fileName: path,
+    reportDiagnostics: true,
+    compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      target: ts.ScriptTarget.ES2022,
+      strict: true
+    }
+  })
+  const syntax = out.diagnostics ?? []
+  const first = syntax[0]
+  if (first !== undefined) {
+    const message = ts.flattenDiagnosticMessageText(first.messageText, "\n")
+    const where =
+      first.file !== undefined && first.start !== undefined
+        ? `${path}:${first.file.getLineAndCharacterOfPosition(first.start).line + 1}`
+        : path
+    throw new ConfigError(`${where}: 設定のファイルが読めない（${message}）`)
+  }
+  const module: { exports: Record<string, unknown> } = { exports: {} }
+  try {
+    const fn = runInThisContext(`(function (exports, module, ${MODULE}) {\n${out.outputText}\n})`, {
+      filename: path
+    }) as (exports: unknown, module: unknown, robustive: unknown) => void
+    fn(module.exports, module, api)
+  } catch (e) {
+    throw new ConfigError(
+      `設定のファイル ${path} を実行できない（${e instanceof Error ? e.message : String(e)}）`
+    )
+  }
+  if (!("default" in module.exports)) {
+    throw new ConfigError(`設定のファイル ${path} に、既定の書き出し（export default）が無い`)
+  }
+  return module.exports.default
+}
+
+const FIELDS = [
+  "usecases",
+  "out",
+  "source",
+  "project",
+  "entries",
+  "maxWidth",
+  "trigger",
+  "navigate",
+  "views"
+] as const
+const ENTRY_FIELDS = ["boundary", "actor", "files"] as const
+
+const isObject = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v)
+const isText = (v: unknown): v is string => typeof v === "string" && v !== ""
+const isTextList = (v: unknown): v is string[] => Array.isArray(v) && v.every(isText)
+
+/** 設定の値を確かめる（SPEC 8.2 節）。知らない欄、型の違う値、必須の欄の不足は、どの欄かを言って、誤り */
+export function validateConfig(value: unknown, path: string): RobustiveConfig {
+  const fail = (message: string): ConfigError => new ConfigError(`${path}: ${message}`)
+  if (!isObject(value)) throw fail("既定の書き出しが、オブジェクトでない")
+  for (const key of Object.keys(value).sort()) {
+    if (!(FIELDS as readonly string[]).includes(key)) throw fail(`知らない欄: ${key}`)
+  }
+  const v = value
+  if (v.usecases === undefined) throw fail("必須の欄 usecases が無い")
+  if (!isText(v.usecases) && !(isTextList(v.usecases) && v.usecases.length > 0)) {
+    throw fail("usecases は、フォルダ（文字）か、ファイルの並び（文字の配列。空でない）")
+  }
+  if (v.out === undefined) throw fail("必須の欄 out が無い")
+  if (!isText(v.out)) throw fail("out は、フォルダ（文字）")
+  if (v.source !== undefined && !isTextList(v.source)) {
+    throw fail("source は、フォルダかファイルの並び（文字の配列）")
+  }
+  if (v.project !== undefined && !isText(v.project)) throw fail("project は、文字（tsconfig の道）")
+  for (const key of ["trigger", "navigate", "views"] as const) {
+    if (v[key] !== undefined && !isText(v[key])) throw fail(`${key} は、文字（名前）`)
+  }
+  if (
+    v.maxWidth !== undefined &&
+    !(typeof v.maxWidth === "number" && Number.isInteger(v.maxWidth) && v.maxWidth >= 0)
+  ) {
+    throw fail("maxWidth は、0 以上の整数")
+  }
+  if (v.entries !== undefined) {
+    if (!Array.isArray(v.entries)) throw fail("entries は、{ boundary, actor, files } の並び")
+    v.entries.forEach((entry: unknown, i: number) => {
+      const name = `entries[${i}]`
+      if (!isObject(entry)) throw fail(`${name} は、{ boundary, actor, files } のオブジェクト`)
+      for (const key of Object.keys(entry).sort()) {
+        if (!(ENTRY_FIELDS as readonly string[]).includes(key)) {
+          throw fail(`知らない欄: ${name}.${key}`)
+        }
+      }
+      for (const key of ENTRY_FIELDS) {
+        if (entry[key] === undefined) throw fail(`必須の欄 ${name}.${key} が無い`)
+      }
+      if (!isText(entry.boundary)) throw fail(`${name}.boundary は、文字（バウンダリの名前）`)
+      if (!isText(entry.actor)) throw fail(`${name}.actor は、文字（アクターの名前）`)
+      if (!isTextList(entry.files)) {
+        throw fail(`${name}.files は、ファイルかフォルダの並び（文字の配列）`)
+      }
+    })
+  }
+  return value as unknown as RobustiveConfig
+}
+
+/** 設定のファイルを読んで、確かめる */
+export function loadConfig(path: string): RobustiveConfig {
+  return validateConfig(loadConfigModule(path), path)
+}
+
+/** 1 回分の出力（`--out` と、Scenes のファイル。ドメインなら `--root`） */
+export interface ConfigGroup {
+  readonly files: readonly string[]
+  readonly out: string
+  /** 全体の目次を書く根（ドメインのとき）。無ければ null */
+  readonly root: string | null
+}
+
+const byCode = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
+
+/** 定義（`<名前>Scenes` の型）があるファイルか。読めなければ、誤りにする（あとで、今までどおり言う） */
+function hasDefinition(file: string): boolean {
+  try {
+    return readScenesFile(file).usecases.length > 0
+  } catch {
+    return true
+  }
+}
+
+/** フォルダの直下の `.ts`（`.d.ts` を除く）のうち、定義のあるもの。名前の符号の順 */
+function definitionFiles(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true })
+    .filter((e) => e.isFile() && e.name.endsWith(".ts") && !e.name.endsWith(".d.ts"))
+    .map((e) => e.name)
+    .sort(byCode)
+    .map((name) => join(dir, name))
+    .filter(hasDefinition)
+}
+
+/**
+ * `usecases` から、出力の組を作る（SPEC 8.2 節）。usecases と out は、道を直したもの（pathOf を通したもの）。
+ * - ファイルの並び: その全部を out へ
+ * - フォルダ: 直下の、定義のあるファイルを out へ。直下のフォルダ（ドメイン）ごとに、定義のあるファイルを out/<ドメイン> へ。
+ *   ドメインがあれば、out に全体の目次。定義のあるファイルが 1 つも無いドメインは、飛ばす。並びは、名前の符号の順
+ */
+export function configGroups(usecases: string | readonly string[], out: string): ConfigGroup[] {
+  if (typeof usecases !== "string") return [{ files: [...usecases], out, root: null }]
+  let isDir: boolean
+  try {
+    isDir = statSync(usecases).isDirectory()
+  } catch (e) {
+    throw new ConfigError(
+      `usecases のフォルダ ${usecases} が読めない（${(e as NodeJS.ErrnoException).code ?? String(e)}）`
+    )
+  }
+  if (!isDir) throw new ConfigError(`usecases（${usecases}）が、フォルダでない`)
+  const groups: ConfigGroup[] = []
+  const top = definitionFiles(usecases)
+  const domains = readdirSync(usecases, { withFileTypes: true })
+    .filter((e) => e.isDirectory())
+    .map((e) => e.name)
+    .sort(byCode)
+    .map((domain) => ({ domain, files: definitionFiles(join(usecases, domain)) }))
+    .filter((d) => d.files.length > 0)
+  if (top.length > 0 && domains.length > 0) {
+    // 直下の図の目次と、全体の目次が、同じ out/README.md になる
+    throw new ConfigError(
+      `usecases（${usecases}）の直下に、定義のあるファイルと、ドメインのフォルダの両方がある（目次が重なる）`
+    )
+  }
+  if (top.length > 0) groups.push({ files: top, out, root: null })
+  for (const { domain, files } of domains) {
+    groups.push({ files, out: join(out, domain), root: out })
+  }
+  if (groups.length === 0) {
+    throw new ConfigError(`usecases（${usecases}）に、定義のあるファイルが無い`)
+  }
+  return groups
+}

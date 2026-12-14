@@ -9,10 +9,26 @@ export interface EntrySpec {
   readonly path: string
 }
 
+/** 入口のファイルの中で、入口として読んだ、シーンを作る式（例外の入口。SPEC 4.4.1 節） */
+export interface EntrySceneCall {
+  /** 入口を読んだときのファイルの道（collectSourceFiles が返したまま） */
+  readonly file: string
+  /** 1 から数える行 */
+  readonly line: number
+  readonly usecase: string
+  readonly course: Course
+  readonly scene: string
+}
+
 export interface EntriesResult {
   /** ユースケースの名前から、入口（読んだ順。重なり無し） */
   readonly entries: ReadonlyMap<string, readonly FactEntry[]>
   readonly warnings: readonly string[]
+  /**
+   * 入口として読んだ、シーンを作る式（定義にあるシーンのものだけ）。読めなかった式（SPEC 4.8 節）に数えない。
+   * 読んだ順
+   */
+  readonly calls: readonly EntrySceneCall[]
 }
 
 const isCourse = (name: string): name is Course => (COURSES as readonly string[]).includes(name)
@@ -54,10 +70,14 @@ interface RefValue {
   readonly usecase: string | null
   readonly course: Course | null
   readonly scene: string | null
+  /** シーンを作る式（`R.<domain>.<usecase>.<コース>.<シーン>(…)`）から読んだものか */
+  readonly call?: boolean
 }
 
 /**
  * 画面の外の入口のコード（`--entry`）から、入るシーンのデータ `{ usecase, course, scene }` を読む（SPEC 4.4.1 節）。
+ * 入口のファイルの中の、シーンを作る式 `R.<domain>.<usecase>.<コース>.<シーン>(…)`（ユースケースが、式から分かるもの。
+ * 別名を通したものを含む）も、同じに読む（例外の入口）。
  * 読むだけで、実行しない。定義に無いユースケースは、黙って飛ばす。定義にあるユースケースで、シーンが無いものは、警告する
  */
 export function readEntries(
@@ -67,6 +87,7 @@ export function readEntries(
   const warnings: string[] = []
   const byName = new Map(usecases.map((u) => [u.name, u]))
   const entries = new Map<string, FactEntry[]>()
+  const calls: EntrySceneCall[] = []
   for (const spec of specs) {
     for (const file of collectSourceFiles([spec.path])) {
       const { text, kind } = readSourceText(file)
@@ -95,6 +116,16 @@ export function readEntries(
           )
           continue
         }
+        if (ref.call === true) {
+          const { line } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile))
+          calls.push({
+            file,
+            line: line + 1,
+            usecase: usecase.name,
+            course: scene.course,
+            scene: scene.key
+          })
+        }
         const list = entries.get(usecase.name) ?? []
         const entry: FactEntry = { scene: scene.key, boundary: spec.boundary, actor: spec.actor }
         if (
@@ -109,13 +140,15 @@ export function readEntries(
       }
     }
   }
-  return { entries, warnings }
+  return { entries, warnings, calls }
 }
 
 /** 1 つのファイルの、入るシーンのデータ（書かれた順。関数で組み立てる形は、呼び出しの順） */
 function readFile(sourceFile: ts.SourceFile): { ref: RefValue; node: ts.Node }[] {
   // 別名: `const S = R.<domain>.<usecase>`、`const { basics: B } = R.<domain>.<usecase>.keys`
   const usecaseAliases = new Map<string, string>()
+  // `const G = { personal: R.x.y, … }`: 名前から、プロパティの名前ごとの値（シーンを作る式を読むため。read/code.ts と同じ）
+  const objectAliases = new Map<string, Map<string, ts.Expression>>()
   const keyAliases = new Map<string, { usecase: string; course: Course }>()
   /** `R.<domain>.<usecase>` か、ユースケースの別名から、ユースケースの名前 */
   const usecaseOf = (expr: ts.Expression): string | null => {
@@ -136,6 +169,19 @@ function readFile(sourceFile: ts.SourceFile): { ref: RefValue; node: ts.Node }[]
         ts.isPropertyAccessExpression(unwrap(init.expression))
       ) {
         usecaseAliases.set(node.name.text, init.name.text)
+      } else if (ts.isIdentifier(node.name) && ts.isObjectLiteralExpression(init)) {
+        const props = objectAliases.get(node.name.text) ?? new Map<string, ts.Expression>()
+        for (const p of init.properties) {
+          if (
+            ts.isPropertyAssignment(p) &&
+            (ts.isIdentifier(p.name) || ts.isStringLiteral(p.name))
+          ) {
+            if (!props.has(p.name.text)) props.set(p.name.text, p.initializer)
+          } else if (ts.isShorthandPropertyAssignment(p) && !props.has(p.name.text)) {
+            props.set(p.name.text, p.name)
+          }
+        }
+        objectAliases.set(node.name.text, props)
       }
     }
     ts.forEachChild(node, collectAliases)
@@ -276,8 +322,51 @@ function readFile(sourceFile: ts.SourceFile): { ref: RefValue; node: ts.Node }[]
     })
   }
 
+  /** オブジェクトの別名のプロパティの値から、ユースケースの名前（`R.<domain>.<usecase>` か、ユースケースの別名） */
+  const usecaseOfValue = (expr: ts.Expression): string | null => {
+    const e = unwrap(expr)
+    if (ts.isPropertyAccessExpression(e) && e.name.text !== "keys") return usecaseOf(e)
+    if (ts.isIdentifier(e)) return usecaseAliases.get(e.text) ?? null
+    return null
+  }
+  /**
+   * シーンを作る式 `<何か>.(basics|alternatives|goals).<鍵>(…)` の、ユースケース、コース、鍵（read/code.ts の見分けに合わせる）。
+   * `<何か>` が、`R.<domain>.<usecase>`（2 段以上のたどり）、ユースケースの別名、オブジェクトの値の別名のプロパティ、
+   * `A.<usecase>`（領域の別名か、外の名前。定義に無いユースケースなら、あとで黙って飛ばす）のときだけ。
+   * `scenario.basics.X(…)` のように、式からユースケースが分からないものは、読まない（null）
+   */
+  const sceneCallOf = (call: ts.CallExpression): RefValue | null => {
+    const callee = unwrap(call.expression)
+    if (!ts.isPropertyAccessExpression(callee)) return null
+    const courseExpr = unwrap(callee.expression)
+    if (!ts.isPropertyAccessExpression(courseExpr)) return null
+    const course = courseExpr.name.text
+    if (!isCourse(course)) return null
+    const obj = unwrap(courseExpr.expression)
+    let usecase: string | null = null
+    if (ts.isPropertyAccessExpression(obj)) {
+      const inner = unwrap(obj.expression)
+      if (ts.isPropertyAccessExpression(inner)) {
+        usecase = obj.name.text
+      } else if (ts.isIdentifier(inner)) {
+        const props = objectAliases.get(inner.text)
+        const value = props?.get(obj.name.text)
+        if (value !== undefined) usecase = usecaseOfValue(value)
+        else if (props === undefined) usecase = obj.name.text
+      }
+    } else if (ts.isIdentifier(obj)) {
+      usecase = usecaseAliases.get(obj.text) ?? null
+    }
+    if (usecase === null) return null
+    return { usecase, course, scene: callee.name.text, call: true }
+  }
+
   const out: { ref: RefValue; node: ts.Node }[] = []
   const visit = (node: ts.Node): void => {
+    if (ts.isCallExpression(node)) {
+      const ref = sceneCallOf(node)
+      if (ref !== null) out.push({ ref, node })
+    }
     if (ts.isObjectLiteralExpression(node) && isRefShape(node)) {
       const enclosing = enclosingFunction(node)
       if (enclosing !== null && usesParameter(node, enclosing.fn)) {

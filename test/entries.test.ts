@@ -1,8 +1,9 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterAll, describe, expect, it } from "vitest"
 import { run } from "../src/command.js"
+import { readDiagramData } from "../src/core/data.js"
 import { buildDiagram } from "../src/core/diagram.js"
 import { NO_FACTS, type SceneDef, type UsecaseDef, type UsecaseFacts } from "../src/core/model.js"
 import { splitSceneName } from "../src/core/sceneName.js"
@@ -132,6 +133,111 @@ export const C = { usecase: "elsewhere", course: "basics", scene: "システム�
       `${file}:1: restock の basics に、シーン「システムは無いシーン」が無い（入口 MCP）`,
       `${file}:2: restock の goals に、シーン「システムは一覧を読む」が無い（入口 MCP）`
     ])
+  })
+})
+
+describe("例外の入口: 入口のファイルの中の、シーンを作る式（SPEC 4.4.1 節）", () => {
+  const dir = mkdtempSync(join(tmpdir(), "robustive-d-entry-calls-"))
+  afterAll(() => rmSync(dir, { recursive: true, force: true }))
+
+  it("R.<領域>.<ユースケース>.<コース>.<シーン>(…) と、別名を通した式を、入口のデータと同じに読む", () => {
+    const file = join(dir, "handler.ts")
+    writeFileSync(
+      file,
+      `import { R } from "@domain/usecases"
+const S = R.shop.restock
+const G = { stock: R.shop.restock }
+export const handle = async () => {
+  await R.shop.restock.alternatives.システムは一覧を読む().interactedBy(actor)
+  await S.basics.システムは在庫に足す().interactedBy(actor)
+  await G.stock.goals.システムは記録する().interactedBy(actor)
+  await R.shop.elsewhere.basics.システムは何か().interactedBy(actor)
+  await scenario.basics.システムは在庫に足す()
+}
+`
+    )
+    const r = readEntries([{ boundary: "OAuth", actor: "Google", path: file }], [RESTOCK])
+    expect(r.warnings).toEqual([])
+    expect(r.entries.get("restock")).toEqual([
+      { scene: "システムは一覧を読む", boundary: "OAuth", actor: "Google" },
+      { scene: "システムは在庫に足す", boundary: "OAuth", actor: "Google" },
+      { scene: "システムは記録する", boundary: "OAuth", actor: "Google" }
+    ])
+    expect(r.calls).toEqual([
+      { file, line: 5, usecase: "restock", course: "alternatives", scene: "システムは一覧を読む" },
+      { file, line: 6, usecase: "restock", course: "basics", scene: "システムは在庫に足す" },
+      { file, line: 7, usecase: "restock", course: "goals", scene: "システムは記録する" }
+    ])
+  })
+
+  it("定義に無いシーンは、警告する。データの形と重ねても、入口は 1 つ", () => {
+    const file = join(dir, "both.ts")
+    writeFileSync(
+      file,
+      `export const JOB = { usecase: "restock", course: "basics", scene: "サービスは予定を確かめる" }
+export const run = () => R.shop.restock.basics.サービスは予定を確かめる()
+export const bad = () => R.shop.restock.basics.システムは無いシーン()
+`
+    )
+    const r = readEntries([{ boundary: "Timer", actor: "サービス", path: file }], [RESTOCK])
+    expect(r.entries.get("restock")).toEqual([
+      { scene: "サービスは予定を確かめる", boundary: "Timer", actor: "サービス" }
+    ])
+    expect(r.warnings).toEqual([
+      `${file}:3: restock の basics に、シーン「システムは無いシーン」が無い（入口 Timer）`
+    ])
+  })
+
+  it("CLI: 入口のファイルの中の式は、図に入口として出て、読めなかった式に数えない。入口でないファイルの同じ式は、言う", () => {
+    const scenes = join(dir, "signIn.ts")
+    writeFileSync(
+      scenes,
+      `export type SignInScenes = {
+  basics: { ユーザはサインインする: {}; システムはアカウントを確かめる: {} }
+  alternatives: {}
+  goals: { システムはサインインを終える: {} }
+}
+`
+    )
+    const src = join(dir, "src")
+    mkdirSync(src)
+    const handler = join(src, "oauthHandler.ts")
+    const code = `import { R } from "@domain/usecases"
+export const go = () => R.auth.signIn.basics.システムはアカウントを確かめる()
+`
+    writeFileSync(handler, code)
+    writeFileSync(join(src, "helper.ts"), code)
+    const out = join(dir, "out")
+    const stderr: string[] = []
+    const io = { stdout: () => undefined, stderr: (t: string) => stderr.push(t) }
+    const args = [scenes, "--source", src, "--out", out, "--relayout"]
+    // 入口として渡さなければ、両方のファイルの式を言う
+    expect(run(["generate", ...args], io)).toBe(0)
+    expect(stderr.join("")).toContain("読めなかった、シーンを作る式（2）")
+    stderr.length = 0
+    // 入口として渡せば（--source にも入っている）、そのファイルの式だけ、言わない
+    const entry = ["--entry", `OAuthコールバック=Google:${handler}`]
+    expect(run(["generate", ...args, ...entry], io)).toBe(0)
+    const err = stderr.join("")
+    expect(err).toContain("読めなかった、シーンを作る式（1）")
+    expect(err).toContain(
+      `${join(src, "helper.ts")}:2: signIn: basics/システムはアカウントを確かめる`
+    )
+    expect(err).not.toContain(`${handler}:2`)
+    const made = readdirSync(out).filter((f) => f.endsWith(".robustive.svg"))
+    expect(made).toEqual(["signIn.robustive.svg"])
+    const svg = readFileSync(join(out, "signIn.robustive.svg"), "utf8")
+    const data = readDiagramData(svg)
+    const ids = data?.rows.map((r) => r.id) ?? []
+    expect(ids).toContain("actor:Google")
+    expect(ids).toContain("boundary:OAuthコールバック")
+    expect(ids).toContain("actor:Google->boundary:OAuthコールバック")
+    expect(
+      ids.some((id) =>
+        id.startsWith("boundary:OAuthコールバック->control:basics/システムはアカウントを確かめる")
+      )
+    ).toBe(true)
+    expect(run(["check", ...args.filter((a) => a !== "--relayout"), ...entry], io)).toBe(0)
   })
 })
 

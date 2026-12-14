@@ -5,6 +5,13 @@
   "description": "Robustive-ts の Scenes の定義から、ロバストネス図（SVG）を作る CLI",
   "type": "module",
   "bin": "dist/cli.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
   "files": [
     "dist"
   ],

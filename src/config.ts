@@ -1,0 +1,44 @@
+/**
+ * 設定のファイル `robustive.config.ts` の形（SPEC 8.2 節）。
+ * パッケージの外へ出す（`defineConfig` と、型）。Node にも、コンパイラにも寄らない
+ */
+
+/** 画面の外の入口（SPEC 4.4.1 節。`--entry` に当たる） */
+export interface RobustiveEntry {
+  /** バウンダリの名前（`MCP`） */
+  readonly boundary: string
+  /** アクターの名前（`エージェント`） */
+  readonly actor: string
+  /** 入口のコードの、ファイルかフォルダ（設定のファイルのあるフォルダから見た道） */
+  readonly files: readonly string[]
+}
+
+/** 設定。道は、設定のファイルのあるフォルダから見たもの */
+export interface RobustiveConfig {
+  /**
+   * 定義のある所。フォルダなら、直下の `.ts` のうち定義のあるものを `out` へ、直下のフォルダ（ドメイン）の
+   * 直下の `.ts` のうち定義のあるものを `out/<ドメイン>` へ出す。ファイルの並びなら、その全部を `out` へ出す
+   */
+  readonly usecases: string | readonly string[]
+  /** 図を出すフォルダ（`--out`。ドメインがあれば `--root`） */
+  readonly out: string
+  /** behavior、choreography、画面のコードのフォルダかファイル（`--source`） */
+  readonly source?: readonly string[]
+  /** 使う側の `tsconfig.json`（`--project`） */
+  readonly project?: string
+  /** 画面の外の入口（`--entry`） */
+  readonly entries?: readonly RobustiveEntry[]
+  /** 図の横幅の上限（`--max-width`。0 で上限なし） */
+  readonly maxWidth?: number
+  /** 始める関数の名前（`--trigger`） */
+  readonly trigger?: string
+  /** 移る関数の名前（`--navigate`） */
+  readonly navigate?: string
+  /** 画面の一覧の値の名前（`--views`） */
+  readonly views?: string
+}
+
+/** 設定を、そのまま返す（型の検査のため） */
+export function defineConfig(config: RobustiveConfig): RobustiveConfig {
+  return config
+}

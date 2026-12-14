@@ -50,6 +50,7 @@ yarn editor:build  # esbuild で、エディタ（VS Code の拡張。editor/）
 yarn format        # prettier で整形
 yarn examples      # build のあと。examples/diagrams と examples/app/diagrams の図を、--relayout で作り直す
 node dist/cli.js generate <Scenes のファイル…> [--source <フォルダかファイル…>] [--project <tsconfig>] [--trigger <名前>] [--navigate <名前>] [--views <名前>] [--entry "<バウンダリ>=<アクター>:<ファイルかフォルダ>"…] [--max-width <数>] --out <フォルダ> [--root <根のフォルダ>] [--relayout]   # 今の図があれば、位置を引き継ぐ。1 つの画面から 2 つ以上の操作が始まれば、操作ごとに分ける
+node dist/cli.js generate|check [<Scenes のファイル…>] [--config <ファイル>] [--relayout]   # 流したフォルダに robustive.config.ts があれば（か、--config で渡せば）、引数の代わりに、設定から読む（docs/SPEC.md の 8.2 節。見本は examples/app/robustive.config.ts）。Scenes のファイルを渡せば、そのユースケースだけ
 node dist/cli.js check <generate と同じ引数>   # 今の図が定義とずれていないか（書き換えない。ずれ、重なり、分けた図の不足と余りで 1）
 node dist/cli.js show <図のファイル…> [--json]   # 図の中身と警告（直し方の手がかりつき）。図のファイルだけを読む
 node dist/cli.js move <図> <記号の id> <列>,<行>   # エディタと同じ直し方。ほかに label <図> <線の id> <t>、name <図> <記号の id> below|above|left|right、split|merge <図> <記号の id>。置けなければ書き換えずに 1。id は単引用符で囲む

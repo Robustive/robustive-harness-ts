@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process"
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
-import { dirname, join, resolve } from "node:path"
+import { dirname, isAbsolute, join, relative, resolve } from "node:path"
 import {
   DEFAULT_MAX_WIDTH,
   FORMAT_VERSION,
@@ -39,7 +39,9 @@ import {
   runDiagramCommand,
   type DiagramCommand
 } from "./diagramCommands.js"
-import { readCode, type CodeResult, type UnreadReason } from "./read/code.js"
+import { readCode, type CodeResult, type UnreadReason, type UnreadSceneCall } from "./read/code.js"
+import { CONFIG_FILE, ConfigError, configGroups, loadConfig } from "./read/config.js"
+import type { RobustiveConfig } from "./config.js"
 import { parseEntrySpec, readEntries, type EntrySpec } from "./read/entries.js"
 import { readTypeEntities } from "./read/entities.js"
 import { loadProject, type Project } from "./read/project.js"
@@ -50,6 +52,7 @@ export const USAGE = `使い方: robustive-d generate <Scenes のファイル…
                      [--trigger <名前>] [--navigate <名前>] [--views <名前>] [--out <フォルダ>] [--max-width <数>]
                      [--relayout] [--root <フォルダ>] [--entry "<バウンダリ>=<アクター>:<ファイルかフォルダ>"]…
         robustive-d check <generate と同じ引数>
+        robustive-d generate|check [<Scenes のファイル…>] [--relayout] [--config <設定のファイル>]
 
   generate                       図を作る。出力先に今の図があれば、位置を引き継ぐ
   check                          今の図が、定義とずれていないかを確かめる（ファイルは書き換えない）
@@ -68,7 +71,11 @@ export const USAGE = `使い方: robustive-d generate <Scenes のファイル…
                                  すぐ下のフォルダであること。中身は、すぐ下の、目次のあるフォルダの全部から
   --entry "<バウンダリ>=<アクター>:<ファイルかフォルダ>"
                                  画面の外の入口（MCP の道具、定期のジョブなど）。そのコードの { usecase, course, scene }
-                                 のデータを読み、アクター → バウンダリ → 入るシーン、を図に足す。いくつでも
+                                 のデータと、シーンを作る式 R.<領域>.<ユースケース>.<コース>.<シーン>(…) を読み、
+                                 アクター → バウンダリ → 入るシーン、を図に足す。いくつでも
+  --config <設定のファイル>      設定のファイル。無ければ、流したフォルダの robustive.config.ts を探す。設定があれば、
+                                 ほかの引数の代わりに、それを使う（一緒に渡せるのは、Scenes のファイルと --relayout
+                                 だけ。Scenes のファイルを渡せば、そのユースケースだけを流す）
 
 図を見る・直す（図のファイルだけを読む）:
 ${DIAGRAM_USAGE}`
@@ -86,6 +93,8 @@ export interface Io {
    * 無ければ、そのフォルダで git に訊く。git の管理の外は null
    */
   readonly git?: (dir: string) => TocGit | null
+  /** 設定のファイル（robustive.config.ts）を探す、流したフォルダ。無ければ、今のフォルダ（試験が渡す） */
+  readonly cwd?: () => string
 }
 
 /** git に、読む命令だけで訊く（シェルを通さない）。失敗したら null */
@@ -272,17 +281,134 @@ export function run(argv: readonly string[], io: Io): number {
     return 0
   }
 
-  let options: GenerateOptions
+  let runs: readonly GenerateOptions[]
   try {
-    options = parseGenerateArgs(rest)
+    runs = optionsOf(rest, io)
   } catch (e) {
-    if (e instanceof UsageError) {
+    if (e instanceof UsageError || e instanceof ConfigError) {
       io.stderr(`誤り: ${e.message}\n\n${USAGE}`)
       return 2
     }
     throw e
   }
-  return command === "check" ? check(options, io) : generate(options, io)
+  // 設定のファイルで、ドメインごとに分けたときは、組ごとに流す（引数で、ドメインごとに流すのと同じ）。全部を流してから、符号を決める
+  let code = 0
+  for (const options of runs) {
+    const r = command === "check" ? check(options, io) : generate(options, io)
+    code = Math.max(code, r)
+  }
+  return code
+}
+
+/** 設定のファイルがあるとき、一緒に渡せない引数（SPEC 8.2 節） */
+const CONFIG_EXCLUSIVE: readonly string[] = [...SINGLE, "--source", "--entry"]
+
+/**
+ * 引数から、流す組を作る。設定のファイル（`--config` か、流したフォルダの robustive.config.ts）があれば、それから作る
+ * （SPEC 8.2 節）。無ければ、今までどおり、引数だけから 1 組
+ */
+function optionsOf(args: readonly string[], io: Io): GenerateOptions[] {
+  let configArg: string | null = null
+  const rest: string[] = []
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i] ?? ""
+    let value: string | undefined
+    if (arg === "--config") {
+      value = args[i + 1]
+      i++
+    } else if (arg.startsWith("--config=")) {
+      value = arg.slice("--config=".length)
+    } else {
+      rest.push(arg)
+      continue
+    }
+    if (value === undefined || value === "" || value.startsWith("--")) {
+      throw new UsageError("--config に、値が無い")
+    }
+    if (configArg !== null) throw new UsageError("--config が 2 つある")
+    configArg = value
+  }
+  let configPath: string | null = configArg
+  if (configArg !== null) {
+    if (!existsSync(configArg))
+      throw new UsageError(`--config の設定のファイルが無い: ${configArg}`)
+  } else {
+    const found = join(io.cwd?.() ?? process.cwd(), CONFIG_FILE)
+    if (existsSync(found)) configPath = relative(process.cwd(), found) || CONFIG_FILE
+  }
+  if (configPath === null) return [parseGenerateArgs(rest)]
+
+  // 設定のファイルがあるとき、一緒に渡せるのは、Scenes のファイル、--relayout、--config だけ
+  const given: string[] = []
+  let relayout = false
+  for (const arg of rest) {
+    if (arg === "--relayout") {
+      relayout = true
+      continue
+    }
+    if (arg.startsWith("-")) {
+      const eq = arg.indexOf("=")
+      const name = arg.startsWith("--") && eq > 0 ? arg.slice(0, eq) : arg
+      if (CONFIG_EXCLUSIVE.includes(name)) {
+        throw new UsageError(
+          `設定のファイル（${configPath}）があるときは、${name} を渡せない（設定に書く）`
+        )
+      }
+      throw new UsageError(`知らない引数: ${arg}`)
+    }
+    given.push(arg)
+  }
+  return configRuns(configPath, loadConfig(configPath), given, relayout)
+}
+
+/** 設定から、流す組を作る。道は、設定のファイルのあるフォルダから見たものを、流したフォルダから見たものに直す */
+function configRuns(
+  configPath: string,
+  config: RobustiveConfig,
+  given: readonly string[],
+  relayout: boolean
+): GenerateOptions[] {
+  const base = relative(process.cwd(), dirname(resolve(configPath)))
+  const pathOf = (p: string): string => (isAbsolute(p) ? p : join(base, p))
+  const sources = (config.source ?? []).map(pathOf)
+  if (
+    sources.length === 0 &&
+    (config.trigger !== undefined || config.navigate !== undefined || config.views !== undefined)
+  ) {
+    throw new UsageError(`${configPath}: trigger、navigate、views は、source と一緒に使う`)
+  }
+  const usecases =
+    typeof config.usecases === "string" ? pathOf(config.usecases) : config.usecases.map(pathOf)
+  let groups = configGroups(usecases, pathOf(config.out))
+  // Scenes のファイルを渡せば、そのユースケースだけ（設定の usecases に無いファイルは、誤り）
+  if (given.length > 0) {
+    const all = new Set(groups.flatMap((g) => g.files.map((f) => resolve(f))))
+    for (const f of given) {
+      if (!all.has(resolve(f))) throw new UsageError(`${f} は、設定の usecases に無い`)
+    }
+    const wanted = new Set(given.map((f) => resolve(f)))
+    groups = groups
+      .map((g) => ({ ...g, files: g.files.filter((f) => wanted.has(resolve(f))) }))
+      .filter((g) => g.files.length > 0)
+  }
+  const entries: EntrySpec[] = (config.entries ?? []).flatMap((e) =>
+    e.files.map((f) => ({ boundary: e.boundary, actor: e.actor, path: pathOf(f) }))
+  )
+  // 全体の目次は、ドメインの組の、終わりの 1 つで書く（引数で、ドメインごとに --root を渡して流したときと、同じ中身）
+  const lastRooted = groups.reduce((last, g, i) => (g.root !== null ? i : last), -1)
+  return groups.map((g, i) => ({
+    files: g.files,
+    out: g.out,
+    sources,
+    project: config.project === undefined ? null : pathOf(config.project),
+    trigger: config.trigger ?? "trigger",
+    navigate: config.navigate ?? "navigateTo",
+    views: config.views ?? "Views",
+    maxWidth: config.maxWidth ?? DEFAULT_MAX_WIDTH,
+    relayout,
+    root: i === lastRooted ? g.root : null,
+    entries
+  }))
 }
 
 interface Loaded {
@@ -352,7 +478,7 @@ function load(options: GenerateOptions, io: Io): LoadResult | null {
   if (failed) return null
 
   const usecases = all.map((u) => u.usecase)
-  const code =
+  const read =
     options.sources.length > 0
       ? readCode(sourceFiles, usecases, {
           trigger: options.trigger,
@@ -361,7 +487,7 @@ function load(options: GenerateOptions, io: Io): LoadResult | null {
           project
         })
       : null
-  for (const w of code?.warnings ?? []) io.stderr(`警告: ${w}\n`)
+  for (const w of read?.warnings ?? []) io.stderr(`警告: ${w}\n`)
 
   // `--entry`: 画面の外の入口（SPEC 4.4.1 節）
   let entries: ReturnType<typeof readEntries> | null = null
@@ -374,6 +500,18 @@ function load(options: GenerateOptions, io: Io): LoadResult | null {
     }
     for (const w of entries.warnings) io.stderr(`警告: ${w}\n`)
   }
+
+  // 入口のファイルの中で、入口として読んだ、シーンを作る式は、読めなかった式に数えない（例外の入口。SPEC 4.4.1 節）。
+  // `--source` と `--entry` で、同じファイルの道の書き方が違ってもよいように、絶対の道で比べる
+  const entryCalls = new Set(
+    (entries?.calls ?? []).map((c) => callId(resolve(c.file), c.line, c.usecase, c.course, c.scene))
+  )
+  const counted = (u: UnreadSceneCall): boolean =>
+    !entryCalls.has(callId(resolve(u.file), u.line, u.usecase, u.course, u.scene))
+  const code: CodeResult | null =
+    read === null || entryCalls.size === 0
+      ? read
+      : { ...read, unread: read.unread.filter(counted), excused: read.excused.filter(counted) }
 
   const typeEntities = new Map<string, readonly { scene: string; entity: EntityRef }[]>()
   if (project !== null) {
@@ -725,6 +863,17 @@ function check(options: GenerateOptions, io: Io): number {
   printRedList(red, io)
   printUnreadList(read, io)
   return failed ? 1 : 0
+}
+
+/** シーンを作る式を、ファイル、行、ユースケース、コース、鍵で見分ける */
+function callId(
+  file: string,
+  line: number,
+  usecase: string,
+  course: string,
+  scene: string
+): string {
+  return [file, String(line), usecase, course, scene].join("\0")
 }
 
 function errorCode(e: unknown): string {
