@@ -1,6 +1,6 @@
 # TASK-TREE
 
-最終更新: 2026-12-14（robustive-java-poc の申し送り（書き方の決まりの正を robustive-d に置く）を、T-7 の段取りにした）
+最終更新: 2026-12-14（つながりの読み方を広げる（引数の既定値、呼び出しの結果の変数）のを、T-7.1 に足した）
 
 状態: `[ ]` 未着手、`[~]` 進行中、`[x]` 完了、`[?]` ユーザーの確かめ待ち。節の番号は、`docs/SPEC.md` の節。
 
@@ -116,7 +116,9 @@
 - [~] T-7.1 段 1: 読めなかった、シーンを作る式を言う（SPEC の 4.8 節。初めは警告。`@from` で補われていれば通す）
   - [x] 検査を入れた（`generate` と `check` の終わりに一覧。落とさない）
   - [x] Inspector（main の写し）と `prototype-boilerplate` で流した: Inspector 2、`prototype-boilerplate` 7。どれも、本当に読めていない式
-  - [?] 見つかった 3 つの形（HTTP の入口、引数の既定値、渡した設定の中）を、読めるようにするか
+  - [x] 引数の既定値と、呼び出しの結果の変数の式を、たどる（ユーザーの決定。SPEC の 4.3 節）。Inspector は 2 → 1。`prototype-boilerplate` は 7 のまま。Inspector の organization の subscribe の 10 枚は、線が増えるので、この版を使うときに、作り直しが要る
+  - [?] 値を渡している呼び出しからも、既定値の線を引くか。`prototype-boilerplate` の 7 件を、ファイルをまたいでつなぐか（SPEC の 10 節の 8）
+  - [?] HTTP の入口の形を、どう扱うか（SPEC の 10 節の 8）
   - [?] 落とす（終わりの符号 1）に上げるか。`@from` の逃げ道を残すか（SPEC の 10 節の 8）
 - [ ] T-7.2 段 2: 規約の文（`rules/typescript.md`）を持つ。よい例・悪い例を、読み手の試験の入力にする
 - [ ] T-7.3 段 3: 配る命令（`rules sync`、`rules check`）

@@ -176,8 +176,29 @@ export function readCode(
     // このファイルで宣言した変数の名前（領域の別名を除き、`X.<名前>` の `X` が、これなら、ユースケースは分からない）
     const localNames = new Set<string>()
     const keyAliases = new Map<string, { usecase: string; course: Course }>()
-    const addFunction = (name: string, body: ts.Node): void => {
+    // 名前が出ていれば、関数の中のほかに、たどる所（SPEC 4.3 節の「関数でない名前も、たどる」）
+    // - 関数の名前から、その関数の引数の既定値の式（関数の中と同じく、名前だけで引き当てる）
+    const defaults = new Map<string, ts.Node[]>()
+    // - 呼び出しの結果を入れた変数の名前から、その宣言の届く範囲と、引数に渡した関数とオブジェクト。
+    //   `result` のような、よくある名前が、ほかの処理の中の、別の変数に当たらないよう、範囲の中の名前だけを引き当てる
+    const callResults = new Map<string, { scope: ts.Node; nodes: readonly ts.Node[] }[]>()
+    const addFunction = (
+      name: string,
+      body: ts.Node,
+      parameters: readonly ts.ParameterDeclaration[]
+    ): void => {
       functions.set(name, [...(functions.get(name) ?? []), body])
+      const inits = parameters.flatMap((p) => (p.initializer ? [p.initializer] : []))
+      if (inits.length > 0) defaults.set(name, [...(defaults.get(name) ?? []), ...inits])
+    }
+    /** 名前（値として使われている所）が指す、呼び出しの結果の変数の、たどる所。届く範囲の、最も内側の宣言だけ */
+    const callResultOf = (id: ts.Identifier): readonly ts.Node[] => {
+      let best: { scope: ts.Node; nodes: readonly ts.Node[] } | null = null
+      for (const c of callResults.get(id.text) ?? []) {
+        if (id.pos < c.scope.pos || id.end > c.scope.end) continue
+        if (best === null || c.scope.pos >= best.scope.pos) best = c
+      }
+      return best?.nodes ?? []
     }
     /** オブジェクトの別名のプロパティの値から、ユースケースの名前（`R.<domain>.<usecase>` か、ユースケースの別名） */
     const usecaseOfValue = (expr: ts.Expression): string | null => {
@@ -200,14 +221,29 @@ export function readCode(
     }
     const collectNames = (node: ts.Node): void => {
       if (ts.isFunctionDeclaration(node) && node.name && node.body) {
-        addFunction(node.name.text, node.body)
+        addFunction(node.name.text, node.body, node.parameters)
       } else if (ts.isVariableDeclaration(node) && node.initializer) {
         const init = unwrap(node.initializer)
         if (ts.isIdentifier(node.name)) {
           const name = node.name.text
           localNames.add(name)
           if (ts.isArrowFunction(init) || ts.isFunctionExpression(init)) {
-            addFunction(name, init.body)
+            addFunction(name, init.body, init.parameters)
+          } else if (ts.isCallExpression(init)) {
+            // `const h = create(backend, { goalsByStatus: { 401: (scenario) => … } })`: 引数に渡した関数と
+            // オブジェクトの中（渡した設定の中の関数は、その変数を使う処理の中で、呼ばれうる）。ほかの引数は、見ない
+            const nodes = init.arguments.filter((a) => {
+              const u = unwrap(a)
+              return (
+                ts.isArrowFunction(u) ||
+                ts.isFunctionExpression(u) ||
+                ts.isObjectLiteralExpression(u)
+              )
+            })
+            if (nodes.length > 0) {
+              const scope = declarationScope(node)
+              callResults.set(name, [...(callResults.get(name) ?? []), { scope, nodes }])
+            }
           } else if (
             ts.isPropertyAccessExpression(init) &&
             init.name.text !== "keys" &&
@@ -345,9 +381,14 @@ export function readCode(
         }
         // 同じファイルの関数の名前が、値として出ていれば（呼ぶ `f(…)`、処理の値そのもの `[A.X]: f`、
         // 条件式の枝、引数として渡す `outcome(…, f)`）、その関数の中も、たどる（SPEC 4.3 節）。
-        // 関数でない名前は、`functions` に無いので、たどらない。同じ関数は、2 度たどらない
+        // 関数の引数の既定値と、呼び出しの結果を入れた変数の、渡した関数とオブジェクトの中も、たどる。
+        // ほかの、関数でない名前は、たどらない。同じ所は、2 度たどらない（互いを指しても、止まる）
         if (ts.isIdentifier(node) && isValueReference(node)) {
-          for (const body of functions.get(node.text) ?? []) {
+          for (const body of [
+            ...(functions.get(node.text) ?? []),
+            ...(defaults.get(node.text) ?? []),
+            ...callResultOf(node)
+          ]) {
             if (visited.has(body)) continue
             visited.add(body)
             walk(body)
@@ -624,6 +665,27 @@ function branchesOf(e: ts.Expression): ts.Expression[] {
   const u = unwrap(e)
   if (ts.isConditionalExpression(u)) return [...branchesOf(u.whenTrue), ...branchesOf(u.whenFalse)]
   return [u]
+}
+
+/**
+ * 変数の宣言が届く範囲（囲む、最も内側のブロック、関数、ファイルなど）。`var` も、同じに見る（関数の中の、
+ * ブロックをまたいで使う形は、たどれない）
+ */
+function declarationScope(decl: ts.VariableDeclaration): ts.Node {
+  for (let n: ts.Node = decl.parent; ; n = n.parent) {
+    if (
+      ts.isBlock(n) ||
+      ts.isSourceFile(n) ||
+      ts.isModuleBlock(n) ||
+      ts.isCaseBlock(n) ||
+      ts.isForStatement(n) ||
+      ts.isForInStatement(n) ||
+      ts.isForOfStatement(n) ||
+      ts.isFunctionLike(n)
+    ) {
+      return n
+    }
+  }
 }
 
 /** 名前が、囲む関数の引数の名前か */
