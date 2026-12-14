@@ -1,6 +1,6 @@
 # TASK-TREE
 
-最終更新: 2026-12-14（npm に登録して依存として使う前提と、gen:code、check の決定を受けて、T-5.1 と T-6 を直した）
+最終更新: 2026-12-14（robustive-java-poc の申し送り（書き方の決まりの正を robustive-d に置く）を、T-7 の段取りにした）
 
 状態: `[ ]` 未着手、`[~]` 進行中、`[x]` 完了、`[?]` ユーザーの確かめ待ち。節の番号は、`docs/SPEC.md` の節。
 
@@ -108,3 +108,17 @@
 - [x] T-6.1 `gen:diagram`（コードから図を作る）: `generate` が、そのまま当たる
 - [?] T-6.2 `gen:code`（SPEC の 1.2 節。behavior、choreography、試験の雛形。ファイルは初めの 1 回だけ作り、あとは足りない分を標準出力に出す）。確かめ待ち: 雛形の文の形、置き場と名前、引数（SPEC の 10 節の 6）
 - [?] T-6.3 `check`（口の名前は、長いので `check:code-diagram` から改めた。SPEC の 1.3 節。今の `check` に、シナリオとコードの食い違いで落とす検査を足す）。確かめ待ち: 分かっていて残す赤の通し方（SPEC の 10 節の 7）
+
+## T-7 書き方の決まりの正を、robustive-d に置く（robustive-java-poc の申し送り）
+
+元: robustive-java-poc の `docs/handoff/robustive-d-rules.md`（段 1 から段 7。どれも案）。ユーザーの決定: 全部の段を段取りに入れ、段 1 から着手。段 2 からは、その段に入るときに確かめてから、SPEC に書く。
+
+- [~] T-7.1 段 1: 読めなかった、シーンを作る式を言う（SPEC の 4.8 節。初めは警告。`@from` で補われていれば通す）
+  - [ ] Inspector と `prototype-boilerplate` で流して、出たものを確かめる
+  - [?] 落とす（終わりの符号 1）に上げるか。`@from` の逃げ道を残すか（SPEC の 10 節の 8）
+- [ ] T-7.2 段 2: 規約の文（`rules/typescript.md`）を持つ。よい例・悪い例を、読み手の試験の入力にする
+- [ ] T-7.3 段 3: 配る命令（`rules sync`、`rules check`）
+- [ ] T-7.4 段 4: 命令の名前を揃え、npm に出す（T-5.1 と同じ確かめ待ち。出すのは人）
+- [ ] T-7.5 段 5: プロダクトの側の置き換え（`prototype-boilerplate`、Inspector。robustive-d の外）
+- [ ] T-7.6 段 6: `gen:code`（T-6.2）。申し送りの決めること: Java の道具（robustive-java-poc の `tools/scene-contract/`）を入れるか、シーンが動く側の書き方（`@frontend` か、名前で書き分けるか）、アクターと権限の表の照らし、シナリオを始めてよいシーン
+- [ ] T-7.7 段 7: Java の読み手（実行時の依存を足すなら、ユーザーに確かめる）
