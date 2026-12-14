@@ -100,13 +100,14 @@ export const behavior = {
   const out = join(dir, "diagrams")
   const args = [scenes, "--source", src, "--out", out]
   const list = [
-    "読めなかった、シーンを作る式（1）:\n",
+    "読めなかった、シーンを作る式（2）:\n",
     `  ${helpers}:1: order: goals/システムは出す — このファイルに、order の処理の表が無い\n`,
-    "    直し方: order の振る舞いの処理（鍵のある処理）の中に移す。または、定義の「システムは出す」に @from を書く\n",
-    "@from で補った、読めなかった式: 1（定義の @from: 1）\n"
+    "    直し方: order の振る舞いの処理（鍵のある処理）の中に移す\n",
+    `  ${helpers}:2: order: alternatives/システムは断る — このファイルに、order の処理の表が無い\n`,
+    "    直し方: order の振る舞いの処理（鍵のある処理）の中に移す\n"
   ].join("")
 
-  it("generate と check の終わりに、一覧と @from の数を出す。警告なので、終わりの符号は変えない", () => {
+  it("generate と check の終わりに、一覧を出す（@from のあるシーンも言う）。警告なので、終わりの符号は変えない", () => {
     const generated = runCapture(["generate", ...args])
     expect(generated.code).toBe(0)
     expect(generated.stderr.endsWith(list)).toBe(true)
@@ -119,6 +120,5 @@ export const behavior = {
     const r = runCapture(["generate", scenes, "--out", join(dir, "plain")])
     expect(r.code).toBe(0)
     expect(r.stderr).not.toContain("読めなかった、シーンを作る式")
-    expect(r.stderr).not.toContain("@from で補った")
   })
 })

@@ -409,7 +409,7 @@ trigger(R.shop.order.basics.ユーザは押す())
 trigger(sceneOf())
 `
   )
-  const { unread, excused, facts } = readCode([helpers, behavior, screen], scenes, OPTIONS)
+  const { unread, facts } = readCode([helpers, behavior, screen], scenes, OPTIONS)
 
   it("線の先にも、操作の始まりにもならなかった式を、3 つの理由に分けて、ファイルを読む順、行の順に返す", () => {
     expect(unread).toEqual([
@@ -419,6 +419,14 @@ trigger(sceneOf())
         usecase: "order",
         course: "goals",
         scene: "システムは出す",
+        reason: "no-table"
+      },
+      {
+        file: helpers,
+        line: 2,
+        usecase: "order",
+        course: "alternatives",
+        scene: "システムは断る",
         reason: "no-table"
       },
       {
@@ -476,9 +484,8 @@ export const behavior = {
     ).toBe(false)
   })
 
-  it("@from のあるシーンを作る式は、出さずに、別に数える", () => {
-    expect(unread.some((u) => u.scene === "システムは断る")).toBe(false)
-    expect(excused).toEqual([
+  it("@from のあるシーンを作る式も、読めなかった式として出す", () => {
+    expect(unread.filter((u) => u.scene === "システムは断る")).toEqual([
       {
         file: helpers,
         line: 2,
@@ -491,12 +498,11 @@ export const behavior = {
   })
 
   it("定義に無いユースケース、定義に無いシーン、ユースケースの分からない式は、出さない", () => {
-    expect(unread.filter((u) => u.file === helpers).map((u) => u.line)).toEqual([1])
+    expect(unread.filter((u) => u.file === helpers).map((u) => u.line)).toEqual([1, 2])
   })
 
   it("見本のアプリでは、読めなかった式が無い", () => {
     const r = readCode(collectSourceFiles([join(APP, "src")]), usecases, OPTIONS)
     expect(r.unread).toEqual([])
-    expect(r.excused).toEqual([])
   })
 })

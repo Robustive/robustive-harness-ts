@@ -509,9 +509,7 @@ function load(options: GenerateOptions, io: Io): LoadResult | null {
   const counted = (u: UnreadSceneCall): boolean =>
     !entryCalls.has(callId(resolve(u.file), u.line, u.usecase, u.course, u.scene))
   const code: CodeResult | null =
-    read === null || entryCalls.size === 0
-      ? read
-      : { ...read, unread: read.unread.filter(counted), excused: read.excused.filter(counted) }
+    read === null || entryCalls.size === 0 ? read : { ...read, unread: read.unread.filter(counted) }
 
   const typeEntities = new Map<string, readonly { scene: string; entity: EntityRef }[]>()
   if (project !== null) {
@@ -584,29 +582,19 @@ const UNREAD_REASONS: Readonly<Record<UnreadReason, (usecase: string) => string>
 /**
  * 読めなかった、シーンを作る式の一覧（SPEC 4.8 節）。警告で、終わりの符号は変えない。
  * 1 件に、ファイルと行、作っているシーン、理由、直し方。並びは、ファイルを読む順、行の順。
- * 作るシーンに `@from` があるので言わなかった式があれば、その数（と、定義の `@from` の数）を 1 行で出す。
- * コードを読まなかったときと、どちらの件も無いときは、何も出さない
+ * 作るシーンに `@from` があっても、言う。コードを読まなかったときと、1 件も無いときは、何も出さない
  */
-function printUnreadList({ items, code }: LoadResult, io: Io): void {
+function printUnreadList({ code }: LoadResult, io: Io): void {
   if (code === null) return
-  const { unread, excused } = code
+  const { unread } = code
   if (unread.length > 0) {
     io.stderr(`読めなかった、シーンを作る式（${unread.length}）:\n`)
     for (const u of unread) {
       io.stderr(
         `  ${u.file}:${u.line}: ${u.usecase}: ${u.course}/${u.scene} — ${UNREAD_REASONS[u.reason](u.usecase)}\n`
       )
-      io.stderr(
-        `    直し方: ${u.usecase} の振る舞いの処理（鍵のある処理）の中に移す。または、定義の「${u.scene}」に @from を書く\n`
-      )
+      io.stderr(`    直し方: ${u.usecase} の振る舞いの処理（鍵のある処理）の中に移す\n`)
     }
-  }
-  const fromCount = items.reduce(
-    (n, { usecase }) => n + usecase.scenes.reduce((m, s) => m + s.from.length, 0),
-    0
-  )
-  if (excused.length > 0) {
-    io.stderr(`@from で補った、読めなかった式: ${excused.length}（定義の @from: ${fromCount}）\n`)
   }
 }
 

@@ -1,0 +1,693 @@
+# TypeScript の書き方の決まり（robustive-d で図を作るコード）
+
+この文は、robustive-d が、Robustive-ts のコードから、ロバストネス図を作るときに、何を手がかりにするかを書いたもの。読み手は、コードを書く人と、エージェント。書く前に読む。
+
+- robustive-d は、コードを実行せず、構文だけを読む。決まりの外の書き方は、図の線が欠けるか、警告になる。
+- 読めない書き方に、読み手を合わせない。コードを、シナリオに合う形に直す。効率や共通化より、シナリオのとおりに読めることを取る。
+- **警告は、`check` が落とさなくても、直す。**
+
+## 決まりの一覧
+
+| # | 決まり | 見る検査 |
+| --- | --- | --- |
+| 1 | シーンを作るのは、その振る舞いの処理の中か、そこから呼ぶ、同じファイルの関数の中だけ | 読めなかった式 |
+| 2 | 処理の鍵は、`keys` の別名（`[B.X]`）で書く | 読めなかった式 |
+| 3 | 処理の外でシーンを作ってよいのは、入口として渡したファイルの中だけ | 読めなかった式 |
+| 4 | シーンを作るのは、次へ進むためだけ | 文だけ |
+| 5 | 出た警告は、落ちなくても、直す | 文だけ |
+| 6 | 画面は、`trigger(R.<領域>.<ユースケース>.<コース>.<シーン>(…))` で始める | 画面の読み手の警告 |
+| 7 | goals で画面を移るときは、`navigateTo(Boundaries.X)` | 文だけ |
+| 8 | 画面の一覧は、`Boundaries` と `Views` の形で持つ | 文だけ |
+| 9 | 画面の外の入口は、入るシーンを、データ（`{ usecase, course, scene }`）で書き、入口として渡す | 入口の警告 |
+| 10 | 注記（`@from`、`@boundary`、`@actor`、`@entity`）は、コードで読めない所だけに使う | 一部 |
+
+「読めなかった式」は、`generate` と `check` の終わりに出る、「読めなかった、シーンを作る式」の一覧。1 件に、ファイルと行、作っているシーン、理由、直し方が出る。理由は、次の 3 つ。
+
+| 理由 | 意味 |
+| --- | --- |
+| 処理の表が無い | そのファイルに、そのユースケースの処理の表（`[B.X]: …`）が無い。振る舞いのファイルの外で、作っている |
+| たどれない関数の中 | 処理の表はあるが、どの処理からも、たどれない所で作っている |
+| 鍵が読めない処理の中 | 処理の鍵を、`keys` の別名でなく、文字で直に書いている |
+
+## 例の題材
+
+例は、図書館で本を借りるアプリ。ユースケースは 2 つ。
+
+- `lendBook`: 利用者が、本を借りる。
+- `remindOverdue`: 定期のジョブが、延滞の知らせを送る。
+
+例の中の `R` は、Robustive-ts で作る、ユースケースの一覧（`R.<領域>.<ユースケース>`）。`scenario` は、そのユースケースのシナリオ。例のファイルの道は、プロダクトの根からのもの。
+
+例の前の `<!-- example: … -->` の行は、robustive-d の試験が、例を取り出して、読み手に流すための印。例を写すときは、要らない。
+
+<!-- example: shared common src/domain/usecases/library/lendBook.ts -->
+```ts
+import type { Empty } from "@robustive/robustive-ts"
+
+/** 本を借りる */
+export type LendBookScenes = {
+  basics: {
+    ユーザは貸出ボタンを押す: { bookId: string }
+    システムは貸出の上限を確かめる: { bookId: string }
+    上限に達していない場合_システムは貸出を記録する: { bookId: string }
+  }
+  alternatives: {
+    上限に達している場合_システムは返却を促す: Empty
+  }
+  goals: {
+    システムは貸出の完了を表示する: Empty
+    システムは返却のお願いを表示する: Empty
+  }
+}
+```
+
+<!-- example: shared common src/domain/usecases/library/remindOverdue.ts -->
+```ts
+import type { Empty } from "@robustive/robustive-ts"
+
+/** 延滞の知らせを送る */
+export type RemindOverdueScenes = {
+  basics: {
+    サービスは延滞を確かめる: Empty
+    延滞がある場合_システムは知らせを送る: { loanIds: string[] }
+  }
+  alternatives: {
+    システムは届かなかった知らせを記録する: { loanId: string }
+  }
+  goals: {
+    システムは送った数を記録する: { count: number }
+  }
+}
+```
+
+画面の一覧（決まり 8）。
+
+<!-- example: shared common src/domain/boundaries.ts -->
+```ts
+/** 画面の一覧。id と、人が読む名前だけを持つ（道は、持たない） */
+export const Boundaries = {
+  book: { id: "book", name: "本の詳細" },
+  loanDone: { id: "loanDone", name: "貸出の完了" },
+  myLoans: { id: "myLoans", name: "借りている本" }
+} as const
+```
+
+例を流すための、`tsconfig.json`（`Boundaries` の値を、型からたどるのに使う）。
+
+<!-- example: shared common tsconfig.json -->
+```json
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "jsx": "preserve",
+    "strict": true,
+    "noEmit": true
+  },
+  "include": ["src"]
+}
+```
+
+## 1. シーンを作るのは、処理の中か、そこから呼ぶ、同じファイルの関数の中だけ
+
+### 理由
+
+読み手は、処理の表の鍵（`[B.X]`）ごとに、その処理の中で作るシーン（`scenario.<コース>.Y(…)`）を拾い、「X から Y へ」の線にする。処理が、同じファイルの関数の名前を出していれば（呼ぶ、値として置く、引数として渡す）、その関数の中も、たどる。
+
+次の所で作るシーンは、どの処理から来るかが、決まらない。線が欠ける。
+
+- 別のファイルの関数の中（共通の手伝いのファイルなど）
+- 関数の引数の既定値の中
+- 呼び出しの結果を入れた変数を作る式の中（`const g = create({ … () => scenario.goals.X() … })`）
+
+共通化は、捨てる。同じ形が、いくつかの処理に出てよい。
+
+### よい例
+
+<!-- example: handler-makes-scene good src/behaviors/lendBook.behavior.ts -->
+```ts
+import type { Scenario } from "@robustive/robustive-ts"
+import { R } from "../domain/usecases"
+import type { LendBookScenes } from "../domain/usecases/library/lendBook"
+
+export interface LoanStore {
+  countLoans(bookId: string): Promise<number>
+  record(bookId: string): Promise<void>
+}
+
+const LIMIT = 5
+
+export const lendBookBehavior = (scenario: Scenario<LendBookScenes>, store: LoanStore) => {
+  const { basics: B, alternatives: A } = R.library.lendBook.keys
+
+  /** 処理から呼ぶ、同じファイルの関数。この中で作るシーンも、線になる */
+  const judge = (count: number, bookId: string) =>
+    count < LIMIT
+      ? scenario.just(scenario.basics.上限に達していない場合_システムは貸出を記録する({ bookId }))
+      : scenario.just(scenario.alternatives.上限に達している場合_システムは返却を促す())
+
+  return {
+    [B.ユーザは貸出ボタンを押す]: ({ bookId }: { bookId: string }) =>
+      scenario.just(scenario.basics.システムは貸出の上限を確かめる({ bookId })),
+    [B.システムは貸出の上限を確かめる]: async ({ bookId }: { bookId: string }) =>
+      judge(await store.countLoans(bookId), bookId),
+    [B.上限に達していない場合_システムは貸出を記録する]: async ({ bookId }: { bookId: string }) => {
+      await store.record(bookId)
+      return scenario.just(scenario.goals.システムは貸出の完了を表示する())
+    },
+    [A.上限に達している場合_システムは返却を促す]: () =>
+      scenario.just(scenario.goals.システムは返却のお願いを表示する())
+  }
+}
+```
+
+### 悪い例
+
+別のファイルの関数の中で、作る（理由: 処理の表が無い）。
+
+<!-- example: scene-in-other-file bad src/behaviors/loanRules.ts -->
+```ts
+import { R } from "../domain/usecases"
+
+/** 上限を超えたときの次のシーン（共通の手伝い） */
+export const overLimit = () =>
+  R.library.lendBook.alternatives.上限に達している場合_システムは返却を促す()
+```
+
+<!-- example: scene-in-other-file bad src/behaviors/lendBook.behavior.ts -->
+```ts
+import type { Scenario } from "@robustive/robustive-ts"
+import { R } from "../domain/usecases"
+import type { LendBookScenes } from "../domain/usecases/library/lendBook"
+import { overLimit } from "./loanRules"
+
+export const lendBookBehavior = (
+  scenario: Scenario<LendBookScenes>,
+  countLoans: (bookId: string) => Promise<number>
+) => {
+  const { basics: B } = R.library.lendBook.keys
+  return {
+    [B.システムは貸出の上限を確かめる]: async ({ bookId }: { bookId: string }) =>
+      (await countLoans(bookId)) < 5
+        ? scenario.just(scenario.basics.上限に達していない場合_システムは貸出を記録する({ bookId }))
+        : scenario.just(overLimit())
+  }
+}
+```
+
+引数の既定値の中で、作る（理由: たどれない関数の中）。
+
+<!-- example: scene-in-default-argument bad src/behaviors/lendBook.behavior.ts -->
+```ts
+import type { Scenario } from "@robustive/robustive-ts"
+import { R } from "../domain/usecases"
+import type { LendBookScenes } from "../domain/usecases/library/lendBook"
+
+export const lendBookBehavior = (
+  scenario: Scenario<LendBookScenes>,
+  countLoans: (bookId: string) => Promise<number>
+) => {
+  const { basics: B } = R.library.lendBook.keys
+
+  const judge = (
+    count: number,
+    bookId: string,
+    over = () => scenario.alternatives.上限に達している場合_システムは返却を促す()
+  ) =>
+    count < 5
+      ? scenario.just(scenario.basics.上限に達していない場合_システムは貸出を記録する({ bookId }))
+      : scenario.just(over())
+
+  return {
+    [B.システムは貸出の上限を確かめる]: async ({ bookId }: { bookId: string }) =>
+      judge(await countLoans(bookId), bookId)
+  }
+}
+```
+
+呼び出しの結果を入れた変数を作る式の中で、作る（理由: たどれない関数の中）。
+
+<!-- example: scene-in-call-result bad src/behaviors/lendBook.behavior.ts -->
+```ts
+import type { Scenario } from "@robustive/robustive-ts"
+import { R } from "../domain/usecases"
+import type { LendBookScenes } from "../domain/usecases/library/lendBook"
+import { createLimitGuard } from "./limitGuard"
+
+export const lendBookBehavior = (
+  scenario: Scenario<LendBookScenes>,
+  countLoans: (bookId: string) => Promise<number>
+) => {
+  const { basics: B } = R.library.lendBook.keys
+
+  const guard = createLimitGuard({
+    limit: 5,
+    onOver: () => scenario.alternatives.上限に達している場合_システムは返却を促す()
+  })
+
+  return {
+    [B.システムは貸出の上限を確かめる]: async ({ bookId }: { bookId: string }) =>
+      scenario.just(
+        guard.check(await countLoans(bookId), () =>
+          scenario.basics.上限に達していない場合_システムは貸出を記録する({ bookId })
+        )
+      )
+  }
+}
+```
+
+### 見る検査
+
+読めなかった式（警告）。
+
+## 2. 処理の鍵は、`keys` の別名で書く
+
+### 理由
+
+読み手は、`const { basics: B } = R.<領域>.<ユースケース>.keys` の別名を通した鍵（`[B.X]`）だけを、処理の鍵として読む。鍵の別名から、どのユースケースの、どのコースの処理かが決まる。文字で直に書いた鍵（`X: …`、`["X"]: …`）は、どのユースケースの処理か、決まらない。その処理の中で作るシーンは、線にならない。
+
+### よい例
+
+<!-- example: key-alias good src/behaviors/lendBook.behavior.ts -->
+```ts
+import type { Scenario } from "@robustive/robustive-ts"
+import { R } from "../domain/usecases"
+import type { LendBookScenes } from "../domain/usecases/library/lendBook"
+
+export const lendBookBehavior = (scenario: Scenario<LendBookScenes>) => {
+  const { alternatives: A } = R.library.lendBook.keys
+  return {
+    [A.上限に達している場合_システムは返却を促す]: () =>
+      scenario.just(scenario.goals.システムは返却のお願いを表示する())
+  }
+}
+```
+
+### 悪い例
+
+鍵を、文字で直に書く（理由: 鍵が読めない処理の中）。
+
+<!-- example: key-as-text bad src/behaviors/lendBook.behavior.ts -->
+```ts
+import type { Scenario } from "@robustive/robustive-ts"
+import { R } from "../domain/usecases"
+import type { LendBookScenes } from "../domain/usecases/library/lendBook"
+
+export const lendBookBehavior = (scenario: Scenario<LendBookScenes>) => {
+  const { basics: B } = R.library.lendBook.keys
+  return {
+    [B.ユーザは貸出ボタンを押す]: ({ bookId }: { bookId: string }) =>
+      scenario.just(scenario.basics.システムは貸出の上限を確かめる({ bookId })),
+    上限に達している場合_システムは返却を促す: () =>
+      scenario.just(scenario.goals.システムは返却のお願いを表示する())
+  }
+}
+```
+
+### 見る検査
+
+読めなかった式（警告）。
+
+## 3. 処理の外でシーンを作ってよいのは、入口として渡したファイルの中だけ
+
+### 理由
+
+画面の外から始まるユースケースには、ふつうの口を通らず、自分でシーンを作って始める所がある（外のサービスからの呼び返しなど）。読み手は、入口として渡したファイルの中の、シーンを作る式（`R.<領域>.<ユースケース>.<コース>.<シーン>(…)`）を、そのシーンに入る入口と読む。入口として渡していないファイルで、処理の外で作る式は、決まり 1 と同じく、読めなかった式になる。
+
+入口は、設定のファイル（`robustive.config.ts`）の `entries` で渡す。なぜ例外かを、コメントで書く。
+
+### よい例
+
+<!-- example: entry-file-makes-scene good src/webhooks/mailBounced.ts -->
+```ts
+import { R } from "../domain/usecases"
+import { usecases } from "../app/usecases"
+
+/** メールのサービスが、届かなかった知らせを送ってくる口 */
+export async function onMailBounced(body: { loanId: string }): Promise<void> {
+  await usecases.run(
+    R.library.remindOverdue.alternatives.システムは届かなかった知らせを記録する({
+      loanId: body.loanId
+    })
+  )
+}
+```
+
+<!-- example: entry-file-makes-scene good robustive.config.ts -->
+```ts
+import { defineConfig } from "robustive-d"
+
+export default defineConfig({
+  usecases: ["src/domain/usecases/library/remindOverdue.ts"],
+  source: ["src"],
+  project: "tsconfig.json",
+  out: "diagrams",
+  entries: [
+    // メールのサービスの呼び返しは、ふつうの口を通らず、ここでシーンを作って始める
+    { boundary: "Mail", actor: "メールのサービス", files: ["src/webhooks"] }
+  ]
+})
+```
+
+### 悪い例
+
+入口として渡していないファイルで、作る（理由: 処理の表が無い）。
+
+<!-- example: scene-outside-entry bad src/services/mailer.ts -->
+```ts
+import { R } from "../domain/usecases"
+import { usecases } from "../app/usecases"
+
+export async function sendReminder(loanId: string, send: () => Promise<boolean>): Promise<void> {
+  if (!(await send())) {
+    await usecases.run(
+      R.library.remindOverdue.alternatives.システムは届かなかった知らせを記録する({ loanId })
+    )
+  }
+}
+```
+
+### 見る検査
+
+読めなかった式（警告）。入口として渡したファイルの中の式は、数えない。
+
+## 4. シーンを作るのは、次へ進むためだけ
+
+### 理由
+
+読み手は、処理の中で作るシーンを、全部、次へ進む先と読む。進まないのに作ると（ログに書く、比べる、など）、嘘の線が、図に出る。
+
+次の形は、書かない（線「システムは貸出の上限を確かめる → システムは返却のお願いを表示する」が、嘘で出る）。
+
+```ts
+[B.システムは貸出の上限を確かめる]: async ({ bookId }) => {
+  log.info(scenario.goals.システムは返却のお願いを表示する())
+  return scenario.just(scenario.basics.上限に達していない場合_システムは貸出を記録する({ bookId }))
+}
+```
+
+### 見る検査
+
+文だけ。機械では、見分けない。
+
+## 5. 出た警告は、落ちなくても、直す
+
+### 理由
+
+`check` は、読めなかった式などの警告では、落ちない。それでも、警告は、図と、コードと、シナリオが、ずれている印。出たら、コードを直す。直せないとき（読み手の足りない所など）は、黙って残さず、人に知らせる。
+
+### 見る検査
+
+文だけ。
+
+## 6. 画面は、`trigger(R.<領域>.<ユースケース>.<コース>.<シーン>(…))` で始める
+
+### 理由
+
+読み手は、画面のファイル（`.vue`、`.tsx`）の中の `trigger(…)` の引数から、どのユースケースの、どのシーンを始めるかを読む。その画面が、アクターの操作を受けるバウンダリになる。ユースケースは、式から分かる形で書く（`R.<領域>.<ユースケース>`、または、同じファイルの別名 `const L = R.library.lendBook`）。引数で受けたユースケースから作ると、どのユースケースか分からない。
+
+### よい例
+
+画面のファイル。決まり 8 の `Views` に載せる。
+
+<!-- example: book-page good src/screens/BookPage.tsx -->
+```tsx
+import { R } from "../domain/usecases"
+import { trigger } from "../app/usecases"
+
+export function BookPage({ bookId }: { bookId: string }) {
+  return (
+    <button onClick={() => trigger(R.library.lendBook.basics.ユーザは貸出ボタンを押す({ bookId }))}>
+      借りる
+    </button>
+  )
+}
+```
+
+### 悪い例
+
+ユースケースを、引数で受けて作る（警告: ユースケースが分からない）。
+
+<!-- example: trigger-without-usecase bad src/screens/StartButton.tsx -->
+```tsx
+import type { LendBookScenes } from "../domain/usecases/library/lendBook"
+import type { Usecase } from "../app/usecases"
+import { trigger } from "../app/usecases"
+
+export function StartButton(props: { usecase: Usecase<LendBookScenes>; bookId: string }) {
+  const { usecase, bookId } = props
+  return (
+    <button onClick={() => trigger(usecase.basics.ユーザは貸出ボタンを押す({ bookId }))}>
+      借りる
+    </button>
+  )
+}
+```
+
+### 見る検査
+
+画面の読み手の警告（`trigger の引数から、ユースケースが分からない` など）。
+
+## 7. goals で画面を移るときは、`navigateTo(Boundaries.X)`
+
+### 理由
+
+読み手は、goals の処理（鍵 `[G.X]`）の中の `navigateTo(…)` を見て、そのシーンの先に、移る先のバウンダリを置く。引数が `Boundaries` の項目なら、型をたどって、その `name` をバウンダリの名前にする（設定の `project` が要る）。道の文字を渡すと、その文字が、そのまま名前になる。呼ばなければ、「（元の画面）」になる。
+
+### よい例
+
+<!-- example: navigate-to-boundary good src/frontend/lendBook.mutation.ts -->
+```ts
+import { R } from "../domain/usecases"
+import { Boundaries } from "../domain/boundaries"
+import { navigateTo } from "../app/navigation"
+
+const { goals: G } = R.library.lendBook.keys
+
+export const lendBookMutation = {
+  [G.システムは貸出の完了を表示する]: () => navigateTo(Boundaries.loanDone),
+  [G.システムは返却のお願いを表示する]: () => navigateTo(Boundaries.myLoans)
+}
+```
+
+### 悪い例
+
+道の文字を渡す（バウンダリの名前が「/loans/done」になる）。
+
+```ts
+[G.システムは貸出の完了を表示する]: () => navigateTo("/loans/done")
+```
+
+### 見る検査
+
+文だけ。よい例が、`Boundaries` の名前のバウンダリになることは、robustive-d の試験が見る。
+
+## 8. 画面の一覧は、`Boundaries` と `Views` の形で持つ
+
+### 理由
+
+画面を始めるバウンダリ（決まり 6）と、goals の移る先（決まり 7）を、同じ名前にそろえるため。
+
+- `Boundaries`: 画面の一覧。id と、人が読む名前（`name`）だけを持つ。`as const` を付ける（名前を、型から読むため）。
+- `Views`: 道と、画面のファイルとの対応。`Boundaries` と、同じ鍵でそろえる。`name` に `Boundaries.X.id` を書き、`component` に、画面のファイルを読み込んだ名前を書く。
+
+読み手は、`Views` の `component` の import をたどって、画面のファイルを得る。`trigger(…)` のある画面のファイルは、`Boundaries` の名前のバウンダリになる。部品のファイルなら、import を逆にたどって、画面まで上る。`Views` が無いと、ファイルの名前（`BookPage`）がバウンダリの名前になる（設定に `project` があれば、警告も出る）。
+
+### よい例
+
+`Boundaries` は、例の題材の `src/domain/boundaries.ts`。`BookPage` は、決まり 6 のよい例の画面。`BookPage` の操作を受けるバウンダリは、「本の詳細」になる。
+
+<!-- example: book-page good src/screens/views.ts -->
+```ts
+import { Boundaries } from "../domain/boundaries"
+import { BookPage } from "./BookPage"
+
+export const Views = {
+  book: { name: Boundaries.book.id, path: "/books/:bookId", component: BookPage }
+}
+```
+
+### 悪い例
+
+道を、`Boundaries` の外の文字で持つ（バウンダリの名前が、ファイルの名前と、道の文字になり、そろわない）。
+
+```ts
+export const routes = [{ path: "/books/:bookId", component: BookPage }]
+```
+
+### 見る検査
+
+文だけ。よい例が、`Boundaries` の名前のバウンダリになることは、robustive-d の試験が見る。
+
+## 9. 画面の外の入口は、入るシーンを、データで書き、入口として渡す
+
+### 理由
+
+画面の外から始まるユースケース（定期のジョブ、エージェントの道具など）は、画面のコードに `trigger(…)` が無い。そのままでは、図に、アクターが出ない。読み手は、入口のファイルの中の、`{ usecase, course, scene }` の形のオブジェクトを、入るシーンと読む。
+
+- `usecase` と `course` は、文字で書く。
+- `scene` は、文字か、`keys` の別名（`B.X`）で書く。
+- 同じファイルの関数が、引数から組み立てる形（`const job = (scene, course) => ({ usecase: "…", course, scene })`）も読む。
+- 入口は、設定のファイルの `entries` で渡す（バウンダリの名前、アクターの名前、ファイルかフォルダ）。
+
+### よい例
+
+<!-- example: entry-data good src/jobs/overdueJob.ts -->
+```ts
+import { R } from "../domain/usecases"
+
+const { basics: B } = R.library.remindOverdue.keys
+
+/** 毎朝、延滞を確かめる */
+export const overdueJob = {
+  usecase: "remindOverdue",
+  course: "basics",
+  scene: B.サービスは延滞を確かめる,
+  cron: "0 8 * * *"
+} as const
+```
+
+<!-- example: entry-data good robustive.config.ts -->
+```ts
+import { defineConfig } from "robustive-d"
+
+export default defineConfig({
+  usecases: ["src/domain/usecases/library/remindOverdue.ts"],
+  source: ["src"],
+  project: "tsconfig.json",
+  out: "diagrams",
+  entries: [{ boundary: "Timer", actor: "サービス", files: ["src/jobs"] }]
+})
+```
+
+### 悪い例
+
+`scene` を、ほかの値から引く（警告: 入口の、シーンが読めない）。
+
+<!-- example: entry-scene-lookup bad src/jobs/overdueJob.ts -->
+```ts
+const SCENES = { overdue: "サービスは延滞を確かめる" } as const
+
+export const overdueJob = {
+  usecase: "remindOverdue",
+  course: "basics",
+  scene: SCENES.overdue,
+  cron: "0 8 * * *"
+} as const
+```
+
+<!-- example: entry-scene-lookup bad robustive.config.ts -->
+```ts
+import { defineConfig } from "robustive-d"
+
+export default defineConfig({
+  usecases: ["src/domain/usecases/library/remindOverdue.ts"],
+  source: ["src"],
+  project: "tsconfig.json",
+  out: "diagrams",
+  entries: [{ boundary: "Timer", actor: "サービス", files: ["src/jobs"] }]
+})
+```
+
+### 見る検査
+
+入口の警告（`… の入口（Timer）の、シーンが読めない`、`… に、シーン「…」が無い（入口 Timer）`）。
+
+## 10. 注記は、コードで読めない所だけに使う
+
+### 理由
+
+注記は、Scenes の型の JSDoc に書く。コードから読めない所を補う。
+
+| タグ | 付ける所 | 意味 |
+| --- | --- | --- |
+| `@actor <名前>` | `ユーザは` のシーン | この操作を行うアクター。無ければ「ユーザ」 |
+| `@boundary <名前>` | `ユーザは` のシーン、goals のシーン | 操作を受けるバウンダリ。goals では、移る先の画面。コードから読んだ名前より、優先する |
+| `@from <シーン>` | 代替コースと goals のシーン | このシーンへ来る、元のシーン |
+| `@entity [名前]` | 型の宣言、シーンの引数 | エンティティである印 |
+
+- `@boundary` は、コードから読めない画面に使う（HTTP の道から入るもの、外のサイトへ送り出すもの、など）。
+- `@from` は、読めない書き方の逃げ道にしない。先に、コードを決まり 1〜3 の形に直す。`@from` を書いても、読めなかった式の警告は、消えない。
+- `@entity` は、型の宣言に付ける（その型を引数に持つ、全部のシーンに効く）。その場かぎりの型には、シーンの引数に付ける。
+
+### よい例
+
+<!-- example: annotations good src/domain/usecases/library/returnBook.ts -->
+```ts
+import type { Empty } from "@robustive/robustive-ts"
+
+/** @entity 本 */
+export type Book = { id: string; title: string }
+
+/** 返された本を受け付ける */
+export type ReturnBookScenes = {
+  basics: {
+    /**
+     * @actor 司書
+     * @boundary 返却カウンター
+     */
+    ユーザは返却を受け付ける: { bookId: string }
+    システムは返却を記録する: { book: Book }
+  }
+  alternatives: Empty
+  goals: {
+    システムは返却の完了を表示する: Empty
+  }
+}
+```
+
+<!-- example: annotations good src/behaviors/returnBook.behavior.ts -->
+```ts
+import type { Scenario } from "@robustive/robustive-ts"
+import { R } from "../domain/usecases"
+import type { Book, ReturnBookScenes } from "../domain/usecases/library/returnBook"
+
+export const returnBookBehavior = (
+  scenario: Scenario<ReturnBookScenes>,
+  findBook: (bookId: string) => Promise<Book>
+) => {
+  const { basics: B } = R.library.returnBook.keys
+  return {
+    [B.ユーザは返却を受け付ける]: async ({ bookId }: { bookId: string }) =>
+      scenario.just(scenario.basics.システムは返却を記録する({ book: await findBook(bookId) })),
+    [B.システムは返却を記録する]: () =>
+      scenario.just(scenario.goals.システムは返却の完了を表示する())
+  }
+}
+```
+
+### 悪い例
+
+`@from` で線を補って、別のファイルでシーンを作ったままにする（理由: 処理の表が無い。`@from` があっても、出る）。
+
+<!-- example: from-as-escape bad src/domain/usecases/library/renewLoan.ts -->
+```ts
+import type { Empty } from "@robustive/robustive-ts"
+
+/** 貸出を延ばす */
+export type RenewLoanScenes = {
+  basics: {
+    ユーザは延長ボタンを押す: { loanId: string }
+    システムは予約を確かめる: { loanId: string }
+  }
+  alternatives: Empty
+  goals: {
+    システムは延長の完了を表示する: Empty
+    /** @from システムは予約を確かめる */
+    システムは予約があることを表示する: Empty
+  }
+}
+```
+
+<!-- example: from-as-escape bad src/behaviors/renewRules.ts -->
+```ts
+import { R } from "../domain/usecases"
+
+/** 予約があるときの次のシーン（共通の手伝い） */
+export const reserved = () => R.library.renewLoan.goals.システムは予約があることを表示する()
+```
+
+### 見る検査
+
+一部。`@from` があっても、読めなかった式は出る（決まり 1 の検査）。ほかの注記の使い方は、文だけ。

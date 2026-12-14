@@ -39,10 +39,8 @@ export interface CodeResult {
   /** ユースケースの名前から、読んだこと */
   readonly facts: ReadonlyMap<string, UsecaseFacts>
   readonly warnings: readonly string[]
-  /** 読めなかった、シーンを作る式。作るシーンに `@from` の無いもの。ファイルを読む順、行の順 */
+  /** 読めなかった、シーンを作る式（作るシーンに `@from` があっても、言う）。ファイルを読む順、行の順 */
   readonly unread: readonly UnreadSceneCall[]
-  /** 読めなかった式のうち、作るシーンに `@from` があるので、言わないもの。並びは unread と同じ */
-  readonly excused: readonly UnreadSceneCall[]
 }
 
 interface MutableFacts {
@@ -120,16 +118,10 @@ export function readCode(
 ): CodeResult {
   const warnings: string[] = []
   const unread: UnreadSceneCall[] = []
-  const excused: UnreadSceneCall[] = []
   const known = new Map<string, Map<Course, Set<string>>>()
-  // `@from` のあるシーン（`<ユースケース>\0<コース>\0<鍵>`）
-  const withFrom = new Set<string>()
   for (const u of usecases) {
     const byCourse = new Map<Course, Set<string>>(COURSES.map((c) => [c, new Set<string>()]))
-    for (const s of u.scenes) {
-      byCourse.get(s.course)?.add(s.key)
-      if (s.from.length > 0) withFrom.add(`${u.name}\0${s.course}\0${s.key}`)
-    }
+    for (const s of u.scenes) byCourse.get(s.course)?.add(s.key)
     known.set(u.name, byCourse)
   }
   const facts = new Map<string, MutableFacts>(
@@ -555,16 +547,14 @@ export function readCode(
         const usecase = scene === null ? null : usecaseOfCall(scene)
         if (scene !== null && usecase !== null) {
           const { line } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile))
-          const entry: UnreadSceneCall = {
+          unread.push({
             file,
             line: line + 1,
             usecase,
             course: scene.course,
             scene: scene.key,
             reason: reasonOf(node, usecase)
-          }
-          if (withFrom.has(`${usecase}\0${scene.course}\0${scene.key}`)) excused.push(entry)
-          else unread.push(entry)
+          })
         }
       }
       ts.forEachChild(node, collectUnread)
@@ -616,7 +606,7 @@ export function readCode(
 
   const result = new Map<string, UsecaseFacts>()
   for (const [name, f] of facts) result.set(name, { ...f, entities: [] })
-  return { facts: result, warnings, unread, excused }
+  return { facts: result, warnings, unread }
 }
 
 /** `a ? X : Y` の枝を、外して並べる */

@@ -292,7 +292,7 @@ export const behavior = {
 }
 ```
 
-`R.<domain>.<usecase>` の `<usecase>` が、Scenes の型の名前（`SignInScenes` なら `signIn`）と合うものだけを使います。拾えないつながり（別のファイルの関数の中など）は、注記 `@from` で補います。
+`R.<domain>.<usecase>` の `<usecase>` が、Scenes の型の名前（`SignInScenes` なら `signIn`）と合うものだけを使います。拾えないつながり（別のファイルの関数の中など）は、コードを、読める形（その振る舞いの処理の中でシーンを作る形）に直します。書き方の決まりは、`rules/typescript.md` にあります。注記 `@from` は、線を足しますが、読めなかった式の警告は、消しません。
 
 ### 画面のコード: 操作を受けるバウンダリ
 
