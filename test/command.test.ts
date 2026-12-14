@@ -75,7 +75,7 @@ export type OrderScenes = {
     /** @from システムは確かめる */
     システムは断る: Empty
   }
-  goals: { システムは出す: Empty }
+  goals: { システムは出す: Empty; システムは知らせる: Empty }
 }
 `
   )
@@ -86,13 +86,15 @@ export type OrderScenes = {
     helpers,
     `export const toGoal = () => R.shop.order.goals.システムは出す()
 export const deny = () => R.shop.order.alternatives.システムは断る()
+export const notify = () => R.shop.order.goals.システムは知らせる()
 `
   )
   writeFileSync(
     join(src, "order.behavior.ts"),
     `const { basics: B } = R.shop.order.keys
 export const behavior = {
-  [B.ユーザは押す]: () => scenario.just(scenario.basics.システムは確かめる())
+  [B.ユーザは押す]: () => scenario.just(scenario.basics.システムは確かめる()),
+  [B.システムは確かめる]: () => scenario.just(scenario.goals.システムは知らせる())
 }
 `
   )
@@ -103,10 +105,11 @@ export const behavior = {
     "読めなかった、シーンを作る式（1）:\n",
     `  ${helpers}:1: order: goals/システムは出す — このファイルに、order の処理の表が無い\n`,
     "    直し方: order の振る舞いの処理（鍵のある処理）の中に移す。または、定義の「システムは出す」に @from を書く\n",
-    "@from で補った、読めなかった式: 1（定義の @from: 1）\n"
+    "@from で補った、読めなかった式: 1（定義の @from: 1）\n",
+    "もう線のあるシーンを作る、読めなかった式: 1\n"
   ].join("")
 
-  it("generate と check の終わりに、一覧と @from の数を出す。警告なので、終わりの符号は変えない", () => {
+  it("generate と check の終わりに、一覧と、@from の数と、もう線のあるシーンの数を出す。警告なので、終わりの符号は変えない", () => {
     const generated = runCapture(["generate", ...args])
     expect(generated.code).toBe(0)
     expect(generated.stderr.endsWith(list)).toBe(true)
@@ -120,5 +123,6 @@ export const behavior = {
     expect(r.code).toBe(0)
     expect(r.stderr).not.toContain("読めなかった、シーンを作る式")
     expect(r.stderr).not.toContain("@from で補った")
+    expect(r.stderr).not.toContain("もう線のある")
   })
 })

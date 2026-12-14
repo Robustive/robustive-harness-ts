@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterAll, describe, expect, it } from "vitest"
+import type { Course } from "../src/core/model.js"
 import { readCode } from "../src/read/code.js"
 import { readTypeEntities } from "../src/read/entities.js"
 import { loadProject } from "../src/read/project.js"
@@ -409,7 +410,7 @@ trigger(R.shop.order.basics.ユーザは押す())
 trigger(sceneOf())
 `
   )
-  const { unread, excused, facts } = readCode([helpers, behavior, screen], scenes, OPTIONS)
+  const { unread, excused, linked, facts } = readCode([helpers, behavior, screen], scenes, OPTIONS)
 
   it("線の先にも、操作の始まりにもならなかった式を、3 つの理由に分けて、ファイルを読む順、行の順に返す", () => {
     expect(unread).toEqual([
@@ -428,7 +429,13 @@ trigger(sceneOf())
         course: "goals",
         scene: "システムは出す",
         reason: "unreadable-key"
-      },
+      }
+    ])
+  })
+
+  it("作るシーンに、もう読めた線が入っていれば、出さずに、別に数える", () => {
+    // `システムは知らせる` へは、`[B.システムは決める]` の処理（`lost` をたどる）から、線が読めている
+    expect(linked).toEqual([
       {
         file: behavior,
         line: 8,
@@ -438,6 +445,44 @@ trigger(sceneOf())
         reason: "unreadable-key"
       }
     ])
+  })
+
+  it("読めた線は、どのファイルのものでも数える。並びの順の線だけのシーンは出す。@from のあるシーンは、読めた線があっても @from で数える", () => {
+    // 処理の表の無いファイルを、振る舞いのファイルより先に読む
+    const shared = join(dir, "shared.ts")
+    writeFileSync(
+      shared,
+      `export const done = () => R.shop.order.goals.システムは出す()
+export const next = () => R.shop.order.basics.システムは確かめる()
+export const deny = () => R.shop.order.alternatives.システムは断る()
+`
+    )
+    const file = join(dir, "linked.behavior.ts")
+    writeFileSync(
+      file,
+      `const { basics: B } = R.shop.order.keys
+export const behavior = {
+  [B.ユーザは押す]: () => scenario.just(scenario.alternatives.システムは断る()),
+  [B.システムは決める]: () => scenario.just(scenario.goals.システムは出す())
+}
+`
+    )
+    const r = readCode([shared, file], scenes, OPTIONS)
+    expect(r.facts.get("order")!.transitions).toEqual([
+      { from: "ユーザは押す", to: "システムは断る" },
+      { from: "システムは決める", to: "システムは出す" }
+    ])
+    const entry = (line: number, course: Course, scene: string) => ({
+      file: shared,
+      line,
+      usecase: "order",
+      course,
+      scene,
+      reason: "no-table"
+    })
+    expect(r.linked).toEqual([entry(1, "goals", "システムは出す")])
+    expect(r.unread).toEqual([entry(2, "basics", "システムは確かめる")])
+    expect(r.excused).toEqual([entry(3, "alternatives", "システムは断る")])
   })
 
   it("処理の表があっても、どの処理からもたどれない関数の中は、unreached", () => {
@@ -750,5 +795,6 @@ export const behavior = {
     const r = readCode(collectSourceFiles([join(APP, "src")]), usecases, OPTIONS)
     expect(r.unread).toEqual([])
     expect(r.excused).toEqual([])
+    expect(r.linked).toEqual([])
   })
 })

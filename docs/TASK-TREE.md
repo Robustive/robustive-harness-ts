@@ -1,6 +1,6 @@
 # TASK-TREE
 
-最終更新: 2026-12-14（既定値の線を絞る決定と、ファイルをまたぐ形は @from で補う決定を、T-7.1 に書いた）
+最終更新: 2026-12-14（読めなかった式の検査を絞る決定（もう線のあるシーンは言わない）を、T-7.1 に書いた）
 
 状態: `[ ]` 未着手、`[~]` 進行中、`[x]` 完了、`[?]` ユーザーの確かめ待ち。節の番号は、`docs/SPEC.md` の節。
 
@@ -118,7 +118,7 @@
   - [x] Inspector（main の写し）と `prototype-boilerplate` で流した: Inspector 2、`prototype-boilerplate` 7。どれも、本当に読めていない式
   - [x] 引数の既定値と、呼び出しの結果の変数の式を、たどる（ユーザーの決定。SPEC の 4.3 節）。Inspector は 2 → 1。`prototype-boilerplate` は 7 のまま。Inspector の organization の subscribe の 10 枚は、線が増えるので、この版を使うときに、作り直しが要る
   - [x] 既定値の線は、その引数を渡さない呼び出しからだけ引く（ユーザーの決定。SPEC の 4.3 節）。Inspector の subscribe で、作り直しが要る図は、10 枚から 2 枚に減った
-  - [ ] `prototype-boilerplate` の 7 件は、定義に `@from` を書いてもらう（ユーザーの決定。プロダクトの側。申し送りの段 5 で。規約の文には、段 2 で載せる）
+  - [x] もう、読めた線が入っているシーンを作る式は、言わない（ユーザーの決定。SPEC の 4.8 節。`prototype-boilerplate` の 7 件は、線が欠けているのでなく、フロントが goals を作り直す形だった。`@from` を書いてもらう決定は、改めた）。`prototype-boilerplate` は 7 → 0、Inspector は 1 のまま
   - [?] HTTP の入口の形を、どう扱うか（SPEC の 10 節の 8）
   - [?] 落とす（終わりの符号 1）に上げるか。`@from` の逃げ道を残すか（SPEC の 10 節の 8）
 - [ ] T-7.2 段 2: 規約の文（`rules/typescript.md`）を持つ。よい例・悪い例を、読み手の試験の入力にする
