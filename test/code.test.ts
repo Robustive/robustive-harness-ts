@@ -357,3 +357,146 @@ function noScenes() { return 1 }
     ])
   })
 })
+
+describe("readCode（読めなかった、シーンを作る式。SPEC 4.8 節）", () => {
+  const dir = mkdtempSync(join(tmpdir(), "robustive-d-code-"))
+  afterAll(() => rmSync(dir, { recursive: true, force: true }))
+  const scenes = parseScenesSource(
+    "x.ts",
+    `type Empty = Record<string, never>
+export type OrderScenes = {
+  basics: { ユーザは押す: Empty; システムは確かめる: Empty; システムは決める: Empty }
+  alternatives: {
+    /** @from システムは確かめる */
+    システムは断る: Empty
+  }
+  goals: { システムは出す: Empty; システムは知らせる: Empty }
+}`
+  ).usecases
+  // 共通の手伝いのファイル（処理の表が無い）
+  const helpers = join(dir, "helpers.ts")
+  writeFileSync(
+    helpers,
+    `export const toGoal = () => R.shop.order.goals.システムは出す()
+export const deny = () => R.shop.order.alternatives.システムは断る()
+export const other = () => R.shop.other.basics.ほかのシーン()
+export const missing = () => R.shop.order.goals.無いシーン()
+export const viaParam = (scenario) => scenario.goals.システムは出す()
+`
+  )
+  // 振る舞いのファイル（処理の表がある）
+  const behavior = join(dir, "order.behavior.ts")
+  writeFileSync(
+    behavior,
+    `const { basics: B } = R.shop.order.keys
+const step = () => scenario.basics.システムは決める()
+const lost = () => scenario.goals.システムは知らせる()
+export const behavior = {
+  [B.ユーザは押す]: () => scenario.just(scenario.basics.システムは確かめる()),
+  [B.システムは確かめる]: () => scenario.just(step()),
+  ["システムは決める"]: () => scenario.just(scenario.goals.システムは出す()),
+  システムは出す: () => R.shop.order.goals.システムは知らせる(),
+  [B.システムは決める]: () => lost
+}
+`
+  )
+  // 画面（始める呼び出し。直に渡すものと、手元の関数が返すもの）
+  const screen = join(dir, "Order.tsx")
+  writeFileSync(
+    screen,
+    `const sceneOf = () => R.shop.order.basics.ユーザは押す()
+trigger(R.shop.order.basics.ユーザは押す())
+trigger(sceneOf())
+`
+  )
+  const { unread, excused, facts } = readCode([helpers, behavior, screen], scenes, OPTIONS)
+
+  it("線の先にも、操作の始まりにもならなかった式を、3 つの理由に分けて、ファイルを読む順、行の順に返す", () => {
+    expect(unread).toEqual([
+      {
+        file: helpers,
+        line: 1,
+        usecase: "order",
+        course: "goals",
+        scene: "システムは出す",
+        reason: "no-table"
+      },
+      {
+        file: behavior,
+        line: 7,
+        usecase: "order",
+        course: "goals",
+        scene: "システムは出す",
+        reason: "unreadable-key"
+      },
+      {
+        file: behavior,
+        line: 8,
+        usecase: "order",
+        course: "goals",
+        scene: "システムは知らせる",
+        reason: "unreadable-key"
+      }
+    ])
+  })
+
+  it("処理の表があっても、どの処理からもたどれない関数の中は、unreached", () => {
+    // `lost` は、処理の値（`() => lost`）の中で、名前が出ているので、たどれる。名前の出ない関数だけが、たどれない
+    const file = join(dir, "flow.behavior.ts")
+    writeFileSync(
+      file,
+      `const { basics: B } = R.shop.order.keys
+const lost = () => scenario.goals.システムは知らせる()
+export const behavior = {
+  [B.ユーザは押す]: () => scenario.just(scenario.basics.システムは確かめる())
+}
+`
+    )
+    expect(readCode([file], scenes, OPTIONS).unread).toEqual([
+      {
+        file,
+        line: 2,
+        usecase: "order",
+        course: "goals",
+        scene: "システムは知らせる",
+        reason: "unreached"
+      }
+    ])
+  })
+
+  it("処理の中、たどれる関数の中、始める呼び出しの引数と、そこから返すものは、読めた式として出さない", () => {
+    expect(facts.get("order")!.transitions).toEqual([
+      { from: "ユーザは押す", to: "システムは確かめる" },
+      { from: "システムは確かめる", to: "システムは決める" },
+      { from: "システムは決める", to: "システムは知らせる" }
+    ])
+    expect(unread.filter((u) => u.file === screen)).toEqual([])
+    expect(
+      unread.some((u) => u.scene === "システムは確かめる" || u.scene === "システムは決める")
+    ).toBe(false)
+  })
+
+  it("@from のあるシーンを作る式は、出さずに、別に数える", () => {
+    expect(unread.some((u) => u.scene === "システムは断る")).toBe(false)
+    expect(excused).toEqual([
+      {
+        file: helpers,
+        line: 2,
+        usecase: "order",
+        course: "alternatives",
+        scene: "システムは断る",
+        reason: "no-table"
+      }
+    ])
+  })
+
+  it("定義に無いユースケース、定義に無いシーン、ユースケースの分からない式は、出さない", () => {
+    expect(unread.filter((u) => u.file === helpers).map((u) => u.line)).toEqual([1])
+  })
+
+  it("見本のアプリでは、読めなかった式が無い", () => {
+    const r = readCode(collectSourceFiles([join(APP, "src")]), usecases, OPTIONS)
+    expect(r.unread).toEqual([])
+    expect(r.excused).toEqual([])
+  })
+})

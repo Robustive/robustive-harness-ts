@@ -1,4 +1,7 @@
-import { describe, expect, it } from "vitest"
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { afterAll, describe, expect, it } from "vitest"
 import { run } from "../src/command.js"
 
 function runCapture(argv: string[]) {
@@ -56,5 +59,66 @@ describe("run", () => {
     const r = runCapture(["--help"])
     expect(r.code).toBe(0)
     expect(r.stdout).toContain("robustive-d generate")
+  })
+})
+
+describe("読めなかった、シーンを作る式の一覧（SPEC 4.8 節）", () => {
+  const dir = mkdtempSync(join(tmpdir(), "robustive-d-command-"))
+  afterAll(() => rmSync(dir, { recursive: true, force: true }))
+  const scenes = join(dir, "order.ts")
+  writeFileSync(
+    scenes,
+    `type Empty = Record<string, never>
+export type OrderScenes = {
+  basics: { ユーザは押す: Empty; システムは確かめる: Empty }
+  alternatives: {
+    /** @from システムは確かめる */
+    システムは断る: Empty
+  }
+  goals: { システムは出す: Empty }
+}
+`
+  )
+  const src = join(dir, "src")
+  mkdirSync(src)
+  const helpers = join(src, "helpers.ts")
+  writeFileSync(
+    helpers,
+    `export const toGoal = () => R.shop.order.goals.システムは出す()
+export const deny = () => R.shop.order.alternatives.システムは断る()
+`
+  )
+  writeFileSync(
+    join(src, "order.behavior.ts"),
+    `const { basics: B } = R.shop.order.keys
+export const behavior = {
+  [B.ユーザは押す]: () => scenario.just(scenario.basics.システムは確かめる())
+}
+`
+  )
+  writeFileSync(join(src, "Order.tsx"), `trigger(R.shop.order.basics.ユーザは押す())\n`)
+  const out = join(dir, "diagrams")
+  const args = [scenes, "--source", src, "--out", out]
+  const list = [
+    "読めなかった、シーンを作る式（1）:\n",
+    `  ${helpers}:1: order: goals/システムは出す — このファイルに、order の処理の表が無い\n`,
+    "    直し方: order の振る舞いの処理（鍵のある処理）の中に移す。または、定義の「システムは出す」に @from を書く\n",
+    "@from で補った、読めなかった式: 1（定義の @from: 1）\n"
+  ].join("")
+
+  it("generate と check の終わりに、一覧と @from の数を出す。警告なので、終わりの符号は変えない", () => {
+    const generated = runCapture(["generate", ...args])
+    expect(generated.code).toBe(0)
+    expect(generated.stderr.endsWith(list)).toBe(true)
+    const checked = runCapture(["check", ...args])
+    expect(checked.code).toBe(0)
+    expect(checked.stderr.endsWith(list)).toBe(true)
+  })
+
+  it("--source が無ければ、一覧を出さない", () => {
+    const r = runCapture(["generate", scenes, "--out", join(dir, "plain")])
+    expect(r.code).toBe(0)
+    expect(r.stderr).not.toContain("読めなかった、シーンを作る式")
+    expect(r.stderr).not.toContain("@from で補った")
   })
 })

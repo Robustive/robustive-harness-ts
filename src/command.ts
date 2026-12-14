@@ -39,7 +39,7 @@ import {
   runDiagramCommand,
   type DiagramCommand
 } from "./diagramCommands.js"
-import { readCode } from "./read/code.js"
+import { readCode, type CodeResult, type UnreadReason } from "./read/code.js"
 import { parseEntrySpec, readEntries, type EntrySpec } from "./read/entries.js"
 import { readTypeEntities } from "./read/entities.js"
 import { loadProject, type Project } from "./read/project.js"
@@ -291,8 +291,14 @@ interface Loaded {
   readonly facts: UsecaseFacts
 }
 
+/** 読んだ定義とコード。code は、`--source` が無ければ null */
+interface LoadResult {
+  readonly items: readonly Loaded[]
+  readonly code: CodeResult | null
+}
+
 /** 定義とコードを読む。読めなければ null（誤りは、標準エラーに出してある） */
-function load(options: GenerateOptions, io: Io): Loaded[] | null {
+function load(options: GenerateOptions, io: Io): LoadResult | null {
   const all: { file: string; usecase: UsecaseDef }[] = []
   let failed = false
   for (const file of options.files) {
@@ -379,7 +385,7 @@ function load(options: GenerateOptions, io: Io): Loaded[] | null {
     }
   }
 
-  return all.map(({ file, usecase }) => ({
+  const items = all.map(({ file, usecase }) => ({
     file,
     usecase,
     facts: {
@@ -390,6 +396,7 @@ function load(options: GenerateOptions, io: Io): Loaded[] | null {
       sourceRead: code !== null
     }
   }))
+  return { items, code }
 }
 
 /**
@@ -426,6 +433,42 @@ function printRedList(entries: readonly RedEntry[], io: Io): void {
     for (const { usecase, red } of list) {
       io.stderr(`  ${usecase}: ${red.scene} — ${red.files.join("、")}\n`)
     }
+  }
+}
+
+const UNREAD_REASONS: Readonly<Record<UnreadReason, (usecase: string) => string>> = {
+  "no-table": (usecase) => `このファイルに、${usecase} の処理の表が無い`,
+  unreached: () => "処理の表はあるが、どの処理からも、たどれない関数の中",
+  "unreadable-key": () =>
+    "鍵が読めない処理の中（鍵を、keys の別名でなく、文字で直に書いている、など）"
+}
+
+/**
+ * 読めなかった、シーンを作る式の一覧（SPEC 4.8 節）。警告で、終わりの符号は変えない。
+ * 1 件に、ファイルと行、作っているシーン、理由、直し方。並びは、ファイルを読む順、行の順。
+ * 作るシーンに `@from` があるので言わなかった式があれば、その数（と、定義の `@from` の数）を 1 行で出す。
+ * コードを読まなかったときと、どちらの件も無いときは、何も出さない
+ */
+function printUnreadList({ items, code }: LoadResult, io: Io): void {
+  if (code === null) return
+  const { unread, excused } = code
+  if (unread.length > 0) {
+    io.stderr(`読めなかった、シーンを作る式（${unread.length}）:\n`)
+    for (const u of unread) {
+      io.stderr(
+        `  ${u.file}:${u.line}: ${u.usecase}: ${u.course}/${u.scene} — ${UNREAD_REASONS[u.reason](u.usecase)}\n`
+      )
+      io.stderr(
+        `    直し方: ${u.usecase} の振る舞いの処理（鍵のある処理）の中に移す。または、定義の「${u.scene}」に @from を書く\n`
+      )
+    }
+  }
+  const fromCount = items.reduce(
+    (n, { usecase }) => n + usecase.scenes.reduce((m, s) => m + s.from.length, 0),
+    0
+  )
+  if (excused.length > 0) {
+    io.stderr(`@from で補った、読めなかった式: ${excused.length}（定義の @from: ${fromCount}）\n`)
   }
 }
 
@@ -552,8 +595,9 @@ function checkRootToc(root: string, io: Io): boolean {
 }
 
 function generate(options: GenerateOptions, io: Io): number {
-  const loaded = load(options, io)
-  if (loaded === null) return 1
+  const read = load(options, io)
+  if (read === null) return 1
+  const loaded = read.items
   mkdirSync(options.out, { recursive: true })
   const red: RedEntry[] = []
   // 中身が変わった図（新しい図を含む）の、目次の行の値。時刻は 1 度、git は、定義のファイルのフォルダごとに 1 度だけ訊く
@@ -618,6 +662,7 @@ function generate(options: GenerateOptions, io: Io): number {
   writeToc(options.out, changed, io)
   if (options.root !== null) writeRootToc(options.root, io)
   printRedList(red, io)
+  printUnreadList(read, io)
   return 0
 }
 
@@ -626,8 +671,9 @@ function generate(options: GenerateOptions, io: Io): number {
  * 図が 2 つ以上でも、全部を見てから、符号を決める（0: 合っている、1: ずれている）
  */
 function check(options: GenerateOptions, io: Io): number {
-  const loaded = load(options, io)
-  if (loaded === null) return 1
+  const read = load(options, io)
+  if (read === null) return 1
+  const loaded = read.items
   let failed = false
   const red: RedEntry[] = []
   for (const { usecase, facts } of loaded) {
@@ -677,6 +723,7 @@ function check(options: GenerateOptions, io: Io): number {
   if (!checkToc(options.out, io)) failed = true
   if (options.root !== null && !checkRootToc(options.root, io)) failed = true
   printRedList(red, io)
+  printUnreadList(read, io)
   return failed ? 1 : 0
 }
 

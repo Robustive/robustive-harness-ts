@@ -15,10 +15,34 @@ export interface CodeOptions {
   readonly views: string
 }
 
+/**
+ * 読めなかった、シーンを作る式の理由（SPEC 4.8 節）
+ * - no-table: そのファイルに、そのユースケースの処理の表が無い（共通の手伝いのファイルなど）
+ * - unreached: 処理の表はあるが、どの処理からも、たどれない関数の中にある
+ * - unreadable-key: 鍵が読めない処理の中にある（鍵を、`keys` の別名でなく、文字で直に書いている、など）
+ */
+export type UnreadReason = "no-table" | "unreached" | "unreadable-key"
+
+/** 読めなかった、シーンを作る式（`<ユースケース>.<コース>.<シーン>(…)`。SPEC 4.8 節） */
+export interface UnreadSceneCall {
+  readonly file: string
+  /** 1 から数える行 */
+  readonly line: number
+  readonly usecase: string
+  readonly course: Course
+  /** 作っているシーンの鍵 */
+  readonly scene: string
+  readonly reason: UnreadReason
+}
+
 export interface CodeResult {
   /** ユースケースの名前から、読んだこと */
   readonly facts: ReadonlyMap<string, UsecaseFacts>
   readonly warnings: readonly string[]
+  /** 読めなかった、シーンを作る式。作るシーンに `@from` の無いもの。ファイルを読む順、行の順 */
+  readonly unread: readonly UnreadSceneCall[]
+  /** 読めなかった式のうち、作るシーンに `@from` があるので、言わないもの。並びは unread と同じ */
+  readonly excused: readonly UnreadSceneCall[]
 }
 
 interface MutableFacts {
@@ -95,10 +119,17 @@ export function readCode(
   options: CodeOptions
 ): CodeResult {
   const warnings: string[] = []
+  const unread: UnreadSceneCall[] = []
+  const excused: UnreadSceneCall[] = []
   const known = new Map<string, Map<Course, Set<string>>>()
+  // `@from` のあるシーン（`<ユースケース>\0<コース>\0<鍵>`）
+  const withFrom = new Set<string>()
   for (const u of usecases) {
     const byCourse = new Map<Course, Set<string>>(COURSES.map((c) => [c, new Set<string>()]))
-    for (const s of u.scenes) byCourse.get(s.course)?.add(s.key)
+    for (const s of u.scenes) {
+      byCourse.get(s.course)?.add(s.key)
+      if (s.from.length > 0) withFrom.add(`${u.name}\0${s.course}\0${s.key}`)
+    }
     known.set(u.name, byCourse)
   }
   const facts = new Map<string, MutableFacts>(
@@ -123,15 +154,18 @@ export function readCode(
       const { line } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile))
       return `${file}:${line + 1}`
     }
-    readFile(sourceFile, checker, at, () => views.boundariesOf(file))
+    readFile(file, sourceFile, checker, at, () => views.boundariesOf(file))
   }
 
   function readFile(
+    file: string,
     sourceFile: ts.SourceFile,
     checker: ts.TypeChecker | null,
     at: (node: ts.Node) => string,
     boundariesOfFile: () => readonly ScreenBoundary[]
   ): void {
+    // 線の先か、操作の始まりとして読めた、シーンを作る式（SPEC 4.8 節）
+    const readCalls = new Set<ts.Node>()
     // 1. 同じファイルの中の、名前のある関数と、別名（`const S = R.x.y`、`const { basics: B } = R.x.y.keys`）
     const functions = new Map<string, ts.Node[]>()
     const usecaseAliases = new Map<string, string>()
@@ -239,6 +273,8 @@ export function readCode(
 
     // 2. 処理の表（`[B.X]: …`）
     const handlers: Handler[] = []
+    // 処理として読めた、鍵のある項目（`[B.X]: …` の全体）
+    const handlerNodes = new Set<ts.Node>()
     const collectHandlers = (node: ts.Node): void => {
       if (
         (ts.isPropertyAssignment(node) || ts.isMethodDeclaration(node)) &&
@@ -267,6 +303,7 @@ export function readCode(
           } else {
             const body = ts.isPropertyAssignment(node) ? node.initializer : node
             handlers.push({ ...target, key, body })
+            handlerNodes.add(node)
           }
         }
       }
@@ -291,6 +328,7 @@ export function readCode(
             if (owner === handler.usecase) {
               if (hasScene(owner, scene.course, scene.key)) {
                 addTransition(f, handler.key, scene.key)
+                readCalls.add(node)
               } else {
                 warnings.push(
                   `${at(node)}: ${owner} の ${scene.course} に、シーン「${scene.key}」が無い`
@@ -379,6 +417,7 @@ export function readCode(
         )
         return
       }
+      readCalls.add(call)
       if (!f) return
       for (const b of boundaries()) {
         const same = f.triggers.some(
@@ -472,6 +511,66 @@ export function readCode(
     }
     collectTriggers(sourceFile)
 
+    // 5. 読めなかった、シーンを作る式（SPEC 4.8 節）。線の先にも、操作の始まりにもならなかったもの
+    // このファイルに処理の表（読めた処理か、鍵の別名）があるユースケース
+    const tableUsecases = new Set<string>([
+      ...handlers.map((h) => h.usecase),
+      ...[...keyAliases.values()].map((a) => a.usecase)
+    ])
+    /**
+     * 作っているユースケース。定義にあり、シーンがその定義にあるときだけ（ほかは null。黙って飛ばす）。
+     * `scenario.basics.X(…)` のように、式からユースケースが分からないものは、このファイルに処理の表のある
+     * ユースケースのうち、そのシーンを持つものが 1 つだけなら、それ（4.3 節の読み方で、処理の中の式を、
+     * その処理のユースケースと見るのに合わせる）
+     */
+    const usecaseOfCall = (scene: NonNullable<ReturnType<typeof sceneCall>>): string | null => {
+      const named =
+        scene.owner ??
+        (scene.weakOwner !== null && known.has(scene.weakOwner) ? scene.weakOwner : null)
+      if (named !== null) return hasScene(named, scene.course, scene.key) ? named : null
+      const candidates = [...tableUsecases].filter((u) => hasScene(u, scene.course, scene.key))
+      return candidates.length === 1 ? (candidates[0] ?? null) : null
+    }
+    /** 読めなかった理由。囲む項目のうち、鍵が読めない処理を先に見る */
+    const reasonOf = (call: ts.CallExpression, usecase: string): UnreadReason => {
+      const keysOfUsecase = known.get(usecase)
+      for (let n: ts.Node = call.parent; n !== sourceFile; n = n.parent) {
+        if (!ts.isPropertyAssignment(n) && !ts.isMethodDeclaration(n)) continue
+        // 鍵の中の式は、処理の中ではない
+        if (call.pos < n.name.end) continue
+        if (handlerNodes.has(n)) break
+        // 計算する鍵（`["X"]`、`[S.keys.basics.X]`、定義に無い鍵）は、読めなかった鍵
+        if (ts.isComputedPropertyName(n.name)) return "unreadable-key"
+        // 文字で直に書いた鍵（`X: …`、`"X": …`）が、そのユースケースのシーンの鍵
+        const text = ts.isIdentifier(n.name) || ts.isStringLiteral(n.name) ? n.name.text : null
+        if (text !== null && COURSES.some((c) => keysOfUsecase?.get(c)?.has(text) ?? false)) {
+          return "unreadable-key"
+        }
+      }
+      return tableUsecases.has(usecase) ? "unreached" : "no-table"
+    }
+    const collectUnread = (node: ts.Node): void => {
+      if (ts.isCallExpression(node) && !readCalls.has(node)) {
+        const scene = sceneCall(node)
+        const usecase = scene === null ? null : usecaseOfCall(scene)
+        if (scene !== null && usecase !== null) {
+          const { line } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile))
+          const entry: UnreadSceneCall = {
+            file,
+            line: line + 1,
+            usecase,
+            course: scene.course,
+            scene: scene.key,
+            reason: reasonOf(node, usecase)
+          }
+          if (withFrom.has(`${usecase}\0${scene.course}\0${scene.key}`)) excused.push(entry)
+          else unread.push(entry)
+        }
+      }
+      ts.forEachChild(node, collectUnread)
+    }
+    collectUnread(sourceFile)
+
     /**
      * `<何か>.(basics|alternatives|goals).<鍵>(…)` の呼び出し。
      * - owner: `<何か>` が、はっきりユースケースを指すときの名前（`R.x.signIn` の `signIn`、`const S = R.x.signIn` の `S`）
@@ -517,7 +616,7 @@ export function readCode(
 
   const result = new Map<string, UsecaseFacts>()
   for (const [name, f] of facts) result.set(name, { ...f, entities: [] })
-  return { facts: result, warnings }
+  return { facts: result, warnings, unread, excused }
 }
 
 /** `a ? X : Y` の枝を、外して並べる */

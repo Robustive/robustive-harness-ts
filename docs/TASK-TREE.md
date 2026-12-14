@@ -114,7 +114,9 @@
 元: robustive-java-poc の `docs/handoff/robustive-d-rules.md`（段 1 から段 7。どれも案）。ユーザーの決定: 全部の段を段取りに入れ、段 1 から着手。段 2 からは、その段に入るときに確かめてから、SPEC に書く。
 
 - [~] T-7.1 段 1: 読めなかった、シーンを作る式を言う（SPEC の 4.8 節。初めは警告。`@from` で補われていれば通す）
-  - [ ] Inspector と `prototype-boilerplate` で流して、出たものを確かめる
+  - [x] 検査を入れた（`generate` と `check` の終わりに一覧。落とさない）
+  - [x] Inspector（main の写し）と `prototype-boilerplate` で流した: Inspector 2、`prototype-boilerplate` 7。どれも、本当に読めていない式
+  - [?] 見つかった 3 つの形（HTTP の入口、引数の既定値、渡した設定の中）を、読めるようにするか
   - [?] 落とす（終わりの符号 1）に上げるか。`@from` の逃げ道を残すか（SPEC の 10 節の 8）
 - [ ] T-7.2 段 2: 規約の文（`rules/typescript.md`）を持つ。よい例・悪い例を、読み手の試験の入力にする
 - [ ] T-7.3 段 3: 配る命令（`rules sync`、`rules check`）
