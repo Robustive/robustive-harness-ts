@@ -43,11 +43,6 @@ export interface CodeResult {
   readonly unread: readonly UnreadSceneCall[]
   /** 読めなかった式のうち、作るシーンに `@from` があるので、言わないもの。並びは unread と同じ */
   readonly excused: readonly UnreadSceneCall[]
-  /**
-   * 読めなかった式のうち、作るシーンに `@from` が無く、コードから読めた、入る線（4.3 節のつながり。どのファイルで
-   * 読めたものでも）がもうあるので、言わないもの。並びは unread と同じ
-   */
-  readonly linked: readonly UnreadSceneCall[]
 }
 
 interface MutableFacts {
@@ -124,8 +119,7 @@ export function readCode(
   options: CodeOptions
 ): CodeResult {
   const warnings: string[] = []
-  // 読めなかった式のうち、`@from` の無いもの。全部のファイルを読み終えてから、unread と linked に分ける
-  const pending: UnreadSceneCall[] = []
+  const unread: UnreadSceneCall[] = []
   const excused: UnreadSceneCall[] = []
   const known = new Map<string, Map<Course, Set<string>>>()
   // `@from` のあるシーン（`<ユースケース>\0<コース>\0<鍵>`）
@@ -570,7 +564,7 @@ export function readCode(
             reason: reasonOf(node, usecase)
           }
           if (withFrom.has(`${usecase}\0${scene.course}\0${scene.key}`)) excused.push(entry)
-          else pending.push(entry)
+          else unread.push(entry)
         }
       }
       ts.forEachChild(node, collectUnread)
@@ -620,19 +614,9 @@ export function readCode(
     }
   }
 
-  // 作るシーンに、コードから読めた、入る線が、もうあれば、言わない（SPEC 4.8 節）。
-  // 基本コースの並びの順の線と、`@from` の線は、ここの transitions に無いので、数えない
-  const unread: UnreadSceneCall[] = []
-  const linked: UnreadSceneCall[] = []
-  for (const entry of pending) {
-    const reached = facts.get(entry.usecase)?.transitions.some((t) => t.to === entry.scene) ?? false
-    if (reached) linked.push(entry)
-    else unread.push(entry)
-  }
-
   const result = new Map<string, UsecaseFacts>()
   for (const [name, f] of facts) result.set(name, { ...f, entities: [] })
-  return { facts: result, warnings, unread, excused, linked }
+  return { facts: result, warnings, unread, excused }
 }
 
 /** `a ? X : Y` の枝を、外して並べる */

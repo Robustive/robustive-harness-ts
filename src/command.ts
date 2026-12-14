@@ -447,12 +447,11 @@ const UNREAD_REASONS: Readonly<Record<UnreadReason, (usecase: string) => string>
  * 読めなかった、シーンを作る式の一覧（SPEC 4.8 節）。警告で、終わりの符号は変えない。
  * 1 件に、ファイルと行、作っているシーン、理由、直し方。並びは、ファイルを読む順、行の順。
  * 作るシーンに `@from` があるので言わなかった式があれば、その数（と、定義の `@from` の数）を 1 行で出す。
- * 作るシーンに、もう読めた線が入っているので言わなかった式があれば、その数を 1 行で出す。
- * コードを読まなかったときと、どの件も無いときは、何も出さない
+ * コードを読まなかったときと、どちらの件も無いときは、何も出さない
  */
 function printUnreadList({ items, code }: LoadResult, io: Io): void {
   if (code === null) return
-  const { unread, excused, linked } = code
+  const { unread, excused } = code
   if (unread.length > 0) {
     io.stderr(`読めなかった、シーンを作る式（${unread.length}）:\n`)
     for (const u of unread) {
@@ -470,9 +469,6 @@ function printUnreadList({ items, code }: LoadResult, io: Io): void {
   )
   if (excused.length > 0) {
     io.stderr(`@from で補った、読めなかった式: ${excused.length}（定義の @from: ${fromCount}）\n`)
-  }
-  if (linked.length > 0) {
-    io.stderr(`もう線のあるシーンを作る、読めなかった式: ${linked.length}\n`)
   }
 }
 
