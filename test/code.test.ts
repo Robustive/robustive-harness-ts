@@ -524,6 +524,130 @@ export const behavior = {
     expect(r.unread).toEqual([])
   })
 
+  it("引数の既定値は、その位置の引数を渡さない呼び出しのある処理からだけ読む", () => {
+    const file = join(dir, "passed.behavior.ts")
+    writeFileSync(
+      file,
+      `const { basics: B } = R.shop.order.keys
+const guard = async (id, next, denied = () => scenario.goals.システムは知らせる()) => {
+  return id ? next() : denied()
+}
+export const behavior = {
+  [B.ユーザは押す]: () => guard(1, () => null, () => scenario.goals.システムは出す()),
+  [B.システムは確かめる]: async () => {
+    await guard(1, () => null, () => null)
+    return guard(2, () => null)
+  },
+  [B.システムは決める]: () => guard(3, () => scenario.just(scenario.goals.システムは出す()))
+}
+`
+    )
+    const r = readCode([file], scenes, OPTIONS)
+    expect(r.facts.get("order")!.transitions).toEqual([
+      { from: "ユーザは押す", to: "システムは出す" },
+      { from: "システムは確かめる", to: "システムは知らせる" },
+      { from: "システムは決める", to: "システムは知らせる" },
+      { from: "システムは決める", to: "システムは出す" }
+    ])
+    expect(r.unread).toEqual([])
+  })
+
+  it("引数の既定値は、undefined を渡す、広げて渡す、名前だけが出ている、のどれからも読む", () => {
+    const file = join(dir, "maybe.behavior.ts")
+    writeFileSync(
+      file,
+      `const { basics: B } = R.shop.order.keys
+const guard = (id, denied = () => scenario.goals.システムは知らせる()) => (id ? null : denied())
+const pass = (ok, fail = scenario.goals.システムは出す()) => (ok ? null : fail)
+const raise = (ok, fail = () => scenario.goals.システムは知らせる()) => (ok ? null : fail())
+export const behavior = {
+  [B.ユーザは押す]: () => guard(1, undefined),
+  [B.システムは確かめる]: (args) => pass(...args),
+  [B.システムは決める]: () => later(raise)
+}
+`
+    )
+    const r = readCode([file], scenes, OPTIONS)
+    expect(r.facts.get("order")!.transitions).toEqual([
+      { from: "ユーザは押す", to: "システムは知らせる" },
+      { from: "システムは確かめる", to: "システムは出す" },
+      { from: "システムは決める", to: "システムは知らせる" }
+    ])
+    expect(r.unread).toEqual([])
+  })
+
+  it("既定値のある引数が 2 つあり、片方だけ渡すとき、渡さない方の既定値だけを読む", () => {
+    const file = join(dir, "two.behavior.ts")
+    writeFileSync(
+      file,
+      `const { basics: B } = R.shop.order.keys
+const guard = (
+  id,
+  denied = () => scenario.goals.システムは知らせる(),
+  done = () => scenario.goals.システムは出す()
+) => (id ? done() : denied())
+export const behavior = {
+  [B.ユーザは押す]: () => guard(1, () => null),
+  [B.システムは確かめる]: () => guard(1, undefined, () => null)
+}
+`
+    )
+    const r = readCode([file], scenes, OPTIONS)
+    expect(r.facts.get("order")!.transitions).toEqual([
+      { from: "ユーザは押す", to: "システムは出す" },
+      { from: "システムは確かめる", to: "システムは知らせる" }
+    ])
+    expect(r.unread).toEqual([])
+  })
+
+  it("たどる関数から呼ぶ関数の既定値も、呼び出しごとに決める", () => {
+    const file = join(dir, "nested.behavior.ts")
+    writeFileSync(
+      file,
+      `const { basics: B } = R.shop.order.keys
+const guard = (id, denied = () => scenario.goals.システムは知らせる()) => (id ? null : denied())
+const strict = (id) => guard(id, () => null)
+const loose = (id) => guard(id)
+export const behavior = {
+  [B.ユーザは押す]: () => strict(1),
+  [B.システムは確かめる]: () => loose(1)
+}
+`
+    )
+    const r = readCode([file], scenes, OPTIONS)
+    expect(r.facts.get("order")!.transitions).toEqual([
+      { from: "システムは確かめる", to: "システムは知らせる" }
+    ])
+    expect(r.unread).toEqual([])
+  })
+
+  it("どの呼び出しも、既定値のある引数を渡していれば、既定値の中の式は、線にせず、unreached", () => {
+    const file = join(dir, "always.behavior.ts")
+    writeFileSync(
+      file,
+      `const { basics: B } = R.shop.order.keys
+const guard = (id, denied = () => scenario.goals.システムは知らせる()) => (id ? null : denied())
+export const behavior = {
+  [B.ユーザは押す]: () => guard(1, () => scenario.just(scenario.basics.システムは確かめる()))
+}
+`
+    )
+    const r = readCode([file], scenes, OPTIONS)
+    expect(r.facts.get("order")!.transitions).toEqual([
+      { from: "ユーザは押す", to: "システムは確かめる" }
+    ])
+    expect(r.unread).toEqual([
+      {
+        file,
+        line: 2,
+        usecase: "order",
+        course: "goals",
+        scene: "システムは知らせる",
+        reason: "unreached"
+      }
+    ])
+  })
+
   it("呼び出しの結果を入れた変数は、名前の出ている処理から、渡した関数とオブジェクトの中を読む", () => {
     const file = join(dir, "handOver.choreography.ts")
     writeFileSync(

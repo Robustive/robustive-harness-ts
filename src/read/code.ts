@@ -177,8 +177,9 @@ export function readCode(
     const localNames = new Set<string>()
     const keyAliases = new Map<string, { usecase: string; course: Course }>()
     // 名前が出ていれば、関数の中のほかに、たどる所（SPEC 4.3 節の「関数でない名前も、たどる」）
-    // - 関数の名前から、その関数の引数の既定値の式（関数の中と同じく、名前だけで引き当てる）
-    const defaults = new Map<string, ts.Node[]>()
+    // - 関数の名前から、その関数の引数の位置と、既定値の式（関数の中と同じく、名前だけで引き当てる）。
+    //   その位置の引数を渡している呼び出しからは、たどらない
+    const defaults = new Map<string, { index: number; init: ts.Node }[]>()
     // - 呼び出しの結果を入れた変数の名前から、その宣言の届く範囲と、引数に渡した関数とオブジェクト。
     //   `result` のような、よくある名前が、ほかの処理の中の、別の変数に当たらないよう、範囲の中の名前だけを引き当てる
     const callResults = new Map<string, { scope: ts.Node; nodes: readonly ts.Node[] }[]>()
@@ -188,7 +189,10 @@ export function readCode(
       parameters: readonly ts.ParameterDeclaration[]
     ): void => {
       functions.set(name, [...(functions.get(name) ?? []), body])
-      const inits = parameters.flatMap((p) => (p.initializer ? [p.initializer] : []))
+      // `this` の型を書く引数（`function f(this: T, …)`）は、呼び出しの引数に数えない
+      const inits = parameters
+        .filter((p) => !(ts.isIdentifier(p.name) && p.name.text === "this"))
+        .flatMap((p, index) => (p.initializer ? [{ index, init: p.initializer }] : []))
       if (inits.length > 0) defaults.set(name, [...(defaults.get(name) ?? []), ...inits])
     }
     /** 名前（値として使われている所）が指す、呼び出しの結果の変数の、たどる所。届く範囲の、最も内側の宣言だけ */
@@ -381,12 +385,16 @@ export function readCode(
         }
         // 同じファイルの関数の名前が、値として出ていれば（呼ぶ `f(…)`、処理の値そのもの `[A.X]: f`、
         // 条件式の枝、引数として渡す `outcome(…, f)`）、その関数の中も、たどる（SPEC 4.3 節）。
-        // 関数の引数の既定値と、呼び出しの結果を入れた変数の、渡した関数とオブジェクトの中も、たどる。
-        // ほかの、関数でない名前は、たどらない。同じ所は、2 度たどらない（互いを指しても、止まる）
+        // 関数の引数の既定値（その位置の引数を渡さない呼び出しと、名前だけが出ている所から）と、呼び出しの結果を
+        // 入れた変数の、渡した関数とオブジェクトの中も、たどる。ほかの、関数でない名前は、たどらない。
+        // 同じ所は、2 度たどらない（互いを指しても、止まる）。既定値は、引数ごとに、まだたどっていなければたどる
         if (ts.isIdentifier(node) && isValueReference(node)) {
+          const call = callOf(node)
           for (const body of [
             ...(functions.get(node.text) ?? []),
-            ...(defaults.get(node.text) ?? []),
+            ...(defaults.get(node.text) ?? [])
+              .filter((d) => call === null || !passes(call, d.index))
+              .map((d) => d.init),
             ...callResultOf(node)
           ]) {
             if (visited.has(body)) continue
@@ -686,6 +694,35 @@ function declarationScope(decl: ts.VariableDeclaration): ts.Node {
       return n
     }
   }
+}
+
+/**
+ * 名前を、呼ぶ関数として出している呼び出し（`f(…)`、`(f as T)(…)`）。名前だけが出ている所（処理の値そのもの、
+ * 引数として渡す、など）は null
+ */
+function callOf(id: ts.Identifier): ts.CallExpression | null {
+  let n: ts.Node = id
+  while (
+    ts.isParenthesizedExpression(n.parent) ||
+    ts.isAsExpression(n.parent) ||
+    ts.isSatisfiesExpression(n.parent) ||
+    ts.isNonNullExpression(n.parent)
+  ) {
+    n = n.parent
+  }
+  return ts.isCallExpression(n.parent) && n.parent.expression === n ? n.parent : null
+}
+
+/**
+ * 呼び出しが、その位置（0 から数える）の引数を渡しているか（SPEC 4.3 節）。`undefined` と書いた引数は、渡していない。
+ * 引数を広げて渡す形（`f(...args)`）があれば、どの位置も、渡していないと見る（既定値が使われうる）
+ */
+function passes(call: ts.CallExpression, index: number): boolean {
+  if (call.arguments.some(ts.isSpreadElement)) return false
+  const arg = call.arguments[index]
+  if (arg === undefined) return false
+  const u = unwrap(arg)
+  return !(ts.isIdentifier(u) && u.text === "undefined")
 }
 
 /** 名前が、囲む関数の引数の名前か */
