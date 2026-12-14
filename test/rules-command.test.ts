@@ -1,0 +1,294 @@
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  utimesSync,
+  writeFileSync
+} from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { afterAll, describe, expect, it } from "vitest"
+import { run, type Io } from "../src/command.js"
+import { RULES_FILE, rulesCopy, type RulesSource } from "../src/core/index.js"
+import { packageRules } from "../src/read/rules.js"
+import { ROOT } from "./helpers.js"
+
+const dir = mkdtempSync(join(tmpdir(), "robustive-d-rules-"))
+afterAll(() => rmSync(dir, { recursive: true, force: true }))
+
+let count = 0
+function freshDir(): string {
+  const d = join(dir, `case${++count}`)
+  mkdirSync(d, { recursive: true })
+  return d
+}
+
+function write(path: string, text: string): string {
+  mkdirSync(join(path, ".."), { recursive: true })
+  writeFileSync(path, text)
+  return path
+}
+
+/** 試験の規約の文（実物の rules/typescript.md は、書き換えない） */
+const SOURCE: RulesSource = {
+  name: "robustive-d",
+  version: "9.9.9",
+  text: "# 決まり\n\n- 1 つ目\n"
+}
+
+/** cwd は、流したフォルダ。source を渡せば、規約の文を差し替える */
+function runIn(cwd: string, argv: string[], source: RulesSource | null = SOURCE) {
+  const stdout: string[] = []
+  const stderr: string[] = []
+  const io: Io = {
+    stdout: (t) => stdout.push(t),
+    stderr: (t) => stderr.push(t),
+    now: () => "2026-12-15 00:00 +09:00",
+    git: () => null,
+    cwd: () => cwd,
+    ...(source === null ? {} : { rulesSource: () => source })
+  }
+  const code = run(argv, io)
+  return { code, stdout: stdout.join(""), stderr: stderr.join("") }
+}
+
+const copyIn = (d: string, out = ".claude/rules"): string => join(d, out, RULES_FILE)
+
+const scenes = `export type OrderScenes = {
+  basics: { ユーザは押す: {}; システムは確かめる: {} }
+  alternatives: {}
+  goals: { システムは出す: {} }
+}
+`
+
+describe("rules sync と rules check（SPEC 8.3 節）", () => {
+  it("合格の条件 1: 空のフォルダで sync → 写しができる（パッケージの中の規約の文から）", () => {
+    const d = freshDir()
+    const r = runIn(d, ["rules", "sync"], null)
+    expect(r.code).toBe(0)
+    expect(r.stdout).toContain("作った: ")
+    expect(r.stdout).toContain(RULES_FILE)
+    const text = readFileSync(copyIn(d), "utf8")
+    const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as {
+      version: string
+    }
+    const rules = readFileSync(join(ROOT, "rules/typescript.md"), "utf8")
+    expect(text).toBe(
+      `<!-- robustive-d ${pkg.version} の規約の写し（生成物）。手で直さない。直すときは、robustive-d の規約の文を直し、\`robustive-d rules sync\` を流す -->\n\n${rules}`
+    )
+    expect(packageRules().text).toBe(rules)
+    expect(runIn(d, ["rules", "check"], null).code).toBe(0)
+  })
+
+  it("合格の条件 2: 写しを 1 文字変える → rules check が 1（書き換えない）", () => {
+    const d = freshDir()
+    expect(runIn(d, ["rules", "sync"]).code).toBe(0)
+    const ok = runIn(d, ["rules", "check"])
+    expect(ok.code).toBe(0)
+    expect(ok.stdout).toContain("合っている: ")
+    const path = copyIn(d)
+    const changed = readFileSync(path, "utf8").replace("1 つ目", "1 つめ")
+    writeFileSync(path, changed)
+    const r = runIn(d, ["rules", "check"])
+    expect(r.code).toBe(1)
+    expect(r.stderr).toContain("規約の写しが、今の規約の文と違う")
+    expect(r.stderr).toContain("直し方: robustive-d rules sync を流す")
+    expect(readFileSync(path, "utf8")).toBe(changed)
+  })
+
+  it("合格の条件 3: 規約の文が変わる → rules check が 1 → rules sync で 0", () => {
+    const d = freshDir()
+    expect(runIn(d, ["rules", "sync"]).code).toBe(0)
+    const next: RulesSource = { ...SOURCE, text: `${SOURCE.text}- 2 つ目\n` }
+    expect(runIn(d, ["rules", "check"], next).code).toBe(1)
+    const synced = runIn(d, ["rules", "sync"], next)
+    expect(synced.code).toBe(0)
+    expect(synced.stdout).toContain("作った: ")
+    expect(runIn(d, ["rules", "check"], next).code).toBe(0)
+    expect(readFileSync(copyIn(d), "utf8")).toBe(rulesCopy(next))
+  })
+
+  it("写しが無ければ、rules check は 1", () => {
+    const d = freshDir()
+    const r = runIn(d, ["rules", "check"])
+    expect(r.code).toBe(1)
+    expect(r.stderr).toContain("規約の写しが無い")
+    expect(r.stderr).toContain("直し方: robustive-d rules sync を流す")
+    expect(existsSync(copyIn(d))).toBe(false)
+  })
+
+  it("paths を渡さなければ、頭は、生成物のコメント 1 行だけ", () => {
+    expect(rulesCopy(SOURCE)).toBe(
+      "<!-- robustive-d 9.9.9 の規約の写し（生成物）。手で直さない。直すときは、robustive-d の規約の文を直し、`robustive-d rules sync` を流す -->\n\n# 決まり\n\n- 1 つ目\n"
+    )
+  })
+
+  it('設定の rules の out と paths: 写し先と、YAML の前書き（" と \\ はエスケープ）', () => {
+    const d = freshDir()
+    write(
+      join(d, "robustive.config.ts"),
+      `import { defineConfig } from "robustive-d"
+export default defineConfig({
+  usecases: "src",
+  out: "docs",
+  rules: { out: "agent/rules", paths: { typescript: ["src/**/*.ts", "a\\"b\\\\c"] } }
+})
+`
+    )
+    const r = runIn(d, ["rules", "sync"])
+    expect(r.code).toBe(0)
+    expect(existsSync(copyIn(d))).toBe(false)
+    expect(readFileSync(copyIn(d, "agent/rules"), "utf8")).toBe(
+      `---
+paths:
+  - "src/**/*.ts"
+  - "a\\"b\\\\c"
+---
+
+<!-- robustive-d 9.9.9 の規約の写し（生成物）。手で直さない。直すときは、robustive-d の規約の文を直し、\`robustive-d rules sync\` を流す -->
+
+# 決まり
+
+- 1 つ目
+`
+    )
+    expect(runIn(d, ["rules", "check"]).code).toBe(0)
+  })
+
+  it("--config で渡した設定のフォルダから見た道に写す", () => {
+    const d = freshDir()
+    const sub = join(d, "product")
+    write(
+      join(sub, "my.config.ts"),
+      `export default { usecases: "src", out: "docs", rules: {} }
+`
+    )
+    const r = runIn(d, ["rules", "sync", "--config", join(sub, "my.config.ts")])
+    expect(r.code).toBe(0)
+    expect(existsSync(copyIn(sub))).toBe(true)
+    expect(existsSync(copyIn(d))).toBe(false)
+    expect(runIn(d, ["rules", "check", `--config=${join(sub, "my.config.ts")}`]).code).toBe(0)
+  })
+
+  it("中身が同じなら、書かない", () => {
+    const d = freshDir()
+    expect(runIn(d, ["rules", "sync"]).code).toBe(0)
+    const path = copyIn(d)
+    // 書けば、更新の時刻が変わる
+    const old = new Date("2020-01-01T00:00:00Z")
+    utimesSync(path, old, old)
+    const r = runIn(d, ["rules", "sync"])
+    expect(r.code).toBe(0)
+    expect(r.stdout).toContain("変わっていない: ")
+    expect(statSync(path).mtimeMs).toBe(old.getTime())
+  })
+
+  it("--config のほかの引数、sync と check のほかの命令は、使い方の誤り（2）", () => {
+    const d = freshDir()
+    for (const argv of [
+      ["rules", "sync", "--out", "x"],
+      ["rules", "check", "a.ts"],
+      ["rules", "sync", "--relayout"],
+      ["rules", "sync", "--config"],
+      ["rules", "update"],
+      ["rules"]
+    ]) {
+      const r = runIn(d, argv)
+      expect(r.code, argv.join(" ")).toBe(2)
+      expect(r.stderr).toContain("使い方")
+    }
+    expect(runIn(d, ["rules", "sync", "--config", join(d, "none.ts")]).code).toBe(2)
+    expect(existsSync(copyIn(d))).toBe(false)
+  })
+
+  it("設定の rules の知らない欄、知らない言語、型の違いは、使い方の誤り（2）", () => {
+    for (const [rules, message] of [
+      [`{ dir: "x" }`, "知らない欄: rules.dir"],
+      [`{ paths: { java: ["src/**/*.java"] } }`, "知らない言語: rules.paths.java"],
+      [`{ out: 1 }`, "rules.out は"],
+      [`{ paths: { typescript: "src" } }`, "rules.paths.typescript は"],
+      [`{ paths: ["src"] }`, "rules.paths は"],
+      [`"x"`, "rules は"]
+    ] as const) {
+      const d = freshDir()
+      write(
+        join(d, "robustive.config.ts"),
+        `export default { usecases: "src", out: "docs", rules: ${rules} }\n`
+      )
+      const r = runIn(d, ["rules", "sync"])
+      expect(r.code, rules).toBe(2)
+      expect(r.stderr).toContain(message)
+    }
+  })
+})
+
+describe("check も、規約の写しを見る（SPEC 8.3 節）", () => {
+  /** 図を作ったフォルダ（設定のファイルつき）。rules は、設定の欄 rules の文（無ければ書かない） */
+  function product(rules?: string): string {
+    const d = freshDir()
+    write(join(d, "src/order.ts"), scenes)
+    write(
+      join(d, "robustive.config.ts"),
+      `export default { usecases: "src", out: "docs"${rules === undefined ? "" : `, rules: ${rules}`} }\n`
+    )
+    expect(runIn(d, ["generate"]).code).toBe(0)
+    return d
+  }
+
+  it("写しも欄も無ければ、見ない", () => {
+    const d = product()
+    const r = runIn(d, ["check"])
+    expect(r.code).toBe(0)
+    expect(r.stdout + r.stderr).not.toContain(RULES_FILE)
+  })
+
+  it("既定の写し先に写しがあれば、見る。写しが古ければ、1（図の検査の結果も、全部出す）", () => {
+    const d = product()
+    expect(runIn(d, ["rules", "sync"]).code).toBe(0)
+    const ok = runIn(d, ["check"])
+    expect(ok.code).toBe(0)
+    expect(ok.stdout).toContain(`合っている: `)
+    expect(ok.stdout).toContain(RULES_FILE)
+    const next: RulesSource = { ...SOURCE, version: "10.0.0" }
+    const r = runIn(d, ["check"], next)
+    expect(r.code).toBe(1)
+    expect(r.stdout).toContain("order.robustive.svg")
+    expect(r.stdout).toContain("README.md")
+    expect(r.stderr).toContain("規約の写しが、今の規約の文と違う")
+    // Scenes のファイルを渡して絞ったときも、見る
+    expect(runIn(d, ["check", join(d, "src/order.ts")], next).code).toBe(1)
+    // generate は、見ないし、書かない
+    const before = readFileSync(copyIn(d), "utf8")
+    const g = runIn(d, ["generate"], next)
+    expect(g.code).toBe(0)
+    expect(g.stdout + g.stderr).not.toContain(RULES_FILE)
+    expect(readFileSync(copyIn(d), "utf8")).toBe(before)
+  })
+
+  it("設定に欄 rules があれば、写しが無くても見る（無ければ 1）", () => {
+    const d = product(`{ out: "rules-copy" }`)
+    const r = runIn(d, ["check"])
+    expect(r.code).toBe(1)
+    expect(r.stderr).toContain("規約の写しが無い")
+    expect(runIn(d, ["rules", "sync"]).code).toBe(0)
+    expect(existsSync(copyIn(d, "rules-copy"))).toBe(true)
+    expect(runIn(d, ["check"]).code).toBe(0)
+  })
+
+  it("引数だけで流す check でも、流したフォルダの既定の写し先に写しがあれば、見る", () => {
+    const d = freshDir()
+    const file = write(join(d, "order.ts"), scenes)
+    const out = join(d, "docs")
+    expect(runIn(d, ["generate", file, "--out", out]).code).toBe(0)
+    expect(runIn(d, ["check", file, "--out", out]).code).toBe(0)
+    expect(runIn(d, ["rules", "sync"]).code).toBe(0)
+    expect(runIn(d, ["check", file, "--out", out]).code).toBe(0)
+    writeFileSync(copyIn(d), "x")
+    const r = runIn(d, ["check", file, "--out", out])
+    expect(r.code).toBe(1)
+    expect(r.stderr).toContain("規約の写しが、今の規約の文と違う")
+  })
+})

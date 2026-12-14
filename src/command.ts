@@ -31,7 +31,11 @@ import {
   type RedScene,
   type EntityRef,
   type UsecaseDef,
-  type UsecaseFacts
+  type UsecaseFacts,
+  DEFAULT_RULES_OUT,
+  RULES_FILE,
+  rulesCopy,
+  type RulesSource
 } from "./core/index.js"
 import {
   DIAGRAM_COMMANDS,
@@ -45,6 +49,7 @@ import type { RobustiveConfig } from "./config.js"
 import { parseEntrySpec, readEntries, type EntrySpec } from "./read/entries.js"
 import { readTypeEntities } from "./read/entities.js"
 import { loadProject, type Project } from "./read/project.js"
+import { packageRules } from "./read/rules.js"
 import { readScenesFile } from "./read/scenes.js"
 import { collectSourceFiles } from "./read/source.js"
 
@@ -53,9 +58,14 @@ export const USAGE = `使い方: robustive-d generate <Scenes のファイル…
                      [--relayout] [--root <フォルダ>] [--entry "<バウンダリ>=<アクター>:<ファイルかフォルダ>"]…
         robustive-d check <generate と同じ引数>
         robustive-d generate|check [<Scenes のファイル…>] [--relayout] [--config <設定のファイル>]
+        robustive-d rules sync|check [--config <設定のファイル>]
 
   generate                       図を作る。出力先に今の図があれば、位置を引き継ぐ
-  check                          今の図が、定義とずれていないかを確かめる（ファイルは書き換えない）
+  check                          今の図が、定義とずれていないかを確かめる（ファイルは書き換えない）。規約の写しが
+                                 あるか、設定に rules があれば、写しが古くないかも見る
+  rules sync                     規約の文を、プロダクトに写す（既定は .claude/rules/${RULES_FILE}）。写し先と
+                                 paths: は、設定の rules に書く
+  rules check                    規約の写しが、rules sync の作るものと同じかを確かめる（書き換えない）
 
   <Scenes のファイル…>           Robustive-ts の Scenes の型を書いた TypeScript のファイル
   --source <フォルダかファイル…>  behavior、choreography、画面のコード（.ts、.tsx、.vue）。次の -- で始まる引数までを読む
@@ -95,6 +105,8 @@ export interface Io {
   readonly git?: (dir: string) => TocGit | null
   /** 設定のファイル（robustive.config.ts）を探す、流したフォルダ。無ければ、今のフォルダ（試験が渡す） */
   readonly cwd?: () => string
+  /** 規約の文と、パッケージの名前と版（SPEC 8.3 節）。無ければ、パッケージの中から読む（試験が差し替える） */
+  readonly rulesSource?: () => RulesSource
 }
 
 /** git に、読む命令だけで訊く（シェルを通さない）。失敗したら null */
@@ -272,6 +284,7 @@ export function run(argv: readonly string[], io: Io): number {
     }
     return runDiagramCommand(command as DiagramCommand, rest, io, USAGE)
   }
+  if (command === "rules") return runRules(rest, io)
   if (command !== "generate" && command !== "check") {
     io.stderr(command === undefined ? USAGE : `知らないコマンド: ${command}\n\n${USAGE}`)
     return 2
@@ -281,9 +294,9 @@ export function run(argv: readonly string[], io: Io): number {
     return 0
   }
 
-  let runs: readonly GenerateOptions[]
+  let parsed: { runs: readonly GenerateOptions[]; rules: RulesTarget }
   try {
-    runs = optionsOf(rest, io)
+    parsed = optionsOf(rest, io)
   } catch (e) {
     if (e instanceof UsageError || e instanceof ConfigError) {
       io.stderr(`誤り: ${e.message}\n\n${USAGE}`)
@@ -293,21 +306,131 @@ export function run(argv: readonly string[], io: Io): number {
   }
   // 設定のファイルで、ドメインごとに分けたときは、組ごとに流す（引数で、ドメインごとに流すのと同じ）。全部を流してから、符号を決める
   let code = 0
+  const { runs, rules } = parsed
   for (const options of runs) {
     const r = command === "check" ? check(options, io) : generate(options, io)
     code = Math.max(code, r)
   }
+  // check は、規約の写しも見る（SPEC 8.3 節）。設定に rules があるか、既定の写し先に写しがあるときだけ
+  if (command === "check" && (rules.required || existsSync(rules.file))) {
+    if (!checkRules(rules, io)) code = Math.max(code, 1)
+  }
   return code
+}
+
+/** 規約の写し先（SPEC 8.3 節） */
+interface RulesTarget {
+  /** 写しのファイル（流したフォルダから見た道。外なら、絶対の道） */
+  readonly file: string
+  /** 写しの頭の paths:（TypeScript）。無ければ undefined */
+  readonly paths: readonly string[] | undefined
+  /** 設定に欄 rules があるか（あれば、check は、写しが無くても見る） */
+  readonly required: boolean
+}
+
+/**
+ * 写し先を決める。設定のファイルのあるフォルダ（無ければ、流したフォルダ）から見た、rules.out（既定は .claude/rules）
+ */
+function rulesTargetOf(
+  configPath: string | null,
+  config: RobustiveConfig | null,
+  io: Io
+): RulesTarget {
+  const base =
+    configPath !== null ? dirname(resolve(configPath)) : resolve(io.cwd?.() ?? process.cwd())
+  const out = config?.rules?.out ?? DEFAULT_RULES_OUT
+  const abs = join(isAbsolute(out) ? out : join(base, out), RULES_FILE)
+  return {
+    file: relative(process.cwd(), abs) || abs,
+    paths: config?.rules?.paths?.typescript,
+    required: config?.rules !== undefined
+  }
+}
+
+/** 写しの、あるべき中身 */
+function rulesTextOf(target: RulesTarget, io: Io): string {
+  return rulesCopy((io.rulesSource ?? packageRules)(), target.paths)
+}
+
+/** 規約の写しを見る。無い、違う、は、落とす（書き換えない） */
+function checkRules(target: RulesTarget, io: Io): boolean {
+  const expected = rulesTextOf(target, io)
+  if (!existsSync(target.file)) {
+    io.stderr(`誤り: ${target.file}: 規約の写しが無い\n`)
+    io.stderr(`直し方: robustive-d rules sync を流す\n`)
+    return false
+  }
+  if (readFileSync(target.file, "utf8") !== expected) {
+    io.stderr(`誤り: ${target.file}: 規約の写しが、今の規約の文と違う\n`)
+    io.stderr(`直し方: robustive-d rules sync を流す\n`)
+    return false
+  }
+  io.stdout(`合っている: ${target.file}\n`)
+  return true
+}
+
+/** 規約を写す。中身が同じなら、書かない */
+function syncRules(target: RulesTarget, io: Io): number {
+  const expected = rulesTextOf(target, io)
+  if (existsSync(target.file) && readFileSync(target.file, "utf8") === expected) {
+    io.stdout(`変わっていない: ${target.file}\n`)
+    return 0
+  }
+  try {
+    mkdirSync(dirname(target.file), { recursive: true })
+    writeFileSync(target.file, expected, "utf8")
+  } catch (e) {
+    io.stderr(`誤り: ${target.file}: 書けない（${errorCode(e)}）\n`)
+    return 1
+  }
+  io.stdout(`作った: ${target.file}\n`)
+  return 0
+}
+
+/** `robustive-d rules sync|check [--config <ファイル>]`（SPEC 8.3 節）。ほかの引数は、使い方の誤り（2） */
+function runRules(args: readonly string[], io: Io): number {
+  if (args.includes("-h") || args.includes("--help")) {
+    io.stdout(USAGE)
+    return 0
+  }
+  const [sub, ...rest] = args
+  let target: RulesTarget
+  try {
+    if (sub !== "sync" && sub !== "check") {
+      throw new UsageError(
+        sub === undefined ? "rules の後に、sync か check が無い" : `知らない rules の命令: ${sub}`
+      )
+    }
+    const found = findConfig(rest, io)
+    const other = found.rest[0]
+    if (other !== undefined)
+      throw new UsageError(`知らない引数: ${other}（rules は --config だけ）`)
+    target = rulesTargetOf(
+      found.configPath,
+      found.configPath === null ? null : loadConfig(found.configPath),
+      io
+    )
+  } catch (e) {
+    if (e instanceof UsageError || e instanceof ConfigError) {
+      io.stderr(`誤り: ${e.message}\n\n${USAGE}`)
+      return 2
+    }
+    throw e
+  }
+  return sub === "sync" ? syncRules(target, io) : checkRules(target, io) ? 0 : 1
 }
 
 /** 設定のファイルがあるとき、一緒に渡せない引数（SPEC 8.2 節） */
 const CONFIG_EXCLUSIVE: readonly string[] = [...SINGLE, "--source", "--entry"]
 
 /**
- * 引数から、流す組を作る。設定のファイル（`--config` か、流したフォルダの robustive.config.ts）があれば、それから作る
- * （SPEC 8.2 節）。無ければ、今までどおり、引数だけから 1 組
+ * `--config` を取り出し、設定のファイルを探す（`--config` か、流したフォルダの robustive.config.ts）。
+ * 無ければ configPath は null。rest は、`--config` のほかの引数
  */
-function optionsOf(args: readonly string[], io: Io): GenerateOptions[] {
+function findConfig(
+  args: readonly string[],
+  io: Io
+): { configPath: string | null; rest: string[] } {
   let configArg: string | null = null
   const rest: string[] = []
   for (let i = 0; i < args.length; i++) {
@@ -336,7 +459,21 @@ function optionsOf(args: readonly string[], io: Io): GenerateOptions[] {
     const found = join(io.cwd?.() ?? process.cwd(), CONFIG_FILE)
     if (existsSync(found)) configPath = relative(process.cwd(), found) || CONFIG_FILE
   }
-  if (configPath === null) return [parseGenerateArgs(rest)]
+  return { configPath, rest }
+}
+
+/**
+ * 引数から、流す組と、規約の写し先を作る。設定のファイルがあれば、それから作る（SPEC 8.2 節）。
+ * 無ければ、今までどおり、引数だけから 1 組
+ */
+function optionsOf(
+  args: readonly string[],
+  io: Io
+): { runs: GenerateOptions[]; rules: RulesTarget } {
+  const { configPath, rest } = findConfig(args, io)
+  if (configPath === null) {
+    return { runs: [parseGenerateArgs(rest)], rules: rulesTargetOf(null, null, io) }
+  }
 
   // 設定のファイルがあるとき、一緒に渡せるのは、Scenes のファイル、--relayout、--config だけ
   const given: string[] = []
@@ -358,7 +495,11 @@ function optionsOf(args: readonly string[], io: Io): GenerateOptions[] {
     }
     given.push(arg)
   }
-  return configRuns(configPath, loadConfig(configPath), given, relayout)
+  const config = loadConfig(configPath)
+  return {
+    runs: configRuns(configPath, config, given, relayout),
+    rules: rulesTargetOf(configPath, config, io)
+  }
 }
 
 /** 設定から、流す組を作る。道は、設定のファイルのあるフォルダから見たものを、流したフォルダから見たものに直す */

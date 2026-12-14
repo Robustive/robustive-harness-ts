@@ -1,6 +1,6 @@
 # TASK-TREE
 
-最終更新: 2026-12-15（段 2 の規約の文と、その試験を入れ、`@from` の逃げ道を閉じた）
+最終更新: 2026-12-15（段 3 の配る命令 `rules sync`／`rules check` を入れた）
 
 状態: `[ ]` 未着手、`[~]` 進行中、`[x]` 完了、`[?]` ユーザーの確かめ待ち。節の番号は、`docs/SPEC.md` の節。
 
@@ -124,7 +124,7 @@
   - [x] 強さは、警告のまま（ユーザーの決定。エージェントは、警告でも直すことを既定にする。規約の文に書く）
   - [x] `@from` の逃げ道は、閉じた（ユーザーの決定。`@from` があっても言う。数の 1 行も出さない）
 - [x] T-7.2 段 2: 規約の文（`rules/typescript.md`）を持つ（SPEC の 4.9 節。ユーザーの決定: 読み手が手がかりにする全部を載せる。文の中のコードを、試験が取り出して、読み手に流す）
-- [ ] T-7.3 段 3: 配る命令（`rules sync`、`rules check`）
+- [x] T-7.3 段 3: 配る命令（`rules sync`、`rules check`。SPEC の 8.3 節。ユーザーの決定: 写し先と `paths:` は設定のファイルだけから。`check` も写しを見る）
 - [ ] T-7.4 段 4: 命令の名前を揃え、npm に出す（T-5.1 と同じ確かめ待ち。出すのは人）
 - [ ] T-7.5 段 5: プロダクトの側の置き換え（`prototype-boilerplate`、Inspector。robustive-d の外）
   - [ ] 引数を組み立てるスクリプト（Inspector の `scripts/diagrams.sh`）を、`robustive.config.ts` に置き換える。Inspector は、`signInHandler` を `entries` に足す（signIn の図が変わる）。`profile/index.ts` の `ProfileScenes` を、図にするか、消すかを決める

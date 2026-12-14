@@ -22,7 +22,7 @@ function packageName(): string {
 }
 
 /** パッケージが外へ出す、型だけの名前（src/index.ts） */
-const TYPE_NAMES: readonly string[] = ["RobustiveConfig", "RobustiveEntry"]
+const TYPE_NAMES: readonly string[] = ["RobustiveConfig", "RobustiveEntry", "RobustiveRules"]
 
 /** 差し込む値の名前（設定のファイルの名前と、重ならないもの） */
 const MODULE = "__robustive_d_module__"
@@ -153,9 +153,13 @@ const FIELDS = [
   "maxWidth",
   "trigger",
   "navigate",
-  "views"
+  "views",
+  "rules"
 ] as const
 const ENTRY_FIELDS = ["boundary", "actor", "files"] as const
+const RULES_FIELDS = ["out", "paths"] as const
+/** 規約の写しの、知っている言語（SPEC 8.3 節。今は TypeScript だけ） */
+const RULES_LANGUAGES = ["typescript"] as const
 
 const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v)
@@ -208,6 +212,28 @@ export function validateConfig(value: unknown, path: string): RobustiveConfig {
         throw fail(`${name}.files は、ファイルかフォルダの並び（文字の配列）`)
       }
     })
+  }
+  if (v.rules !== undefined) {
+    if (!isObject(v.rules)) throw fail("rules は、{ out, paths } のオブジェクト")
+    const rules = v.rules
+    for (const key of Object.keys(rules).sort()) {
+      if (!(RULES_FIELDS as readonly string[]).includes(key)) throw fail(`知らない欄: rules.${key}`)
+    }
+    if (rules.out !== undefined && !isText(rules.out)) throw fail("rules.out は、フォルダ（文字）")
+    if (rules.paths !== undefined) {
+      if (!isObject(rules.paths)) {
+        throw fail("rules.paths は、言語ごとの道の並び（{ typescript: [...] }）")
+      }
+      const paths = rules.paths
+      for (const key of Object.keys(paths).sort()) {
+        if (!(RULES_LANGUAGES as readonly string[]).includes(key)) {
+          throw fail(`知らない言語: rules.paths.${key}（今は typescript だけ）`)
+        }
+      }
+      if (paths.typescript !== undefined && !isTextList(paths.typescript)) {
+        throw fail("rules.paths.typescript は、道の並び（文字の配列）")
+      }
+    }
   }
   return value as unknown as RobustiveConfig
 }

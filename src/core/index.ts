@@ -91,6 +91,7 @@ export {
   type PreviousLayout
 } from "./data.js"
 export { checkDiagram, type CheckResult } from "./check.js"
+export { DEFAULT_RULES_OUT, RULES_FILE, rulesCopy, type RulesSource } from "./rules.js"
 export {
   diagramWarnings,
   warningLine,

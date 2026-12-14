@@ -120,10 +120,35 @@ node dist/cli.js check examples/scenes/placeOrder.ts --out examples/diagrams
 - 記号、名前、線の文字が重なっている
 - 余る図がある（分け方が変わって、今の定義では作らないファイル）
 - 目次（`README.md`）が無い、または、今のフォルダの図から作ったものと違う（印の無い `README.md` なら、警告だけ）
+- 規約の写しが無い、または、古い（設定に欄 `rules` があるか、既定の写し先に写しがあるときだけ。「[rules sync、rules check](#rules-syncrules-check-規約の文をプロダクトに写す)」の節）
 
 線の交わり、線が名前や記号の上を通る所、線の文字が矢印を隠す所、横幅の上限を超えていること、記号がつながる相手から遠いこと、記号の無い行が続くことは、警告だけで、落としません（警告は `show` と同じもので、1 行に、直し方の手がかりが付きます。「[図を見る・直す](#showmovelabelnamesplitmerge-図を見る直す)」の節）。折り返しなど、絵の文の違いだけでも落としません。
 
 落ちたときは、`直し方: robustive-d generate を、同じ引数で流す` と出ます（余る図なら `直し方: このファイルを消す`）。
+
+### rules sync、rules check: 規約の文をプロダクトに写す
+
+robustive-d が何を手がかりにコードを読むかを書いた規約の文（`rules/typescript.md`）を、プロダクトに写します。写しは生成物なので、手で直さないでください。
+
+```bash
+robustive-d rules sync    # 写す（既定は .claude/rules/robustive-d-typescript.md）。中身が同じなら書きません
+robustive-d rules check   # 写しが、rules sync の作るものと同じかを確かめます（書き換えません）
+```
+
+渡せる引数は `--config <設定のファイル>` だけです。写し先と、写しの頭の `paths:` は、設定のファイルの欄 `rules` に書きます（どちらも省けます）。
+
+```ts
+rules: {
+  out: ".claude/rules", // 写し先のフォルダ（設定のファイルのあるフォルダから見た道）
+  paths: { typescript: ["src/**/*.ts", "src/**/*.tsx", "src/**/*.vue"] } // 書いたとおりに写します
+}
+```
+
+設定のファイルが無いか、欄 `rules` が無ければ、流したフォルダ（設定があれば、そのフォルダ）の `.claude/rules` に、`paths:` 無しで写します。
+
+`rules check` は、写しが無いか、違えば 1 で終わり、`直し方: robustive-d rules sync を流す` と出します。robustive-d を上げて規約の文が変わったときも、1 になります。
+
+`check` も、写しを見ます。設定に欄 `rules` があるか、既定の写し先に写しがあるときに、`rules check` と同じことを見て、違えば 1 で終わります（図の検査の結果も、すべて出します）。どちらも無ければ、見ません。`generate` は、写しを見ませんし、書きません。
 
 ### show、move、label、name、split、merge: 図を見る・直す
 

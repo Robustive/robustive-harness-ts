@@ -13,7 +13,8 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "rules"
   ],
   "engines": {
     "node": ">=20"
