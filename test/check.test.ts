@@ -1,0 +1,629 @@
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync
+} from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { afterAll, describe, expect, it } from "vitest"
+import { colorOf, REGENERATE_QUESTION, run, type Io } from "../src/command.js"
+import {
+  compareBaseline,
+  formatComparison,
+  type BaselineInput,
+  type DataRow,
+  type DiagramData
+} from "../src/core/index.js"
+import { buildToc, tocWarnings, TOC_MARK } from "../src/core/toc.js"
+
+// ---- 比べる所（純粋な関数。SPEC 8.4 節） ----
+
+const data = (rows: DataRow[], start: string | null = null): DiagramData => ({
+  format: 2,
+  usecase: "order",
+  start,
+  cell: [64, 60],
+  size: [20, 10],
+  rows: [...rows].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+})
+const node = (id: string, label: string, error = false): DataRow => ({
+  id,
+  kind: id.slice(0, id.indexOf(":")) as DataRow["kind"],
+  label,
+  at: [0, 0],
+  ...(error ? { error: true } : {})
+})
+const edge = (from: string, to: string, labels: string[] = []): DataRow => ({
+  id: `${from}->${to}`,
+  kind: "edge",
+  from,
+  to,
+  ...(labels.length > 0 ? { labels } : {})
+})
+
+const ACTOR = "actor:ユーザ"
+const CART = "boundary:cart"
+const PUSH = "control:basics/システムは確かめる"
+const GOAL = "control:goals/システムは出す"
+const SAME = "boundary:goals/システムは出す"
+const DONE = "boundary:done"
+
+/** 基準の図: ユーザ → カート → 確かめる → 出す → （元の画面） */
+const BASE = [
+  node(ACTOR, "ユーザ"),
+  node(CART, "カート"),
+  node(PUSH, "システムは確かめる"),
+  node(GOAL, "システムは出す"),
+  node(SAME, "（元の画面）"),
+  edge(ACTOR, CART, ["ユーザは押す"]),
+  edge(CART, PUSH),
+  edge(PUSH, GOAL),
+  edge(GOAL, SAME)
+]
+
+const input = (
+  baseline: DataRow[][] | null,
+  current: DataRow[][] | null,
+  warnings: { base?: string[]; now?: string[] } = {}
+): BaselineInput => ({
+  usecase: "order",
+  baseline: baseline?.map((rows) => data(rows)) ?? null,
+  current: current?.map((rows) => data(rows)) ?? null,
+  baselineWarnings: warnings.base ?? [],
+  currentWarnings: warnings.now ?? []
+})
+
+const one = (i: BaselineInput) => compareBaseline([i])[0]!
+
+describe("compareBaseline（基準との違いを、種類に分ける。SPEC 8.4 節）", () => {
+  it("違いが無ければ unchanged。位置だけの違いは、違いにしない", () => {
+    const moved = BASE.map((r) => (r.id === GOAL ? { ...r, at: [9, 9] as [number, number] } : r))
+    expect(one(input([BASE], [moved]))).toEqual({
+      usecase: "order",
+      label: "unchanged",
+      differences: []
+    })
+  })
+
+  it("分けた図は、ユースケースの分を合わせて比べる（分け方の違いそのものは、違いにしない）", () => {
+    const first = BASE.filter((r) => r.id !== SAME && r.id !== `${GOAL}->${SAME}`)
+    const second = [node(GOAL, "システムは出す"), node(SAME, "（元の画面）"), edge(GOAL, SAME)]
+    expect(one(input([first, second], [BASE])).label).toBe("unchanged")
+    // 分けた形の記号（`#<n>`）は、1 つめと見る
+    const copies = [
+      ...BASE,
+      node(`${ACTOR}#2`, "ユーザ"),
+      edge(`${ACTOR}#2`, CART, ["ユーザは押す"])
+    ]
+    expect(one(input([copies], [BASE])).label).toBe("unchanged")
+  })
+
+  it("線の増減と、名前の違いは deviated", () => {
+    const more = [...BASE, node(DONE, "完了"), edge(GOAL, DONE)]
+    expect(one(input([BASE], [more]))).toEqual({
+      usecase: "order",
+      label: "deviated",
+      differences: [
+        { label: "deviated", text: "記号が増えた: バウンダリ 完了" },
+        { label: "deviated", text: "線が増えた: システムは出す → 完了" }
+      ]
+    })
+    expect(one(input([more], [BASE])).differences).toEqual([
+      { label: "deviated", text: "記号が減った: バウンダリ 完了" },
+      { label: "deviated", text: "線が減った: システムは出す → 完了" }
+    ])
+    const renamed = BASE.map((r) => (r.id === CART ? { ...r, label: "買い物かご" } : r))
+    expect(one(input([BASE], [renamed])).differences).toEqual([
+      { label: "deviated", text: "名前が変わった: バウンダリ カート → 買い物かご" }
+    ])
+  })
+
+  it("仮のバウンダリ（（元の画面））が、名前のあるバウンダリに置き換わると resolved（線の入れ替わりも含む）", () => {
+    const navigated = [
+      ...BASE.filter((r) => r.id !== SAME && r.id !== `${GOAL}->${SAME}`),
+      node(DONE, "完了"),
+      edge(GOAL, DONE)
+    ]
+    expect(one(input([BASE], [navigated]))).toEqual({
+      usecase: "order",
+      label: "resolved",
+      differences: [
+        {
+          label: "resolved",
+          text: "仮のバウンダリが、画面に置き換わった: （元の画面）（goals/システムは出す） → 完了"
+        }
+      ]
+    })
+    // 逆は、1 つの deviated
+    expect(one(input([navigated], [BASE])).differences).toEqual([
+      {
+        label: "deviated",
+        text: "画面が、仮のバウンダリに置き換わった: 完了 → （元の画面）（goals/システムは出す）"
+      }
+    ])
+  })
+
+  it("呼び出し箇所なしが、画面に置き換わると、赤が消えた resolved だけを言う。新しい赤は regressed", () => {
+    const UNCALLED = "boundary:呼び出し箇所なし@alternatives/ユーザは取り消す"
+    const CANCEL = "control:alternatives/システムは取り消す"
+    const red = [
+      ...BASE,
+      node(UNCALLED, "呼び出し箇所なし", true),
+      node(CANCEL, "システムは取り消す"),
+      edge(ACTOR, UNCALLED, ["ユーザは取り消す"]),
+      edge(UNCALLED, CANCEL)
+    ]
+    const called = [
+      ...BASE.map((r) =>
+        r.id === `${ACTOR}->${CART}` ? edge(ACTOR, CART, ["ユーザは取り消す", "ユーザは押す"]) : r
+      ),
+      node(CANCEL, "システムは取り消す"),
+      edge(CART, CANCEL)
+    ]
+    expect(one(input([red], [called]))).toEqual({
+      usecase: "order",
+      label: "resolved",
+      differences: [
+        { label: "resolved", text: "呼び出し箇所の無い操作: alternatives/ユーザは取り消す" }
+      ]
+    })
+    expect(one(input([called], [red]))).toEqual({
+      usecase: "order",
+      label: "regressed",
+      differences: [
+        { label: "regressed", text: "呼び出し箇所の無い操作: alternatives/ユーザは取り消す" }
+      ]
+    })
+  })
+
+  it("入る線の無いシーンに線が入ると resolved。線が無くなって赤くなると regressed", () => {
+    const LOST = "control:alternatives/在庫が無い場合_システムは断る"
+    const unreached = [...BASE, node(LOST, "システムは断る", true)]
+    const reached = [...BASE, node(LOST, "システムは断る"), edge(PUSH, LOST, ["在庫が無い場合"])]
+    expect(one(input([unreached], [reached])).differences).toEqual([
+      { label: "resolved", text: "入る線の無いシーン: alternatives/在庫が無い場合_システムは断る" }
+    ])
+    expect(one(input([reached], [unreached])).differences).toEqual([
+      { label: "regressed", text: "入る線の無いシーン: alternatives/在庫が無い場合_システムは断る" }
+    ])
+  })
+
+  it("ユースケースの行は、いちばん重いラベル（regressed > deviated > resolved > unchanged）。行の並びは regressed、resolved、deviated", () => {
+    const more = [...BASE, node(DONE, "完了"), edge(GOAL, DONE)]
+    const w = "goals/システムは出す — ../src/helpers.ts（処理の表が無い）"
+    const mixed = one(input([BASE], [more], { base: [w] }))
+    expect(mixed.label).toBe("deviated")
+    expect(mixed.differences.map((d) => d.label)).toEqual(["resolved", "deviated", "deviated"])
+    const worst = one(input([BASE], [more], { now: [w] }))
+    expect(worst.label).toBe("regressed")
+    expect(worst.differences.map((d) => d.label)).toEqual(["regressed", "deviated", "deviated"])
+  })
+
+  it("読めなかった式: 基準に無ければ regressed、あれば unchanged、消えれば resolved。同じ文は、数で比べる", () => {
+    const w = "goals/システムは出す — ../src/helpers.ts（処理の表が無い）"
+    expect(one(input([BASE], [BASE], { now: [w] })).differences).toEqual([
+      { label: "regressed", text: `読めなかった式: ${w}` }
+    ])
+    expect(one(input([BASE], [BASE], { base: [w], now: [w] })).label).toBe("unchanged")
+    expect(one(input([BASE], [BASE], { base: [w] })).differences).toEqual([
+      { label: "resolved", text: `読めなかった式: ${w}` }
+    ])
+    expect(one(input([BASE], [BASE], { base: [w], now: [w, w] })).differences).toEqual([
+      { label: "regressed", text: `読めなかった式: ${w}` }
+    ])
+  })
+
+  it("図の無いユースケース、定義の無くなったユースケースの図は deviated。並びは、ユースケースの名前の順", () => {
+    const list = compareBaseline([
+      { ...input(null, [BASE]), usecase: "zeta" },
+      { ...input([BASE], null), usecase: "alpha", files: ["alpha.robustive.svg"] },
+      { ...input([BASE], [BASE]), usecase: "mid" }
+    ])
+    expect(list).toEqual([
+      {
+        usecase: "alpha",
+        label: "deviated",
+        differences: [
+          {
+            label: "deviated",
+            text: "定義の無いユースケースの図が、残っている: alpha.robustive.svg"
+          }
+        ]
+      },
+      { usecase: "mid", label: "unchanged", differences: [] },
+      {
+        usecase: "zeta",
+        label: "deviated",
+        differences: [{ label: "deviated", text: "図が無い（基準の図が無い）" }]
+      }
+    ])
+  })
+
+  it("出し方: ユースケースごとに 1 行、違いは字下げして 1 行、終わりに数のまとめ。色は、ラベルの文字だけ", () => {
+    const more = [...BASE, node(DONE, "完了"), edge(GOAL, DONE)]
+    const list = compareBaseline([
+      { ...input([BASE], [BASE]), usecase: "a" },
+      { ...input([BASE], [more]), usecase: "b" }
+    ])
+    expect(formatComparison(list, false)).toBe(
+      [
+        "unchanged  a",
+        "deviated   b",
+        "  deviated   記号が増えた: バウンダリ 完了",
+        "  deviated   線が増えた: システムは出す → 完了",
+        "resolved 0、deviated 1、regressed 0、unchanged 1",
+        ""
+      ].join("\n")
+    )
+    const colored = formatComparison(list, true)
+    expect(colored).toContain("\u001b[36munchanged\u001b[0m  a\n")
+    expect(colored).toContain("\u001b[33mdeviated\u001b[0m   b\n")
+    expect(colored).toContain("\u001b[32mresolved\u001b[0m 0、")
+    expect(colored).toContain("\u001b[31mregressed\u001b[0m 0、")
+    // 色の印を除けば、同じ文
+    expect(colored.replace(new RegExp(`${String.fromCharCode(27)}\\[\\d+m`, "g"), "")).toBe(
+      formatComparison(list, false)
+    )
+  })
+})
+
+// ---- 目次の警告の節（SPEC 5.3 節） ----
+
+describe("目次の警告の節（SPEC 5.3 節）", () => {
+  const svg = (usecase: string): string =>
+    `<svg>\n  <metadata id="robustive-d">\n{"format":2,"usecase":"${usecase}","cell":[64,60],"size":[2,2]}\n  </metadata>\n</svg>\n`
+  const sources = [
+    { fileName: "cart.robustive.svg", svg: svg("cart") },
+    { fileName: "order.robustive.svg", svg: svg("order") }
+  ]
+
+  it("1 件も無ければ、節を書かない", () => {
+    expect(buildToc(sources)).not.toContain("## 警告")
+  })
+
+  it("有れば、誤りのまとめのあとに、ユースケース、文の順で書き、読み戻せる。作り直さなかったユースケースの分は、引き継ぐ", () => {
+    const first = buildToc(sources, null, new Map(), {
+      regenerated: new Set(["cart", "order"]),
+      lines: [
+        { usecase: "order", text: "goals/システムは出す — ../src/a|b.ts（処理の表が無い）" },
+        { usecase: "cart", text: "goals/システムは空ける — ../src/cart.ts（処理の表が無い）" }
+      ]
+    })
+    const lines = first.split("\n")
+    expect(lines.slice(lines.indexOf("## 警告（2）"), lines.indexOf("## 警告（2）") + 5)).toEqual([
+      "## 警告（2）",
+      "",
+      "- **読めなかった式**: cart: goals/システムは空ける — ../src/cart.ts（処理の表が無い）",
+      "- **読めなかった式**: order: goals/システムは出す — ../src/a\\|b.ts（処理の表が無い）",
+      ""
+    ])
+    expect(lines.indexOf("## 警告（2）")).toBeGreaterThan(lines.indexOf("## 誤りは、ありません"))
+    expect(lines.indexOf("## 警告（2）")).toBeLessThan(lines.indexOf("## cart"))
+    expect(tocWarnings(first)).toEqual([
+      { usecase: "cart", text: "goals/システムは空ける — ../src/cart.ts（処理の表が無い）" },
+      { usecase: "order", text: "goals/システムは出す — ../src/a|b.ts（処理の表が無い）" }
+    ])
+    // cart だけを作り直し、cart の警告が消えた。order の分は、引き継ぐ
+    const second = buildToc(sources, first, new Map(), {
+      regenerated: new Set(["cart"]),
+      lines: []
+    })
+    expect(tocWarnings(second)).toEqual([
+      { usecase: "order", text: "goals/システムは出す — ../src/a|b.ts（処理の表が無い）" }
+    ])
+    // 何も渡さなければ、全部を引き継ぐ
+    expect(buildToc(sources, first)).toBe(first)
+    // 目次でない文からは、読まない
+    expect(tocWarnings(first.replace(TOC_MARK, "# 人の文書"))).toEqual([])
+  })
+})
+
+// ---- check のコマンド（SPEC 8.4 節） ----
+
+describe("check のコマンド（基準との違い。SPEC 8.4 節）", () => {
+  const root = mkdtempSync(join(tmpdir(), "robustive-d-check-"))
+  afterAll(() => rmSync(root, { recursive: true, force: true }))
+  let n = 0
+
+  const ORDER = `type Empty = Record<string, never>
+export type OrderScenes = {
+  basics: { ユーザは押す: Empty; システムは確かめる: Empty }
+  alternatives: {
+    在庫が無い場合_システムは断る: Empty
+    ユーザは取り消す: Empty
+    システムは取り消す: Empty
+  }
+  goals: { システムは出す: Empty }
+}
+`
+  const BEHAVIOR = `const { basics: B, alternatives: A } = R.shop.order.keys
+export const behavior = {
+  [B.ユーザは押す]: () => scenario.just(scenario.basics.システムは確かめる()),
+  [B.システムは確かめる]: () =>
+    ok
+      ? scenario.just(scenario.goals.システムは出す())
+      : scenario.just(scenario.alternatives.在庫が無い場合_システムは断る()),
+  [A.ユーザは取り消す]: () => scenario.just(scenario.alternatives.システムは取り消す())
+}
+`
+  /** 見本のプロダクト（取り消しは、画面から呼ばれていない: 赤）。generate して、基準を作る */
+  const product = () => {
+    const d = join(root, `p${++n}`)
+    mkdirSync(join(d, "src"), { recursive: true })
+    writeFileSync(join(d, "order.ts"), ORDER)
+    writeFileSync(join(d, "src", "order.behavior.ts"), BEHAVIOR)
+    writeFileSync(join(d, "src", "Order.tsx"), "trigger(R.shop.order.basics.ユーザは押す())\n")
+    const args = [join(d, "order.ts"), "--source", join(d, "src"), "--out", join(d, "diagrams")]
+    expect(cli(["generate", ...args]).code).toBe(0)
+    return {
+      d,
+      args,
+      out: join(d, "diagrams"),
+      write: (f: string, text: string) => writeFileSync(join(d, "src", f), text),
+      remove: (f: string) => rmSync(join(d, "src", f))
+    }
+  }
+  const cli = (argv: string[], extra: Partial<Io> = {}) => {
+    const stdout: string[] = []
+    const stderr: string[] = []
+    const code = run(argv, {
+      stdout: (t) => stdout.push(t),
+      stderr: (t) => stderr.push(t),
+      now: () => "2026-12-15 10:00 +09:00",
+      git: () => null,
+      ...extra
+    })
+    return { code, stdout: stdout.join(""), stderr: stderr.join("") }
+  }
+  /** 断ったあとに、出す（線が 1 本増える。図は分かれない） */
+  const deviate = (p: { write: (f: string, text: string) => void }) =>
+    p.write(
+      "order.behavior.ts",
+      BEHAVIOR.replace(
+        "\n}\n",
+        ",\n  [A.在庫が無い場合_システムは断る]: () => scenario.just(scenario.goals.システムは出す())\n}\n"
+      )
+    )
+  const SUMMARY = (r: number, d: number, g: number, u: number) =>
+    `resolved ${r}、deviated ${d}、regressed ${g}、unchanged ${u}\n`
+  const HINT = "直し方: 図を作り直すには、robustive-d generate を、同じ引数で流す\n"
+
+  it("作ったばかりなら unchanged（赤があっても、基準にあれば、落とさない）", () => {
+    const p = product()
+    const r = cli(["check", ...p.args])
+    expect(r.code).toBe(0)
+    expect(r.stdout).toBe(`unchanged  order\n${SUMMARY(0, 0, 0, 1)}`)
+    // 赤の一覧は、今までどおり、標準エラーに
+    expect(r.stderr).toContain("呼び出し箇所の無い操作（1）:")
+  })
+
+  it("赤が消えると resolved（0）。画面を足すと、呼び出し箇所なしが、名前のあるバウンダリに置き換わる", () => {
+    const p = product()
+    p.write("Cancel.tsx", "trigger(R.shop.order.alternatives.ユーザは取り消す())\n")
+    const r = cli(["check", ...p.args])
+    expect(r.code).toBe(0)
+    expect(r.stdout).toBe(
+      [
+        "resolved   order",
+        "  resolved   呼び出し箇所の無い操作: alternatives/ユーザは取り消す",
+        SUMMARY(1, 0, 0, 0) + HINT
+      ].join("\n")
+    )
+  })
+
+  it("線の増減は deviated（0）", () => {
+    const p = product()
+    deviate(p)
+    const r = cli(["check", ...p.args])
+    expect(r.code).toBe(0)
+    expect(r.stdout).toBe(
+      [
+        "deviated   order",
+        "  deviated   線が増えた: 在庫が無い場合_システムは断る → システムは出す",
+        SUMMARY(0, 1, 0, 0) + HINT
+      ].join("\n")
+    )
+    // 線が減っても
+    expect(cli(["generate", ...p.args]).code).toBe(0)
+    p.write("order.behavior.ts", BEHAVIOR)
+    expect(cli(["check", ...p.args]).stdout).toContain(
+      "  deviated   線が減った: 在庫が無い場合_システムは断る → システムは出す\n"
+    )
+  })
+
+  it("新しい赤は regressed（1）: 画面から呼ばれなくなった操作、入る線の無くなったシーン", () => {
+    const p = product()
+    p.write("Order.tsx", "\n")
+    const uncalled = cli(["check", ...p.args])
+    expect(uncalled.code).toBe(1)
+    expect(uncalled.stdout).toBe(
+      [
+        "regressed  order",
+        "  regressed  呼び出し箇所の無い操作: basics/ユーザは押す",
+        SUMMARY(0, 0, 1, 0)
+      ].join("\n")
+    )
+    p.write("Order.tsx", "trigger(R.shop.order.basics.ユーザは押す())\n")
+    p.write(
+      "order.behavior.ts",
+      BEHAVIOR.replace(
+        ": scenario.just(scenario.alternatives.在庫が無い場合_システムは断る())",
+        ": null"
+      )
+    )
+    const unreached = cli(["check", ...p.args])
+    expect(unreached.code).toBe(1)
+    expect(unreached.stdout).toContain(
+      "  regressed  入る線の無いシーン: alternatives/在庫が無い場合_システムは断る\n"
+    )
+  })
+
+  it("読めなかった式: 目次に無ければ regressed（1）。generate で目次に入れば unchanged。行の番号が変わっても unchanged。消えれば resolved", () => {
+    const p = product()
+    const helper = "export const toGoal = () => R.shop.order.goals.システムは出す()\n"
+    p.write("helpers.ts", helper)
+    const added = cli(["check", ...p.args])
+    expect(added.code).toBe(1)
+    const line = "読めなかった式: goals/システムは出す — ../src/helpers.ts（処理の表が無い）"
+    expect(added.stdout).toBe(`regressed  order\n  regressed  ${line}\n${SUMMARY(0, 0, 1, 0)}`)
+    // 一覧は、今までどおり、標準エラーにも（行の番号つき）
+    expect(added.stderr).toContain(
+      `${join(p.d, "src", "helpers.ts")}:1: order: goals/システムは出す`
+    )
+    // 基準に入れる（目次の節「警告」。行の番号は書かない）
+    expect(cli(["generate", ...p.args]).code).toBe(0)
+    const toc = readFileSync(join(p.out, "README.md"), "utf8")
+    expect(toc).toContain(
+      "## 警告（1）\n\n- **読めなかった式**: order: goals/システムは出す — ../src/helpers.ts（処理の表が無い）\n"
+    )
+    expect(cli(["check", ...p.args]).stdout).toBe(`unchanged  order\n${SUMMARY(0, 0, 0, 1)}`)
+    p.write("helpers.ts", `\n\n${helper}`)
+    const moved = cli(["check", ...p.args])
+    expect(moved.code).toBe(0)
+    expect(moved.stdout).toBe(`unchanged  order\n${SUMMARY(0, 0, 0, 1)}`)
+    p.remove("helpers.ts")
+    const gone = cli(["check", ...p.args])
+    expect(gone.code).toBe(0)
+    expect(gone.stdout).toBe(
+      `resolved   order\n  resolved   ${line}\n${SUMMARY(1, 0, 0, 0)}${HINT}`
+    )
+    // 作り直すと、節は消える
+    expect(cli(["generate", ...p.args]).code).toBe(0)
+    expect(readFileSync(join(p.out, "README.md"), "utf8")).not.toContain("## 警告")
+  })
+
+  it("図の無いユースケースは deviated で 0", () => {
+    const p = product()
+    rmSync(p.out, { recursive: true })
+    const r = cli(["check", ...p.args])
+    expect(r.code).toBe(0)
+    expect(r.stdout).toBe(
+      `deviated   order\n  deviated   図が無い（基準の図が無い）\n${SUMMARY(0, 1, 0, 0)}${HINT}`
+    )
+    expect(r.stderr).toContain("目次が無い")
+  })
+
+  it("色は、io.color のときだけ、ラベルの文字に付ける。既定（cli.ts）は、端末で、NO_COLOR が無いとき", () => {
+    const p = product()
+    expect(cli(["check", ...p.args]).stdout).not.toContain("\u001b[")
+    expect(cli(["check", ...p.args], { color: true }).stdout).toBe(
+      `\u001b[36munchanged\u001b[0m  order\n\u001b[32mresolved\u001b[0m 0、\u001b[33mdeviated\u001b[0m 0、\u001b[31mregressed\u001b[0m 0、\u001b[36munchanged\u001b[0m 1\n`
+    )
+    expect(colorOf(true, {})).toBe(true)
+    expect(colorOf(true, { NO_COLOR: "1" })).toBe(false)
+    expect(colorOf(true, { NO_COLOR: "" })).toBe(true)
+    expect(colorOf(false, {})).toBe(false)
+    expect(colorOf(undefined, {})).toBe(false)
+  })
+
+  describe("作り直すかを訊く", () => {
+    const asker = (answer: string | null) => {
+      const asked: string[] = []
+      return { asked, ask: (q: string) => (asked.push(q), answer) }
+    }
+    const svgOf = (p: ReturnType<typeof product>) =>
+      readFileSync(join(p.out, "order.robustive.svg"), "utf8")
+
+    it("Y（か、空の Enter）なら、同じ引数の generate を流す", () => {
+      for (const answer of ["Y", "", "y"]) {
+        const p = product()
+        deviate(p)
+        const before = svgOf(p)
+        const a = asker(answer)
+        const r = cli(["check", ...p.args], { ask: a.ask })
+        expect(a.asked).toEqual([REGENERATE_QUESTION])
+        expect(r.code).toBe(0)
+        expect(r.stdout).toContain(`作った: ${join(p.out, "order.robustive.svg")}`)
+        expect(svgOf(p)).not.toBe(before)
+        expect(cli(["check", ...p.args]).stdout).toBe(`unchanged  order\n${SUMMARY(0, 0, 0, 1)}`)
+      }
+    })
+
+    it("n なら、書かない。端末でなければ（ask が無ければ）、訊かない", () => {
+      const p = product()
+      deviate(p)
+      const before = svgOf(p)
+      const a = asker("n")
+      expect(cli(["check", ...p.args], { ask: a.ask }).code).toBe(0)
+      expect(a.asked).toHaveLength(1)
+      expect(svgOf(p)).toBe(before)
+      const r = cli(["check", ...p.args])
+      expect(r.stdout).not.toContain(REGENERATE_QUESTION)
+      expect(svgOf(p)).toBe(before)
+    })
+
+    it("regressed があれば、訊かない。unchanged だけでも、訊かない", () => {
+      const p = product()
+      const a = asker("y")
+      expect(cli(["check", ...p.args], { ask: a.ask }).code).toBe(0)
+      expect(a.asked).toEqual([])
+      deviate(p)
+      p.write("Order.tsx", "\n")
+      const r = cli(["check", ...p.args], { ask: a.ask })
+      expect(r.code).toBe(1)
+      expect(r.stdout).toContain("deviated")
+      expect(a.asked).toEqual([])
+    })
+  })
+})
+
+describe("generate は、作り直したユースケースの、もう作らない図を消す（SPEC 8.4 節）", () => {
+  const d = mkdtempSync(join(tmpdir(), "robustive-d-prune-"))
+  afterAll(() => rmSync(d, { recursive: true, force: true }))
+  const scenes = (name: string) =>
+    `export type ${name}Scenes = { basics: { ユーザは押す: {}; システムは入れる: {} }; alternatives: {}; goals: {} }\n`
+  const io = { stdout: () => undefined, stderr: () => undefined }
+
+  it("分けた図の残りを消し、`消した:` と言う。名前が前から重なる、別のユースケースの図は消さない", () => {
+    const signIn = join(d, "signIn.ts")
+    const google = join(d, "signInWithGoogle.ts")
+    writeFileSync(signIn, scenes("SignIn"))
+    writeFileSync(google, scenes("SignInWithGoogle"))
+    const out = join(d, "diagrams")
+    expect(run(["generate", signIn, google, "--out", out], io)).toBe(0)
+    // 前の分け方の図（分けた図の名前）が、残っているとする。中身は signIn のもの
+    const stale = join(out, "signIn.ユーザは押す.robustive.svg")
+    writeFileSync(stale, readFileSync(join(out, "signIn.robustive.svg"), "utf8"))
+    // 名前は signIn. で始まるが、中身は別のユースケースの図
+    const other = join(out, "signIn.other.robustive.svg")
+    writeFileSync(other, readFileSync(join(out, "signInWithGoogle.robustive.svg"), "utf8"))
+    const stdout: string[] = []
+    expect(run(["generate", signIn, "--out", out], { ...io, stdout: (t) => stdout.push(t) })).toBe(
+      0
+    )
+    expect(stdout).toContain(`消した: ${stale}\n`)
+    expect(existsSync(stale)).toBe(false)
+    expect(existsSync(other)).toBe(true)
+    expect(readdirSync(out).sort()).toEqual([
+      "README.md",
+      "signIn.other.robustive.svg",
+      "signIn.robustive.svg",
+      "signInWithGoogle.robustive.svg"
+    ])
+  })
+
+  it("定義の無くなったユースケースの図は消さない（check は deviated と言う）", () => {
+    const signIn = join(d, "signIn.ts")
+    const out = join(d, "gone")
+    const google = join(d, "signInWithGoogle.ts")
+    expect(run(["generate", signIn, google, "--out", out], io)).toBe(0)
+    expect(run(["generate", signIn, "--out", out], io)).toBe(0)
+    expect(existsSync(join(out, "signInWithGoogle.robustive.svg"))).toBe(true)
+    const stdout: string[] = []
+    expect(run(["check", signIn, "--out", out], { ...io, stdout: (t) => stdout.push(t) })).toBe(0)
+    expect(stdout.join("")).toBe(
+      [
+        "unchanged  signIn",
+        "deviated   signInWithGoogle",
+        "  deviated   定義の無いユースケースの図が、残っている: signInWithGoogle.robustive.svg",
+        "resolved 0、deviated 1、regressed 0、unchanged 1",
+        "直し方: 図を作り直すには、robustive-d generate を、同じ引数で流す",
+        ""
+      ].join("\n")
+    )
+  })
+})

@@ -314,7 +314,7 @@ describe("CLI の --entry", () => {
     expect(run(["generate", "a.ts", "--entry"], io)).toBe(2)
   })
 
-  it("generate と check が、入口を読む（check は 0。入口を外すと、ずれで 1）", () => {
+  it("generate と check が、入口を読む（check は 0。入口を外すと、ずれ（deviated）を言う。落とさない）", () => {
     const scenes = join(dir, "restock.ts")
     writeFileSync(
       scenes,
@@ -335,6 +335,9 @@ describe("CLI の --entry", () => {
     const args = [scenes, "--entry", `Timer=サービス:${job}`, "--out", out]
     expect(run(["generate", ...args], io)).toBe(0)
     expect(run(["check", ...args], io)).toBe(0)
-    expect(run(["check", scenes, "--out", out], io)).toBe(1)
+    const stdout: string[] = []
+    expect(run(["check", scenes, "--out", out], { ...io, stdout: (t) => stdout.push(t) })).toBe(0)
+    expect(stdout.join("")).toContain("deviated   restock\n")
+    expect(stdout.join("")).toContain("  deviated   記号が減った: バウンダリ Timer\n")
   })
 })

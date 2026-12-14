@@ -1,0 +1,487 @@
+import type { DiagramData } from "./data.js"
+import { SAME_SCREEN, UNCALLED } from "./diagram.js"
+import { compareStrings, copyBaseOf, type NodeKind } from "./model.js"
+
+/**
+ * 基準（コミットされた図と目次）と、今の定義とコードから作った図の中身を、ユースケースごとに比べ、違いを種類に分ける
+ * （SPEC 1.5 節、8.4 節）。文の処理だけ（ファイルも、端末も読まない）。
+ * 比べるのは、図の中身（記号、線、エンティティの組。データの行）と、赤と、警告（読めなかった式）。位置と絵の文は、比べない。
+ * 分けた図のファイル（SPEC 5.1 節）は、ユースケースの分を合わせてから比べる（分け方の違いそのものは、違いにしない）
+ */
+
+/** 違いの種類（SPEC 1.5 節の表） */
+export type DiffLabel = "regressed" | "deviated" | "resolved" | "unchanged"
+
+/** ユースケースの行のラベルを決める、重さの順（重いものから） */
+export const DIFF_WEIGHT: readonly DiffLabel[] = ["regressed", "deviated", "resolved", "unchanged"]
+
+/** 1 つのユースケースの違いの行の、並びの順（SPEC 8.4 節の例の順） */
+const LINE_ORDER: readonly DiffLabel[] = ["regressed", "resolved", "deviated", "unchanged"]
+
+/** まとめの行の、ラベルの順（SPEC 8.4 節の例の順） */
+const SUMMARY_ORDER: readonly DiffLabel[] = ["resolved", "deviated", "regressed", "unchanged"]
+
+/** 1 つのユースケースの、基準と今 */
+export interface BaselineInput {
+  readonly usecase: string
+  /** 基準の図のデータ（そのユースケースの、読めた図の全部）。基準の図が無ければ null */
+  readonly baseline: readonly DiagramData[] | null
+  /** 基準の図に、読めないファイルがあるか（あれば、図の中身と赤は、比べない。読めないことは、呼ぶ側が言う） */
+  readonly unreadable?: boolean
+  /** 今の定義とコードから作った図のデータ。定義が無くなったユースケースは null */
+  readonly current: readonly DiagramData[] | null
+  /** 基準の目次にある、そのユースケースの警告（1 件 1 文。同じ文が 2 つあれば、2 件） */
+  readonly baselineWarnings: readonly string[]
+  /** 今の警告（同じ形の文） */
+  readonly currentWarnings: readonly string[]
+  /** 定義が無くなったユースケースの、残っている図のファイルの名前（current が null のときに言う） */
+  readonly files?: readonly string[]
+}
+
+/** 違いの 1 行 */
+export interface Difference {
+  readonly label: Exclude<DiffLabel, "unchanged">
+  /** 何が、どう変わったか */
+  readonly text: string
+}
+
+/** 1 つのユースケースの結果 */
+export interface UsecaseComparison {
+  readonly usecase: string
+  /** 違いのうち、いちばん重いもの。違いが無ければ unchanged */
+  readonly label: DiffLabel
+  /** 違いの行（ラベル、違いの種類、id の順） */
+  readonly differences: readonly Difference[]
+}
+
+interface NodeInfo {
+  readonly kind: NodeKind
+  readonly label: string
+  readonly error: boolean
+}
+
+interface EdgeInfo {
+  readonly from: string
+  readonly to: string
+  /** 線の文字（重なり無し。符号の順） */
+  readonly labels: readonly string[]
+  readonly basics: boolean
+}
+
+/** ユースケースの図の中身（分けた図を合わせ、分けた記号は 1 つめの id に読み替えたもの） */
+interface Content {
+  /** 記号（エンティティを除く）。id から */
+  readonly nodes: ReadonlyMap<string, NodeInfo>
+  /** 線（エンティティへの線を除く）。`<元>-><先>` から */
+  readonly edges: ReadonlyMap<string, EdgeInfo>
+  /** エンティティの組（コントロールと、エンティティの名前）。`<コントロール>\0<名前>` から */
+  readonly links: ReadonlyMap<string, { readonly control: string; readonly entity: string }>
+}
+
+const baseId = (id: string): string => copyBaseOf(id) ?? id
+const edgeKey = (from: string, to: string): string => `${from}->${to}`
+
+function contentOf(list: readonly DiagramData[]): Content {
+  const nodes = new Map<string, NodeInfo>()
+  const edges = new Map<string, EdgeInfo>()
+  const links = new Map<string, { control: string; entity: string }>()
+  for (const data of list) {
+    for (const row of data.rows) {
+      if (row.kind === "label") continue
+      if (row.kind === "entity") {
+        for (const control of row.for ?? []) {
+          const entity = row.label ?? row.id
+          links.set(`${baseId(control)}\0${entity}`, { control: baseId(control), entity })
+        }
+        continue
+      }
+      if (row.kind === "edge") {
+        if (row.from === undefined || row.to === undefined) continue
+        const from = baseId(row.from)
+        const to = baseId(row.to)
+        const key = edgeKey(from, to)
+        const before = edges.get(key)
+        const labels = new Set([...(before?.labels ?? []), ...(row.labels ?? [])])
+        edges.set(key, {
+          from,
+          to,
+          labels: [...labels].sort(compareStrings),
+          basics: (before?.basics ?? false) || row.basics === true
+        })
+        continue
+      }
+      const id = baseId(row.id)
+      const before = nodes.get(id)
+      nodes.set(id, {
+        kind: row.kind,
+        label: before?.label ?? row.label ?? id,
+        error: (before?.error ?? false) || row.error === true
+      })
+    }
+  }
+  return { nodes, edges, links }
+}
+
+type RedKind = "uncalled" | "unreached"
+
+const RED_HEADING: Readonly<Record<RedKind, string>> = {
+  uncalled: "呼び出し箇所の無い操作",
+  unreached: "入る線の無いシーン"
+}
+
+const UNCALLED_PREFIX = `boundary:${UNCALLED}@`
+
+/** 赤（SPEC 5.2 節）。`<種類>\0<シーン>` から、種類、シーン、記号の id */
+function redOf(content: Content): Map<string, { kind: RedKind; scene: string; id: string }> {
+  const out = new Map<string, { kind: RedKind; scene: string; id: string }>()
+  for (const [id, node] of content.nodes) {
+    if (!node.error) continue
+    if (node.kind === "boundary" && id.startsWith(UNCALLED_PREFIX)) {
+      const scene = id.slice(UNCALLED_PREFIX.length)
+      out.set(`uncalled\0${scene}`, { kind: "uncalled", scene, id })
+    } else if (node.kind === "control" && id.startsWith("control:")) {
+      const scene = id.slice("control:".length)
+      out.set(`unreached\0${scene}`, { kind: "unreached", scene, id })
+    }
+  }
+  return out
+}
+
+/** 仮のバウンダリ（「呼び出し箇所なし」と「（元の画面）」）か */
+const isProvisional = (node: NodeInfo): boolean =>
+  node.kind === "boundary" && (node.label === UNCALLED || node.label === SAME_SCREEN)
+
+const KIND_NAME: Readonly<Record<string, string>> = {
+  actor: "アクター",
+  boundary: "バウンダリ",
+  control: "コントロール",
+  entity: "エンティティ"
+}
+
+/** 記号の、線の端としての名前（コントロールは、シーンの鍵。ほかは、記号の名前。仮のバウンダリには、シーンを添える） */
+function endName(id: string, node: NodeInfo | undefined): string {
+  if (node === undefined) return id
+  if (node.kind === "control") return id.slice(id.indexOf("/") + 1)
+  return isProvisional(node) ? `${node.label}（${provisionalScene(id)}）` : node.label
+}
+
+/** 記号の、1 つの記号としての名前（コントロールは、`<コース>/<シーンの鍵>`） */
+function nodeName(id: string, node: NodeInfo): string {
+  const name = node.kind === "control" ? id.slice("control:".length) : endName(id, node)
+  return `${KIND_NAME[node.kind] ?? node.kind} ${name}`
+}
+
+/** 仮のバウンダリの id から、シーン（`boundary:呼び出し箇所なし@<シーン>`、`boundary:<シーン>`） */
+function provisionalScene(id: string): string {
+  const at = id.indexOf("@")
+  return at >= 0 ? id.slice(at + 1) : id.slice("boundary:".length)
+}
+
+const sameList = (a: readonly string[], b: readonly string[]): boolean =>
+  a.length === b.length && a.every((x, i) => x === b[i])
+
+/** 違いの行（並べる前）。kind は、違いの種類の順。id は、その中の順 */
+interface Line extends Difference {
+  readonly kind: number
+  readonly id: string
+}
+
+/**
+ * before にあって after に無い、仮のバウンダリ p と、after の、名前のあるバウンダリ n の組で、p につながる線の全部を、
+ * n につなぎ替えたものが、after で、新しくできた（か、その線の文字を新しく持つ）もの。言い終えた線は doneEdges に、
+ * 組の p と、before に無い n は doneNodes に足す
+ */
+function replacements(
+  before: Content,
+  after: Content,
+  doneNodes: Set<string>,
+  doneEdges: Set<string>
+): { p: string; n: string }[] {
+  const out: { p: string; n: string }[] = []
+  const provisional = [...before.nodes]
+    .filter(([id, node]) => isProvisional(node) && !after.nodes.has(id))
+    .sort(([a], [b]) => compareStrings(a, b))
+  const named = [...after.nodes]
+    .filter(([, node]) => node.kind === "boundary" && !isProvisional(node))
+    .sort(([a], [b]) => compareStrings(a, b))
+  for (const [p] of provisional) {
+    const touching = [...before.edges.values()].filter((e) => e.from === p || e.to === p)
+    if (touching.length === 0) continue
+    const swap = (e: EdgeInfo, n: string): string =>
+      edgeKey(e.from === p ? n : e.from, e.to === p ? n : e.to)
+    /** つなぎ替えた線が、after で、その線の文字を新しく持つか */
+    const gained = (e: EdgeInfo, n: string): boolean => {
+      const a = after.edges.get(swap(e, n))
+      if (a === undefined || !e.labels.every((l) => a.labels.includes(l))) return false
+      const b = before.edges.get(swap(e, n))
+      return (
+        b === undefined || (e.labels.length > 0 && e.labels.every((l) => !b.labels.includes(l)))
+      )
+    }
+    const found = named.find(([n]) => touching.every((e) => gained(e, n)))
+    if (found === undefined) continue
+    const [n] = found
+    doneNodes.add(p)
+    if (!before.nodes.has(n)) doneNodes.add(n)
+    for (const e of touching) {
+      doneEdges.add(edgeKey(e.from, e.to))
+      const key = swap(e, n)
+      const b = before.edges.get(key)
+      const a = after.edges.get(key)
+      const merged = [...new Set([...(b?.labels ?? []), ...e.labels])].sort(compareStrings)
+      if (b === undefined || (a !== undefined && sameList(a.labels, merged))) doneEdges.add(key)
+    }
+    out.push({ p, n })
+  }
+  return out
+}
+
+/** 図の中身と、赤の違い */
+function contentLines(base: Content, cur: Content): Line[] {
+  const lines: Line[] = []
+  /** 言い終えた記号と線（同じものを、2 度言わない） */
+  const doneNodes = new Set<string>()
+  const doneEdges = new Set<string>()
+  const nodeOf = (id: string): NodeInfo | undefined => cur.nodes.get(id) ?? base.nodes.get(id)
+  const edgeName = (e: EdgeInfo): string =>
+    `${endName(e.from, nodeOf(e.from))} → ${endName(e.to, nodeOf(e.to))}`
+
+  // 仮のバウンダリが、名前のあるバウンダリに置き換わった（それにつながる線の入れ替わりを含む）。逆向き（名前のある
+  // バウンダリが、仮のバウンダリに置き換わった）も、1 つの違いとして言う
+  for (const forward of [true, false]) {
+    const [before, after] = forward ? [base, cur] : [cur, base]
+    for (const { p, n } of replacements(before, after, doneNodes, doneEdges)) {
+      const pNode = before.nodes.get(p)
+      const nNode = after.nodes.get(n)
+      if (pNode === undefined || nNode === undefined) continue
+      // 呼び出し箇所なしは、赤の増減として言う（下）
+      if (pNode.label !== SAME_SCREEN) continue
+      lines.push(
+        forward
+          ? {
+              label: "resolved",
+              kind: 2,
+              id: p,
+              text: `仮のバウンダリが、画面に置き換わった: ${endName(p, pNode)} → ${nNode.label}`
+            }
+          : {
+              label: "deviated",
+              kind: 2,
+              id: p,
+              text: `画面が、仮のバウンダリに置き換わった: ${nNode.label} → ${endName(p, pNode)}`
+            }
+      )
+    }
+  }
+
+  // 赤の増減（呼び出し箇所の無い操作、入る線の無いシーン。SPEC 5.2 節）
+  const baseRed = redOf(base)
+  const curRed = redOf(cur)
+  for (const [key, red] of curRed) {
+    if (baseRed.has(key)) continue
+    lines.push({
+      label: "regressed",
+      kind: red.kind === "uncalled" ? 0 : 1,
+      id: red.id,
+      text: `${RED_HEADING[red.kind]}: ${red.scene}`
+    })
+    doneNodes.add(red.id)
+    for (const [k, e] of cur.edges) {
+      // 呼び出し箇所なしにつながる、増えた線。入る線の無いシーンへ入っていた、減った線
+      if (red.kind === "uncalled" && (e.from === red.id || e.to === red.id) && !base.edges.has(k))
+        doneEdges.add(k)
+    }
+    if (red.kind === "unreached") {
+      for (const [k, e] of base.edges) if (e.to === red.id && !cur.edges.has(k)) doneEdges.add(k)
+    }
+  }
+  for (const [key, red] of baseRed) {
+    if (curRed.has(key)) continue
+    lines.push({
+      label: "resolved",
+      kind: red.kind === "uncalled" ? 0 : 1,
+      id: red.id,
+      text: `${RED_HEADING[red.kind]}: ${red.scene}`
+    })
+    if (red.kind === "uncalled") {
+      // 呼び出し箇所なしの記号は、赤そのもの（つながる線は、置き換わったときだけ、上で言い終えている）
+      doneNodes.add(red.id)
+    } else if (cur.nodes.has(red.id)) {
+      // 入る線の無かったシーンに、線が入った（その線は、埋まったこととして言う）
+      doneNodes.add(red.id)
+      for (const [k, e] of cur.edges) if (e.to === red.id && !base.edges.has(k)) doneEdges.add(k)
+    }
+  }
+
+  // 残りの、記号の違い
+  const nodeIds = [...new Set([...base.nodes.keys(), ...cur.nodes.keys()])].sort(compareStrings)
+  for (const id of nodeIds) {
+    if (doneNodes.has(id)) continue
+    const b = base.nodes.get(id)
+    const c = cur.nodes.get(id)
+    if (b === undefined && c !== undefined) {
+      lines.push({ label: "deviated", kind: 3, id, text: `記号が増えた: ${nodeName(id, c)}` })
+    } else if (c === undefined && b !== undefined) {
+      lines.push({ label: "deviated", kind: 3, id, text: `記号が減った: ${nodeName(id, b)}` })
+    } else if (b !== undefined && c !== undefined && b.label !== c.label) {
+      lines.push({
+        label: "deviated",
+        kind: 3,
+        id,
+        text: `名前が変わった: ${KIND_NAME[c.kind] ?? c.kind} ${b.label} → ${c.label}`
+      })
+    }
+  }
+
+  // 残りの、線の違い
+  const edgeKeys = [...new Set([...base.edges.keys(), ...cur.edges.keys()])].sort(compareStrings)
+  for (const key of edgeKeys) {
+    if (doneEdges.has(key)) continue
+    const b = base.edges.get(key)
+    const c = cur.edges.get(key)
+    if (b === undefined && c !== undefined) {
+      lines.push({ label: "deviated", kind: 4, id: key, text: `線が増えた: ${edgeName(c)}` })
+    } else if (c === undefined && b !== undefined) {
+      lines.push({ label: "deviated", kind: 4, id: key, text: `線が減った: ${edgeName(b)}` })
+    } else if (b !== undefined && c !== undefined) {
+      if (sameList(b.labels, c.labels) && b.basics === c.basics) continue
+      const what: string[] = []
+      if (!sameList(b.labels, c.labels)) {
+        const text = (l: readonly string[]): string => (l.length === 0 ? "なし" : l.join(" / "))
+        what.push(`文字: ${text(b.labels)} → ${text(c.labels)}`)
+      }
+      if (b.basics !== c.basics) {
+        what.push(c.basics ? "基本コースの線になった" : "基本コースの線でなくなった")
+      }
+      lines.push({
+        label: "deviated",
+        kind: 4,
+        id: key,
+        text: `線が変わった: ${edgeName(c)}（${what.join("。")}）`
+      })
+    }
+  }
+
+  // エンティティの組の違い
+  const linkKeys = [...new Set([...base.links.keys(), ...cur.links.keys()])].sort(compareStrings)
+  for (const key of linkKeys) {
+    const b = base.links.get(key)
+    const c = cur.links.get(key)
+    if (b !== undefined && c !== undefined) continue
+    const link = c ?? b
+    if (link === undefined) continue
+    const name = `${endName(link.control, nodeOf(link.control))} → ${link.entity}`
+    lines.push({
+      label: "deviated",
+      kind: 5,
+      id: key,
+      text: `${c !== undefined ? "エンティティの線が増えた" : "エンティティの線が減った"}: ${name}`
+    })
+  }
+  return lines
+}
+
+/** 警告の増減（同じ文は、数で比べる） */
+function warningLines(base: readonly string[], cur: readonly string[]): Line[] {
+  const count = (list: readonly string[]): Map<string, number> => {
+    const m = new Map<string, number>()
+    for (const w of list) m.set(w, (m.get(w) ?? 0) + 1)
+    return m
+  }
+  const b = count(base)
+  const c = count(cur)
+  const lines: Line[] = []
+  for (const text of [...new Set([...b.keys(), ...c.keys()])].sort(compareStrings)) {
+    const diff = (c.get(text) ?? 0) - (b.get(text) ?? 0)
+    for (let i = 0; i < Math.abs(diff); i++) {
+      lines.push({
+        label: diff > 0 ? "regressed" : "resolved",
+        kind: 6,
+        id: text,
+        text: `読めなかった式: ${text}`
+      })
+    }
+  }
+  return lines
+}
+
+/** 1 つのユースケースを比べる */
+function compareUsecase(input: BaselineInput): UsecaseComparison {
+  const lines: Line[] = []
+  if (input.current === null) {
+    const files = input.files ?? []
+    lines.push({
+      label: "deviated",
+      kind: 8,
+      id: "",
+      text: `定義の無いユースケースの図が、残っている${files.length === 0 ? "" : `: ${files.join("、")}`}`
+    })
+  } else if (input.baseline === null) {
+    lines.push({ label: "deviated", kind: 7, id: "", text: "図が無い（基準の図が無い）" })
+  } else if (input.unreadable !== true) {
+    lines.push(...contentLines(contentOf(input.baseline), contentOf(input.current)))
+  }
+  lines.push(...warningLines(input.baselineWarnings, input.currentWarnings))
+  lines.sort(
+    (a, b) =>
+      LINE_ORDER.indexOf(a.label) - LINE_ORDER.indexOf(b.label) ||
+      a.kind - b.kind ||
+      compareStrings(a.id, b.id) ||
+      compareStrings(a.text, b.text)
+  )
+  const label = DIFF_WEIGHT.find((l) => lines.some((x) => x.label === l)) ?? "unchanged"
+  return {
+    usecase: input.usecase,
+    label,
+    differences: lines.map(({ label: l, text }) => ({ label: l, text }))
+  }
+}
+
+/** ユースケースごとに比べる（ユースケースの名前の順。D-5） */
+export function compareBaseline(inputs: readonly BaselineInput[]): UsecaseComparison[] {
+  return inputs.map(compareUsecase).sort((a, b) => compareStrings(a.usecase, b.usecase))
+}
+
+/** ラベルごとの、ユースケースの数 */
+export function comparisonCounts(list: readonly UsecaseComparison[]): Record<DiffLabel, number> {
+  const counts: Record<DiffLabel, number> = {
+    regressed: 0,
+    deviated: 0,
+    resolved: 0,
+    unchanged: 0
+  }
+  for (const u of list) counts[u.label]++
+  return counts
+}
+
+/** ラベルの色（ANSI。SPEC 1.5 節: resolved 緑、deviated 黄、regressed 赤、unchanged 水色） */
+const COLOR: Readonly<Record<DiffLabel, string>> = {
+  resolved: "32",
+  deviated: "33",
+  regressed: "31",
+  unchanged: "36"
+}
+
+/** ラベルの文字（color なら、文字だけに色を付ける） */
+export function paintLabel(label: DiffLabel, color: boolean): string {
+  return color ? `\u001b[${COLOR[label]}m${label}\u001b[0m` : label
+}
+
+/** ラベルと、そのあとの空白（ラベルの幅をそろえる。色の印は、幅に数えない） */
+const labelCell = (label: DiffLabel, color: boolean): string =>
+  `${paintLabel(label, color)}${" ".repeat(11 - label.length)}`
+
+/**
+ * 結果の文（SPEC 8.4 節の出し方）。ユースケースごとに 1 行（ラベルと名前）、その下に、字下げして違いを 1 つ 1 行、
+ * 終わりに、数のまとめを 1 行。color なら、ラベルの文字だけに色を付ける
+ */
+export function formatComparison(list: readonly UsecaseComparison[], color: boolean): string {
+  const lines: string[] = []
+  for (const u of list) {
+    lines.push(`${labelCell(u.label, color)}${u.usecase}`)
+    for (const d of u.differences) lines.push(`  ${labelCell(d.label, color)}${d.text}`)
+  }
+  const counts = comparisonCounts(list)
+  lines.push(SUMMARY_ORDER.map((l) => `${paintLabel(l, color)} ${counts[l]}`).join("、"))
+  return `${lines.join("\n")}\n`
+}

@@ -1,15 +1,32 @@
 import { execFileSync } from "node:child_process"
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
-import { dirname, isAbsolute, join, relative, resolve } from "node:path"
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  readSync,
+  unlinkSync,
+  writeFileSync
+} from "node:fs"
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path"
 import {
   DEFAULT_MAX_WIDTH,
   FORMAT_VERSION,
   checkDiagram,
+  checkDiagramFile,
+  compareBaseline,
+  comparisonCounts,
+  formatComparison,
+  tocWarnings,
+  type BaselineInput,
+  type DiagramData,
+  type DiffLabel,
+  type TocWarning,
+  type TocWarnings,
   diagramWarnings,
   readDiagramFile,
   moveTrier,
   warningLine,
-  type DiagramWarning,
   endShapeOf,
   NO_END_SHAPE,
   generateDiagrams,
@@ -17,7 +34,6 @@ import {
   NO_FACTS,
   previousLayoutOf,
   readDiagramData,
-  redScenesOf,
   buildRootToc,
   buildToc,
   formatStampTime,
@@ -61,8 +77,10 @@ export const USAGE = `使い方: robustive-d generate <Scenes のファイル…
         robustive-d rules sync|check [--config <設定のファイル>]
 
   generate                       図を作る。出力先に今の図があれば、位置を引き継ぐ
-  check                          今の図が、定義とずれていないかを確かめる（ファイルは書き換えない）。規約の写しが
-                                 あるか、設定に rules があれば、写しが古くないかも見る
+  check                          基準（今の図と目次）と、今の定義とコードを比べ、違いを resolved、deviated、
+                                 regressed、unchanged に分けて言う（ファイルは書き換えない）。落とすのは regressed、
+                                 重なり、読めない図。端末では、作り直すかを訊く。規約の写しがあるか、設定に rules が
+                                 あれば、写しが古くないかも見る
   rules sync                     規約の文を、プロダクトに写す（既定は .claude/rules/${RULES_FILE}）。写し先と
                                  paths: は、設定の rules に書く
   rules check                    規約の写しが、rules sync の作るものと同じかを確かめる（書き換えない）
@@ -107,7 +125,54 @@ export interface Io {
   readonly cwd?: () => string
   /** 規約の文と、パッケージの名前と版（SPEC 8.3 節）。無ければ、パッケージの中から読む（試験が差し替える） */
   readonly rulesSource?: () => RulesSource
+  /**
+   * `check` のラベル（resolved など）に、ANSI の色を付けるか（SPEC 8.4 節）。無ければ、付けない。
+   * CLI（cli.ts）は、標準出力が端末で、NO_COLOR が無いときに true を渡す（colorOf）
+   */
+  readonly color?: boolean
+  /**
+   * `check` の終わりに、図を作り直すかを訊く（SPEC 8.4 節）。問いの文を受け、答えの 1 行（改行を除く）を返す。
+   * 読めなければ null。無ければ、訊かない。CLI（cli.ts）は、標準入力と標準出力が、どちらも端末のときだけ渡す（askFromTerminal）
+   */
+  readonly ask?: (question: string) => string | null
 }
+
+/** 色を付けるか（SPEC 1.5 節）。標準出力が端末で、NO_COLOR が無い（か、空の）とき */
+export function colorOf(
+  isTTY: boolean | undefined,
+  env: Readonly<Record<string, string | undefined>>
+): boolean {
+  return isTTY === true && (env.NO_COLOR === undefined || env.NO_COLOR === "")
+}
+
+/** 問いを標準出力に書き、標準入力（端末）から 1 行を読む（同期）。読めなければ null */
+export function askFromTerminal(question: string): string | null {
+  process.stdout.write(question)
+  const byte = Buffer.alloc(1)
+  const bytes: number[] = []
+  for (;;) {
+    let n: number
+    try {
+      n = readSync(0, byte, 0, 1, null)
+    } catch (e) {
+      if (errorCode(e) === "EAGAIN") continue
+      return null
+    }
+    if (n === 0) {
+      if (bytes.length === 0) return null
+      break
+    }
+    if (byte[0] === 0x0a) break
+    bytes.push(byte[0] ?? 0)
+  }
+  return Buffer.from(bytes).toString("utf8").replace(/\r$/, "")
+}
+
+/** 作り直すかの問い（SPEC 8.4 節） */
+export const REGENERATE_QUESTION = "図を作り直しますか？ [Y/n] "
+
+/** 答えが、作り直す（Y か、空の Enter）か */
+const yes = (answer: string | null): boolean => answer !== null && /^(y|yes|)$/i.test(answer.trim())
 
 /** git に、読む命令だけで訊く（シェルを通さない）。失敗したら null */
 function gitOut(cwd: string, args: readonly string[]): string | null {
@@ -154,6 +219,11 @@ interface GenerateOptions {
   readonly root: string | null
   /** 画面の外の入口（SPEC 4.4.1 節。渡した順） */
   readonly entries: readonly EntrySpec[]
+  /**
+   * 設定のファイルの usecases の一部だけを流すか（Scenes のファイルを渡したとき）。そのときは、check が、
+   * 定義の無いユースケースの図を言わない（流さなかったユースケースの図と、見分けられないので）
+   */
+  readonly partial: boolean
 }
 
 class UsageError extends Error {}
@@ -260,6 +330,7 @@ function parseGenerateArgs(args: readonly string[]): GenerateOptions {
     root,
     out,
     entries,
+    partial: false,
     project: single.get("--project") ?? null,
     trigger: single.get("--trigger") ?? "trigger",
     navigate: single.get("--navigate") ?? "navigateTo",
@@ -307,13 +378,31 @@ export function run(argv: readonly string[], io: Io): number {
   // 設定のファイルで、ドメインごとに分けたときは、組ごとに流す（引数で、ドメインごとに流すのと同じ）。全部を流してから、符号を決める
   let code = 0
   const { runs, rules } = parsed
+  const labels = new Set<DiffLabel>()
   for (const options of runs) {
-    const r = command === "check" ? check(options, io) : generate(options, io)
-    code = Math.max(code, r)
+    if (command === "check") {
+      const r = check(options, io)
+      for (const l of r.labels) labels.add(l)
+      code = Math.max(code, r.code)
+    } else {
+      code = Math.max(code, generate(options, io))
+    }
   }
   // check は、規約の写しも見る（SPEC 8.3 節）。設定に rules があるか、既定の写し先に写しがあるときだけ
   if (command === "check" && (rules.required || existsSync(rules.file))) {
     if (!checkRules(rules, io)) code = Math.max(code, 1)
+  }
+  // 端末では、作り直すかを訊く（SPEC 8.4 節）。regressed があれば、訊かない（悪くなったものを、基準に入れない）
+  if (
+    command === "check" &&
+    io.ask !== undefined &&
+    (labels.has("resolved") || labels.has("deviated")) &&
+    !labels.has("regressed") &&
+    yes(io.ask(REGENERATE_QUESTION))
+  ) {
+    // 同じ引数の generate（位置は、引き継ぐ。--relayout は、渡さない）
+    const again = rest.filter((a) => a !== "--relayout")
+    code = Math.max(code, run(["generate", ...again], io))
   }
   return code
 }
@@ -548,7 +637,8 @@ function configRuns(
     maxWidth: config.maxWidth ?? DEFAULT_MAX_WIDTH,
     relayout,
     root: i === lastRooted ? g.root : null,
-    entries
+    entries,
+    partial: given.length > 0
   }))
 }
 
@@ -678,15 +768,20 @@ function load(options: GenerateOptions, io: Io): LoadResult | null {
 
 /**
  * 出力先にある、そのユースケースの図のファイル（`<ユースケース>.robustive.svg` と `<ユースケース>.*.robustive.svg`）。
+ * データの行が読めれば、そのユースケースの名前でも確かめる（名前の前方一致で、別のユースケースの図を拾わない）。
  * 名前の順。フォルダが無ければ空
  */
-function diagramFilesOf(out: string, usecase: UsecaseDef): string[] {
+function diagramFilesOf(out: string, usecase: { readonly name: string }): string[] {
   if (!existsSync(out)) return []
   const whole = `${usecase.name}.robustive.svg`
   return readdirSync(out)
     .filter(
       (f) => f === whole || (f.startsWith(`${usecase.name}.`) && f.endsWith(".robustive.svg"))
     )
+    .filter((f) => {
+      const data = readDiagramData(readFileSync(join(out, f), "utf8"))
+      return data === null || data.usecase === usecase.name
+    })
     .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
 }
 
@@ -720,6 +815,27 @@ const UNREAD_REASONS: Readonly<Record<UnreadReason, (usecase: string) => string>
     "鍵が読めない処理の中（鍵を、keys の別名でなく、文字で直に書いている、など）"
 }
 
+/** 目次と check で言う、読めなかった式の理由（短い形） */
+const UNREAD_SHORT: Readonly<Record<UnreadReason, string>> = {
+  "no-table": "処理の表が無い",
+  unreached: "どの処理からも、たどれない関数の中",
+  "unreadable-key": "鍵が読めない処理の中"
+}
+
+/**
+ * 目次に書く、読めなかった式（SPEC 5.3 節、8.4 節）。行の番号は入れない。ファイルの道は、目次のフォルダ（out）から見た
+ * 相対の道（区切りは `/`）。流したフォルダや、機械に寄らない
+ */
+function unreadWarningsOf(read: LoadResult, out: string): TocWarning[] {
+  return (read.code?.unread ?? []).map((u) => {
+    const file = relative(resolve(out), resolve(u.file)).split(sep).join("/")
+    return {
+      usecase: u.usecase,
+      text: `${u.course}/${u.scene} — ${file}（${UNREAD_SHORT[u.reason]}）`
+    }
+  })
+}
+
 /**
  * 読めなかった、シーンを作る式の一覧（SPEC 4.8 節）。警告で、終わりの符号は変えない。
  * 1 件に、ファイルと行、作っているシーン、理由、直し方。並びは、ファイルを読む順、行の順。
@@ -746,7 +862,8 @@ function printUnreadList({ code }: LoadResult, io: Io): void {
 function tocOf(
   out: string,
   previous: string | null = null,
-  changed: ReadonlyMap<string, TocRowStamp> = new Map()
+  changed: ReadonlyMap<string, TocRowStamp> = new Map(),
+  warnings?: TocWarnings
 ): string {
   const files = existsSync(out)
     ? readdirSync(out)
@@ -756,46 +873,51 @@ function tocOf(
   return buildToc(
     files.map((fileName) => ({ fileName, svg: readFileSync(join(out, fileName), "utf8") })),
     previous,
-    changed
+    changed,
+    warnings
   )
 }
 
 /**
  * 目次を書く。印の無い README.md は、人の文書なので、書き換えずに警告する。
- * 図の行の、作成、ブランチ、コミットは、今回の実行で中身が変わった図だけ、新しい値にする（ほかは、今の目次の値のまま）
+ * 図の行の、作成、ブランチ、コミットは、今回の実行で中身が変わった図だけ、新しい値にする（ほかは、今の目次の値のまま）。
+ * 警告の節は、今回作り直したユースケースの分を、warnings にする（ほかは、今の目次から引き継ぐ）
  */
-function writeToc(out: string, changed: ReadonlyMap<string, TocRowStamp>, io: Io): void {
+function writeToc(
+  out: string,
+  changed: ReadonlyMap<string, TocRowStamp>,
+  warnings: TocWarnings,
+  io: Io
+): void {
   const path = join(out, TOC_FILE)
   const previous = existsSync(path) ? readFileSync(path, "utf8") : null
   if (previous !== null && !isToc(previous)) {
     io.stderr(`警告: ${path}: 目次の印の無い ${TOC_FILE} があるので、目次を書かない\n`)
     return
   }
-  writeFileSync(path, tocOf(out, previous, changed), "utf8")
+  writeFileSync(path, tocOf(out, previous, changed, warnings), "utf8")
   io.stdout(`作った: ${path}\n`)
 }
 
-/** 目次を見る（SPEC 5.3 節）。無い、違う、は、落とす。印の無い README.md は、警告だけ */
-function checkToc(out: string, io: Io): boolean {
+/**
+ * 目次を見る（SPEC 5.3 節、8.4 節）。無い、違う、は、1 行で知らせる（落とさない。違いから出るものなので）。
+ * 印の無い README.md は、警告だけ。警告の節は、ここでは比べない（基準として、check が、今の警告と照らす）
+ */
+function checkToc(out: string, io: Io): void {
   const path = join(out, TOC_FILE)
   if (!existsSync(path)) {
-    io.stderr(`誤り: ${path}: 目次が無い\n`)
-    io.stderr(`直し方: robustive-d generate を、同じ引数で流す\n`)
-    return false
+    io.stderr(`知らせ: ${path}: 目次が無い（robustive-d generate で作る）\n`)
+    return
   }
   const text = readFileSync(path, "utf8")
   if (!isToc(text)) {
     io.stderr(`警告: ${path}: 目次の印の無い ${TOC_FILE} なので、目次を見ない\n`)
-    return true
+    return
   }
   // 図の行の、作成、ブランチ、コミットは、比べない（その欄の無い古い目次は、違うとする）
-  if (withoutStamps(text) !== withoutStamps(tocOf(out))) {
-    io.stderr(`誤り: ${path}: 目次が、今の図と違う\n`)
-    io.stderr(`直し方: robustive-d generate を、同じ引数で流す\n`)
-    return false
+  if (withoutStamps(text) !== withoutStamps(tocOf(out, text))) {
+    io.stderr(`知らせ: ${path}: 目次が、今の図と違う（robustive-d generate で作り直す）\n`)
   }
-  io.stdout(`合っている: ${path}\n`)
-  return true
 }
 
 /**
@@ -839,26 +961,21 @@ function writeRootToc(root: string, io: Io): void {
   io.stdout(`作った: ${path}\n`)
 }
 
-/** 全体の目次を見る（SPEC 5.4 節）。無い、違う、は、落とす。印の無い README.md は、警告だけ */
-function checkRootToc(root: string, io: Io): boolean {
+/** 全体の目次を見る（SPEC 5.4 節、8.4 節）。無い、違う、は、1 行で知らせる（落とさない）。印の無い README.md は、警告だけ */
+function checkRootToc(root: string, io: Io): void {
   const path = join(root, TOC_FILE)
   if (!existsSync(path)) {
-    io.stderr(`誤り: ${path}: 全体の目次が無い\n`)
-    io.stderr(`直し方: robustive-d generate を、同じ引数で流す\n`)
-    return false
+    io.stderr(`知らせ: ${path}: 全体の目次が無い（robustive-d generate で作る）\n`)
+    return
   }
   const text = readFileSync(path, "utf8")
   if (!isToc(text)) {
     io.stderr(`警告: ${path}: 目次の印の無い ${TOC_FILE} なので、全体の目次を見ない\n`)
-    return true
+    return
   }
   if (text !== rootTocOf(root)) {
-    io.stderr(`誤り: ${path}: 全体の目次が、今の図と違う\n`)
-    io.stderr(`直し方: robustive-d generate を、同じ引数で流す\n`)
-    return false
+    io.stderr(`知らせ: ${path}: 全体の目次が、今の図と違う（robustive-d generate で作り直す）\n`)
   }
-  io.stdout(`合っている: ${path}\n`)
-  return true
 }
 
 function generate(options: GenerateOptions, io: Io): number {
@@ -918,80 +1035,162 @@ function generate(options: GenerateOptions, io: Io): number {
         }
       }
     }
-    // 分け方が変わって、要らなくなった図（SPEC 5.1 節）。消さない
+    // 分け方が変わって、もう作らない図を消す（SPEC 5.1 節、8.4 節）。そのユースケースの図だけ（diagramFilesOf）
     const made = new Set(result.files.map((f) => f.fileName))
     for (const f of before) {
-      if (!made.has(f)) {
-        io.stderr(`知らせ: ${join(options.out, f)}: 要らなくなった図（消していない）\n`)
-      }
+      if (made.has(f)) continue
+      const path = join(options.out, f)
+      unlinkSync(path)
+      io.stdout(`消した: ${path}\n`)
     }
   }
-  writeToc(options.out, changed, io)
+  writeToc(
+    options.out,
+    changed,
+    {
+      regenerated: new Set(loaded.map((l) => l.usecase.name)),
+      lines: unreadWarningsOf(read, options.out)
+    },
+    io
+  )
   if (options.root !== null) writeRootToc(options.root, io)
   printRedList(red, io)
   printUnreadList(read, io)
   return 0
 }
 
+/** check の結果（終わりの符号と、出たラベル。作り直すかを訊くのに使う） */
+interface CheckOutcome {
+  readonly code: number
+  readonly labels: ReadonlySet<DiffLabel>
+}
+
 /**
- * 今の図が、定義とずれていないかを確かめる（SPEC 8 節）。ファイルは書き換えない。
- * 図が 2 つ以上でも、全部を見てから、符号を決める（0: 合っている、1: ずれている）
+ * 基準（今ある図のファイルと目次）と、今の定義とコードから作った図の中身を、ユースケースごとに比べ、違いを、種類に分けて
+ * 言う（SPEC 8.4 節）。ファイルは書き換えない。全部を見てから、符号を決める。
+ * 1 にするのは: regressed、記号と名前と線の文字の重なり（R2。基準の図の、今の位置で）、読めない図のファイル
  */
-function check(options: GenerateOptions, io: Io): number {
+function check(options: GenerateOptions, io: Io): CheckOutcome {
   const read = load(options, io)
-  if (read === null) return 1
-  const loaded = read.items
+  if (read === null) return { code: 1, labels: new Set() }
+  const { out, maxWidth } = options
   let failed = false
   const red: RedEntry[] = []
-  for (const { usecase, facts } of loaded) {
-    // 終わりのシーンの形は、今のファイルのとおりに作って比べる（どの分け方も、合っていると見る。SPEC 5.5 節）
-    const plan = planDiagrams(usecase, facts, (fileName) => {
-      const path = join(options.out, fileName)
-      if (!existsSync(path)) return NO_END_SHAPE
+  // 警告の基準は、目次（SPEC 5.3 節）。目次が無い、印が無いときは、基準の警告は無い
+  const tocPath = join(out, TOC_FILE)
+  const tocText = existsSync(tocPath) ? readFileSync(tocPath, "utf8") : null
+  const baseWarnings = tocWarnings(tocText)
+  const nowWarnings = unreadWarningsOf(read, out)
+  const textsOf = (list: readonly TocWarning[], usecase: string): string[] =>
+    list.filter((w) => w.usecase === usecase).map((w) => w.text)
+
+  const inputs: BaselineInput[] = []
+  const ownFiles = new Set<string>()
+  for (const { usecase, facts } of read.items) {
+    const files = diagramFilesOf(out, usecase)
+    for (const f of files) ownFiles.add(f)
+    // 基準の図（読めないものは、落とす）
+    const baseline: { fileName: string; data: DiagramData }[] = []
+    let unreadable = false
+    for (const fileName of files) {
+      const path = join(out, fileName)
       const data = readDiagramData(readFileSync(path, "utf8"))
+      if (data === null || data.format !== FORMAT_VERSION) {
+        failed = true
+        unreadable = true
+        io.stderr(
+          data === null
+            ? `誤り: ${path}: 図のデータ（<metadata id="robustive-d">）が読めない\n`
+            : `誤り: ${path}: 図の形の版（${data.format}）が、今の版（${FORMAT_VERSION}）と違う\n`
+        )
+        io.stderr(`直し方: robustive-d generate を、同じ引数で流す\n`)
+        continue
+      }
+      baseline.push({ fileName, data })
+    }
+    const dataOf = (fileName: string): DiagramData | null =>
+      baseline.find((b) => b.fileName === fileName)?.data ?? null
+
+    // 今の図の中身（generate と同じ作り方。記号の形とエンティティの組は、今のファイルから引き継ぐ）
+    const result = generateDiagrams(usecase, facts, maxWidth, (part) => {
+      const data = dataOf(part.fileName)
+      return data !== null && data.start === part.start ? previousLayoutOf(data) : undefined
+    })
+    for (const r of result.red) red.push({ usecase: usecase.name, red: r })
+    const current = result.files.flatMap((f) => {
+      const data = readDiagramData(f.svg)
+      return data === null ? [] : [data]
+    })
+
+    // 重なり（R2）と、見た目の警告は、基準の図の、今の位置で見る。中身が定義と同じ図は、今までどおり、定義から作った図で
+    // 見る。中身の違う図は、ファイルだけから見る（show と同じ）
+    const plan = planDiagrams(usecase, facts, (fileName) => {
+      const data = dataOf(fileName)
       return data === null ? NO_END_SHAPE : endShapeOf(data.rows)
     })
-    const { parts } = plan
-    for (const r of redScenesOf(usecase, plan)) red.push({ usecase: usecase.name, red: r })
-    for (const part of parts) {
-      const path = join(options.out, part.fileName)
-      const errors: string[] = []
-      const warnings: DiagramWarning[] = []
-      if (!existsSync(path)) {
-        errors.push("図のファイルが無い")
-      } else {
-        const data = readDiagramData(readFileSync(path, "utf8"))
-        if (data === null) {
-          errors.push('図のデータ（<metadata id="robustive-d">）が読めない')
-        } else {
-          const r = checkDiagram(part, options.maxWidth, data)
-          errors.push(...r.errors)
-          warnings.push(...r.warnings)
-        }
-      }
-      for (const w of warnings) io.stderr(`警告: ${path}: ${warningLine(w, path)}\n`)
-      if (errors.length > 0) {
+    for (const { fileName, data } of baseline) {
+      const path = join(out, fileName)
+      const part = plan.parts.find((p) => p.fileName === fileName)
+      let r = part === undefined ? null : checkDiagram(part, maxWidth, data)
+      if (r === null || r.differs) r = checkDiagramFile(data, maxWidth)
+      for (const w of r.warnings) io.stderr(`警告: ${path}: ${warningLine(w, path)}\n`)
+      if (r.errors.length > 0) {
         failed = true
-        for (const e of errors) io.stderr(`誤り: ${path}: ${e}\n`)
+        for (const e of r.errors) io.stderr(`誤り: ${path}: ${e}\n`)
         io.stderr(`直し方: robustive-d generate を、同じ引数で流す\n`)
-      } else {
-        io.stdout(`合っている: ${path}\n`)
       }
     }
-    // 余る図（分け方が変わって、要らなくなったもの。SPEC 5.1 節）
-    const expected = new Set(parts.map((p) => p.fileName))
-    for (const f of diagramFilesOf(options.out, usecase)) {
-      if (expected.has(f)) continue
-      failed = true
-      io.stderr(`誤り: ${join(options.out, f)}: 余る図（今の定義では作らない）\n`)
-      io.stderr(`直し方: このファイルを消す\n`)
+
+    inputs.push({
+      usecase: usecase.name,
+      baseline: files.length === 0 ? null : baseline.map((b) => b.data),
+      unreadable,
+      current,
+      baselineWarnings: textsOf(baseWarnings, usecase.name),
+      currentWarnings: textsOf(nowWarnings, usecase.name)
+    })
+  }
+
+  // 定義の無くなったユースケースの図（SPEC 8.4 節。deviated。消さない）
+  if (!options.partial && existsSync(out)) {
+    const others = new Map<string, string[]>()
+    const loadedNames = new Set(read.items.map((i) => i.usecase.name))
+    const rest = readdirSync(out)
+      .filter((f) => f.endsWith(".robustive.svg") && !ownFiles.has(f))
+      .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+    for (const f of rest) {
+      const data = readDiagramData(readFileSync(join(out, f), "utf8"))
+      const name = data?.usecase ?? f.slice(0, f.indexOf("."))
+      // 流したユースケースの図が、別の名前のファイルにあるもの（名前の付け方の外）は、言わない
+      if (loadedNames.has(name)) continue
+      others.set(name, [...(others.get(name) ?? []), f])
+    }
+    for (const [usecase, files] of others) {
+      inputs.push({
+        usecase,
+        baseline: [],
+        current: null,
+        baselineWarnings: [],
+        currentWarnings: [],
+        files
+      })
     }
   }
-  if (!checkToc(options.out, io)) failed = true
-  if (options.root !== null && !checkRootToc(options.root, io)) failed = true
+
+  const compared = compareBaseline(inputs)
+  io.stdout(formatComparison(compared, io.color === true))
+  const counts = comparisonCounts(compared)
+  if (counts.resolved > 0 || counts.deviated > 0) {
+    io.stdout(`直し方: 図を作り直すには、robustive-d generate を、同じ引数で流す\n`)
+  }
+  if (counts.regressed > 0) failed = true
+  // 目次の違いは、落とさない（1 行で言う）
+  checkToc(out, io)
+  if (options.root !== null) checkRootToc(options.root, io)
   printRedList(red, io)
   printUnreadList(read, io)
-  return failed ? 1 : 0
+  const labels = new Set<DiffLabel>(compared.map((c) => c.label))
+  return { code: failed ? 1 : 0, labels }
 }
 
 /** シーンを作る式を、ファイル、行、ユースケース、コース、鍵で見分ける */

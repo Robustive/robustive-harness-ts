@@ -90,7 +90,18 @@ export {
   type DiagramData,
   type PreviousLayout
 } from "./data.js"
-export { checkDiagram, type CheckResult } from "./check.js"
+export { checkDiagram, checkDiagramFile, type CheckResult } from "./check.js"
+export {
+  compareBaseline,
+  comparisonCounts,
+  formatComparison,
+  paintLabel,
+  DIFF_WEIGHT,
+  type BaselineInput,
+  type DiffLabel,
+  type Difference,
+  type UsecaseComparison
+} from "./baseline.js"
 export { DEFAULT_RULES_OUT, RULES_FILE, rulesCopy, type RulesSource } from "./rules.js"
 export {
   diagramWarnings,
@@ -119,13 +130,16 @@ export {
   isToc,
   previousRowStamps,
   rowStamp,
+  tocWarnings,
   withoutStamps,
   TOC_FILE,
   TOC_MARK,
   UNKNOWN_STAMP,
   type TocGit,
   type TocRowStamp,
-  type TocSource
+  type TocSource,
+  type TocWarning,
+  type TocWarnings
 } from "./toc.js"
 export {
   readDiagramFile,

@@ -176,29 +176,30 @@ describe("分けた図の generate と check（見本のアプリ）", () => {
     expect(capture(["check", ...args]).code).toBe(0)
   })
 
-  it("要らなくなった図は、generate が名前を挙げて知らせ（消さない）、check は余る図として落とす", () => {
+  it("要らなくなった図は、check は、ユースケースの分を合わせて比べるので、ファイルの増減だけなら言わない。generate が消す（SPEC 8.4 節）", () => {
     const stale = join(out, "placeOrder.robustive.svg")
     copyFileSync(first, stale)
+    const c = capture(["check", ...args])
+    expect(c.code).toBe(0)
+    expect(c.stdout).toContain("unchanged  placeOrder\n")
     const g = capture(["generate", ...args])
     expect(g.code).toBe(0)
-    expect(g.stderr).toContain(`知らせ: ${stale}: 要らなくなった図（消していない）`)
-    expect(readdirSync(out)).toContain("placeOrder.robustive.svg")
-    const c = capture(["check", ...args])
-    expect(c.code).toBe(1)
-    expect(c.stderr).toContain(`誤り: ${stale}: 余る図`)
-    unlinkSync(stale)
+    expect(g.stdout).toContain(`消した: ${stale}\n`)
+    expect(readdirSync(out)).not.toContain("placeOrder.robustive.svg")
+    expect(readdirSync(out)).toContain("placeOrder.ユーザは注文ボタンを押す.robustive.svg")
   })
 
-  it("分けた図の 1 枚が無い、始まりが違うときも、check は落とす。generate は、始まりが違えば置き直す", () => {
+  it("分けた図の 1 枚が無い、始まりが違うときは、中身の違い（deviated）として言う。generate は、始まりが違えば置き直す", () => {
     unlinkSync(second)
     const missing = capture(["check", ...args])
-    expect(missing.code).toBe(1)
-    expect(missing.stderr).toContain(`誤り: ${second}: 図のファイルが無い`)
+    expect(missing.code).toBe(0)
+    expect(missing.stdout).toContain("deviated   placeOrder\n")
+    expect(missing.stdout).toContain("  deviated   記号が増えた: ")
     // 始まりの違う図（1 枚めの中身）を、2 枚めの名前で置く
     copyFileSync(first, second)
     const wrong = capture(["check", ...args])
-    expect(wrong.code).toBe(1)
-    expect(wrong.stderr).toContain("図の始まり（basics/ユーザは注文ボタンを押す）が")
+    expect(wrong.code).toBe(0)
+    expect(wrong.stdout).toBe(missing.stdout)
     const g = capture(["generate", ...args])
     expect(g.stderr).toContain(
       `知らせ: ${second}: 図の始まりが違うので、位置を引き継がずに置き直した`

@@ -20,6 +20,11 @@ export interface CheckResult {
   readonly errors: readonly string[]
   /** 警告だけのもの（SPEC 8.1 節。show と同じもの） */
   readonly warnings: readonly DiagramWarning[]
+  /**
+   * 図の中身（形の版、ユースケース、始まり、データの行）が、定義から作るものと違うか。違えば、errors は、その中身の違いで、
+   * 重なりは見ていない（SPEC 8.4 節の check は、中身の違いを、基準との違いとして別に言い、重なりは checkDiagramFile で見る）
+   */
+  readonly differs: boolean
 }
 
 /** データの行の、比べる形（id、種類、記号の名前、エンティティの for、線の元と先と文字） */
@@ -86,20 +91,23 @@ export function checkDiagram(part: DiagramPart, maxWidth: number, data: DiagramD
   if (data.format !== FORMAT_VERSION) {
     return {
       errors: [`図の形の版（${data.format}）が、今の版（${FORMAT_VERSION}）と違う`],
-      warnings: []
+      warnings: [],
+      differs: true
     }
   }
   if (data.usecase !== usecase.name) {
     return {
       errors: [`図のユースケース（${data.usecase}）が、${usecase.name} と違う`],
-      warnings: []
+      warnings: [],
+      differs: true
     }
   }
   if (data.start !== part.start) {
     const name = (s: string | null): string => s ?? "（分けない図）"
     return {
       errors: [`図の始まり（${name(data.start)}）が、${name(part.start)} と違う`],
-      warnings: []
+      warnings: [],
+      differs: true
     }
   }
   // 定義から作る図（エンティティのまとめ方は、ファイルから引き継ぐ）。アクターの形も、ファイルのとおり
@@ -127,7 +135,7 @@ export function checkDiagram(part: DiagramPart, maxWidth: number, data: DiagramD
   const errors: string[] = []
   if (missing.length > 0) errors.push(`図に足りない: ${missing.join("、")}`)
   if (extra.length > 0) errors.push(`図に余る: ${extra.join("、")}`)
-  if (errors.length > 0) return { errors, warnings: [] }
+  if (errors.length > 0) return { errors, warnings: [], differs: true }
 
   // ファイルの位置のままで、重なりと、線の通り方を見る。アクターと、アクターからの線は、ファイルの行のとおり
   const fileActors = data.rows.filter((r) => r.kind === "actor")
@@ -192,5 +200,22 @@ export function checkDiagram(part: DiagramPart, maxWidth: number, data: DiagramD
   }
   const model = modelOfData(data)
   const tryMove = model.ok ? moveTrier(model.model, maxWidth) : undefined
-  return { errors, warnings: diagramWarnings(raw, layout, maxWidth, tryMove) }
+  return { errors, warnings: diagramWarnings(raw, layout, maxWidth, tryMove), differs: false }
+}
+
+/**
+ * 図のファイルだけから（定義と比べずに）、記号、名前、線の文字の重なりと、見た目の警告を見る（show と同じ読み方）。
+ * 中身が定義と違う図の、今の位置での重なり（SPEC 8.4 節の R2）に使う。errors は、重なり（形の版が違えば、その理由）
+ */
+export function checkDiagramFile(data: DiagramData, maxWidth: number): CheckResult {
+  const model = modelOfData(data)
+  if (!model.ok) return { errors: [model.reason], warnings: [], differs: true }
+  const { diagram, layout } = model.model
+  const issues = layoutIssues(diagram, layout)
+  const errors =
+    issues.overlaps.length > 0
+      ? [`重なる（${issues.overlaps.length}）: ${pairs(issues.overlaps, "と")}`]
+      : []
+  const warnings = diagramWarnings(diagram, layout, maxWidth, moveTrier(model.model, maxWidth))
+  return { errors, warnings, differs: false }
 }

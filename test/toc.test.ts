@@ -198,7 +198,7 @@ describe("generate と check の目次（SPEC 5.3 節）", () => {
     expect(readFileSync(join(out, "README.md"), "utf8")).toBe(first)
     const checked = capture(["check", ...scenes, "--out", out])
     expect(checked.code).toBe(0)
-    expect(checked.stdout).toContain(`合っている: ${join(out, "README.md")}`)
+    expect(checked.stderr).not.toContain("README.md")
   })
 
   it("1 つのユースケースだけを作り直すと、中身の変わった図の行だけが変わる。目次は、フォルダの図の全部を並べる", () => {
@@ -220,24 +220,26 @@ describe("generate と check の目次（SPEC 5.3 節）", () => {
     expect(capture(["check", ...scenes, "--out", out]).code).toBe(0)
   })
 
-  it("check は、目次が無い、違う、で落とす。欄の値は、比べない", () => {
+  it("check は、目次が無い、違う、を 1 行で言う（落とさない。SPEC 8.4 節）。欄の値は、比べない", () => {
     const out = join(dir, "check")
     expect(capture(["generate", ...scenes, "--out", out]).code).toBe(0)
     const path = join(out, "README.md")
     const made = readFileSync(path, "utf8")
     writeFileSync(path, made.replaceAll("abc1234", "fff0000"), "utf8")
-    expect(capture(["check", ...scenes, "--out", out]).code).toBe(0)
+    expect(capture(["check", ...scenes, "--out", out]).stderr).not.toContain(path)
     writeFileSync(path, `${TOC_MARK}\n# 古い目次\n`, "utf8")
     const differs = capture(["check", ...scenes, "--out", out])
-    expect(differs.code).toBe(1)
-    expect(differs.stderr).toContain(`誤り: ${path}: 目次が、今の図と違う`)
+    expect(differs.code).toBe(0)
+    expect(differs.stderr).toContain(`知らせ: ${path}: 目次が、今の図と違う`)
     // 欄の無い、古い目次も、違うとする
     writeFileSync(path, made.replace(/ \| [^|]* \| [^|]* \| [^|]* \|$/gm, " |"), "utf8")
-    expect(capture(["check", ...scenes, "--out", out]).code).toBe(1)
+    expect(capture(["check", ...scenes, "--out", out]).stderr).toContain(
+      `知らせ: ${path}: 目次が、今の図と違う`
+    )
     unlinkSync(path)
     const missing = capture(["check", ...scenes, "--out", out])
-    expect(missing.code).toBe(1)
-    expect(missing.stderr).toContain(`誤り: ${path}: 目次が無い`)
+    expect(missing.code).toBe(0)
+    expect(missing.stderr).toContain(`知らせ: ${path}: 目次が無い`)
   })
 
   it("印の無い README.md は、書き換えずに警告する。check も、警告だけ", () => {
@@ -302,7 +304,7 @@ describe("全体の目次（--root。SPEC 5.4 節）", () => {
     )
   })
 
-  it("generate は、根のすぐ下の、目次のあるフォルダの全部から作る。check は、それも比べる", () => {
+  it("generate は、根のすぐ下の、目次のあるフォルダの全部から作る。check は、それも比べる（違いは、落とさずに言う）", () => {
     const root = join(dir, "docs")
     const saveNote = scenes.filter((f) => f.endsWith("saveNote.ts"))
     const placeOrder = scenes.filter((f) => f.endsWith("placeOrder.ts"))
@@ -331,10 +333,12 @@ describe("全体の目次（--root。SPEC 5.4 節）", () => {
     expect(capture(args).code).toBe(0)
     writeFileSync(join(root, "README.md"), text.replace("| 1 | 1 | 0 |", "| 1 | 2 | 0 |"), "utf8")
     const differs = capture(args)
-    expect(differs.code).toBe(1)
-    expect(differs.stderr).toContain(`誤り: ${join(root, "README.md")}: 全体の目次が、今の図と違う`)
+    expect(differs.code).toBe(0)
+    expect(differs.stderr).toContain(
+      `知らせ: ${join(root, "README.md")}: 全体の目次が、今の図と違う`
+    )
     rmSync(join(root, "README.md"))
-    expect(capture(args).stderr).toContain(`誤り: ${join(root, "README.md")}: 全体の目次が無い`)
+    expect(capture(args).stderr).toContain(`知らせ: ${join(root, "README.md")}: 全体の目次が無い`)
   })
 
   it("--out が、根のすぐ下でなければ、止まる。印の無い根の README.md は、書き換えない", () => {

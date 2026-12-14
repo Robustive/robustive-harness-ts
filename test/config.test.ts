@@ -255,7 +255,7 @@ export default defineConfig({ usecases: "uc", source: ["src"], out: "docs/diagra
     // check も、設定で動く
     const checked = ioOf(app)
     expect(run(["check"], checked.io)).toBe(0)
-    expect(checked.stdout.join("")).toContain("合っている")
+    expect(checked.stdout.join("")).toContain("unchanged  order")
   })
 })
 

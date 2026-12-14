@@ -133,17 +133,17 @@ describe("位置の引き継ぎ（SPEC 6.3 節）", () => {
     expect(cli(["check", file, "--out", out]).code).toBe(0)
   })
 
-  it("シーンを足すと、今ある記号は動かず、新しい記号は重ならずに置かれる。check は、作り直す前は 1", () => {
+  it("シーンを足すと、今ある記号は動かず、新しい記号は重ならずに置かれる。check は、作り直す前は deviated（0）", () => {
     const { file, out, svg } = setup(scenes("Empty", GOALS))
     cli(["generate", file, "--out", out])
     const before = dataRows(readFileSync(svg, "utf8"))
     writeFileSync(file, scenes(ADDED, GOALS), "utf8")
     const c = cli(["check", file, "--out", out])
-    expect(c.code).toBe(1)
-    expect(c.stderr).toContain(
-      "図に足りない: control:alternatives/タイトルが空の場合_システムは入力を促す"
+    expect(c.code).toBe(0)
+    expect(c.stdout).toContain(
+      "  deviated   記号が増えた: コントロール alternatives/タイトルが空の場合_システムは入力を促す\n"
     )
-    expect(c.stderr).toContain("直し方: robustive-d generate")
+    expect(c.stdout).toContain("直し方: 図を作り直すには、robustive-d generate")
     expect(cli(["generate", file, "--out", out]).code).toBe(0)
     const after = dataRows(readFileSync(svg, "utf8"))
     for (const [id, row] of before) expect(after.get(id)).toBe(row)
@@ -157,7 +157,9 @@ describe("位置の引き継ぎ（SPEC 6.3 節）", () => {
     cli(["generate", file, "--out", out])
     const before = dataRows(readFileSync(svg, "utf8"))
     writeFileSync(file, scenes("Empty", "Empty"), "utf8")
-    expect(cli(["check", file, "--out", out]).code).toBe(1)
+    const c = cli(["check", file, "--out", out])
+    expect(c.code).toBe(0)
+    expect(c.stdout).toContain("deviated   saveNote\n")
     expect(cli(["generate", file, "--out", out]).code).toBe(0)
     const after = dataRows(readFileSync(svg, "utf8"))
     expect(after.has(GOAL)).toBe(false)
@@ -198,27 +200,37 @@ describe("位置の引き継ぎ（SPEC 6.3 節）", () => {
 })
 
 describe("check（SPEC 8 節）: データの行の中身（形の版 2）", () => {
-  it("記号の名前や、線の行が、定義から作るものと違えば落とし、generate が書き直す", () => {
+  it("記号の名前や、線の行が、定義から作るものと違えば deviated と言い（落とさない）、generate が書き直す", () => {
     const { file, out, svg } = setup(scenes("Empty", GOALS))
     cli(["generate", file, "--out", out])
     const fresh = readFileSync(svg, "utf8")
     edit(svg, SCREEN, (r) => (r.label = "古い名前"))
     const c = cli(["check", file, "--out", out])
-    expect(c.code).toBe(1)
-    expect(c.stderr).toContain("名前: 古い名前")
+    expect(c.code).toBe(0)
+    expect(c.stdout).toContain("  deviated   名前が変わった: バウンダリ 古い名前 → メモの画面\n")
     expect(cli(["generate", file, "--out", out]).code).toBe(0)
     expect(readFileSync(svg, "utf8")).toBe(fresh)
     edit(svg, `${GOAL}->boundary:goals/システムは保存したことを知らせる`, (r) => (r.basics = false))
-    expect(cli(["check", file, "--out", out]).code).toBe(1)
+    const basics = cli(["check", file, "--out", out])
+    expect(basics.code).toBe(0)
+    expect(basics.stdout).toContain("基本コースの線になった")
   })
 })
 
 describe("check（SPEC 8 節）", () => {
-  it("図のファイルが無ければ、1", () => {
+  it("図のファイルが無ければ、deviated（落とさない。SPEC 8.4 節）", () => {
     const { file, out } = setup(scenes("Empty", GOALS))
     const c = cli(["check", file, "--out", out])
-    expect(c.code).toBe(1)
-    expect(c.stderr).toContain("図のファイルが無い")
+    expect(c.code).toBe(0)
+    expect(c.stdout).toBe(
+      [
+        "deviated   saveNote",
+        "  deviated   図が無い（基準の図が無い）",
+        "resolved 0、deviated 1、regressed 0、unchanged 0",
+        "直し方: 図を作り直すには、robustive-d generate を、同じ引数で流す",
+        ""
+      ].join("\n")
+    )
   })
 
   it("位置だけを直した図は、0。ファイルは書き換えない", () => {
@@ -230,7 +242,7 @@ describe("check（SPEC 8 節）", () => {
     expect(readFileSync(svg, "utf8")).toBe(text)
   })
 
-  it("図が 2 つ以上でも、全部を見てから、符号を決める", () => {
+  it("図が 2 つ以上でも、全部を見てから、符号を決める。ユースケースの名前の順に言う", () => {
     const a = setup(scenes("Empty", GOALS))
     cli(["generate", a.file, "--out", a.out])
     const other = join(dir, "other.ts")
@@ -240,9 +252,16 @@ describe("check（SPEC 8 節）", () => {
       "utf8"
     )
     const c = cli(["check", other, a.file, "--out", a.out])
-    expect(c.code).toBe(1)
-    expect(c.stderr).toContain("writeNote.robustive.svg: 図のファイルが無い")
-    expect(c.stdout).toContain("合っている:")
+    expect(c.code).toBe(0)
+    expect(c.stdout).toContain(
+      "unchanged  saveNote\ndeviated   writeNote\n  deviated   図が無い（基準の図が無い）\n"
+    )
+    // 重なり（R2）は、どれか 1 つの図にあれば、全部を言ってから 1
+    edit(a.svg, GOAL, (r) => (r.at = [5, 2]))
+    const overlap = cli(["check", other, a.file, "--out", a.out])
+    expect(overlap.code).toBe(1)
+    expect(overlap.stderr).toContain("重なる")
+    expect(overlap.stdout).toContain("deviated   writeNote")
   })
 })
 

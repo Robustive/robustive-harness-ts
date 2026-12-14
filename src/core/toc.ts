@@ -136,6 +136,46 @@ export function withoutStamps(text: string): string {
     .join("\n")
 }
 
+/** 目次の警告の 1 件（SPEC 5.3 節。読めなかった、シーンを作る式） */
+export interface TocWarning {
+  readonly usecase: string
+  /** `<コース>/<シーン> — <ファイル>（<理由>）`。行の番号は、入れない */
+  readonly text: string
+}
+
+/** 目次に書く警告（今回作り直したユースケースの分。ほかのユースケースの分は、今の目次から引き継ぐ） */
+export interface TocWarnings {
+  /** 今回作り直したユースケース（今の目次の、その分の警告は、捨てる） */
+  readonly regenerated: ReadonlySet<string>
+  /** 今回の警告 */
+  readonly lines: readonly TocWarning[]
+}
+
+const WARNING_HEADING = /^## 警告（\d+）$/
+const UNREAD_ITEM = "- **読めなかった式**: "
+
+/**
+ * 目次の文から、警告の一覧（節「警告（数）」の、読めなかった式の行）を読む。目次でない文と、節の無い目次からは、空
+ */
+export function tocWarnings(text: string | null): TocWarning[] {
+  if (text === null || !isToc(text)) return []
+  const out: TocWarning[] = []
+  let inside = false
+  for (const raw of text.split("\n")) {
+    const line = raw.replace(/\r$/, "")
+    if (line.startsWith("## ")) {
+      inside = WARNING_HEADING.test(line)
+      continue
+    }
+    if (!inside || !line.startsWith(UNREAD_ITEM)) continue
+    const rest = line.slice(UNREAD_ITEM.length)
+    const sep = rest.indexOf(": ")
+    if (sep < 0) continue
+    out.push({ usecase: unescapeText(rest.slice(0, sep)), text: unescapeText(rest.slice(sep + 2)) })
+  }
+  return out
+}
+
 /** 図のファイル（名前と文） */
 export interface TocSource {
   readonly fileName: string
@@ -277,15 +317,21 @@ export function buildRootToc(folders: readonly RootTocFolder[]): string {
   return lines.join("\n")
 }
 
+/** 何も作り直さない（警告は、全部を、今の目次から引き継ぐ） */
+const KEEP_WARNINGS: TocWarnings = { regenerated: new Set(), lines: [] }
+
 /**
  * 図のファイルの一覧から、目次の文を作る（SPEC 5.3 節）。図の行の、作成、ブランチ、コミットは、`changed`（今回の実行で
  * 中身が変わった図。ファイルの名前から）にあれば、その値。無ければ、`previous`（今の目次の文）の、その図の行の値。
- * どちらにも無ければ「—」
+ * どちらにも無ければ「—」。
+ * 警告の節は、`warnings` の今回の分と、`previous` の、今回作り直さなかったユースケースの分。並びは、ユースケース、文の順。
+ * 1 件も無ければ、節を書かない
  */
 export function buildToc(
   sources: readonly TocSource[],
   previous: string | null = null,
-  changed: ReadonlyMap<string, TocRowStamp> = new Map()
+  changed: ReadonlyMap<string, TocRowStamp> = new Map(),
+  warnings: TocWarnings = KEEP_WARNINGS
 ): string {
   const before = previousRowStamps(previous)
   const entries = sources
@@ -299,6 +345,20 @@ export function buildToc(
     lines.push("## 誤りは、ありません", "")
   } else {
     lines.push(`## 誤り（${summary.length}）`, "", ...summary, "")
+  }
+
+  // 警告（SPEC 5.3 節。読めなかった式）。行の番号は書かない
+  const warningList = [
+    ...tocWarnings(previous).filter((w) => !warnings.regenerated.has(w.usecase)),
+    ...warnings.lines
+  ].sort((a, b) => compareStrings(a.usecase, b.usecase) || compareStrings(a.text, b.text))
+  if (warningList.length > 0) {
+    lines.push(
+      `## 警告（${warningList.length}）`,
+      "",
+      ...warningList.map((w) => `${UNREAD_ITEM}${escapeText(w.usecase)}: ${escapeText(w.text)}`),
+      ""
+    )
   }
 
   // ユースケースごとの節
