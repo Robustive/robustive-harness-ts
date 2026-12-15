@@ -12,3 +12,4 @@
 | [rules.md](rules.md) | 規約の文の例と試験、写しの形、`rules sync`／`rules check` の細かい所 | 4.9 節、8.3 節 |
 | [check.md](check.md) | `check` の比べ方、警告の基準、出し方、終わりの符号、`--strict` | 8.4 節 |
 | [generate-update-check.md](generate-update-check.md) | `generate` と `update` の動き、もう作らない図を消すこと、引数 | 8.5 節 |
+| [scaffold-typescript.md](scaffold-typescript.md) | TypeScript の雛形の文の形、言う文、足りないガワの見つけ方、`check` が数える印 | 1.2 節、8.6 節、8.4 節 |

@@ -35,3 +35,4 @@
 | [027](027-name-and-distribution.md) | 名前と、配る単位 | 1.1 節 |
 | [028](028-english-scene-names.md) | 英語のシーンの名前を読む | 4.10 節 |
 | [029](029-subjects-in-config.md) | 主語を、設定のファイルで定義できる一覧にする | 4.10 節、8.2 節 |
+| [030](030-scaffold-typescript.md) | TypeScript の雛形（`scaffold`）の形 | 1.2 節、8.4 節、8.6 節 |
