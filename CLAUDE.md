@@ -5,7 +5,11 @@ Robustive-ts の Scenes の定義から、ロバストネス図を作る CLI。�
 ## ドキュメント運用
 
 - `docs/SPEC.md` — 仕様と決定。What と Why。食い違ったら SPEC が正。
-- `docs/TASK-TREE.md` — 現在地。段取りと、タスクの状態。
+- `docs/decisions/` — 決定ごとの根拠（比べた案と選んだ理由）。
+- `docs/specifications/` — 込み入った仕組みの詳しい説明（手順、場合分け、止まったときの結果）。正は SPEC。初めの 1 件を書くときに作る。
+- `docs/TASK-TREE.md` — 現在地。階層タスクとステータス。
+- `docs/deploy/` — 配置の手順書（0 から作る手順）。
+- `docs/LESSONS.md` — 作業の仕方の学び（追記のみ。同じ穴を踏みかけたときに引く）。`docs/UNRESOLVED.md` — 直ったが、説明できていないこと（追記のみ）。学びを、TASK-TREE に溜めない。
 - `CLAUDE.md`（このファイル）— ルールのみ。
 
 守ること:

@@ -1,0 +1,35 @@
+# 決定の根拠
+
+決定ごとに、比べた案、選んだ理由、経緯（入れて戻した、など）、試した結果を書く。決まりそのものの正は [`docs/SPEC.md`](../SPEC.md)。食い違ったら SPEC が正。
+
+ファイルの名前は `<3 桁の連番>-<短い英語の名前>.md`。中の形: 題、日付（分かるもの）、決めたこと、比べた案、選んだ理由、経緯、SPEC の該当の節。
+
+| 番号 | 題 | SPEC |
+| --- | --- | --- |
+| [001](001-own-format-not-drawio.md) | draw.io に乗らず、自前の形式と、自前の描画にする | 3 節（D-1、D-8） |
+| [002](002-svg-holds-picture-and-data.md) | 図のファイルは SVG 1 つで、絵とデータを持つ | 3 節（D-2）、5 節 |
+| [003](003-grid-cells.md) | 位置は格子の升で持つ。升の大きさ | 3 節（D-3）、6.1 節 |
+| [004](004-definition-is-source-of-content.md) | 図の中身の正は、定義と behavior | 3 節（D-4） |
+| [005](005-same-input-same-output.md) | 同じ入力から、1 バイトも違わない出力 | 3 節（D-5） |
+| [006](006-keep-human-positions.md) | 人が直した位置を、作り直しで引き継ぐ | 3 節（D-6）、6.3 節 |
+| [007](007-read-with-compiler-api.md) | 定義は、コンパイラの API で読む（実行しない） | 3 節（D-7） |
+| [008](008-split-read-and-core.md) | 読む所と、置く・描く所を分ける | 3 節（D-9） |
+| [009](009-editor-plain-svg-in-same-repo.md) | エディタは素の SVG と DOM で、同じリポジトリに作る | 3 節（D-10）、9.1 節 |
+| [010](010-word-breaks-with-intl-segmenter.md) | 言葉の切れ目は、実行環境の標準の機能で見分ける | 6.1 節 |
+| [011](011-split-diagrams-per-operation.md) | 図を、操作ごとに分ける。同じ操作の画面はまとめる | 5.1 節 |
+| [012](012-unconnected-scenes-as-errors.md) | つながらないシーンを、赤で見せる | 5.2 節 |
+| [013](013-layered-layout.md) | 層に分ける置き方と、上から下の向き | 6.5 節 |
+| [014](014-rows-per-operation.md) | 操作ごとに行を分け、アクターは原則 1 つ | 6.5 節、9.1 節 |
+| [015](015-toc-stamps-per-diagram.md) | 目次の日時・ブランチ・コミットを、図ごとの行に持つ | 5.3 節、5.4 節 |
+| [016](016-split-end-scenes-per-source.md) | 何か所からも入る終わりのシーンを、入る元ごとに分ける | 5.5 節 |
+| [017](017-off-screen-entries.md) | 画面の外の入口を、コードから読む | 4.4.1 節 |
+| [018](018-diagram-edit-commands.md) | 図を見る・直すコマンドと、遠い記号・空いた行の警告 | 8.1 節 |
+| [019](019-fix-code-not-reader.md) | 読み手を広げず、コードをシナリオに合う形に直す | 1.4 節、4.3 節、4.8 節 |
+| [020](020-from-is-not-an-escape-hatch.md) | `@from` を、読めない書き方の逃げ道にしない | 4.8 節 |
+| [021](021-exception-entry-and-config-file.md) | 例外の入口と、設定のファイル | 4.4.1 節、8.2 節 |
+| [022](022-copy-rules-into-product.md) | 規約の文の正を持ち、プロダクトに「写す」 | 4.9 節、8.3 節 |
+| [023](023-branch-source-is-return.md) | 分岐の元の正は、behavior の return | 1.5 節 |
+| [024](024-frontend-backend-subjects.md) | システムのシーンを、`フロントエンドは`／`バックエンドは` と書き分ける | 1.5 節 |
+| [025](025-check-compares-with-baseline.md) | `check` は、基準との違いを種類に分けて言う | 1.3 節、1.5 節、8.4 節 |
+| [026](026-separate-generate-update-check.md) | `generate`／`update`／`check` を分ける | 8.5 節 |
+| [027](027-name-and-distribution.md) | 名前と、配る単位 | 1.1 節 |

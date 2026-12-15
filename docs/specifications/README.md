@@ -1,0 +1,14 @@
+# 込み入った仕組みの詳しい説明
+
+手順、場合分け、止まったときの結果を、仕組みごとに書く。正は [`docs/SPEC.md`](../SPEC.md)。食い違ったら SPEC が正。決定の根拠は [`docs/decisions/`](../decisions/README.md)。
+
+| ファイル | 中身 | SPEC |
+| --- | --- | --- |
+| [layout.md](layout.md) | 格子と折り返し、位置の引き継ぎ、操作ごとの行と同じアクター、層に分ける置き方、つづら折り、置いたあとの探し、入る元ごとに分けた終わりのシーン | 6 節、5.5 節 |
+| [reading-code.md](reading-code.md) | behavior のたどり方、操作を受けるバウンダリの名前、画面のコードの読む書き方、画面の外の入口のデータ | 4.3 節、4.4 節、4.4.1 節 |
+| [split-diagrams.md](split-diagrams.md) | 図を操作ごとに分ける決まり（数える線、1 枚に出すもの、始まり、画面のまとめ、ファイル） | 5.1 節 |
+| [toc.md](toc.md) | フォルダの目次（印、並び、作成・ブランチ・コミットの列、警告の節）と、全体の目次 | 5.3 節、5.4 節 |
+| [config-file.md](config-file.md) | 設定のファイルの読み方（`usecases`、読み込み、引数との関係、誤り） | 8.2 節 |
+| [rules.md](rules.md) | 規約の文の例と試験、写しの形、`rules sync`／`rules check` の細かい所 | 4.9 節、8.3 節 |
+| [check.md](check.md) | `check` の比べ方、警告の基準、出し方、終わりの符号、`--strict` | 8.4 節 |
+| [generate-update-check.md](generate-update-check.md) | `generate` と `update` の動き、もう作らない図を消すこと、引数 | 8.5 節 |
