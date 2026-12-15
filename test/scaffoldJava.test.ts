@@ -133,7 +133,7 @@ describe("robustive scaffold（バックエンドが Java。SPEC 8.7 節）", ()
     expect(again.code).toBe(0)
     expect(again.out).toContain(`変わっていない: ${shown(a, "contract/scenes.json")}\n`)
     expect(again.out).toContain(
-      "Java の道具が持つ層: 14 ファイル（書いた 0、消した 0）、骨組みを作った 0\n"
+      "Java の道具が持つ層: 16 ファイル（書いた 0、消した 0）、骨組みを作った 0\n"
     )
   })
 
@@ -152,12 +152,15 @@ describe("robustive scaffold（バックエンドが Java。SPEC 8.7 節）", ()
     ).toEqual([
       "frontend-shared/choreographies/catalog/searchBooks.choreography.ts",
       "frontend-shared/choreographies/lending/borrowBook.choreography.ts",
+      "frontend-shared/choreographies/lending/remindOverdueLoans.choreography.ts",
       "frontend-shared/choreographies/lending/returnBook.choreography.ts",
       "shared/behaviors/catalog/searchBooks.behavior.ts",
       "shared/behaviors/lending/borrowBook.behavior.ts",
+      "shared/behaviors/lending/remindOverdueLoans.behavior.ts",
       "shared/behaviors/lending/returnBook.behavior.ts",
       "shared/endpoints.ts",
       "test/frontend-shared/borrowBook.spec.ts",
+      "test/frontend-shared/remindOverdueLoans.spec.ts",
       "test/frontend-shared/returnBook.spec.ts",
       "test/frontend-shared/searchBooks.spec.ts"
     ])
@@ -188,7 +191,8 @@ describe("シーンが動く側（名前の主語。SPEC 8.7 節）", () => {
     expect(flags).toEqual([
       ["catalog.searchBooks", true],
       ["lending.borrowBook", false],
-      ["lending.returnBook", false]
+      ["lending.returnBook", false],
+      ["lending.remindOverdueLoans", false]
     ])
     const borrow = contract.domains[1]!.usecases[0]!
     if (borrow.frontendOnly) throw new Error("言語をまたぐはず")
@@ -241,7 +245,51 @@ describe("シーンが動く側（名前の主語。SPEC 8.7 節）", () => {
     expect(scaffold(d).code).toBe(0)
   })
 
-  it("入口が、バックエンドでないシーンにあれば、誤り", () => {
+  it("アクター（ユーザ のほか）のシーンに入口があれば、バックエンドで動く（抽象メソッドと、入口の値の読み手が出る）", () => {
+    const contract = parseContract(readFileSync(join(EXAMPLE, "contract/scenes.json"), "utf8"))
+    const remind = contract.domains[1]!.usecases[2]!
+    if (remind.frontendOnly) throw new Error("言語をまたぐはず")
+    expect(remind.courses.basics.map((s) => [s.name, s.side])).toEqual([
+      ["サービスは延滞を確かめる", "backend"],
+      ["バックエンドは督促を送る", "backend"]
+    ])
+    expect(remind.endpoints?.entries.map((e) => e.scene)).toEqual(["サービスは延滞を確かめる"])
+    const base = readFileSync(
+      join(EXAMPLE, GEN_APP, "lending/RemindOverdueLoansBehaviorBase.java"),
+      "utf8"
+    )
+    expect(base).toContain(
+      "protected abstract Context<RemindOverdueLoans, ResponseDirective> サービスは延滞を確かめる("
+    )
+    expect(base).toContain("public static final class 入口の値_サービスは延滞を確かめる {")
+    expect(base).toContain(
+      "case RemindOverdueLoans.サービスは延滞を確かめる s -> サービスは延滞を確かめる(s);"
+    )
+  })
+
+  it("入口の無いアクターのシーンは、フロントで動く", () => {
+    const d = setup()
+    edit(join(d, USECASES, "lending/returnBook.ts"), "ユーザは本を返す", "サービスは本を返す")
+    edit(
+      join(d, BEHAVIORS, "lending/returnBook.behavior.ts"),
+      /ユーザは本を返す/g,
+      "サービスは本を返す"
+    )
+    expect(scaffold(d).code).toBe(0)
+    const contract = parseContract(readFileSync(join(d, "contract/scenes.json"), "utf8"))
+    const returnBook = contract.domains[1]!.usecases[1]!
+    if (returnBook.frontendOnly) throw new Error("言語をまたぐはず")
+    expect(returnBook.courses.basics.map((s) => [s.name, s.side])).toEqual([
+      ["サービスは本を返す", "frontend"],
+      ["バックエンドは返却を記録する", "backend"]
+    ])
+    const base = readFileSync(join(d, GEN_APP, "lending/ReturnBookBehaviorBase.java"), "utf8")
+    expect(base).not.toContain(
+      "protected abstract Context<ReturnBook, ResponseDirective> サービスは本を返す("
+    )
+  })
+
+  it("入口が、ユーザ のシーンにあれば、誤り", () => {
     const d = setup()
     edit(
       join(d, BEHAVIORS, "lending/borrowBook.behavior.ts"),
@@ -251,9 +299,73 @@ describe("シーンが動く側（名前の主語。SPEC 8.7 節）", () => {
     const r = scaffold(d)
     expect(r.code).toBe(1)
     expect(r.err).toContain(
-      "入口が、バックエンドのシーンでない（主語「ユーザ」。フロントで動くシーン）"
+      "入口が、画面から操作するアクターのシーンにある（主語「ユーザ」。フロントで動くシーン）。入口は、主語がバックエンド（「バックエンドは」）のシーンか、「ユーザ」／「user」のほかのアクターのシーンに書く（"
     )
     expect(r.err).toContain("— lending.borrowBook.endpoints.ユーザは本を借りる")
+    expect(existsSync(join(d, "contract"))).toBe(false)
+  })
+
+  it("入口が、フロントエンドのシーンにあれば、誤り", () => {
+    const d = setup()
+    edit(
+      join(d, USECASES, "lending/borrowBook.ts"),
+      "    バックエンドは貸し出しを記録する:",
+      "    フロントエンドは貸し出しを頼む: { bookId: BookId }\n    バックエンドは貸し出しを記録する:"
+    )
+    edit(
+      join(d, BEHAVIORS, "lending/borrowBook.behavior.ts"),
+      "[EB.バックエンドは貸し出しを記録する]: {\n      bookId",
+      "[EB.フロントエンドは貸し出しを頼む]: { bookId: string }\n    [EB.バックエンドは貸し出しを記録する]: {\n      bookId"
+    )
+    const r = scaffold(d)
+    expect(r.code).toBe(1)
+    expect(r.err).toContain(
+      "入口が、フロントエンドのシーンにある（主語「フロントエンド」。フロントで動くシーン）。"
+    )
+    expect(r.err).toContain("主語を「バックエンドは」に直す。SPEC 8.7 節）")
+    expect(r.err).toContain("— lending.borrowBook.endpoints.フロントエンドは貸し出しを頼む")
+  })
+
+  it("goals の システム も、誤り（フロントの中だけのユースケースも）", () => {
+    const d = setup()
+    edit(
+      join(d, USECASES, "lending/borrowBook.ts"),
+      "フロントエンドは貸し出しを表示する",
+      "システムは貸し出しを表示する"
+    )
+    edit(
+      join(
+        d,
+        "src/implementation/frontend-shared/choreographies/lending/borrowBook.choreography.ts"
+      ),
+      /フロントエンドは貸し出しを表示する/g,
+      "システムは貸し出しを表示する"
+    )
+    edit(
+      join(d, USECASES, "catalog/searchBooks.ts"),
+      "フロントエンドは見つかった本を並べる",
+      "システムは見つかった本を並べる"
+    )
+    edit(
+      join(d, BEHAVIORS, "catalog/searchBooks.behavior.ts"),
+      "フロントエンドは見つかった本を並べる",
+      "システムは見つかった本を並べる"
+    )
+    edit(
+      join(
+        d,
+        "src/implementation/frontend-shared/choreographies/catalog/searchBooks.choreography.ts"
+      ),
+      /フロントエンドは見つかった本を並べる/g,
+      "システムは見つかった本を並べる"
+    )
+    const r = scaffold(d)
+    expect(r.code).toBe(1)
+    expect(r.err).toContain("誤り: Java に直せない型か、名前の問題がある（2 件）:\n")
+    expect(r.err).toContain("主語が「システム」（動く側を言わない、システム）。")
+    expect(r.err).toContain("— lending.borrowBook.goals.システムは貸し出しを表示する")
+    expect(r.err).toContain("— catalog.searchBooks.goals.システムは見つかった本を並べる")
+    expect(existsSync(join(d, "contract"))).toBe(false)
   })
 
   it("注記 @frontend は、読まない（主語がバックエンドなら、バックエンド）", () => {
@@ -406,7 +518,12 @@ describe("robustive check（バックエンドが Java）", () => {
   it("--strict のときだけ、印が残っていれば 1", () => {
     const d = ready()
     // TypeScript の印（フロントの choreography）を消して、Java の印だけにする
-    for (const f of ["catalog/searchBooks", "lending/borrowBook", "lending/returnBook"]) {
+    for (const f of [
+      "catalog/searchBooks",
+      "lending/borrowBook",
+      "lending/remindOverdueLoans",
+      "lending/returnBook"
+    ]) {
       const path = join(
         d,
         "src/implementation/frontend-shared/choreographies",
@@ -423,7 +540,7 @@ describe("robustive check（バックエンドが Java）", () => {
     const r = ioOf(d)
     expect(run(["check", "--strict"], r.io)).toBe(1)
     expect(r.err()).toContain(
-      "誤り: --strict: まだ書いていない印（NotImplementedYet）が残っている（4）\n"
+      "誤り: --strict: まだ書いていない印（NotImplementedYet）が残っている（8）\n"
     )
     expect(run(["check"], ioOf(d).io)).toBe(0)
   })

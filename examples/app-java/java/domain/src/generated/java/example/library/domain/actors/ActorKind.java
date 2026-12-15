@@ -10,5 +10,7 @@ public enum ActorKind {
   /** 図書館の会員 */
   member,
   /** 司書 */
-  librarian
+  librarian,
+  /** 毎朝のタイマー（画面を持たない） */
+  scheduler
 }

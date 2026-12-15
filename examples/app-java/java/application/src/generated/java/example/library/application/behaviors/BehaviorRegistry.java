@@ -2,6 +2,7 @@
 package example.library.application.behaviors;
 
 import example.library.application.behaviors.lending.BorrowBookBehavior;
+import example.library.application.behaviors.lending.RemindOverdueLoansBehavior;
 import example.library.domain.actors.Actor;
 import example.library.domain.usecases.ResponseDirective;
 import java.util.Objects;
@@ -34,6 +35,8 @@ public final class BehaviorRegistry {
       case "lending" ->
           switch (usecase) {
             case "borrowBook" -> Optional.of(new BorrowBookBehavior(actor, deps.borrowBook()));
+            case "remindOverdueLoans" ->
+                Optional.of(new RemindOverdueLoansBehavior(actor, deps.remindOverdueLoans()));
             default -> Optional.empty();
           };
       default -> Optional.empty();

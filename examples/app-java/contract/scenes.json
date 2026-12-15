@@ -303,6 +303,173 @@
             ]
           },
           "endpoints": null
+        },
+        {
+          "name": "remindOverdueLoans",
+          "frontendOnly": false,
+          "definedAt": {
+            "file": "src/domain/usecases/lending/remindOverdueLoans.ts",
+            "line": 6
+          },
+          "description": "usecase: 延滞を知らせる（毎朝のタイマーから、サービスが始める。画面は無い。アクターのシーン自身が、入口）",
+          "courses": {
+            "basics": [
+              {
+                "name": "サービスは延滞を確かめる",
+                "side": "backend",
+                "definedAt": {
+                  "file": "src/domain/usecases/lending/remindOverdueLoans.ts",
+                  "line": 9
+                },
+                "description": "毎朝のタイマーが、サービスを起こす（入口があるので、バックエンドで動く）",
+                "params": {
+                  "type": "object",
+                  "properties": {
+                    "checkedOn": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "checkedOn"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              {
+                "name": "バックエンドは督促を送る",
+                "side": "backend",
+                "definedAt": {
+                  "file": "src/domain/usecases/lending/remindOverdueLoans.ts",
+                  "line": 10
+                },
+                "params": {
+                  "type": "object",
+                  "properties": {
+                    "overdue": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "bookId": {
+                            "$ref": "#/$defs/BookId"
+                          },
+                          "memberId": {
+                            "$ref": "#/$defs/MemberId"
+                          },
+                          "dueDate": {
+                            "type": "string",
+                            "description": "返す日（ISO 8601）"
+                          }
+                        },
+                        "required": [
+                          "bookId",
+                          "memberId",
+                          "dueDate"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "overdue"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            ],
+            "alternatives": [
+              {
+                "name": "延滞が無い場合_バックエンドは確かめた日を記録する",
+                "side": "backend",
+                "definedAt": {
+                  "file": "src/domain/usecases/lending/remindOverdueLoans.ts",
+                  "line": 20
+                },
+                "params": {
+                  "type": "object",
+                  "properties": {
+                    "checkedOn": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "checkedOn"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            ],
+            "goals": [
+              {
+                "name": "バックエンドは送った督促の数を返す",
+                "definedAt": {
+                  "file": "src/domain/usecases/lending/remindOverdueLoans.ts",
+                  "line": 23
+                },
+                "params": {
+                  "type": "object",
+                  "properties": {
+                    "sent": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "sent"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              {
+                "name": "延滞が無い場合_バックエンドは確かめた日を返す",
+                "definedAt": {
+                  "file": "src/domain/usecases/lending/remindOverdueLoans.ts",
+                  "line": 24
+                },
+                "params": {
+                  "type": "object",
+                  "properties": {
+                    "checkedOn": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "checkedOn"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            ]
+          },
+          "endpoints": {
+            "typeName": "RemindOverdueLoansEndpoints",
+            "definedAt": {
+              "file": "src/implementation/shared/behaviors/lending/remindOverdueLoans.behavior.ts",
+              "line": 13
+            },
+            "entries": [
+              {
+                "scene": "サービスは延滞を確かめる",
+                "course": "basics",
+                "definedAt": {
+                  "file": "src/implementation/shared/behaviors/lending/remindOverdueLoans.behavior.ts",
+                  "line": 16
+                },
+                "request": {
+                  "type": "object",
+                  "properties": {
+                    "checkedOn": {
+                      "type": "string",
+                      "description": "確かめる日（ISO 8601。タイマーが渡す）"
+                    }
+                  },
+                  "required": [
+                    "checkedOn"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            ]
+          }
         }
       ]
     }
@@ -368,12 +535,16 @@
       {
         "name": "librarian",
         "description": "司書"
+      },
+      {
+        "name": "scheduler",
+        "description": "毎朝のタイマー（画面を持たない）"
       }
     ],
     "authorization": {
       "definedAt": {
         "file": "src/domain/actors/usecaseAuthorization.ts",
-        "line": 13
+        "line": 15
       },
       "usecases": [
         {
@@ -382,7 +553,8 @@
           "allowed": {
             "nobody": true,
             "member": true,
-            "librarian": true
+            "librarian": true,
+            "scheduler": false
           }
         },
         {
@@ -391,7 +563,8 @@
           "allowed": {
             "nobody": false,
             "member": true,
-            "librarian": true
+            "librarian": true,
+            "scheduler": false
           }
         },
         {
@@ -400,7 +573,18 @@
           "allowed": {
             "nobody": false,
             "member": true,
-            "librarian": true
+            "librarian": true,
+            "scheduler": false
+          }
+        },
+        {
+          "domain": "lending",
+          "usecase": "remindOverdueLoans",
+          "allowed": {
+            "nobody": false,
+            "member": false,
+            "librarian": false,
+            "scheduler": true
           }
         }
       ]

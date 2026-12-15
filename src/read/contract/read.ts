@@ -37,8 +37,9 @@ import { splitSceneName, type SubjectList } from "../../core/sceneName.js"
  *
  * - ユースケースの一覧は、`requirements`（`Scenario<シーンの型, 指示の型>` の並び）から読む
  * - シーンが動く側は、名前の主語で決める（主語の一覧。SPEC 4.10 節）。バックエンドの主語はバックエンド、フロントエンドと
- *   アクターの主語はフロント。システムの主語と、一覧に無い主語は、誤り。バックエンドのシーンが 1 つでもあるユースケースが、
- *   言語をまたぐユースケース
+ *   `ユーザ`／`user` の主語はフロント。ほかのアクターの主語は、入口があればバックエンド、無ければフロント。システムの主語と、
+ *   一覧に無い主語は、どのコースでも（goals も）誤り。バックエンドのシーンが 1 つでもあるユースケースが、言語をまたぐ
+ *   ユースケース
  * - 入口の型は、behavior のファイル（`<behaviors>/<ドメイン>/<ユースケース>.behavior.ts`）から、名前の決まり
  *   （`<Usecase>Endpoints`）と、値の型（`create…Behavior` の返り値の `WithEndpoints<B, Z, E>` の E）の両方で辿る。
  *   食い違えば、止める。どちらにも無ければ、入口がまだ無い（言語をまたぐユースケースでも、誤りにしない）
@@ -864,21 +865,23 @@ class Reader {
   }
 
   /**
-   * basics と alternatives のシーンの、動く側（SPEC 8.7 節）。名前の主語を、主語の一覧で引く: バックエンドはバックエンド、
-   * フロントエンドとアクターはフロント。システムと、一覧に無い主語は、誤り（注記 `@frontend` は、読まない）
+   * シーンの、動く側（SPEC 8.7 節）。名前の主語を、主語の一覧で引く: バックエンドはバックエンド、フロントエンドと
+   * `ユーザ`／`user` はフロント、ほかのアクターは、入口（`hasEntry`）があればバックエンド、無ければフロント。システムと、
+   * 一覧に無い主語は、誤り（注記 `@frontend` は、読まない）。goals も、主語は、これで見る（側は持たない）
    */
-  sideOf(name: string): SideOf {
+  sideOf(name: string, hasEntry: boolean): SideOf {
     const { subject, subjectName } = splitSceneName(name, this.subjects)
     switch (subject) {
       case "backend":
         return { side: "backend" }
+      case "actor":
+        return { side: hasEntry ? "backend" : "frontend" }
       case "frontend":
       case "user":
-      case "actor":
         return { side: "frontend" }
       case "system":
         return {
-          problem: `主語が「${subjectName ?? ""}」（動く側を言わない、システム）。バックエンドが Java のプロダクトでは、動く側を名前で書き分ける（フロントで動くなら「${this.subjects.frontend[0] ?? ""}は」、バックエンドで動くなら「${this.subjects.backend[0] ?? ""}は」に直す。SPEC 8.7 節）`
+          problem: `主語が「${subjectName ?? ""}」（動く側を言わない、システム）。バックエンドが Java のプロダクトでは、動く側を名前で書き分ける（フロントで動くなら「${this.subjects.frontend[0] ?? ""}は」、バックエンドで動くなら「${this.subjects.backend[0] ?? ""}は」に直す。goals も同じ。SPEC 8.7 節）`
         }
       default:
         return {
@@ -953,14 +956,22 @@ class Reader {
       sceneSymbols[course] = this.checker.getPropertiesOfType(courseType)
     }
 
-    // 動く側（basics と alternatives）。バックエンドのシーンが 1 つでもあれば、言語をまたぐユースケース
+    // 動く側（basics と alternatives）。アクターのシーンは、入口があればバックエンドなので、入口を先に探す。
+    // バックエンドのシーンが 1 つでもあれば、言語をまたぐユースケース。goals は、主語だけを見る（側は持たない）
+    const endpoints = this.findEndpoints(domain, usecase, behaviorsDir, property)
+    const entryNames = new Set(
+      endpoints === undefined
+        ? []
+        : this.checker.getPropertiesOfType(endpoints.type).map((entry) => entry.getName())
+    )
     const sides = new Map<string, SceneSide>()
-    for (const course of ["basics", "alternatives"] as const) {
+    for (const course of COURSES) {
       for (const symbol of sceneSymbols[course]) {
         const name = symbol.getName()
-        const found = this.sideOf(name)
-        if ("side" in found) sides.set(name, found.side)
-        else {
+        const found = this.sideOf(name, course !== "goals" && entryNames.has(name))
+        if ("side" in found) {
+          if (course !== "goals") sides.set(name, found.side)
+        } else {
           this.violate(found.problem, symbol.valueDeclaration ?? scenesDeclaration, {
             scope: { kind: "scene", domain, usecase, course, scene: name },
             field: ""
@@ -969,7 +980,6 @@ class Reader {
       }
     }
     const crossing = [...sides.values()].includes("backend")
-    const endpoints = this.findEndpoints(domain, usecase, behaviorsDir, property)
     this.checkClassName(usecase, property.name ?? property, { scope, field: "" }, crossing)
     const description = this.description(scenesDeclaration)
     const head = {
@@ -988,7 +998,8 @@ class Reader {
           this.checkName(symbol.getName(), symbol.valueDeclaration ?? scenesDeclaration, ctx, false)
         }
       }
-      // フロントの中だけのユースケースに、入口は書けない（入口は、バックエンドのシーンにだけ）
+      // フロントの中だけのユースケースに、入口は書けない（入口のあるアクターのシーンは、バックエンドになるので、ここに
+      // 来るのは、フロントエンドと `ユーザ`／`user` のシーンか、basics にも alternatives にも無い名前）
       if (endpoints !== undefined) {
         for (const entry of this.checker.getPropertiesOfType(endpoints.type)) {
           const scene = entry.getName()
@@ -1044,7 +1055,7 @@ class Reader {
     return crossingUsecase
   }
 
-  /** 入口が、バックエンドのシーンでない所にあるときの、誤りの文 */
+  /** 入口が、バックエンドで動くシーンでない所にあるときの、誤りの文 */
   entryProblem(
     scene: string,
     side: SceneSide | undefined,
@@ -1054,10 +1065,15 @@ class Reader {
       sceneSymbols[c].some((s) => s.getName() === scene)
     )
     if (!known) return "入口の名前が、basics にも alternatives にも無いシーン"
-    const { subjectName } = splitSceneName(scene, this.subjects)
-    return side === "frontend"
-      ? `入口が、バックエンドのシーンでない（主語「${subjectName ?? ""}」。フロントで動くシーン）。入口は、主語がバックエンドのシーンにだけ書く（入口を、あとのバックエンドのシーンに移す。SPEC 8.7 節）`
-      : "入口が、動く側を決められないシーンにある（シーンの名前の主語を直す。SPEC 8.7 節）"
+    if (side !== "frontend") {
+      return "入口が、動く側を決められないシーンにある（シーンの名前の主語を直す。SPEC 8.7 節）"
+    }
+    const { subject, subjectName } = splitSceneName(scene, this.subjects)
+    const backend = `「${this.subjects.backend[0] ?? ""}は」`
+    const where = `入口は、主語がバックエンド（${backend}）のシーンか、「ユーザ」／「user」のほかのアクターのシーンに書く`
+    return subject === "user"
+      ? `入口が、画面から操作するアクターのシーンにある（主語「${subjectName ?? ""}」。フロントで動くシーン）。${where}（入口を、あとのシーンに移す。SPEC 8.7 節）`
+      : `入口が、フロントエンドのシーンにある（主語「${subjectName ?? ""}」。フロントで動くシーン）。${where}（入口を、あとのシーンに移すか、主語を${backend}に直す。SPEC 8.7 節）`
   }
 
   readScene(
