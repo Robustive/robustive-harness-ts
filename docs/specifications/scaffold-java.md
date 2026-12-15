@@ -1,0 +1,231 @@
+# `scaffold`（バックエンドが Java の雛形）の細かい所
+
+最終更新: 2026-12-15（初めて書いた。robustive-java-poc の `docs/specifications/scene-contract.md` を元に、この道具の形に移した）
+
+正は [`docs/SPEC.md`](../SPEC.md) の 8.7 節（と 1.2 節、8.4 節）。ここは、流れ、読むもの、中立の形の書式、止まる条件、Java に作るもの、言う文。根拠は [decisions/031](../decisions/031-scaffold-java.md)。見本は [examples/app-java](../../examples/app-java/)（設定、中立の形、作った Java をコミットしてある。試験が、作り直した結果と 1 バイトずつ比べる）。
+
+## 1. 流れ
+
+設定の `code.backend` が `"java"` のとき、`robustive scaffold` は、次の順に流す。
+
+1. **TypeScript の側**: behavior、フロントの choreography、フロントの試験だけを、[scaffold-typescript.md](scaffold-typescript.md) のとおりに作る（もうあるファイルは書き換えない）。バックエンドの choreography と、バックエンドの試験（TypeScript）は、作らない。
+2. **定義を読む** → **中立の形**（既定は `contract/scenes.json`）を書く（中身が同じなら、書かない）。
+3. **中立の形を、ファイルから読み直して**、Java を作る。Java を作る所は、中立の形だけを見る（定義を読む所の値を、直に受け取らない。ほかの言語の書き手を、あとで足せるように）。
+4. **道具が持つ層を上書き**し、生成のフォルダの要らないファイルを消す（生成のフォルダの外は、消さない）。
+5. **手で書く層（骨組み）は、無いものだけ作る**。
+
+```
+TypeScript の定義 ──(読む)──▶ contract/scenes.json ──(読み直して、書く)──▶ Java の道具が持つ層（毎回）と、骨組み（無いときだけ）
+```
+
+- Scenes のファイルを名指ししても、Java の側は、全部のユースケースで作る（中立の形は 1 つなので）。TypeScript の側は、名指ししたユースケースだけ。名指ししたときは、その旨を 1 行で言う。
+- `check` は、同じ読み方で作り直したものと、置いてあるものを比べる（5 節）。ファイルは書き換えない。
+
+作りの置き場: 読む所は `src/read/contract/read.ts`（TypeScript のコンパイラ API）、中立の形の型・検証・書き出しは `src/core/contract/format.ts`、Java の文は `src/core/contract/javaWrite.ts`（と `javaText.ts`、`names.ts`）、Java の印を数える所は `src/core/contract/javaMarks.ts`、ファイルの読み書きは `src/read/contract/files.ts` と `src/command.ts`。`src/core/contract/` は、`node:` と `typescript` を読み込まない。
+
+## 2. 読むもの
+
+置き場は、設定の `code.definitions`（既定は、prototype-boilerplate の道）と `code.behaviors`。型は、設定の `project`（`tsconfig.json`。`code.backend` が `"java"` なら必須）で辿る。
+
+| もの | 在りか（設定の欄と、既定） | 読み方 |
+| --- | --- | --- |
+| ドメインと、ユースケースの一覧 | `definitions.requirements`（`src/domain/usecases/index.ts`）の `requirements` | `Scenario<シーンの型, 指示の型>` の、型の引数 |
+| コース、シーンの名前、引数の型 | 各ユースケースの `…Scenes` | 型の検査器と、構文（別名の名前は、構文から取る） |
+| 入口（バックエンドへ渡る値の型） | `behaviors`（`src/implementation/shared/behaviors`）`/<ドメイン>/<ユースケース>.behavior.ts` の `<Usecase>Endpoints` | 名前の決まりと、`create…Behavior` の返り値の型（`WithEndpoints<B, Z, E>` の E）の、2 つで辿る。食い違えば、止まる |
+| 指示 | `requirements` の `Scenario` の 2 つめの型の引数（判別つきの共用体）。`definitions.directive`（`src/domain/usecases/directive.ts`）は、読むファイルに足す | 判別つきの共用体（`case`） |
+| アクターの種別と、権限の表 | `definitions.authorization`（`src/domain/actors/usecaseAuthorization.ts`）の `ActorKind`、`USECASE_AUTHORIZATION` | 真偽を、そのまま書いた形だけ |
+| 名前つきの型 | どこでも（シーンの引数から辿れるもの） | 言語をまたぐ所と、指示から辿れるものだけ |
+
+- 定義のファイル（3 つ）が無い、`tsconfig.json` が読めないときは、1（何も書かない）。
+- 試作の、アクターの呼び名の表（`ACTOR_SCENE_NAMES`）は、読まない。注記 `@frontend` も、読まない。
+
+### 2.1 シーンが動く側（SPEC 8.7 節）
+
+basics と alternatives のシーンの動く側を、**名前の主語**で決める。主語は、主語の一覧（SPEC 4.10 節。既定と、設定の `subjects`）で引く（日本語は `<主語>は`、英語はキャメルケースの頭の語。条件 `〜場合_` は外して見る）。
+
+| 主語の種類 | 動く側 |
+| --- | --- |
+| バックエンド（`バックエンド`、`backend`、設定で足したもの） | `backend`（Java の枠に出す） |
+| フロントエンド（`フロントエンド`、`frontend`、設定で足したもの） | `frontend` |
+| アクター（`ユーザ`、`サービス`、設定で足したもの） | `frontend` |
+| システム（`システム`、`system`） | **誤り**（`フロントエンドは`／`バックエンドは` に直す） |
+| 一覧に無い主語、主語の読めない名前 | **誤り** |
+
+- **バックエンドのシーンが 1 つでもあるユースケースが、言語をまたぐユースケース**。無ければ、フロントの中だけ（Java に、枠を作らない。中立の形には、名前だけを載せる）。
+- goals は、側を持たない（主語も見ない）。
+- **入口は、バックエンドのシーンにだけ書ける**。ほかのシーン（フロントの中だけのユースケースを含む）に入口があれば、誤り。
+- **入口がまだ無い**（入口の型が無いか、空の）言語をまたぐユースケースは、誤りにせず、知らせる（4 節）。中立の形の `endpoints` は null（型が無いとき）か、`entries` が空。そのときも、バックエンドのシーンの抽象メソッドと、骨組みは作る。入口の値の読み手と、入口の登録の、そのユースケースの分は、無い。
+
+## 3. 中立の形の書式
+
+根の鍵（この順）: `formatVersion`（今は **4**）、`domains`、`directive`、`actors`、`$defs`。
+
+- 試作の版 3 との違い: アクターの種別の `sceneName`（呼び名）を外した。言語をまたぐユースケースの `endpoints` に、null（入口の型が無い）を許した。`frontendOnly` は、「入口の型が無い」でなく「バックエンドのシーンが無い」の意味になった。
+- 同じ定義からは、いつも、1 バイトも違わない中身になる。生成した時刻、手元の道、道具の版は、載せない。場所（`definedAt`）は、**設定のファイルのあるフォルダからの道**と、行（1 から）。説明（`description`。JSDoc）が無いものは、鍵ごと出さない。字下げは空白 2 つ、終わりに改行 1 つ。
+- ドメイン、ユースケース、シーンは、定義の順。`$defs` は、名前の順。
+- ユースケースの鍵の順は `name`、`frontendOnly`、`definedAt`、`description`、`courses`、`endpoints`（言語をまたぐものだけ）。シーンの鍵の順は `name`、`side`（言語をまたぐユースケースの basics と alternatives だけ）、`definedAt`、`description`、`params`。フロントの中だけのユースケースのシーンは、`name` だけ。
+- `params`（シーンの引数）と `request`（入口の値）は、物か、物を指す `$ref`。
+- 権限の表は、フロントの中だけのユースケースの分も載せる。鍵は、種別の一覧と、ユースケースの一覧に、ちょうど合う。
+- 中立の形を読む所（`parseContract`）は、知らない鍵、知らない版、入口が `side` の `backend` でないシーンにあること、言語をまたぐのに `backend` のシーンが無いことなどを、問題の一覧にして止まる（道具の誤り。1）。
+
+例（[examples/app-java/contract/scenes.json](../../examples/app-java/contract/scenes.json) の抜き書き）:
+
+```json
+{
+  "formatVersion": 4,
+  "domains": [
+    {
+      "name": "lending",
+      "usecases": [
+        {
+          "name": "borrowBook",
+          "frontendOnly": false,
+          "definedAt": { "file": "src/domain/usecases/lending/borrowBook.ts", "line": 4 },
+          "description": "usecase: 本を借りる（…）",
+          "courses": {
+            "basics": [
+              { "name": "ユーザは本を借りる", "side": "frontend", "definedAt": { "…": 7 }, "params": { "…": "…" } },
+              { "name": "バックエンドは貸し出しを記録する", "side": "backend", "definedAt": { "…": 8 }, "params": { "…": "…" } }
+            ],
+            "alternatives": ["…"],
+            "goals": ["…"]
+          },
+          "endpoints": { "typeName": "BorrowBookEndpoints", "definedAt": { "…": 10 }, "entries": ["…"] }
+        },
+        { "name": "returnBook", "frontendOnly": false, "…": "…", "endpoints": null }
+      ]
+    }
+  ],
+  "directive": { "name": "ResponseDirective", "definedAt": { "…": 12 }, "schema": { "oneOf": ["…"], "x-discriminator": "case" } },
+  "actors": {
+    "definedAt": { "file": "src/domain/actors/usecaseAuthorization.ts", "line": 2 },
+    "kinds": [{ "name": "nobody" }, { "name": "member", "description": "図書館の会員" }, { "name": "librarian", "description": "司書" }],
+    "authorization": { "definedAt": { "…": 13 }, "usecases": [{ "domain": "catalog", "usecase": "searchBooks", "allowed": { "nobody": true, "member": true, "librarian": true } }] }
+  },
+  "$defs": { "BookId": { "type": "string", "description": "本の id" } }
+}
+```
+
+### 3.1 型の所（JSON Schema 2020-12 の部分集合）
+
+使ってよい鍵は、次だけ。ほかの鍵は、検証で止まる（鍵の一覧の正は、`src/core/contract/format.ts` の `SCHEMA_KEYS`）。
+
+| 鍵 | 使う所 |
+| --- | --- |
+| `$ref` | 名前つきの型（`#/$defs/<名前>`） |
+| `type` | `string`、`integer`、`boolean`、`array`、`object`、`null`（1 つだけ。配列にしない） |
+| `enum` | 文字の決まった値の共用体（文字だけ） |
+| `const` | 判別つきの共用体の、枝の、判別の項目（文字だけ） |
+| `items` | 配列の中身 |
+| `properties`、`required`、`additionalProperties` | 物。`additionalProperties` は、いつも `false`。`required` は、`properties` の順 |
+| `oneOf`、`x-discriminator` | 判別つきの共用体。枝は、どれも、その場に置いた物。判別の項目は、先頭で、省けない |
+| `anyOf` | `null` を許す型。`[<型>, {"type":"null"}]` の形だけ |
+| `description` | 説明（JSDoc） |
+
+| TypeScript | 中立の形 | Java |
+| --- | --- | --- |
+| `string` | `{"type":"string"}` | `String` |
+| `number` | `{"type":"integer"}`（数は、全部、整数） | `long`（省ける、`null` を許すときは `Long`） |
+| `boolean` | `{"type":"boolean"}` | `boolean`（同じく `Boolean`） |
+| `T[]`、`readonly T[]` | `{"type":"array","items":…}` | `List<T>` |
+| `type BookId = string`（素の型への別名） | `$defs` に `{"type":"string"}`。使う所は `$ref` | `record BookId(String value)`（null を止める） |
+| `"counter" \| "online"` | `{"enum":[…]}` | `enum`（値は、定義の文字のまま） |
+| 名前つきの物 | `$defs` に `{"type":"object",…}` | `record` |
+| 名前の無い、入れ子の物 | その場に置いた物 | 持ち主の型の中の、入れ子の `record`（名前は、項目の名前の頭を大文字に。配列の中身は `<項目>Item`） |
+| `Empty`、`Record<string, never>` | 項目の無い物 | 部品の無い `record` |
+| 省ける項目（`?`） | `required` に入れない | 箱の型か、参照の型の null。部品に `@Omittable` |
+| `T \| null` | `{"anyOf":[T,{"type":"null"}]}` | 同上（Java では、無いことと `null` を、見分けない） |
+| 判別つきの共用体、`SwiftEnumCases` | `oneOf` と `x-discriminator` | sealed interface（`@Discriminator("<項目>")`）と、枝ごとの `record`（名前は、判別の値のまま） |
+
+## 4. 止まる条件と、言う文
+
+### 4.1 止まる（1。全部を集めてから言う。中立の形も Java も書かない）
+
+標準エラーに、`誤り: Java に直せない型か、名前の問題がある（<数> 件）:` のあと、1 件 1 行で:
+
+```
+  <ファイル>:<行>: <理由> — <ドメイン.ユースケース.コース.シーン>（項目 <道>）[使う所: …]
+```
+
+| 種類 | 中身 |
+| --- | --- |
+| 動く側 | 主語がシステム。一覧に無い主語。主語の読めない名前（basics と alternatives） |
+| 入口 | バックエンドでないシーンにある。basics にも alternatives にも無い名前。2 つの辿り方が食い違う。`create…Behavior` が 2 つある。どのユースケースにも当たらない `*.behavior.ts` が、入口の型を持つ |
+| 線の外の型 | `Date`、タプル、中身のある `Record`、判別できない共用体、判別の値が重なる共用体、数や真偽の決まった値、ほどけないジェネリクス、`unknown`、`any`、`object`、`bigint`、`symbol`、`never`、`void`、関数、クラス、TypeScript の `enum`、`T \| undefined`、`null` だけの型、素の型と物の交差（ブランドの型） |
+| 名前 | NFC でない。Java の識別子にならない。Java の予約の語と重なる。ドメイン、ユースケース、名前つきの型、指示の名前が、ASCII でない（言語をまたぐものだけ）。1 つのユースケースの中で、コースをまたいで、同じ名前のシーン。項目の名前が、record の持つメソッド（`hashCode`、`toString`、`equals` など）と重なる |
+| 応答の本文 | ゴールの、いちばん上の項目の名前が、`scene`、`course`、`directive`、`meta`、`deviceCredentials`、`error` と重なる |
+| 形 | シーンの引数か、入口の値が、物でない。指示の型が、ユースケースで違う。同じ名前の、別の型がある。権限の表が、計算した値を持つ、または、ユースケースの一覧と、鍵が合わない |
+
+Java を書く所でも、書けない所（シーンの名前が、枠のメソッド `usecase`、`next`、`entry`、`just`、`withDirective`、`withStatus` と重なる。入れ子の型の名前が、囲む型と重なる。入口の値の読み手のメソッドの名前が重なる。違うドメインに同じ名前のユースケースがある。大文字と小文字だけが違うファイル。名前つきの型が、配列、`null` を許す型、ほかの名前への別名）を集めて、`誤り: Java に書けない所がある（<数> 件）:` と言って 1。
+
+### 4.2 知らせる（止めない）
+
+入口がまだ無い、言語をまたぐユースケースごとに、標準出力に 1 行:
+
+```
+知らせ: lending.returnBook: 入口がまだ無い（behavior に、入口の型 ReturnBookEndpoints と、create…Behavior の返り値の WithEndpoints を書いてから、もう一度 robustive scaffold を流す。それまで、Java の入口の値の読み手と、入口の登録は作らない）
+```
+
+雛形を流した直後は、どの言語をまたぐユースケースも、この状態（TypeScript の雛形は、入口を出さない。SPEC 1.2 節）。エージェントが、入口と return を書いてから、もう一度流す。
+
+### 4.3 標準出力（scaffold）
+
+TypeScript の側の出力（[scaffold-typescript.md](scaffold-typescript.md) の 5 節。バックエンドの 2 つのファイルの行は無い）のあとに:
+
+```
+Java: 全部のユースケースで作る（中立の形は 1 つなので、名指ししたユースケースに絞らない）   ← 名指ししたときだけ
+作った: contract/scenes.json                         ← 書き直したときは「書き直した」、同じなら「変わっていない」
+知らせ: …（4.2）
+Java の道具が持つ層: 14 ファイル（書いた 3、消した 1）、骨組みを作った 2
+  書いた: java/application/src/generated/java/…/BehaviorRegistry.java
+  消した: java/domain/src/generated/java/…/Old.java
+  骨組みを作った: java/application/src/main/java/…/ReturnBookBehavior.java
+```
+
+- 道は、流したフォルダから見たもの。並びは、作る順（道具が持つ層、骨組み）。
+- 余りの骨組み（定義に無いユースケースの `<…>Behavior.java`、`<…>BehaviorTest.java`）と、生成物と同じ名前の手書きのファイル（application の生成物と、手で書くフォルダの同じ道）は、標準エラーに `  余り: …`、`  手書き: …` と言って、1（消さない）。
+
+## 5. `check`（SPEC 8.7 節、8.4 節）
+
+設定の `code.backend` が `"java"` なら、`check` は、図の比べ（今までどおり）に加えて:
+
+- **中立の形**を、今の定義から作り直し、置いてあるものと 1 バイトずつ比べる。違えば、標準エラーに、違う所の名前（`足された: <ドメイン.ユースケース.コース.シーン>`、`変わった: …`、`消えた: …`。言語をまたぐものからフロントの中だけに変わったユースケースは、先頭に `バックエンドから外れる: …`）と、違う行（`<行> 行目から違う` と、前と後ろの行）を言って、1。無ければ、`誤り: <道>: 中立の形が無い` で 1。
+- **道具が持つ層**を作り直し、生成のフォルダのファイルと比べる。違う（無いを含む）ものは `  違う: <道>` と違う行、道具が作らないファイルは `  道具が作らないファイル: <道>` で、1。
+- **無い骨組み**（`  無い: <道>`）、**余りの骨組み**、**生成物と同じ名前の手書き**も、1。
+- 直せるもの（中立の形、道具が持つ層、無い骨組み）があれば、`直し方: robustive scaffold を流す` を 1 行。
+- 落とすのは、`--strict` でなくても（規約の写しの古さと同じ強さ）。全部が合っていれば、標準出力に `合っている: contract/scenes.json と、Java の道具が持つ層と骨組み`。
+- 読めない定義、止まる条件（4.1）は、そのまま言って 1。
+- **まだ書いていない印**: Java の手で書くフォルダ（`code.java.applicationMain`）の全部の `.java` の、`throw new NotImplementedYet("<ドメイン>.<ユースケース>/<シーン>")` を数え、TypeScript の印（[check.md](check.md) の 6 節）と同じ一覧に入れる。名前が定義に合うものだけ。落とすのは `--strict` だけ。
+  - 構文木は作らず、文字の並びとして読む: 注釈（`//`、`/* … */`）と、文字のリテラル（`"…"`、`'…'`、`"""…"""`）の中の見かけは、数えない。クラスの名前は、パッケージを付けた形（`robustive.NotImplementedYet`）でもよい。引数は、文字のリテラル 1 つだけ（2 つ以上、テキストブロック、式は、数えない）。折り返した行でも読む。
+
+## 6. Java に作るもの
+
+道は、設定の `code.java`（既定は、robustive-java-poc の作り）。パッケージは、`<basePackage>.domain.…` と `<basePackage>.application.behaviors`。実行の仕組みの型（`Scene`、`Usecase`、`Choreography`、`Context`、`Course`、`RawValue`、`RawValues`、`ShouldNotRunHere`、`SceneNotFound`、`NotImplementedYet`、`Omittable`、`Discriminator`）は、`<runtimePackage>.…`（既定は `robustive`。別のリポジトリが配る。SPEC 8.7 節）。手で書くアクターの型は `<basePackage>.domain.actors.Actor`（プロダクトが持つ）。
+
+| 種類 | 置き場 | 作り直し |
+| --- | --- | --- |
+| シーンの型（言語をまたぐユースケースごと） | `domainGenerated/<base>/domain/usecases/<ドメイン>/<Usecase>.java` | 毎回、上書き |
+| 指示、ユースケースの一覧（`UsecaseCatalog`） | `domainGenerated/<base>/domain/usecases/` | 同上 |
+| 名前つきの型 | `domainGenerated/<base>/domain/models/` | 同上 |
+| アクターの種別（`ActorKind`）、権限の表（`UsecaseAuthorization`） | `domainGenerated/<base>/domain/actors/` | 同上 |
+| 振る舞いの抽象クラス（`<Usecase>BehaviorBase`）、入口の登録（`BehaviorRegistry`）、口の束（`BehaviorDependencies`） | `applicationGenerated/<base>/application/behaviors/` | 同上 |
+| 振る舞いを書く場所（`<Usecase>Behavior`） | `applicationMain/<base>/application/behaviors/<ドメイン>/` | **無いものだけを作る。あるものは、変えない** |
+| 試験の骨組み（`<Usecase>BehaviorTest`） | `applicationTest/<base>/application/behaviors/<ドメイン>/` | 同上 |
+
+- 道具が持つ層は、頭に `// 生成物。手で直さない（robustive scaffold で作り直す）。定義: <定義のファイル>` を書く。整形の検査（Spotless など）の対象から外す前提で、道具が決まった形で出す。骨組みは、google-java-format の形に寄せて出す（行の幅 100）。
+- 生成のフォルダの中の、道具が作らないファイルは、`scaffold` が消す。生成のフォルダの外は、消さない。
+- **シーンの型**: ユースケースの sealed interface の中に、コースの sealed interface（`Basics`、`Alternatives`、`Goals`。シーンの無いコースは出さない）と、シーンの record を並べる。名前は、定義の日本語のまま。
+- **振る舞いの抽象クラス**: バックエンドのシーンごとの abstract のメソッド、入口ごとの abstract のメソッド（`入口_<シーン>`）と、入口の値の読み手（`入口の値_<シーン>`。項目ごとに `<項目>()`、`has_<項目>()`、`isNull_<項目>()`）、final の振り分け（`next`。フロントのシーンは `ShouldNotRunHere`）、入口の引き方（`entry`。コースとシーンの名前の両方で引く）、`just`、`withDirective`、（指示に `responseWith { statusCode }` があれば）`withStatus`。
+  - 入口がまだ無いユースケースは、読み手と、入口の abstract のメソッドが無く、`entry` は、どの組も `SceneNotFound` を投げる。javadoc は「入口は、まだ無い」と言う。
+- **入口の登録**: 入口のあるユースケースだけを載せる（`new <Usecase>Behavior(actor, deps.<usecase>())`）。**口の束**は、言語をまたぐユースケースの全部を載せる。
+- **骨組み**: どのメソッドも `@Override` と `throw new NotImplementedYet("<ドメイン>.<ユースケース>/<シーン>")`（入口のメソッドも、そのシーンの名前）。**試験の骨組み**は、初めの入口から流すと `NotImplementedYet` になることを確かめる試験 1 つ（振る舞いを書くと落ちるので、そのときに本物の試験に書き換える）。入口がまだ無ければ、流せる所が無いことを注釈で言う。
+
+## 7. 試作（robustive-java-poc）から変えた所
+
+[decisions/031](../decisions/031-scaffold-java.md) の「試作から変える所」のとおり。作りで決めた細かい所（案）:
+
+- 中立の形の版を 4 に上げた（3 節）。
+- 印の文字を、TypeScript の印に揃えて `<ドメイン>.<ユースケース>/<シーン>` にした（試作は `<ドメイン>.<ユースケース>.<コース>.<シーン>`、入口は `….endpoints.<コース>.<シーン>`）。入口のメソッドと、そのシーンのメソッドは、同じ文字になる（`check` の一覧に、同じ行が 2 つ出る）。
+- 生成物の頭の注釈と、javadoc の中の、試作の決定の番号（`D-36` など）を外した。
+- 試験の骨組みの読み込みは、使うものだけにした（入口が無いとき、使わない型を読み込まない）。
+- 3 つの命令（`contract:generate`／`check`／`unwritten`）は、`scaffold` と `check` に入れた。`unwritten`（印があれば 1）は、`check` の一覧と `--strict` に置き換えた。

@@ -203,7 +203,7 @@ export default defineConfig({
 | `maxWidth`, `trigger`, `navigate`, `views` | Same as the arguments with the same names                                                                             | `--max-width` and so on                 |
 | `rules`                                | Where to copy the coding rules, and the `paths:` setting ([rules sync, rules check](#rules-sync-rules-check-copy-the-coding-rules-into-your-product)) | (no argument)                           |
 | `subjects`                             | Subjects to add to the subject list ([Scene names](#scene-names)). `{ actors, frontend, backend }`, each a list of strings and optional | (no argument)                           |
-| `code`                                 | Where the code skeletons go ([scaffold](#scaffold-create-code-skeletons)). `{ behaviors, backendChoreographies, frontendChoreographies, tests }`, all optional (defaults are used when omitted) | (no argument)                           |
+| `code`                                 | Where the code skeletons go, and the backend language ([scaffold](#scaffold-create-code-skeletons), [Java backend](#scaffold-with-a-java-backend)). `{ backend, behaviors, backendChoreographies, frontendChoreographies, tests, definitions, java }`, all optional (defaults are used when omitted; the backend defaults to TypeScript) | (no argument)                           |
 
 - Paths are relative to the folder that contains the config file.
 - When `usecases` is a folder, every `.ts` file directly inside it that contains a definition (a `<Name>Scenes` type) is written to `out`. Each folder directly inside it (one level only) is treated as a domain and written to `out/<domain>`, and an overall index is written to `out`.
@@ -303,6 +303,48 @@ account.viewPublicProfile
 | 2         | Argument error (no config file, a definition without a domain was named, a config error, and so on)           |
 
 The skeleton text and the cases are covered in [docs/specifications/scaffold-typescript.md](docs/specifications/scaffold-typescript.md) (Japanese).
+
+### scaffold with a Java backend
+
+For products whose frontend is TypeScript and whose backend is Java, set `code.backend` to `"java"` in the config file (`project` is then required, because argument types are followed with the type checker). `robustive scaffold` then:
+
+1. Creates the TypeScript side as above, but only the behavior, the frontend choreography, and the frontend test (no backend choreography or backend test).
+2. Reads the definitions and writes a **neutral contract** (JSON, default `contract/scenes.json`). Keep it in your repository: changes to the definitions show up as diffs in pull requests.
+3. Reads the contract back **from the file** and writes Java from it alone. The **tool-owned layer** (scene types, the directive, named types, actor kinds and the permission table, the use case catalog, abstract behavior classes, the entry registry, and the dependency bundle) is overwritten every time, and files in the generated folders that are no longer produced are deleted (nothing outside those folders is deleted). The **hand-written layer** (`<Usecase>Behavior` and `<Usecase>BehaviorTest`) is created only when missing.
+
+- **Which side a scene runs on comes from its name.** The subject is looked up in the subject list ([Scene names](#scene-names)): a backend subject (`バックエンドは…`, `backend…`) runs on the backend (Java); a frontend subject or an actor runs on the frontend. A `システムは…` (`system…`) scene, or a subject that isn't in the list, is an error. The `@frontend` annotation is not read.
+- A use case with at least one backend scene crosses languages; one without stays inside the frontend (no Java is generated for it). Entry points may only be on backend scenes.
+- A crossing use case with **no entry point yet** is not an error: the tool prints a `知らせ:` ("notice") line and still writes the abstract methods and skeletons for the backend scenes (without the entry-value reader and the registry entry). This is the normal state right after scaffolding; write the entry points and run `scaffold` again.
+- Each skeleton method throws `throw new NotImplementedYet("<domain>.<usecase>/<scene>")`. The Java runtime (the engine, `NotImplementedYet`, the JSON annotations) is distributed by a separate repository; its package name is `code.java.runtimePackage`.
+- Types outside the supported range (such as `Date`, tuples, `unknown`, `T | undefined`) and names that can't be Java names are all collected and reported with file and line, and the run exits with 1 (nothing is written for Java).
+- Leftover skeletons for use cases that no longer exist, and hand-written files with the same path as a generated file, are reported with exit 1 (never deleted).
+- Even when you name Scenes files, the Java side is generated for every use case (there is one contract); a line says so.
+
+```ts
+code: {
+  backend: "java",
+  definitions: {
+    requirements: "src/domain/usecases/index.ts", // the use case list (requirements)
+    directive: "src/domain/usecases/directive.ts", // the directive type
+    authorization: "src/domain/actors/usecaseAuthorization.ts" // ActorKind and USECASE_AUTHORIZATION
+  },
+  java: {
+    contract: "contract/scenes.json",
+    basePackage: "prototype", // the product's root package
+    runtimePackage: "robustive", // the Java runtime's package
+    domainGenerated: "java/domain/src/generated/java",
+    applicationGenerated: "java/application/src/generated/java",
+    applicationMain: "java/application/src/main/java",
+    applicationTest: "java/application/src/test/java"
+  }
+}
+```
+
+All fields are optional (the values above are the defaults). Unknown fields and values of the wrong type are argument errors (2).
+
+With a Java backend, **`check`** also regenerates the contract and the tool-owned layer from the current definitions and compares them with the files: any difference (it names what changed), a missing skeleton, a leftover skeleton, or a same-named hand-written file fails with 1, even without `--strict`. It also counts `throw new NotImplementedYet("…")` in the hand-written Java folder and lists them together with the TypeScript markers (only `--strict` fails on them).
+
+A small example is in [examples/app-java](examples/app-java/) (its contract and Java are regenerated and compared byte for byte by the tests). Details are in [docs/specifications/scaffold-java.md](docs/specifications/scaffold-java.md) (Japanese).
 
 ### show, move, label, name, split, merge: inspect and fix diagrams
 

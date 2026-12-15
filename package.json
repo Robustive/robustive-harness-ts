@@ -25,11 +25,11 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "editor:build": "node editor/build.mjs",
-    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p examples/app/tsconfig.json --noEmit && tsc -p examples/app-en/tsconfig.json --noEmit && tsc -p editor/tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p examples/app/tsconfig.json --noEmit && tsc -p examples/app-en/tsconfig.json --noEmit && tsc -p examples/app-java/tsconfig.json --noEmit && tsc -p editor/tsconfig.json",
     "test": "vitest run",
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
-    "examples": "node dist/cli.js update examples/scenes/saveNote.ts examples/scenes/placeOrder.ts examples/scenes/registerLongNames.ts examples/scenes/reserveSeat.ts --out examples/diagrams --relayout && node dist/cli.js update --config examples/app/robustive.config.ts --relayout && node dist/cli.js update --config examples/app-en/robustive.config.ts --relayout"
+    "examples": "node dist/cli.js update examples/scenes/saveNote.ts examples/scenes/placeOrder.ts examples/scenes/registerLongNames.ts examples/scenes/reserveSeat.ts --out examples/diagrams --relayout && node dist/cli.js update --config examples/app/robustive.config.ts --relayout && node dist/cli.js update --config examples/app-en/robustive.config.ts --relayout && node dist/cli.js scaffold --config examples/app-java/robustive.config.ts"
   },
   "dependencies": {
     "typescript": "^5.9.3"

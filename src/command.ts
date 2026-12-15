@@ -80,6 +80,21 @@ import { readTypeEntities } from "./read/entities.js"
 import { loadProject, type Project } from "./read/project.js"
 import { packageRules } from "./read/rules.js"
 import { readHandlerKeys, readNotImplementedMarks } from "./read/scaffold.js"
+import {
+  ContractFormatError,
+  parseContract,
+  serializeContract,
+  usecasesWithoutEntries
+} from "./core/contract/format.js"
+import { describeContractDifference, describeDifference } from "./core/contract/diff.js"
+import { writeJava, type JavaTarget } from "./core/contract/javaWrite.js"
+import { applyJavaFiles, checkJavaFiles, isClean, readJavaMarks } from "./read/contract/files.js"
+import {
+  ContractReadError,
+  formatViolation,
+  readContract,
+  type ReadContractOptions
+} from "./read/contract/read.js"
 import { readScenesFile } from "./read/scenes.js"
 import {
   DEFAULT_SUBJECTS,
@@ -109,7 +124,8 @@ export const USAGE = `使い方: robustive visualize <Scenes のファイル…>
                                  regressed、unchanged に分けて言う（ファイルは書き換えない。訊かない）。落とすのは
                                  regressed、重なり、読めない図。規約の写しがあるか、設定に rules があれば、写しが
                                  古くないかも見る。--source のコードの「まだ書いていない」の印（NotImplementedYet）を
-                                 数えて言う
+                                 数えて言う。設定の code.backend が "java" なら、中立の形と Java の生成物が古くないかも
+                                 見て、Java の印も数える
   --relayout                     update だけ。今の図の位置を引き継がず、全部を置き直す
   --accept-regressed             update だけ。regressed のシナリオも、書き換える（分かっていて通すとき）
   --strict                       check だけ。unchanged でないもの（resolved、deviated、regressed）か、目次の違い
@@ -119,7 +135,8 @@ export const USAGE = `使い方: robustive visualize <Scenes のファイル…>
   rules check                    規約の写しが、rules sync の作るものと同じかを確かめる（書き換えない）
   scaffold                       ドメインのあるユースケースの、コードの雛形（behavior、choreography、試験）を作る。
                                  設定のファイルが要る（置き場は、設定の code）。もうあるファイルは書き換えず、足りない
-                                 シーンのガワを言う
+                                 シーンのガワを言う。code.backend が "java" なら、バックエンドは、中立の形と、Java の
+                                 型（毎回作り直す）と、振る舞いの骨組み（無いときだけ）を作る
 
   <Scenes のファイル…>           Robustive-ts の Scenes の型を書いた TypeScript のファイル（1 つが、シナリオ 1 つ）
   --source <フォルダかファイル…>  behavior、choreography、画面のコード（.ts、.tsx、.vue）。次の -- で始まる引数までを読む
@@ -262,6 +279,11 @@ interface GenerateOptions {
   readonly partial: boolean
   /** 主語の一覧（SPEC 4.10 節。既定と、設定の subjects） */
   readonly subjects: SubjectList
+  /**
+   * バックエンドが Java のとき、手で書く層（設定の code.java.applicationMain）のフォルダ（流したフォルダから見た道）。
+   * check が、Java の「まだ書いていない」の印を数える（SPEC 8.7 節）。Java でなければ null
+   */
+  readonly javaMain: string | null
 }
 
 class UsageError extends Error {}
@@ -370,6 +392,7 @@ function parseGenerateArgs(args: readonly string[]): GenerateOptions {
     entries,
     partial: false,
     subjects: DEFAULT_SUBJECTS,
+    javaMain: null,
     project: single.get("--project") ?? null,
     trigger: single.get("--trigger") ?? "trigger",
     navigate: single.get("--navigate") ?? "navigateTo",
@@ -417,7 +440,12 @@ function runDiagrams(command: DiagramsCommand, args: readonly string[], io: Io):
   const strict = args.includes("--strict")
   const accept = args.includes("--accept-regressed")
   const rest = args.filter((a) => a !== "--strict" && a !== "--accept-regressed")
-  let parsed: { runs: readonly GenerateOptions[]; rules: RulesTarget; named: boolean }
+  let parsed: {
+    runs: readonly GenerateOptions[]
+    rules: RulesTarget
+    named: boolean
+    java: JavaSetting | null
+  }
   try {
     if (strict && command !== "check") {
       throw new UsageError("--strict は、check だけに渡せる")
@@ -460,6 +488,8 @@ function runDiagrams(command: DiagramsCommand, args: readonly string[], io: Io):
   if (rules.required || existsSync(rules.file)) {
     if (!checkRules(rules, io)) code = Math.max(code, 1)
   }
+  // バックエンドが Java なら、中立の形と、Java の道具が持つ層と骨組みも見る（SPEC 8.7 節。規約の写しと同じ強さ）
+  if (parsed.java !== null && !checkJava(parsed.java, io)) code = Math.max(code, 1)
   // --strict: unchanged でないものか、目次の違い（無いを含む）があれば、1（SPEC 8.4 節）
   if (strict) {
     const reasons: string[] = []
@@ -637,11 +667,16 @@ function findConfig(
 function optionsOf(
   args: readonly string[],
   io: Io
-): { runs: GenerateOptions[]; rules: RulesTarget; named: boolean } {
+): { runs: GenerateOptions[]; rules: RulesTarget; named: boolean; java: JavaSetting | null } {
   const { configPath, rest } = findConfig(args, io)
   if (configPath === null) {
     // 引数だけで流すときは、Scenes のファイルを必ず渡すので、名指し（SPEC 8.5 節）
-    return { runs: [parseGenerateArgs(rest)], rules: rulesTargetOf(null, null, io), named: true }
+    return {
+      runs: [parseGenerateArgs(rest)],
+      rules: rulesTargetOf(null, null, io),
+      named: true,
+      java: null
+    }
   }
 
   // 設定のファイルがあるとき、一緒に渡せるのは、Scenes のファイル、--config、update の --relayout と --accept-regressed、
@@ -666,10 +701,12 @@ function optionsOf(
     given.push(arg)
   }
   const config = loadConfig(configPath)
+  const java = javaSettingOf(configPath, config)
   return {
-    runs: configRuns(configPath, config, given, relayout),
+    runs: configRuns(configPath, config, given, relayout, java),
     rules: rulesTargetOf(configPath, config, io),
-    named: given.length > 0
+    named: given.length > 0,
+    java
   }
 }
 
@@ -678,7 +715,8 @@ function configRuns(
   configPath: string,
   config: RobustiveConfig,
   given: readonly string[],
-  relayout: boolean
+  relayout: boolean,
+  java: JavaSetting | null
 ): GenerateOptions[] {
   const base = relative(process.cwd(), dirname(resolve(configPath)))
   const pathOf = (p: string): string => (isAbsolute(p) ? p : join(base, p))
@@ -721,7 +759,8 @@ function configRuns(
     root: i === lastRooted ? g.root : null,
     entries,
     partial: given.length > 0,
-    subjects: subjectListOf(config.subjects)
+    subjects: subjectListOf(config.subjects),
+    javaMain: java === null ? null : java.pathOf(java.target.layout.applicationMain)
   }))
 }
 
@@ -1581,8 +1620,12 @@ function check(options: GenerateOptions, io: Io): CheckOutcome {
 
   const compared = compareBaseline(inputs)
   // まだ書いていない印（SPEC 8.4 節）。ドメインは、定義のファイルのあるフォルダの名前。ラベルは変えない
+  // バックエンドが Java なら、Java の手で書く層の印も、同じ一覧に入れる（SPEC 8.7 節）
   const pending = pendingMarks(
-    readNotImplementedMarks(read.sourceFiles),
+    [
+      ...readNotImplementedMarks(read.sourceFiles),
+      ...(options.javaMain === null ? [] : readJavaMarks(options.javaMain))
+    ],
     read.items.map((i) => ({ domain: basename(dirname(i.file)), usecase: i.usecase }))
   )
   io.stdout(formatComparison(compared, io.color === true, pendingLines(pending)))
@@ -1655,6 +1698,7 @@ function runScaffold(args: readonly string[], io: Io): number {
   let config: RobustiveConfig
   let pathsOf: (domain: string, usecase: string) => Record<ScaffoldKind, string>
   let named: boolean
+  let java: JavaSetting | null
   try {
     const { configPath, rest } = findConfig(args, io)
     if (configPath === null) {
@@ -1673,6 +1717,7 @@ function runScaffold(args: readonly string[], io: Io): number {
     }
     named = given.length > 0
     config = loadConfig(configPath)
+    java = javaSettingOf(configPath, config)
     const base = relative(process.cwd(), dirname(resolve(configPath)))
     const pathOf = (p: string): string => (isAbsolute(p) ? p : join(base, p))
     pathsOf = scaffoldPathsOf(config, pathOf)
@@ -1734,10 +1779,15 @@ function runScaffold(args: readonly string[], io: Io): number {
     }
   }
 
+  // バックエンドが Java なら、TypeScript の側は、behavior、フロントの choreography、フロントの試験だけ（SPEC 8.7 節）
+  const kinds =
+    java === null
+      ? SCAFFOLD_KINDS
+      : SCAFFOLD_KINDS.filter((k) => k !== "backendChoreography" && k !== "backendTest")
   const results: ScaffoldUsecaseResult[] = []
   for (const { target, paths } of items) {
     const fileResults: ScaffoldFileResult[] = []
-    for (const kind of SCAFFOLD_KINDS) {
+    for (const kind of kinds) {
       const path = paths[kind]
       if (existsSync(path)) {
         // もうあるファイルは、書き換えない。behavior とフロントの choreography は、足りないガワを探す
@@ -1779,7 +1829,241 @@ function runScaffold(args: readonly string[], io: Io): number {
     results.push({ target, files: fileResults })
   }
   io.stdout(formatScaffold(results))
+  if (java !== null) code = Math.max(code, scaffoldJava(java, named, io))
   return code
+}
+
+/** 中立の形と、Java の置き場の既定（SPEC 8.7 節。robustive-java-poc の作り） */
+const JAVA_DEFAULTS = {
+  requirements: "src/domain/usecases/index.ts",
+  directive: "src/domain/usecases/directive.ts",
+  authorization: "src/domain/actors/usecaseAuthorization.ts",
+  contract: "contract/scenes.json",
+  basePackage: "prototype",
+  runtimePackage: "robustive",
+  domainGenerated: "java/domain/src/generated/java",
+  applicationGenerated: "java/application/src/generated/java",
+  applicationMain: "java/application/src/main/java",
+  applicationTest: "java/application/src/test/java"
+} as const
+
+/** バックエンドが Java のときの、設定から決まるもの（SPEC 8.7 節） */
+interface JavaSetting {
+  /** 設定のファイルのあるフォルダ（絶対の道）。中立の形と、Java のファイルの道は、ここから見たもの */
+  readonly root: string
+  /** 設定のファイルのあるフォルダから見た道を、流したフォルダから見た道にする（出力の文に使う） */
+  readonly pathOf: (p: string) => string
+  /** 定義を読むときの設定 */
+  readonly read: ReadContractOptions
+  /** Java を書くときの設定（置き場、パッケージ、中立の形の道） */
+  readonly target: JavaTarget
+}
+
+/** 設定の code.backend が "java" なら、Java の設定を作る。ほかは null */
+function javaSettingOf(configPath: string, config: RobustiveConfig): JavaSetting | null {
+  const code = config.code ?? {}
+  if (code.backend !== "java") return null
+  const root = dirname(resolve(configPath))
+  const base = relative(process.cwd(), root)
+  const pathOf = (p: string): string => (isAbsolute(p) ? p : join(base, p))
+  const fromRoot = (p: string): string => resolve(root, p)
+  const definitions = code.definitions ?? {}
+  const java = code.java ?? {}
+  return {
+    root,
+    pathOf,
+    read: {
+      root,
+      // validateConfig が、Java なら project があることを確かめてある
+      tsconfig: fromRoot(config.project ?? "tsconfig.json"),
+      requirements: fromRoot(definitions.requirements ?? JAVA_DEFAULTS.requirements),
+      directive: fromRoot(definitions.directive ?? JAVA_DEFAULTS.directive),
+      authorization: fromRoot(definitions.authorization ?? JAVA_DEFAULTS.authorization),
+      behaviors: fromRoot(code.behaviors ?? CODE_DEFAULTS.behaviors),
+      subjects: subjectListOf(config.subjects)
+    },
+    target: {
+      layout: {
+        domainGenerated: java.domainGenerated ?? JAVA_DEFAULTS.domainGenerated,
+        applicationGenerated: java.applicationGenerated ?? JAVA_DEFAULTS.applicationGenerated,
+        applicationMain: java.applicationMain ?? JAVA_DEFAULTS.applicationMain,
+        applicationTest: java.applicationTest ?? JAVA_DEFAULTS.applicationTest
+      },
+      basePackage: java.basePackage ?? JAVA_DEFAULTS.basePackage,
+      runtimePackage: java.runtimePackage ?? JAVA_DEFAULTS.runtimePackage,
+      contractFile: java.contract ?? JAVA_DEFAULTS.contract
+    }
+  }
+}
+
+/**
+ * 定義を読んで、中立の形の文字を作る。読めない（定義のファイルが無いなど）か、線の外の型や名前の問題があれば、
+ * 標準エラーに全部を言って、null
+ */
+function contractTextOf(java: JavaSetting, io: Io): string | null {
+  let result
+  try {
+    result = readContract(java.read)
+  } catch (e) {
+    if (e instanceof ContractReadError) {
+      io.stderr(`誤り: ${e.message}\n`)
+      return null
+    }
+    throw e
+  }
+  if (!result.ok) {
+    io.stderr(`誤り: Java に直せない型か、名前の問題がある（${result.violations.length} 件）:\n`)
+    for (const v of result.violations) io.stderr(`  ${formatViolation(v)}\n`)
+    return null
+  }
+  return serializeContract(result.contract)
+}
+
+/** 中立の形の文字を読み、Java の中身を作る。書けない所があれば、標準エラーに全部を言って、null */
+function javaFilesOf(java: JavaSetting, text: string, io: Io) {
+  let contract
+  try {
+    contract = parseContract(text)
+  } catch (e) {
+    if (e instanceof ContractFormatError) {
+      io.stderr(
+        `誤り: ${java.pathOf(java.target.contractFile)}: 中立の形が、検証を通らない（道具の誤り）: ${e.message}\n`
+      )
+      return null
+    }
+    throw e
+  }
+  const written = writeJava(contract, java.target)
+  if (!written.ok) {
+    io.stderr(`誤り: Java に書けない所がある（${written.problems.length} 件）:\n`)
+    for (const problem of written.problems) io.stderr(`  ${problem}\n`)
+    return null
+  }
+  return { contract, files: written.files }
+}
+
+/** 生成物と同じ名前の手書きのファイルと、余りの骨組みを、標準エラーに言う。あれば true */
+function reportStrayJava(
+  java: JavaSetting,
+  report: { readonly shadowed: readonly string[]; readonly extraSkeletons: readonly string[] },
+  io: Io
+): boolean {
+  if (report.shadowed.length > 0) {
+    io.stderr(
+      `誤り: 生成物と同じ名前の、手書きのファイルがある（同じ名前のクラスが 2 つになり、Java のコンパイルが落ちる。消さない。中身を確かめて、消す）:\n`
+    )
+    for (const path of report.shadowed) io.stderr(`  手書き: ${java.pathOf(path)}\n`)
+  }
+  if (report.extraSkeletons.length > 0) {
+    io.stderr(`誤り: 定義に無いユースケースの骨組みが残っている（消さない。消すか、名前を直す）:\n`)
+    for (const path of report.extraSkeletons) io.stderr(`  余り: ${java.pathOf(path)}\n`)
+  }
+  return report.shadowed.length > 0 || report.extraSkeletons.length > 0
+}
+
+/**
+ * scaffold の、Java の側（SPEC 8.7 節）: 定義を読む → 中立の形を書く → 中立の形を、ファイルから読み直して → 道具が持つ層を
+ * 上書き（生成のフォルダの要らないファイルは消す）→ 無い骨組みだけ作る。中立の形は 1 つなので、名指ししても、全部の
+ * ユースケースで作る
+ */
+function scaffoldJava(java: JavaSetting, named: boolean, io: Io): number {
+  if (named) {
+    io.stdout(
+      `Java: 全部のユースケースで作る（中立の形は 1 つなので、名指ししたユースケースに絞らない）\n`
+    )
+  }
+  const text = contractTextOf(java, io)
+  if (text === null) return 1
+  const contractPath = join(java.root, java.target.contractFile)
+  const shown = java.pathOf(java.target.contractFile)
+  const before = existsSync(contractPath) ? readFileSync(contractPath, "utf8") : null
+  if (before === text) {
+    io.stdout(`変わっていない: ${shown}\n`)
+  } else {
+    try {
+      mkdirSync(dirname(contractPath), { recursive: true })
+      writeFileSync(contractPath, text, "utf8")
+    } catch (e) {
+      io.stderr(`誤り: ${shown}: 書けない（${errorCode(e)}）\n`)
+      return 1
+    }
+    io.stdout(`${before === null ? "作った" : "書き直した"}: ${shown}\n`)
+  }
+  // Java は、書いた中立の形を、ファイルから読み直したものだけから作る（SPEC 8.7 節）
+  const built = javaFilesOf(java, readFileSync(contractPath, "utf8"), io)
+  if (built === null) return 1
+  for (const label of usecasesWithoutEntries(built.contract)) {
+    const usecase = label.slice(label.indexOf(".") + 1)
+    io.stdout(
+      `知らせ: ${label}: 入口がまだ無い（behavior に、入口の型 ${usecase.charAt(0).toUpperCase()}${usecase.slice(1)}Endpoints と、create…Behavior の返り値の WithEndpoints を書いてから、もう一度 robustive scaffold を流す。それまで、Java の入口の値の読み手と、入口の登録は作らない）\n`
+    )
+  }
+  let applied
+  try {
+    applied = applyJavaFiles(java.root, java.target.layout, java.target.basePackage, built.files)
+  } catch (e) {
+    io.stderr(`誤り: Java のファイルを書けない（${errorCode(e)}）\n`)
+    return 1
+  }
+  const types = built.files.filter((f) => f.kind === "type").length
+  io.stdout(
+    `Java の道具が持つ層: ${types} ファイル（書いた ${applied.written.length}、消した ${applied.removed.length}）、骨組みを作った ${applied.created.length}\n`
+  )
+  for (const path of applied.written) io.stdout(`  書いた: ${java.pathOf(path)}\n`)
+  for (const path of applied.removed) io.stdout(`  消した: ${java.pathOf(path)}\n`)
+  for (const path of applied.created) io.stdout(`  骨組みを作った: ${java.pathOf(path)}\n`)
+  return reportStrayJava(java, applied, io) ? 1 : 0
+}
+
+/**
+ * check の、Java の側（SPEC 8.7 節）: 中立の形と、道具が持つ層が、今の定義から作り直したものと同じか。無い骨組み、余りの
+ * 骨組み、生成物と同じ名前の手書きのファイル。どれかがあれば、どこが違うかを言って false（書き換えない）
+ */
+function checkJava(java: JavaSetting, io: Io): boolean {
+  const text = contractTextOf(java, io)
+  if (text === null) return false
+  const built = javaFilesOf(java, text, io)
+  if (built === null) return false
+  let ok = true
+  const contractPath = join(java.root, java.target.contractFile)
+  const shown = java.pathOf(java.target.contractFile)
+  if (!existsSync(contractPath)) {
+    io.stderr(`誤り: ${shown}: 中立の形が無い\n`)
+    ok = false
+  } else {
+    const committed = readFileSync(contractPath, "utf8")
+    if (committed !== text) {
+      io.stderr(`誤り: ${shown}: 中立の形が、今の定義と違う:\n`)
+      for (const line of describeContractDifference(committed, text)) io.stderr(`  ${line}\n`)
+      for (const line of describeDifference(committed, text)) io.stderr(`  ${line}\n`)
+      ok = false
+    }
+  }
+  const report = checkJavaFiles(java.root, java.target.layout, java.target.basePackage, built.files)
+  if (report.outdated.length > 0 || report.stale.length > 0) {
+    io.stderr(`誤り: Java の道具が持つ層が、今の定義と違う:\n`)
+    for (const item of report.outdated) {
+      io.stderr(`  違う: ${java.pathOf(item.path)}\n`)
+      for (const line of item.detail) io.stderr(`    ${line}\n`)
+    }
+    for (const path of report.stale) io.stderr(`  道具が作らないファイル: ${java.pathOf(path)}\n`)
+  }
+  if (report.missingSkeletons.length > 0) {
+    io.stderr(`誤り: 骨組みが無い:\n`)
+    for (const path of report.missingSkeletons) io.stderr(`  無い: ${java.pathOf(path)}\n`)
+  }
+  const stray = reportStrayJava(java, report, io)
+  if (
+    !ok ||
+    report.outdated.length > 0 ||
+    report.stale.length > 0 ||
+    report.missingSkeletons.length > 0
+  ) {
+    io.stderr(`直し方: robustive scaffold を流す\n`)
+  }
+  if (!ok || stray || !isClean(report)) return false
+  io.stdout(`合っている: ${shown} と、Java の道具が持つ層と骨組み\n`)
+  return true
 }
 
 /** シーンを作る式を、ファイル、行、ユースケース、コース、鍵で見分ける */

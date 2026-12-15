@@ -1,0 +1,35 @@
+/**
+ * 見本のための、Robustive-ts の最小の型（`@robustive/robustive-ts` には寄らない）。型の検査が通るだけで、動かない。
+ * 型の宣言のファイル（.d.ts）なので、定義を読む所は、ここの型を、外のライブラリの型として扱う
+ */
+
+/** 引数の無いシーン */
+export type Empty = Record<string, never>
+
+/** シーンの型の形（コースごとの、シーンの名前 → 引数） */
+export type Scenes = { basics: object; alternatives: object; goals: object }
+
+/** 判別つきの共用体（枝の名前を、項目 case に持つ） */
+export type SwiftEnumCases<T> = { [K in keyof T]: { case: K } & T[K] }[keyof T]
+
+/** ユースケース（シーンの型と、指示の型）。requirements に、`Scenario<シーンの型, 指示の型>` と書く */
+export declare class Scenario<Z extends Scenes, D> {
+  private readonly scenes: Z
+  private readonly directive: D
+}
+
+/** シーンの鍵の表（`R.<domain>.<usecase>.keys.basics.X`） */
+export type Keys<Z extends Scenes> = {
+  readonly [C in keyof Z]: { readonly [K in keyof Z[C]]: K }
+}
+
+type ScenesOf<S> = S extends abstract new () => Scenario<infer Z, unknown> ? Z : never
+
+/** ユースケースの一覧から作る、鍵の表（`R.<domain>.<usecase>.keys`） */
+export type Usecases<R> = {
+  readonly [D in keyof R]: {
+    readonly [U in keyof R[D]]: { readonly keys: Keys<ScenesOf<R[D][U]>> }
+  }
+}
+
+export declare function robustive<R>(requirements: R): Usecases<R>

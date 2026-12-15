@@ -4,3 +4,5 @@ dist/
 yarn.lock
 *.md
 *.svg
+# 道具が決まった形で出す、中立の形（robustive scaffold の出力）
+examples/app-java/contract/

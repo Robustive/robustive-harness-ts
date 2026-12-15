@@ -22,6 +22,11 @@ export default tseslint.config(
     }
   },
   {
+    // 見本のプロダクト（バックエンドが Java）は、scaffold の雛形の書き方（使わない引数は、名前の頭に _）に合わせる
+    files: ["examples/app-java/src/**/*.ts"],
+    rules: { "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_" }] }
+  },
+  {
     // エディタの画面の側（webview の中）も、Node とコンパイラと、VS Code の API に寄らない（SPEC 9.1 節）
     files: ["editor/src/webview.ts", "editor/src/drag.ts", "editor/src/messages.ts"],
     rules: {

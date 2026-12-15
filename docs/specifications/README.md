@@ -13,3 +13,4 @@
 | [check.md](check.md) | `check` の比べ方、警告の基準、出し方、終わりの符号、`--strict` | 8.4 節 |
 | [visualize-update-check.md](visualize-update-check.md) | `visualize` と `update` の動き、もう作らない図を消すこと、引数 | 8.5 節 |
 | [scaffold-typescript.md](scaffold-typescript.md) | TypeScript の雛形の文の形、言う文、足りないガワの見つけ方、`check` が数える印 | 1.2 節、8.6 節、8.4 節 |
+| [scaffold-java.md](scaffold-java.md) | バックエンドが Java の雛形の流れ、読むもの（動く側の決め方）、中立の形の書式、止まる条件、言う文、`check` が見るもの、Java に作るもの、試作から変えた所 | 8.7 節、1.2 節、8.4 節 |

@@ -48,6 +48,38 @@ code: {
 - `tests` は、フォルダの組（`{ backend, frontend }`。どちらも省ける）か、`"beside"`（choreography の隣の `<u>.choreography.spec.ts`）。
 - 知らない欄（`code.x`、`code.tests.x`）、型の違う値（空の文字を含む。`tests` の、`"beside"` でない文字）は、ほかの欄と同じに、使い方の誤り（2）。どの欄かを言う。
 
+### 5.1 バックエンドが Java のとき（`code.backend`、`code.definitions`、`code.java`）
+
+SPEC の 8.7 節。細かい所は [scaffold-java.md](scaffold-java.md)。
+
+```ts
+code: {
+  backend: "java", // 既定は "typescript"
+  definitions: {
+    requirements: "src/domain/usecases/index.ts", // requirements（ユースケースの一覧）
+    directive: "src/domain/usecases/directive.ts", // 指示の型
+    authorization: "src/domain/actors/usecaseAuthorization.ts" // ActorKind と USECASE_AUTHORIZATION
+  },
+  java: {
+    contract: "contract/scenes.json", // 中立の形
+    basePackage: "prototype", // プロダクトのパッケージの根
+    runtimePackage: "robustive", // 実行の仕組みのパッケージ
+    domainGenerated: "java/domain/src/generated/java", // 道具が持つ層（domain）
+    applicationGenerated: "java/application/src/generated/java", // 道具が持つ層（application）
+    applicationMain: "java/application/src/main/java", // 手で書く層（振る舞いの骨組み）
+    applicationTest: "java/application/src/test/java" // 手で書く層（試験の骨組み）
+  }
+}
+```
+
+- どの欄も省ける（省けば、上の既定）。道は、設定のファイルのあるフォルダから見たもの。
+- `backend` は `"typescript"` か `"java"`。ほかの値は、使い方の誤り（2）。
+- `backend` が `"java"` で、`project`（`tsconfig.json`）が無ければ、使い方の誤り（2）（引数の型を、型の検査器で辿るため）。
+- 知らない欄（`code.definitions.x`、`code.java.x`）、型の違う値（空の文字を含む）は、使い方の誤り（2）。`basePackage` と `runtimePackage` は、点で区切った Java の識別子（ASCII）で、予約の語を含まないこと（違えば 2）。
+- `backend` が `"typescript"` のときも、`definitions` と `java` は書ける（確かめるだけで、使わない）。
+- `scaffold` と `check` が使う。`visualize` と `update` は、使わない（確かめるだけ）。
+- Java の側は、`code.behaviors`（入口の型を読む behavior の置き場）も使う。`code.backendChoreographies` と `code.tests.backend` は、使わない（作らない）。
+
 ## 6. 作りで決めた細かい所（案）
 
 - `usecases` のフォルダの直下に、定義のあるファイルと、ドメインのフォルダの、両方があれば、誤り（2）（直下の図の目次と、全体の目次が、同じファイルになるため）。定義のあるファイルが 1 つも無ければ、誤り（2）。

@@ -1,0 +1,497 @@
+{
+  "formatVersion": 4,
+  "domains": [
+    {
+      "name": "catalog",
+      "usecases": [
+        {
+          "name": "searchBooks",
+          "frontendOnly": true,
+          "definedAt": {
+            "file": "src/domain/usecases/catalog/searchBooks.ts",
+            "line": 5
+          },
+          "description": "usecase: 本を探す（手元の目録だけで絞る。バックエンドを呼ばない）",
+          "courses": {
+            "basics": [
+              {
+                "name": "ユーザは本を探す"
+              },
+              {
+                "name": "フロントエンドは手元の目録を絞り込む"
+              }
+            ],
+            "alternatives": [],
+            "goals": [
+              {
+                "name": "フロントエンドは見つかった本を並べる"
+              },
+              {
+                "name": "見つからない場合_フロントエンドは何も無いことを伝える"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "lending",
+      "usecases": [
+        {
+          "name": "borrowBook",
+          "frontendOnly": false,
+          "definedAt": {
+            "file": "src/domain/usecases/lending/borrowBook.ts",
+            "line": 4
+          },
+          "description": "usecase: 本を借りる（会員が、棚の本を借りる。貸し出し中なら、予約になる）",
+          "courses": {
+            "basics": [
+              {
+                "name": "ユーザは本を借りる",
+                "side": "frontend",
+                "definedAt": {
+                  "file": "src/domain/usecases/lending/borrowBook.ts",
+                  "line": 7
+                },
+                "description": "会員が、本の画面で「借りる」を押す",
+                "params": {
+                  "type": "object",
+                  "properties": {
+                    "bookId": {
+                      "$ref": "#/$defs/BookId"
+                    }
+                  },
+                  "required": [
+                    "bookId"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              {
+                "name": "バックエンドは貸し出しを記録する",
+                "side": "backend",
+                "definedAt": {
+                  "file": "src/domain/usecases/lending/borrowBook.ts",
+                  "line": 8
+                },
+                "params": {
+                  "type": "object",
+                  "properties": {
+                    "bookId": {
+                      "$ref": "#/$defs/BookId"
+                    },
+                    "memberId": {
+                      "$ref": "#/$defs/MemberId"
+                    }
+                  },
+                  "required": [
+                    "bookId",
+                    "memberId"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            ],
+            "alternatives": [
+              {
+                "name": "貸し出し中の場合_バックエンドは予約を受け付ける",
+                "side": "backend",
+                "definedAt": {
+                  "file": "src/domain/usecases/lending/borrowBook.ts",
+                  "line": 11
+                },
+                "params": {
+                  "type": "object",
+                  "properties": {
+                    "bookId": {
+                      "$ref": "#/$defs/BookId"
+                    },
+                    "memberId": {
+                      "$ref": "#/$defs/MemberId"
+                    },
+                    "availability": {
+                      "$ref": "#/$defs/Availability"
+                    }
+                  },
+                  "required": [
+                    "bookId",
+                    "memberId",
+                    "availability"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            ],
+            "goals": [
+              {
+                "name": "フロントエンドは貸し出しを表示する",
+                "definedAt": {
+                  "file": "src/domain/usecases/lending/borrowBook.ts",
+                  "line": 18
+                },
+                "params": {
+                  "type": "object",
+                  "properties": {
+                    "loan": {
+                      "$ref": "#/$defs/Loan"
+                    }
+                  },
+                  "required": [
+                    "loan"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              {
+                "name": "貸し出し中の場合_フロントエンドは予約の順番を表示する",
+                "definedAt": {
+                  "file": "src/domain/usecases/lending/borrowBook.ts",
+                  "line": 19
+                },
+                "params": {
+                  "type": "object",
+                  "properties": {
+                    "reservation": {
+                      "type": "object",
+                      "properties": {
+                        "position": {
+                          "type": "integer",
+                          "description": "待っている人の中の、順番（1 から）"
+                        },
+                        "pickupBy": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "取り置きの期限（まだ決まっていなければ null）"
+                        }
+                      },
+                      "required": [
+                        "position",
+                        "pickupBy"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "reservation"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            ]
+          },
+          "endpoints": {
+            "typeName": "BorrowBookEndpoints",
+            "definedAt": {
+              "file": "src/implementation/shared/behaviors/lending/borrowBook.behavior.ts",
+              "line": 10
+            },
+            "entries": [
+              {
+                "scene": "バックエンドは貸し出しを記録する",
+                "course": "basics",
+                "definedAt": {
+                  "file": "src/implementation/shared/behaviors/lending/borrowBook.behavior.ts",
+                  "line": 13
+                },
+                "request": {
+                  "type": "object",
+                  "properties": {
+                    "bookId": {
+                      "type": "string"
+                    },
+                    "channel": {
+                      "enum": [
+                        "counter",
+                        "online"
+                      ],
+                      "description": "窓口か、ウェブか"
+                    },
+                    "note": {
+                      "type": "string",
+                      "description": "窓口の書き添え"
+                    }
+                  },
+                  "required": [
+                    "bookId",
+                    "channel"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "returnBook",
+          "frontendOnly": false,
+          "definedAt": {
+            "file": "src/domain/usecases/lending/returnBook.ts",
+            "line": 5
+          },
+          "description": "usecase: 本を返す（入口は、まだ書いていない）",
+          "courses": {
+            "basics": [
+              {
+                "name": "ユーザは本を返す",
+                "side": "frontend",
+                "definedAt": {
+                  "file": "src/domain/usecases/lending/returnBook.ts",
+                  "line": 7
+                },
+                "params": {
+                  "type": "object",
+                  "properties": {
+                    "bookId": {
+                      "$ref": "#/$defs/BookId"
+                    }
+                  },
+                  "required": [
+                    "bookId"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              {
+                "name": "バックエンドは返却を記録する",
+                "side": "backend",
+                "definedAt": {
+                  "file": "src/domain/usecases/lending/returnBook.ts",
+                  "line": 8
+                },
+                "params": {
+                  "type": "object",
+                  "properties": {
+                    "bookId": {
+                      "$ref": "#/$defs/BookId"
+                    }
+                  },
+                  "required": [
+                    "bookId"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            ],
+            "alternatives": [],
+            "goals": [
+              {
+                "name": "フロントエンドは返却を表示する",
+                "definedAt": {
+                  "file": "src/domain/usecases/lending/returnBook.ts",
+                  "line": 12
+                },
+                "params": {
+                  "type": "object",
+                  "properties": {
+                    "returnedAt": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "returnedAt"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            ]
+          },
+          "endpoints": null
+        }
+      ]
+    }
+  ],
+  "directive": {
+    "name": "ResponseDirective",
+    "definedAt": {
+      "file": "src/domain/usecases/directive.ts",
+      "line": 12
+    },
+    "description": "シーンの結果に添える指示（添えると、シナリオは、そこで止まる）",
+    "schema": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "case": {
+              "const": "responseWith"
+            },
+            "statusCode": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "case",
+            "statusCode"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "case": {
+              "const": "startSession"
+            },
+            "memberId": {
+              "$ref": "#/$defs/MemberId"
+            }
+          },
+          "required": [
+            "case",
+            "memberId"
+          ],
+          "additionalProperties": false
+        }
+      ],
+      "x-discriminator": "case"
+    }
+  },
+  "actors": {
+    "definedAt": {
+      "file": "src/domain/actors/usecaseAuthorization.ts",
+      "line": 2
+    },
+    "kinds": [
+      {
+        "name": "nobody"
+      },
+      {
+        "name": "member",
+        "description": "図書館の会員"
+      },
+      {
+        "name": "librarian",
+        "description": "司書"
+      }
+    ],
+    "authorization": {
+      "definedAt": {
+        "file": "src/domain/actors/usecaseAuthorization.ts",
+        "line": 13
+      },
+      "usecases": [
+        {
+          "domain": "catalog",
+          "usecase": "searchBooks",
+          "allowed": {
+            "nobody": true,
+            "member": true,
+            "librarian": true
+          }
+        },
+        {
+          "domain": "lending",
+          "usecase": "borrowBook",
+          "allowed": {
+            "nobody": false,
+            "member": true,
+            "librarian": true
+          }
+        },
+        {
+          "domain": "lending",
+          "usecase": "returnBook",
+          "allowed": {
+            "nobody": false,
+            "member": true,
+            "librarian": true
+          }
+        }
+      ]
+    }
+  },
+  "$defs": {
+    "Availability": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "onShelf"
+            },
+            "shelf": {
+              "type": "string",
+              "description": "置いてある棚"
+            }
+          },
+          "required": [
+            "kind",
+            "shelf"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "lent"
+            },
+            "dueDate": {
+              "type": "string",
+              "description": "返す日（ISO 8601）"
+            }
+          },
+          "required": [
+            "kind",
+            "dueDate"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "lost"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        }
+      ],
+      "x-discriminator": "kind",
+      "description": "本の、今の様子"
+    },
+    "BookId": {
+      "type": "string",
+      "description": "本の id"
+    },
+    "Loan": {
+      "type": "object",
+      "properties": {
+        "bookId": {
+          "$ref": "#/$defs/BookId"
+        },
+        "memberId": {
+          "$ref": "#/$defs/MemberId"
+        },
+        "dueDate": {
+          "type": "string",
+          "description": "返す日（ISO 8601）"
+        },
+        "note": {
+          "type": "string",
+          "description": "窓口の書き添え"
+        }
+      },
+      "required": [
+        "bookId",
+        "memberId",
+        "dueDate"
+      ],
+      "additionalProperties": false,
+      "description": "貸し出し"
+    },
+    "MemberId": {
+      "type": "string",
+      "description": "会員の id"
+    }
+  }
+}

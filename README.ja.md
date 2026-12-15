@@ -197,7 +197,7 @@ export default defineConfig({
 | `maxWidth`、`trigger`、`navigate`、`views` | 同じ名前の引数と同じ | `--max-width` など |
 | `rules` | 規約の写し先と、`paths:` の指定（[rules sync、rules check](#rules-syncrules-check-規約の文をプロダクトに写す)） | （引数は無い） |
 | `subjects` | 主語の一覧に足すもの（[シーンの名前の書き方](#シーンの名前の書き方)）。`{ actors, frontend, backend }`（どれも、文字の並び。省ける） | （引数は無い） |
-| `code` | 雛形の置き場（[scaffold](#scaffold-コードの雛形を作る)）。`{ behaviors, backendChoreographies, frontendChoreographies, tests }`（どれも省ける。省けば既定の道） | （引数は無い） |
+| `code` | 雛形の置き場と、バックエンドの言語（[scaffold](#scaffold-コードの雛形を作る)、[バックエンドが Java](#scaffoldバックエンドが-java)）。`{ backend, behaviors, backendChoreographies, frontendChoreographies, tests, definitions, java }`（どれも省ける。省けば既定の道。バックエンドは TypeScript） | （引数は無い） |
 
 - 道は、設定のファイルのあるフォルダから見たものです。
 - `usecases` がフォルダのときは、直下の `.ts` のうち、定義（`<名前>Scenes` の型）のあるものを `out` に出します。直下のフォルダ（1 段だけ）はドメインとして、`out/<ドメイン>` に出し、`out` に全体の目次を書きます。
@@ -295,6 +295,48 @@ account.viewPublicProfile
 | 2 | 引数の誤り（設定のファイルが無い、ドメインの無い定義を名指しした、設定の誤りなど） |
 
 雛形の文の形と、場合分けは [docs/specifications/scaffold-typescript.md](docs/specifications/scaffold-typescript.md) にあります。
+
+### scaffold（バックエンドが Java）
+
+フロントが TypeScript、バックエンドが Java のプロダクトでは、設定の `code.backend` を `"java"` にします（そのときは `project` が要ります。引数の型を、型の検査器で辿るためです）。`robustive scaffold` は、次のように動きます。
+
+1. TypeScript の側は、上のとおりに作ります。ただし、behavior、フロントの choreography、フロントの試験だけです（バックエンドの choreography と試験は作りません）。
+2. 定義を読み、**中立の形**（JSON。既定は `contract/scenes.json`）を書きます。プロダクトのリポジトリに持ってください（定義の変化が、PR の差分で読めます）。
+3. 中立の形を、**ファイルから読み直して**、それだけから Java を作ります。**道具が持つ層**（シーンの型、指示、名前つきの型、アクターの種別と権限の表、ユースケースの一覧、振る舞いの抽象クラス、入口の登録、口の束）は、毎回、上書きし、生成のフォルダの要らないファイルは消します（生成のフォルダの外は、消しません）。**手で書く層**（`<Usecase>Behavior` と `<Usecase>BehaviorTest`）は、無いときだけ作ります。
+
+- **シーンが動く側は、名前で決めます。** 主語を、主語の一覧（[シーンの名前の書き方](#シーンの名前の書き方)）で引きます。バックエンドの主語（`バックエンドは…`、`backend…`）はバックエンド（Java）、フロントエンドの主語とアクターはフロントです。`システムは…`（`system…`）のシーンと、一覧に無い主語は、誤りです。注記 `@frontend` は読みません。
+- バックエンドのシーンが 1 つでもあるユースケースが、言語をまたぐユースケースです。無ければ、フロントの中だけです（Java は作りません）。入口は、バックエンドのシーンにだけ書けます。
+- **入口がまだ無い**、言語をまたぐユースケースは、誤りにしません。`知らせ:` の行で言い、バックエンドのシーンの抽象メソッドと骨組みは作ります（入口の値の読み手と、入口の登録は、まだ作りません）。雛形を流した直後の、ふつうの状態です。入口を書いてから、もう一度 `scaffold` を流します。
+- 骨組みのメソッドは、`throw new NotImplementedYet("<ドメイン>.<ユースケース>/<シーン>")` を投げます。Java の実行の仕組み（エンジン、`NotImplementedYet`、JSON の印）は、別のリポジトリが配ります。そのパッケージの名前は `code.java.runtimePackage` です。
+- Java に直せない型（`Date`、タプル、`unknown`、`T | undefined` など）と、Java の名前にならない名前は、全部を集めて、ファイルと行を言い、1 で終わります（Java は書きません）。
+- 定義に無いユースケースの骨組み（余り）と、生成物と同じ道の手書きのファイルは、言って 1 で終わります（消しません）。
+- Scenes のファイルを名指ししても、Java の側は、全部のユースケースで作ります（中立の形は 1 つなので）。その旨を 1 行で言います。
+
+```ts
+code: {
+  backend: "java",
+  definitions: {
+    requirements: "src/domain/usecases/index.ts", // ユースケースの一覧（requirements）
+    directive: "src/domain/usecases/directive.ts", // 指示の型
+    authorization: "src/domain/actors/usecaseAuthorization.ts" // ActorKind と USECASE_AUTHORIZATION
+  },
+  java: {
+    contract: "contract/scenes.json",
+    basePackage: "prototype", // プロダクトのパッケージの根
+    runtimePackage: "robustive", // 実行の仕組みのパッケージ
+    domainGenerated: "java/domain/src/generated/java",
+    applicationGenerated: "java/application/src/generated/java",
+    applicationMain: "java/application/src/main/java",
+    applicationTest: "java/application/src/test/java"
+  }
+}
+```
+
+どの欄も省けます（上の値が既定です）。知らない欄、型の違う値は、引数の誤り（2）です。
+
+バックエンドが Java のとき、**`check`** は、中立の形と、道具が持つ層も、今の定義から作り直して、ファイルと比べます。違えば（何が違うかを言います）、また、無い骨組み、余りの骨組み、同じ道の手書きのファイルがあれば、`--strict` でなくても 1 です。手で書く Java のフォルダの `throw new NotImplementedYet("…")` も数え、TypeScript の印と同じ一覧に入れます（落とすのは `--strict` だけです）。
+
+小さな見本は [examples/app-java](examples/app-java/) にあります（中立の形と Java は、試験が、作り直した結果と 1 バイトずつ比べます）。細かい所は [docs/specifications/scaffold-java.md](docs/specifications/scaffold-java.md) にあります。
 
 ### show、move、label、name、split、merge: 図を見る・直す
 

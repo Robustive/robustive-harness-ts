@@ -1,6 +1,6 @@
 # TASK-TREE
 
-最終更新: 2026-12-15（Java の雛形の仕様を SPEC の 8.7 節に書いた。実装に入る（T-8.5））
+最終更新: 2026-12-15（Java の雛形を作った（T-8.5）。残りは、アクターの入口の扱いと、Java の読み手）
 
 状態: `[ ]` 未着手、`[~]` 進行中、`[x]` 完了、`[?]` ユーザーの確かめ待ち。節の番号は、`docs/SPEC.md` の節。作業の仕方の学びは `docs/LESSONS.md`、直ったが説明できていないことは `docs/UNRESOLVED.md` に書く（ここには溜めない）。
 
@@ -139,7 +139,8 @@
   - [x] 作りの持ち主（ユーザー。2026-12-15）: Java の実行の仕組み（試作の `java/robustive`）は、**別のリポジトリが配る**（プロダクトでも、この道具でもない。まだ無いので、作る段が要る。指示書は `docs/handoff/robustive-java-runtime.md`）。中立の形（定義を読んだ結果の JSON）は、プロダクトのリポジトリに持つ。命令は、`scaffold` と `check` に入れる（増やさない）。
   - [?] 待ち: Java の実行の仕組みのリポジトリ（パッケージの名前、公開の型、`NotImplementedYet` の形、依存の書き方）。
   - [x] 移す範囲と順（ユーザー。2026-12-15）: 試作が読むものの全部を移す。雛形が先、Java の読み手が後。SPEC の 8.7 節と decisions/031 に書いた。
-  - [~] 実装（サブエージェント）: 試作の道具（`tools/scene-contract/`）を移し、`scaffold` と `check` に入れる。細かい説明は `docs/specifications/scaffold-java.md`。
+  - [x] 実装: 試作の道具（`tools/scene-contract/`）を、`src/core/contract/`（中立の形、Java の文）と `src/read/contract/`（定義を読む）に移し、`scaffold` と `check` に入れた。見本は `examples/app-java/`（中立の形と Java を、試験が 1 バイトずつ比べる）。細かい説明は `docs/specifications/scaffold-java.md`。中立の形の版は 4。試作の定義（`システムは` を `バックエンドは` に直した写し）に流し、Java の 80 ファイルが、決めた違い（パッケージ、印、頭の注釈）のほかは、試作の出力と同じなのを確かめた。Java のコンパイルは、流していない（実行の仕組みのリポジトリが、まだ無い）。
+  - [?] 確かめ待ち: アクターのシーンが入口を持つ形（試作の `ChatMasterは…`、Inspector の `サービスは…`。今の決まりでは誤りになる）。goals の `システムは` を、誤りにするか。
   - [ ] Java の読み手（段 7。SPEC の 10 節の 6）。入るときに確かめる。
 - [ ] T-8.6 通しの確かめ（要求 → Scenes → 雛形 → 図 → 実装 → `check`）
 

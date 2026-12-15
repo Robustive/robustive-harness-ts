@@ -18,7 +18,7 @@ robustive-harness-ts は、**npm に登録し、プロダクトが、依存と�
 
 | プロダクトの側の口 | すること | 今の robustive-harness-ts |
 | --- | --- | --- |
-| `gen:code` | シナリオ（Scenes の定義）から、コードの雛形を作る | `scaffold`（1.2 節、8.6 節。TypeScript の分。Java の分は、これから） |
+| `gen:code` | シナリオ（Scenes の定義）から、コードの雛形を作る | `scaffold`（1.2 節、8.6 節、8.7 節。バックエンドが TypeScript の分と、Java の分） |
 | `gen:diagram` | コードから、図を作る | `visualize`（初めて作る）と `update`（比べてから作り直す）（8.5 節） |
 | `check` | シナリオとコードが合っているかを、検査する | `check`（1.3 節、8.4 節）。基準の図と比べ、違いを種類に分けて言う |
 

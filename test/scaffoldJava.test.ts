@@ -1,0 +1,605 @@
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync
+} from "node:fs"
+import { tmpdir } from "node:os"
+import { join, relative } from "node:path"
+import { afterAll, describe, expect, it } from "vitest"
+import { run, type Io } from "../src/command.js"
+import {
+  ContractFormatError,
+  FORMAT_VERSION,
+  parseContract,
+  serializeContract,
+  validateContract,
+  type SceneContract
+} from "../src/core/contract/format.js"
+import { javaNotImplementedMarks } from "../src/core/contract/javaMarks.js"
+import { packageNameProblem } from "../src/core/contract/names.js"
+import { ROOT } from "./helpers.js"
+
+/** 見本のアプリ（フロントが TypeScript、バックエンドが Java） */
+const EXAMPLE = join(ROOT, "examples", "app-java")
+
+const dir = mkdtempSync(join(tmpdir(), "robustive-scaffold-java-"))
+afterAll(() => rmSync(dir, { recursive: true, force: true }))
+
+let count = 0
+
+/** 見本のアプリの定義と TypeScript を、作業用のフォルダに写す（中立の形、Java、図は写さない） */
+function setup(): string {
+  const d = join(dir, `case${++count}`)
+  cpSync(EXAMPLE, d, {
+    recursive: true,
+    filter: (src) => {
+      const rel = relative(EXAMPLE, src)
+      return !["contract", "java", "diagrams"].some((x) => rel === x || rel.startsWith(`${x}/`))
+    }
+  })
+  return d
+}
+
+function write(path: string, text: string): string {
+  mkdirSync(join(path, ".."), { recursive: true })
+  writeFileSync(path, text)
+  return path
+}
+
+function edit(path: string, from: string | RegExp, to: string): void {
+  const text = readFileSync(path, "utf8")
+  const next = text.replace(from, to)
+  if (next === text) throw new Error(`置き換える所が無い: ${String(from)}`)
+  writeFileSync(path, next)
+}
+
+function ioOf(cwd: string) {
+  const stdout: string[] = []
+  const stderr: string[] = []
+  const io: Io = {
+    stdout: (t) => stdout.push(t),
+    stderr: (t) => stderr.push(t),
+    now: () => "2026-12-15 00:00 +09:00",
+    git: () => null,
+    cwd: () => cwd
+  }
+  return { io, out: () => stdout.join(""), err: () => stderr.join("") }
+}
+
+/** フォルダの中の、全部のファイル（道の順）と、中身 */
+function filesOf(root: string): Map<string, string> {
+  const out = new Map<string, string>()
+  const walk = (d: string): void => {
+    for (const e of readdirSync(d, { withFileTypes: true }).sort((a, b) =>
+      a.name < b.name ? -1 : 1
+    )) {
+      const p = join(d, e.name)
+      if (e.isDirectory()) walk(p)
+      else out.set(relative(root, p), readFileSync(p, "utf8"))
+    }
+  }
+  if (existsSync(root)) walk(root)
+  return out
+}
+
+/** 中立の形と、Java の全部（道 → 中身） */
+const outputsOf = (d: string): Map<string, string> =>
+  new Map([
+    ...[...filesOf(join(d, "contract"))].map(([p, t]) => [`contract/${p}`, t] as const),
+    ...[...filesOf(join(d, "java"))].map(([p, t]) => [`java/${p}`, t] as const)
+  ])
+
+const shown = (d: string, p: string): string => relative(process.cwd(), join(d, p))
+
+const BEHAVIORS = "src/implementation/shared/behaviors"
+const USECASES = "src/domain/usecases"
+const GEN_APP = "java/application/src/generated/java/example/library/application/behaviors"
+const GEN_DOMAIN = "java/domain/src/generated/java/example/library/domain"
+const MAIN = "java/application/src/main/java/example/library/application/behaviors"
+
+/** scaffold を流す（終わりの符号と、出力） */
+function scaffold(d: string, args: readonly string[] = []) {
+  const r = ioOf(d)
+  const code = run(["scaffold", ...args], r.io)
+  return { code, out: r.out(), err: r.err() }
+}
+
+describe("robustive scaffold（バックエンドが Java。SPEC 8.7 節）", () => {
+  it("見本（examples/app-java）の中立の形と Java を、空から作ると、コミットしたものと 1 バイトも違わない", () => {
+    const d = setup()
+    const r = scaffold(d)
+    expect(r.err).toBe("")
+    expect(r.code).toBe(0)
+    const fresh = outputsOf(d)
+    const committed = outputsOf(EXAMPLE)
+    expect([...fresh.keys()]).toEqual([...committed.keys()])
+    for (const [path, text] of committed) expect(fresh.get(path), path).toBe(text)
+    // 環境で変わる値（絶対の道）を入れない
+    for (const text of fresh.values()) expect(text).not.toContain(d)
+  })
+
+  it("同じ入力からは、別のフォルダでも、1 バイトも違わない。2 度目は、何も書き換えない", () => {
+    const a = setup()
+    const b = setup()
+    expect(scaffold(a).code).toBe(0)
+    expect(scaffold(b).code).toBe(0)
+    expect(outputsOf(a)).toEqual(outputsOf(b))
+    const again = scaffold(a)
+    expect(again.code).toBe(0)
+    expect(again.out).toContain(`変わっていない: ${shown(a, "contract/scenes.json")}\n`)
+    expect(again.out).toContain(
+      "Java の道具が持つ層: 14 ファイル（書いた 0、消した 0）、骨組みを作った 0\n"
+    )
+  })
+
+  it("TypeScript の側は、behavior、フロントの choreography、フロントの試験だけ（バックエンドの分は作らない）", () => {
+    const d = setup()
+    rmSync(join(d, "src/implementation"), { recursive: true })
+    mkdirSync(join(d, "src/implementation/shared"), { recursive: true })
+    cpSync(
+      join(EXAMPLE, "src/implementation/shared/endpoints.ts"),
+      join(d, "src/implementation/shared/endpoints.ts")
+    )
+    const r = scaffold(d)
+    expect(r.code).toBe(0)
+    expect(
+      [...filesOf(join(d, "src/implementation")).keys()].filter((p) => p.endsWith(".ts"))
+    ).toEqual([
+      "frontend-shared/choreographies/catalog/searchBooks.choreography.ts",
+      "frontend-shared/choreographies/lending/borrowBook.choreography.ts",
+      "frontend-shared/choreographies/lending/returnBook.choreography.ts",
+      "shared/behaviors/catalog/searchBooks.behavior.ts",
+      "shared/behaviors/lending/borrowBook.behavior.ts",
+      "shared/behaviors/lending/returnBook.behavior.ts",
+      "shared/endpoints.ts",
+      "test/frontend-shared/borrowBook.spec.ts",
+      "test/frontend-shared/returnBook.spec.ts",
+      "test/frontend-shared/searchBooks.spec.ts"
+    ])
+    expect(r.out).not.toContain("createBackend")
+    // 雛形を流した直後は、入口がまだ無い（誤りにせず、知らせる）
+    expect(r.out).toContain("知らせ: lending.borrowBook: 入口がまだ無い（")
+    expect(r.out).toContain("知らせ: lending.returnBook: 入口がまだ無い（")
+  })
+
+  it("Scenes のファイルを名指ししても、Java は、全部のユースケースで作る（その旨を 1 行で言う）", () => {
+    const d = setup()
+    const r = scaffold(d, [join(d, USECASES, "catalog/searchBooks.ts")])
+    expect(r.code).toBe(0)
+    expect(r.out).toContain(
+      "Java: 全部のユースケースで作る（中立の形は 1 つなので、名指ししたユースケースに絞らない）\n"
+    )
+    expect(r.out).not.toContain("lending.borrowBook\n")
+    expect(outputsOf(d)).toEqual(outputsOf(EXAMPLE))
+  })
+})
+
+describe("シーンが動く側（名前の主語。SPEC 8.7 節）", () => {
+  it("言語をまたぐユースケースは、バックエンドのシーンがあるもの。フロントの中だけのものは、Java に出さない", () => {
+    const contract = parseContract(readFileSync(join(EXAMPLE, "contract/scenes.json"), "utf8"))
+    const flags = contract.domains.flatMap((d) =>
+      d.usecases.map((u) => [`${d.name}.${u.name}`, u.frontendOnly])
+    )
+    expect(flags).toEqual([
+      ["catalog.searchBooks", true],
+      ["lending.borrowBook", false],
+      ["lending.returnBook", false]
+    ])
+    const borrow = contract.domains[1]!.usecases[0]!
+    if (borrow.frontendOnly) throw new Error("言語をまたぐはず")
+    expect(borrow.courses.basics.map((s) => [s.name, s.side])).toEqual([
+      ["ユーザは本を借りる", "frontend"],
+      ["バックエンドは貸し出しを記録する", "backend"]
+    ])
+    expect(existsSync(join(EXAMPLE, GEN_DOMAIN, "usecases/catalog"))).toBe(false)
+  })
+
+  it("主語が システム のシーンは、誤り（1。何も書かない）", () => {
+    const d = setup()
+    edit(
+      join(d, USECASES, "lending/returnBook.ts"),
+      "バックエンドは返却を記録する",
+      "システムは返却を記録する"
+    )
+    edit(
+      join(d, BEHAVIORS, "lending/returnBook.behavior.ts"),
+      /バックエンドは返却を記録する/g,
+      "システムは返却を記録する"
+    )
+    const r = scaffold(d)
+    expect(r.code).toBe(1)
+    expect(r.err).toContain("誤り: Java に直せない型か、名前の問題がある（1 件）:\n")
+    expect(r.err).toContain(
+      `  src/domain/usecases/lending/returnBook.ts:8: 主語が「システム」（動く側を言わない、システム）。`
+    )
+    expect(r.err).toContain("— lending.returnBook.basics.システムは返却を記録する")
+    expect(existsSync(join(d, "contract"))).toBe(false)
+    expect(existsSync(join(d, "java"))).toBe(false)
+  })
+
+  it("一覧に無い主語は、誤り。設定の subjects に足せば、読める", () => {
+    const d = setup()
+    edit(join(d, USECASES, "catalog/searchBooks.ts"), "ユーザは本を探す", "司書は本を探す")
+    edit(
+      join(d, BEHAVIORS, "catalog/searchBooks.behavior.ts"),
+      /ユーザは本を探す/g,
+      "司書は本を探す"
+    )
+    const r = scaffold(d)
+    expect(r.code).toBe(1)
+    expect(r.err).toContain("主語「司書」が、主語の一覧に無い（")
+    edit(
+      join(d, "robustive.config.ts"),
+      `project: "tsconfig.json",`,
+      `project: "tsconfig.json",\n  subjects: { actors: ["司書"] },`
+    )
+    expect(scaffold(d).code).toBe(0)
+  })
+
+  it("入口が、バックエンドでないシーンにあれば、誤り", () => {
+    const d = setup()
+    edit(
+      join(d, BEHAVIORS, "lending/borrowBook.behavior.ts"),
+      "[EB.バックエンドは貸し出しを記録する]: {\n      bookId",
+      "[EB.ユーザは本を借りる]: { bookId: string }\n    [EB.バックエンドは貸し出しを記録する]: {\n      bookId"
+    )
+    const r = scaffold(d)
+    expect(r.code).toBe(1)
+    expect(r.err).toContain(
+      "入口が、バックエンドのシーンでない（主語「ユーザ」。フロントで動くシーン）"
+    )
+    expect(r.err).toContain("— lending.borrowBook.endpoints.ユーザは本を借りる")
+  })
+
+  it("注記 @frontend は、読まない（主語がバックエンドなら、バックエンド）", () => {
+    const d = setup()
+    edit(
+      join(d, USECASES, "lending/returnBook.ts"),
+      "    バックエンドは返却を記録する:",
+      "    /** @frontend */\n    バックエンドは返却を記録する:"
+    )
+    expect(scaffold(d).code).toBe(0)
+    const base = readFileSync(join(d, GEN_APP, "lending/ReturnBookBehaviorBase.java"), "utf8")
+    expect(base).toContain(
+      "protected abstract Context<ReturnBook, ResponseDirective> バックエンドは返却を記録する("
+    )
+  })
+
+  it("入口がまだ無いユースケース: 抽象メソッドと骨組みは作る。入口の値の読み手と、入口の登録は無い", () => {
+    const base = readFileSync(join(EXAMPLE, GEN_APP, "lending/ReturnBookBehaviorBase.java"), "utf8")
+    expect(base).not.toContain("入口の値_")
+    expect(base).toContain(
+      "    throw new SceneNotFound(usecase().entryPathOf(course, sceneName));\n"
+    )
+    const registry = readFileSync(join(EXAMPLE, GEN_APP, "BehaviorRegistry.java"), "utf8")
+    expect(registry).toContain(`case "borrowBook" ->`)
+    expect(registry).not.toContain(`case "returnBook"`)
+    expect(readFileSync(join(EXAMPLE, GEN_APP, "BehaviorDependencies.java"), "utf8")).toContain(
+      "ReturnBookBehavior.Deps returnBook"
+    )
+    const skeleton = readFileSync(join(EXAMPLE, MAIN, "lending/ReturnBookBehavior.java"), "utf8")
+    expect(skeleton).toContain(
+      `throw new NotImplementedYet("lending.returnBook/バックエンドは返却を記録する");`
+    )
+    // 入口のあるユースケースは、読み手と登録がある
+    const borrow = readFileSync(
+      join(EXAMPLE, GEN_APP, "lending/BorrowBookBehaviorBase.java"),
+      "utf8"
+    )
+    expect(borrow).toContain(
+      "public static final class 入口の値_バックエンドは貸し出しを記録する {"
+    )
+  })
+})
+
+describe("止まる条件（線の外の型、名前。全部を集めて言う）", () => {
+  it("線の外の型は、場所と理由を、全部言って 1", () => {
+    const d = setup()
+    edit(
+      join(d, USECASES, "lending/returnBook.ts"),
+      "バックエンドは返却を記録する: { bookId: BookId }",
+      "バックエンドは返却を記録する: { bookId: BookId; at: Date; pair: [string, string]; extra: unknown; late: number | undefined }"
+    )
+    const r = scaffold(d)
+    expect(r.code).toBe(1)
+    expect(r.err).toContain("（4 件）")
+    for (const reason of [
+      "Date（日時は、ISO 8601 の文字で書く）",
+      "タプル",
+      "unknown",
+      "T | undefined"
+    ]) {
+      expect(r.err).toContain(reason)
+    }
+    expect(r.err).toContain(
+      "src/domain/usecases/lending/returnBook.ts:8: タプル — lending.returnBook.basics.バックエンドは返却を記録する（項目 pair）"
+    )
+  })
+
+  it("Java の名前にならない名前（予約の語、record のメソッド）は、止まる", () => {
+    const d = setup()
+    edit(
+      join(d, USECASES, "lending/returnBook.ts"),
+      "バックエンドは返却を記録する: { bookId: BookId }",
+      "バックエンドは返却を記録する: { bookId: BookId; hashCode: string; class: string }"
+    )
+    const r = scaffold(d)
+    expect(r.code).toBe(1)
+    expect(r.err).toContain(`record の持つメソッドと重なる項目の名前（"hashCode"）`)
+    expect(r.err).toContain(`Java の予約の語と重なる名前（"class"）`)
+  })
+
+  it("定義のファイルが無ければ、1", () => {
+    const d = setup()
+    rmSync(join(d, "src/domain/actors/usecaseAuthorization.ts"))
+    const r = scaffold(d)
+    expect(r.code).toBe(1)
+    expect(r.err).toContain(
+      "権限の表（code.definitions.authorization） のファイルが無い: src/domain/actors/usecaseAuthorization.ts"
+    )
+  })
+})
+
+describe("上書きは持ち主で分ける（道具が持つ層は毎回、手で書く層は無いときだけ）", () => {
+  it("道具が持つ層は上書き、骨組みは書き換えない。生成のフォルダの要らないファイルは消す（外は消さない）", () => {
+    const d = setup()
+    expect(scaffold(d).code).toBe(0)
+    const generated = join(d, GEN_APP, "BehaviorRegistry.java")
+    const skeleton = join(d, MAIN, "lending/BorrowBookBehavior.java")
+    writeFileSync(generated, "// 手で直した\n")
+    writeFileSync(skeleton, "// 手で書いた\n")
+    const stale = write(join(d, GEN_DOMAIN, "usecases/old/Old.java"), "// 古い\n")
+    const outside = write(join(d, "java/domain/src/main/java/Keep.java"), "// 残す\n")
+    const r = scaffold(d)
+    expect(r.code).toBe(0)
+    expect(readFileSync(generated, "utf8")).toBe(
+      readFileSync(join(EXAMPLE, GEN_APP, "BehaviorRegistry.java"), "utf8")
+    )
+    expect(readFileSync(skeleton, "utf8")).toBe("// 手で書いた\n")
+    expect(existsSync(stale)).toBe(false)
+    expect(existsSync(join(d, GEN_DOMAIN, "usecases/old"))).toBe(false)
+    expect(existsSync(outside)).toBe(true)
+    expect(r.out).toContain(`  書いた: ${shown(d, `${GEN_APP}/BehaviorRegistry.java`)}\n`)
+    expect(r.out).toContain(`  消した: ${shown(d, `${GEN_DOMAIN}/usecases/old/Old.java`)}\n`)
+  })
+
+  it("余りの骨組みと、生成物と同じ名前の手書きのファイルは、言って 1（消さない）", () => {
+    const d = setup()
+    expect(scaffold(d).code).toBe(0)
+    const extra = write(join(d, MAIN, "lending/LendBookBehavior.java"), "// 前の名前\n")
+    const shadow = write(join(d, MAIN, "BehaviorRegistry.java"), "// 手書きの登録\n")
+    const r = scaffold(d)
+    expect(r.code).toBe(1)
+    expect(r.err).toContain(`  余り: ${shown(d, `${MAIN}/lending/LendBookBehavior.java`)}\n`)
+    expect(r.err).toContain(`  手書き: ${shown(d, `${MAIN}/BehaviorRegistry.java`)}\n`)
+    expect(existsSync(extra)).toBe(true)
+    expect(existsSync(shadow)).toBe(true)
+  })
+})
+
+describe("robustive check（バックエンドが Java）", () => {
+  /** 図と目次も作っておく（check の、図の違いを無くす） */
+  function ready(): string {
+    const d = setup()
+    expect(scaffold(d).code).toBe(0)
+    expect(run(["update"], ioOf(d).io)).toBe(0)
+    return d
+  }
+
+  it("合っていれば 0 で、1 行で言う。Java の印は、TypeScript の印と同じ一覧に入る", () => {
+    const d = ready()
+    const r = ioOf(d)
+    expect(run(["check"], r.io)).toBe(0)
+    expect(r.out()).toContain(
+      `合っている: ${shown(d, "contract/scenes.json")} と、Java の道具が持つ層と骨組み\n`
+    )
+    expect(r.out()).toContain(
+      `unchanged  returnBook\n  まだ書いていない: basics/バックエンドは返却を記録する（${shown(d, `${MAIN}/lending/ReturnBookBehavior.java`)}）\n  まだ書いていない: goals/フロントエンドは返却を表示する（`
+    )
+  })
+
+  it("--strict のときだけ、印が残っていれば 1", () => {
+    const d = ready()
+    // TypeScript の印（フロントの choreography）を消して、Java の印だけにする
+    for (const f of ["catalog/searchBooks", "lending/borrowBook", "lending/returnBook"]) {
+      const path = join(
+        d,
+        "src/implementation/frontend-shared/choreographies",
+        `${f}.choreography.ts`
+      )
+      writeFileSync(
+        path,
+        readFileSync(path, "utf8").replace(
+          /throw new Error\(\s*"NotImplementedYet: [^"]*"\s*\)/g,
+          "return"
+        )
+      )
+    }
+    const r = ioOf(d)
+    expect(run(["check", "--strict"], r.io)).toBe(1)
+    expect(r.err()).toContain(
+      "誤り: --strict: まだ書いていない印（NotImplementedYet）が残っている（4）\n"
+    )
+    expect(run(["check"], ioOf(d).io)).toBe(0)
+  })
+
+  it("定義が変われば、中立の形の違いを言って 1（--strict でなくても）。書き換えない", () => {
+    const d = ready()
+    edit(
+      join(d, USECASES, "lending/returnBook.ts"),
+      "  alternatives: Empty",
+      "  alternatives: {\n    延滞の場合_バックエンドは延滞金を記録する: { bookId: BookId }\n  }"
+    )
+    edit(
+      join(d, BEHAVIORS, "lending/returnBook.behavior.ts"),
+      "    [B.バックエンドは返却を記録する]",
+      '    [R.lending.returnBook.keys.alternatives.延滞の場合_バックエンドは延滞金を記録する]: () => {\n      throw new Error("x")\n    },\n    [B.バックエンドは返却を記録する]'
+    )
+    const before = outputsOf(d)
+    const r = ioOf(d)
+    expect(run(["check"], r.io)).toBe(1)
+    expect(r.err()).toContain(
+      `誤り: ${shown(d, "contract/scenes.json")}: 中立の形が、今の定義と違う:\n`
+    )
+    expect(r.err()).toContain(
+      "  足された: lending.returnBook.alternatives.延滞の場合_バックエンドは延滞金を記録する\n"
+    )
+    expect(r.err()).toContain(
+      `  違う: ${shown(d, `${GEN_APP}/lending/ReturnBookBehaviorBase.java`)}\n`
+    )
+    expect(r.err()).toContain("直し方: robustive scaffold を流す\n")
+    expect(outputsOf(d)).toEqual(before)
+  })
+
+  it("無い骨組み、余り、同じ名前の手書き、道具が作らないファイルも、言って 1", () => {
+    const d = ready()
+    rmSync(join(d, MAIN, "lending/ReturnBookBehavior.java"))
+    write(join(d, MAIN, "lending/LendBookBehavior.java"), "// 前の名前\n")
+    write(join(d, MAIN, "BehaviorDependencies.java"), "// 手書き\n")
+    write(join(d, GEN_DOMAIN, "Old.java"), "// 古い\n")
+    const r = ioOf(d)
+    expect(run(["check"], r.io)).toBe(1)
+    expect(r.err()).toContain(`  無い: ${shown(d, `${MAIN}/lending/ReturnBookBehavior.java`)}\n`)
+    expect(r.err()).toContain(`  余り: ${shown(d, `${MAIN}/lending/LendBookBehavior.java`)}\n`)
+    expect(r.err()).toContain(`  手書き: ${shown(d, `${MAIN}/BehaviorDependencies.java`)}\n`)
+    expect(r.err()).toContain(`  道具が作らないファイル: ${shown(d, `${GEN_DOMAIN}/Old.java`)}\n`)
+  })
+
+  it("バックエンドが TypeScript なら、Java を見ない", () => {
+    const d = ready()
+    edit(join(d, "robustive.config.ts"), `backend: "java",`, `backend: "typescript",`)
+    rmSync(join(d, "contract"), { recursive: true })
+    const r = ioOf(d)
+    run(["check"], r.io)
+    expect(r.out()).not.toContain("合っている: ")
+    expect(r.err()).not.toContain("中立の形")
+  })
+})
+
+describe("中立の形（書式の版 4）", () => {
+  const example = (): SceneContract =>
+    parseContract(readFileSync(join(EXAMPLE, "contract/scenes.json"), "utf8"))
+
+  it("書き出して、読み直すと、同じ文字になる", () => {
+    const text = readFileSync(join(EXAMPLE, "contract/scenes.json"), "utf8")
+    expect(serializeContract(parseContract(text))).toBe(text)
+    expect(example().formatVersion).toBe(FORMAT_VERSION)
+  })
+
+  it("読めない形は、問題の一覧を持って止まる", () => {
+    const value = JSON.parse(readFileSync(join(EXAMPLE, "contract/scenes.json"), "utf8"))
+    expect(validateContract({ ...value, formatVersion: 3 })).toContain(
+      "formatVersion: 4 でない（この道具が読める版は 4）"
+    )
+    expect(validateContract({ ...value, extra: 1 })).toContain('根: 知らない鍵 "extra"')
+    const kinds = structuredClone(value)
+    kinds.actors.kinds[0].sceneName = "ユーザ"
+    expect(validateContract(kinds)).toContain('actors.kinds[0]: 知らない鍵 "sceneName"')
+    // 入口が、フロントのシーンにある
+    const entry = structuredClone(value)
+    entry.domains[1].usecases[0].endpoints.entries[0].scene = "ユーザは本を借りる"
+    expect(validateContract(entry)).toContain(
+      "domains[1].usecases[0].endpoints.entries[0].scene: 入口が、バックエンドのシーン（side が backend）でない"
+    )
+    // 言語をまたぐのに、バックエンドのシーンが無い
+    const sides = structuredClone(value)
+    for (const s of sides.domains[1].usecases[1].courses.basics) s.side = "frontend"
+    expect(validateContract(sides)).toContain(
+      "domains[1].usecases[1]: 言語をまたぐユースケースに、バックエンドのシーン（side が backend）が無い"
+    )
+    expect(() => parseContract("{")).toThrow(ContractFormatError)
+  })
+
+  it("入口がまだ無いユースケースは、endpoints が null", () => {
+    const returnBook = example().domains[1]!.usecases[1]!
+    expect(returnBook.frontendOnly).toBe(false)
+    expect(!returnBook.frontendOnly && returnBook.endpoints).toBe(null)
+  })
+})
+
+describe("Java の印を数える（文字の並びとして読む）", () => {
+  it('throw new NotImplementedYet("…") だけを数え、注釈と文字のリテラルの中の見かけは、数えない', () => {
+    const text = [
+      `class A {`,
+      `  void a() { throw new NotImplementedYet("d.u/シーンA"); }`,
+      `  // throw new NotImplementedYet("d.u/注釈");`,
+      `  /* throw new NotImplementedYet("d.u/塊の注釈"); */`,
+      `  String s = "throw new NotImplementedYet(\\"d.u/文字\\")";`,
+      `  String t = """`,
+      `    throw new NotImplementedYet("d.u/テキストブロック");`,
+      `    """;`,
+      `  void b() {`,
+      `    throw new robustive.NotImplementedYet(`,
+      `        "d.u/シーン\\"B\\"");`,
+      `  }`,
+      `  void c() { throw new NotImplementedYet("d.u/x", cause); }`,
+      `  void e() { throw new NotWritten("d.u/古い"); }`,
+      `}`
+    ].join("\n")
+    expect(javaNotImplementedMarks("A.java", text)).toEqual([
+      { file: "A.java", line: 2, text: "NotImplementedYet: d.u/シーンA" },
+      { file: "A.java", line: 10, text: 'NotImplementedYet: d.u/シーン"B"' }
+    ])
+  })
+})
+
+describe("設定の code（バックエンドが Java。SPEC 8.7 節）", () => {
+  it("知らない欄、型の違い、Java で project が無いことは、使い方の誤り（2）", () => {
+    const cases: [string, string][] = [
+      [`code: { backend: "kotlin" }`, `code.backend は、"typescript" か "java"`],
+      [
+        `code: { backend: "java" }`,
+        `code.backend が "java" のときは、project（tsconfig の道）が要る`
+      ],
+      [
+        `project: "t.json", code: { definitions: "x" }`,
+        "code.definitions は、{ requirements, directive, authorization } のオブジェクト"
+      ],
+      [
+        `project: "t.json", code: { definitions: { usecases: "x" } }`,
+        "知らない欄: code.definitions.usecases"
+      ],
+      [
+        `project: "t.json", code: { definitions: { directive: 1 } }`,
+        "code.definitions.directive は、ファイル（文字）"
+      ],
+      [`project: "t.json", code: { java: { out: "x" } }`, "知らない欄: code.java.out"],
+      [`project: "t.json", code: { java: { contract: "" } }`, "code.java.contract は、道（文字）"],
+      [
+        `project: "t.json", code: { java: { basePackage: "com.1x" } }`,
+        "code.java.basePackage（com.1x）: Java のパッケージの名前でない"
+      ],
+      [
+        `project: "t.json", code: { java: { runtimePackage: "a.class" } }`,
+        "code.java.runtimePackage（a.class）: Java の予約の語（class）を含む"
+      ]
+    ]
+    for (const [field, message] of cases) {
+      const d = join(dir, `config${++count}`)
+      write(
+        join(d, "uc", "shop", "order.ts"),
+        `export type OrderScenes = { basics: { ユーザは押す: {} }; alternatives: {}; goals: {} }\n`
+      )
+      write(
+        join(d, "robustive.config.ts"),
+        `export default { usecases: "uc", out: "docs", ${field} }\n`
+      )
+      const r = ioOf(d)
+      expect(run(["scaffold"], r.io), field).toBe(2)
+      expect(r.err()).toContain(message)
+      expect(run(["check"], ioOf(d).io)).toBe(2)
+    }
+  })
+
+  it("パッケージの名前の決まり", () => {
+    expect(packageNameProblem("prototype")).toBeUndefined()
+    expect(packageNameProblem("com.example.app")).toBeUndefined()
+    expect(packageNameProblem("例")).toBe("Java のパッケージの名前でない")
+    expect(packageNameProblem("a..b")).toBe("Java のパッケージの名前でない")
+  })
+})

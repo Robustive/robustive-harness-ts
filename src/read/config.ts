@@ -4,6 +4,7 @@ import { runInThisContext } from "node:vm"
 import ts from "typescript"
 import * as api from "../config.js"
 import type { RobustiveConfig } from "../config.js"
+import { packageNameProblem } from "../core/contract/names.js"
 import { subjectConflicts, subjectListOf } from "../core/sceneName.js"
 import { readScenesFile } from "./scenes.js"
 
@@ -25,6 +26,8 @@ function packageName(): string {
 /** パッケージが外へ出す、型だけの名前（src/index.ts） */
 const TYPE_NAMES: readonly string[] = [
   "RobustiveCode",
+  "RobustiveCodeDefinitions",
+  "RobustiveCodeJava",
   "RobustiveCodeTests",
   "RobustiveConfig",
   "RobustiveEntry",
@@ -170,12 +173,29 @@ const ENTRY_FIELDS = ["boundary", "actor", "files"] as const
 const RULES_FIELDS = ["out", "paths"] as const
 const SUBJECTS_FIELDS = ["actors", "frontend", "backend"] as const
 const CODE_FIELDS = [
+  "backend",
   "behaviors",
   "backendChoreographies",
   "frontendChoreographies",
-  "tests"
+  "tests",
+  "definitions",
+  "java"
 ] as const
 const CODE_TESTS_FIELDS = ["backend", "frontend"] as const
+/** バックエンドの言語（SPEC 8.7 節） */
+const CODE_BACKENDS = ["typescript", "java"] as const
+const CODE_DEFINITIONS_FIELDS = ["requirements", "directive", "authorization"] as const
+const CODE_JAVA_FIELDS = [
+  "contract",
+  "basePackage",
+  "runtimePackage",
+  "domainGenerated",
+  "applicationGenerated",
+  "applicationMain",
+  "applicationTest"
+] as const
+/** Java のパッケージの名前の欄（ほかの欄は、道） */
+const CODE_JAVA_PACKAGES = ["basePackage", "runtimePackage"] as const
 /** 規約の写しの、知っている言語（SPEC 8.3 節。今は TypeScript だけ） */
 const RULES_LANGUAGES = ["typescript"] as const
 
@@ -276,7 +296,7 @@ export function validateConfig(value: unknown, path: string): RobustiveConfig {
   if (v.code !== undefined) {
     if (!isObject(v.code)) {
       throw fail(
-        "code は、{ behaviors, backendChoreographies, frontendChoreographies, tests } のオブジェクト"
+        "code は、{ backend, behaviors, backendChoreographies, frontendChoreographies, tests, definitions, java } のオブジェクト"
       )
     }
     const code = v.code
@@ -300,6 +320,56 @@ export function validateConfig(value: unknown, path: string): RobustiveConfig {
       for (const key of CODE_TESTS_FIELDS) {
         if (tests[key] !== undefined && !isText(tests[key])) {
           throw fail(`code.tests.${key} は、フォルダ（文字）`)
+        }
+      }
+    }
+    if (
+      code.backend !== undefined &&
+      !(CODE_BACKENDS as readonly unknown[]).includes(code.backend)
+    ) {
+      throw fail(`code.backend は、${CODE_BACKENDS.map((b) => `"${b}"`).join(" か ")}`)
+    }
+    // バックエンドが Java なら、引数の型を、型の検査器で辿るので、tsconfig が要る（SPEC 8.7 節）
+    if (code.backend === "java" && v.project === undefined) {
+      throw fail('code.backend が "java" のときは、project（tsconfig の道）が要る')
+    }
+    if (code.definitions !== undefined) {
+      if (!isObject(code.definitions)) {
+        throw fail("code.definitions は、{ requirements, directive, authorization } のオブジェクト")
+      }
+      const definitions = code.definitions
+      for (const key of Object.keys(definitions).sort()) {
+        if (!(CODE_DEFINITIONS_FIELDS as readonly string[]).includes(key)) {
+          throw fail(`知らない欄: code.definitions.${key}`)
+        }
+      }
+      for (const key of CODE_DEFINITIONS_FIELDS) {
+        if (definitions[key] !== undefined && !isText(definitions[key])) {
+          throw fail(`code.definitions.${key} は、ファイル（文字）`)
+        }
+      }
+    }
+    if (code.java !== undefined) {
+      if (!isObject(code.java)) {
+        throw fail(`code.java は、{ ${CODE_JAVA_FIELDS.join(", ")} } のオブジェクト`)
+      }
+      const java = code.java
+      for (const key of Object.keys(java).sort()) {
+        if (!(CODE_JAVA_FIELDS as readonly string[]).includes(key)) {
+          throw fail(`知らない欄: code.java.${key}`)
+        }
+      }
+      for (const key of CODE_JAVA_FIELDS) {
+        const value = java[key]
+        if (value === undefined) continue
+        if (!isText(value)) {
+          throw fail(
+            `code.java.${key} は、${(CODE_JAVA_PACKAGES as readonly string[]).includes(key) ? "パッケージの名前" : "道"}（文字）`
+          )
+        }
+        if ((CODE_JAVA_PACKAGES as readonly string[]).includes(key)) {
+          const problem = packageNameProblem(value)
+          if (problem !== undefined) throw fail(`code.java.${key}（${value}）: ${problem}`)
         }
       }
     }

@@ -44,8 +44,42 @@ export interface RobustiveCodeTests {
   readonly frontend?: string
 }
 
-/** 雛形の置き場（SPEC 8.6 節。`robustive scaffold`）。道は、設定のファイルのあるフォルダから見たもの */
+/** バックエンドが Java のときに読む、定義の置き場（SPEC 8.7 節）。省いた欄は、既定の道 */
+export interface RobustiveCodeDefinitions {
+  /** ユースケースの一覧（`requirements`）のファイル。既定は `src/domain/usecases/index.ts` */
+  readonly requirements?: string
+  /** 指示の型のファイル。既定は `src/domain/usecases/directive.ts` */
+  readonly directive?: string
+  /** アクターの種別（`ActorKind`）と権限の表（`USECASE_AUTHORIZATION`）のファイル。既定は `src/domain/actors/usecaseAuthorization.ts` */
+  readonly authorization?: string
+}
+
+/** バックエンドが Java のときの、中立の形と、Java の置き場とパッケージ（SPEC 8.7 節）。省いた欄は、既定の値 */
+export interface RobustiveCodeJava {
+  /** 中立の形（JSON）のファイル。既定は `contract/scenes.json` */
+  readonly contract?: string
+  /** プロダクトのパッケージの根。既定は `prototype` */
+  readonly basePackage?: string
+  /** 実行の仕組みのパッケージ。既定は `robustive` */
+  readonly runtimePackage?: string
+  /** domain の生成物のフォルダ（道具が持つ層）。既定は `java/domain/src/generated/java` */
+  readonly domainGenerated?: string
+  /** application の生成物のフォルダ（道具が持つ層）。既定は `java/application/src/generated/java` */
+  readonly applicationGenerated?: string
+  /** application の手で書くフォルダ（振る舞いの骨組み）。既定は `java/application/src/main/java` */
+  readonly applicationMain?: string
+  /** application の試験のフォルダ（試験の骨組み）。既定は `java/application/src/test/java` */
+  readonly applicationTest?: string
+}
+
+/** 雛形の置き場と、バックエンドの言語（SPEC 8.6 節、8.7 節。`robustive scaffold`）。道は、設定のファイルのあるフォルダから見たもの */
 export interface RobustiveCode {
+  /** バックエンドの言語。既定は `"typescript"`。`"java"` なら、`project` が要る */
+  readonly backend?: "typescript" | "java"
+  /** バックエンドが Java のときに読む、定義の置き場 */
+  readonly definitions?: RobustiveCodeDefinitions
+  /** バックエンドが Java のときの、中立の形と、Java の置き場とパッケージ */
+  readonly java?: RobustiveCodeJava
   /** behavior のフォルダ。既定は `src/implementation/shared/behaviors` */
   readonly behaviors?: string
   /** バックエンドの choreography のフォルダ。既定は `src/implementation/backend/choreographies` */
@@ -83,7 +117,7 @@ export interface RobustiveConfig {
   readonly rules?: RobustiveRules
   /** 主語の一覧に足すもの（シーンの名前の、だれがするか） */
   readonly subjects?: RobustiveSubjects
-  /** 雛形の置き場（`robustive scaffold`）。省ける（既定の道を使う） */
+  /** 雛形の置き場と、バックエンドの言語（`robustive scaffold`）。省ける（既定の道を使う。バックエンドは TypeScript） */
   readonly code?: RobustiveCode
 }
 

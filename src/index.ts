@@ -2,6 +2,8 @@
 export { defineConfig } from "./config.js"
 export type {
   RobustiveCode,
+  RobustiveCodeDefinitions,
+  RobustiveCodeJava,
   RobustiveCodeTests,
   RobustiveConfig,
   RobustiveEntry,
