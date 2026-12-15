@@ -125,7 +125,9 @@
   - [x] 読むだけの入口を GET で呼ぶ形が、prototype-boilerplate の側で決まった（2026-12-15。指示書は `docs/handoff/prototype-boilerplate-get-entries.md`。返事は、prototype-boilerplate の `docs/handoff/robustive-harness-ts-get-entries.md`。正は、その SPEC の 3.13 節と D-46。ブランチ `template` の `8681405`）。雛形に効くこと: 呼ぶ側（`handOverToBackend` の 3 つの引数）と `entryFactory` は変わらない。GET の入口があるときだけ、behavior のファイルに `<ユースケース>Reads`（`as const satisfies ReadEntries<Z, E>`。リテラル）と、`src/implementation/shared/readEntries.ts` の `READ_ENTRIES` に 1 行が増える。既定は POST（指定が無ければ、表を出さない）。GET の入口の値は、平らな文字・数・真偽だけ。
   - [?] 確かめ待ち: どの入口を GET にするかを、雛形にどう伝えるか（Scenes の型には、メソッドの印が無い）。
   - [x] 上書きの決まり（ユーザー。2026-12-15）: 持ち主で分ける。道具が持つファイルは毎回上書き、人やエージェントが書くファイルは無いときだけ作る。TypeScript は、behavior、choreography、試験の全部が「書くファイル」（足りないシーンのガワは、標準出力に言う。手で書いたコードを、道具は触らない）。Java は、試作のまま 2 つの層。SPEC の 1.2 節を、この言い方に直す（前提がそろってから）。
-  - [?] 確かめ待ち: 「まだ書いていない」の印、登録の一覧の扱い、フロントの置き場（道を設定で渡す）。
+  - [x] 「まだ書いていない」の印（ユーザー。2026-12-15）: ガワは、素の `Error` を投げる（`throw new Error("NotWritten: <ユースケース>/<シーン>")`。読み込み無し。プロダクトは、実行時にこの道具へ依存しない）。`check` は、残っている印を一覧で言い、`--strict` のときだけ 1。
+  - 登録の一覧（`requirements`、`domainChoreographiesMap`、`READ_ENTRIES` など）は、手で書くファイルなので、道具は直さず、足す行を標準出力に言う（上書きの決まりからの帰結。ユーザーに伝えた）。
+  - [?] 確かめ待ち: フロントの置き場（道を設定で渡す）、フロントエンド／バックエンドの分け目。
 - [ ] T-8.4 ガワに書く、分岐の return の形を、規約の文に足す
 - [ ] T-8.5 Java の雛形と、Java の読み手（T-7.7。レビューの図を作る時点で要る）
 - [ ] T-8.6 通しの確かめ（要求 → Scenes → 雛形 → 図 → 実装 → `check`）
