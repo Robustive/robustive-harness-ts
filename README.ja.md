@@ -142,6 +142,14 @@ resolved 0、deviated 1、regressed 0、unchanged 2
 
 **`--strict`** を付けると、`unchanged` でないもの（`resolved`、`deviated`、`regressed`）が 1 つでもあれば、1 で終わります。目次だけが違う・無いときも、1 です。CI で、図を作り直さずに出された PR を止めるためのものです。
 
+**まだ書いていない印**: `check` は、`--source` のコードの中の `throw new Error("NotImplementedYet: <ドメイン>.<ユースケース>/<シーン>")`（[scaffold](#scaffold-コードの雛形を作る) が、シーンごとのガワに書く印）のうち、名前が定義のユースケースとシーンに合うものを数え、ユースケースの行の下に `まだ書いていない: <コース>/<シーン>（<ファイル>）` と言い、まとめの行に `まだ書いていない <数>` を足します。ラベルは変えません。落とすのは `--strict` のときだけです（1 つでも残っていれば、1）。形の違うもの（`Not implemented` など）は数えません。ドメインは、定義のファイルのあるフォルダの名前です。印が 1 つも無ければ、出力は今までと同じです。
+
+```text
+unchanged  viewPublicProfile
+  まだ書いていない: basics/ユーザは公開のプロフィールを開く（src/implementation/shared/behaviors/account/viewPublicProfile.behavior.ts）
+resolved 0、deviated 0、regressed 0、unchanged 1、まだ書いていない 1
+```
+
 比べ方と出し方の細かい所は [docs/specifications/check.md](docs/specifications/check.md) にあります。
 
 ### 目次: 図の一覧
@@ -189,6 +197,7 @@ export default defineConfig({
 | `maxWidth`、`trigger`、`navigate`、`views` | 同じ名前の引数と同じ | `--max-width` など |
 | `rules` | 規約の写し先と、`paths:` の指定（[rules sync、rules check](#rules-syncrules-check-規約の文をプロダクトに写す)） | （引数は無い） |
 | `subjects` | 主語の一覧に足すもの（[シーンの名前の書き方](#シーンの名前の書き方)）。`{ actors, frontend, backend }`（どれも、文字の並び。省ける） | （引数は無い） |
+| `code` | 雛形の置き場（[scaffold](#scaffold-コードの雛形を作る)）。`{ behaviors, backendChoreographies, frontendChoreographies, tests }`（どれも省ける。省けば既定の道） | （引数は無い） |
 
 - 道は、設定のファイルのあるフォルダから見たものです。
 - `usecases` がフォルダのときは、直下の `.ts` のうち、定義（`<名前>Scenes` の型）のあるものを `out` に出します。直下のフォルダ（1 段だけ）はドメインとして、`out/<ドメイン>` に出し、`out` に全体の目次を書きます。
@@ -225,6 +234,67 @@ rules: {
 `rules check` は、写しが無いか、違えば 1 で終わり、`直し方: robustive rules sync を流す` と出します。robustive-harness-ts を上げて規約の文が変わったときも、1 になります。
 
 `check` も、写しを見ます。設定に欄 `rules` があるか、既定の写し先に写しがあるときに、`rules check` と同じことを見て、違えば 1 で終わります。どちらも無ければ、見ません。`generate` と `update` は、写しを見ませんし、書きません。
+
+### scaffold: コードの雛形を作る
+
+シナリオ（Scenes の定義）から、TypeScript のコードの雛形を作ります（フロントも、バックエンドも TypeScript のプロダクト向け）。プロダクトの `package.json` は、`"gen:code": "robustive scaffold"` と書きます。
+
+```bash
+robustive scaffold [<Scenes のファイル…>] [--config <設定のファイル>]
+```
+
+- 設定のファイルが要ります（無ければ、引数の誤り 2）。Scenes のファイルを渡せば、そのユースケースだけ。渡さなければ、設定の `usecases` の全部です。
+- 対象は、ドメインのあるユースケース（`usecases` がフォルダで、その直下のフォルダの中にある定義）だけです。ドメインの無い定義は、1 行で言って飛ばします。名指しすれば、引数の誤り（2）です。
+- ユースケース 1 つに、5 つのファイルを作ります（`<d>` はドメイン、`<u>` はユースケース）。置き場は、設定の欄 `code` で変えられます。
+
+| ファイル | 置き場（設定の `code` の欄と、既定） | 中身 |
+| --- | --- | --- |
+| behavior | `behaviors`（`src/implementation/shared/behaviors`）`/<d>/<u>.behavior.ts` | basics と alternatives のシーンごとの、ガワ。依存の型（空） |
+| バックエンドの choreography | `backendChoreographies`（`src/implementation/backend/choreographies`）`/<d>/<u>.choreography.ts` | behavior を作るだけの、決まった形 |
+| フロントの choreography | `frontendChoreographies`（`src/implementation/frontend-shared/choreographies`）`/<d>/<u>.choreography.ts` | behavior と、goals ごとの `mutation` のガワ |
+| バックエンドの試験 | `tests.backend`（`src/implementation/test/backend`）`/<u>.spec.ts` | 枠だけ（`it.todo`） |
+| フロントの試験 | `tests.frontend`（`src/implementation/test/frontend-shared`）`/<u>.spec.ts` | 枠だけ（`it.todo`） |
+
+```ts
+code: {
+  behaviors: "src/implementation/shared/behaviors",
+  backendChoreographies: "src/implementation/backend/choreographies",
+  frontendChoreographies: "src/implementation/frontend-shared/choreographies",
+  tests: { backend: "src/implementation/test/backend", frontend: "src/implementation/test/frontend-shared" } // か "beside"
+}
+```
+
+- `tests: "beside"` にすると、試験は、choreography の隣の `<u>.choreography.spec.ts` です。
+- 道は、設定のファイルのあるフォルダから見たものです。雛形の文（読み込む別名、型の名前）は、prototype-boilerplate の作りを前提にしています。
+- シーンごとのガワは、`throw new Error("NotImplementedYet: <d>.<u>/<シーン>")` を投げます。素の `Error` なので、プロダクトは、実行時に、この道具へ依存しません。残っている印は、`check` が数えます。
+- 入口と、読むだけの入口（GET）、画面の呼び出し（`trigger(…)`）は、作りません。登録の一覧（ユースケースの表、権限の表など）も直しません。登録が要るものを、標準出力に言います。
+- **もうあるファイルは、書き換えません。** behavior がもうあれば、鍵（`[B.X]`、`[A.X]`）の無いシーンのガワを、フロントの choreography がもうあれば、鍵（`[G.X]`）の無い goals の `mutation` のガワを、標準出力に言います。鍵が読めない書き方のファイルは、言えないことを 1 行で言います。
+- 試験の `describe` と `it.todo` の文は、シナリオの全部のシーンの名前が英語なら、英語です。
+- 雛形は、決まった 1 つの形で出します（同じ定義からは、1 バイトも違いません）。プロダクトの整形の決まりは真似ないので、作ったあとに、プロダクトの整形の命令（Prettier など）を流してください。
+
+```text
+account.viewPublicProfile
+  作った: src/implementation/shared/behaviors/account/viewPublicProfile.behavior.ts
+  作った: src/implementation/backend/choreographies/account/viewPublicProfile.choreography.ts
+  もうある: src/implementation/frontend-shared/choreographies/account/viewPublicProfile.choreography.ts
+    足りない goals（mutation に足す）:
+      [G.アカウントが無い場合_システムはアカウントが無いことを伝える]: () => {
+        throw new Error("NotImplementedYet: account.viewPublicProfile/アカウントが無い場合_システムはアカウントが無いことを伝える")
+      }
+  作った: src/implementation/test/backend/viewPublicProfile.spec.ts
+  作った: src/implementation/test/frontend-shared/viewPublicProfile.spec.ts
+  登録が要る: ユースケースの表、権限の表、createBackendViewPublicProfileChoreography
+作った 4、もうあった 1、足りないガワ 1
+次に: プロダクトの整形の命令（Prettier など）を流す（雛形は、決まった 1 つの形で出す）
+```
+
+| 終わりの符号 | 意味 |
+| --- | --- |
+| 0 | 作った（か、もうあった） |
+| 1 | 読めない定義がある。ファイルが書けない |
+| 2 | 引数の誤り（設定のファイルが無い、ドメインの無い定義を名指しした、設定の誤りなど） |
+
+雛形の文の形と、場合分けは [docs/specifications/scaffold-typescript.md](docs/specifications/scaffold-typescript.md) にあります。
 
 ### show、move、label、name、split、merge: 図を見る・直す
 

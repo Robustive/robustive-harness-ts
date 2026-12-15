@@ -473,15 +473,28 @@ const labelCell = (label: DiffLabel, color: boolean): string =>
 
 /**
  * 結果の文（SPEC 8.4 節の出し方）。ユースケースごとに 1 行（ラベルと名前）、その下に、字下げして違いを 1 つ 1 行、
- * 終わりに、数のまとめを 1 行。color なら、ラベルの文字だけに色を付ける
+ * 終わりに、数のまとめを 1 行。color なら、ラベルの文字だけに色を付ける。
+ * pending は、ユースケースごとの「まだ書いていない」の印の行（SPEC 8.4 節。check だけが渡す）。違いの行のあとに字下げして出し、
+ * 1 つでもあれば、まとめの行に数を足す（無ければ、文は、渡さないときと 1 バイトも違わない）
  */
-export function formatComparison(list: readonly UsecaseComparison[], color: boolean): string {
+export function formatComparison(
+  list: readonly UsecaseComparison[],
+  color: boolean,
+  pending: ReadonlyMap<string, readonly string[]> = new Map()
+): string {
   const lines: string[] = []
+  let marks = 0
   for (const u of list) {
     lines.push(`${labelCell(u.label, color)}${u.usecase}`)
     for (const d of u.differences) lines.push(`  ${labelCell(d.label, color)}${d.text}`)
+    for (const p of pending.get(u.usecase) ?? []) {
+      lines.push(`  ${p}`)
+      marks++
+    }
   }
   const counts = comparisonCounts(list)
-  lines.push(SUMMARY_ORDER.map((l) => `${paintLabel(l, color)} ${counts[l]}`).join("、"))
+  const summary = SUMMARY_ORDER.map((l) => `${paintLabel(l, color)} ${counts[l]}`)
+  if (marks > 0) summary.push(`まだ書いていない ${marks}`)
+  lines.push(summary.join("、"))
   return `${lines.join("\n")}\n`
 }

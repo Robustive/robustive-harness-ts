@@ -190,3 +190,31 @@ export {
   type PlaceCheck,
   type MoveResult
 } from "./edit.js"
+export {
+  NOT_IMPLEMENTED,
+  SCAFFOLD_KINDS,
+  SHELL_COURSES,
+  backendChoreographyName,
+  backendChoreographyText,
+  backendTestText,
+  behaviorText,
+  formatScaffold,
+  frontendChoreographyName,
+  frontendChoreographyText,
+  frontendTestText,
+  missingShells,
+  notImplementedText,
+  pendingLines,
+  pendingMarks,
+  scaffoldCounts,
+  scaffoldText,
+  type MarkUsecase,
+  type MissingShells,
+  type NotImplementedMark,
+  type PendingMark,
+  type ScaffoldCounts,
+  type ScaffoldFileResult,
+  type ScaffoldKind,
+  type ScaffoldTarget,
+  type ScaffoldUsecaseResult
+} from "./scaffold.js"

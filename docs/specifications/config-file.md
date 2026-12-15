@@ -31,7 +31,24 @@
 
 - 知らない欄、型の違う値、必須の欄（`usecases`、`out`）の不足は、使い方の誤り（2）。どの欄かを言う。
 
-## 5. 作りで決めた細かい所（案）
+## 5. `code`（雛形の置き場）
+
+`robustive scaffold`（SPEC の 8.6 節）が、雛形を置くフォルダ。欄も、`code` そのものも、省ける（省いた欄は、既定の道）。ほかの命令は、読まない（確かめるだけ）。
+
+```ts
+code: {
+  behaviors: "src/implementation/shared/behaviors", // behavior（<d>/<u>.behavior.ts）
+  backendChoreographies: "src/implementation/backend/choreographies", // バックエンドの choreography（<d>/<u>.choreography.ts）
+  frontendChoreographies: "src/implementation/frontend-shared/choreographies", // フロントの choreography
+  tests: { backend: "src/implementation/test/backend", frontend: "src/implementation/test/frontend-shared" } // か "beside"
+}
+```
+
+- 道は、設定のファイルのあるフォルダから見たもの。
+- `tests` は、フォルダの組（`{ backend, frontend }`。どちらも省ける）か、`"beside"`（choreography の隣の `<u>.choreography.spec.ts`）。
+- 知らない欄（`code.x`、`code.tests.x`）、型の違う値（空の文字を含む。`tests` の、`"beside"` でない文字）は、ほかの欄と同じに、使い方の誤り（2）。どの欄かを言う。
+
+## 6. 作りで決めた細かい所（案）
 
 - `usecases` のフォルダの直下に、定義のあるファイルと、ドメインのフォルダの、両方があれば、誤り（2）（直下の図の目次と、全体の目次が、同じファイルになるため）。定義のあるファイルが 1 つも無ければ、誤り（2）。
 - `index.ts` も、定義があれば、読む（名前では、飛ばさない。Inspector の `profile/index.ts` には、`ProfileScenes` の定義があり、今のスクリプトは、名前で飛ばしている）。

@@ -148,6 +148,14 @@ Extra diagrams, a missing or outdated index, and warnings about appearance such 
 
 With **`--strict`**, `check` exits with 1 if anything is not `unchanged` (`resolved`, `deviated`, or `regressed`). It also exits with 1 when only the index differs or is missing. This is for CI, to stop PRs that were opened without regenerating the diagrams.
 
+**Not-yet-written markers**: `check` counts the `throw new Error("NotImplementedYet: <domain>.<usecase>/<scene>")` statements in the `--source` code (the marker that [scaffold](#scaffold-create-code-skeletons) writes into each scene's shell) whose names match a use case and scene in the definitions. It lists them under the use case's line as `まだ書いていない: <course>/<scene>（<file>）` ("not yet written") and adds `まだ書いていない <count>` to the summary line. Labels don't change. Only `--strict` fails on them (exit 1 if any remain). Other forms (such as `Not implemented`) aren't counted. The domain is the name of the folder that contains the definition file. When there are no markers, the output is the same as before.
+
+```text
+unchanged  viewPublicProfile
+  まだ書いていない: basics/ユーザは公開のプロフィールを開く（src/implementation/shared/behaviors/account/viewPublicProfile.behavior.ts）
+resolved 0、deviated 0、regressed 0、unchanged 1、まだ書いていない 1
+```
+
 How the comparison works and how results are printed is covered in [docs/specifications/check.md](docs/specifications/check.md) (Japanese).
 
 ### Index: the list of diagrams
@@ -195,6 +203,7 @@ export default defineConfig({
 | `maxWidth`, `trigger`, `navigate`, `views` | Same as the arguments with the same names                                                                             | `--max-width` and so on                 |
 | `rules`                                | Where to copy the coding rules, and the `paths:` setting ([rules sync, rules check](#rules-sync-rules-check-copy-the-coding-rules-into-your-product)) | (no argument)                           |
 | `subjects`                             | Subjects to add to the subject list ([Scene names](#scene-names)). `{ actors, frontend, backend }`, each a list of strings and optional | (no argument)                           |
+| `code`                                 | Where the code skeletons go ([scaffold](#scaffold-create-code-skeletons)). `{ behaviors, backendChoreographies, frontendChoreographies, tests }`, all optional (defaults are used when omitted) | (no argument)                           |
 
 - Paths are relative to the folder that contains the config file.
 - When `usecases` is a folder, every `.ts` file directly inside it that contains a definition (a `<Name>Scenes` type) is written to `out`. Each folder directly inside it (one level only) is treated as a domain and written to `out/<domain>`, and an overall index is written to `out`.
@@ -231,6 +240,69 @@ If there is no config file, or it has no `rules` field, the rules are copied wit
 `rules check` exits with 1 if the copy is missing or differs, and prints `直し方: robustive rules sync を流す` ("how to fix: run robustive rules sync"). It also exits with 1 when an upgrade of robustive-harness-ts changed the coding rules.
 
 `check` looks at the copy too. If the config has a `rules` field, or a copy exists at the default destination, it runs the same check as `rules check` and exits with 1 if they differ. If neither is true, it doesn't look. `generate` and `update` neither look at nor write the copy.
+
+### scaffold: create code skeletons
+
+Creates TypeScript code skeletons from the scenarios (the Scenes definitions), for products whose frontend and backend are both TypeScript. In your product's `package.json`, write `"gen:code": "robustive scaffold"`.
+
+```bash
+robustive scaffold [<scenes-file…>] [--config <config-file>]
+```
+
+- A config file is required (without one, it's an argument error, 2). Pass Scenes files to run only those use cases; otherwise every use case in the config's `usecases` runs.
+- Only use cases that have a domain are covered (definitions inside a folder directly under `usecases`, when `usecases` is a folder). Definitions without a domain are skipped with a one-line note. Naming one of them is an argument error (2).
+- Each use case gets five files (`<d>` is the domain, `<u>` the use case). You can change where they go with the `code` field of the config file.
+
+| File                      | Location (`code` field, and default)                                                                       | Contents                                                       |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| behavior                  | `behaviors` (`src/implementation/shared/behaviors`)`/<d>/<u>.behavior.ts`                                  | A shell per basics and alternatives scene. Dependency types (empty) |
+| Backend choreography      | `backendChoreographies` (`src/implementation/backend/choreographies`)`/<d>/<u>.choreography.ts`            | A fixed form that only creates the behavior                    |
+| Frontend choreography     | `frontendChoreographies` (`src/implementation/frontend-shared/choreographies`)`/<d>/<u>.choreography.ts`   | The behavior, and a `mutation` shell per goal                  |
+| Backend test              | `tests.backend` (`src/implementation/test/backend`)`/<u>.spec.ts`                                          | Just the frame (`it.todo`)                                     |
+| Frontend test             | `tests.frontend` (`src/implementation/test/frontend-shared`)`/<u>.spec.ts`                                 | Just the frame (`it.todo`)                                     |
+
+```ts
+code: {
+  behaviors: "src/implementation/shared/behaviors",
+  backendChoreographies: "src/implementation/backend/choreographies",
+  frontendChoreographies: "src/implementation/frontend-shared/choreographies",
+  tests: { backend: "src/implementation/test/backend", frontend: "src/implementation/test/frontend-shared" } // or "beside"
+}
+```
+
+- With `tests: "beside"`, the tests go next to the choreographies as `<u>.choreography.spec.ts`.
+- Paths are relative to the folder that contains the config file. The skeleton text (import aliases, type names) assumes the prototype-boilerplate layout.
+- Each scene's shell throws `throw new Error("NotImplementedYet: <d>.<u>/<scene>")`. It is a plain `Error`, so your product does not depend on this tool at run time. `check` counts the markers that remain.
+- Entry points, read-only entry points (GET), and screen calls (`trigger(…)`) are not generated. Registries (the use case table, the permission table, and so on) are not edited either; the tool tells you on standard output what needs registering.
+- **Existing files are never rewritten.** If the behavior already exists, the tool prints the shells for scenes that have no key (`[B.X]`, `[A.X]`) in it; if the frontend choreography exists, it prints the `mutation` shells for goals that have no key (`[G.X]`). For a file whose keys it can't read, it says so in one line.
+- The `describe` and `it.todo` text in the tests is English when every scene name in the scenario is English.
+- Skeletons are written in one fixed form (the same definitions always give byte-for-byte identical output). The tool doesn't imitate your formatter's rules, so run your product's formatter (Prettier and so on) afterwards.
+
+```text
+account.viewPublicProfile
+  作った: src/implementation/shared/behaviors/account/viewPublicProfile.behavior.ts
+  作った: src/implementation/backend/choreographies/account/viewPublicProfile.choreography.ts
+  もうある: src/implementation/frontend-shared/choreographies/account/viewPublicProfile.choreography.ts
+    足りない goals（mutation に足す）:
+      [G.アカウントが無い場合_システムはアカウントが無いことを伝える]: () => {
+        throw new Error("NotImplementedYet: account.viewPublicProfile/アカウントが無い場合_システムはアカウントが無いことを伝える")
+      }
+  作った: src/implementation/test/backend/viewPublicProfile.spec.ts
+  作った: src/implementation/test/frontend-shared/viewPublicProfile.spec.ts
+  登録が要る: ユースケースの表、権限の表、createBackendViewPublicProfileChoreography
+作った 4、もうあった 1、足りないガワ 1
+次に: プロダクトの整形の命令（Prettier など）を流す（雛形は、決まった 1 つの形で出す）
+```
+
+(`作った` means "created", `もうある` "already exists", `足りない goals（mutation に足す）` "missing goals (add to mutation)", `登録が要る` "needs registering" (the use case table, the permission table, and the created functions). The summary counts created files, existing files, and missing shells, and the last line says to run your product's formatter.)
+
+| Exit code | Meaning                                                                                                        |
+| --------- | -------------------------------------------------------------------------------------------------------------- |
+| 0         | Created (or already there)                                                                                     |
+| 1         | A definition can't be read, or a file can't be written                                                        |
+| 2         | Argument error (no config file, a definition without a domain was named, a config error, and so on)           |
+
+The skeleton text and the cases are covered in [docs/specifications/scaffold-typescript.md](docs/specifications/scaffold-typescript.md) (Japanese).
 
 ### show, move, label, name, split, merge: inspect and fix diagrams
 

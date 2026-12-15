@@ -24,6 +24,8 @@ function packageName(): string {
 
 /** パッケージが外へ出す、型だけの名前（src/index.ts） */
 const TYPE_NAMES: readonly string[] = [
+  "RobustiveCode",
+  "RobustiveCodeTests",
   "RobustiveConfig",
   "RobustiveEntry",
   "RobustiveRules",
@@ -161,11 +163,19 @@ const FIELDS = [
   "navigate",
   "views",
   "rules",
-  "subjects"
+  "subjects",
+  "code"
 ] as const
 const ENTRY_FIELDS = ["boundary", "actor", "files"] as const
 const RULES_FIELDS = ["out", "paths"] as const
 const SUBJECTS_FIELDS = ["actors", "frontend", "backend"] as const
+const CODE_FIELDS = [
+  "behaviors",
+  "backendChoreographies",
+  "frontendChoreographies",
+  "tests"
+] as const
+const CODE_TESTS_FIELDS = ["backend", "frontend"] as const
 /** 規約の写しの、知っている言語（SPEC 8.3 節。今は TypeScript だけ） */
 const RULES_LANGUAGES = ["typescript"] as const
 
@@ -261,6 +271,37 @@ export function validateConfig(value: unknown, path: string): RobustiveConfig {
     const conflict = subjectConflicts(subjectListOf(subjects))[0]
     if (conflict !== undefined) {
       throw fail(`主語「${conflict.subject}」が、2 つの種類（${conflict.kinds.join("、")}）にある`)
+    }
+  }
+  if (v.code !== undefined) {
+    if (!isObject(v.code)) {
+      throw fail(
+        "code は、{ behaviors, backendChoreographies, frontendChoreographies, tests } のオブジェクト"
+      )
+    }
+    const code = v.code
+    for (const key of Object.keys(code).sort()) {
+      if (!(CODE_FIELDS as readonly string[]).includes(key)) throw fail(`知らない欄: code.${key}`)
+    }
+    for (const key of ["behaviors", "backendChoreographies", "frontendChoreographies"] as const) {
+      if (code[key] !== undefined && !isText(code[key]))
+        throw fail(`code.${key} は、フォルダ（文字）`)
+    }
+    if (code.tests !== undefined && code.tests !== "beside") {
+      if (!isObject(code.tests)) {
+        throw fail('code.tests は、{ backend, frontend } のオブジェクトか、"beside"')
+      }
+      const tests = code.tests
+      for (const key of Object.keys(tests).sort()) {
+        if (!(CODE_TESTS_FIELDS as readonly string[]).includes(key)) {
+          throw fail(`知らない欄: code.tests.${key}`)
+        }
+      }
+      for (const key of CODE_TESTS_FIELDS) {
+        if (tests[key] !== undefined && !isText(tests[key])) {
+          throw fail(`code.tests.${key} は、フォルダ（文字）`)
+        }
+      }
     }
   }
   return value as unknown as RobustiveConfig

@@ -1,0 +1,640 @@
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync
+} from "node:fs"
+import { tmpdir } from "node:os"
+import { join, relative } from "node:path"
+import { afterAll, describe, expect, it } from "vitest"
+import { run, type Io } from "../src/command.js"
+import {
+  backendChoreographyText,
+  backendTestText,
+  behaviorText,
+  compareBaseline,
+  formatComparison,
+  frontendChoreographyText,
+  frontendTestText,
+  pendingMarks,
+  type ScaffoldTarget
+} from "../src/core/index.js"
+import { parseScenesSource } from "../src/read/scenes.js"
+import { ROOT } from "./helpers.js"
+
+const dir = mkdtempSync(join(tmpdir(), "robustive-scaffold-"))
+afterAll(() => rmSync(dir, { recursive: true, force: true }))
+
+let count = 0
+function freshDir(): string {
+  const d = join(dir, `case${++count}`)
+  mkdirSync(d, { recursive: true })
+  return d
+}
+
+function write(path: string, text: string): string {
+  mkdirSync(join(path, ".."), { recursive: true })
+  writeFileSync(path, text)
+  return path
+}
+
+function ioOf(cwd: string) {
+  const stdout: string[] = []
+  const stderr: string[] = []
+  const io: Io = {
+    stdout: (t) => stdout.push(t),
+    stderr: (t) => stderr.push(t),
+    now: () => "2026-12-15 00:00 +09:00",
+    git: () => null,
+    cwd: () => cwd
+  }
+  return { io, out: () => stdout.join(""), err: () => stderr.join("") }
+}
+
+/** フォルダの中の、全部のファイル（下のフォルダを含む。道の順）と、中身 */
+function filesOf(root: string): Map<string, string> {
+  const out = new Map<string, string>()
+  const walk = (d: string): void => {
+    for (const e of readdirSync(d, { withFileTypes: true }).sort((a, b) =>
+      a.name < b.name ? -1 : 1
+    )) {
+      const p = join(d, e.name)
+      if (e.isDirectory()) walk(p)
+      else out.set(relative(root, p), readFileSync(p, "utf8"))
+    }
+  }
+  if (existsSync(root)) walk(root)
+  return out
+}
+
+// ---- 雛形の文（docs/specifications/scaffold-typescript.md の例と、1 バイトも違わない） ----
+
+/** 仕様の文書の ```ts の塊（書いた順）: 定義、behavior、バックエンドとフロントの choreography、2 つの試験 */
+const SPEC_BLOCKS = [
+  ...readFileSync(join(ROOT, "docs", "specifications", "scaffold-typescript.md"), "utf8").matchAll(
+    /```ts\n([\s\S]*?)```/g
+  )
+].map((m) => m[1] ?? "")
+
+const targetOf = (
+  text: string,
+  domain = "account",
+  module = "viewPublicProfile"
+): ScaffoldTarget => {
+  const usecase = parseScenesSource("x.ts", text).usecases[0]
+  if (usecase === undefined) throw new Error("定義が無い")
+  return { domain, usecase, module }
+}
+
+const SPEC_SCENES = SPEC_BLOCKS[0] ?? ""
+
+describe("雛形の文（SPEC 8.6 節。scaffold-typescript.md の 1〜4 節）", () => {
+  it("仕様の文書の例と、空白・改行まで同じ", () => {
+    expect(SPEC_BLOCKS).toHaveLength(6)
+    const t = targetOf(SPEC_SCENES)
+    expect(behaviorText(t)).toBe(SPEC_BLOCKS[1])
+    expect(backendChoreographyText(t)).toBe(SPEC_BLOCKS[2])
+    expect(frontendChoreographyText(t)).toBe(SPEC_BLOCKS[3])
+    expect(backendTestText(t)).toBe(SPEC_BLOCKS[4])
+    expect(frontendTestText(t)).toBe(SPEC_BLOCKS[5])
+  })
+
+  it("代替コースがあれば、behavior は A も取り出し、試験は、代替コースのシーンごとに it.todo を足す", () => {
+    const t = targetOf(
+      `export type PlaceOrderScenes = {
+  basics: { ユーザは注文する: {}; システムは在庫を確かめる: {} }
+  alternatives: { 在庫が無い場合_システムは入荷を待つ: {}; 期限が切れた場合_システムは取り消す: {} }
+  goals: { システムは注文を見せる: {} }
+}
+`,
+      "shop",
+      "placeOrder"
+    )
+    expect(behaviorText(t)).toBe(`import type { Actor } from "@domain/actors"
+import { R } from "@domain/usecases"
+import type { PlaceOrderScenes } from "@domain/usecases/shop/placeOrder"
+import type { Behavior, Scenario } from "@shared/scenarioDelegate"
+
+export type PlaceOrderDependencies = {
+  frontend: Record<never, never>
+  backend: Record<never, never>
+}
+
+export function createPlaceOrderBehavior(
+  _dependencies: PlaceOrderDependencies
+): (
+  actor: Actor,
+  scenario: Scenario<PlaceOrderScenes>
+) => Behavior<PlaceOrderScenes> {
+  const { basics: B, alternatives: A } = R.shop.placeOrder.keys
+
+  return (_actor: Actor, _scenario: Scenario<PlaceOrderScenes>) => ({
+    [B.ユーザは注文する]: () => {
+      throw new Error("NotImplementedYet: shop.placeOrder/ユーザは注文する")
+    },
+    [B.システムは在庫を確かめる]: () => {
+      throw new Error("NotImplementedYet: shop.placeOrder/システムは在庫を確かめる")
+    },
+    [A.在庫が無い場合_システムは入荷を待つ]: () => {
+      throw new Error("NotImplementedYet: shop.placeOrder/在庫が無い場合_システムは入荷を待つ")
+    },
+    [A.期限が切れた場合_システムは取り消す]: () => {
+      throw new Error("NotImplementedYet: shop.placeOrder/期限が切れた場合_システムは取り消す")
+    }
+  })
+}
+`)
+    expect(backendTestText(t)).toBe(`import { describe, it } from "vitest"
+
+describe("Usecase API: shop.placeOrder", () => {
+  it.todo("基本コース")
+  it.todo("在庫が無い場合_システムは入荷を待つ")
+  it.todo("期限が切れた場合_システムは取り消す")
+})
+`)
+  })
+
+  it("シーンの無いコースは、取り出さない。basics と alternatives が空なら、behavior は空の物を返す（R を読み込まない）", () => {
+    const t = targetOf(
+      `export type NothingScenes = {
+  basics: {}
+  alternatives: Empty
+  goals: {}
+}
+`,
+      "misc",
+      "nothing"
+    )
+    expect(behaviorText(t)).toBe(`import type { Actor } from "@domain/actors"
+import type { NothingScenes } from "@domain/usecases/misc/nothing"
+import type { Behavior, Scenario } from "@shared/scenarioDelegate"
+
+export type NothingDependencies = {
+  frontend: Record<never, never>
+  backend: Record<never, never>
+}
+
+export function createNothingBehavior(
+  _dependencies: NothingDependencies
+): (
+  actor: Actor,
+  scenario: Scenario<NothingScenes>
+) => Behavior<NothingScenes> {
+  return (_actor: Actor, _scenario: Scenario<NothingScenes>) => ({})
+}
+`)
+    const front = frontendChoreographyText(t)
+    expect(front).not.toContain(`import { R }`)
+    expect(front).toContain(
+      `  const mutation = (): Mutation<NothingScenes> => ({})\n\n  return () => ({`
+    )
+  })
+
+  it("シナリオの全部のシーンが英語の名前なら、試験の文は英語", () => {
+    const t = targetOf(
+      `export type SignInScenes = {
+  basics: { userClicksSignIn: {}; backendStartsSession: {} }
+  alternatives: { accountMissing_backendRejects: {} }
+  goals: { frontendShowsHome: {} }
+}
+`,
+      "account",
+      "signIn"
+    )
+    expect(backendTestText(t)).toBe(`import { describe, it } from "vitest"
+
+describe("Usecase API: account.signIn", () => {
+  it.todo("basics")
+  it.todo("accountMissing_backendRejects")
+})
+`)
+    expect(frontendTestText(t)).toBe(`import { describe, it } from "vitest"
+
+describe("Frontend service: account.signIn", () => {
+  it.todo("basics")
+  it.todo("accountMissing_backendRejects")
+})
+`)
+    // 1 つでも英語でない名前があれば、日本語
+    const mixed = targetOf(
+      `export type MixScenes = {
+  basics: { userClicksSignIn: {}; システムは確かめる: {} }
+  alternatives: Empty
+  goals: { frontendShowsHome: {} }
+}
+`
+    )
+    expect(frontendTestText(mixed)).toContain(`describe("フロントのサービス: account.mix"`)
+    expect(frontendTestText(mixed)).toContain(`it.todo("基本コース")`)
+  })
+})
+
+// ---- 命令（SPEC 8.6 節） ----
+
+/** 定義のある Scenes のファイルの中身 */
+const scenesOf = (type: string): string => `export type ${type}Scenes = {
+  basics: { ユーザは押す: {}; システムは確かめる: {} }
+  alternatives: { 無い場合_システムは断る: {} }
+  goals: { システムは出す: {}; 無い場合_システムは伝える: {} }
+}
+`
+
+/** ドメインのある見本: uc/shop/order.ts、uc/shop/cart.ts、uc/account/signIn.ts */
+function setup(config = `{ usecases: "uc", out: "docs", source: ["src"] }`): string {
+  const d = freshDir()
+  write(join(d, "uc", "shop", "order.ts"), scenesOf("Order"))
+  write(join(d, "uc", "shop", "cart.ts"), scenesOf("Cart"))
+  write(join(d, "uc", "account", "signIn.ts"), scenesOf("SignIn"))
+  write(join(d, "robustive.config.ts"), `export default ${config}\n`)
+  mkdirSync(join(d, "src"))
+  return d
+}
+
+/** 流したフォルダ（試験は、リポジトリの根）から見た道 */
+const shown = (d: string, p: string): string => relative(process.cwd(), join(d, p))
+
+describe("robustive scaffold（SPEC 8.6 節）", () => {
+  it("既定の置き場に、ユースケースごとに 5 つのファイルを作り、標準出力に言う（ユースケースの名前の順）", () => {
+    const d = setup()
+    const r = ioOf(d)
+    expect(run(["scaffold"], r.io)).toBe(0)
+    const files = [...filesOf(join(d, "src")).keys()]
+    expect(files).toEqual([
+      "implementation/backend/choreographies/account/signIn.choreography.ts",
+      "implementation/backend/choreographies/shop/cart.choreography.ts",
+      "implementation/backend/choreographies/shop/order.choreography.ts",
+      "implementation/frontend-shared/choreographies/account/signIn.choreography.ts",
+      "implementation/frontend-shared/choreographies/shop/cart.choreography.ts",
+      "implementation/frontend-shared/choreographies/shop/order.choreography.ts",
+      "implementation/shared/behaviors/account/signIn.behavior.ts",
+      "implementation/shared/behaviors/shop/cart.behavior.ts",
+      "implementation/shared/behaviors/shop/order.behavior.ts",
+      "implementation/test/backend/cart.spec.ts",
+      "implementation/test/backend/order.spec.ts",
+      "implementation/test/backend/signIn.spec.ts",
+      "implementation/test/frontend-shared/cart.spec.ts",
+      "implementation/test/frontend-shared/order.spec.ts",
+      "implementation/test/frontend-shared/signIn.spec.ts"
+    ])
+    const order = [
+      `shop.order`,
+      `  作った: ${shown(d, "src/implementation/shared/behaviors/shop/order.behavior.ts")}`,
+      `  作った: ${shown(d, "src/implementation/backend/choreographies/shop/order.choreography.ts")}`,
+      `  作った: ${shown(d, "src/implementation/frontend-shared/choreographies/shop/order.choreography.ts")}`,
+      `  作った: ${shown(d, "src/implementation/test/backend/order.spec.ts")}`,
+      `  作った: ${shown(d, "src/implementation/test/frontend-shared/order.spec.ts")}`,
+      `  登録が要る: ユースケースの表、権限の表、createBackendOrderChoreography、createFrontendOrderChoreography`
+    ].join("\n")
+    const out = r.out()
+    expect(out).toContain(`${order}\n`)
+    // 並びは、account.signIn、shop.cart、shop.order
+    expect(out.indexOf("account.signIn\n")).toBeLessThan(out.indexOf("shop.cart\n"))
+    expect(out.indexOf("shop.cart\n")).toBeLessThan(out.indexOf("shop.order\n"))
+    expect(out).toMatch(
+      /作った 15、もうあった 0、足りないガワ 0\n次に: プロダクトの整形の命令（Prettier など）を流す（雛形は、決まった 1 つの形で出す）\n$/
+    )
+    // 雛形の文は、core の文と同じ
+    const t = targetOf(scenesOf("Order"), "shop", "order")
+    expect(
+      readFileSync(join(d, "src/implementation/shared/behaviors/shop/order.behavior.ts"), "utf8")
+    ).toBe(behaviorText(t))
+  })
+
+  it("Scenes のファイルを渡せば、そのユースケースだけ", () => {
+    const d = setup()
+    const r = ioOf(d)
+    expect(run(["scaffold", join(d, "uc", "shop", "cart.ts")], r.io)).toBe(0)
+    expect([...filesOf(join(d, "src")).keys()].every((f) => f.includes("cart."))).toBe(true)
+    expect(filesOf(join(d, "src")).size).toBe(5)
+  })
+
+  it("置き場は、設定の code で変えられる（道は、設定のファイルのあるフォルダから見たもの）", () => {
+    const d = setup(`{
+  usecases: "uc",
+  out: "docs",
+  code: {
+    behaviors: "app/behaviors",
+    backendChoreographies: "app/back",
+    frontendChoreographies: "app/front",
+    tests: { backend: "spec/back" }
+  }
+}`)
+    const elsewhere = freshDir()
+    const r = ioOf(elsewhere)
+    expect(
+      run(
+        ["scaffold", "--config", join(d, "robustive.config.ts"), join(d, "uc/shop/order.ts")],
+        r.io
+      )
+    ).toBe(0)
+    expect(
+      [...filesOf(d).keys()].filter((f) => !f.startsWith("uc") && !f.startsWith("robustive"))
+    ).toEqual([
+      "app/back/shop/order.choreography.ts",
+      "app/behaviors/shop/order.behavior.ts",
+      "app/front/shop/order.choreography.ts",
+      "spec/back/order.spec.ts",
+      // 省いた欄は、既定の道
+      "src/implementation/test/frontend-shared/order.spec.ts"
+    ])
+    expect(readdirSync(elsewhere)).toEqual([])
+  })
+
+  it('tests: "beside" なら、試験は choreography の隣の <ユースケース>.choreography.spec.ts', () => {
+    const d = setup(`{ usecases: "uc", out: "docs", code: { tests: "beside" } }`)
+    expect(run(["scaffold", join(d, "uc/shop/order.ts")], ioOf(d).io)).toBe(0)
+    expect([...filesOf(join(d, "src")).keys()]).toEqual([
+      "implementation/backend/choreographies/shop/order.choreography.spec.ts",
+      "implementation/backend/choreographies/shop/order.choreography.ts",
+      "implementation/frontend-shared/choreographies/shop/order.choreography.spec.ts",
+      "implementation/frontend-shared/choreographies/shop/order.choreography.ts",
+      "implementation/shared/behaviors/shop/order.behavior.ts"
+    ])
+  })
+
+  it("もうあるファイルは書き換えない。behavior とフロントの choreography は、足りないガワを言う", () => {
+    const d = setup()
+    const order = join(d, "uc/shop/order.ts")
+    expect(run(["scaffold", order], ioOf(d).io)).toBe(0)
+    const behavior = "src/implementation/shared/behaviors/shop/order.behavior.ts"
+    const front = "src/implementation/frontend-shared/choreographies/shop/order.choreography.ts"
+    const backTest = "src/implementation/test/backend/order.spec.ts"
+    // behavior は、手で書いたもの（basics の 1 つめと、alternatives が無い。別名は、S を通す）
+    write(
+      join(d, behavior),
+      `import { R } from "@domain/usecases"
+const S = R.shop.order
+export function createOrderBehavior() {
+  const { basics: B } = S.keys
+  return () => ({
+    [B.システムは確かめる]: () => S.goals.システムは出す()
+  })
+}
+`
+    )
+    // フロントの choreography は、goals の 1 つを消す
+    const frontText = readFileSync(join(d, front), "utf8")
+    write(
+      join(d, front),
+      frontText.replace(/,\n {4}\[G\.無い場合_システムは伝える\]: \(\) => \{\n.*\n {4}\}/, "")
+    )
+    // 手で直した試験と、消した試験
+    write(join(d, backTest), "// 手で書いた\n")
+    rmSync(join(d, "src/implementation/test/frontend-shared/order.spec.ts"))
+    const before = filesOf(join(d, "src"))
+
+    const r = ioOf(d)
+    expect(run(["scaffold", order], r.io)).toBe(0)
+    const after = filesOf(join(d, "src"))
+    // 消した試験だけを作る。ほかは、1 バイトも変えない
+    for (const [path, text] of before) expect(after.get(path)).toBe(text)
+    expect(after.size).toBe(before.size + 1)
+    expect(r.out()).toBe(
+      [
+        `shop.order`,
+        `  もうある: ${shown(d, behavior)}`,
+        `    足りない basics（behavior に足す）:`,
+        `      [B.ユーザは押す]: () => {`,
+        `        throw new Error("NotImplementedYet: shop.order/ユーザは押す")`,
+        `      }`,
+        `    足りない alternatives（behavior に足す）:`,
+        `      [A.無い場合_システムは断る]: () => {`,
+        `        throw new Error("NotImplementedYet: shop.order/無い場合_システムは断る")`,
+        `      }`,
+        `  もうある: ${shown(d, "src/implementation/backend/choreographies/shop/order.choreography.ts")}`,
+        `  もうある: ${shown(d, front)}`,
+        `    足りない goals（mutation に足す）:`,
+        `      [G.無い場合_システムは伝える]: () => {`,
+        `        throw new Error("NotImplementedYet: shop.order/無い場合_システムは伝える")`,
+        `      }`,
+        `  もうある: ${shown(d, backTest)}`,
+        `  作った: ${shown(d, "src/implementation/test/frontend-shared/order.spec.ts")}`,
+        `  登録が要る: ユースケースの表、権限の表`,
+        `作った 1、もうあった 4、足りないガワ 3`,
+        `次に: プロダクトの整形の命令（Prettier など）を流す（雛形は、決まった 1 つの形で出す）`,
+        ``
+      ].join("\n")
+    )
+  })
+
+  it("鍵が読めない書き方のファイルは、足りないガワを言えないと 1 行で言う（落とさない）", () => {
+    const d = setup()
+    const order = join(d, "uc/shop/order.ts")
+    const behavior = "src/implementation/shared/behaviors/shop/order.behavior.ts"
+    write(
+      join(d, behavior),
+      `export const behavior = () => ({\n  ユーザは押す: () => {},\n  "システムは確かめる": () => {}\n})\n`
+    )
+    const r = ioOf(d)
+    expect(run(["scaffold", order], r.io)).toBe(0)
+    expect(r.out()).toContain(
+      `  もうある: ${shown(d, behavior)}\n    鍵が読めないので、足りないガワを言えない（鍵は、keys から取り出した別名で書く）\n`
+    )
+    expect(r.out()).toContain("作った 4、もうあった 1、足りないガワ 0\n")
+  })
+
+  it("ドメインの無い定義は、1 行で言って飛ばす。名指しなら、使い方の誤り（2）", () => {
+    const d = freshDir()
+    write(join(d, "a.ts"), scenesOf("A"))
+    write(join(d, "uc", "account", "signIn.ts"), scenesOf("SignIn"))
+    write(
+      join(d, "robustive.config.ts"),
+      `export default { usecases: ["a.ts", "uc/account/signIn.ts"], out: "docs" }\n`
+    )
+    const r = ioOf(d)
+    expect(run(["scaffold"], r.io)).toBe(0)
+    expect(r.out()).toBe(
+      `飛ばした: ${shown(d, "a.ts")}: ドメインが無い（usecases のフォルダの直下のフォルダに無い）\n` +
+        `飛ばした: ${shown(d, "uc/account/signIn.ts")}: ドメインが無い（usecases のフォルダの直下のフォルダに無い）\n` +
+        `作った 0、もうあった 0、足りないガワ 0\n`
+    )
+    expect(existsSync(join(d, "src"))).toBe(false)
+    const named = ioOf(d)
+    expect(run(["scaffold", join(d, "a.ts")], named.io)).toBe(2)
+    expect(named.err()).toContain("ドメインが無い")
+  })
+
+  it("設定のファイルが無い、知らない引数、設定の code の誤りは、使い方の誤り（2）", () => {
+    const none = freshDir()
+    write(join(none, "uc", "shop", "order.ts"), scenesOf("Order"))
+    const r = ioOf(none)
+    expect(run(["scaffold", join(none, "uc/shop/order.ts")], r.io)).toBe(2)
+    expect(r.err()).toContain("scaffold は、設定のファイル（robustive.config.ts）が要る")
+
+    const d = setup()
+    for (const arg of ["--out", "--source", "--strict", "--relayout"]) {
+      const bad = ioOf(d)
+      expect(run(["scaffold", arg], bad.io)).toBe(2)
+      expect(bad.err()).toContain(`知らない引数: ${arg}`)
+    }
+    const outside = ioOf(d)
+    expect(run(["scaffold", join(d, "robustive.config.ts")], outside.io)).toBe(2)
+    expect(outside.err()).toContain("設定の usecases に無い")
+
+    const cases: [string, string][] = [
+      [`code: "src"`, "code は、"],
+      [`code: { behavior: "x" }`, "知らない欄: code.behavior"],
+      [`code: { behaviors: 1 }`, "code.behaviors は、フォルダ（文字）"],
+      [`code: { frontendChoreographies: "" }`, "code.frontendChoreographies は、フォルダ（文字）"],
+      [
+        `code: { tests: "next" }`,
+        `code.tests は、{ backend, frontend } のオブジェクトか、"beside"`
+      ],
+      [`code: { tests: { e2e: "x" } }`, "知らない欄: code.tests.e2e"],
+      [`code: { tests: { backend: ["x"] } }`, "code.tests.backend は、フォルダ（文字）"]
+    ]
+    for (const [field, message] of cases) {
+      const c = setup(`{ usecases: "uc", out: "docs", ${field} }`)
+      const e = ioOf(c)
+      expect(run(["scaffold"], e.io)).toBe(2)
+      expect(e.err()).toContain(message)
+      // 設定の誤りは、ほかの命令でも同じ
+      expect(run(["check"], ioOf(c).io)).toBe(2)
+    }
+  })
+
+  it("読めない定義は 1（ほかのユースケースは作る）", () => {
+    const d = setup()
+    // 読めないファイル（読む権限が無い）は、定義のあるファイルとして数え、読むときに誤りにする
+    const broken = write(join(d, "uc", "shop", "broken.ts"), scenesOf("Broken"))
+    chmodSync(broken, 0o000)
+    const r = ioOf(d)
+    try {
+      expect(run(["scaffold"], r.io)).toBe(1)
+    } finally {
+      chmodSync(broken, 0o644)
+    }
+    expect(r.err()).toContain("broken.ts: 読めない")
+    expect(r.out()).toContain("作った 15、")
+  })
+
+  it("同じ入力からは、1 バイトも違わない（2 度流して同じ）", () => {
+    const d = setup()
+    const first = ioOf(d)
+    expect(run(["scaffold"], first.io)).toBe(0)
+    const files = filesOf(join(d, "src"))
+    rmSync(join(d, "src"), { recursive: true })
+    const second = ioOf(d)
+    expect(run(["scaffold"], second.io)).toBe(0)
+    expect(filesOf(join(d, "src"))).toEqual(files)
+    expect(second.out()).toBe(first.out())
+  })
+})
+
+// ---- check が数える、まだ書いていない印（SPEC 8.4 節。scaffold-typescript.md の 7 節） ----
+
+describe("check の、まだ書いていない印（SPEC 8.4 節）", () => {
+  /** 図まで作った見本（印は、scaffold の作った behavior とフロントの choreography にある） */
+  const prepared = (): string => {
+    const d = setup()
+    expect(run(["generate"], ioOf(d).io)).toBe(0)
+    return d
+  }
+
+  it("印の無いときは、今までと 1 バイトも違わない", () => {
+    const d = prepared()
+    const r = ioOf(d)
+    expect(run(["check"], r.io)).toBe(0)
+    expect(r.out()).not.toContain("まだ書いていない")
+    // ドメインごとに流す（account と shop）
+    expect(r.out()).toBe(
+      "unchanged  signIn\nresolved 0、deviated 0、regressed 0、unchanged 1\n" +
+        "unchanged  cart\nunchanged  order\nresolved 0、deviated 0、regressed 0、unchanged 2\n"
+    )
+    const strict = ioOf(d)
+    expect(run(["check", "--strict"], strict.io)).toBe(0)
+    expect(strict.out()).toBe(r.out())
+    // 印の行を渡さない文と、空の印の行を渡した文は、同じ
+    const compared = compareBaseline([
+      { usecase: "a", baseline: null, current: [], baselineWarnings: [], currentWarnings: [] }
+    ])
+    expect(formatComparison(compared, false, new Map())).toBe(formatComparison(compared, false))
+  })
+
+  it("定義に合う印を、ユースケースの行の下に言い、まとめの行に数を足す。ラベルは変えない。--strict だけが 1", () => {
+    const d = prepared()
+    const before = ioOf(d)
+    run(["check"], before.io)
+    expect(run(["scaffold", join(d, "uc/shop/order.ts")], ioOf(d).io)).toBe(0)
+    // 名前の合わないもの、形の違うものは、数えない
+    write(
+      join(d, "src", "other.ts"),
+      `export const f = () => {
+  throw new Error("NotImplementedYet: account.order/ユーザは押す")
+}
+export const g = () => {
+  throw new Error("NotImplementedYet: shop.order/無いシーン")
+}
+export const h = () => {
+  throw new Error("Not implemented")
+}
+export const i = () => {
+  throw new Error(\`NotImplementedYet: shop.cart/システムは出す\`)
+}
+export const j = (x: string) => {
+  throw new Error(\`NotImplementedYet: shop.cart/\${x}\`)
+}
+`
+    )
+    const behavior = shown(d, "src/implementation/shared/behaviors/shop/order.behavior.ts")
+    const front = shown(
+      d,
+      "src/implementation/frontend-shared/choreographies/shop/order.choreography.ts"
+    )
+    const other = shown(d, "src/other.ts")
+    const r = ioOf(d)
+    expect(run(["check"], r.io)).toBe(0)
+    expect(r.out()).toBe(
+      [
+        `unchanged  signIn`,
+        `resolved 0、deviated 0、regressed 0、unchanged 1`,
+        `unchanged  cart`,
+        `  まだ書いていない: goals/システムは出す（${other}）`,
+        `unchanged  order`,
+        `  まだ書いていない: basics/ユーザは押す（${behavior}）`,
+        `  まだ書いていない: basics/システムは確かめる（${behavior}）`,
+        `  まだ書いていない: alternatives/無い場合_システムは断る（${behavior}）`,
+        `  まだ書いていない: goals/システムは出す（${front}）`,
+        `  まだ書いていない: goals/無い場合_システムは伝える（${front}）`,
+        `resolved 0、deviated 0、regressed 0、unchanged 2、まだ書いていない 6`,
+        ``
+      ].join("\n")
+    )
+    // ラベルは、印を足す前と同じ
+    expect(before.out()).toContain("unchanged  cart\nunchanged  order\n")
+
+    const strict = ioOf(d)
+    expect(run(["check", "--strict"], strict.io)).toBe(1)
+    expect(strict.err()).toContain(
+      "誤り: --strict: まだ書いていない印（NotImplementedYet）が残っている（6）\n直し方: まだ書いていない所を書き、印の throw を消す\n"
+    )
+    expect(strict.err()).not.toContain("robustive update")
+    // update と generate の出力は、印で変わらない
+    const update = ioOf(d)
+    expect(run(["update"], update.io)).toBe(0)
+    expect(update.out()).not.toContain("まだ書いていない")
+  })
+
+  it("pendingMarks: ドメイン、ユースケース、シーンが、定義に合うものだけ。並びは、シーンの定義の順、ファイル、行", () => {
+    const usecase = parseScenesSource("x.ts", scenesOf("Order")).usecases[0]!
+    const marks = pendingMarks(
+      [
+        { file: "b.ts", line: 3, text: "NotImplementedYet: shop.order/システムは出す" },
+        { file: "a.ts", line: 9, text: "NotImplementedYet: shop.order/ユーザは押す" },
+        { file: "a.ts", line: 1, text: "NotImplementedYet: shop.order/システムは出す" },
+        { file: "a.ts", line: 2, text: "NotImplementedYet: other.order/システムは出す" },
+        { file: "a.ts", line: 4, text: "NotImplementedYet: shop.order" }
+      ],
+      [{ domain: "shop", usecase }]
+    )
+    expect(marks).toEqual([
+      { usecase: "order", course: "basics", scene: "ユーザは押す", file: "a.ts", line: 9 },
+      { usecase: "order", course: "goals", scene: "システムは出す", file: "a.ts", line: 1 },
+      { usecase: "order", course: "goals", scene: "システムは出す", file: "b.ts", line: 3 }
+    ])
+  })
+})

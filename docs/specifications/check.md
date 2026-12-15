@@ -54,7 +54,24 @@ resolved 1、deviated 1、regressed 1、unchanged 1
 - 印の無い `README.md`（人の文書）は、`--strict` でも落とさない。
 - `generate` と `update` には渡せない（2）。`check` には、`--relayout` と `--accept-regressed` を渡せない（2）。
 
-## 6. 作りで決めた細かい所（案）
+## 6. まだ書いていない印
+
+SPEC の 8.4 節と、[scaffold-typescript.md](scaffold-typescript.md) の 7 節。
+
+- 探すのは、`--source`（設定の `source`）から集めたファイル（図の読み手と同じ。試験のファイルは読まない）の中の、`throw new Error("NotImplementedYet: <d>.<u>/<シーン>")`。`Error` の引数は、文字のリテラル 1 つ（埋め込みの無いテンプレートの文字も読む）。`throw` でないもの、引数が 2 つ以上のもの、埋め込みのあるものは、数えない。
+- 数えるのは、`<d>.<u>` と `<シーン>` が、流したユースケースの定義にあるものだけ。ドメイン `<d>` は、定義のファイルのあるフォルダの名前（設定の `usecases` がフォルダなら、ドメインのフォルダ）。どの関数の中にあるかは、見ない。
+- 出し方（標準出力）: ユースケースの行の下に、違いの行のあとに、字下げして `まだ書いていない: <コース>/<シーン>（<ファイル>）`。コースは、定義で、その鍵を持つ初めのコース。ファイルは、流したフォルダから見た道。並びは、シーンの定義の順、ファイル、行の順。まとめの行の終わりに `、まだ書いていない <数>`（印の数）。
+- ラベル（`resolved` など）と、終わりの符号は、変えない。`--strict` のときだけ、1 つでもあれば 1（`誤り: --strict: まだ書いていない印（NotImplementedYet）が残っている（<数>）` と、直し方の 1 行。図の直し方の行は、図か目次の違いもあるときだけ）。
+- 印が 1 つも無ければ、出力は、印を数えなかったときと 1 バイトも違わない。`update` と `generate` は、印を数えない（出力は変わらない）。
+
+```
+unchanged  order
+  まだ書いていない: basics/ユーザは押す（src/implementation/shared/behaviors/shop/order.behavior.ts）
+  まだ書いていない: goals/システムは出す（src/implementation/frontend-shared/choreographies/shop/order.choreography.ts）
+resolved 0、deviated 0、regressed 0、unchanged 1、まだ書いていない 2
+```
+
+## 7. 作りで決めた細かい所（案）
 
 - まとめの行の数は、ユースケースの数（いちばん重いラベルで数える。違いの行の数ではない）。
 - 違いの行は、`regressed`、`resolved`、`deviated` の順。

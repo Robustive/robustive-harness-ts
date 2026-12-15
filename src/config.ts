@@ -36,6 +36,26 @@ export interface RobustiveSubjects {
   readonly backend?: readonly string[]
 }
 
+/** 試験の雛形の置き場（SPEC 8.6 節）。省いた欄は、既定の道 */
+export interface RobustiveCodeTests {
+  /** バックエンドの試験のフォルダ。既定は `src/implementation/test/backend` */
+  readonly backend?: string
+  /** フロントの試験のフォルダ。既定は `src/implementation/test/frontend-shared` */
+  readonly frontend?: string
+}
+
+/** 雛形の置き場（SPEC 8.6 節。`robustive scaffold`）。道は、設定のファイルのあるフォルダから見たもの */
+export interface RobustiveCode {
+  /** behavior のフォルダ。既定は `src/implementation/shared/behaviors` */
+  readonly behaviors?: string
+  /** バックエンドの choreography のフォルダ。既定は `src/implementation/backend/choreographies` */
+  readonly backendChoreographies?: string
+  /** フロントの choreography のフォルダ。既定は `src/implementation/frontend-shared/choreographies` */
+  readonly frontendChoreographies?: string
+  /** 試験のフォルダの組か、`"beside"`（choreography の隣に `<ユースケース>.choreography.spec.ts`） */
+  readonly tests?: RobustiveCodeTests | "beside"
+}
+
 /** 設定。道は、設定のファイルのあるフォルダから見たもの */
 export interface RobustiveConfig {
   /**
@@ -63,6 +83,8 @@ export interface RobustiveConfig {
   readonly rules?: RobustiveRules
   /** 主語の一覧に足すもの（シーンの名前の、だれがするか） */
   readonly subjects?: RobustiveSubjects
+  /** 雛形の置き場（`robustive scaffold`）。省ける（既定の道を使う） */
+  readonly code?: RobustiveCode
 }
 
 /** 設定を、そのまま返す（型の検査のため） */

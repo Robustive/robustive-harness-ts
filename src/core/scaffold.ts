@@ -1,0 +1,464 @@
+import { COURSES, compareStrings, type Course, type UsecaseDef } from "./model.js"
+import { isEnglishName } from "./sceneName.js"
+
+/**
+ * `scaffold`（SPEC 1.2 節、8.6 節）の、雛形の文と、標準出力の文を作る。文の処理だけ（ファイルを読まない・書かない）。
+ * 雛形の文の形は docs/specifications/scaffold-typescript.md。決まった 1 つの形で出す（名前の長さで、折り方を変えない）
+ */
+
+/** 雛形を作る、1 つのユースケース */
+export interface ScaffoldTarget {
+  /** ドメイン（`usecases` のフォルダの直下のフォルダの名前） */
+  readonly domain: string
+  readonly usecase: UsecaseDef
+  /** 定義のファイルの名前（拡張子を除く）。読み込む道（`@domain/usecases/<ドメイン>/<名前>`）に使う */
+  readonly module: string
+}
+
+/** 「まだ書いていない」の印の頭（SPEC 1.2 節） */
+export const NOT_IMPLEMENTED = "NotImplementedYet"
+
+/** 印の文字: `NotImplementedYet: <ドメイン>.<ユースケース>/<シーンの鍵>` */
+export const notImplementedText = (domain: string, usecase: string, key: string): string =>
+  `${NOT_IMPLEMENTED}: ${domain}.${usecase}/${key}`
+
+/** 鍵を取り出す別名（basics: B、alternatives: A、goals: G） */
+const ALIAS: Readonly<Record<Course, string>> = { basics: "B", alternatives: "A", goals: "G" }
+
+/** JavaScript の名前として書けるか（書けなければ、`X["…"]` で引く） */
+const isIdentifier = (name: string): boolean =>
+  /^[\p{ID_Start}$_][\p{ID_Continue}$‌‍]*$/u.test(name)
+
+/** `obj.name` か `obj["name"]` */
+const member = (obj: string, name: string): string =>
+  isIdentifier(name) ? `${obj}.${name}` : `${obj}[${JSON.stringify(name)}]`
+
+/** 型の名前から `Scenes` を取ったもの（`ViewPublicProfileScenes` → `ViewPublicProfile`） */
+const stemOf = (usecase: UsecaseDef): string => usecase.typeName.replace(/Scenes$/, "")
+
+const keysOf = (usecase: UsecaseDef, course: Course): string[] =>
+  usecase.scenes.filter((s) => s.course === course).map((s) => s.key)
+
+/** シーンのある、そのコースの並び（定義の順: basics、alternatives、goals） */
+const coursesWithScenes = (usecase: UsecaseDef, courses: readonly Course[]): Course[] =>
+  COURSES.filter((c) => courses.includes(c) && keysOf(usecase, c).length > 0)
+
+/** 鍵を取り出す行（`const { basics: B, alternatives: A } = R.<d>.<u>.keys`） */
+function keysLine(target: ScaffoldTarget, courses: readonly Course[]): string {
+  const parts = courses.map((c) => `${c}: ${ALIAS[c]}`).join(", ")
+  const path = member(member("R", target.domain), target.usecase.name)
+  return `  const { ${parts} } = ${path}.keys`
+}
+
+/**
+ * シーンごとのガワ（`[B.X]: () => { throw new Error("NotImplementedYet: …") }`）。indent は、`[` の前の空白。
+ * 間は `,` でつなぎ、終わりには付けない
+ */
+function shellLines(
+  target: ScaffoldTarget,
+  scenes: readonly { readonly course: Course; readonly key: string }[],
+  indent: string
+): string[] {
+  return scenes.flatMap(({ course, key }, i) => [
+    `${indent}[${member(ALIAS[course], key)}]: () => {`,
+    `${indent}  throw new Error(${JSON.stringify(notImplementedText(target.domain, target.usecase.name, key))})`,
+    `${indent}}${i < scenes.length - 1 ? "," : ""}`
+  ])
+}
+
+/** コースの並びの、全部のシーン（定義の順） */
+const scenesOf = (usecase: UsecaseDef, courses: readonly Course[]) =>
+  courses.flatMap((course) => keysOf(usecase, course).map((key) => ({ course, key })))
+
+const text = (lines: readonly string[]): string => `${lines.join("\n")}\n`
+
+/** behavior の雛形（scaffold-typescript.md の 1 節） */
+export function behaviorText(target: ScaffoldTarget): string {
+  const stem = stemOf(target.usecase)
+  const scenes = `${stem}Scenes`
+  const deps = `${stem}Dependencies`
+  const courses = coursesWithScenes(target.usecase, ["basics", "alternatives"])
+  const lines = [
+    `import type { Actor } from "@domain/actors"`,
+    // シーンが 1 つも無ければ、鍵を取り出さないので、R を読み込まない
+    ...(courses.length > 0 ? [`import { R } from "@domain/usecases"`] : []),
+    `import type { ${scenes} } from "@domain/usecases/${target.domain}/${target.module}"`,
+    `import type { Behavior, Scenario } from "@shared/scenarioDelegate"`,
+    ``,
+    `export type ${deps} = {`,
+    `  frontend: Record<never, never>`,
+    `  backend: Record<never, never>`,
+    `}`,
+    ``,
+    `export function create${stem}Behavior(`,
+    `  _dependencies: ${deps}`,
+    `): (`,
+    `  actor: Actor,`,
+    `  scenario: Scenario<${scenes}>`,
+    `) => Behavior<${scenes}> {`
+  ]
+  const head = `  return (_actor: Actor, _scenario: Scenario<${scenes}>) => ({`
+  if (courses.length === 0) {
+    lines.push(`${head}})`)
+  } else {
+    lines.push(keysLine(target, courses), ``, head)
+    lines.push(...shellLines(target, scenesOf(target.usecase, courses), "    "))
+    lines.push(`  })`)
+  }
+  lines.push(`}`)
+  return text(lines)
+}
+
+/** choreography が読み込む、behavior（2 つの名前なので、いつも名前ごとに行を分ける） */
+const behaviorImport = (target: ScaffoldTarget): string[] => {
+  const stem = stemOf(target.usecase)
+  return [
+    `import {`,
+    `  create${stem}Behavior,`,
+    `  type ${stem}Dependencies`,
+    `} from "@shared/behaviors/${target.domain}/${target.usecase.name}.behavior"`
+  ]
+}
+
+/** choreography の返す型 */
+const choreographyType = (target: ScaffoldTarget): string =>
+  `Choreography<${JSON.stringify(target.domain)}, ${JSON.stringify(target.usecase.name)}, ${stemOf(target.usecase)}Scenes, ResponseDirective>`
+
+/** バックエンドの choreography の関数の名前 */
+export const backendChoreographyName = (usecase: UsecaseDef): string =>
+  `createBackend${stemOf(usecase)}Choreography`
+
+/** フロントの choreography の関数の名前 */
+export const frontendChoreographyName = (usecase: UsecaseDef): string =>
+  `createFrontend${stemOf(usecase)}Choreography`
+
+/** バックエンドの choreography の雛形（scaffold-typescript.md の 2 節） */
+export function backendChoreographyText(target: ScaffoldTarget): string {
+  const stem = stemOf(target.usecase)
+  return text([
+    `import type { ${stem}Scenes } from "@domain/usecases/${target.domain}/${target.module}"`,
+    `import type { ResponseDirective } from "@domain/usecases/directive"`,
+    ...behaviorImport(target),
+    `import { notImplemented } from "@shared/handOverToBackend"`,
+    `import type { Choreography } from "@shared/scenarioDelegate"`,
+    ``,
+    `export function ${backendChoreographyName(target.usecase)}(`,
+    `  deps: ${stem}Dependencies["backend"]`,
+    `): () => ${choreographyType(target)} {`,
+    `  return () => ({`,
+    `    behavior: create${stem}Behavior({`,
+    `      frontend: notImplemented<${stem}Dependencies["frontend"]>(),`,
+    `      backend: deps`,
+    `    })`,
+    `  })`,
+    `}`
+  ])
+}
+
+/** フロントの choreography の雛形（scaffold-typescript.md の 3 節） */
+export function frontendChoreographyText(target: ScaffoldTarget): string {
+  const stem = stemOf(target.usecase)
+  const scenes = `${stem}Scenes`
+  const courses = coursesWithScenes(target.usecase, ["goals"])
+  const lines = [
+    // goals のシーンが 1 つも無ければ、鍵を取り出さないので、R を読み込まない
+    ...(courses.length > 0 ? [`import { R } from "@domain/usecases"`] : []),
+    `import type { ${scenes} } from "@domain/usecases/${target.domain}/${target.module}"`,
+    `import type { ResponseDirective } from "@domain/usecases/directive"`,
+    `import type { FrontendChoreographyContext } from "@frontend-shared/choreographies/context"`,
+    ...behaviorImport(target),
+    `import { notImplemented } from "@shared/handOverToBackend"`,
+    `import type { Choreography, Mutation } from "@shared/scenarioDelegate"`,
+    ``,
+    `export function ${frontendChoreographyName(target.usecase)}(`,
+    `  _context: FrontendChoreographyContext`,
+    `): () => ${choreographyType(target)} {`
+  ]
+  const head = `  const mutation = (): Mutation<${scenes}> => ({`
+  if (courses.length === 0) {
+    lines.push(`${head}})`)
+  } else {
+    lines.push(keysLine(target, courses), ``, head)
+    lines.push(...shellLines(target, scenesOf(target.usecase, courses), "    "))
+    lines.push(`  })`)
+  }
+  lines.push(
+    ``,
+    `  return () => ({`,
+    `    behavior: create${stem}Behavior({`,
+    `      frontend: {},`,
+    `      backend: notImplemented<${stem}Dependencies["backend"]>()`,
+    `    }),`,
+    `    mutation`,
+    `  })`,
+    `}`
+  )
+  return text(lines)
+}
+
+/** シナリオの全部のシーンの名前が、英語の形か（SPEC 4.10 節。試験の文を英語にする） */
+const isEnglishScenario = (usecase: UsecaseDef): boolean =>
+  usecase.scenes.every((s) => isEnglishName(s.key))
+
+/** 試験の雛形（scaffold-typescript.md の 4 節） */
+function testText(target: ScaffoldTarget, title: { ja: string; en: string }): string {
+  const english = isEnglishScenario(target.usecase)
+  const name = `${target.domain}.${target.usecase.name}`
+  const todos = [english ? "basics" : "基本コース", ...keysOf(target.usecase, "alternatives")]
+  return text([
+    `import { describe, it } from "vitest"`,
+    ``,
+    `describe(${JSON.stringify(`${english ? title.en : title.ja}: ${name}`)}, () => {`,
+    ...todos.map((t) => `  it.todo(${JSON.stringify(t)})`),
+    `})`
+  ])
+}
+
+/** バックエンドの試験の雛形 */
+export const backendTestText = (target: ScaffoldTarget): string =>
+  testText(target, { ja: "Usecase API", en: "Usecase API" })
+
+/** フロントの試験の雛形 */
+export const frontendTestText = (target: ScaffoldTarget): string =>
+  testText(target, { ja: "フロントのサービス", en: "Frontend service" })
+
+/** 雛形のファイルの種類（SPEC 8.6 節の表の順） */
+export type ScaffoldKind =
+  "behavior" | "backendChoreography" | "frontendChoreography" | "backendTest" | "frontendTest"
+
+export const SCAFFOLD_KINDS: readonly ScaffoldKind[] = [
+  "behavior",
+  "backendChoreography",
+  "frontendChoreography",
+  "backendTest",
+  "frontendTest"
+]
+
+/** 種類ごとの、雛形の文 */
+export function scaffoldText(kind: ScaffoldKind, target: ScaffoldTarget): string {
+  switch (kind) {
+    case "behavior":
+      return behaviorText(target)
+    case "backendChoreography":
+      return backendChoreographyText(target)
+    case "frontendChoreography":
+      return frontendChoreographyText(target)
+    case "backendTest":
+      return backendTestText(target)
+    case "frontendTest":
+      return frontendTestText(target)
+  }
+}
+
+/** もうあるファイルの中で、足りないガワを探すコース（behavior は basics と alternatives、フロントの choreography は goals） */
+export const SHELL_COURSES: Readonly<Partial<Record<ScaffoldKind, readonly Course[]>>> = {
+  behavior: ["basics", "alternatives"],
+  frontendChoreography: ["goals"]
+}
+
+/** 足りないガワ（コースごと。コースは定義の順、シーンは定義の順） */
+export interface MissingShells {
+  readonly course: Course
+  readonly keys: readonly string[]
+}
+
+/** found（`<コース>/<鍵>`）に無い、そのコースのシーン。足りないものの無いコースは、含めない */
+export function missingShells(
+  usecase: UsecaseDef,
+  courses: readonly Course[],
+  found: ReadonlySet<string>
+): MissingShells[] {
+  return coursesWithScenes(usecase, courses)
+    .map((course) => ({
+      course,
+      keys: keysOf(usecase, course).filter((k) => !found.has(`${course}/${k}`))
+    }))
+    .filter((m) => m.keys.length > 0)
+}
+
+/** 1 つのファイルの結果 */
+export type ScaffoldFileResult =
+  | { readonly kind: ScaffoldKind; readonly path: string; readonly state: "created" }
+  | {
+      readonly kind: ScaffoldKind
+      readonly path: string
+      readonly state: "exists"
+      /** 足りないガワ（見ないファイルと、足りないものが無いときは、空） */
+      readonly missing: readonly MissingShells[]
+      /** 鍵が読めず、足りないガワを言えない */
+      readonly unreadable: boolean
+    }
+
+/** 1 つのユースケースの結果 */
+export interface ScaffoldUsecaseResult {
+  readonly target: ScaffoldTarget
+  /** SCAFFOLD_KINDS の順 */
+  readonly files: readonly ScaffoldFileResult[]
+}
+
+/** 足りないガワの見出しの、足す所 */
+const MISSING_PLACE: Readonly<Record<Course, string>> = {
+  basics: "behavior に足す",
+  alternatives: "behavior に足す",
+  goals: "mutation に足す"
+}
+
+/** 数のまとめ */
+export interface ScaffoldCounts {
+  readonly created: number
+  readonly existing: number
+  readonly missing: number
+}
+
+export function scaffoldCounts(results: readonly ScaffoldUsecaseResult[]): ScaffoldCounts {
+  let created = 0
+  let existing = 0
+  let missing = 0
+  for (const r of results) {
+    for (const f of r.files) {
+      if (f.state === "created") created++
+      else {
+        existing++
+        for (const m of f.missing) missing += m.keys.length
+      }
+    }
+  }
+  return { created, existing, missing }
+}
+
+/**
+ * 標準出力の文（scaffold-typescript.md の 5 節）。ユースケースごとに、作ったファイル、もうあったファイル、足りないガワ、
+ * 登録が要るもの。並びは、`<ドメイン>.<ユースケース>` の順、ファイルは SCAFFOLD_KINDS の順。終わりに、数のまとめと、
+ * （作ったファイルがあれば）整形の命令を流すことを、1 行ずつ
+ */
+export function formatScaffold(results: readonly ScaffoldUsecaseResult[]): string {
+  const nameOf = (r: ScaffoldUsecaseResult): string => `${r.target.domain}.${r.target.usecase.name}`
+  const sorted = [...results].sort((a, b) => compareStrings(nameOf(a), nameOf(b)))
+  const lines: string[] = []
+  for (const r of sorted) {
+    lines.push(nameOf(r))
+    for (const f of r.files) {
+      if (f.state === "created") {
+        lines.push(`  作った: ${f.path}`)
+        continue
+      }
+      lines.push(`  もうある: ${f.path}`)
+      if (f.unreadable) {
+        lines.push(
+          `    鍵が読めないので、足りないガワを言えない（鍵は、keys から取り出した別名で書く）`
+        )
+        continue
+      }
+      for (const m of f.missing) {
+        lines.push(`    足りない ${m.course}（${MISSING_PLACE[m.course]}）:`)
+        const scenes = m.keys.map((key) => ({ course: m.course, key }))
+        lines.push(...shellLines(r.target, scenes, "      "))
+      }
+    }
+    if (r.files.some((f) => f.state === "created")) {
+      const names = r.files.flatMap((f) =>
+        f.state !== "created"
+          ? []
+          : f.kind === "backendChoreography"
+            ? [backendChoreographyName(r.target.usecase)]
+            : f.kind === "frontendChoreography"
+              ? [frontendChoreographyName(r.target.usecase)]
+              : []
+      )
+      lines.push(`  登録が要る: ${["ユースケースの表", "権限の表", ...names].join("、")}`)
+    }
+  }
+  const counts = scaffoldCounts(results)
+  lines.push(
+    `作った ${counts.created}、もうあった ${counts.existing}、足りないガワ ${counts.missing}`
+  )
+  if (counts.created > 0) {
+    lines.push(
+      `次に: プロダクトの整形の命令（Prettier など）を流す（雛形は、決まった 1 つの形で出す）`
+    )
+  }
+  return `${lines.join("\n")}\n`
+}
+
+/** 「まだ書いていない」の印の 1 つ（ファイルの中の、`throw new Error("NotImplementedYet: …")`） */
+export interface NotImplementedMark {
+  readonly file: string
+  /** 1 から数える行 */
+  readonly line: number
+  /** Error に渡した文字 */
+  readonly text: string
+}
+
+/** 印を数える、1 つのユースケース */
+export interface MarkUsecase {
+  readonly domain: string
+  readonly usecase: UsecaseDef
+}
+
+/** 定義に合った印（SPEC 8.4 節） */
+export interface PendingMark {
+  readonly usecase: string
+  readonly course: Course
+  readonly scene: string
+  readonly file: string
+  readonly line: number
+}
+
+/**
+ * 印のうち、`<ドメイン>.<ユースケース>` と `<シーン>` が、定義にあるものだけ（scaffold-typescript.md の 7 節）。
+ * コースは、定義で、その鍵を持つ初めのコース。並びは、ユースケースの名前、シーンの定義の順、ファイル、行の順
+ */
+export function pendingMarks(
+  marks: readonly NotImplementedMark[],
+  usecases: readonly MarkUsecase[]
+): PendingMark[] {
+  const prefix = `${NOT_IMPLEMENTED}: `
+  const found: (PendingMark & { order: number })[] = []
+  for (const mark of marks) {
+    if (!mark.text.startsWith(prefix)) continue
+    const rest = mark.text.slice(prefix.length)
+    const slash = rest.indexOf("/")
+    if (slash < 0) continue
+    const name = rest.slice(0, slash)
+    const scene = rest.slice(slash + 1)
+    const target = usecases.find((u) => `${u.domain}.${u.usecase.name}` === name)
+    if (target === undefined) continue
+    const order = target.usecase.scenes.findIndex((s) => s.key === scene)
+    const def = target.usecase.scenes[order]
+    if (def === undefined) continue
+    found.push({
+      usecase: target.usecase.name,
+      course: def.course,
+      scene,
+      file: mark.file,
+      line: mark.line,
+      order
+    })
+  }
+  return found
+    .sort(
+      (a, b) =>
+        compareStrings(a.usecase, b.usecase) ||
+        a.order - b.order ||
+        compareStrings(a.file, b.file) ||
+        a.line - b.line
+    )
+    .map((m) => ({
+      usecase: m.usecase,
+      course: m.course,
+      scene: m.scene,
+      file: m.file,
+      line: m.line
+    }))
+}
+
+/** check の、ユースケースの行の下に出す文（ユースケースの名前ごと。並びは pendingMarks の順） */
+export function pendingLines(marks: readonly PendingMark[]): Map<string, string[]> {
+  const out = new Map<string, string[]>()
+  for (const m of marks) {
+    const list = out.get(m.usecase) ?? []
+    list.push(`まだ書いていない: ${m.course}/${m.scene}（${m.file}）`)
+    out.set(m.usecase, list)
+  }
+  return out
+}

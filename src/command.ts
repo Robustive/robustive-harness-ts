@@ -8,7 +8,7 @@ import {
   unlinkSync,
   writeFileSync
 } from "node:fs"
-import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path"
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path"
 import {
   DEFAULT_MAX_WIDTH,
   FORMAT_VERSION,
@@ -52,7 +52,19 @@ import {
   DEFAULT_RULES_OUT,
   RULES_FILE,
   rulesCopy,
-  type RulesSource
+  type RulesSource,
+  NOT_IMPLEMENTED,
+  SCAFFOLD_KINDS,
+  SHELL_COURSES,
+  formatScaffold,
+  missingShells,
+  pendingLines,
+  pendingMarks,
+  scaffoldText,
+  type ScaffoldFileResult,
+  type ScaffoldKind,
+  type ScaffoldTarget,
+  type ScaffoldUsecaseResult
 } from "./core/index.js"
 import {
   DIAGRAM_COMMANDS,
@@ -67,6 +79,7 @@ import { parseEntrySpec, readEntries, type EntrySpec } from "./read/entries.js"
 import { readTypeEntities } from "./read/entities.js"
 import { loadProject, type Project } from "./read/project.js"
 import { packageRules } from "./read/rules.js"
+import { readHandlerKeys, readNotImplementedMarks } from "./read/scaffold.js"
 import { readScenesFile } from "./read/scenes.js"
 import {
   DEFAULT_SUBJECTS,
@@ -85,6 +98,7 @@ export const USAGE = `使い方: robustive generate <Scenes のファイル…> 
         robustive generate|update|check [<Scenes のファイル…>] [--config <設定のファイル>]
                    [--relayout、--accept-regressed（update だけ）] [--strict（check だけ）]
         robustive rules sync|check [--config <設定のファイル>]
+        robustive scaffold [<Scenes のファイル…>] [--config <設定のファイル>]
 
   generate                       図の無いシナリオの図だけを、初めて作る。図がもうあるシナリオを、名指し（Scenes の
                                  ファイルを渡す）すれば断り（1）、名指ししなければ、1 行で言って飛ばす（0）。作り直すのは
@@ -94,14 +108,18 @@ export const USAGE = `使い方: robustive generate <Scenes のファイル…> 
   check                          基準（今の図と目次）と、今の定義とコードを比べ、違いを resolved、deviated、
                                  regressed、unchanged に分けて言う（ファイルは書き換えない。訊かない）。落とすのは
                                  regressed、重なり、読めない図。規約の写しがあるか、設定に rules があれば、写しが
-                                 古くないかも見る
+                                 古くないかも見る。--source のコードの「まだ書いていない」の印（NotImplementedYet）を
+                                 数えて言う
   --relayout                     update だけ。今の図の位置を引き継がず、全部を置き直す
   --accept-regressed             update だけ。regressed のシナリオも、書き換える（分かっていて通すとき）
   --strict                       check だけ。unchanged でないもの（resolved、deviated、regressed）か、目次の違い
-                                 （無いを含む）があれば、1（CI のため）
+                                 （無いを含む）か、まだ書いていない印があれば、1（CI のため）
   rules sync                     規約の文を、プロダクトに写す（既定は .claude/rules/${RULES_FILE}）。写し先と
                                  paths: は、設定の rules に書く
   rules check                    規約の写しが、rules sync の作るものと同じかを確かめる（書き換えない）
+  scaffold                       ドメインのあるユースケースの、コードの雛形（behavior、choreography、試験）を作る。
+                                 設定のファイルが要る（置き場は、設定の code）。もうあるファイルは書き換えず、足りない
+                                 シーンのガワを言う
 
   <Scenes のファイル…>           Robustive-ts の Scenes の型を書いた TypeScript のファイル（1 つが、シナリオ 1 つ）
   --source <フォルダかファイル…>  behavior、choreography、画面のコード（.ts、.tsx、.vue）。次の -- で始まる引数までを読む
@@ -377,6 +395,7 @@ export function run(argv: readonly string[], io: Io): number {
     return runDiagramCommand(command as DiagramCommand, rest, io, USAGE)
   }
   if (command === "rules") return runRules(rest, io)
+  if (command === "scaffold") return runScaffold(rest, io)
   if (command !== "generate" && command !== "update" && command !== "check") {
     io.stderr(command === undefined ? USAGE : `知らないコマンド: ${command}\n\n${USAGE}`)
     return 2
@@ -429,10 +448,12 @@ function runDiagrams(command: DiagramsCommand, args: readonly string[], io: Io):
   const { runs, rules } = parsed
   const labels = new Set<DiffLabel>()
   let tocDiffers = false
+  let pending = 0
   for (const options of runs) {
     const r = check(options, io)
     for (const l of r.labels) labels.add(l)
     if (r.tocDiffers) tocDiffers = true
+    pending += r.pending
     code = Math.max(code, r.code)
   }
   // check は、規約の写しも見る（SPEC 8.3 節）。設定に rules があるか、既定の写し先に写しがあるときだけ
@@ -446,11 +467,18 @@ function runDiagrams(command: DiagramsCommand, args: readonly string[], io: Io):
       reasons.push("unchanged でないもの（resolved、deviated、regressed）がある")
     }
     if (tocDiffers) reasons.push("目次が、今の図と違う（か、無い）")
+    const diagramReasons = reasons.length
+    // まだ書いていない印も、--strict だけが落とす（SPEC 8.4 節）
+    if (pending > 0)
+      reasons.push(`まだ書いていない印（${NOT_IMPLEMENTED}）が残っている（${pending}）`)
     if (reasons.length > 0) {
       io.stderr(`誤り: --strict: ${reasons.join("。")}\n`)
-      io.stderr(
-        `直し方: robustive update を、同じ引数（--strict を除く）で流し、作り直した図と目次をコミットする\n`
-      )
+      if (diagramReasons > 0) {
+        io.stderr(
+          `直し方: robustive update を、同じ引数（--strict を除く）で流し、作り直した図と目次をコミットする\n`
+        )
+      }
+      if (pending > 0) io.stderr(`直し方: まだ書いていない所を書き、印の throw を消す\n`)
       code = Math.max(code, 1)
     }
   }
@@ -707,6 +735,8 @@ interface Loaded {
 interface LoadResult {
   readonly items: readonly Loaded[]
   readonly code: CodeResult | null
+  /** `--source` から集めたファイル（check が、まだ書いていない印を探す） */
+  readonly sourceFiles: readonly string[]
 }
 
 /** 定義とコードを読む。読めなければ null（誤りは、標準エラーに出してある） */
@@ -834,7 +864,7 @@ function load(options: GenerateOptions, io: Io): LoadResult | null {
       sourceRead: code !== null
     }
   }))
-  return { items, code }
+  return { items, code, sourceFiles }
 }
 
 /**
@@ -1471,6 +1501,8 @@ interface CheckOutcome {
   readonly labels: ReadonlySet<DiffLabel>
   /** 目次（フォルダの目次か、全体の目次）が、無いか、今の図と違うか（--strict が落とす） */
   readonly tocDiffers: boolean
+  /** まだ書いていない印の数（--strict が落とす） */
+  readonly pending: number
 }
 
 /**
@@ -1480,7 +1512,7 @@ interface CheckOutcome {
  */
 function check(options: GenerateOptions, io: Io): CheckOutcome {
   const read = load(options, io)
-  if (read === null) return { code: 1, labels: new Set(), tocDiffers: false }
+  if (read === null) return { code: 1, labels: new Set(), tocDiffers: false, pending: 0 }
   const { out, maxWidth } = options
   let failed = false
   const red: RedEntry[] = []
@@ -1548,7 +1580,12 @@ function check(options: GenerateOptions, io: Io): CheckOutcome {
   inputs.push(...orphanInputs(options, ownFiles, new Set(read.items.map((i) => i.usecase.name))))
 
   const compared = compareBaseline(inputs)
-  io.stdout(formatComparison(compared, io.color === true))
+  // まだ書いていない印（SPEC 8.4 節）。ドメインは、定義のファイルのあるフォルダの名前。ラベルは変えない
+  const pending = pendingMarks(
+    readNotImplementedMarks(read.sourceFiles),
+    read.items.map((i) => ({ domain: basename(dirname(i.file)), usecase: i.usecase }))
+  )
+  io.stdout(formatComparison(compared, io.color === true, pendingLines(pending)))
   const counts = comparisonCounts(compared)
   if (counts.resolved > 0 || counts.deviated > 0) {
     io.stdout(`直し方: 図を作り直すには、robustive update を、同じ引数で流す\n`)
@@ -1560,7 +1597,189 @@ function check(options: GenerateOptions, io: Io): CheckOutcome {
   printRedList(red, io)
   printUnreadList(read, io)
   const labels = new Set<DiffLabel>(compared.map((c) => c.label))
-  return { code: failed ? 1 : 0, labels, tocDiffers }
+  return { code: failed ? 1 : 0, labels, tocDiffers, pending: pending.length }
+}
+
+/** 雛形の置き場の既定（SPEC 8.6 節。prototype-boilerplate の作り） */
+const CODE_DEFAULTS = {
+  behaviors: "src/implementation/shared/behaviors",
+  backendChoreographies: "src/implementation/backend/choreographies",
+  frontendChoreographies: "src/implementation/frontend-shared/choreographies",
+  testsBackend: "src/implementation/test/backend",
+  testsFrontend: "src/implementation/test/frontend-shared"
+} as const
+
+/** 雛形を作る、1 つのユースケースと、5 つのファイルの道（流したフォルダから見たもの） */
+interface ScaffoldItem {
+  readonly target: ScaffoldTarget
+  readonly paths: Readonly<Record<ScaffoldKind, string>>
+}
+
+/** 雛形の置き場（設定の code。道は、流したフォルダから見たもの） */
+function scaffoldPathsOf(
+  config: RobustiveConfig,
+  pathOf: (p: string) => string
+): (domain: string, usecase: string) => Record<ScaffoldKind, string> {
+  const code = config.code ?? {}
+  const behaviors = pathOf(code.behaviors ?? CODE_DEFAULTS.behaviors)
+  const backend = pathOf(code.backendChoreographies ?? CODE_DEFAULTS.backendChoreographies)
+  const frontend = pathOf(code.frontendChoreographies ?? CODE_DEFAULTS.frontendChoreographies)
+  const tests = code.tests
+  return (domain, usecase) => ({
+    behavior: join(behaviors, domain, `${usecase}.behavior.ts`),
+    backendChoreography: join(backend, domain, `${usecase}.choreography.ts`),
+    frontendChoreography: join(frontend, domain, `${usecase}.choreography.ts`),
+    backendTest:
+      tests === "beside"
+        ? join(backend, domain, `${usecase}.choreography.spec.ts`)
+        : join(pathOf(tests?.backend ?? CODE_DEFAULTS.testsBackend), `${usecase}.spec.ts`),
+    frontendTest:
+      tests === "beside"
+        ? join(frontend, domain, `${usecase}.choreography.spec.ts`)
+        : join(pathOf(tests?.frontend ?? CODE_DEFAULTS.testsFrontend), `${usecase}.spec.ts`)
+  })
+}
+
+/**
+ * `robustive scaffold [<Scenes のファイル…>] [--config <ファイル>]`（SPEC 8.6 節）。設定のファイルが要る。
+ * ドメインのあるユースケースだけ（ドメインの無い定義は、1 行で言って飛ばす。名指しなら 2）。
+ * もうあるファイルは書き換えない（behavior とフロントの choreography は、足りないガワを言う）。
+ * 終わりの符号: 0。使い方の誤りは 2。読めない定義、書けないファイルは 1
+ */
+function runScaffold(args: readonly string[], io: Io): number {
+  if (args.includes("-h") || args.includes("--help")) {
+    io.stdout(USAGE)
+    return 0
+  }
+  let files: { file: string; domain: string | null }[]
+  let config: RobustiveConfig
+  let pathsOf: (domain: string, usecase: string) => Record<ScaffoldKind, string>
+  let named: boolean
+  try {
+    const { configPath, rest } = findConfig(args, io)
+    if (configPath === null) {
+      throw new UsageError(
+        `scaffold は、設定のファイル（${CONFIG_FILE}）が要る（流したフォルダに置くか、--config で渡す）`
+      )
+    }
+    const given: string[] = []
+    for (const arg of rest) {
+      if (arg.startsWith("-")) {
+        throw new UsageError(
+          `知らない引数: ${arg}（scaffold は、Scenes のファイルと --config だけ）`
+        )
+      }
+      given.push(arg)
+    }
+    named = given.length > 0
+    config = loadConfig(configPath)
+    const base = relative(process.cwd(), dirname(resolve(configPath)))
+    const pathOf = (p: string): string => (isAbsolute(p) ? p : join(base, p))
+    pathsOf = scaffoldPathsOf(config, pathOf)
+    const usecases =
+      typeof config.usecases === "string" ? pathOf(config.usecases) : config.usecases.map(pathOf)
+    // ドメインは、usecases のフォルダの直下のフォルダ（configGroups の、根のある組）
+    const groups = configGroups(usecases, pathOf(config.out))
+    files = groups.flatMap((g) =>
+      g.files.map((file) => ({ file, domain: g.root === null ? null : basename(g.out) }))
+    )
+    if (named) {
+      const all = new Map(files.map((f) => [resolve(f.file), f]))
+      const picked: { file: string; domain: string | null }[] = []
+      for (const f of given) {
+        const found = all.get(resolve(f))
+        if (found === undefined) throw new UsageError(`${f} は、設定の usecases に無い`)
+        if (found.domain === null) {
+          throw new UsageError(
+            `${f} は、ドメインが無い（usecases のフォルダの直下のフォルダに無い）。scaffold は、ドメインのあるユースケースだけ`
+          )
+        }
+        if (!picked.includes(found)) picked.push(found)
+      }
+      files = files.filter((f) => picked.includes(f))
+    }
+  } catch (e) {
+    if (e instanceof UsageError || e instanceof ConfigError) {
+      io.stderr(`誤り: ${e.message}\n\n${USAGE}`)
+      return 2
+    }
+    throw e
+  }
+
+  let code = 0
+  const items: ScaffoldItem[] = []
+  const subjects = subjectListOf(config.subjects)
+  for (const { file, domain } of files) {
+    if (domain === null) {
+      io.stdout(`飛ばした: ${file}: ドメインが無い（usecases のフォルダの直下のフォルダに無い）\n`)
+      continue
+    }
+    let result
+    try {
+      result = readScenesFile(file, subjects)
+    } catch (e) {
+      io.stderr(`誤り: ${file}: 読めない（${errorCode(e)}）\n`)
+      code = 1
+      continue
+    }
+    for (const w of result.warnings) io.stderr(`警告: ${file}: ${w}\n`)
+    if (result.usecases.length === 0) {
+      io.stderr(`誤り: ${file}: Scenes の型（type XxxScenes = { basics: … }）が無い\n`)
+      code = 1
+      continue
+    }
+    const module = basename(file, ".ts")
+    for (const usecase of result.usecases) {
+      items.push({ target: { domain, usecase, module }, paths: pathsOf(domain, usecase.name) })
+    }
+  }
+
+  const results: ScaffoldUsecaseResult[] = []
+  for (const { target, paths } of items) {
+    const fileResults: ScaffoldFileResult[] = []
+    for (const kind of SCAFFOLD_KINDS) {
+      const path = paths[kind]
+      if (existsSync(path)) {
+        // もうあるファイルは、書き換えない。behavior とフロントの choreography は、足りないガワを探す
+        const courses = SHELL_COURSES[kind]
+        if (courses === undefined) {
+          fileResults.push({ kind, path, state: "exists", missing: [], unreadable: false })
+          continue
+        }
+        const sceneKeys = new Set(
+          target.usecase.scenes.filter((s) => courses.includes(s.course)).map((s) => s.key)
+        )
+        const found =
+          sceneKeys.size === 0
+            ? new Set<string>()
+            : readHandlerKeys(path, target.usecase.name, sceneKeys)
+        fileResults.push(
+          found === null
+            ? { kind, path, state: "exists", missing: [], unreadable: true }
+            : {
+                kind,
+                path,
+                state: "exists",
+                missing: missingShells(target.usecase, courses, found),
+                unreadable: false
+              }
+        )
+        continue
+      }
+      try {
+        mkdirSync(dirname(path), { recursive: true })
+        writeFileSync(path, scaffoldText(kind, target), "utf8")
+      } catch (e) {
+        io.stderr(`誤り: ${path}: 書けない（${errorCode(e)}）\n`)
+        code = 1
+        continue
+      }
+      fileResults.push({ kind, path, state: "created" })
+    }
+    results.push({ target, files: fileResults })
+  }
+  io.stdout(formatScaffold(results))
+  return code
 }
 
 /** シーンを作る式を、ファイル、行、ユースケース、コース、鍵で見分ける */
