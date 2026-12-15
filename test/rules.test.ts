@@ -164,7 +164,7 @@ const EXPECTED: Readonly<Record<string, Expected & { readonly usecases?: readonl
     usecases: ["src/domain/usecases/library/renewLoan.ts"],
     unread: ["no-table"]
   },
-  // 11. 主語は、一覧にあるものを書く。英語の名前は、キャメルケースと _ で書く
+  // 11. 主語は、一覧にあるものを書く。goals の主語は、システムの側。英語の名前は、キャメルケースと _ で書く
   "subjects-in-config": {
     kind: "good",
     nodes: ["actor:司書"],
@@ -188,6 +188,12 @@ const EXPECTED: Readonly<Record<string, Expected & { readonly usecases?: readonl
     kind: "bad",
     usecases: ["src/domain/usecases/library/renewCard.ts"],
     warning: "主語「ユーザー」が、一覧に無い。設定の subjects に足す"
+  },
+  "goal-subject-actor": {
+    kind: "bad",
+    usecases: ["src/domain/usecases/library/expireHold.ts"],
+    warning:
+      "goals/サービスは取り置きを取り消す: goals のシーンの主語が、アクター（サービス）。バックエンドは／フロントエンドは に直す"
   }
 }
 

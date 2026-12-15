@@ -70,6 +70,7 @@ import { packageRules } from "./read/rules.js"
 import { readScenesFile } from "./read/scenes.js"
 import {
   DEFAULT_SUBJECTS,
+  goalActorScenes,
   subjectListOf,
   unlistedSubjects,
   type SubjectList
@@ -744,6 +745,14 @@ function load(options: GenerateOptions, io: Io): LoadResult | null {
     const file = all.find((u) => u.usecase === usecase)?.file ?? ""
     io.stderr(
       `警告: ${file}: ${usecase.typeName}: ${scene.course}/${scene.key}: 主語「${subject}」が、一覧に無い。設定の subjects に足す\n`
+    )
+  }
+
+  // goals のシーンの主語が、アクターなら、シーンごとに言う（SPEC 4.10 節。図は、今までどおり。check は、落とさない）
+  for (const { subject, usecase, scene } of goalActorScenes(all.map((u) => u.usecase))) {
+    const file = all.find((u) => u.usecase === usecase)?.file ?? ""
+    io.stderr(
+      `警告: ${file}: ${usecase.typeName}: ${scene.course}/${scene.key}: goals のシーンの主語が、アクター（${subject}）。バックエンドは／フロントエンドは に直す\n`
     )
   }
 

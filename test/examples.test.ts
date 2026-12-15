@@ -126,7 +126,8 @@ describe("generate と update のコマンド", () => {
     )
     expect(toc(out)).toBe(toc(DIAGRAMS_DIR))
     // @from の無い代替コースは、実行の終わりの一覧に出す（SPEC 5.2 節）。`サービス` は、既定の一覧のアクター
-    // なので、一覧に無い主語の警告は出ない（SPEC 4.10 節）
+    // なので、一覧に無い主語の警告は出ない。goals の主語は、システムの側なので、goals の主語の警告も出ない
+    // （SPEC 4.10 節）
     expect(stderr.join("")).toBe(
       "入る線の無いシーン（1）:\n  placeOrder: alternatives/システムは注文の控えを送り直す — placeOrder.robustive.svg\n"
     )

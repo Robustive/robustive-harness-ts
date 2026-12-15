@@ -14,6 +14,7 @@ import {
 import {
   DEFAULT_SUBJECTS,
   englishText,
+  goalActorScenes,
   sceneText,
   splitSceneName,
   subjectConflicts,
@@ -419,6 +420,107 @@ export default defineConfig({
     const r = cli(["generate", "--config", join(d, "robustive.config.ts")])
     expect(r.code).toBe(2)
     expect(r.stderr).toContain("知らない欄: subjects.actor")
+  })
+})
+
+describe("goals のシーンの主語が、アクターなら、警告（SPEC 4.10 節）", () => {
+  const GOALS = `export type CloseScenes = {
+  basics: { ユーザは閉じる: {}; サービスは期限を確かめる: {}; 倉庫係は数える: {} }
+  alternatives: { サービスは知らせる: {}; システムは記録する: {} }
+  goals: {
+    サービスは注文を取り消す: {}
+    取り消せない場合_ユーザは結果を見る: {}
+    倉庫係は棚を閉じる: {}
+    バックエンドは注文を取り消す: {}
+    フロントエンドは結果を出す: {}
+    システムは結果を出す: {}
+    名前に主語が無い: {}
+  }
+}
+export type CloseEnScenes = {
+  basics: { userClicksClose: {}; serviceChecksSchedule: {} }
+  alternatives: { serviceNotifies: {} }
+  goals: {
+    serviceCancelsOrder: {}
+    userSeesResult: {}
+    failed_serviceRetries: {}
+    backendCancelsOrder: {}
+    frontendShowsResult: {}
+    systemShowsResult: {}
+  }
+}
+`
+  const goalWarnings = (stderr: string): string[] =>
+    stderr
+      .split("\n")
+      .filter((l) => l.includes("goals のシーンの主語が、アクター"))
+      // 設定で流すと、ファイルの道は、流したフォルダからの相対の道になる
+      .map((l) => l.replace(/^警告: \S*uc\/close\.ts: /, "警告: uc/close.ts: "))
+
+  it("シーンごとに、渡した順。basics／alternatives のアクターと、システムの側の goals は、含めない", () => {
+    const list = subjectListOf({ actors: ["倉庫係"] })
+    const us = parseScenesSource("c.ts", GOALS, list).usecases
+    expect(goalActorScenes(us).map((x) => [x.subject, x.scene.key])).toEqual([
+      ["サービス", "サービスは注文を取り消す"],
+      ["ユーザ", "取り消せない場合_ユーザは結果を見る"],
+      ["倉庫係", "倉庫係は棚を閉じる"],
+      ["service", "serviceCancelsOrder"],
+      ["user", "userSeesResult"],
+      ["service", "failed_serviceRetries"]
+    ])
+    // 一覧に無い主語（倉庫係を足さないとき）は、一覧に無い主語の警告だけ
+    const plain = parseScenesSource("c.ts", GOALS).usecases
+    expect(goalActorScenes(plain).map((x) => x.scene.key)).not.toContain("倉庫係は棚を閉じる")
+  })
+
+  it("generate が、標準エラーに言う。図は、今までどおり（コントロール）。check は 0 のまま", () => {
+    const d = freshDir()
+    write(join(d, "uc", "close.ts"), GOALS)
+    const scenes = "uc/close.ts"
+    write(
+      join(d, "robustive.config.ts"),
+      `import { defineConfig } from "robustive-harness-ts"
+export default defineConfig({
+  usecases: ["uc/close.ts"],
+  out: "diagrams",
+  subjects: { actors: ["倉庫係"] }
+})
+`
+    )
+    const config = join(d, "robustive.config.ts")
+    const g = cli(["generate", "--config", config])
+    expect(g.code).toBe(0)
+    const tail = "バックエンドは／フロントエンドは に直す"
+    expect(goalWarnings(g.stderr)).toEqual([
+      `警告: ${scenes}: CloseScenes: goals/サービスは注文を取り消す: goals のシーンの主語が、アクター（サービス）。${tail}`,
+      `警告: ${scenes}: CloseScenes: goals/取り消せない場合_ユーザは結果を見る: goals のシーンの主語が、アクター（ユーザ）。${tail}`,
+      `警告: ${scenes}: CloseScenes: goals/倉庫係は棚を閉じる: goals のシーンの主語が、アクター（倉庫係）。${tail}`,
+      `警告: ${scenes}: CloseEnScenes: goals/serviceCancelsOrder: goals のシーンの主語が、アクター（service）。${tail}`,
+      `警告: ${scenes}: CloseEnScenes: goals/userSeesResult: goals のシーンの主語が、アクター（user）。${tail}`,
+      `警告: ${scenes}: CloseEnScenes: goals/failed_serviceRetries: goals のシーンの主語が、アクター（service）。${tail}`
+    ])
+    const ids = readDiagramData(
+      readFileSync(join(d, "diagrams", "close.robustive.svg"), "utf8")
+    )?.rows.map((x) => x.id)
+    expect(ids).toContain("control:goals/サービスは注文を取り消す")
+    expect(ids).toContain("control:goals/倉庫係は棚を閉じる")
+    expect(ids).not.toContain("actor:倉庫係->control:goals/倉庫係は棚を閉じる")
+
+    const c = cli(["check", "--config", config])
+    expect(c.code).toBe(0)
+    expect(goalWarnings(c.stderr)).toHaveLength(6)
+    expect(c.stdout).not.toContain("regressed  close")
+    const strict = cli(["check", "--config", config, "--strict"])
+    expect(strict.code).toBe(0)
+  })
+
+  it("一覧に無い主語の goals は、一覧に無い主語の警告だけ", () => {
+    const d = freshDir()
+    const scenes = write(join(d, "uc", "close.ts"), GOALS)
+    const r = cli(["generate", scenes, "--out", join(d, "out")])
+    expect(r.code).toBe(0)
+    expect(goalWarnings(r.stderr).some((l) => l.includes("倉庫係"))).toBe(false)
+    expect(r.stderr).toContain("主語「倉庫係」が、一覧に無い")
   })
 })
 

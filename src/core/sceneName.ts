@@ -206,6 +206,26 @@ export function unlistedSubjects(
   return out
 }
 
+/**
+ * 主語がアクターの、goals のシーン（SPEC 4.10 節。`サービスは…`、`ユーザは…`、設定で足したアクター。英語も）。
+ * シーンごとに 1 つ。並びは、渡した順（ユースケースの順、シーンの順）。図は、今までどおり（コントロール）
+ */
+export function goalActorScenes(
+  usecases: readonly UsecaseDef[]
+): { subject: string; usecase: UsecaseDef; scene: SceneDef }[] {
+  const out: { subject: string; usecase: UsecaseDef; scene: SceneDef }[] = []
+  for (const usecase of usecases) {
+    for (const scene of usecase.scenes) {
+      if (scene.course !== "goals") continue
+      if (scene.subject !== "user" && scene.subject !== "actor") continue
+      const name = scene.subjectName ?? null
+      if (name === null) continue
+      out.push({ subject: name, usecase, scene })
+    }
+  }
+  return out
+}
+
 /** `SignInScenes` → `signIn`。型の名前が `Scenes` で終わらなければ null */
 export function usecaseNameOf(typeName: string): string | null {
   const m = /^(.+)Scenes$/.exec(typeName)
