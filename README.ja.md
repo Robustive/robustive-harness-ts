@@ -1,0 +1,531 @@
+# robustive-harness-ts
+
+[English](README.md)
+
+Robustive-ts の Scenes の定義（`type XxxScenes = { basics: …; alternatives: …; goals: … }`）から、ロバストネス図を作る CLI です。
+
+- 図は SVG です。GitHub やエディタのプレビュー、ブラウザで、画像としてそのまま見られます。
+- 同じファイルの中に、記号の位置をデータとして 1 要素 1 行で持ちます。位置を動かすと、git の差分にその行だけが出ます。
+- 位置は人が直せます。直した位置は、図を作り直しても残ります。
+- 図の中身（何があり、何につながるか）の正は、Scenes の定義と behavior です。図のファイルは位置だけを持ちます。`check` で、コミットした図（基準）と、今の定義とコードを比べ、何が変わったかを、種類（`resolved`、`deviated`、`regressed`）に分けて確かめられます。
+
+見本の図（見本のアプリの `signIn`。`examples/app/` のコードから作ったもの）:
+
+![signIn のロバストネス図](examples/app/diagrams/signIn.robustive.svg)
+
+ほかの見本は [examples/diagrams/](examples/diagrams/) と [examples/app/diagrams/](examples/app/diagrams/) にあります。
+
+仕様と決定は [docs/SPEC.md](docs/SPEC.md)、仕組みの細かい説明は [docs/specifications/](docs/specifications/README.md) にあります。
+
+## 入れ方
+
+npm のパッケージの名前は `robustive-harness-ts`、命令は `robustive` です。まだ npm には公開していません。今は、リポジトリを取ってきて作ります。Node 20 以上と yarn 4 が要ります。
+
+```bash
+yarn install && yarn build
+```
+
+`dist/cli.js` ができます。このリポジトリの直下では、`robustive` の代わりに `node dist/cli.js` として流します。パッケージ（`robustive-harness-ts`）として入れれば、命令の名前は `robustive` です。以下の例は、`robustive <命令>` の形で書きます。
+
+## 使い方
+
+図を作る・比べる命令は、役目で分かれています。エージェントが、比べずに図を作り直すことの無いようにするためです。
+
+| 命令 | 役目 | 書き換えるか |
+| --- | --- | --- |
+| `generate` | 図の無いシナリオ（Scenes のファイル 1 つ）の図を、初めて作ります | 無い図を作るだけです |
+| `update` | 今ある図と比べてから、作り直します | 比べたあとで書き換えます |
+| `check` | 比べるだけです | 書き換えません |
+
+プロダクトの根に設定のファイル（`robustive.config.ts`。[下](#設定のファイル-robustiveconfigts)）を置けば、どの命令も、引数なしで流せます。
+
+### generate: 図の無いシナリオの図を作る
+
+```bash
+# Scenes の定義だけから作る
+robustive generate examples/scenes/placeOrder.ts --out diagrams
+
+# コードからも読む（つながり、操作を受ける画面、goals の行き先、型の宣言の @entity）
+robustive generate \
+  examples/app/src/domain/usecases/account/signIn.ts \
+  examples/app/src/domain/usecases/shop/placeOrder.ts \
+  examples/app/src/domain/usecases/shop/restock.ts \
+  --source examples/app/src \
+  --project examples/app/tsconfig.json \
+  --entry "MCP=エージェント:examples/app/src/agent/tools.ts" \
+  --entry "Timer=サービス:examples/app/src/jobs" \
+  --out diagrams/app
+```
+
+図は、ユースケースごとに `<ユースケース>.robustive.svg` として出します（`SignInScenes` なら `signIn.robustive.svg`）。1 つの画面から 2 つ以上の操作が始まるユースケースは、操作ごとの図に分けます（[図が分かれる決まり](#図が分かれる決まり)）。
+
+- 図がもうあるシナリオは作りません。Scenes のファイルを名指しして、その図がもうあれば、何も書かずに断ります（終わりの符号は 1）。作り直すのは `update` です。
+- 名指ししない（設定のファイルの全部を流す）ときは、図の無いシナリオだけを作り、もうあるものは `飛ばした:` と 1 行で言って飛ばします（0）。
+- 作ったシナリオは、`check` と同じ形のログに、`deviated`（図が無い）と出ます。
+- `--relayout` は渡せません（引数の誤りで、2 です）。
+
+| 引数 | 意味 |
+| --- | --- |
+| `<Scenes のファイル…>` | Scenes の型を書いた TypeScript のファイル（1 つ以上） |
+| `--source <フォルダかファイル…>` | behavior、フロントの choreography、画面のコード（`.ts`、`.tsx`、`.vue`）。フォルダを渡すと、その下の全部を読みます。次の `-` で始まる引数までを読みます。試験のファイル（`*.spec.*`、`*.test.*`）と `.d.ts` は読みません |
+| `--project <tsconfig>` | 使う側の `tsconfig.json`。値と型を、ファイルをまたいでたどるのに使います |
+| `--trigger <名前>` | ユースケースを始める関数の名前（既定は `trigger`）。`--source` と一緒に使います |
+| `--navigate <名前>` | 画面を移る関数の名前（既定は `navigateTo`）。`--source` と一緒に使います |
+| `--views <名前>` | 画面の一覧の値の名前（既定は `Views`）。`--source` と一緒に使います |
+| `--out <フォルダ>` | 図を書くフォルダ。既定は、今のフォルダ |
+| `--max-width <数>` | 図の横幅の上限（既定は 1200。`0` で上限なし）。基本コースの並びが上限に届くと、下の段へ折り返します |
+| `--relayout` | `update` だけ。今の図の位置を引き継がず、全部を置き直します |
+| `--root <フォルダ>` | 全体の目次（`<フォルダ>/README.md`）も作ります。`--out` は、このフォルダのすぐ下であること |
+| `--entry "<バウンダリ>=<アクター>:<ファイルかフォルダ>"` | 画面の外の入口（MCP の道具、定期のジョブなど）。いくつでも渡せます（[画面の外の入口](#画面の外の入口--entry)） |
+| `--config <ファイル>` | 設定のファイルの場所（既定は、流したフォルダの `robustive.config.ts`） |
+
+渡すものによって、図に出るものが変わります。
+
+| 渡すもの | 図に出るもの |
+| --- | --- |
+| Scenes のファイルだけ | 基本コースの並びと、注記（`@from`、`@boundary`、`@actor`、`@entity`）で書いたもの。操作を受けるバウンダリは、`@boundary` が無ければ、ユースケースの名前になります。goals の先は「（元の画面）」です |
+| `--source` も | 上に加えて、behavior から読んだつながり、画面のコードから読んだ「操作を受けるバウンダリ」、goals の処理から読んだ移る先 |
+| `--project` も | 上に加えて、型の宣言に付けた `@entity`、`Boundaries` の値の `name`（移る先と、操作を受けるバウンダリの名前） |
+| `--entry` も | 上に加えて、画面の外の入口（入口のアクターとバウンダリ） |
+
+### update: 比べてから、作り直す
+
+```bash
+robustive update examples/scenes/placeOrder.ts --out examples/diagrams
+```
+
+引数は `generate` と同じで、ほかに `--relayout` と `--accept-regressed` を渡せます。`check` と同じに比べ、同じ形のログを標準出力に出してから、図と目次を書き換えます。
+
+- 位置は引き継ぎます（[位置を手で直す](#位置を手で直す)）。`--relayout` を付けると、全部を置き直します。
+- 図の無いシナリオも作ります（`deviated`（図が無い）と言います）。
+- **`regressed` のシナリオは、書き換えません。** そのシナリオだけを止め、ほかは書き換えます。1 つでも止めたら、終わりの符号は 1 です。分かっていて通すとき（シナリオを変えて、未実装の赤が出た図を、人のレビューに出すときなど）は、`--accept-regressed` を付けます。
+- **端末では、書き換える前に訊きます**（`図を作り直しますか？ [Y/n]`）。`n` なら、書き換えずに 0 で終わります。端末でないとき（エージェント、CI、パイプ）は、訊かずに書き換えます。
+- 書いたファイルは `作った: <ファイル>`、消したファイルは `消した: <ファイル>` と言います。作り直したシナリオの、もう作らない図（分け方が変わって残った、分けた図）は消します。定義の無くなったユースケースの図は消しません（`check` が `deviated` と言うので、人か、エージェントが消します）。
+
+細かい動きは [docs/specifications/generate-update-check.md](docs/specifications/generate-update-check.md) にあります。
+
+### check: 基準と比べて、何が変わったかを言う
+
+```bash
+robustive check examples/scenes/placeOrder.ts --out examples/diagrams
+```
+
+引数は `generate` と同じです。基準は、出力先にある図のファイルと目次（コミットして、人がレビューで認めたもの）です。`check` は、今の定義とコードから作った図の中身を、基準と、ユースケースごとに比べ、違いを種類に分けて、標準出力に言います。位置や、折り返しなど絵の文だけの違いは、違いにしません。
+
+| ラベル | 色 | 当たるもの |
+| --- | --- | --- |
+| `regressed` | 赤 | 悪くなった。基準に無い赤（呼び出し箇所の無い操作、入る線の無いシーン）が出た。基準の目次に無い、読めなかった式が出た |
+| `resolved` | 緑 | 埋まった。基準にあった赤や、読めなかった式が消えた。仮のバウンダリ（「呼び出し箇所なし」、「（元の画面）」）が、名前のある画面に置き換わった |
+| `deviated` | 黄 | 流れが、基準から外れた。記号や線が増えた・減った・名前が変わった。図の無いユースケース。定義の無くなったユースケースの図が残っている |
+| `unchanged` | 水色 | 違いが無い |
+
+```text
+unchanged  placeOrder
+deviated   restock
+  deviated   線が増えた: システムは数え直した在庫を保存する → システムは入荷を記録する
+unchanged  signIn
+resolved 0、deviated 1、regressed 0、unchanged 2
+直し方: 図を作り直すには、robustive update を、同じ引数で流す
+```
+
+- ユースケースごとに 1 行（そのユースケースの違いのうち、いちばん重いラベル）、その下に違いを 1 つ 1 行、終わりに数のまとめです。
+- 色は、標準出力が端末のときだけ付けます（環境変数 `NO_COLOR` があれば、付けません）。意味は、いつもラベルの文字で言います。
+- 赤の一覧と、読めなかった式の一覧（行の番号つき）、図の見た目の警告は、標準エラーに出します。
+
+| 終わりの符号 | 意味 |
+| --- | --- |
+| 0 | `regressed` が無い（`resolved` と `deviated` だけなら、0。コミットした図が古いままでも通します） |
+| 1 | `regressed` がある。記号、名前、線の文字が重なっている。図のデータが読めない、図の形の版が違う。規約の写しが無い、または、古い（[rules sync、rules check](#rules-syncrules-check-規約の文をプロダクトに写す)） |
+| 2 | 引数の誤り |
+
+余る図、目次が無い・違うこと、線の交わりなどの見た目の警告は、落としません。`check` は、ファイルを書き換えませんし、訊きもしません。
+
+**`--strict`** を付けると、`unchanged` でないもの（`resolved`、`deviated`、`regressed`）が 1 つでもあれば、1 で終わります。目次だけが違う・無いときも、1 です。CI で、図を作り直さずに出された PR を止めるためのものです。
+
+比べ方と出し方の細かい所は [docs/specifications/check.md](docs/specifications/check.md) にあります。
+
+### 目次: 図の一覧
+
+`generate` と `update` は、図のほかに、出力先のフォルダに、目次（`README.md`）を書きます。GitHub などでフォルダを開くと、そのまま見えます。見本: [examples/diagrams/README.md](examples/diagrams/README.md)、[examples/app/diagrams/README.md](examples/app/diagrams/README.md)
+
+- 1 行めは、印（`<!-- robustive: この目次は、generate と update が作る。手で直さない -->`）です。印の無い `README.md` がもうあれば、人の文書として、書き換えずに警告します。
+- 頭に、誤り（赤）のまとめ、次に、読めなかった式の節「警告（数）」、そのあと、ユースケースごとの表（`| 図 | 誤り | 作成 | ブランチ | コミット |`）です。作成、ブランチ、コミットは、その図を作った日時と、元になったブランチとハッシュです（中身が変わった図の行だけを書き換えます）。
+- `check` は、目次の「警告」の節を、読めなかった式の基準にします。
+- 図が多いときは、ドメインなどのフォルダに分けて流し（`--out <根>/<フォルダ>`）、`--root <根>` を付けると、根に、全体の目次も作ります（`robustive generate <Scenes のファイル…> --source src --out docs/robustness-diagrams/arrangement --root docs/robustness-diagrams`）。
+
+細かい決まりは [docs/specifications/toc.md](docs/specifications/toc.md) にあります。
+
+### 設定のファイル: robustive.config.ts
+
+プロダクトの根に `robustive.config.ts` を置くと、引数の全部と、画面の外の入口を、ファイルに書けます。`robustive generate`、`robustive update`、`robustive check` を、引数なしで流せます（プロダクトの `package.json` は、`"gen:diagram": "robustive generate"`、`"check": "robustive check"` と書くだけです）。見本: [examples/app/robustive.config.ts](examples/app/robustive.config.ts)
+
+```ts
+import { defineConfig } from "robustive-harness-ts"
+
+export default defineConfig({
+  usecases: "src/domain/usecases",
+  source: ["src/implementation", "src/presentation"],
+  project: "tsconfig.json",
+  out: "docs/robustness-diagrams",
+  entries: [
+    { boundary: "MCP", actor: "エージェント", files: ["src/implementation/agent-frontend/mcp/tools.ts"] },
+    // Google の OAuth の戻りだけは、robustiveHandler を通らず、ここからシーンを始める
+    {
+      boundary: "OAuthコールバック",
+      actor: "Google",
+      files: ["src/implementation/backend/middlewares/signInHandler.ts"]
+    }
+  ]
+})
+```
+
+| 欄 | 中身 | 当たる引数 |
+| --- | --- | --- |
+| `usecases` | 定義のある所（必須）。フォルダか、ファイルの並び | Scenes のファイル |
+| `out` | 図を出すフォルダ（必須） | `--out`（ドメインがあれば `--root`） |
+| `source` | behavior、choreography、画面のコードのフォルダかファイル（文字の並び） | `--source` |
+| `project` | 使う側の `tsconfig.json` | `--project` |
+| `entries` | 画面の外の入口。`{ boundary, actor, files }` の並び | `--entry` |
+| `maxWidth`、`trigger`、`navigate`、`views` | 同じ名前の引数と同じ | `--max-width` など |
+| `rules` | 規約の写し先と、`paths:` の指定（[rules sync、rules check](#rules-syncrules-check-規約の文をプロダクトに写す)） | （引数は無い） |
+
+- 道は、設定のファイルのあるフォルダから見たものです。
+- `usecases` がフォルダのときは、直下の `.ts` のうち、定義（`<名前>Scenes` の型）のあるものを `out` に出します。直下のフォルダ（1 段だけ）はドメインとして、`out/<ドメイン>` に出し、`out` に全体の目次を書きます。
+- 入口の例外: `entries` に渡したファイルの中では、処理の外でシーンを作ってよい（`R.<domain>.<usecase>.<コース>.<シーン>(…)` を、その入口から入るシーンとして読みます）。理由を、コメントで書いておけます。
+- 設定のファイルがあるとき、Scenes のファイルを渡すと、そのユースケースだけを流します。一緒に渡せる引数は、`generate` が Scenes のファイルと `--config`、`update` がそれに `--relayout` と `--accept-regressed`、`check` が Scenes のファイル、`--config`、`--strict` です。ほかの引数を渡すと、引数の誤り（2）です。
+- 知らない欄、型の違う値、必須の欄の不足、読めない設定のファイルも、引数の誤り（2）です。どの欄かを言います。
+- 設定のファイルからの import は、`robustive-harness-ts` からのものだけにしてください。
+- 同じ意味の引数で流したときと、図も目次も、1 バイトも違いません。
+
+細かい所は [docs/specifications/config-file.md](docs/specifications/config-file.md) にあります。
+
+### rules sync、rules check: 規約の文をプロダクトに写す
+
+robustive-harness-ts が何を手がかりにコードを読むかを書いた規約の文（[rules/typescript.md](rules/typescript.md)）を、プロダクトに写します。写しは生成物なので、手で直さないでください。
+
+```bash
+robustive rules sync    # 写す（既定は .claude/rules/robustive-typescript.md）。中身が同じなら書きません
+robustive rules check   # 写しが、rules sync の作るものと同じかを確かめます（書き換えません）
+```
+
+道具の名前を `robustive-d` から改めたので、写しのファイルの名前も変わりました。古い写し（`robustive-d-typescript.md`）は読みませんし、消しません。プロダクトの側で消して、`rules sync` し直してください。
+
+渡せる引数は `--config <設定のファイル>` だけです。写し先と、写しの頭の `paths:` は、設定のファイルの欄 `rules` に書きます（どちらも省けます）。
+
+```ts
+rules: {
+  out: ".claude/rules", // 写し先のフォルダ（設定のファイルのあるフォルダから見た道）
+  paths: { typescript: ["src/**/*.ts", "src/**/*.tsx", "src/**/*.vue"] } // 書いたとおりに写します
+}
+```
+
+設定のファイルが無いか、欄 `rules` が無ければ、流したフォルダ（設定があれば、そのフォルダ）の `.claude/rules` に、`paths:` 無しで写します。
+
+`rules check` は、写しが無いか、違えば 1 で終わり、`直し方: robustive rules sync を流す` と出します。robustive-harness-ts を上げて規約の文が変わったときも、1 になります。
+
+`check` も、写しを見ます。設定に欄 `rules` があるか、既定の写し先に写しがあるときに、`rules check` と同じことを見て、違えば 1 で終わります。どちらも無ければ、見ません。`generate` と `update` は、写しを見ませんし、書きません。
+
+### show、move、label、name、split、merge: 図を見る・直す
+
+図のファイルだけを読みます（定義とコードは要りません）。エージェントが、シェルから、図の悪い所を知り、直すためのものです。直すコマンドは、[エディタ](editor/README.md)と同じ関数を通すので、エディタで同じ操作をした結果と 1 バイトも違いません。直した図に `update` を流しても、位置は引き継がれます。
+
+```bash
+robustive show <図のファイル…> [--json] [--max-width <数>]   # 大きさ、記号、線、警告と直し方の手がかり
+robustive move <図> <記号の id> <列>,<行>                   # 記号を升（左上。0 から）へ
+robustive label <図> <線の id> <t>                         # 線の文字を線に沿って（0.2 から 0.8、0.05 刻み）
+robustive name <図> <記号の id> below|above|left|right     # 名前の側
+robustive split <図> <記号の id>                           # アクター、終わりのシーンを分ける
+robustive merge <図> <記号の id>                           # 分けたものを、同じ名前の全部、1 つめへまとめる
+```
+
+- 直すコマンドは、図のファイルを書き換え、`直した: <図>` と、警告の数の前と後（`警告: 4 → 0（4 減った）`）を出します。
+- 置けないとき（ほかのものと重なる、図の左か上の外、id が無い、分けられない記号）は、書き換えずに、`誤り:` で理由を出して、終わりの符号 1。使い方の誤りは 2。
+- `merge` の残る 1 つめは、今の升のままです。ほかの所に置くなら、そのあと `move` します。
+- `label` の線の id は、`show` の線の id（`label:` を付けても同じ）です。
+- `--max-width` は、`show` の横幅の警告と、直したあとの置き直しに使います（既定は 1200）。
+
+`show` の文は、そのままシェルに貼れるように、id を単引用符で囲んで出します。id には `->`（`>` はシェルでは書き出し）、日本語、`#`、空白が入ることがあるので、コマンドに渡すときも単引用符で囲みます（id に `'` があれば `'\''` にします）。
+
+```console
+$ robustive show diagrams/schedule.robustive.svg
+図: diagrams/schedule.robustive.svg
+  ユースケース: schedule（始まり: alternatives/ユーザは定期の回を元に戻す）
+  大きさ: 13 列 × 18 行（1 升は 64×60 px。升は 0 から数え、記号は左上の升から 2×2 升を占める）
+  記号（13）: id、種類、升（列,行）、名前の側、名前
+    'actor:ユーザ'  アクター  0,0  下  「ユーザ」
+    'boundary:TaskSchedules'  バウンダリ  1,16  下  「定期タスク」
+    …
+  線（12）: id、文字の位置 t、文字
+    'actor:ユーザ->boundary:TaskSchedules'  t=0.25  「ユーザは定期の回を元に戻す」
+    …
+  警告（4）:
+    - 記号が、つながる相手から遠い（2）: … — 直し方: robustive move 'diagrams/schedule.robustive.svg' 'boundary:TaskSchedules' 3,0（相手の近くの空いた升）。全部を置き直すなら update --relayout
+    …
+$ robustive move diagrams/schedule.robustive.svg 'boundary:TaskSchedules' 3,0
+直した: diagrams/schedule.robustive.svg
+警告: 4 → 0（4 減った）
+$ robustive label diagrams/schedule.robustive.svg 'actor:ユーザ->boundary:TaskSchedules' 0.4
+```
+
+`--json` は、図ごとの配列です。
+
+```json
+[
+  {
+    "file": "diagrams/schedule.robustive.svg",
+    "usecase": "schedule",
+    "start": "alternatives/ユーザは定期の回を元に戻す",
+    "size": [13, 18],
+    "cell": [64, 60],
+    "nodes": [{ "id": "actor:ユーザ", "kind": "actor", "label": "ユーザ", "at": [0, 0], "name": "below" }],
+    "edges": [
+      {
+        "id": "actor:ユーザ->boundary:TaskSchedules",
+        "from": "actor:ユーザ",
+        "to": "boundary:TaskSchedules",
+        "labels": ["ユーザは定期の回を元に戻す"],
+        "basics": false,
+        "label": { "id": "label:actor:ユーザ->boundary:TaskSchedules", "t": 0.25 }
+      }
+    ],
+    "warnings": [
+      {
+        "kind": "far",
+        "count": 2,
+        "items": ["actor:ユーザ", "boundary:TaskSchedules"],
+        "text": "記号が、つながる相手から遠い（2）: …",
+        "hint": "直し方: robustive move 'diagrams/schedule.robustive.svg' 'boundary:TaskSchedules' 3,0（…）",
+        "moves": [{ "id": "boundary:TaskSchedules", "at": [3, 0] }]
+      }
+    ]
+  }
+]
+```
+
+記号の `error`（赤）は、赤の記号だけが持ちます。エンティティへの線は `"entity": true` を持ち、動かせません。警告の `kind` は、`covered-end`（線の文字が矢印を隠す）、`crossing`（線の交わり）、`name-crossing`（線が名前を通る）、`over-width`（横幅）、`far`（遠い記号。`moves` は、この順に動かす先の案）、`empty-rows`（記号の無い行）です。
+
+### CI で使う
+
+図と目次をリポジトリに持ち（基準）、CI で `check` を流すと、悪くなったもの（`regressed`）だけで落ち、埋まったもの（`resolved`）と、流れの外れ（`deviated`）は、通してログに残ります。ログは、そのまま PR に貼れる文です。
+
+```bash
+robustive check                 # 設定のファイルがあるとき
+robustive check <Scenes のファイル…> --source <フォルダ> --project <tsconfig> --out <図のフォルダ>
+```
+
+- CI は端末でないので、色を付けません（`check` は、端末でも訊きません）。
+- 図を作り直さずに出された PR を止めるには、`check --strict` を流します（`unchanged` でないものか、目次の違いがあれば落ちます）。手元では、`--strict` なしで流します（落とすのは `regressed` だけです）。
+- `deviated` が出たら、`update` で作り直した図をコミットして PR に入れ、`update` が標準出力に言う違いのログを、PR の説明に貼れます（作り直したあとの `check` は `unchanged` になるので、ログは `update` の出力から取ります）。
+- 図を作り直して、違いを基準に入れるときは、`update` を流して、図と目次をコミットします（PR の差分で、人がレビューします）。分かっていて残す赤や、読めなかった式も、基準に入っていれば落ちません（増えた分だけで落ちます）。`regressed` のシナリオは、`update` が書き換えないので、実装を直すか、分かっていて通すなら `update --accept-regressed` を流します。
+
+## 図の読み方
+
+| 記号 | 何か |
+| --- | --- |
+| アクター（人の形） | 操作する人。`ユーザは` のシーンの主語。名前は、注記 `@actor` が無ければ「ユーザ」。画面の外の入口のアクター（`--entry` の `<アクター>`）と、主語が `ユーザ`、`システム`、`サービス` のどれでもないシーンの主語（「PMOは…」の PMO）も、アクターです |
+| バウンダリ（縦の線の付いた円） | 画面。アクターの操作を受ける画面と、goals の結果を見せる画面。画面の外の入口（`MCP`、`Timer` など）も、バウンダリです |
+| コントロール（矢印の付いた円） | `システムは`、`サービスは` のシーンと、goals のシーン |
+| エンティティ（下に線の付いた円） | `@entity` の印が付いた型。それを使うコントロールと、線でつなぎます |
+
+- **図は、ふつう、左から右へ流れます**（基本コースを横に並べます）。基本コースが短く、代替コースが何段も続く図は、上から下へ流れることがあります。
+- **緑の線は基本コース**（`basics` の並び）です。ほかの線は黒です。基本コースの最後から、条件の無い goals へ入る線も緑です。
+- `ユーザは` のシーンへは、basics の並びの順では線を引きません。ユーザの操作は、いつもアクターから始まります。
+- **赤は、シナリオの誤り**（どこからもつながらないシーン）です。
+  - **「呼び出し箇所なし」の赤いバウンダリ**は、画面から呼ばれていない操作です。`--source` でコードを読んだのに、その `ユーザは` のシーンを始める呼び出しが無く、`@boundary` もありません。誤りなのは、呼び出す画面が無いことです。`--source` が無いときは、誤りにしません。
+  - **赤い記号と名前**は、入る線の無い代替コースか goals のシーンです（コードにも `@from` にも、来る元がありません）。
+- **線の文字**: アクターからバウンダリへの線には、操作の文（`ユーザは…` のシーンの名前）が付きます。シーンの名前が `◯◯の場合_…` なら、そのシーンへ入る線に、条件の文字（`◯◯の場合`）が付きます。条件の文字のある線は、分岐です。
+- goals のコントロールの先には、結果を見せる画面を置きます。画面を移らない goals の先は「（元の画面）」です。
+- 線が交わる所では、片方の線（基本コースでない方）が小さな半円で飛び越えます。同じ 2 つの記号を行きと帰りで結ぶ 2 本の線は、少しずらして平行に引きます。
+- 名前は、ふつうは記号の下に置きます。線が名前の上を通るときは、記号の上か、横（右か左）に置くことがあります。
+
+### 置き方
+
+- 基本コースに、アクターの操作（`ユーザは…`）が 2 つ以上あるときは、**操作ごとに行を分けます**（見本: [examples/diagrams/registerMember.robustive.svg](examples/diagrams/registerMember.robustive.svg)）。同じアクターが 2 つ以上の行の操作をするときは、原則、アクターは 1 つのままです（見本: [examples/diagrams/reserveSeat.robustive.svg](examples/diagrams/reserveSeat.robustive.svg)）。込むときだけ、行ごとにアクターを出し（id は `actor:<名前>#<n>`）、同じ名前のアクターが 2 つ出ます。同じ人です。
+- 2 つ以上のシーンから入る**終わりのシーン**（goals と、次のシーンへ進まない代替コースのシーン）は、**入る元ごとに、記号を 1 つずつ**置きます（長い線が図を横切らないように）。同じ名前のコントロールが 2 つ以上出ますが、同じシーンです。見本: [examples/diagrams/placeOrder.robustive.svg](examples/diagrams/placeOrder.robustive.svg) の「システムはエラーを通知する」
+- どちらの形（まとめた形、分けた形）かは、図のファイルが持ち、作り直しでも保ちます。エディタや `split`／`merge` で切り替えられます。`check` は、どの形でも、合っているとします。
+- 線の交わりや、線が名前の上を通る所があるときは、層に分ける置き方も試します。
+
+置き方の細かい所は [docs/specifications/layout.md](docs/specifications/layout.md) にあります。
+
+### 図が分かれる決まり
+
+条件の文字の無い線が、1 つのバウンダリから 2 本以上出るとき（1 つの画面から 2 つ以上の操作が始まるとき）、その先がどの線へ進むのかが読めなくなります。そのユースケースは、**始まりの操作ごとに 1 枚**に分けます。
+
+- ファイルの名前は `<ユースケース>.<始まりのシーンの名前>.robustive.svg` です。見本: [examples/app/diagrams/](examples/app/diagrams/) の `placeOrder.*.robustive.svg`
+- 同じ操作を 2 つ以上の画面が始めるときは、1 つのバウンダリにまとめます（名前は `カート / 品物` のように ` / ` で並べます）。
+- どの始まりからも着けないシーンは、`<ユースケース>.つながりの無いシーン.robustive.svg` にまとめて出し、警告します。
+- コントロールから条件の無い線が 2 本以上出るときは、分けずに警告します。
+
+細かい決まりは [docs/specifications/split-diagrams.md](docs/specifications/split-diagrams.md) にあります。
+
+## コードから読むもの
+
+コードは読むだけで、実行しません。どう書けば読めるか（書き方の決まり）は、[rules/typescript.md](rules/typescript.md) にあります。読み方の細かい所は [docs/specifications/reading-code.md](docs/specifications/reading-code.md) にあります。
+
+- **behavior: シーンのつながり**: シーンの名前を鍵にした処理の表（`[B.X]: () => …`）の、処理の中の `scenario.(basics|alternatives|goals).Y(…)` を拾い、「X から Y へ」の線にします。同じファイルの中の関数も、たどります。拾えないつながり（別のファイルの関数の中など）は、コードを、読める形（その振る舞いの処理の中でシーンを作る形）に直します。注記 `@from` は、線を足しますが、読めなかった式の警告は、消しません。
+
+  ```ts
+  const { basics: B } = R.account.signIn.keys
+  export const behavior = {
+    [B.ユーザはサインインボタンを押す]: () => scenario.just(scenario.basics.システムは資格を確かめる())
+  }
+  ```
+
+- **画面のコード: 操作を受けるバウンダリ**: `trigger(R.<domain>.<usecase>.<コース>.<シーン>(…))` の呼び出しがあるファイルが、その操作を受けるバウンダリです（`.ts`、`.tsx` と、`.vue` の `<script>` の中）。`--project` があるときは、画面の一覧（既定は `Views`）を読み、名前を `Boundaries` の名前にそろえます。
+
+  ```ts
+  export const Boundaries = {
+    signIn: { name: "サインイン", path: "/sign-in" },
+    cart: { name: "カート", path: "/cart" }
+  } as const
+
+  export const Views = defineViews(Boundaries, {
+    signIn: { component: SignIn },
+    cart: { component: () => import("./CartPage") }
+  })
+  ```
+
+- **goals の処理: 移る先の画面**: goals の鍵（`[G.X]`）ごとの処理の中の `navigateTo(…)` を読みます。
+
+  | goals の処理 | 先に置くバウンダリ |
+  | --- | --- |
+  | `navigateTo(…)` の引数が `name` を持つ値（`Boundaries` の項目） | その `name`（`--project` で値をたどります） |
+  | `navigateTo(…)` の引数がそれ以外（道の文字、定数） | 引数の文字をそのまま名前にしたもの |
+  | `navigateTo` を呼んでいない | 「（元の画面）」 |
+  | goals に注記 `@boundary <名前>` がある | 上のどれよりも優先して、その名前 |
+
+`R.<domain>.<usecase>` の `<usecase>` が、Scenes の型の名前（`SignInScenes` なら `signIn`）と合うものだけを使います。
+
+### 画面の外の入口（--entry）
+
+ユースケースは、画面のほかからも始まります（エージェントが MCP の道具から呼ぶ、定期のジョブが呼ぶ）。そのコードには `trigger(…)` が無いので、`--entry "<バウンダリ>=<アクター>:<ファイルかフォルダ>"`（か、設定のファイルの `entries`）で、どのコードが、どの入口かを渡します。
+
+```bash
+--entry "MCP=エージェント:src/agent/tools.ts" --entry "Timer=サービス:src/jobs"
+```
+
+入口のコードは、入るシーンを、データで持ちます。`usecase` と `scene` のプロパティを持つオブジェクトを読みます（`course` と `domain` は、あっても無くてもよい）。
+
+```ts
+const FIX_STOCK = { domain: "shop", usecase: "restock", course: "alternatives", scene: "エージェントは在庫の数を直す" }
+```
+
+- 図では、**アクター → 入口のバウンダリ → 入るシーン**です。入口のあるシーンは、「呼び出し箇所なし」にも、入る線の無いシーン（赤）にもしません。
+- 主語が `ユーザ`、`システム`、`サービス` のどれでもないシーン（「PMOは会話に返事をする」）は、入口のデータに無ければ、主語をアクターとし、アクターから、そのコントロールへ、直に線を引きます。
+- HTTP の道から入るもの（画面が `fetch` で呼ぶ）は、読みません。定義に `@boundary` を書いてください。
+- 見本: [examples/app/diagrams/](examples/app/diagrams/) の `restock.*.robustive.svg`（コードは [examples/app/src/agent/tools.ts](examples/app/src/agent/tools.ts) と [examples/app/src/jobs/restockJob.ts](examples/app/src/jobs/restockJob.ts)）
+
+## 注記
+
+Scenes の型の JSDoc に書きます。どれも、自動で読めない所を補うためのものです。
+
+| タグ | 付ける所 | 意味 |
+| --- | --- | --- |
+| `@actor <名前>` | `ユーザは` のシーン | この操作を行うアクター |
+| `@boundary <名前>` | `ユーザは` のシーン、goals のシーン | この操作を受けるバウンダリ。goals では、移る先の画面。コードから読んだ名前より優先します |
+| `@from <シーン>` | 代替コースと goals のシーン | このシーンへ来る、元のシーン |
+| `@entity [名前]` | 型の宣言、シーンの引数 | エンティティである印。名前が無ければ、型の名前（引数に付けたときは、引数の名前） |
+
+```ts
+export type PlaceOrderScenes = {
+  basics: {
+    /** @boundary カートの画面 */
+    ユーザは注文ボタンを押す: { cartId: string }
+    システムは在庫を確かめる: {
+      /** @entity 在庫 */
+      stock: { itemId: string; count: number }[]
+    }
+  }
+  alternatives: {
+    /** @from システムは在庫を確かめる */
+    在庫がない場合_システムは入荷待ちを案内する: Empty
+  }
+  goals: { … }
+}
+```
+
+型の宣言に付けた `@entity`（`/** @entity アカウント */ export type AccountRecord = { … }`）を読むには、`--project` が要ります。引数の型が配列、`| null`、入れ子の入れ物でも、中の型に印があれば拾います。
+
+## 位置を手で直す
+
+図のファイルの頭の `<metadata id="robustive-d">` に、データが 1 要素 1 行、id の順で並んでいます。
+
+```text
+{"format":2,"usecase":"saveNote","cell":[64,60],"size":[11,4]}
+{"id":"actor:ユーザ","kind":"actor","at":[0,2],"label":"ユーザ"}
+{"id":"actor:ユーザ-&gt;boundary:メモの画面","kind":"edge","from":"actor:ユーザ","to":"boundary:メモの画面","basics":true,"labels":["ユーザは保存ボタンを押す"]}
+{"id":"boundary:メモの画面","kind":"boundary","at":[3,2],"label":"メモの画面"}
+{"id":"entity:メモ@basics/システムはメモを保存する","kind":"entity","at":[5,0],"label":"メモ","for":["control:basics/システムはメモを保存する"],"name":"above"}
+{"id":"label:actor:ユーザ-&gt;boundary:メモの画面","kind":"label","t":0.5}
+```
+
+記号の行は、升（`at`）と名前（`label`）を持ちます。赤で描く誤りの記号は、`"error":true` を持ちます。画面から呼ばれていない操作のバウンダリの id は、`boundary:呼び出し箇所なし@<コース>/<シーンの鍵>` です。線の行（`"kind":"edge"`）は、元と先、基本コースか（`basics`）、線の文字（`labels`）を持ちます。エンティティへの線は、エンティティの `for` から分かるので、行を持ちません。1 行めの `size` は、図の大きさ（升の列の数、行の数）です。名前と線は定義から作るもので、エディタが図のファイルだけから描き直すために持っています（直しても、`update` が定義から書き直します）。
+
+位置は、[エディタ](editor/README.md)（VS Code の拡張）で、記号、線の文字、名前を掴んで動かせます（記号は升から升へ、線の文字は線に沿って、名前は記号の上下左右へ）。[図を見る・直す](#showmovelabelnamesplitmerge-図を見る直す)コマンドでも直せます。文として直すこともできます。人が直せるのは、次の値です。直したら、同じ引数で `update` を流します。データに合わせて、絵が描き直されます。
+
+| 値 | 意味 |
+| --- | --- |
+| `at` | 記号の升（列、行）。記号は升の 2 × 2 を占めます |
+| `name` | 名前を記号の上に出すとき `"above"`、右か左に出すとき `"right"`、`"left"`。下のときは書きません |
+| `t` | 線の文字の位置。元の記号から先の記号への割合（0 から 1。エディタでは、CLI が選ぶ範囲の 0.2 から 0.8 を、0.05 刻みで）。文字は線に沿って動きます |
+
+- 作り直しでは、同じ id のものの位置（`at`、`name`、`t`、エンティティの組み分け `for`）を引き継ぎます。点数が悪くても動かしません。
+- 定義に足したシーンや線だけを、今ある記号を動かさずに、つながる相手の近くの空いた所へ置きます。名前を変えた記号（赤い「呼び出し箇所なし」が画面のバウンダリに変わったときなど）は、前の記号の位置を継ぎます。
+- 何も変わっていなければ、出力は 1 バイトも変わりません。
+- 直した位置がほかのものと重なるときは、そのものだけを置き直し、警告を出します。
+- 全部を置き直したいときは、`update` に `--relayout` を付けます。
+- データの形の版（`format`）が違うファイルは、位置を引き継がずに置き直し、1 行で知らせます。
+
+引き継ぎの細かい所（入れ替わった記号の見分け方、新しい記号の置き場、まとめた形と分けた形を文として直す方法）は [docs/specifications/layout.md](docs/specifications/layout.md) にあります。
+
+## 警告の読み方
+
+標準エラーに、行の頭の言葉で分けて出します。
+
+| 頭 | 意味 |
+| --- | --- |
+| `誤り:` | 作れない、または `check` が落とす理由（重なり、読めない図）。終わりの符号は 1（引数の誤りは 2） |
+| `警告:` | 図は作れたが、見てほしい所 |
+| `知らせ:` | 置き直したこと。目次が無い、今の図と違うこと（`check`） |
+| `直し方:` | `check` が落ちたときの直し方（`check` の標準出力の終わりにも、図を作り直す直し方を出します） |
+
+よく出る警告:
+
+| 警告 | 何が起きているか | どうするか |
+| --- | --- | --- |
+| `入る線が（コードにも @from にも）無いので、線なしで置く` | 代替コースか goals の `ユーザは` のシーンへ来る元が読めない（赤くしないもの） | behavior に処理を書くか、`@from` で補う |
+| `@from のシーン「…」が見つからない` | `@from` に書いた名前のシーンが、定義に無い | 名前を直す |
+| `… に、シーン「…」が無い` | コードの呼び出しや処理の鍵に、定義に無いシーンがある | 定義かコードを直す |
+| `trigger の引数から、ユースケースのシーンが読めない` | 始める呼び出しの引数が、`R.<domain>.<usecase>.<コース>.<シーン>(…)` の形でなく、シーンを返す同じファイルの関数でも、関数の引数の中継でもない | 形を合わせるか、`@boundary` で補う |
+| `trigger の引数から、ユースケースが分からない` | 引数はシーンを作る形（`….<コース>.<シーン>(…)`）だが、ユースケースが読めない（`G[kind].…`、オブジェクトの別名に無いプロパティなど） | `R.<domain>.<usecase>` か、その別名を使う |
+| `trigger の引数の、ユースケース（X.y）が分からない` | `X.y.<コース>.<シーン>(…)` の `X` が、このファイルの変数（領域の別名 `const X = R.<domain>` でも、オブジェクトの別名でもない）で、`y` が定義に無い | `R.<domain>.<usecase>` か、その別名を使う |
+| `… は、移る先が 2 つ以上ある。初めの「…」を使う` | 1 つの goals の処理に `navigateTo` が 2 つ以上ある | 違うなら `@boundary` で補う |
+| `画面の一覧「Views」が、--source の中に見つからない` | `--project` はあるが、画面の一覧が読めない。バウンダリはファイルの名前になる | `--source` に一覧のファイルを含めるか、`--views` で名前を渡す |
+| `… から、条件の無い線が N 本出る` | 1 つのコントロールから、分岐でない線が 2 本以上出る | 定義（基本コースに、別々の操作を並べていないか）か、コードの読み方を見る |
+| `どの始まりからも着けないシーン（…）を、… にまとめた` | 分けた図のどれにも入らないシーンがある | 入る線を、コードか `@from` で補う |
+| `記号が、つながる相手から遠い` | 記号の、いちばん近い相手との距離（記号の幅 2 升を 1 とする、縦と横の和）が 5 以上。位置を引き継いだとき、新しい記号が遠くに置かれた図など。`check`、`show` と、位置を引き継いだ `update` が出す | 手がかりの `move` を流す（相手の近くの、動かせると確かめた升）。全部を置き直すなら `update --relayout` |
+| `図の中に、記号の無い行が続く` | 記号のある行の間で、記号の無い行が 3 行以上続く | 下の記号を `move` で上へ詰める（遠い記号を動かすと、消えることが多い） |
+| `図の横幅（…）が、上限（…）を超えた` | 記号と線の文字が、上限の中に収まらなかった | `--max-width` を広げるか、そのままにする |
+| `引数「…」の @entity は、コントロールでないシーンなので出さない` | `ユーザは` のシーン（か、入口から入る主語つきのシーン）の引数に `@entity` がある | エンティティは、コントロールにだけつなぐ |
+| `… に、シーン「…」が無い（入口 …）` | `--entry` のコードのデータが、定義に無いシーンか、違うコースを指している | データか定義を直す |
+| `… の入口（…）の、シーンが読めない` | `--entry` のコードのデータの `scene` が、文字でも、鍵の表の値でもない | 文字か `R.<domain>.<usecase>.keys.<コース>.<鍵>` にする |
+| `主語（ユーザは、システムは、サービスは）が無いので、コントロールとして出す` | シーンの名前に、主語（`は`）が無い | 名前に主語を入れる |
+| `目次の印の無い README.md があるので、目次を書かない` | 出力先に、人が書いた `README.md` がある | 目次が要るなら、そのファイルを別の名前にするか、別の出力先を使う |
+
+赤くしたもの（図の誤り。[図の読み方](#図の読み方)）は、1 つずつの警告にせず、`generate`、`update`、`check` は、全部の図を作った（見た）あとに、まとめて一覧にします。種類ごとに、数と、1 つ 1 行（ユースケース、`<コース>/<シーンの鍵>`、出る図のファイルの名前）です。順は、入力のユースケースの順、シーンの並びの順です。1 つも無ければ、何も出しません。この一覧は、終わりの符号を変えません（`check` が、基準に無い赤を `regressed` として落とすのは、標準出力の、基準との違いのほうです）。
+
+```text
+呼び出し箇所の無い操作（1）:
+  placeOrder: alternatives/ユーザは注文を取り消す — placeOrder.ユーザは注文を取り消す.robustive.svg
+入る線の無いシーン（1）:
+  placeOrder: alternatives/システムは注文の控えを送り直す — placeOrder.robustive.svg
+```
+
+| 一覧 | 何が起きているか | どうするか |
+| --- | --- | --- |
+| `呼び出し箇所の無い操作` | `ユーザは` のシーンを始める画面が、コードに無い（`--source` のときだけ）。図では、「呼び出し箇所なし」の赤いバウンダリ | 画面から `trigger` で始めるか、`@boundary` で補う |
+| `入る線の無いシーン` | 代替コースか goals の `ユーザは` でないシーンへ来る元が読めない。図では、記号と名前が赤 | behavior に処理を書くか、`@from` で補う |
+
+## まだ決まっていないこと
+
+まだ決まっていないこと（公開の範囲と時期、`gen:code` の細かい所、ユースケースをまたぐつながりを図に出すか、など）は、[docs/SPEC.md](docs/SPEC.md) の 10 節にあります。

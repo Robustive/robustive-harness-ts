@@ -33,3 +33,5 @@
 | [025](025-check-compares-with-baseline.md) | `check` は、基準との違いを種類に分けて言う | 1.3 節、1.5 節、8.4 節 |
 | [026](026-separate-generate-update-check.md) | `generate`／`update`／`check` を分ける | 8.5 節 |
 | [027](027-name-and-distribution.md) | 名前と、配る単位 | 1.1 節 |
+| [028](028-english-scene-names.md) | 英語のシーンの名前を読む | 4.10 節 |
+| [029](029-subjects-in-config.md) | 主語を、設定のファイルで定義できる一覧にする | 4.10 節、8.2 節 |

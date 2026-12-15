@@ -1,49 +1,53 @@
 # robustive-harness-ts
 
-Robustive-ts の Scenes の定義（`type XxxScenes = { basics: …; alternatives: …; goals: … }`）から、ロバストネス図を作る CLI です。
+[日本語](README.ja.md)
 
-- 図は SVG です。GitHub やエディタのプレビュー、ブラウザで、画像としてそのまま見られます。
-- 同じファイルの中に、記号の位置をデータとして 1 要素 1 行で持ちます。位置を動かすと、git の差分にその行だけが出ます。
-- 位置は人が直せます。直した位置は、図を作り直しても残ります。
-- 図の中身（何があり、何につながるか）の正は、Scenes の定義と behavior です。図のファイルは位置だけを持ちます。`check` で、コミットした図（基準）と、今の定義とコードを比べ、何が変わったかを、種類（`resolved`、`deviated`、`regressed`）に分けて確かめられます。
+A CLI that draws robustness diagrams from Robustive-ts Scenes definitions (`type XxxScenes = { basics: …; alternatives: …; goals: … }`).
 
-見本の図（見本のアプリの `signIn`。`examples/app/` のコードから作ったもの）:
+- Diagrams are SVG. You can view them as plain images on GitHub, in your editor's preview, or in a browser.
+- Each diagram file also stores the symbol positions as data, one element per line. When you move a symbol, the git diff shows only that line.
+- You can fix positions by hand. Your fixes survive when the diagram is regenerated.
+- The source of truth for what a diagram contains (what exists and what connects to what) is the Scenes definitions and the behavior. A diagram file stores only positions. `check` compares the committed diagrams (the baseline) with the current definitions and code, and sorts what changed into kinds (`resolved`, `deviated`, `regressed`).
 
-![signIn のロバストネス図](examples/app/diagrams/signIn.robustive.svg)
+> **Note:** The tool's messages are in Japanese, and so are the scene names in the examples (Robustive-ts scene names are usually written in Japanese). They appear verbatim below, with an English gloss in parentheses where it helps.
 
-ほかの見本は [examples/diagrams/](examples/diagrams/) と [examples/app/diagrams/](examples/app/diagrams/) にあります。
+A sample diagram (`signIn` from the sample app, generated from the code in `examples/app/`):
 
-仕様と決定は [docs/SPEC.md](docs/SPEC.md)、仕組みの細かい説明は [docs/specifications/](docs/specifications/README.md) にあります。
+![Robustness diagram for signIn](examples/app/diagrams/signIn.robustive.svg)
 
-## 入れ方
+More samples are in [examples/diagrams/](examples/diagrams/) and [examples/app/diagrams/](examples/app/diagrams/).
 
-npm のパッケージの名前は `robustive-harness-ts`、命令は `robustive` です。まだ npm には公開していません。今は、リポジトリを取ってきて作ります。Node 20 以上と yarn 4 が要ります。
+The specification and design decisions are in [docs/SPEC.md](docs/SPEC.md) (Japanese). Detailed explanations of how things work are in [docs/specifications/](docs/specifications/README.md) (Japanese).
+
+## Installation
+
+The npm package is `robustive-harness-ts` and the command is `robustive`. It is not published to npm yet; for now, clone the repository and build it. You need Node 20 or later and yarn 4.
 
 ```bash
 yarn install && yarn build
 ```
 
-`dist/cli.js` ができます。このリポジトリの直下では、`robustive` の代わりに `node dist/cli.js` として流します。パッケージ（`robustive-harness-ts`）として入れれば、命令の名前は `robustive` です。以下の例は、`robustive <命令>` の形で書きます。
+This produces `dist/cli.js`. At the root of this repository, run `node dist/cli.js` in place of `robustive`. When you install the package (`robustive-harness-ts`), the command is `robustive`. The examples below use the form `robustive <command>`.
 
-## 使い方
+## Usage
 
-図を作る・比べる命令は、役目で分かれています。エージェントが、比べずに図を作り直すことの無いようにするためです。
+The commands that create and compare diagrams are split by role. This keeps an agent from regenerating diagrams without comparing them first.
 
-| 命令 | 役目 | 書き換えるか |
-| --- | --- | --- |
-| `generate` | 図の無いシナリオ（Scenes のファイル 1 つ）の図を、初めて作ります | 無い図を作るだけです |
-| `update` | 今ある図と比べてから、作り直します | 比べたあとで書き換えます |
-| `check` | 比べるだけです | 書き換えません |
+| Command    | Role                                                                     | Writes files?                         |
+| ---------- | ------------------------------------------------------------------------ | ------------------------------------- |
+| `generate` | Creates the first diagram for a scenario (one Scenes file) that has none | Only creates diagrams that don't exist |
+| `update`   | Compares with the existing diagrams, then regenerates them               | Writes after comparing                |
+| `check`    | Only compares                                                            | Never                                 |
 
-プロダクトの根に設定のファイル（`robustive.config.ts`。[下](#設定のファイル-robustiveconfigts)）を置けば、どの命令も、引数なしで流せます。
+If you put a config file (`robustive.config.ts`, [below](#config-file-robustiveconfigts)) at the root of your product, you can run every command without arguments.
 
-### generate: 図の無いシナリオの図を作る
+### generate: create diagrams for scenarios that have none
 
 ```bash
-# Scenes の定義だけから作る
+# Build from the Scenes definitions only
 robustive generate examples/scenes/placeOrder.ts --out diagrams
 
-# コードからも読む（つながり、操作を受ける画面、goals の行き先、型の宣言の @entity）
+# Also read the code (connections, the screens that receive operations, where goals lead, @entity on type declarations)
 robustive generate \
   examples/app/src/domain/usecases/account/signIn.ts \
   examples/app/src/domain/usecases/shop/placeOrder.ts \
@@ -55,67 +59,69 @@ robustive generate \
   --out diagrams/app
 ```
 
-図は、ユースケースごとに `<ユースケース>.robustive.svg` として出します（`SignInScenes` なら `signIn.robustive.svg`）。1 つの画面から 2 つ以上の操作が始まるユースケースは、操作ごとの図に分けます（[図が分かれる決まり](#図が分かれる決まり)）。
+(`エージェント` means "agent" and `サービス` means "service"; they are actor names.)
 
-- 図がもうあるシナリオは作りません。Scenes のファイルを名指しして、その図がもうあれば、何も書かずに断ります（終わりの符号は 1）。作り直すのは `update` です。
-- 名指ししない（設定のファイルの全部を流す）ときは、図の無いシナリオだけを作り、もうあるものは `飛ばした:` と 1 行で言って飛ばします（0）。
-- 作ったシナリオは、`check` と同じ形のログに、`deviated`（図が無い）と出ます。
-- `--relayout` は渡せません（引数の誤りで、2 です）。
+Each use case gets one diagram, `<usecase>.robustive.svg` (`signIn.robustive.svg` for `SignInScenes`). If two or more operations start from one screen, the use case is split into one diagram per operation ([When a diagram is split](#when-a-diagram-is-split)).
 
-| 引数 | 意味 |
-| --- | --- |
-| `<Scenes のファイル…>` | Scenes の型を書いた TypeScript のファイル（1 つ以上） |
-| `--source <フォルダかファイル…>` | behavior、フロントの choreography、画面のコード（`.ts`、`.tsx`、`.vue`）。フォルダを渡すと、その下の全部を読みます。次の `-` で始まる引数までを読みます。試験のファイル（`*.spec.*`、`*.test.*`）と `.d.ts` は読みません |
-| `--project <tsconfig>` | 使う側の `tsconfig.json`。値と型を、ファイルをまたいでたどるのに使います |
-| `--trigger <名前>` | ユースケースを始める関数の名前（既定は `trigger`）。`--source` と一緒に使います |
-| `--navigate <名前>` | 画面を移る関数の名前（既定は `navigateTo`）。`--source` と一緒に使います |
-| `--views <名前>` | 画面の一覧の値の名前（既定は `Views`）。`--source` と一緒に使います |
-| `--out <フォルダ>` | 図を書くフォルダ。既定は、今のフォルダ |
-| `--max-width <数>` | 図の横幅の上限（既定は 1200。`0` で上限なし）。基本コースの並びが上限に届くと、下の段へ折り返します |
-| `--relayout` | `update` だけ。今の図の位置を引き継がず、全部を置き直します |
-| `--root <フォルダ>` | 全体の目次（`<フォルダ>/README.md`）も作ります。`--out` は、このフォルダのすぐ下であること |
-| `--entry "<バウンダリ>=<アクター>:<ファイルかフォルダ>"` | 画面の外の入口（MCP の道具、定期のジョブなど）。いくつでも渡せます（[画面の外の入口](#画面の外の入口--entry)） |
-| `--config <ファイル>` | 設定のファイルの場所（既定は、流したフォルダの `robustive.config.ts`） |
+- `generate` does not create a diagram for a scenario that already has one. If you name a Scenes file and its diagram already exists, it refuses and writes nothing (exit code 1). Use `update` to regenerate.
+- If you don't name any files (and run everything in the config file), it creates diagrams only for scenarios that have none, and skips the rest with a one-line `飛ばした:` ("skipped:") message (exit code 0).
+- Created scenarios appear as `deviated` (no diagram) in a log with the same format as `check`.
+- `--relayout` is not accepted (it is an argument error, exit code 2).
 
-渡すものによって、図に出るものが変わります。
+| Argument                                       | Meaning                                                                                                                                                                                                                                                                  |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `<scenes-file…>`                               | One or more TypeScript files that declare Scenes types                                                                                                                                                                                                                   |
+| `--source <folder-or-file…>`                   | Behavior, frontend choreography, and screen code (`.ts`, `.tsx`, `.vue`). For a folder, everything under it is read. Reads arguments up to the next one that starts with `-`. Test files (`*.spec.*`, `*.test.*`) and `.d.ts` files are skipped |
+| `--project <tsconfig>`                         | Your project's `tsconfig.json`. Used to follow values and types across files                                                                                                                                                                                             |
+| `--trigger <name>`                             | Name of the function that starts a use case (default `trigger`). Use with `--source`                                                                                                                                                                                     |
+| `--navigate <name>`                            | Name of the function that moves between screens (default `navigateTo`). Use with `--source`                                                                                                                                                                              |
+| `--views <name>`                               | Name of the value that lists the screens (default `Views`). Use with `--source`                                                                                                                                                                                           |
+| `--out <folder>`                               | Folder to write diagrams to. Defaults to the current folder                                                                                                                                                                                                              |
+| `--max-width <number>`                         | Maximum diagram width (default 1200; `0` means no limit). When the basic course reaches the limit, it wraps to the next row                                                                                                                                              |
+| `--relayout`                                   | `update` only. Ignores the positions in the existing diagrams and lays everything out again                                                                                                                                                                              |
+| `--root <folder>`                              | Also writes an overall index (`<folder>/README.md`). `--out` must be a direct subfolder of this folder                                                                                                                                                                   |
+| `--entry "<boundary>=<actor>:<file-or-folder>"` | An entry point outside the screens (an MCP tool, a scheduled job, and so on). You can pass as many as you like ([Entry points outside the screens](#entry-points-outside-the-screens---entry))                                                                     |
+| `--config <file>`                              | Location of the config file (default: `robustive.config.ts` in the folder you run from)                                                                                                                                                                                  |
 
-| 渡すもの | 図に出るもの |
-| --- | --- |
-| Scenes のファイルだけ | 基本コースの並びと、注記（`@from`、`@boundary`、`@actor`、`@entity`）で書いたもの。操作を受けるバウンダリは、`@boundary` が無ければ、ユースケースの名前になります。goals の先は「（元の画面）」です |
-| `--source` も | 上に加えて、behavior から読んだつながり、画面のコードから読んだ「操作を受けるバウンダリ」、goals の処理から読んだ移る先 |
-| `--project` も | 上に加えて、型の宣言に付けた `@entity`、`Boundaries` の値の `name`（移る先と、操作を受けるバウンダリの名前） |
-| `--entry` も | 上に加えて、画面の外の入口（入口のアクターとバウンダリ） |
+What appears in the diagram depends on what you pass.
 
-### update: 比べてから、作り直す
+| What you pass         | What appears in the diagram                                                                                                                                                                                                                       |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Scenes files only     | The basic course, plus whatever the annotations (`@from`, `@boundary`, `@actor`, `@entity`) describe. Without `@boundary`, the boundary that receives an operation is named after the use case. Goals lead to `（元の画面）` ("(the original screen)") |
+| Plus `--source`       | Everything above, plus connections read from the behavior, the boundaries that receive operations (read from screen code), and the screens that goals lead to (read from the goals handlers)                                                       |
+| Plus `--project`      | Everything above, plus `@entity` on type declarations and the `name` of `Boundaries` values (used for the screens goals lead to and the boundaries that receive operations)                                                                         |
+| Plus `--entry`        | Everything above, plus entry points outside the screens (the entry's actor and boundary)                                                                                                                                                           |
+
+### update: compare, then regenerate
 
 ```bash
 robustive update examples/scenes/placeOrder.ts --out examples/diagrams
 ```
 
-引数は `generate` と同じで、ほかに `--relayout` と `--accept-regressed` を渡せます。`check` と同じに比べ、同じ形のログを標準出力に出してから、図と目次を書き換えます。
+`update` takes the same arguments as `generate`, plus `--relayout` and `--accept-regressed`. It compares exactly like `check`, prints the same log to standard output, and then rewrites the diagrams and the index.
 
-- 位置は引き継ぎます（[位置を手で直す](#位置を手で直す)）。`--relayout` を付けると、全部を置き直します。
-- 図の無いシナリオも作ります（`deviated`（図が無い）と言います）。
-- **`regressed` のシナリオは、書き換えません。** そのシナリオだけを止め、ほかは書き換えます。1 つでも止めたら、終わりの符号は 1 です。分かっていて通すとき（シナリオを変えて、未実装の赤が出た図を、人のレビューに出すときなど）は、`--accept-regressed` を付けます。
-- **端末では、書き換える前に訊きます**（`図を作り直しますか？ [Y/n]`）。`n` なら、書き換えずに 0 で終わります。端末でないとき（エージェント、CI、パイプ）は、訊かずに書き換えます。
-- 書いたファイルは `作った: <ファイル>`、消したファイルは `消した: <ファイル>` と言います。作り直したシナリオの、もう作らない図（分け方が変わって残った、分けた図）は消します。定義の無くなったユースケースの図は消しません（`check` が `deviated` と言うので、人か、エージェントが消します）。
+- Positions carry over ([Fixing positions by hand](#fixing-positions-by-hand)). With `--relayout`, everything is laid out again.
+- It also creates diagrams for scenarios that have none (and reports them as `deviated` (no diagram)).
+- **It does not rewrite `regressed` scenarios.** It holds back only those scenarios and rewrites the rest. If it holds back any scenario, the exit code is 1. To let a regression through on purpose (for example, when you changed a scenario and want to send the diagram, red marks for unimplemented parts included, to human review), add `--accept-regressed`.
+- **In a terminal, it asks before writing** (`図を作り直しますか？ [Y/n]`, "Regenerate the diagrams? [Y/n]"). If you answer `n`, it exits with 0 without writing anything. When it is not running in a terminal (an agent, CI, a pipe), it writes without asking.
+- It prints `作った: <file>` ("created:") for each file it writes and `消した: <file>` ("deleted:") for each file it deletes. For a regenerated scenario, it deletes diagrams it no longer produces (split diagrams left over after the split changed). It does not delete diagrams of use cases whose definitions are gone (`check` reports them as `deviated`, so a person or an agent deletes them).
 
-細かい動きは [docs/specifications/generate-update-check.md](docs/specifications/generate-update-check.md) にあります。
+Details are in [docs/specifications/generate-update-check.md](docs/specifications/generate-update-check.md) (Japanese).
 
-### check: 基準と比べて、何が変わったかを言う
+### check: compare with the baseline and report what changed
 
 ```bash
 robustive check examples/scenes/placeOrder.ts --out examples/diagrams
 ```
 
-引数は `generate` と同じです。基準は、出力先にある図のファイルと目次（コミットして、人がレビューで認めたもの）です。`check` は、今の定義とコードから作った図の中身を、基準と、ユースケースごとに比べ、違いを種類に分けて、標準出力に言います。位置や、折り返しなど絵の文だけの違いは、違いにしません。
+`check` takes the same arguments as `generate`. The baseline is the diagram files and the index in the output folder (committed, and approved by a person in review). `check` builds the diagram contents from the current definitions and code, compares them with the baseline use case by use case, sorts the differences into kinds, and prints them to standard output. Differences that only affect the drawing, such as positions or wrapping, don't count.
 
-| ラベル | 色 | 当たるもの |
-| --- | --- | --- |
-| `regressed` | 赤 | 悪くなった。基準に無い赤（呼び出し箇所の無い操作、入る線の無いシーン）が出た。基準の目次に無い、読めなかった式が出た |
-| `resolved` | 緑 | 埋まった。基準にあった赤や、読めなかった式が消えた。仮のバウンダリ（「呼び出し箇所なし」、「（元の画面）」）が、名前のある画面に置き換わった |
-| `deviated` | 黄 | 流れが、基準から外れた。記号や線が増えた・減った・名前が変わった。図の無いユースケース。定義の無くなったユースケースの図が残っている |
-| `unchanged` | 水色 | 違いが無い |
+| Label       | Color | Covers                                                                                                                                                                                                                                      |
+| ----------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `regressed` | Red   | Things got worse. A red mark appeared that is not in the baseline (an operation with no call site, a scene with no incoming edge). An unread scene expression appeared that is not in the baseline index                                      |
+| `resolved`  | Green | Gaps were filled. A red mark or an unread scene expression from the baseline is gone. A placeholder boundary (`呼び出し箇所なし` ("no call site"), `（元の画面）` ("(the original screen)")) was replaced by a named screen                     |
+| `deviated`  | Yellow | The flow moved away from the baseline. Symbols or edges were added, removed, or renamed. A use case has no diagram. A diagram remains for a use case whose definition is gone                                                                |
+| `unchanged` | Cyan  | No differences                                                                                                                                                                                                                              |
 
 ```text
 unchanged  placeOrder
@@ -126,36 +132,38 @@ resolved 0、deviated 1、regressed 0、unchanged 2
 直し方: 図を作り直すには、robustive update を、同じ引数で流す
 ```
 
-- ユースケースごとに 1 行（そのユースケースの違いのうち、いちばん重いラベル）、その下に違いを 1 つ 1 行、終わりに数のまとめです。
-- 色は、標準出力が端末のときだけ付けます（環境変数 `NO_COLOR` があれば、付けません）。意味は、いつもラベルの文字で言います。
-- 赤の一覧と、読めなかった式の一覧（行の番号つき）、図の見た目の警告は、標準エラーに出します。
+(`線が増えた` means "edge added". `直し方:` means "how to fix:"; this line says "to regenerate the diagrams, run robustive update with the same arguments".)
 
-| 終わりの符号 | 意味 |
-| --- | --- |
-| 0 | `regressed` が無い（`resolved` と `deviated` だけなら、0。コミットした図が古いままでも通します） |
-| 1 | `regressed` がある。記号、名前、線の文字が重なっている。図のデータが読めない、図の形の版が違う。規約の写しが無い、または、古い（[rules sync、rules check](#rules-syncrules-check-規約の文をプロダクトに写す)） |
-| 2 | 引数の誤り |
+- Each use case gets one line (the most severe label among its differences), followed by one line per difference, and a summary of counts at the end.
+- Colors are used only when standard output is a terminal (and not when the `NO_COLOR` environment variable is set). The label text always carries the meaning.
+- The list of red marks, the list of unread scene expressions (with line numbers), and warnings about how the diagrams look go to standard error.
 
-余る図、目次が無い・違うこと、線の交わりなどの見た目の警告は、落としません。`check` は、ファイルを書き換えませんし、訊きもしません。
+| Exit code | Meaning                                                                                                                                                                                                                                                           |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0         | No `regressed` (only `resolved` and `deviated` still give 0, so it passes even when the committed diagrams are out of date)                                                                                                                                       |
+| 1         | Something is `regressed`. Symbols, names, or edge labels overlap. Diagram data can't be read, or the diagram format version differs. The copy of the coding rules is missing or out of date ([rules sync, rules check](#rules-sync-rules-check-copy-the-coding-rules-into-your-product)) |
+| 2         | Argument error                                                                                                                                                                                                                                                    |
 
-**`--strict`** を付けると、`unchanged` でないもの（`resolved`、`deviated`、`regressed`）が 1 つでもあれば、1 で終わります。目次だけが違う・無いときも、1 です。CI で、図を作り直さずに出された PR を止めるためのものです。
+Extra diagrams, a missing or outdated index, and warnings about appearance such as crossing edges don't cause a failure. `check` never writes files and never asks questions.
 
-比べ方と出し方の細かい所は [docs/specifications/check.md](docs/specifications/check.md) にあります。
+With **`--strict`**, `check` exits with 1 if anything is not `unchanged` (`resolved`, `deviated`, or `regressed`). It also exits with 1 when only the index differs or is missing. This is for CI, to stop PRs that were opened without regenerating the diagrams.
 
-### 目次: 図の一覧
+How the comparison works and how results are printed is covered in [docs/specifications/check.md](docs/specifications/check.md) (Japanese).
 
-`generate` と `update` は、図のほかに、出力先のフォルダに、目次（`README.md`）を書きます。GitHub などでフォルダを開くと、そのまま見えます。見本: [examples/diagrams/README.md](examples/diagrams/README.md)、[examples/app/diagrams/README.md](examples/app/diagrams/README.md)
+### Index: the list of diagrams
 
-- 1 行めは、印（`<!-- robustive: この目次は、generate と update が作る。手で直さない -->`）です。印の無い `README.md` がもうあれば、人の文書として、書き換えずに警告します。
-- 頭に、誤り（赤）のまとめ、次に、読めなかった式の節「警告（数）」、そのあと、ユースケースごとの表（`| 図 | 誤り | 作成 | ブランチ | コミット |`）です。作成、ブランチ、コミットは、その図を作った日時と、元になったブランチとハッシュです（中身が変わった図の行だけを書き換えます）。
-- `check` は、目次の「警告」の節を、読めなかった式の基準にします。
-- 図が多いときは、ドメインなどのフォルダに分けて流し（`--out <根>/<フォルダ>`）、`--root <根>` を付けると、根に、全体の目次も作ります（`robustive generate <Scenes のファイル…> --source src --out docs/robustness-diagrams/arrangement --root docs/robustness-diagrams`）。
+Besides the diagrams, `generate` and `update` write an index (`README.md`) to the output folder. GitHub and similar sites show it when you open the folder. Samples: [examples/diagrams/README.md](examples/diagrams/README.md), [examples/app/diagrams/README.md](examples/app/diagrams/README.md)
 
-細かい決まりは [docs/specifications/toc.md](docs/specifications/toc.md) にあります。
+- The first line is a marker (`<!-- robustive: この目次は、generate と update が作る。手で直さない -->`, "this index is written by generate and update; do not edit by hand"). If a `README.md` without the marker already exists, the tool treats it as a person's document, leaves it alone, and warns.
+- The index starts with a summary of errors (red marks), then a section `警告（N）` ("warnings (N)") for unread scene expressions, then a table per use case (`| 図 | 誤り | 作成 | ブランチ | コミット |`: diagram, errors, created, branch, commit). Created, branch, and commit are when the diagram was made and the branch and hash it was made from (only rows for diagrams whose contents changed are rewritten).
+- `check` uses the index's warnings section as the baseline for unread scene expressions.
+- When you have many diagrams, run the tool per folder (such as per domain) with `--out <root>/<folder>`, and add `--root <root>` to also write an overall index at the root (`robustive generate <scenes-file…> --source src --out docs/robustness-diagrams/arrangement --root docs/robustness-diagrams`).
 
-### 設定のファイル: robustive.config.ts
+The detailed rules are in [docs/specifications/toc.md](docs/specifications/toc.md) (Japanese).
 
-プロダクトの根に `robustive.config.ts` を置くと、引数の全部と、画面の外の入口を、ファイルに書けます。`robustive generate`、`robustive update`、`robustive check` を、引数なしで流せます（プロダクトの `package.json` は、`"gen:diagram": "robustive generate"`、`"check": "robustive check"` と書くだけです）。見本: [examples/app/robustive.config.ts](examples/app/robustive.config.ts)
+### Config file: robustive.config.ts
+
+Put `robustive.config.ts` at the root of your product to keep all the arguments, and the entry points outside the screens, in a file. Then you can run `robustive generate`, `robustive update`, and `robustive check` without arguments (your product's `package.json` only needs `"gen:diagram": "robustive generate"` and `"check": "robustive check"`). Sample: [examples/app/robustive.config.ts](examples/app/robustive.config.ts)
 
 ```ts
 import { defineConfig } from "robustive-harness-ts"
@@ -167,7 +175,7 @@ export default defineConfig({
   out: "docs/robustness-diagrams",
   entries: [
     { boundary: "MCP", actor: "エージェント", files: ["src/implementation/agent-frontend/mcp/tools.ts"] },
-    // Google の OAuth の戻りだけは、robustiveHandler を通らず、ここからシーンを始める
+    // Only the Google OAuth callback starts scenes here, without going through robustiveHandler
     {
       boundary: "OAuthコールバック",
       actor: "Google",
@@ -177,72 +185,72 @@ export default defineConfig({
 })
 ```
 
-| 欄 | 中身 | 当たる引数 |
-| --- | --- | --- |
-| `usecases` | 定義のある所（必須）。フォルダか、ファイルの並び | Scenes のファイル |
-| `out` | 図を出すフォルダ（必須） | `--out`（ドメインがあれば `--root`） |
-| `source` | behavior、choreography、画面のコードのフォルダかファイル（文字の並び） | `--source` |
-| `project` | 使う側の `tsconfig.json` | `--project` |
-| `entries` | 画面の外の入口。`{ boundary, actor, files }` の並び | `--entry` |
-| `maxWidth`、`trigger`、`navigate`、`views` | 同じ名前の引数と同じ | `--max-width` など |
-| `rules` | 規約の写し先と、`paths:` の指定（[rules sync、rules check](#rules-syncrules-check-規約の文をプロダクトに写す)） | （引数は無い） |
+| Field                                  | Contents                                                                                                                  | Matching argument                       |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- |
+| `usecases`                             | Where the definitions are (required). A folder, or a list of files                                                        | Scenes files                            |
+| `out`                                  | Folder to write diagrams to (required)                                                                                    | `--out` (`--root` when there are domains) |
+| `source`                               | Folders or files with behavior, choreography, and screen code (list of strings)                                           | `--source`                              |
+| `project`                              | Your project's `tsconfig.json`                                                                                            | `--project`                             |
+| `entries`                              | Entry points outside the screens. A list of `{ boundary, actor, files }`                                                  | `--entry`                               |
+| `maxWidth`, `trigger`, `navigate`, `views` | Same as the arguments with the same names                                                                             | `--max-width` and so on                 |
+| `rules`                                | Where to copy the coding rules, and the `paths:` setting ([rules sync, rules check](#rules-sync-rules-check-copy-the-coding-rules-into-your-product)) | (no argument)                           |
 
-- 道は、設定のファイルのあるフォルダから見たものです。
-- `usecases` がフォルダのときは、直下の `.ts` のうち、定義（`<名前>Scenes` の型）のあるものを `out` に出します。直下のフォルダ（1 段だけ）はドメインとして、`out/<ドメイン>` に出し、`out` に全体の目次を書きます。
-- 入口の例外: `entries` に渡したファイルの中では、処理の外でシーンを作ってよい（`R.<domain>.<usecase>.<コース>.<シーン>(…)` を、その入口から入るシーンとして読みます）。理由を、コメントで書いておけます。
-- 設定のファイルがあるとき、Scenes のファイルを渡すと、そのユースケースだけを流します。一緒に渡せる引数は、`generate` が Scenes のファイルと `--config`、`update` がそれに `--relayout` と `--accept-regressed`、`check` が Scenes のファイル、`--config`、`--strict` です。ほかの引数を渡すと、引数の誤り（2）です。
-- 知らない欄、型の違う値、必須の欄の不足、読めない設定のファイルも、引数の誤り（2）です。どの欄かを言います。
-- 設定のファイルからの import は、`robustive-harness-ts` からのものだけにしてください。
-- 同じ意味の引数で流したときと、図も目次も、1 バイトも違いません。
+- Paths are relative to the folder that contains the config file.
+- When `usecases` is a folder, every `.ts` file directly inside it that contains a definition (a `<Name>Scenes` type) is written to `out`. Each folder directly inside it (one level only) is treated as a domain and written to `out/<domain>`, and an overall index is written to `out`.
+- Exception for entry points: inside the files listed in `entries`, you may create scenes outside a handler (`R.<domain>.<usecase>.<course>.<scene>(…)` is read as a scene entered from that entry point). You can leave a comment explaining why.
+- When a config file is present and you pass Scenes files, only those use cases run. The other arguments you may pass are: for `generate`, Scenes files and `--config`; for `update`, those plus `--relayout` and `--accept-regressed`; for `check`, Scenes files, `--config`, and `--strict`. Any other argument is an argument error (2).
+- Unknown fields, values of the wrong type, missing required fields, and a config file that can't be read are also argument errors (2). The message names the field.
+- In the config file, import only from `robustive-harness-ts`.
+- The diagrams and the index are byte-for-byte identical to what you get by running with the equivalent arguments.
 
-細かい所は [docs/specifications/config-file.md](docs/specifications/config-file.md) にあります。
+Details are in [docs/specifications/config-file.md](docs/specifications/config-file.md) (Japanese).
 
-### rules sync、rules check: 規約の文をプロダクトに写す
+### rules sync, rules check: copy the coding rules into your product
 
-robustive-harness-ts が何を手がかりにコードを読むかを書いた規約の文（[rules/typescript.md](rules/typescript.md)）を、プロダクトに写します。写しは生成物なので、手で直さないでください。
+These commands copy the coding rules ([rules/typescript.md](rules/typescript.md), Japanese), which describe the cues robustive-harness-ts uses to read your code, into your product. The copy is a generated file; don't edit it by hand.
 
 ```bash
-robustive rules sync    # 写す（既定は .claude/rules/robustive-typescript.md）。中身が同じなら書きません
-robustive rules check   # 写しが、rules sync の作るものと同じかを確かめます（書き換えません）
+robustive rules sync    # Copy (default: .claude/rules/robustive-typescript.md). Writes nothing if the contents are the same
+robustive rules check   # Check that the copy matches what rules sync would write (writes nothing)
 ```
 
-道具の名前を `robustive-d` から改めたので、写しのファイルの名前も変わりました。古い写し（`robustive-d-typescript.md`）は読みませんし、消しません。プロダクトの側で消して、`rules sync` し直してください。
+Because the tool was renamed from `robustive-d`, the copy's file name changed too. The old copy (`robustive-d-typescript.md`) is neither read nor deleted. Delete it in your product and run `rules sync` again.
 
-渡せる引数は `--config <設定のファイル>` だけです。写し先と、写しの頭の `paths:` は、設定のファイルの欄 `rules` に書きます（どちらも省けます）。
+The only argument is `--config <config-file>`. Set the copy's destination and the `paths:` at the top of the copy in the `rules` field of the config file (both are optional).
 
 ```ts
 rules: {
-  out: ".claude/rules", // 写し先のフォルダ（設定のファイルのあるフォルダから見た道）
-  paths: { typescript: ["src/**/*.ts", "src/**/*.tsx", "src/**/*.vue"] } // 書いたとおりに写します
+  out: ".claude/rules", // Destination folder (relative to the folder that contains the config file)
+  paths: { typescript: ["src/**/*.ts", "src/**/*.tsx", "src/**/*.vue"] } // Copied exactly as written
 }
 ```
 
-設定のファイルが無いか、欄 `rules` が無ければ、流したフォルダ（設定があれば、そのフォルダ）の `.claude/rules` に、`paths:` 無しで写します。
+If there is no config file, or it has no `rules` field, the rules are copied without `paths:` to `.claude/rules` in the folder you run from (or in the config file's folder, if there is one).
 
-`rules check` は、写しが無いか、違えば 1 で終わり、`直し方: robustive rules sync を流す` と出します。robustive-harness-ts を上げて規約の文が変わったときも、1 になります。
+`rules check` exits with 1 if the copy is missing or differs, and prints `直し方: robustive rules sync を流す` ("how to fix: run robustive rules sync"). It also exits with 1 when an upgrade of robustive-harness-ts changed the coding rules.
 
-`check` も、写しを見ます。設定に欄 `rules` があるか、既定の写し先に写しがあるときに、`rules check` と同じことを見て、違えば 1 で終わります。どちらも無ければ、見ません。`generate` と `update` は、写しを見ませんし、書きません。
+`check` looks at the copy too. If the config has a `rules` field, or a copy exists at the default destination, it runs the same check as `rules check` and exits with 1 if they differ. If neither is true, it doesn't look. `generate` and `update` neither look at nor write the copy.
 
-### show、move、label、name、split、merge: 図を見る・直す
+### show, move, label, name, split, merge: inspect and fix diagrams
 
-図のファイルだけを読みます（定義とコードは要りません）。エージェントが、シェルから、図の悪い所を知り、直すためのものです。直すコマンドは、[エディタ](editor/README.md)と同じ関数を通すので、エディタで同じ操作をした結果と 1 バイトも違いません。直した図に `update` を流しても、位置は引き継がれます。
+These commands read only the diagram files (no definitions or code needed). They let an agent find problems in a diagram from the shell and fix them. The fixing commands go through the same functions as the [editor](editor/README.md), so the result is byte-for-byte identical to doing the same thing in the editor. Positions you fix this way carry over when you run `update`.
 
 ```bash
-robustive show <図のファイル…> [--json] [--max-width <数>]   # 大きさ、記号、線、警告と直し方の手がかり
-robustive move <図> <記号の id> <列>,<行>                   # 記号を升（左上。0 から）へ
-robustive label <図> <線の id> <t>                         # 線の文字を線に沿って（0.2 から 0.8、0.05 刻み）
-robustive name <図> <記号の id> below|above|left|right     # 名前の側
-robustive split <図> <記号の id>                           # アクター、終わりのシーンを分ける
-robustive merge <図> <記号の id>                           # 分けたものを、同じ名前の全部、1 つめへまとめる
+robustive show <diagram-file…> [--json] [--max-width <number>]   # Size, symbols, edges, warnings, and hints on how to fix them
+robustive move <diagram> <symbol-id> <column>,<row>             # Move a symbol to a cell (its top-left; counted from 0)
+robustive label <diagram> <edge-id> <t>                         # Move an edge label along its edge (0.2 to 0.8, in steps of 0.05)
+robustive name <diagram> <symbol-id> below|above|left|right     # Which side of the symbol the name goes on
+robustive split <diagram> <symbol-id>                           # Split an actor or an ending scene
+robustive merge <diagram> <symbol-id>                           # Merge split symbols: all symbols with the same name into the first one
 ```
 
-- 直すコマンドは、図のファイルを書き換え、`直した: <図>` と、警告の数の前と後（`警告: 4 → 0（4 減った）`）を出します。
-- 置けないとき（ほかのものと重なる、図の左か上の外、id が無い、分けられない記号）は、書き換えずに、`誤り:` で理由を出して、終わりの符号 1。使い方の誤りは 2。
-- `merge` の残る 1 つめは、今の升のままです。ほかの所に置くなら、そのあと `move` します。
-- `label` の線の id は、`show` の線の id（`label:` を付けても同じ）です。
-- `--max-width` は、`show` の横幅の警告と、直したあとの置き直しに使います（既定は 1200）。
+- The fixing commands rewrite the diagram file and print `直した: <diagram>` ("fixed:") and the warning count before and after (`警告: 4 → 0（4 減った）`, "warnings: 4 → 0 (4 fewer)").
+- If the change can't be made (it would overlap something, it falls outside the left or top edge of the diagram, the id doesn't exist, or the symbol can't be split), the command writes nothing, prints the reason after `誤り:` ("error:"), and exits with 1. Usage errors exit with 2.
+- After `merge`, the remaining first symbol stays in its current cell. To put it somewhere else, run `move` afterward.
+- The edge id for `label` is the edge id shown by `show` (it also works with a `label:` prefix).
+- `--max-width` is used for the width warning in `show` and for re-layout after a fix (default 1200).
 
-`show` の文は、そのままシェルに貼れるように、id を単引用符で囲んで出します。id には `->`（`>` はシェルでは書き出し）、日本語、`#`、空白が入ることがあるので、コマンドに渡すときも単引用符で囲みます（id に `'` があれば `'\''` にします）。
+`show` wraps ids in single quotes so you can paste its output straight into a shell. Ids can contain `->` (`>` is a redirect in the shell), Japanese text, `#`, and spaces, so wrap them in single quotes when you pass them to a command too (write a `'` inside an id as `'\''`).
 
 ```console
 $ robustive show diagrams/schedule.robustive.svg
@@ -265,7 +273,9 @@ $ robustive move diagrams/schedule.robustive.svg 'boundary:TaskSchedules' 3,0
 $ robustive label diagrams/schedule.robustive.svg 'actor:ユーザ->boundary:TaskSchedules' 0.4
 ```
 
-`--json` は、図ごとの配列です。
+(The `show` output lists the diagram, its use case and starting scene, its size in cells (one cell is 64×60 px; cells count from 0, and a symbol occupies 2×2 cells from its top-left cell), the symbols (id, kind, cell, name side, name), the edges (id, label position `t`, label), and the warnings with a suggested fix.)
+
+`--json` prints an array with one entry per diagram.
 
 ```json
 [
@@ -300,67 +310,67 @@ $ robustive label diagrams/schedule.robustive.svg 'actor:ユーザ->boundary:Tas
 ]
 ```
 
-記号の `error`（赤）は、赤の記号だけが持ちます。エンティティへの線は `"entity": true` を持ち、動かせません。警告の `kind` は、`covered-end`（線の文字が矢印を隠す）、`crossing`（線の交わり）、`name-crossing`（線が名前を通る）、`over-width`（横幅）、`far`（遠い記号。`moves` は、この順に動かす先の案）、`empty-rows`（記号の無い行）です。
+Only red symbols have `error` (red). Edges to entities have `"entity": true` and can't be moved. The warning `kind` is one of `covered-end` (an edge label hides an arrowhead), `crossing` (edges cross), `name-crossing` (an edge runs through a name), `over-width` (too wide), `far` (a symbol is far from its neighbors; `moves` lists suggested destinations, to be applied in order), and `empty-rows` (rows with no symbols).
 
-### CI で使う
+### Using it in CI
 
-図と目次をリポジトリに持ち（基準）、CI で `check` を流すと、悪くなったもの（`regressed`）だけで落ち、埋まったもの（`resolved`）と、流れの外れ（`deviated`）は、通してログに残ります。ログは、そのまま PR に貼れる文です。
+Keep the diagrams and the index in your repository (the baseline) and run `check` in CI. It fails only on things that got worse (`regressed`). Filled gaps (`resolved`) and changes in the flow (`deviated`) pass and are recorded in the log. You can paste the log into a PR as is.
 
 ```bash
-robustive check                 # 設定のファイルがあるとき
-robustive check <Scenes のファイル…> --source <フォルダ> --project <tsconfig> --out <図のフォルダ>
+robustive check                 # With a config file
+robustive check <scenes-file…> --source <folder> --project <tsconfig> --out <diagram-folder>
 ```
 
-- CI は端末でないので、色を付けません（`check` は、端末でも訊きません）。
-- 図を作り直さずに出された PR を止めるには、`check --strict` を流します（`unchanged` でないものか、目次の違いがあれば落ちます）。手元では、`--strict` なしで流します（落とすのは `regressed` だけです）。
-- `deviated` が出たら、`update` で作り直した図をコミットして PR に入れ、`update` が標準出力に言う違いのログを、PR の説明に貼れます（作り直したあとの `check` は `unchanged` になるので、ログは `update` の出力から取ります）。
-- 図を作り直して、違いを基準に入れるときは、`update` を流して、図と目次をコミットします（PR の差分で、人がレビューします）。分かっていて残す赤や、読めなかった式も、基準に入っていれば落ちません（増えた分だけで落ちます）。`regressed` のシナリオは、`update` が書き換えないので、実装を直すか、分かっていて通すなら `update --accept-regressed` を流します。
+- CI is not a terminal, so there are no colors (`check` never asks questions, even in a terminal).
+- To stop PRs that were opened without regenerating the diagrams, run `check --strict` (it fails on anything that is not `unchanged`, or on index differences). Locally, run it without `--strict` (it fails only on `regressed`).
+- When `deviated` shows up, commit the diagrams regenerated by `update` in the PR, and paste the difference log that `update` printed to standard output into the PR description (after regenerating, `check` reports `unchanged`, so take the log from `update`'s output).
+- To regenerate the diagrams and make the differences the new baseline, run `update` and commit the diagrams and the index (a person reviews them in the PR diff). Red marks and unread scene expressions you keep on purpose don't fail once they are in the baseline (only new ones do). `update` doesn't rewrite `regressed` scenarios, so either fix the implementation or, to let them through on purpose, run `update --accept-regressed`.
 
-## 図の読み方
+## Reading a diagram
 
-| 記号 | 何か |
-| --- | --- |
-| アクター（人の形） | 操作する人。`ユーザは` のシーンの主語。名前は、注記 `@actor` が無ければ「ユーザ」。画面の外の入口のアクター（`--entry` の `<アクター>`）と、主語が `ユーザ`、`システム`、`サービス` のどれでもないシーンの主語（「PMOは…」の PMO）も、アクターです |
-| バウンダリ（縦の線の付いた円） | 画面。アクターの操作を受ける画面と、goals の結果を見せる画面。画面の外の入口（`MCP`、`Timer` など）も、バウンダリです |
-| コントロール（矢印の付いた円） | `システムは`、`サービスは` のシーンと、goals のシーン |
-| エンティティ（下に線の付いた円） | `@entity` の印が付いた型。それを使うコントロールと、線でつなぎます |
+| Symbol                               | What it is                                                                                                                                                                                                                                                                                                                                                |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Actor (stick figure)                 | The person who operates the system: the subject of `ユーザは` ("the user …") scenes. Without the `@actor` annotation, it is named `ユーザ` ("user"). The actor of an entry point outside the screens (`<actor>` in `--entry`) and the subject of a scene whose subject is none of `ユーザ`, `システム`, `サービス` ("user", "system", "service") (PMO in "PMOは…", "PMO …") are actors too |
+| Boundary (circle with a vertical line) | A screen: one that receives an actor's operation, or one that shows the result of a goal. Entry points outside the screens (`MCP`, `Timer`, and so on) are boundaries too                                                                                                                                                                              |
+| Control (circle with an arrow)       | Scenes that start with `システムは` ("the system …") or `サービスは` ("the service …"), and goal scenes                                                                                                                                                                                                                                                       |
+| Entity (circle with a line underneath) | A type marked with `@entity`. It is connected by an edge to the controls that use it                                                                                                                                                                                                                                                                  |
 
-- **図は、ふつう、左から右へ流れます**（基本コースを横に並べます）。基本コースが短く、代替コースが何段も続く図は、上から下へ流れることがあります。
-- **緑の線は基本コース**（`basics` の並び）です。ほかの線は黒です。基本コースの最後から、条件の無い goals へ入る線も緑です。
-- `ユーザは` のシーンへは、basics の並びの順では線を引きません。ユーザの操作は、いつもアクターから始まります。
-- **赤は、シナリオの誤り**（どこからもつながらないシーン）です。
-  - **「呼び出し箇所なし」の赤いバウンダリ**は、画面から呼ばれていない操作です。`--source` でコードを読んだのに、その `ユーザは` のシーンを始める呼び出しが無く、`@boundary` もありません。誤りなのは、呼び出す画面が無いことです。`--source` が無いときは、誤りにしません。
-  - **赤い記号と名前**は、入る線の無い代替コースか goals のシーンです（コードにも `@from` にも、来る元がありません）。
-- **線の文字**: アクターからバウンダリへの線には、操作の文（`ユーザは…` のシーンの名前）が付きます。シーンの名前が `◯◯の場合_…` なら、そのシーンへ入る線に、条件の文字（`◯◯の場合`）が付きます。条件の文字のある線は、分岐です。
-- goals のコントロールの先には、結果を見せる画面を置きます。画面を移らない goals の先は「（元の画面）」です。
-- 線が交わる所では、片方の線（基本コースでない方）が小さな半円で飛び越えます。同じ 2 つの記号を行きと帰りで結ぶ 2 本の線は、少しずらして平行に引きます。
-- 名前は、ふつうは記号の下に置きます。線が名前の上を通るときは、記号の上か、横（右か左）に置くことがあります。
+- **Diagrams usually flow from left to right** (the basic course runs horizontally). A diagram with a short basic course and many rows of alternative courses may flow from top to bottom.
+- **Green edges are the basic course** (the `basics` sequence). Other edges are black. The edge from the end of the basic course into an unconditional goal is green too.
+- No edge is drawn into a `ユーザは` scene following the order of basics. A user's operation always starts from the actor.
+- **Red marks errors in the scenario** (scenes that nothing connects to).
+  - **A red `呼び出し箇所なし` ("no call site") boundary** is an operation that no screen calls. The code was read with `--source`, but there is no call that starts that `ユーザは` scene and no `@boundary`. The error is that no screen calls it. Without `--source`, this is not an error.
+  - **A red symbol and name** is an alternative-course or goal scene with no incoming edge (neither the code nor `@from` says where it comes from).
+- **Edge labels**: an edge from an actor to a boundary is labeled with the operation (the name of the `ユーザは…` scene). If a scene is named `◯◯の場合_…` ("in case ◯◯_…"), the edge into that scene is labeled with the condition (`◯◯の場合`, "in case ◯◯"). An edge with a condition label is a branch.
+- A goal's control leads to the screen that shows the result. A goal that doesn't change screens leads to `（元の画面）` ("(the original screen)").
+- Where edges cross, one of them (the one that is not on the basic course) hops over the other with a small semicircle. Two edges that connect the same two symbols in opposite directions are drawn in parallel, slightly apart.
+- Names usually go below their symbols. When an edge would run over a name, the name may go above the symbol or beside it (right or left).
 
-### 置き方
+### Layout
 
-- 基本コースに、アクターの操作（`ユーザは…`）が 2 つ以上あるときは、**操作ごとに行を分けます**（見本: [examples/diagrams/registerMember.robustive.svg](examples/diagrams/registerMember.robustive.svg)）。同じアクターが 2 つ以上の行の操作をするときは、原則、アクターは 1 つのままです（見本: [examples/diagrams/reserveSeat.robustive.svg](examples/diagrams/reserveSeat.robustive.svg)）。込むときだけ、行ごとにアクターを出し（id は `actor:<名前>#<n>`）、同じ名前のアクターが 2 つ出ます。同じ人です。
-- 2 つ以上のシーンから入る**終わりのシーン**（goals と、次のシーンへ進まない代替コースのシーン）は、**入る元ごとに、記号を 1 つずつ**置きます（長い線が図を横切らないように）。同じ名前のコントロールが 2 つ以上出ますが、同じシーンです。見本: [examples/diagrams/placeOrder.robustive.svg](examples/diagrams/placeOrder.robustive.svg) の「システムはエラーを通知する」
-- どちらの形（まとめた形、分けた形）かは、図のファイルが持ち、作り直しでも保ちます。エディタや `split`／`merge` で切り替えられます。`check` は、どの形でも、合っているとします。
-- 線の交わりや、線が名前の上を通る所があるときは、層に分ける置き方も試します。
+- When the basic course has two or more actor operations (`ユーザは…`), **each operation gets its own row** (sample: [examples/diagrams/registerMember.robustive.svg](examples/diagrams/registerMember.robustive.svg)). When the same actor performs operations on two or more rows, there is normally still one actor (sample: [examples/diagrams/reserveSeat.robustive.svg](examples/diagrams/reserveSeat.robustive.svg)). Only when the diagram gets crowded does each row get its own actor (id `actor:<name>#<n>`), so two actors with the same name appear. They are the same person.
+- An **ending scene** (a goal, or an alternative-course scene that doesn't go on to another scene) entered from two or more scenes gets **one symbol per incoming scene** (so long edges don't cut across the diagram). Two or more controls with the same name appear, but they are the same scene. Sample: `システムはエラーを通知する` ("the system reports an error") in [examples/diagrams/placeOrder.robustive.svg](examples/diagrams/placeOrder.robustive.svg)
+- Which form a symbol takes (merged or split) is stored in the diagram file and kept when the diagram is regenerated. You can switch it in the editor or with `split`/`merge`. `check` accepts either form.
+- When edges cross or run over names, the tool also tries a layered layout.
 
-置き方の細かい所は [docs/specifications/layout.md](docs/specifications/layout.md) にあります。
+Layout details are in [docs/specifications/layout.md](docs/specifications/layout.md) (Japanese).
 
-### 図が分かれる決まり
+### When a diagram is split
 
-条件の文字の無い線が、1 つのバウンダリから 2 本以上出るとき（1 つの画面から 2 つ以上の操作が始まるとき）、その先がどの線へ進むのかが読めなくなります。そのユースケースは、**始まりの操作ごとに 1 枚**に分けます。
+When two or more edges without condition labels leave one boundary (when two or more operations start from one screen), you can no longer tell which edge the flow continues along. Such a use case is split into **one diagram per starting operation**.
 
-- ファイルの名前は `<ユースケース>.<始まりのシーンの名前>.robustive.svg` です。見本: [examples/app/diagrams/](examples/app/diagrams/) の `placeOrder.*.robustive.svg`
-- 同じ操作を 2 つ以上の画面が始めるときは、1 つのバウンダリにまとめます（名前は `カート / 品物` のように ` / ` で並べます）。
-- どの始まりからも着けないシーンは、`<ユースケース>.つながりの無いシーン.robustive.svg` にまとめて出し、警告します。
-- コントロールから条件の無い線が 2 本以上出るときは、分けずに警告します。
+- The file name is `<usecase>.<starting-scene-name>.robustive.svg`. Samples: `placeOrder.*.robustive.svg` in [examples/app/diagrams/](examples/app/diagrams/)
+- When two or more screens start the same operation, they are merged into one boundary (its name lists them separated by ` / `, as in `カート / 品物` ("cart / item")).
+- Scenes that no starting operation reaches are collected into `<usecase>.つながりの無いシーン.robustive.svg` ("unconnected scenes"), with a warning.
+- When two or more unconditional edges leave a control, the diagram is not split; you get a warning instead.
 
-細かい決まりは [docs/specifications/split-diagrams.md](docs/specifications/split-diagrams.md) にあります。
+The detailed rules are in [docs/specifications/split-diagrams.md](docs/specifications/split-diagrams.md) (Japanese).
 
-## コードから読むもの
+## What it reads from your code
 
-コードは読むだけで、実行しません。どう書けば読めるか（書き方の決まり）は、[rules/typescript.md](rules/typescript.md) にあります。読み方の細かい所は [docs/specifications/reading-code.md](docs/specifications/reading-code.md) にあります。
+The tool only reads your code; it never runs it. How to write code so the tool can read it (the coding rules) is in [rules/typescript.md](rules/typescript.md) (Japanese). Details on how code is read are in [docs/specifications/reading-code.md](docs/specifications/reading-code.md) (Japanese).
 
-- **behavior: シーンのつながり**: シーンの名前を鍵にした処理の表（`[B.X]: () => …`）の、処理の中の `scenario.(basics|alternatives|goals).Y(…)` を拾い、「X から Y へ」の線にします。同じファイルの中の関数も、たどります。拾えないつながり（別のファイルの関数の中など）は、コードを、読める形（その振る舞いの処理の中でシーンを作る形）に直します。注記 `@from` は、線を足しますが、読めなかった式の警告は、消しません。
+- **Behavior: how scenes connect**: in the table of handlers keyed by scene name (`[B.X]: () => …`), the tool picks up `scenario.(basics|alternatives|goals).Y(…)` inside each handler and draws an edge "from X to Y". It also follows functions in the same file. For connections it can't pick up (such as inside a function in another file), rewrite the code into a readable form (create the scene inside that behavior's handler). The `@from` annotation adds edges, but it doesn't clear the warning about unread scene expressions.
 
   ```ts
   const { basics: B } = R.account.signIn.keys
@@ -369,7 +379,9 @@ robustive check <Scenes のファイル…> --source <フォルダ> --project <t
   }
   ```
 
-- **画面のコード: 操作を受けるバウンダリ**: `trigger(R.<domain>.<usecase>.<コース>.<シーン>(…))` の呼び出しがあるファイルが、その操作を受けるバウンダリです（`.ts`、`.tsx` と、`.vue` の `<script>` の中）。`--project` があるときは、画面の一覧（既定は `Views`）を読み、名前を `Boundaries` の名前にそろえます。
+  (`ユーザはサインインボタンを押す`: "the user presses the sign-in button"; `システムは資格を確かめる`: "the system verifies the credentials".)
+
+- **Screen code: the boundary that receives an operation**: a file that calls `trigger(R.<domain>.<usecase>.<course>.<scene>(…))` is the boundary that receives that operation (in `.ts` and `.tsx` files, and inside `<script>` in `.vue` files). With `--project`, the tool reads the screen list (default `Views`) and uses the names from `Boundaries`.
 
   ```ts
   export const Boundaries = {
@@ -383,46 +395,48 @@ robustive check <Scenes のファイル…> --source <フォルダ> --project <t
   })
   ```
 
-- **goals の処理: 移る先の画面**: goals の鍵（`[G.X]`）ごとの処理の中の `navigateTo(…)` を読みます。
+- **Goals handlers: the screen a goal leads to**: the tool reads `navigateTo(…)` inside the handler for each goal key (`[G.X]`).
 
-  | goals の処理 | 先に置くバウンダリ |
-  | --- | --- |
-  | `navigateTo(…)` の引数が `name` を持つ値（`Boundaries` の項目） | その `name`（`--project` で値をたどります） |
-  | `navigateTo(…)` の引数がそれ以外（道の文字、定数） | 引数の文字をそのまま名前にしたもの |
-  | `navigateTo` を呼んでいない | 「（元の画面）」 |
-  | goals に注記 `@boundary <名前>` がある | 上のどれよりも優先して、その名前 |
+  | Goals handler                                                         | Boundary placed after the goal                         |
+  | --------------------------------------------------------------------- | ------------------------------------------------------ |
+  | The argument of `navigateTo(…)` is a value with `name` (a `Boundaries` entry) | That `name` (the value is followed with `--project`) |
+  | The argument of `navigateTo(…)` is anything else (a path string, a constant)  | The argument's text, used as the name as is          |
+  | `navigateTo` is not called                                             | `（元の画面）` ("(the original screen)")                 |
+  | The goal has the annotation `@boundary <name>`                         | That name, which takes priority over all of the above |
 
-`R.<domain>.<usecase>` の `<usecase>` が、Scenes の型の名前（`SignInScenes` なら `signIn`）と合うものだけを使います。
+Only calls where `<usecase>` in `R.<domain>.<usecase>` matches the name of the Scenes type (`signIn` for `SignInScenes`) are used.
 
-### 画面の外の入口（--entry）
+### Entry points outside the screens (--entry)
 
-ユースケースは、画面のほかからも始まります（エージェントが MCP の道具から呼ぶ、定期のジョブが呼ぶ）。そのコードには `trigger(…)` が無いので、`--entry "<バウンダリ>=<アクター>:<ファイルかフォルダ>"`（か、設定のファイルの `entries`）で、どのコードが、どの入口かを渡します。
+Use cases can also start from places other than screens (an agent calls an MCP tool, a scheduled job runs). That code has no `trigger(…)`, so you tell the tool which code is which entry point with `--entry "<boundary>=<actor>:<file-or-folder>"` (or `entries` in the config file).
 
 ```bash
 --entry "MCP=エージェント:src/agent/tools.ts" --entry "Timer=サービス:src/jobs"
 ```
 
-入口のコードは、入るシーンを、データで持ちます。`usecase` と `scene` のプロパティを持つオブジェクトを読みます（`course` と `domain` は、あっても無くてもよい）。
+The entry point's code holds the scene it enters as data. The tool reads objects that have `usecase` and `scene` properties (`course` and `domain` are optional).
 
 ```ts
 const FIX_STOCK = { domain: "shop", usecase: "restock", course: "alternatives", scene: "エージェントは在庫の数を直す" }
 ```
 
-- 図では、**アクター → 入口のバウンダリ → 入るシーン**です。入口のあるシーンは、「呼び出し箇所なし」にも、入る線の無いシーン（赤）にもしません。
-- 主語が `ユーザ`、`システム`、`サービス` のどれでもないシーン（「PMOは会話に返事をする」）は、入口のデータに無ければ、主語をアクターとし、アクターから、そのコントロールへ、直に線を引きます。
-- HTTP の道から入るもの（画面が `fetch` で呼ぶ）は、読みません。定義に `@boundary` を書いてください。
-- 見本: [examples/app/diagrams/](examples/app/diagrams/) の `restock.*.robustive.svg`（コードは [examples/app/src/agent/tools.ts](examples/app/src/agent/tools.ts) と [examples/app/src/jobs/restockJob.ts](examples/app/src/jobs/restockJob.ts)）
+(`エージェントは在庫の数を直す`: "the agent corrects the stock count".)
 
-## 注記
+- In the diagram, this becomes **actor → entry boundary → entered scene**. A scene with an entry point is not marked `呼び出し箇所なし` ("no call site") and is not treated as a scene with no incoming edge (red).
+- For a scene whose subject is none of `ユーザ`, `システム`, `サービス` (such as `PMOは会話に返事をする`, "the PMO replies to the conversation"), if the entry data doesn't cover it, the subject becomes an actor, and an edge goes straight from that actor to the control.
+- Calls that come in over HTTP (a screen calls them with `fetch`) are not read. Write `@boundary` in the definition.
+- Samples: `restock.*.robustive.svg` in [examples/app/diagrams/](examples/app/diagrams/) (the code is in [examples/app/src/agent/tools.ts](examples/app/src/agent/tools.ts) and [examples/app/src/jobs/restockJob.ts](examples/app/src/jobs/restockJob.ts))
 
-Scenes の型の JSDoc に書きます。どれも、自動で読めない所を補うためのものです。
+## Annotations
 
-| タグ | 付ける所 | 意味 |
-| --- | --- | --- |
-| `@actor <名前>` | `ユーザは` のシーン | この操作を行うアクター |
-| `@boundary <名前>` | `ユーザは` のシーン、goals のシーン | この操作を受けるバウンダリ。goals では、移る先の画面。コードから読んだ名前より優先します |
-| `@from <シーン>` | 代替コースと goals のシーン | このシーンへ来る、元のシーン |
-| `@entity [名前]` | 型の宣言、シーンの引数 | エンティティである印。名前が無ければ、型の名前（引数に付けたときは、引数の名前） |
+Write these in the JSDoc of the Scenes type. Each one fills in something the tool can't read automatically.
+
+| Tag               | Where                                         | Meaning                                                                                                                                        |
+| ----------------- | --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@actor <name>`   | `ユーザは` scenes                              | The actor who performs this operation                                                                                                          |
+| `@boundary <name>` | `ユーザは` scenes, goal scenes                 | The boundary that receives this operation. On a goal, the screen it leads to. Takes priority over names read from the code                      |
+| `@from <scene>`   | Alternative-course and goal scenes            | The scene that leads to this scene                                                                                                             |
+| `@entity [name]`  | Type declarations, scene parameters           | Marks an entity. Without a name, the type name is used (on a parameter, the parameter name)                                                    |
 
 ```ts
 export type PlaceOrderScenes = {
@@ -442,11 +456,13 @@ export type PlaceOrderScenes = {
 }
 ```
 
-型の宣言に付けた `@entity`（`/** @entity アカウント */ export type AccountRecord = { … }`）を読むには、`--project` が要ります。引数の型が配列、`| null`、入れ子の入れ物でも、中の型に印があれば拾います。
+(`カートの画面`: "cart screen"; `ユーザは注文ボタンを押す`: "the user presses the order button"; `システムは在庫を確かめる`: "the system checks the stock"; `在庫`: "stock"; `在庫がない場合_システムは入荷待ちを案内する`: "if out of stock_the system tells the user to wait for restocking".)
 
-## 位置を手で直す
+To read `@entity` on a type declaration (`/** @entity アカウント */ export type AccountRecord = { … }`), you need `--project`. If a parameter's type is an array, `| null`, or a nested container, the mark on the inner type is still picked up.
 
-図のファイルの頭の `<metadata id="robustive-d">` に、データが 1 要素 1 行、id の順で並んでいます。
+## Fixing positions by hand
+
+In `<metadata id="robustive-d">` at the top of the diagram file, the data is stored one element per line, ordered by id.
 
 ```text
 {"format":2,"usecase":"saveNote","cell":[64,60],"size":[11,4]}
@@ -457,60 +473,60 @@ export type PlaceOrderScenes = {
 {"id":"label:actor:ユーザ-&gt;boundary:メモの画面","kind":"label","t":0.5}
 ```
 
-記号の行は、升（`at`）と名前（`label`）を持ちます。赤で描く誤りの記号は、`"error":true` を持ちます。画面から呼ばれていない操作のバウンダリの id は、`boundary:呼び出し箇所なし@<コース>/<シーンの鍵>` です。線の行（`"kind":"edge"`）は、元と先、基本コースか（`basics`）、線の文字（`labels`）を持ちます。エンティティへの線は、エンティティの `for` から分かるので、行を持ちません。1 行めの `size` は、図の大きさ（升の列の数、行の数）です。名前と線は定義から作るもので、エディタが図のファイルだけから描き直すために持っています（直しても、`update` が定義から書き直します）。
+A symbol line has a cell (`at`) and a name (`label`). Error symbols drawn in red have `"error":true`. The id of the boundary for an operation that no screen calls is `boundary:呼び出し箇所なし@<course>/<scene-key>`. An edge line (`"kind":"edge"`) has its source and target, whether it is on the basic course (`basics`), and its edge labels (`labels`). Edges to entities have no line of their own, because they can be derived from the entity's `for`. `size` on the first line is the diagram size (number of cell columns and rows). Names and edges come from the definitions; they are stored so the editor can redraw the diagram from the diagram file alone (if you change them, `update` rewrites them from the definitions).
 
-位置は、[エディタ](editor/README.md)（VS Code の拡張）で、記号、線の文字、名前を掴んで動かせます（記号は升から升へ、線の文字は線に沿って、名前は記号の上下左右へ）。[図を見る・直す](#showmovelabelnamesplitmerge-図を見る直す)コマンドでも直せます。文として直すこともできます。人が直せるのは、次の値です。直したら、同じ引数で `update` を流します。データに合わせて、絵が描き直されます。
+In the [editor](editor/README.md) (a VS Code extension), you can drag symbols, edge labels, and names (symbols from cell to cell, edge labels along their edge, names to above, below, left, or right of the symbol). You can also use the [commands to inspect and fix diagrams](#show-move-label-name-split-merge-inspect-and-fix-diagrams), or edit the text directly. These are the values you can change by hand. After changing them, run `update` with the same arguments; the drawing is redrawn to match the data.
 
-| 値 | 意味 |
-| --- | --- |
-| `at` | 記号の升（列、行）。記号は升の 2 × 2 を占めます |
-| `name` | 名前を記号の上に出すとき `"above"`、右か左に出すとき `"right"`、`"left"`。下のときは書きません |
-| `t` | 線の文字の位置。元の記号から先の記号への割合（0 から 1。エディタでは、CLI が選ぶ範囲の 0.2 から 0.8 を、0.05 刻みで）。文字は線に沿って動きます |
+| Value  | Meaning                                                                                                                                                                                   |
+| ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `at`   | The symbol's cell (column, row). A symbol occupies 2 × 2 cells                                                                                                                            |
+| `name` | `"above"` to put the name above the symbol, `"right"` or `"left"` to put it to the side. Omitted when the name is below                                                                    |
+| `t`    | Position of the edge label, as a fraction of the way from the source symbol to the target symbol (0 to 1; the editor uses the CLI's range of 0.2 to 0.8, in steps of 0.05). The label moves along the edge |
 
-- 作り直しでは、同じ id のものの位置（`at`、`name`、`t`、エンティティの組み分け `for`）を引き継ぎます。点数が悪くても動かしません。
-- 定義に足したシーンや線だけを、今ある記号を動かさずに、つながる相手の近くの空いた所へ置きます。名前を変えた記号（赤い「呼び出し箇所なし」が画面のバウンダリに変わったときなど）は、前の記号の位置を継ぎます。
-- 何も変わっていなければ、出力は 1 バイトも変わりません。
-- 直した位置がほかのものと重なるときは、そのものだけを置き直し、警告を出します。
-- 全部を置き直したいときは、`update` に `--relayout` を付けます。
-- データの形の版（`format`）が違うファイルは、位置を引き継がずに置き直し、1 行で知らせます。
+- When regenerating, positions (`at`, `name`, `t`, and the entity grouping `for`) carry over for anything with the same id. They are never moved, even if they score badly.
+- Only scenes and edges newly added to the definitions are placed, in free space near the symbols they connect to, without moving existing symbols. A renamed symbol (for example, when a red `呼び出し箇所なし` boundary turns into a screen boundary) takes over the position of the old one.
+- If nothing changed, the output doesn't change by a single byte.
+- If a position you fixed overlaps something else, only that item is laid out again, with a warning.
+- To lay everything out again, run `update` with `--relayout`.
+- A file with a different data format version (`format`) is laid out again without carrying positions over, and you get a one-line notice.
 
-引き継ぎの細かい所（入れ替わった記号の見分け方、新しい記号の置き場、まとめた形と分けた形を文として直す方法）は [docs/specifications/layout.md](docs/specifications/layout.md) にあります。
+Details on carrying positions over (how replaced symbols are matched, where new symbols go, and how to switch between the merged and split forms by editing the text) are in [docs/specifications/layout.md](docs/specifications/layout.md) (Japanese).
 
-## 警告の読み方
+## Reading warnings
 
-標準エラーに、行の頭の言葉で分けて出します。
+Messages go to standard error, sorted by the word at the start of each line.
 
-| 頭 | 意味 |
-| --- | --- |
-| `誤り:` | 作れない、または `check` が落とす理由（重なり、読めない図）。終わりの符号は 1（引数の誤りは 2） |
-| `警告:` | 図は作れたが、見てほしい所 |
-| `知らせ:` | 置き直したこと。目次が無い、今の図と違うこと（`check`） |
-| `直し方:` | `check` が落ちたときの直し方（`check` の標準出力の終わりにも、図を作り直す直し方を出します） |
+| Prefix    | Meaning                                                                                                                                               |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `誤り:` ("error:")    | A diagram can't be made, or the reason `check` fails (overlaps, an unreadable diagram). The exit code is 1 (2 for argument errors)              |
+| `警告:` ("warning:")  | The diagram was made, but something needs your attention                                                                                     |
+| `知らせ:` ("notice:") | Something was laid out again. The index is missing or differs from the current diagrams (`check`)                                           |
+| `直し方:` ("how to fix:") | How to fix things when `check` fails (`check` also prints how to regenerate the diagrams at the end of its standard output)              |
 
-よく出る警告:
+Common warnings:
 
-| 警告 | 何が起きているか | どうするか |
+| Warning | What is happening | What to do |
 | --- | --- | --- |
-| `入る線が（コードにも @from にも）無いので、線なしで置く` | 代替コースか goals の `ユーザは` のシーンへ来る元が読めない（赤くしないもの） | behavior に処理を書くか、`@from` で補う |
-| `@from のシーン「…」が見つからない` | `@from` に書いた名前のシーンが、定義に無い | 名前を直す |
-| `… に、シーン「…」が無い` | コードの呼び出しや処理の鍵に、定義に無いシーンがある | 定義かコードを直す |
-| `trigger の引数から、ユースケースのシーンが読めない` | 始める呼び出しの引数が、`R.<domain>.<usecase>.<コース>.<シーン>(…)` の形でなく、シーンを返す同じファイルの関数でも、関数の引数の中継でもない | 形を合わせるか、`@boundary` で補う |
-| `trigger の引数から、ユースケースが分からない` | 引数はシーンを作る形（`….<コース>.<シーン>(…)`）だが、ユースケースが読めない（`G[kind].…`、オブジェクトの別名に無いプロパティなど） | `R.<domain>.<usecase>` か、その別名を使う |
-| `trigger の引数の、ユースケース（X.y）が分からない` | `X.y.<コース>.<シーン>(…)` の `X` が、このファイルの変数（領域の別名 `const X = R.<domain>` でも、オブジェクトの別名でもない）で、`y` が定義に無い | `R.<domain>.<usecase>` か、その別名を使う |
-| `… は、移る先が 2 つ以上ある。初めの「…」を使う` | 1 つの goals の処理に `navigateTo` が 2 つ以上ある | 違うなら `@boundary` で補う |
-| `画面の一覧「Views」が、--source の中に見つからない` | `--project` はあるが、画面の一覧が読めない。バウンダリはファイルの名前になる | `--source` に一覧のファイルを含めるか、`--views` で名前を渡す |
-| `… から、条件の無い線が N 本出る` | 1 つのコントロールから、分岐でない線が 2 本以上出る | 定義（基本コースに、別々の操作を並べていないか）か、コードの読み方を見る |
-| `どの始まりからも着けないシーン（…）を、… にまとめた` | 分けた図のどれにも入らないシーンがある | 入る線を、コードか `@from` で補う |
-| `記号が、つながる相手から遠い` | 記号の、いちばん近い相手との距離（記号の幅 2 升を 1 とする、縦と横の和）が 5 以上。位置を引き継いだとき、新しい記号が遠くに置かれた図など。`check`、`show` と、位置を引き継いだ `update` が出す | 手がかりの `move` を流す（相手の近くの、動かせると確かめた升）。全部を置き直すなら `update --relayout` |
-| `図の中に、記号の無い行が続く` | 記号のある行の間で、記号の無い行が 3 行以上続く | 下の記号を `move` で上へ詰める（遠い記号を動かすと、消えることが多い） |
-| `図の横幅（…）が、上限（…）を超えた` | 記号と線の文字が、上限の中に収まらなかった | `--max-width` を広げるか、そのままにする |
-| `引数「…」の @entity は、コントロールでないシーンなので出さない` | `ユーザは` のシーン（か、入口から入る主語つきのシーン）の引数に `@entity` がある | エンティティは、コントロールにだけつなぐ |
-| `… に、シーン「…」が無い（入口 …）` | `--entry` のコードのデータが、定義に無いシーンか、違うコースを指している | データか定義を直す |
-| `… の入口（…）の、シーンが読めない` | `--entry` のコードのデータの `scene` が、文字でも、鍵の表の値でもない | 文字か `R.<domain>.<usecase>.keys.<コース>.<鍵>` にする |
-| `主語（ユーザは、システムは、サービスは）が無いので、コントロールとして出す` | シーンの名前に、主語（`は`）が無い | 名前に主語を入れる |
-| `目次の印の無い README.md があるので、目次を書かない` | 出力先に、人が書いた `README.md` がある | 目次が要るなら、そのファイルを別の名前にするか、別の出力先を使う |
+| `入る線が（コードにも @from にも）無いので、線なしで置く` ("no incoming edge (in the code or @from), so placed without one") | The tool can't tell where an alternative-course or goal `ユーザは` scene comes from (these are not marked red) | Write a handler in the behavior, or add `@from` |
+| `@from のシーン「…」が見つからない` ("scene '…' in @from not found") | No scene with the name written in `@from` exists in the definitions | Fix the name |
+| `… に、シーン「…」が無い` ("… has no scene '…'") | A call or handler key in the code refers to a scene that is not in the definitions | Fix the definitions or the code |
+| `trigger の引数から、ユースケースのシーンが読めない` ("can't read a use case scene from the trigger argument") | The argument of the starting call is not of the form `R.<domain>.<usecase>.<course>.<scene>(…)`, not a function in the same file that returns a scene, and not a pass-through of a function parameter | Match the form, or add `@boundary` |
+| `trigger の引数から、ユースケースが分からない` ("can't tell the use case from the trigger argument") | The argument creates a scene (`….<course>.<scene>(…)`), but the use case can't be read (`G[kind].…`, a property missing from an object alias, and so on) | Use `R.<domain>.<usecase>` or an alias of it |
+| `trigger の引数の、ユースケース（X.y）が分からない` ("can't tell the use case (X.y) in the trigger argument") | In `X.y.<course>.<scene>(…)`, `X` is a variable in this file (neither a domain alias `const X = R.<domain>` nor an object alias), and `y` is not in the definitions | Use `R.<domain>.<usecase>` or an alias of it |
+| `… は、移る先が 2 つ以上ある。初めの「…」を使う` ("… has two or more destinations; using the first, '…'") | One goal handler calls `navigateTo` two or more times | If that's wrong, add `@boundary` |
+| `画面の一覧「Views」が、--source の中に見つからない` ("screen list 'Views' not found in --source") | `--project` is given, but the screen list can't be read. Boundaries are named after files | Include the file with the list in `--source`, or pass its name with `--views` |
+| `… から、条件の無い線が N 本出る` ("N unconditional edges leave …") | Two or more edges that are not branches leave one control | Check the definitions (are separate operations lined up in the basic course?) or how the code is read |
+| `どの始まりからも着けないシーン（…）を、… にまとめた` ("scenes no start reaches (…) were collected into …") | Some scenes don't belong to any of the split diagrams | Add incoming edges in the code or with `@from` |
+| `記号が、つながる相手から遠い` ("a symbol is far from its neighbors") | The distance from a symbol to its nearest neighbor (horizontal plus vertical, with the symbol width of 2 cells as 1) is 5 or more. This happens, for example, when positions carried over and a new symbol landed far away. Reported by `check`, `show`, and `update` when positions carry over | Run the suggested `move` (a cell near the neighbor that has been verified as free). To lay everything out again, `update --relayout` |
+| `図の中に、記号の無い行が続く` ("consecutive empty rows in the diagram") | Three or more rows with no symbols sit between rows that have symbols | `move` the lower symbols up (moving the far symbol often clears this) |
+| `図の横幅（…）が、上限（…）を超えた` ("diagram width (…) exceeds the limit (…)") | The symbols and edge labels didn't fit within the limit | Raise `--max-width`, or leave it |
+| `引数「…」の @entity は、コントロールでないシーンなので出さない` ("@entity on parameter '…' is not shown because the scene is not a control") | A parameter of a `ユーザは` scene (or of a scene with a subject that is entered from an entry point) has `@entity` | Connect entities only to controls |
+| `… に、シーン「…」が無い（入口 …）` ("… has no scene '…' (entry …)") | The data in `--entry` code points to a scene that is not in the definitions, or to the wrong course | Fix the data or the definitions |
+| `… の入口（…）の、シーンが読めない` ("can't read the scene of entry (…) in …") | The `scene` in the data in `--entry` code is neither a string nor a value from the key table | Use a string or `R.<domain>.<usecase>.keys.<course>.<key>` |
+| `主語（ユーザは、システムは、サービスは）が無いので、コントロールとして出す` ("no subject (ユーザは, システムは, サービスは), so shown as a control") | The scene name has no subject (`は`) | Put a subject in the name |
+| `目次の印の無い README.md があるので、目次を書かない` ("a README.md without the index marker exists, so the index is not written") | The output folder has a `README.md` written by a person | If you need the index, rename that file or use another output folder |
 
-赤くしたもの（図の誤り。[図の読み方](#図の読み方)）は、1 つずつの警告にせず、`generate`、`update`、`check` は、全部の図を作った（見た）あとに、まとめて一覧にします。種類ごとに、数と、1 つ 1 行（ユースケース、`<コース>/<シーンの鍵>`、出る図のファイルの名前）です。順は、入力のユースケースの順、シーンの並びの順です。1 つも無ければ、何も出しません。この一覧は、終わりの符号を変えません（`check` が、基準に無い赤を `regressed` として落とすのは、標準出力の、基準との違いのほうです）。
+The red items (errors in the diagram; see [Reading a diagram](#reading-a-diagram)) are not reported as individual warnings. `generate`, `update`, and `check` list them all together after they have made (or checked) every diagram. For each kind, the list shows a count and one line per item (the use case, `<course>/<scene-key>`, and the name of the diagram file it appears in). Items are in the order of the input use cases, then the order of the scenes. If there are none, nothing is printed. This list doesn't change the exit code (`check` fails on red marks not in the baseline as `regressed` through the baseline differences on standard output).
 
 ```text
 呼び出し箇所の無い操作（1）:
@@ -519,11 +535,11 @@ export type PlaceOrderScenes = {
   placeOrder: alternatives/システムは注文の控えを送り直す — placeOrder.robustive.svg
 ```
 
-| 一覧 | 何が起きているか | どうするか |
+| List | What is happening | What to do |
 | --- | --- | --- |
-| `呼び出し箇所の無い操作` | `ユーザは` のシーンを始める画面が、コードに無い（`--source` のときだけ）。図では、「呼び出し箇所なし」の赤いバウンダリ | 画面から `trigger` で始めるか、`@boundary` で補う |
-| `入る線の無いシーン` | 代替コースか goals の `ユーザは` でないシーンへ来る元が読めない。図では、記号と名前が赤 | behavior に処理を書くか、`@from` で補う |
+| `呼び出し箇所の無い操作` ("operations with no call site") | No screen in the code starts the `ユーザは` scene (only with `--source`). In the diagram, a red `呼び出し箇所なし` ("no call site") boundary | Start it from a screen with `trigger`, or add `@boundary` |
+| `入る線の無いシーン` ("scenes with no incoming edge") | The tool can't tell where a non-`ユーザは` alternative-course or goal scene comes from. In the diagram, the symbol and name are red | Write a handler in the behavior, or add `@from` |
 
-## まだ決まっていないこと
+## Open questions
 
-まだ決まっていないこと（公開の範囲と時期、`gen:code` の細かい所、ユースケースをまたぐつながりを図に出すか、など）は、[docs/SPEC.md](docs/SPEC.md) の 10 節にあります。
+Questions not yet decided (the scope and timing of publication, the details of `gen:code`, whether to show connections across use cases, and so on) are in section 10 of [docs/SPEC.md](docs/SPEC.md) (Japanese).
