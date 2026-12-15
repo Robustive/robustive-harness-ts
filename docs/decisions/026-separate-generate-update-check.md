@@ -28,3 +28,7 @@
 ## SPEC の該当の節
 
 [SPEC](../SPEC.md) の 8.5 節、8.4 節。細かい所は [specifications/generate-update-check.md](../specifications/generate-update-check.md)。
+
+## 追記（2026-12-15）: `generate` を `visualize` に
+
+雛形を作る命令（`scaffold`）が増え、`generate` だけでは「何を作るか」が分からなくなったので、ユーザーの決定で、名前を `visualize` に変えた。動き（図の無いシナリオだけを作り、もうあれば断る）は、変えない。`scaffold` を `preassemble` にする案も出たが、広く通じる `scaffold` のままにした。この文書の本文は、決めたときの名前（`generate`）のまま残す。

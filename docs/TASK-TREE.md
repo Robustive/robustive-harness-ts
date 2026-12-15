@@ -1,6 +1,6 @@
 # TASK-TREE
 
-最終更新: 2026-12-15（TypeScript の雛形の命令 `scaffold` を作った（T-8.3））
+最終更新: 2026-12-15（命令の名前を `generate` から `visualize` に変える（T-8.3.1））
 
 状態: `[ ]` 未着手、`[~]` 進行中、`[x]` 完了、`[?]` ユーザーの確かめ待ち。節の番号は、`docs/SPEC.md` の節。作業の仕方の学びは `docs/LESSONS.md`、直ったが説明できていないことは `docs/UNRESOLVED.md` に書く（ここには溜めない）。
 
@@ -130,6 +130,7 @@
   - [x] 雛形の中身（ユーザー。2026-12-15）: 入口（`Endpoints` の型と、入口の関数）は出さない（空で出す。エージェントが、return と一緒に書く。TypeScript の雛形には、フロント／バックの分け目の決まりが要らない）。出すファイルは 5 つ（behavior、バックエンドの choreography、フロントの choreography、試験 2 つ）。置き場は、設定で道を渡す（既定は prototype-boilerplate の道）。
   - [x] SPEC に書き（1.2 節、8.4 節、8.6 節、`specifications/scaffold-typescript.md`、decisions/030）、実装した（`robustive scaffold`、設定の `code`、`check` が `NotImplementedYet` を数える）。prototype-boilerplate の写しで流し、作ったファイルが、型の検査と lint を通るのを確かめた。雛形の文は、決まった 1 つの形（プロダクトの整形の命令を、あとで流す）。TypeScript の雛形は、今ある読み手（`src/read/scenes.ts`）で足りる見込み。試作の道具（中立の形）を移すのは、Java の段（T-8.5）。
   - [?] 確かめ待ち（T-8.5 で）: Java の雛形の、フロントエンド／バックエンドの分け目と、`システムは` の扱い。
+- [~] T-8.3.1 図を初めて作る命令の名前を、`generate` から `visualize` に変える（ユーザーの決定。2026-12-15。`scaffold` は、そのまま）。SPEC は直した。コード、試験、README、規約の文は、これから。
 - [ ] T-8.4 ガワに書く、分岐の return の形を、規約の文に足す
 - [ ] T-8.5 Java の雛形と、Java の読み手（T-7.7。レビューの図を作る時点で要る）
 - [ ] T-8.6 通しの確かめ（要求 → Scenes → 雛形 → 図 → 実装 → `check`）

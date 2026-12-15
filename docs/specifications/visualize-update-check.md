@@ -1,16 +1,16 @@
-# `generate`、`update` の動きの細かい所
+# `visualize`、`update` の動きの細かい所
 
 正は [SPEC](../SPEC.md) の 8.5 節（細かい所は、案）。`check` の比べ方は [check.md](check.md)。ここは、手順と場合分けの詳しい説明。食い違ったら SPEC が正。根拠は [decisions/026](../decisions/026-separate-generate-update-check.md)。
 
 言葉: **シナリオ**は、Scenes のファイル 1 つ（= ユースケース 1 つ）。絞れる単位は、シナリオ（Scenes のファイルを、引数に渡す）。1 つのファイルに Scenes の型が 2 つ以上あれば、それぞれ図にする。
 
-## 1. `generate`
+## 1. `visualize`
 
 - 図がもうあるシナリオ（出力先に、そのシナリオの図のファイルが 1 つでもある）は、作らない。名前が前から重なる別のユースケース（`signIn` と `signInWithGoogle` など）の図は、図のデータのユースケースの名前でも確かめて、取り違えない。
-- Scenes のファイルを名指しして、その図がもうあれば、断る（1）。`誤り: <ファイル>: <ユースケース> の図は、もうある（<図>）。作り直すのは、robustive update を使う` と言う。名指しの `generate` は、渡したシナリオの 1 つでも図があれば、どれも作らずに 1。
+- Scenes のファイルを名指しして、その図がもうあれば、断る（1）。`誤り: <ファイル>: <ユースケース> の図は、もうある（<図>）。作り直すのは、robustive update を使う` と言う。名指しの `visualize` は、渡したシナリオの 1 つでも図があれば、どれも作らずに 1。
 - 名指ししない（設定の全部が対象）ときは、図の無いシナリオだけを作り、もうあるものは、`飛ばした: <ファイル>: <ユースケース> の図は、もうある（作り直すのは、robustive update）` と 1 行で言って飛ばす（0）。
 - `--relayout` は、渡せない（使い方の誤り 2。置き直すのは、`update --relayout`）。
-- 作ったシナリオは、`check` と同じ形のログに、`deviated`（図が無い）と出る。赤があっても、止めない（比べる基準が、無いので）。`generate` のログは、作ったシナリオの分だけ。
+- 作ったシナリオは、`check` と同じ形のログに、`deviated`（図が無い）と出る。赤があっても、止めない（比べる基準が、無いので）。`visualize` のログは、作ったシナリオの分だけ。
 
 ## 2. `update`
 
@@ -33,6 +33,6 @@
 
 ## 3. 引数
 
-- 一緒に渡せる引数（設定のファイルがあるとき。SPEC の 8.2 節）: `generate` は、Scenes のファイルと `--config`。`update` は、それに `--relayout` と `--accept-regressed`。`check` は、Scenes のファイル、`--config`、`--strict`。
+- 一緒に渡せる引数（設定のファイルがあるとき。SPEC の 8.2 節）: `visualize` は、Scenes のファイルと `--config`。`update` は、それに `--relayout` と `--accept-regressed`。`check` は、Scenes のファイル、`--config`、`--strict`。
 - `--strict` は、`check` だけ。`check` に `--relayout` を渡したら、2。
 - `--source` は、次の `-` で始まる引数までを読む。試験のファイル（`*.spec.*`、`*.test.*`）と `.d.ts` は読まない。
