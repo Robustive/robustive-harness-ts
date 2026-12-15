@@ -142,7 +142,7 @@ describe("planDiagrams（図を、操作ごとに分ける。SPEC 5.1 節）", (
 
 describe("分けた図の generate と check（見本のアプリ）", () => {
   const app = join(SCENES_DIR, "..", "app")
-  const out = mkdtempSync(join(tmpdir(), "robustive-d-split-"))
+  const out = mkdtempSync(join(tmpdir(), "robustive-split-"))
   afterAll(() => rmSync(out, { recursive: true, force: true }))
   const args = [
     join(app, "src/domain/usecases/shop/placeOrder.ts"),
@@ -208,7 +208,7 @@ describe("分けた図の generate と check（見本のアプリ）", () => {
   })
 
   it("分けない図に、start は書かない（データの 1 行め）", () => {
-    const only = mkdtempSync(join(tmpdir(), "robustive-d-split1-"))
+    const only = mkdtempSync(join(tmpdir(), "robustive-split1-"))
     try {
       const file = join(only, "x.ts")
       writeFileSync(

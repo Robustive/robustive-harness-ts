@@ -13,11 +13,31 @@ import { FORMAT_VERSION } from "./svg.js"
 export const TOC_FILE = "README.md"
 
 /** 目次の 1 行め（この印の無い README.md は、人の文書として、書き換えない） */
-export const TOC_MARK = "<!-- robustive-d: この目次は、generate が作る。手で直さない -->"
+export const TOC_MARK = "<!-- robustive: この目次は、generate と update が作る。手で直さない -->"
 
-/** 目次の文か（1 行めが印か） */
+/** 古い印（道具の名前を改める前のもの）。目次として読むが、書くときは、新しい印にする */
+const LEGACY_TOC_MARKS: readonly string[] = [
+  "<!-- robustive-d: この目次は、generate が作る。手で直さない -->"
+]
+
+/** 1 行めの印（新しいか、古いもの）の長さ。印でなければ null */
+function markLength(text: string): number | null {
+  const first = text.split("\n")[0]?.replace(/\r$/, "") ?? ""
+  return first === TOC_MARK || LEGACY_TOC_MARKS.includes(first) ? first.length : null
+}
+
+/** 目次の文か（1 行めが印か。古い印も、目次とする） */
 export function isToc(text: string): boolean {
-  return text.split("\n")[0]?.replace(/\r$/, "") === TOC_MARK
+  return markLength(text) !== null
+}
+
+/**
+ * 1 行めの古い印を、新しい印に置き換えた文（目次でなければ、そのまま）。印の違いだけでは、目次が違うとしない
+ * （check が比べる前と、update が書くかどうかを決める前に、今の目次に当てる）
+ */
+export function withCurrentMark(text: string): string {
+  const length = markLength(text)
+  return length === null ? text : `${TOC_MARK}${text.slice(length)}`
 }
 
 /** 元になったリポジトリの、ブランチとハッシュ（git に訊いた結果） */

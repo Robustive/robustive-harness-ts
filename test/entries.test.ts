@@ -77,7 +77,7 @@ describe("--entry の値（SPEC 4.4.1 節）", () => {
 })
 
 describe("入口のコードを読む（SPEC 4.4.1 節）", () => {
-  const dir = mkdtempSync(join(tmpdir(), "robustive-d-entries-"))
+  const dir = mkdtempSync(join(tmpdir(), "robustive-entries-"))
   afterAll(() => rmSync(dir, { recursive: true, force: true }))
   const usecases: UsecaseDef[] = [RESTOCK]
 
@@ -137,7 +137,7 @@ export const C = { usecase: "elsewhere", course: "basics", scene: "システム�
 })
 
 describe("例外の入口: 入口のファイルの中の、シーンを作る式（SPEC 4.4.1 節）", () => {
-  const dir = mkdtempSync(join(tmpdir(), "robustive-d-entry-calls-"))
+  const dir = mkdtempSync(join(tmpdir(), "robustive-entry-calls-"))
   afterAll(() => rmSync(dir, { recursive: true, force: true }))
 
   it("R.<領域>.<ユースケース>.<コース>.<シーン>(…) と、別名を通した式を、入口のデータと同じに読む", () => {
@@ -303,7 +303,7 @@ describe("入口を図に足す（SPEC 4.4.1 節）", () => {
 })
 
 describe("CLI の --entry", () => {
-  const dir = mkdtempSync(join(tmpdir(), "robustive-d-entry-cli-"))
+  const dir = mkdtempSync(join(tmpdir(), "robustive-entry-cli-"))
   afterAll(() => rmSync(dir, { recursive: true, force: true }))
 
   it("形が違えば、使い方の誤り（2）", () => {

@@ -101,7 +101,7 @@ describe("見本のエンティティ（共有と分割の両方が出る）", (
 })
 
 describe("generate と update のコマンド", () => {
-  const out = mkdtempSync(join(tmpdir(), "robustive-d-"))
+  const out = mkdtempSync(join(tmpdir(), "robustive-"))
   afterAll(() => rmSync(out, { recursive: true, force: true }))
 
   it("見本から作った図が、examples/diagrams と 1 バイトも違わない", () => {
@@ -170,7 +170,7 @@ describe("generate と update のコマンド", () => {
 
 describe("見本のアプリの図（コードから読む。文の見本と、1 バイトも違わない）", () => {
   const app = join(SCENES_DIR, "..", "app")
-  const out = mkdtempSync(join(tmpdir(), "robustive-d-app-"))
+  const out = mkdtempSync(join(tmpdir(), "robustive-app-"))
   afterAll(() => rmSync(out, { recursive: true, force: true }))
 
   it("generate --source --project --entry の結果が、examples/app/diagrams と同じ。標準エラーは、終わりの一覧（呼び出し箇所の無い操作）だけ", () => {

@@ -1,4 +1,4 @@
-# robustive-d
+# robustive-harness-ts
 
 Robustive-ts の Scenes の定義（`type XxxScenes = { basics: …; alternatives: …; goals: … }`）から、ロバストネス図を作る CLI です。
 
@@ -15,13 +15,13 @@ Robustive-ts の Scenes の定義（`type XxxScenes = { basics: …; alternative
 
 ## 入れ方
 
-配布の形（npm に公開するか、その名前）は、まだ決まっていません。今は、リポジトリを取ってきて作ります。Node 20 以上と yarn 4 が要ります。
+npm のパッケージの名前は `robustive-harness-ts`、命令は `robustive` です。まだ npm には公開していません。今は、リポジトリを取ってきて作ります。Node 20 以上と yarn 4 が要ります。
 
 ```bash
 yarn install && yarn build
 ```
 
-`dist/cli.js` ができます。以下の例は、このリポジトリの直下で `node dist/cli.js` として流します。
+`dist/cli.js` ができます。以下の例は、このリポジトリの直下で `node dist/cli.js` として流します。パッケージ（`robustive-harness-ts`）として入れれば、命令の名前は `robustive` です（`robustive update …` のように流します）。
 
 ## 使い方
 
@@ -55,8 +55,8 @@ node dist/cli.js generate \
 
 `generate` は、図がもうあるシナリオ（出力先に、そのユースケースの図のファイルが 1 つでもある）の図を作りません。
 
-- Scenes のファイルを渡して（名指しして）、その図がもうあれば、何も書かずに断ります（終わりの符号は 1）。`誤り: <ファイル>: <ユースケース> の図は、もうある（<図>）。作り直すのは、robustive-d update を使う` と出します。名前が前から重なる別のユースケース（`signIn` と `signInWithGoogle` など）の図は、図のデータのユースケースの名前でも確かめて、取り違えません。
-- 設定のファイルの全部を流す（Scenes のファイルを渡さない）ときは、図の無いシナリオだけを作り、もうあるものは `飛ばした: <ファイル>: <ユースケース> の図は、もうある（作り直すのは、robustive-d update）` と 1 行で言って飛ばします（0）。
+- Scenes のファイルを渡して（名指しして）、その図がもうあれば、何も書かずに断ります（終わりの符号は 1）。`誤り: <ファイル>: <ユースケース> の図は、もうある（<図>）。作り直すのは、robustive update を使う` と出します。名前が前から重なる別のユースケース（`signIn` と `signInWithGoogle` など）の図は、図のデータのユースケースの名前でも確かめて、取り違えません。
+- 設定のファイルの全部を流す（Scenes のファイルを渡さない）ときは、図の無いシナリオだけを作り、もうあるものは `飛ばした: <ファイル>: <ユースケース> の図は、もうある（作り直すのは、robustive update）` と 1 行で言って飛ばします（0）。
 - 作ったシナリオは、`check` と同じ形のログに、`deviated`（図が無い）と出ます。赤があっても止めません（比べる基準が無いので）。
 - `--relayout` は渡せません（引数の誤りで、2 です）。今ある図を置き直すのは、`update --relayout` です。
 
@@ -87,7 +87,7 @@ node dist/cli.js generate \
 
 `generate` と `update` は、図のほかに、出力先のフォルダに、目次（`README.md`）を書きます。GitHub などでフォルダを開くと、そのまま見えます。見本: [examples/diagrams/README.md](examples/diagrams/README.md)、[examples/app/diagrams/README.md](examples/app/diagrams/README.md)
 
-- 1 行めは、印（`<!-- robustive-d: この目次は、generate が作る。手で直さない -->`）です。印の無い `README.md` がもうあれば、人の文書として、書き換えずに警告します。
+- 1 行めは、印（`<!-- robustive: この目次は、generate と update が作る。手で直さない -->`）です。印の無い `README.md` がもうあれば、人の文書として、書き換えずに警告します。名前を改める前の古い印（`<!-- robustive-d: この目次は、generate が作る。手で直さない -->`）の目次も、目次として読みます。`check` は、印の違いだけでは違うと言わず、`update` は、ほかに書き換える所があるときに、新しい印で書きます。
 - 中身は、出力先のフォルダにある図（`*.robustive.svg`）の全部のデータの行から作ります。一部のユースケースだけを作り直しても、目次は欠けません。定義の無くなったユースケースの図も、フォルダにあれば並びます（消せば、次の `update` で消えます）。
 - 頭に、誤り（赤）のまとめを置きます。種類（呼び出し箇所の無い操作、入る線の無いシーン）、ユースケース、`<コース>/<シーンの鍵>`、出る図へのリンクです。無ければ「誤りは、ありません」です。
 - 誤りのまとめのあとに、警告の節「警告（数）」を置きます。読めなかった、シーンを作る式（「[behavior: シーンのつながり](#behavior-シーンのつながり)」の節）を、1 件 1 行で書きます。ユースケース、`<コース>/<シーン>`、ファイル、理由です。行の番号は書きません（コードを直すたびに変わるので）。ファイルは、目次のフォルダから見た相対の道（区切りは `/`）で書きます（流したフォルダや機械によらず、同じ文になります）。1 件も無ければ、節を書きません。その実行で作り直さなかったユースケースの分は、今の目次から引き継ぎます。`check` は、この節を、警告の基準にします（[check](#check-基準と比べて何が変わったかを言う)）。全体の目次には書きません。
@@ -148,7 +148,7 @@ deviated   restock
   deviated   線が増えた: システムは数え直した在庫を保存する → システムは入荷を記録する
 unchanged  signIn
 resolved 0、deviated 1、regressed 0、unchanged 2
-直し方: 図を作り直すには、robustive-d update を、同じ引数で流す
+直し方: 図を作り直すには、robustive update を、同じ引数で流す
 ```
 
 - ラベルの文字にだけ、色を付けます。標準出力が端末のときだけです。パイプやファイルへは付けません。環境変数 `NO_COLOR` があれば、付けません。意味は、いつもラベルの文字で言います。
@@ -191,12 +191,14 @@ node dist/cli.js update examples/scenes/placeOrder.ts --out examples/diagrams
 
 ### rules sync、rules check: 規約の文をプロダクトに写す
 
-robustive-d が何を手がかりにコードを読むかを書いた規約の文（`rules/typescript.md`）を、プロダクトに写します。写しは生成物なので、手で直さないでください。
+robustive-harness-ts が何を手がかりにコードを読むかを書いた規約の文（`rules/typescript.md`）を、プロダクトに写します。写しは生成物なので、手で直さないでください。
 
 ```bash
-robustive-d rules sync    # 写す（既定は .claude/rules/robustive-d-typescript.md）。中身が同じなら書きません
-robustive-d rules check   # 写しが、rules sync の作るものと同じかを確かめます（書き換えません）
+robustive rules sync    # 写す（既定は .claude/rules/robustive-typescript.md）。中身が同じなら書きません
+robustive rules check   # 写しが、rules sync の作るものと同じかを確かめます（書き換えません）
 ```
+
+道具の名前を `robustive-d` から改めたので、写しのファイルの名前も変わりました。古い写し（`robustive-d-typescript.md`）は読みませんし、消しません。プロダクトの側で消して、`rules sync` し直してください。
 
 渡せる引数は `--config <設定のファイル>` だけです。写し先と、写しの頭の `paths:` は、設定のファイルの欄 `rules` に書きます（どちらも省けます）。
 
@@ -209,7 +211,7 @@ rules: {
 
 設定のファイルが無いか、欄 `rules` が無ければ、流したフォルダ（設定があれば、そのフォルダ）の `.claude/rules` に、`paths:` 無しで写します。
 
-`rules check` は、写しが無いか、違えば 1 で終わり、`直し方: robustive-d rules sync を流す` と出します。robustive-d を上げて規約の文が変わったときも、1 になります。
+`rules check` は、写しが無いか、違えば 1 で終わり、`直し方: robustive rules sync を流す` と出します。robustive-harness-ts を上げて規約の文が変わったときも、1 になります。
 
 `check` も、写しを見ます。設定に欄 `rules` があるか、既定の写し先に写しがあるときに、`rules check` と同じことを見て、違えば 1 で終わります（図の検査の結果も、すべて出します）。どちらも無ければ、見ません。`generate` と `update` は、写しを見ませんし、書きません。
 
@@ -247,7 +249,7 @@ $ node dist/cli.js show diagrams/schedule.robustive.svg
     'actor:ユーザ->boundary:TaskSchedules'  t=0.25  「ユーザは定期の回を元に戻す」
     …
   警告（4）:
-    - 記号が、つながる相手から遠い（2）: … — 直し方: robustive-d move 'diagrams/schedule.robustive.svg' 'boundary:TaskSchedules' 3,0（相手の近くの空いた升）。全部を置き直すなら update --relayout
+    - 記号が、つながる相手から遠い（2）: … — 直し方: robustive move 'diagrams/schedule.robustive.svg' 'boundary:TaskSchedules' 3,0（相手の近くの空いた升）。全部を置き直すなら update --relayout
     …
 $ node dist/cli.js move diagrams/schedule.robustive.svg 'boundary:TaskSchedules' 3,0
 直した: diagrams/schedule.robustive.svg
@@ -282,7 +284,7 @@ $ node dist/cli.js label diagrams/schedule.robustive.svg 'actor:ユーザ->bound
         "count": 2,
         "items": ["actor:ユーザ", "boundary:TaskSchedules"],
         "text": "記号が、つながる相手から遠い（2）: …",
-        "hint": "直し方: robustive-d move 'diagrams/schedule.robustive.svg' 'boundary:TaskSchedules' 3,0（…）",
+        "hint": "直し方: robustive move 'diagrams/schedule.robustive.svg' 'boundary:TaskSchedules' 3,0（…）",
         "moves": [{ "id": "boundary:TaskSchedules", "at": [3, 0] }]
       }
     ]

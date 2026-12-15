@@ -19,12 +19,19 @@ import {
   previousRowStamps,
   rowStamp,
   withoutStamps,
+  withCurrentMark,
   TOC_MARK,
   UNKNOWN_STAMP,
   type TocGit,
   type TocSource
 } from "../src/core/toc.js"
 import { DIAGRAMS_DIR, exampleFiles, ROOT, SCENES_DIR } from "./helpers.js"
+
+/** 名前を改める前の、古い印 */
+const LEGACY_MARK = "<!-- robustive-d: この目次は、generate が作る。手で直さない -->"
+
+/** 1 行めを、古い印にした文 */
+const withLegacyMark = (text: string): string => text.replace(TOC_MARK, LEGACY_MARK)
 
 const APP_DIAGRAMS = join(ROOT, "examples", "app", "diagrams")
 
@@ -153,10 +160,25 @@ describe("buildToc（図の目次。SPEC 5.3 節）", () => {
     expect(isToc("# 人の文書\n")).toBe(false)
     expect(isToc("")).toBe(false)
   })
+
+  it("古い印（robustive-d）の文も、目次。withCurrentMark は、古い印だけを、新しい印に置き換える", () => {
+    expect(TOC_MARK).toBe("<!-- robustive: この目次は、generate と update が作る。手で直さない -->")
+    const text = buildToc(sourcesOf(DIAGRAMS_DIR))
+    const legacy = withLegacyMark(text)
+    expect(legacy.split("\n")[0]).toBe(LEGACY_MARK)
+    expect(isToc(legacy)).toBe(true)
+    expect(isToc(`${LEGACY_MARK}\r\n# 目次\r\n`)).toBe(true)
+    expect(withCurrentMark(legacy)).toBe(text)
+    expect(withCurrentMark(text)).toBe(text)
+    expect(withCurrentMark("# 人の文書\n")).toBe("# 人の文書\n")
+    // 古い印の目次からも、欄の値を引き継ぐ
+    const readme = readFileSync(join(DIAGRAMS_DIR, "README.md"), "utf8")
+    expect(buildToc(sourcesOf(DIAGRAMS_DIR), withLegacyMark(readme))).toBe(readme)
+  })
 })
 
 describe("generate と check の目次（SPEC 5.3 節）", () => {
-  const dir = mkdtempSync(join(tmpdir(), "robustive-d-toc-"))
+  const dir = mkdtempSync(join(tmpdir(), "robustive-toc-"))
   afterAll(() => rmSync(dir, { recursive: true, force: true }))
   const scenes = exampleFiles().map((f) => join(SCENES_DIR, f))
   // 時刻と git は、外から渡す（試験が、実際の時刻や、このリポジトリのブランチに寄らない）
@@ -242,6 +264,28 @@ describe("generate と check の目次（SPEC 5.3 節）", () => {
     expect(missing.stderr).toContain(`知らせ: ${path}: 目次が無い`)
   })
 
+  it("古い印の目次は、印の違いだけでは、check が違うと言わず、update も書き換えない。ほかに書く理由があれば、新しい印で書く", () => {
+    const out = join(dir, "legacy")
+    expect(capture(["generate", ...scenes, "--out", out]).code).toBe(0)
+    const path = join(out, "README.md")
+    const legacy = withLegacyMark(readFileSync(path, "utf8"))
+    writeFileSync(path, legacy, "utf8")
+    const checked = capture(["check", ...scenes, "--out", out, "--strict"])
+    expect(checked.code).toBe(0)
+    expect(checked.stderr).not.toContain("README.md")
+    const same = capture(["update", ...scenes, "--out", out])
+    expect(same.code).toBe(0)
+    expect(same.stdout).not.toContain(path)
+    expect(readFileSync(path, "utf8")).toBe(legacy)
+    // 図の 1 つが変われば（消して作り直す）、目次を、新しい印で書く
+    unlinkSync(join(out, "saveNote.robustive.svg"))
+    const saveNote = scenes.filter((f) => f.endsWith("saveNote.ts"))
+    expect(capture(["generate", ...saveNote, "--out", out]).code).toBe(0)
+    const written = readFileSync(path, "utf8")
+    expect(written.split("\n")[0]).toBe(TOC_MARK)
+    expect(written).not.toContain(LEGACY_MARK)
+  })
+
   it("印の無い README.md は、書き換えずに警告する。check も、警告だけ", () => {
     const out = join(dir, "human")
     expect(capture(["generate", ...scenes, "--out", out]).code).toBe(0)
@@ -261,7 +305,7 @@ describe("generate と check の目次（SPEC 5.3 節）", () => {
 })
 
 describe("全体の目次（--root。SPEC 5.4 節）", () => {
-  const dir = mkdtempSync(join(tmpdir(), "robustive-d-root-"))
+  const dir = mkdtempSync(join(tmpdir(), "robustive-root-"))
   afterAll(() => rmSync(dir, { recursive: true, force: true }))
   const scenes = exampleFiles().map((f) => join(SCENES_DIR, f))
   const io = { stdout: () => undefined, stderr: () => undefined }
@@ -339,6 +383,24 @@ describe("全体の目次（--root。SPEC 5.4 節）", () => {
     )
     rmSync(join(root, "README.md"))
     expect(capture(args).stderr).toContain(`知らせ: ${join(root, "README.md")}: 全体の目次が無い`)
+  })
+
+  it("古い印の目次（フォルダと全体）も、目次として読む。印の違いだけでは、違うと言わず、書き換えない", () => {
+    const root = join(dir, "legacy")
+    const saveNote = scenes.filter((f) => f.endsWith("saveNote.ts"))
+    const args = ["--out", join(root, "notes"), "--root", root]
+    expect(capture(["generate", ...saveNote, ...args]).code).toBe(0)
+    const rootPath = join(root, "README.md")
+    const folderPath = join(root, "notes", "README.md")
+    const rootText = readFileSync(rootPath, "utf8")
+    writeFileSync(rootPath, withLegacyMark(rootText), "utf8")
+    writeFileSync(folderPath, withLegacyMark(readFileSync(folderPath, "utf8")), "utf8")
+    const checked = capture(["check", ...saveNote, ...args, "--strict"])
+    expect(checked.code).toBe(0)
+    expect(checked.stderr).not.toContain("README.md")
+    expect(capture(["update", ...saveNote, ...args]).code).toBe(0)
+    expect(readFileSync(rootPath, "utf8")).toBe(withLegacyMark(rootText))
+    expect(readFileSync(rootPath, "utf8")).toContain("| [notes](notes/README.md) | 1 | 1 | 0 |")
   })
 
   it("--out が、根のすぐ下でなければ、止まる。印の無い根の README.md は、書き換えない", () => {

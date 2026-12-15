@@ -3,7 +3,7 @@ import * as vscode from "vscode"
 import { isToExtension, type ToWebview } from "./messages.js"
 
 /**
- * robustive-d の図（*.robustive.svg）を開く、独自のエディタ（SPEC 9.1 節）。
+ * robustive-harness-ts の図（*.robustive.svg）を開く、独自のエディタ（SPEC 9.1 節）。
  * 文書は、文のまま VS Code が持つ（元に戻す、やり直す、保存は、VS Code に任せる）。
  * 画面（webview）が、記号を動かした結果の文を送ってきたら、文書の全体を、その文に置き換える
  */

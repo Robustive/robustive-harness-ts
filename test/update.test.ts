@@ -6,7 +6,7 @@ import { REGENERATE_QUESTION, run, type Io } from "../src/command.js"
 
 // generate、update、check の役目（SPEC 8.5 節）
 
-const root = mkdtempSync(join(tmpdir(), "robustive-d-update-"))
+const root = mkdtempSync(join(tmpdir(), "robustive-update-"))
 afterAll(() => rmSync(root, { recursive: true, force: true }))
 let n = 0
 
@@ -105,7 +105,7 @@ describe("generate: 図の無いシナリオの図だけを作る（SPEC 8.5 節
     const r = cli(["generate", ...p.args])
     expect(r.code).toBe(1)
     expect(r.stderr).toContain(
-      `誤り: ${p.order}: order の図は、もうある（${p.svg("order")}）。作り直すのは、robustive-d update を使う\n`
+      `誤り: ${p.order}: order の図は、もうある（${p.svg("order")}）。作り直すのは、robustive update を使う\n`
     )
     expect(r.stderr).toContain(`誤り: ${p.cart}: cart の図は、もうある`)
     expect(r.stdout).toBe("")
@@ -130,7 +130,7 @@ describe("generate: 図の無いシナリオの図だけを作る（SPEC 8.5 節
     expect(r.code).toBe(0)
     // 道は、設定のファイルのあるフォルダから見たものを、流したフォルダから見たものに直したもの
     expect(r.stdout).toMatch(
-      /^飛ばした: \S*uc\/order\.ts: order の図は、もうある（作り直すのは、robustive-d update）$/m
+      /^飛ばした: \S*uc\/order\.ts: order の図は、もうある（作り直すのは、robustive update）$/m
     )
     expect(r.stdout).toMatch(/^作った: \S*diagrams\/cart\.robustive\.svg$/m)
     // ログは、作ったシナリオの分だけ（deviated、図が無い）
@@ -149,8 +149,8 @@ describe("generate: 図の無いシナリオの図だけを作る（SPEC 8.5 節
         .filter((l) => l !== "")
         .map((l) => l.replace(/^飛ばした: \S*uc\//, "飛ばした: uc/"))
     ).toEqual([
-      "飛ばした: uc/cart.ts: cart の図は、もうある（作り直すのは、robustive-d update）",
-      "飛ばした: uc/order.ts: order の図は、もうある（作り直すのは、robustive-d update）"
+      "飛ばした: uc/cart.ts: cart の図は、もうある（作り直すのは、robustive update）",
+      "飛ばした: uc/order.ts: order の図は、もうある（作り直すのは、robustive update）"
     ])
     expect(p.toc()).toBe(toc)
   })
@@ -182,7 +182,7 @@ describe("generate: 図の無いシナリオの図だけを作る（SPEC 8.5 節
     const relayout = cli(["generate", ...p.args, "--relayout"])
     expect(relayout.code).toBe(2)
     expect(relayout.stderr).toContain(
-      "誤り: generate に --relayout は渡せない（今ある図を置き直すのは、robustive-d update --relayout）"
+      "誤り: generate に --relayout は渡せない（今ある図を置き直すのは、robustive update --relayout）"
     )
     expect(cli(["generate", ...p.args, "--accept-regressed"]).code).toBe(2)
     expect(cli(["generate", ...p.config, "--relayout"]).code).toBe(2)
@@ -396,7 +396,7 @@ describe("check は、訊かず、直し方に update を言う（SPEC 8.4 節�
     const r = cli(["check", ...p.args], { ask: a.ask })
     expect(r.code).toBe(0)
     expect(a.asked).toEqual([])
-    expect(r.stdout).toContain("直し方: 図を作り直すには、robustive-d update を、同じ引数で流す\n")
+    expect(r.stdout).toContain("直し方: 図を作り直すには、robustive update を、同じ引数で流す\n")
     expect(p.read("cart")).toBe(before)
   })
 

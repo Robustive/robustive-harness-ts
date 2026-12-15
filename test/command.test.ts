@@ -58,12 +58,12 @@ describe("run", () => {
   it("--help は、使い方を出す", () => {
     const r = runCapture(["--help"])
     expect(r.code).toBe(0)
-    expect(r.stdout).toContain("robustive-d generate")
+    expect(r.stdout).toContain("robustive generate")
   })
 })
 
 describe("読めなかった、シーンを作る式の一覧（SPEC 4.8 節）", () => {
-  const dir = mkdtempSync(join(tmpdir(), "robustive-d-command-"))
+  const dir = mkdtempSync(join(tmpdir(), "robustive-command-"))
   afterAll(() => rmSync(dir, { recursive: true, force: true }))
   const scenes = join(dir, "order.ts")
   writeFileSync(

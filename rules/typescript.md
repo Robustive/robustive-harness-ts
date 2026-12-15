@@ -1,8 +1,8 @@
-# TypeScript の書き方の決まり（robustive-d で図を作るコード）
+# TypeScript の書き方の決まり（robustive-harness-ts で図を作るコード）
 
-この文は、robustive-d が、Robustive-ts のコードから、ロバストネス図を作るときに、何を手がかりにするかを書いたもの。読み手は、コードを書く人と、エージェント。書く前に読む。
+この文は、robustive-harness-ts が、Robustive-ts のコードから、ロバストネス図を作るときに、何を手がかりにするかを書いたもの。読み手は、コードを書く人と、エージェント。書く前に読む。
 
-- robustive-d は、コードを実行せず、構文だけを読む。決まりの外の書き方は、図の線が欠けるか、警告になる。
+- robustive-harness-ts は、コードを実行せず、構文だけを読む。決まりの外の書き方は、図の線が欠けるか、警告になる。
 - 読めない書き方に、読み手を合わせない。コードを、シナリオに合う形に直す。効率や共通化より、シナリオのとおりに読めることを取る。
 - **警告は、`check` が落とさなくても、直す。**
 
@@ -38,7 +38,7 @@
 
 例の中の `R` は、Robustive-ts で作る、ユースケースの一覧（`R.<領域>.<ユースケース>`）。`scenario` は、そのユースケースのシナリオ。例のファイルの道は、プロダクトの根からのもの。
 
-例の前の `<!-- example: … -->` の行は、robustive-d の試験が、例を取り出して、読み手に流すための印。例を写すときは、要らない。
+例の前の `<!-- example: … -->` の行は、robustive-harness-ts の試験が、例を取り出して、読み手に流すための印。例を写すときは、要らない。
 
 <!-- example: shared common src/domain/usecases/library/lendBook.ts -->
 ```ts
@@ -336,7 +336,7 @@ export async function onMailBounced(body: { loanId: string }): Promise<void> {
 
 <!-- example: entry-file-makes-scene good robustive.config.ts -->
 ```ts
-import { defineConfig } from "robustive-d"
+import { defineConfig } from "robustive-harness-ts"
 
 export default defineConfig({
   usecases: ["src/domain/usecases/library/remindOverdue.ts"],
@@ -481,7 +481,7 @@ export const lendBookMutation = {
 
 ### 見る検査
 
-文だけ。よい例が、`Boundaries` の名前のバウンダリになることは、robustive-d の試験が見る。
+文だけ。よい例が、`Boundaries` の名前のバウンダリになることは、robustive-harness-ts の試験が見る。
 
 ## 8. 画面の一覧は、`Boundaries` と `Views` の形で持つ
 
@@ -518,7 +518,7 @@ export const routes = [{ path: "/books/:bookId", component: BookPage }]
 
 ### 見る検査
 
-文だけ。よい例が、`Boundaries` の名前のバウンダリになることは、robustive-d の試験が見る。
+文だけ。よい例が、`Boundaries` の名前のバウンダリになることは、robustive-harness-ts の試験が見る。
 
 ## 9. 画面の外の入口は、入るシーンを、データで書き、入口として渡す
 
@@ -550,7 +550,7 @@ export const overdueJob = {
 
 <!-- example: entry-data good robustive.config.ts -->
 ```ts
-import { defineConfig } from "robustive-d"
+import { defineConfig } from "robustive-harness-ts"
 
 export default defineConfig({
   usecases: ["src/domain/usecases/library/remindOverdue.ts"],
@@ -579,7 +579,7 @@ export const overdueJob = {
 
 <!-- example: entry-scene-lookup bad robustive.config.ts -->
 ```ts
-import { defineConfig } from "robustive-d"
+import { defineConfig } from "robustive-harness-ts"
 
 export default defineConfig({
   usecases: ["src/domain/usecases/library/remindOverdue.ts"],

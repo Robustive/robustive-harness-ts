@@ -1,7 +1,7 @@
 {
-  "name": "robustive-d-editor",
+  "name": "robustive-harness-editor",
   "displayName": "Robustive-diagram Editor",
-  "description": "robustive-d が作ったロバストネス図（*.robustive.svg）の記号を、升から升へ動かす",
+  "description": "robustive-harness-ts が作ったロバストネス図（*.robustive.svg）の記号を、升から升へ動かす",
   "version": "0.0.0",
   "private": true,
   "publisher": "robustive-d",

@@ -325,7 +325,7 @@ describe("目次の警告の節（SPEC 5.3 節）", () => {
 // ---- check のコマンド（SPEC 8.4 節） ----
 
 describe("check のコマンド（基準との違い。SPEC 8.4 節）", () => {
-  const root = mkdtempSync(join(tmpdir(), "robustive-d-check-"))
+  const root = mkdtempSync(join(tmpdir(), "robustive-check-"))
   afterAll(() => rmSync(root, { recursive: true, force: true }))
   let n = 0
 
@@ -390,7 +390,7 @@ export const behavior = {
     )
   const SUMMARY = (r: number, d: number, g: number, u: number) =>
     `resolved ${r}、deviated ${d}、regressed ${g}、unchanged ${u}\n`
-  const HINT = "直し方: 図を作り直すには、robustive-d update を、同じ引数で流す\n"
+  const HINT = "直し方: 図を作り直すには、robustive update を、同じ引数で流す\n"
 
   it("作ったばかりなら unchanged（赤があっても、基準にあれば、落とさない）", () => {
     const p = product()
@@ -537,7 +537,7 @@ export const behavior = {
   describe("check --strict（SPEC 8.4 節）", () => {
     const STRICT = "誤り: --strict: unchanged でないもの（resolved、deviated、regressed）がある\n"
     const STRICT_HINT =
-      "直し方: robustive-d update を、同じ引数（--strict を除く）で流し、作り直した図と目次をコミットする\n"
+      "直し方: robustive update を、同じ引数（--strict を除く）で流し、作り直した図と目次をコミットする\n"
 
     it("unchanged だけなら 0", () => {
       const p = product()
@@ -689,7 +689,7 @@ export const behavior = {
 })
 
 describe("update は、作り直したユースケースの、もう作らない図を消す（SPEC 8.4 節）", () => {
-  const d = mkdtempSync(join(tmpdir(), "robustive-d-prune-"))
+  const d = mkdtempSync(join(tmpdir(), "robustive-prune-"))
   afterAll(() => rmSync(d, { recursive: true, force: true }))
   const scenes = (name: string) =>
     `export type ${name}Scenes = { basics: { ユーザは押す: {}; システムは入れる: {} }; alternatives: {}; goals: {} }\n`
@@ -736,7 +736,7 @@ describe("update は、作り直したユースケースの、もう作らない
         "deviated   signInWithGoogle",
         "  deviated   定義の無いユースケースの図が、残っている: signInWithGoogle.robustive.svg",
         "resolved 0、deviated 1、regressed 0、unchanged 1",
-        "直し方: 図を作り直すには、robustive-d update を、同じ引数で流す",
+        "直し方: 図を作り直すには、robustive update を、同じ引数で流す",
         ""
       ].join("\n")
     )

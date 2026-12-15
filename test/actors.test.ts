@@ -54,7 +54,7 @@ const actorsOf = (svg: string): string[] =>
   (readDiagramData(svg)?.rows ?? []).filter((r) => r.kind === "actor").map((r) => r.id)
 
 const quiet = { stdout: () => undefined, stderr: () => undefined }
-const dir = mkdtempSync(join(tmpdir(), "robustive-d-actors-"))
+const dir = mkdtempSync(join(tmpdir(), "robustive-actors-"))
 afterAll(() => rmSync(dir, { recursive: true, force: true }))
 
 describe("分けた形の id（SPEC 6.2 節）", () => {

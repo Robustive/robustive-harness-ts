@@ -33,7 +33,7 @@ function scenes(alternatives: string, goals: string): string {
   return BASE.replace("ALTERNATIVES", alternatives).replace("GOALS", goals)
 }
 
-const dir = mkdtempSync(join(tmpdir(), "robustive-d-inherit-"))
+const dir = mkdtempSync(join(tmpdir(), "robustive-inherit-"))
 afterAll(() => rmSync(dir, { recursive: true, force: true }))
 let n = 0
 
@@ -143,7 +143,7 @@ describe("位置の引き継ぎ（SPEC 6.3 節）", () => {
     expect(c.stdout).toContain(
       "  deviated   記号が増えた: コントロール alternatives/タイトルが空の場合_システムは入力を促す\n"
     )
-    expect(c.stdout).toContain("直し方: 図を作り直すには、robustive-d update")
+    expect(c.stdout).toContain("直し方: 図を作り直すには、robustive update")
     expect(cli(["update", file, "--out", out]).code).toBe(0)
     const after = dataRows(readFileSync(svg, "utf8"))
     for (const [id, row] of before) expect(after.get(id)).toBe(row)
@@ -227,7 +227,7 @@ describe("check（SPEC 8 節）", () => {
         "deviated   saveNote",
         "  deviated   図が無い（基準の図が無い）",
         "resolved 0、deviated 1、regressed 0、unchanged 0",
-        "直し方: 図を作り直すには、robustive-d update を、同じ引数で流す",
+        "直し方: 図を作り直すには、robustive update を、同じ引数で流す",
         ""
       ].join("\n")
     )

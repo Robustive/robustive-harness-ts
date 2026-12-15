@@ -16,7 +16,7 @@
       "@frontend/*": ["src/frontend/*"],
       "@behaviors/*": ["src/behaviors/*"],
       "@/*": ["src/*"],
-      "robustive-d": ["../../src/index.ts"]
+      "robustive-harness-ts": ["../../src/index.ts"]
     }
   },
   "include": ["src/**/*.ts", "src/**/*.tsx", "robustive.config.ts"]

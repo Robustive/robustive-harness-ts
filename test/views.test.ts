@@ -8,7 +8,7 @@ import { readViews } from "../src/read/views.js"
 
 /** 試験のための、小さなアプリを、一時のフォルダに書く */
 function writeApp(files: Record<string, string>): string {
-  const dir = mkdtempSync(join(tmpdir(), "robustive-d-views-"))
+  const dir = mkdtempSync(join(tmpdir(), "robustive-views-"))
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(dirname(join(dir, path)), { recursive: true })
     writeFileSync(join(dir, path), text)

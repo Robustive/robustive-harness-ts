@@ -219,7 +219,7 @@ export function diagramWarnings(
       kind: "covered-end",
       items: issues.coveredEnds,
       text: `線の文字が、矢印を隠す（${issues.coveredEnds.length}）: ${issues.coveredEnds.join("、")}`,
-      hint: "直し方: robustive-d label <図> '<線の id>' <t> で、文字を線に沿ってずらす"
+      hint: "直し方: robustive label <図> '<線の id>' <t> で、文字を線に沿ってずらす"
     })
   }
   const crossings = pairs(
@@ -231,7 +231,7 @@ export function diagramWarnings(
       kind: "crossing",
       items: crossings,
       text: `線の交わり（${crossings.length}）: ${crossings.join("、")}`,
-      hint: "直し方: robustive-d move で記号を、label で線の文字を動かす。全部を置き直すなら update --relayout"
+      hint: "直し方: robustive move で記号を、label で線の文字を動かす。全部を置き直すなら update --relayout"
     })
   }
   const names = pairs([...issues.nameCrossings, ...issues.ownNameCrossings], "が")
@@ -240,7 +240,7 @@ export function diagramWarnings(
       kind: "name-crossing",
       items: names,
       text: `線が名前の上を通る（${names.length}）: ${names.join("、")}`,
-      hint: "直し方: robustive-d name <図> '<記号の id>' above|left|right で名前の側を変えるか、move で記号を動かす"
+      hint: "直し方: robustive name <図> '<記号の id>' above|left|right で名前の側を変えるか、move で記号を動かす"
     })
   }
   const width = layout.size[0] * layout.cell[0]
@@ -249,14 +249,14 @@ export function diagramWarnings(
       kind: "over-width",
       items: [String(width)],
       text: `図の横幅（${width}）が、上限（${maxWidth}）を超える`,
-      hint: "直し方: robustive-d move で記号を左へ寄せるか、update --relayout で置き直す"
+      hint: "直し方: robustive move で記号を左へ寄せるか、update --relayout で置き直す"
     })
   }
   const far = farNodes(diagram, layout.at)
   if (far.length > 0) {
     const moves = suggestMoves(diagram, layout, tryMove)
     const list = far.map((f) => `${f.id}（${f.nearest} から ${String(f.distance)}）`)
-    const steps = moves.map((m) => `robustive-d move <図> ${shellQuote(m.id)} ${cellText(m.cell)}`)
+    const steps = moves.map((m) => `robustive move <図> ${shellQuote(m.id)} ${cellText(m.cell)}`)
     out.push({
       kind: "far",
       items: far.map((f) => f.id),
@@ -264,7 +264,7 @@ export function diagramWarnings(
       hint:
         steps.length > 0
           ? `直し方: ${steps.join("、そのあと ")}（相手の近くの空いた升）。全部を置き直すなら update --relayout`
-          : "直し方: robustive-d move で相手の近くへ動かすか、update --relayout で置き直す",
+          : "直し方: robustive move で相手の近くへ動かすか、update --relayout で置き直す",
       moves
     })
   }
@@ -275,7 +275,7 @@ export function diagramWarnings(
       kind: "empty-rows",
       items: list,
       text: `図の中に、記号の無い行が続く（${bands.length}）: ${list.join("、")}`,
-      hint: "直し方: 下の記号を robustive-d move で上へ詰める（遠い記号を動かすと、消えることが多い）か、update --relayout で置き直す"
+      hint: "直し方: 下の記号を robustive move で上へ詰める（遠い記号を動かすと、消えることが多い）か、update --relayout で置き直す"
     })
   }
   return out

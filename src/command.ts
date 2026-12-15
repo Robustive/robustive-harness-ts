@@ -40,6 +40,7 @@ import {
   isToc,
   rowStamp,
   withoutStamps,
+  withCurrentMark,
   TOC_FILE,
   type TocGit,
   type TocRowStamp,
@@ -69,14 +70,14 @@ import { packageRules } from "./read/rules.js"
 import { readScenesFile } from "./read/scenes.js"
 import { collectSourceFiles } from "./read/source.js"
 
-export const USAGE = `使い方: robustive-d generate <Scenes のファイル…> [--source <フォルダかファイル…>] [--project <tsconfig>]
-                     [--trigger <名前>] [--navigate <名前>] [--views <名前>] [--out <フォルダ>] [--max-width <数>]
-                     [--root <フォルダ>] [--entry "<バウンダリ>=<アクター>:<ファイルかフォルダ>"]…
-        robustive-d update <generate と同じ引数> [--relayout] [--accept-regressed]
-        robustive-d check <generate と同じ引数> [--strict]
-        robustive-d generate|update|check [<Scenes のファイル…>] [--config <設定のファイル>]
-                     [--relayout、--accept-regressed（update だけ）] [--strict（check だけ）]
-        robustive-d rules sync|check [--config <設定のファイル>]
+export const USAGE = `使い方: robustive generate <Scenes のファイル…> [--source <フォルダかファイル…>] [--project <tsconfig>]
+                   [--trigger <名前>] [--navigate <名前>] [--views <名前>] [--out <フォルダ>] [--max-width <数>]
+                   [--root <フォルダ>] [--entry "<バウンダリ>=<アクター>:<ファイルかフォルダ>"]…
+        robustive update <generate と同じ引数> [--relayout] [--accept-regressed]
+        robustive check <generate と同じ引数> [--strict]
+        robustive generate|update|check [<Scenes のファイル…>] [--config <設定のファイル>]
+                   [--relayout、--accept-regressed（update だけ）] [--strict（check だけ）]
+        robustive rules sync|check [--config <設定のファイル>]
 
   generate                       図の無いシナリオの図だけを、初めて作る。図がもうあるシナリオを、名指し（Scenes の
                                  ファイルを渡す）すれば断り（1）、名指ししなければ、1 行で言って飛ばす（0）。作り直すのは
@@ -398,8 +399,8 @@ function runDiagrams(command: DiagramsCommand, args: readonly string[], io: Io):
     if (command !== "update" && rest.includes("--relayout")) {
       throw new UsageError(
         command === "generate"
-          ? "generate に --relayout は渡せない（今ある図を置き直すのは、robustive-d update --relayout）"
-          : "check に --relayout は渡せない（check は書き換えない。置き直すのは、robustive-d update --relayout）"
+          ? "generate に --relayout は渡せない（今ある図を置き直すのは、robustive update --relayout）"
+          : "check に --relayout は渡せない（check は書き換えない。置き直すのは、robustive update --relayout）"
       )
     }
     parsed = optionsOf(rest, io)
@@ -438,7 +439,7 @@ function runDiagrams(command: DiagramsCommand, args: readonly string[], io: Io):
     if (reasons.length > 0) {
       io.stderr(`誤り: --strict: ${reasons.join("。")}\n`)
       io.stderr(
-        `直し方: robustive-d update を、同じ引数（--strict を除く）で流し、作り直した図と目次をコミットする\n`
+        `直し方: robustive update を、同じ引数（--strict を除く）で流し、作り直した図と目次をコミットする\n`
       )
       code = Math.max(code, 1)
     }
@@ -486,12 +487,12 @@ function checkRules(target: RulesTarget, io: Io): boolean {
   const expected = rulesTextOf(target, io)
   if (!existsSync(target.file)) {
     io.stderr(`誤り: ${target.file}: 規約の写しが無い\n`)
-    io.stderr(`直し方: robustive-d rules sync を流す\n`)
+    io.stderr(`直し方: robustive rules sync を流す\n`)
     return false
   }
   if (readFileSync(target.file, "utf8") !== expected) {
     io.stderr(`誤り: ${target.file}: 規約の写しが、今の規約の文と違う\n`)
-    io.stderr(`直し方: robustive-d rules sync を流す\n`)
+    io.stderr(`直し方: robustive rules sync を流す\n`)
     return false
   }
   io.stdout(`合っている: ${target.file}\n`)
@@ -516,7 +517,7 @@ function syncRules(target: RulesTarget, io: Io): number {
   return 0
 }
 
-/** `robustive-d rules sync|check [--config <ファイル>]`（SPEC 8.3 節）。ほかの引数は、使い方の誤り（2） */
+/** `robustive rules sync|check [--config <ファイル>]`（SPEC 8.3 節）。ほかの引数は、使い方の誤り（2） */
 function runRules(args: readonly string[], io: Io): number {
   if (args.includes("-h") || args.includes("--help")) {
     io.stdout(USAGE)
@@ -939,8 +940,8 @@ function writeToc(
     return
   }
   const text = tocOf(out, previous, changed, warnings)
-  // 中身が同じなら、書かない（書いたファイルだけを、作った: と言う）
-  if (text === previous) return
+  // 中身が同じなら、書かない（書いたファイルだけを、作った: と言う）。印の違い（古い印）だけなら、書かない
+  if (previous !== null && text === withCurrentMark(previous)) return
   writeFileSync(path, text, "utf8")
   io.stdout(`作った: ${path}\n`)
 }
@@ -954,7 +955,8 @@ function tocWouldChange(out: string, warnings: TocWarnings): boolean {
   const path = join(out, TOC_FILE)
   const previous = existsSync(path) ? readFileSync(path, "utf8") : null
   if (previous !== null && !isToc(previous)) return false
-  return tocOf(out, previous, new Map(), warnings) !== previous
+  if (previous === null) return true
+  return tocOf(out, previous, new Map(), warnings) !== withCurrentMark(previous)
 }
 
 /** 全体の目次が変わるか（tocWouldChange と同じ） */
@@ -963,7 +965,8 @@ function rootTocWouldChange(root: string): boolean {
   const path = join(root, TOC_FILE)
   const previous = existsSync(path) ? readFileSync(path, "utf8") : null
   if (previous !== null && !isToc(previous)) return false
-  return rootTocOf(root) !== previous
+  if (previous === null) return true
+  return rootTocOf(root) !== withCurrentMark(previous)
 }
 
 /**
@@ -974,7 +977,7 @@ function rootTocWouldChange(root: string): boolean {
 function checkToc(out: string, io: Io): boolean {
   const path = join(out, TOC_FILE)
   if (!existsSync(path)) {
-    io.stderr(`知らせ: ${path}: 目次が無い（robustive-d update で作る）\n`)
+    io.stderr(`知らせ: ${path}: 目次が無い（robustive update で作る）\n`)
     return true
   }
   const text = readFileSync(path, "utf8")
@@ -982,9 +985,9 @@ function checkToc(out: string, io: Io): boolean {
     io.stderr(`警告: ${path}: 目次の印の無い ${TOC_FILE} なので、目次を見ない\n`)
     return false
   }
-  // 図の行の、作成、ブランチ、コミットは、比べない（その欄の無い古い目次は、違うとする）
-  if (withoutStamps(text) !== withoutStamps(tocOf(out, text))) {
-    io.stderr(`知らせ: ${path}: 目次が、今の図と違う（robustive-d update で作り直す）\n`)
+  // 図の行の、作成、ブランチ、コミットは、比べない（その欄の無い古い目次は、違うとする）。古い印は、新しい印と見なす
+  if (withoutStamps(withCurrentMark(text)) !== withoutStamps(tocOf(out, text))) {
+    io.stderr(`知らせ: ${path}: 目次が、今の図と違う（robustive update で作り直す）\n`)
     return true
   }
   return false
@@ -1028,7 +1031,7 @@ function writeRootToc(root: string, io: Io): void {
     return
   }
   const text = rootTocOf(root)
-  if (existsSync(path) && readFileSync(path, "utf8") === text) return
+  if (existsSync(path) && withCurrentMark(readFileSync(path, "utf8")) === text) return
   writeFileSync(path, text, "utf8")
   io.stdout(`作った: ${path}\n`)
 }
@@ -1040,7 +1043,7 @@ function writeRootToc(root: string, io: Io): void {
 function checkRootToc(root: string, io: Io): boolean {
   const path = join(root, TOC_FILE)
   if (!existsSync(path)) {
-    io.stderr(`知らせ: ${path}: 全体の目次が無い（robustive-d update で作る）\n`)
+    io.stderr(`知らせ: ${path}: 全体の目次が無い（robustive update で作る）\n`)
     return true
   }
   const text = readFileSync(path, "utf8")
@@ -1048,8 +1051,8 @@ function checkRootToc(root: string, io: Io): boolean {
     io.stderr(`警告: ${path}: 目次の印の無い ${TOC_FILE} なので、全体の目次を見ない\n`)
     return false
   }
-  if (text !== rootTocOf(root)) {
-    io.stderr(`知らせ: ${path}: 全体の目次が、今の図と違う（robustive-d update で作り直す）\n`)
+  if (withCurrentMark(text) !== rootTocOf(root)) {
+    io.stderr(`知らせ: ${path}: 全体の目次が、今の図と違う（robustive update で作り直す）\n`)
     return true
   }
   return false
@@ -1288,7 +1291,7 @@ function generate(runs: readonly GenerateOptions[], named: boolean, io: Io): num
         if (files.length === 0) continue
         refused = true
         io.stderr(
-          `誤り: ${item.file}: ${item.usecase.name} の図は、もうある（${join(options.out, files[0] ?? "")}）。作り直すのは、robustive-d update を使う\n`
+          `誤り: ${item.file}: ${item.usecase.name} の図は、もうある（${join(options.out, files[0] ?? "")}）。作り直すのは、robustive update を使う\n`
         )
       }
     }
@@ -1306,7 +1309,7 @@ function generate(runs: readonly GenerateOptions[], named: boolean, io: Io): num
     for (const item of read.items) {
       if (exists(options, item).length > 0) {
         io.stdout(
-          `飛ばした: ${item.file}: ${item.usecase.name} の図は、もうある（作り直すのは、robustive-d update）\n`
+          `飛ばした: ${item.file}: ${item.usecase.name} の図は、もうある（作り直すのは、robustive update）\n`
         )
         continue
       }
@@ -1472,7 +1475,7 @@ function check(options: GenerateOptions, io: Io): CheckOutcome {
           ? `誤り: ${path}: 図のデータ（<metadata id="robustive-d">）が読めない\n`
           : `誤り: ${path}: 図の形の版（${data.format}）が、今の版（${FORMAT_VERSION}）と違う\n`
       )
-      io.stderr(`直し方: robustive-d update を、同じ引数で流す\n`)
+      io.stderr(`直し方: robustive update を、同じ引数で流す\n`)
     }
     const dataOf = (fileName: string): DiagramData | null =>
       baseline.find((b) => b.fileName === fileName)?.data ?? null
@@ -1500,7 +1503,7 @@ function check(options: GenerateOptions, io: Io): CheckOutcome {
       if (r.errors.length > 0) {
         failed = true
         for (const e of r.errors) io.stderr(`誤り: ${path}: ${e}\n`)
-        io.stderr(`直し方: robustive-d update を、同じ引数で流す\n`)
+        io.stderr(`直し方: robustive update を、同じ引数で流す\n`)
       }
     }
 
@@ -1521,7 +1524,7 @@ function check(options: GenerateOptions, io: Io): CheckOutcome {
   io.stdout(formatComparison(compared, io.color === true))
   const counts = comparisonCounts(compared)
   if (counts.resolved > 0 || counts.deviated > 0) {
-    io.stdout(`直し方: 図を作り直すには、robustive-d update を、同じ引数で流す\n`)
+    io.stdout(`直し方: 図を作り直すには、robustive update を、同じ引数で流す\n`)
   }
   if (counts.regressed > 0) failed = true
   // 目次の違いは、落とさない（1 行で言う。--strict だけが落とす）

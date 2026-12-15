@@ -286,7 +286,7 @@ describe("規約の文の印（rules/typescript.md）", () => {
 })
 
 describe("規約の文の例を、読み手に流す", () => {
-  const root = mkdtempSync(join(tmpdir(), "robustive-d-rules-"))
+  const root = mkdtempSync(join(tmpdir(), "robustive-rules-"))
   afterAll(() => rmSync(root, { recursive: true, force: true }))
 
   for (const [name, list] of examples) {

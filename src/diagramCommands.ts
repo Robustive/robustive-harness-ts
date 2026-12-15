@@ -30,12 +30,12 @@ import type { Io } from "./command.js"
 export const DIAGRAM_COMMANDS = ["show", "move", "label", "name", "split", "merge"] as const
 export type DiagramCommand = (typeof DIAGRAM_COMMANDS)[number]
 
-export const DIAGRAM_USAGE = `        robustive-d show <図のファイル…> [--json] [--max-width <数>]
-        robustive-d move <図> <記号の id> <列>,<行>
-        robustive-d label <図> <線の id> <t>
-        robustive-d name <図> <記号の id> below|above|left|right
-        robustive-d split <図> <記号の id>
-        robustive-d merge <図> <記号の id>
+export const DIAGRAM_USAGE = `        robustive show <図のファイル…> [--json] [--max-width <数>]
+        robustive move <図> <記号の id> <列>,<行>
+        robustive label <図> <線の id> <t>
+        robustive name <図> <記号の id> below|above|left|right
+        robustive split <図> <記号の id>
+        robustive merge <図> <記号の id>
 
   show                           図の中身（大きさ、記号、線、警告と直し方の手がかり）を出す。--json で、機械が読める形
   move                           記号を、升（左上。0 から）へ動かす

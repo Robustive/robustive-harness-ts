@@ -102,7 +102,13 @@ export {
   type Difference,
   type UsecaseComparison
 } from "./baseline.js"
-export { DEFAULT_RULES_OUT, RULES_FILE, rulesCopy, type RulesSource } from "./rules.js"
+export {
+  COMMAND_NAME,
+  DEFAULT_RULES_OUT,
+  RULES_FILE,
+  rulesCopy,
+  type RulesSource
+} from "./rules.js"
 export {
   diagramWarnings,
   warningLine,
@@ -132,6 +138,7 @@ export {
   rowStamp,
   tocWarnings,
   withoutStamps,
+  withCurrentMark,
   TOC_FILE,
   TOC_MARK,
   UNKNOWN_STAMP,

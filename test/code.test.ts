@@ -164,7 +164,7 @@ describe("readCode と readTypeEntities（--project あり）", () => {
 })
 
 describe("readCode（読めないものの警告）", () => {
-  const dir = mkdtempSync(join(tmpdir(), "robustive-d-code-"))
+  const dir = mkdtempSync(join(tmpdir(), "robustive-code-"))
   afterAll(() => rmSync(dir, { recursive: true, force: true }))
   const scenes = parseScenesSource(
     "x.ts",
@@ -220,7 +220,7 @@ start(someContext)
 })
 
 describe("readCode（呼ぶ形でない、関数の名前。SPEC 4.3 節）", () => {
-  const dir = mkdtempSync(join(tmpdir(), "robustive-d-code-"))
+  const dir = mkdtempSync(join(tmpdir(), "robustive-code-"))
   afterAll(() => rmSync(dir, { recursive: true, force: true }))
   const scenes = parseScenesSource(
     "x.ts",
@@ -279,7 +279,7 @@ export const mutation = {
 })
 
 describe("readCode（始める呼び出しの、オブジェクトの別名、シーンを返す関数、中継。SPEC 4.4 節）", () => {
-  const dir = mkdtempSync(join(tmpdir(), "robustive-d-code-"))
+  const dir = mkdtempSync(join(tmpdir(), "robustive-code-"))
   afterAll(() => rmSync(dir, { recursive: true, force: true }))
   const scenes = parseScenesSource(
     "x.ts",
@@ -359,7 +359,7 @@ function noScenes() { return 1 }
 })
 
 describe("readCode（読めなかった、シーンを作る式。SPEC 4.8 節）", () => {
-  const dir = mkdtempSync(join(tmpdir(), "robustive-d-code-"))
+  const dir = mkdtempSync(join(tmpdir(), "robustive-code-"))
   afterAll(() => rmSync(dir, { recursive: true, force: true }))
   const scenes = parseScenesSource(
     "x.ts",

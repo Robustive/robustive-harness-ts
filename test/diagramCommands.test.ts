@@ -26,7 +26,7 @@ const GOAL = "control:goals/システムは保存したことを知らせる"
 const SAVE = "control:basics/システムはメモを保存する"
 const REASON_EDGE = `${SAVE}->control:alternatives/保存できない場合_システムは理由を伝える`
 
-const dir = mkdtempSync(join(tmpdir(), "robustive-d-commands-"))
+const dir = mkdtempSync(join(tmpdir(), "robustive-commands-"))
 afterAll(() => rmSync(dir, { recursive: true, force: true }))
 let n = 0
 
@@ -105,7 +105,7 @@ describe("遠い記号と、記号の無い行の警告（SPEC 8.1 節）", () =
     expect(kinds).toContain("empty-rows")
     const farWarning = json.warnings.find((w) => w.kind === "far")
     expect(farWarning?.items).toContain(GOAL)
-    expect(farWarning?.hint).toContain(`robustive-d move '${a.svg}' '${GOAL}' `)
+    expect(farWarning?.hint).toContain(`robustive move '${a.svg}' '${GOAL}' `)
     // check も、同じ警告を出す（落とさない）
     const check = cli(["check", a.file, "--out", a.out])
     expect(check.code).toBe(0)

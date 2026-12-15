@@ -16,7 +16,7 @@ import { RULES_FILE, rulesCopy, type RulesSource } from "../src/core/index.js"
 import { packageRules } from "../src/read/rules.js"
 import { ROOT } from "./helpers.js"
 
-const dir = mkdtempSync(join(tmpdir(), "robustive-d-rules-"))
+const dir = mkdtempSync(join(tmpdir(), "robustive-rules-"))
 afterAll(() => rmSync(dir, { recursive: true, force: true }))
 
 let count = 0
@@ -34,7 +34,7 @@ function write(path: string, text: string): string {
 
 /** 試験の規約の文（実物の rules/typescript.md は、書き換えない） */
 const SOURCE: RulesSource = {
-  name: "robustive-d",
+  name: "robustive-harness-ts",
   version: "9.9.9",
   text: "# 決まり\n\n- 1 つ目\n"
 }
@@ -77,7 +77,7 @@ describe("rules sync と rules check（SPEC 8.3 節）", () => {
     }
     const rules = readFileSync(join(ROOT, "rules/typescript.md"), "utf8")
     expect(text).toBe(
-      `<!-- robustive-d ${pkg.version} の規約の写し（生成物）。手で直さない。直すときは、robustive-d の規約の文を直し、\`robustive-d rules sync\` を流す -->\n\n${rules}`
+      `<!-- robustive-harness-ts ${pkg.version} の規約の写し（生成物）。手で直さない。直すときは、robustive-harness-ts の規約の文を直し、\`robustive rules sync\` を流す -->\n\n${rules}`
     )
     expect(packageRules().text).toBe(rules)
     expect(runIn(d, ["rules", "check"], null).code).toBe(0)
@@ -95,7 +95,7 @@ describe("rules sync と rules check（SPEC 8.3 節）", () => {
     const r = runIn(d, ["rules", "check"])
     expect(r.code).toBe(1)
     expect(r.stderr).toContain("規約の写しが、今の規約の文と違う")
-    expect(r.stderr).toContain("直し方: robustive-d rules sync を流す")
+    expect(r.stderr).toContain("直し方: robustive rules sync を流す")
     expect(readFileSync(path, "utf8")).toBe(changed)
   })
 
@@ -116,13 +116,13 @@ describe("rules sync と rules check（SPEC 8.3 節）", () => {
     const r = runIn(d, ["rules", "check"])
     expect(r.code).toBe(1)
     expect(r.stderr).toContain("規約の写しが無い")
-    expect(r.stderr).toContain("直し方: robustive-d rules sync を流す")
+    expect(r.stderr).toContain("直し方: robustive rules sync を流す")
     expect(existsSync(copyIn(d))).toBe(false)
   })
 
   it("paths を渡さなければ、頭は、生成物のコメント 1 行だけ", () => {
     expect(rulesCopy(SOURCE)).toBe(
-      "<!-- robustive-d 9.9.9 の規約の写し（生成物）。手で直さない。直すときは、robustive-d の規約の文を直し、`robustive-d rules sync` を流す -->\n\n# 決まり\n\n- 1 つ目\n"
+      "<!-- robustive-harness-ts 9.9.9 の規約の写し（生成物）。手で直さない。直すときは、robustive-harness-ts の規約の文を直し、`robustive rules sync` を流す -->\n\n# 決まり\n\n- 1 つ目\n"
     )
   })
 
@@ -130,7 +130,7 @@ describe("rules sync と rules check（SPEC 8.3 節）", () => {
     const d = freshDir()
     write(
       join(d, "robustive.config.ts"),
-      `import { defineConfig } from "robustive-d"
+      `import { defineConfig } from "robustive-harness-ts"
 export default defineConfig({
   usecases: "src",
   out: "docs",
@@ -148,7 +148,7 @@ paths:
   - "a\\"b\\\\c"
 ---
 
-<!-- robustive-d 9.9.9 の規約の写し（生成物）。手で直さない。直すときは、robustive-d の規約の文を直し、\`robustive-d rules sync\` を流す -->
+<!-- robustive-harness-ts 9.9.9 の規約の写し（生成物）。手で直さない。直すときは、robustive-harness-ts の規約の文を直し、\`robustive rules sync\` を流す -->
 
 # 決まり
 
@@ -243,6 +243,19 @@ describe("check も、規約の写しを見る（SPEC 8.3 節）", () => {
     const r = runIn(d, ["check"])
     expect(r.code).toBe(0)
     expect(r.stdout + r.stderr).not.toContain(RULES_FILE)
+  })
+
+  it("写しの名前は robustive-typescript.md。古い名前の写し（robustive-d-typescript.md）は、読まず、消さない", () => {
+    expect(RULES_FILE).toBe("robustive-typescript.md")
+    const d = product()
+    const old = write(join(d, ".claude/rules/robustive-d-typescript.md"), "古い写し\n")
+    const r = runIn(d, ["check"])
+    expect(r.code).toBe(0)
+    expect(r.stdout + r.stderr).not.toContain("typescript.md")
+    expect(runIn(d, ["rules", "sync"]).code).toBe(0)
+    expect(existsSync(copyIn(d))).toBe(true)
+    expect(readFileSync(old, "utf8")).toBe("古い写し\n")
+    expect(runIn(d, ["check"]).code).toBe(0)
   })
 
   it("既定の写し先に写しがあれば、見る。写しが古ければ、1（図の検査の結果も、全部出す）", () => {

@@ -1626,9 +1626,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"robustive-d@workspace:.":
+"robustive-harness-ts@workspace:.":
   version: 0.0.0-use.local
-  resolution: "robustive-d@workspace:."
+  resolution: "robustive-harness-ts@workspace:."
   dependencies:
     "@eslint/js": "npm:^10.0.1"
     "@types/node": "npm:^26.6.11"
@@ -1641,7 +1641,7 @@ __metadata:
     vite: "npm:^8.4.2"
     vitest: "npm:^5.1.2"
   bin:
-    robustive-d: dist/cli.js
+    robustive: dist/cli.js
   languageName: unknown
   linkType: soft
 

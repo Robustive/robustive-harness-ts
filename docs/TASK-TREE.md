@@ -1,6 +1,6 @@
 # TASK-TREE
 
-最終更新: 2026-12-15（図を作り直す命令 `update` を入れた）
+最終更新: 2026-12-15（道具の名前を robustive-harness-ts（命令は `robustive`）に改めた）
 
 状態: `[ ]` 未着手、`[~]` 進行中、`[x]` 完了、`[?]` ユーザーの確かめ待ち。節の番号は、`docs/SPEC.md` の節。
 
@@ -84,11 +84,11 @@
 
 ## T-5 配る（T-0.2 の答えによる）
 
-- [?] T-5.1 npm に登録する（ユーザーの決定: 登録し、プロダクトの依存として使う。SPEC の 1.1 節）。確かめ待ち: 名前（`robustive-d` は仮）、公開の範囲、時期（SPEC の 10 節の 2）
-- [~] T-5.2 Inspector で使い始める（ユーザーの決定: 手元の robustive-d で図を作る（依存は足さない）。置き場は `docs/robustness-diagrams/`（古い手描きの図は残す）。全部のユースケース。`check` は、手で流すスクリプトだけ）
-  - [x] T-5.2.1 全部のユースケース（7 つのドメイン、40 ほど）で作って、読めない図と、読み方の拾い漏れを洗い出す（robustive-d の側）
+- [?] T-5.1 npm に登録する（ユーザーの決定: 登録し、プロダクトの依存として使う。SPEC の 1.1 節）。確かめ待ち: 名前（`robustive-harness-ts` は仮）、公開の範囲、時期（SPEC の 10 節の 2）
+- [~] T-5.2 Inspector で使い始める（ユーザーの決定: 手元の robustive-harness-ts で図を作る（依存は足さない）。置き場は `docs/robustness-diagrams/`（古い手描きの図は残す）。全部のユースケース。`check` は、手で流すスクリプトだけ）
+  - [x] T-5.2.1 全部のユースケース（7 つのドメイン、40 ほど）で作って、読めない図と、読み方の拾い漏れを洗い出す（robustive-harness-ts の側）
   - [x] T-5.2.4 目次の日時、ブランチ、コミットを、図ごとの行に持つ（5.3 節。PR どうしが、1 行でぶつからないように）
-  - [~] T-5.2.2 見つかった所を直す（robustive-d の側）
+  - [~] T-5.2.2 見つかった所を直す（robustive-harness-ts の側）
     - [x] 読み方の拾い漏れ（オブジェクトの別名、シーンを返す関数、中継の誤った警告）。Inspector の赤は 38 → 28
     - [x] 画面の外から始まるユースケース（4.4.1 節。`--entry`。MCP →「エージェント」と「MCP」、定期のジョブ →「サービス」と「Timer」、PMO はアクター、HTTP は注記。ユーザーの決定）。`--entry` は入った。残り: 入口がシステムのシーンに入るとき、その前の `ユーザは…` が赤く残る（Inspector で 12 件）→ ユーザーの決定: 今のまま、赤で残す
     - [x] 2 つ以上のシーンから入る goals などを、入る元ごとの記号に分ける。エディタで、重ねてまとめる、ダブルクリックで分ける（ユーザーの決定）
@@ -123,7 +123,7 @@
 - [ ] T-8.5 Java の雛形と、Java の読み手（T-7.7。レビューの図を作る時点で要る）
 - [ ] T-8.6 通しの確かめ（要求 → Scenes → 雛形 → 図 → 実装 → `check`）
 
-## T-7 書き方の決まりの正を、robustive-d に置く（robustive-java-poc の申し送り）
+## T-7 書き方の決まりの正を、robustive-harness-ts に置く（robustive-java-poc の申し送り）
 
 元: robustive-java-poc の `docs/handoff/robustive-d-rules.md`（段 1 から段 7。どれも案）。ユーザーの決定: 全部の段を段取りに入れ、段 1 から着手。段 2 からは、その段に入るときに確かめてから、SPEC に書く。
 
@@ -138,7 +138,7 @@
 - [x] T-7.2 段 2: 規約の文（`rules/typescript.md`）を持つ（SPEC の 4.9 節。ユーザーの決定: 読み手が手がかりにする全部を載せる。文の中のコードを、試験が取り出して、読み手に流す）
 - [x] T-7.3 段 3: 配る命令（`rules sync`、`rules check`。SPEC の 8.3 節。ユーザーの決定: 写し先と `paths:` は設定のファイルだけから。`check` も写しを見る）
 - [ ] T-7.4 段 4: 命令の名前を揃え、npm に出す（T-5.1 と同じ確かめ待ち。出すのは人）
-- [ ] T-7.5 段 5: プロダクトの側の置き換え（`prototype-boilerplate`、Inspector。robustive-d の外）
+- [ ] T-7.5 段 5: プロダクトの側の置き換え（`prototype-boilerplate`、Inspector。robustive-harness-ts の外）
   - [ ] 引数を組み立てるスクリプト（Inspector の `scripts/diagrams.sh`）を、`robustive.config.ts` に置き換える。Inspector は、`signInHandler` を `entries` に足す（signIn の図が変わる）。`profile/index.ts` の `ProfileScenes` を、図にするか、消すかを決める
   - [ ] 読めなかった式を、コードの側で直してもらう: Inspector の `withOwner` の既定値の goals（1 件）、`prototype-boilerplate` の `goalsByStatus` の goals（7 件）。直し方の例は、SPEC の 4.8 節
 - [ ] T-7.6 段 6: `gen:code`（T-6.2）。申し送りの決めること: Java の道具（robustive-java-poc の `tools/scene-contract/`）を入れるか、シーンが動く側の書き方（`@frontend` か、名前で書き分けるか）、アクターと権限の表の照らし、シナリオを始めてよいシーン

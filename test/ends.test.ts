@@ -68,7 +68,7 @@ const regenerate = (u: UsecaseDef, current: string): string => {
 }
 
 const quiet = { stdout: () => undefined, stderr: () => undefined }
-const dir = mkdtempSync(join(tmpdir(), "robustive-d-ends-"))
+const dir = mkdtempSync(join(tmpdir(), "robustive-ends-"))
 afterAll(() => rmSync(dir, { recursive: true, force: true }))
 
 describe("終わりのシーンの見つけ方と、分けた形の id（SPEC 5.5 節）", () => {

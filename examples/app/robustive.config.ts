@@ -1,4 +1,4 @@
-import { defineConfig } from "robustive-d"
+import { defineConfig } from "robustive-harness-ts"
 
 // package.json の examples のスクリプト（examples/app の分）と、同じ意味の設定
 export default defineConfig({

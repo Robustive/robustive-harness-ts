@@ -49,7 +49,8 @@ export type ReadFileResult =
 /** 図のファイルの文から、図と位置を組み立て直す */
 export function readDiagramFile(svg: string): ReadFileResult {
   const data = readDiagramData(svg)
-  if (data === null) return { ok: false, reason: "robustive-d の図のデータ（metadata）が読めない" }
+  if (data === null)
+    return { ok: false, reason: "robustive-harness-ts の図のデータ（metadata）が読めない" }
   return modelOfData(data)
 }
 
@@ -58,7 +59,7 @@ export function modelOfData(data: DiagramData): ReadFileResult {
   if (data.format !== FORMAT_VERSION || data.size === null) {
     return {
       ok: false,
-      reason: `図の形の版（${data.format}）が、今の版（${FORMAT_VERSION}）と違う。robustive-d update で作り直す`
+      reason: `図の形の版（${data.format}）が、今の版（${FORMAT_VERSION}）と違う。robustive update で作り直す`
     }
   }
   const nodes: DiagramNode[] = []

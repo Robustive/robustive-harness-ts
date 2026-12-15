@@ -154,7 +154,7 @@ describe("記号を動かす（SPEC 9.1 節）", () => {
 })
 
 describe("エディタで動かした図は、CLI の check を通り、update を流しても変わらない", () => {
-  const dir = mkdtempSync(join(tmpdir(), "robustive-d-editor-"))
+  const dir = mkdtempSync(join(tmpdir(), "robustive-editor-"))
   afterAll(() => rmSync(dir, { recursive: true, force: true }))
   const offsets: [number, number][] = [
     [1, 0],
@@ -281,7 +281,7 @@ describe("エディタの束（esbuild）", () => {
 })
 
 describe("線の文字の位置（t）と、名前の側を動かす（T-4.7）", () => {
-  const dir = mkdtempSync(join(tmpdir(), "robustive-d-editor-label-"))
+  const dir = mkdtempSync(join(tmpdir(), "robustive-editor-label-"))
   afterAll(() => rmSync(dir, { recursive: true, force: true }))
   const labelIdsOf = (model: DiagramFileModel): string[] =>
     model.diagram.edges.filter((e) => e.labels.length > 0).map((e) => `label:${e.id}`)

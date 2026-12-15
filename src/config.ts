@@ -13,7 +13,7 @@ export interface RobustiveEntry {
   readonly files: readonly string[]
 }
 
-/** 規約の写し（SPEC 8.3 節。`robustive-d rules sync`） */
+/** 規約の写し（SPEC 8.3 節。`robustive rules sync`） */
 export interface RobustiveRules {
   /** 写し先のフォルダ（設定のファイルのあるフォルダから見た道）。既定は `.claude/rules` */
   readonly out?: string
@@ -46,7 +46,7 @@ export interface RobustiveConfig {
   readonly navigate?: string
   /** 画面の一覧の値の名前（`--views`） */
   readonly views?: string
-  /** 規約の写し先と、`paths:` の指定（`robustive-d rules sync`／`rules check`） */
+  /** 規約の写し先と、`paths:` の指定（`robustive rules sync`／`rules check`） */
   readonly rules?: RobustiveRules
 }
 
