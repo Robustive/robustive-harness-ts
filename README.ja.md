@@ -231,6 +231,17 @@ rules: {
 
 設定のファイルが無いか、欄 `rules` が無ければ、流したフォルダ（設定があれば、そのフォルダ）の `.claude/rules` に、`paths:` 無しで写します。
 
+設定の `code.backend` が `"java"` のときは、Java の規約の文（[rules/java.md](rules/java.md)）も、同じフォルダの `robustive-java.md` に写し、同じように見ます。その `paths:` は、`rules.paths.java` です。`rules.paths` の鍵は、`typescript` と `java` です（ほかの鍵は、使い方の誤り 2）。バックエンドが TypeScript（既定）なら、Java の規約は、写しませんし、見ません。
+
+```ts
+rules: {
+  paths: {
+    typescript: ["src/**/*.ts", "src/**/*.tsx", "src/**/*.vue"],
+    java: ["java/**/*.java"] // code.backend が "java" のときだけ使います
+  }
+}
+```
+
 `rules check` は、写しが無いか、違えば 1 で終わり、`直し方: robustive rules sync を流す` と出します。robustive-harness-ts を上げて規約の文が変わったときも、1 になります。
 
 `check` も、写しを見ます。設定に欄 `rules` があるか、既定の写し先に写しがあるときに、`rules check` と同じことを見て、違えば 1 で終わります。どちらも無ければ、見ません。`visualize` と `update` は、写しを見ませんし、書きません。
@@ -336,7 +347,9 @@ code: {
 
 バックエンドが Java のとき、**`check`** は、中立の形と、道具が持つ層も、今の定義から作り直して、ファイルと比べます。違えば（何が違うかを言います）、また、無い骨組み、余りの骨組み、同じ道の手書きのファイルがあれば、`--strict` でなくても 1 です。手で書く Java のフォルダの `throw new NotImplementedYet("…")` も数え、TypeScript の印と同じ一覧に入れます（落とすのは `--strict` だけです）。
 
-小さな見本は [examples/app-java](examples/app-java/) にあります（中立の形と Java は、試験が、作り直した結果と 1 バイトずつ比べます）。細かい所は [docs/specifications/scaffold-java.md](docs/specifications/scaffold-java.md) にあります。
+バックエンドが Java のとき、**`visualize`、`update`、`check` は、Java の振る舞いも読みます**（`code.java.applicationMain` の下）。読んだ線を、TypeScript から読んだ線に足し合わせます（[Java の振る舞い](#java-の振る舞い-バックエンドのシーンのつながり)）。
+
+小さな見本は [examples/app-java](examples/app-java/) にあります（中立の形、Java、図は、試験が、作り直した結果と 1 バイトずつ比べます。手で書く振る舞いのうち 2 つを書き入れ、`ReturnBookBehavior` は骨組みのまま残しています）。細かい所は [docs/specifications/scaffold-java.md](docs/specifications/scaffold-java.md) にあります。
 
 ### show、move、label、name、split、merge: 図を見る・直す
 
@@ -526,6 +539,32 @@ robustive check <Scenes のファイル…> --source <フォルダ> --project <t
   | goals に注記 `@boundary <名前>` がある | 上のどれよりも優先して、その名前 |
 
 `R.<domain>.<usecase>` の `<usecase>` が、Scenes の型の名前（`SignInScenes` なら `signIn`）と合うものだけを使います。
+
+### Java の振る舞い: バックエンドのシーンのつながり
+
+設定の `code.backend` が `"java"` のとき、`code.java.applicationMain`（手で書く層）の下の `.java` も読み、見つけた線を、TypeScript から読んだ線に**足し合わせます**（同じ線は 1 本）。フロントのシーン、画面、goals の行き先は、今までどおり TypeScript から読みます。バックエンドが TypeScript（既定）なら、Java は読まず、出力も変わりません。読み手は、この道具のために書いた、小さな字句の読み手です（依存は足していません）。Java を、コンパイルも、実行もせず、注釈と文字のリテラルの中は読みません。どう書けば読めるかは [rules/java.md](rules/java.md)、細かい読み方は [docs/specifications/reading-java.md](docs/specifications/reading-java.md) にあります。
+
+| 読むもの | Java |
+| --- | --- |
+| ユースケース | `class <Usecase>Behavior extends <Usecase>BehaviorBase` |
+| 処理の鍵（`[B.X]`） | シーンの名前のままのメソッド（入口は `入口_<シーン>`。そのシーンの処理として読みます） |
+| 次のシーン | その中の `new <Usecase>.<シーン>(`。コースは定義から引きます |
+| 同じファイルの関数 | 同じクラスのメソッド。名前が出ていれば、たどります（呼び出し、`this::名前`） |
+
+```java
+@Override
+protected Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する(
+    BorrowBook.バックエンドは貸し出しを記録する scene) throws Exception {
+  if (deps.shelf().availabilityOf(scene.bookId()) instanceof Availability.onShelf) {
+    return just(new BorrowBook.フロントエンドは貸し出しを表示する(deps.loans().lend(scene.bookId(), scene.memberId())));
+  }
+  return just(new BorrowBook.貸し出し中の場合_バックエンドは予約を受け付ける(scene.bookId(), scene.memberId(), null));
+}
+```
+
+（2 つの return が、どちらも線になります。流れは見ません。）
+
+読めない Java の書き方は、TypeScript と同じ「読めなかった、シーンを作る式」の一覧に出し、`check` が比べる目次の警告の基準にも入ります: ユースケースの名前を付けずに作るシーン（`new <シーン>(`。入れ子の record を import している）、振る舞いのクラスの外で作るシーン（手伝いのクラス、間に挟んだ手書きの親）、フィールド（ラムダなど）の中で作るシーン、振る舞いのクラスの、どのシーンのメソッドからもたどれないメソッド（コンストラクタなど）の中で作るシーン。
 
 ### 画面の外の入口（--entry）
 

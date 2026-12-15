@@ -96,6 +96,27 @@ const outputsOf = (d: string): Map<string, string> =>
 
 const shown = (d: string, p: string): string => relative(process.cwd(), join(d, p))
 
+/**
+ * 見本で、骨組みから書き入れた振る舞い（図の見本。SPEC 4.11 節）。scaffold は、あるものを書き換えないので、空から作った
+ * 骨組みとは違う。比べるときは除き、骨組みがあることだけを見る
+ */
+const WRITTEN = [
+  "java/application/src/main/java/example/library/application/behaviors/lending/BorrowBookBehavior.java",
+  "java/application/src/main/java/example/library/application/behaviors/lending/RemindOverdueLoansBehavior.java"
+]
+
+/** 書き入れた振る舞いを除いた、中立の形と Java。除いたものは、骨組み（印を持つ）であることを確かめる */
+function outputsBesidesWritten(d: string, fresh: boolean): Map<string, string> {
+  const all = outputsOf(d)
+  for (const path of WRITTEN) {
+    const text = all.get(path)
+    expect(text, path).toBeDefined()
+    expect(text?.includes("throw new NotImplementedYet("), path).toBe(fresh)
+    all.delete(path)
+  }
+  return all
+}
+
 const BEHAVIORS = "src/implementation/shared/behaviors"
 const USECASES = "src/domain/usecases"
 const GEN_APP = "java/application/src/generated/java/example/library/application/behaviors"
@@ -115,8 +136,8 @@ describe("robustive scaffold（バックエンドが Java。SPEC 8.7 節）", ()
     const r = scaffold(d)
     expect(r.err).toBe("")
     expect(r.code).toBe(0)
-    const fresh = outputsOf(d)
-    const committed = outputsOf(EXAMPLE)
+    const fresh = outputsBesidesWritten(d, true)
+    const committed = outputsBesidesWritten(EXAMPLE, false)
     expect([...fresh.keys()]).toEqual([...committed.keys()])
     for (const [path, text] of committed) expect(fresh.get(path), path).toBe(text)
     // 環境で変わる値（絶対の道）を入れない
@@ -178,7 +199,7 @@ describe("robustive scaffold（バックエンドが Java。SPEC 8.7 節）", ()
       "Java: 全部のユースケースで作る（中立の形は 1 つなので、名指ししたユースケースに絞らない）\n"
     )
     expect(r.out).not.toContain("lending.borrowBook\n")
-    expect(outputsOf(d)).toEqual(outputsOf(EXAMPLE))
+    expect(outputsBesidesWritten(d, true)).toEqual(outputsBesidesWritten(EXAMPLE, false))
   })
 })
 

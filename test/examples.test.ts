@@ -249,6 +249,59 @@ describe("英語の見本のアプリの図（examples/app-en。SPEC 4.10 節。
   })
 })
 
+describe("バックエンドが Java の見本のアプリの図（examples/app-java。SPEC 4.11 節。文の見本と、1 バイトも違わない）", () => {
+  const java = join(SCENES_DIR, "..", "app-java")
+  const work = mkdtempSync(join(tmpdir(), "robustive-app-java-"))
+  afterAll(() => rmSync(work, { recursive: true, force: true }))
+
+  /** フォルダの下の、全部のファイル（道 → 中身） */
+  const filesOf = (root: string, dir = ""): Map<string, string> => {
+    const out = new Map<string, string>()
+    for (const e of readdirSync(join(root, dir), { withFileTypes: true })) {
+      const rel = dir === "" ? e.name : `${dir}/${e.name}`
+      if (e.isDirectory()) for (const [k, v] of filesOf(root, rel)) out.set(k, v)
+      else out.set(rel, readFileSync(join(root, rel), "utf8"))
+    }
+    return out
+  }
+
+  it("設定のファイルで流した結果が、examples/app-java/diagrams と同じ。Java の振る舞いの線が、図に入る", () => {
+    const app = join(work, "app-java")
+    cpSync(java, app, {
+      recursive: true,
+      filter: (src) => !src.startsWith(join(java, "diagrams"))
+    })
+    const stderr: string[] = []
+    const code = run(["visualize", "--config", join(app, "robustive.config.ts")], {
+      stdout: () => undefined,
+      stderr: (t) => stderr.push(t)
+    })
+    expect(code).toBe(0)
+    // 読めなかった式は無い（書き入れた振る舞いは、決まりのとおり）
+    expect(stderr.join("")).not.toContain("読めなかった、シーンを作る式")
+    const expected = filesOf(join(java, "diagrams"))
+    const made = filesOf(join(app, "diagrams"))
+    expect([...made.keys()].sort()).toEqual([...expected.keys()].sort())
+    for (const [path, text] of expected) {
+      if (path.endsWith(".svg")) expect(made.get(path), path).toBe(text)
+      else expect(withoutStamps(made.get(path) ?? ""), path).toBe(withoutStamps(text))
+    }
+    // バックエンドのシーンの線は、Java から読んだもの（TypeScript の behavior は、onBackend で投げるだけ）
+    const borrow = expected.get("lending/borrowBook.robustive.svg") ?? ""
+    for (const id of [
+      "control:basics/バックエンドは貸し出しを記録する-&gt;control:goals/フロントエンドは貸し出しを表示する",
+      "control:basics/バックエンドは貸し出しを記録する-&gt;control:alternatives/貸し出し中の場合_バックエンドは予約を受け付ける",
+      "control:alternatives/貸し出し中の場合_バックエンドは予約を受け付ける-&gt;control:goals/貸し出し中の場合_フロントエンドは予約の順番を表示する"
+    ]) {
+      expect(borrow, id).toContain(`"id":"${id}"`)
+    }
+    // 書き入れていないユースケース（returnBook）は、goals へ入る線が無いまま（赤）
+    expect(expected.get("lending/README.md")).toContain(
+      "**入る線の無いシーン**: returnBook: goals/フロントエンドは返却を表示する"
+    )
+  })
+})
+
 describe("つながらないシーンを、誤りとして赤で見せる（SPEC 5.2 節）", () => {
   const RED = `#c62828`
   const app = (f: string): string =>

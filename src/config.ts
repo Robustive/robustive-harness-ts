@@ -20,6 +20,8 @@ export interface RobustiveRules {
   /** 言語ごとの、写しの頭の `paths:` の指定。書いたとおりに写す */
   readonly paths?: {
     readonly typescript?: readonly string[]
+    /** Java の規約の写し（`robustive-java.md`）の `paths:`。code.backend が "java" のときだけ使う */
+    readonly java?: readonly string[]
   }
 }
 

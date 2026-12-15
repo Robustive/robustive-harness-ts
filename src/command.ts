@@ -50,7 +50,8 @@ import {
   type UsecaseDef,
   type UsecaseFacts,
   DEFAULT_RULES_OUT,
-  RULES_FILE,
+  RULES_FILES,
+  type RulesLanguage,
   rulesCopy,
   type RulesSource,
   NOT_IMPLEMENTED,
@@ -104,6 +105,8 @@ import {
   type SubjectList
 } from "./core/sceneName.js"
 import { collectSourceFiles } from "./read/source.js"
+import { readJavaCode } from "./read/java.js"
+import { javaUsecaseClassName, type JavaBehaviorResult } from "./core/javaBehavior.js"
 
 export const USAGE = `使い方: robustive visualize <Scenes のファイル…> [--source <フォルダかファイル…>] [--project <tsconfig>]
                    [--trigger <名前>] [--navigate <名前>] [--views <名前>] [--out <フォルダ>] [--max-width <数>]
@@ -126,12 +129,15 @@ export const USAGE = `使い方: robustive visualize <Scenes のファイル…>
                                  古くないかも見る。--source のコードの「まだ書いていない」の印（NotImplementedYet）を
                                  数えて言う。設定の code.backend が "java" なら、中立の形と Java の生成物が古くないかも
                                  見て、Java の印も数える
+                                 （visualize、update、check とも、code.backend が "java" なら、code.java.applicationMain
+                                 の下の Java の振る舞いからも線を読み、TypeScript の線と足し合わせる）
   --relayout                     update だけ。今の図の位置を引き継がず、全部を置き直す
   --accept-regressed             update だけ。regressed のシナリオも、書き換える（分かっていて通すとき）
   --strict                       check だけ。unchanged でないもの（resolved、deviated、regressed）か、目次の違い
                                  （無いを含む）か、まだ書いていない印があれば、1（CI のため）
-  rules sync                     規約の文を、プロダクトに写す（既定は .claude/rules/${RULES_FILE}）。写し先と
-                                 paths: は、設定の rules に書く
+  rules sync                     規約の文を、プロダクトに写す（既定は .claude/rules/${RULES_FILES.typescript}。
+                                 code.backend が "java" なら、${RULES_FILES.java} も）。写し先と paths: は、設定の
+                                 rules に書く
   rules check                    規約の写しが、rules sync の作るものと同じかを確かめる（書き換えない）
   scaffold                       ドメインのあるユースケースの、コードの雛形（behavior、choreography、試験）を作る。
                                  設定のファイルが要る（置き場は、設定の code）。もうあるファイルは書き換えず、足りない
@@ -176,8 +182,11 @@ export interface Io {
   readonly git?: (dir: string) => TocGit | null
   /** 設定のファイル（robustive.config.ts）を探す、流したフォルダ。無ければ、今のフォルダ（試験が渡す） */
   readonly cwd?: () => string
-  /** 規約の文と、パッケージの名前と版（SPEC 8.3 節）。無ければ、パッケージの中から読む（試験が差し替える） */
-  readonly rulesSource?: () => RulesSource
+  /**
+   * 規約の文と、パッケージの名前と版（SPEC 8.3 節）。引数は、言語（typescript か java）。無ければ、パッケージの中から読む
+   * （試験が差し替える）
+   */
+  readonly rulesSource?: (language: RulesLanguage) => RulesSource
   /**
    * `check` のラベル（resolved など）に、ANSI の色を付けるか（SPEC 8.4 節）。無ければ、付けない。
    * CLI（cli.ts）は、標準出力が端末で、NO_COLOR が無いときに true を渡す（colorOf）
@@ -442,7 +451,7 @@ function runDiagrams(command: DiagramsCommand, args: readonly string[], io: Io):
   const rest = args.filter((a) => a !== "--strict" && a !== "--accept-regressed")
   let parsed: {
     runs: readonly GenerateOptions[]
-    rules: RulesTarget
+    rules: readonly RulesTarget[]
     named: boolean
     java: JavaSetting | null
   }
@@ -484,9 +493,12 @@ function runDiagrams(command: DiagramsCommand, args: readonly string[], io: Io):
     pending += r.pending
     code = Math.max(code, r.code)
   }
-  // check は、規約の写しも見る（SPEC 8.3 節）。設定に rules があるか、既定の写し先に写しがあるときだけ
-  if (rules.required || existsSync(rules.file)) {
-    if (!checkRules(rules, io)) code = Math.max(code, 1)
+  // check は、規約の写しも見る（SPEC 8.3 節）。設定に rules があるか、既定の写し先に写しがあるときだけ。言語ごとに
+  // （Java の写しは、code.backend が "java" のときだけ）
+  for (const target of rules) {
+    if (target.required || existsSync(target.file)) {
+      if (!checkRules(target, io)) code = Math.max(code, 1)
+    }
   }
   // バックエンドが Java なら、中立の形と、Java の道具が持つ層と骨組みも見る（SPEC 8.7 節。規約の写しと同じ強さ）
   if (parsed.java !== null && !checkJava(parsed.java, io)) code = Math.max(code, 1)
@@ -516,38 +528,45 @@ function runDiagrams(command: DiagramsCommand, args: readonly string[], io: Io):
   return code
 }
 
-/** 規約の写し先（SPEC 8.3 節） */
+/** 規約の写し先（SPEC 8.3 節）。言語ごとに 1 つ */
 interface RulesTarget {
+  readonly language: RulesLanguage
   /** 写しのファイル（流したフォルダから見た道。外なら、絶対の道） */
   readonly file: string
-  /** 写しの頭の paths:（TypeScript）。無ければ undefined */
+  /** 写しの頭の paths:（その言語の rules.paths）。無ければ undefined */
   readonly paths: readonly string[] | undefined
   /** 設定に欄 rules があるか（あれば、check は、写しが無くても見る） */
   readonly required: boolean
 }
 
 /**
- * 写し先を決める。設定のファイルのあるフォルダ（無ければ、流したフォルダ）から見た、rules.out（既定は .claude/rules）
+ * 写し先を決める。設定のファイルのあるフォルダ（無ければ、流したフォルダ）から見た、rules.out（既定は .claude/rules）。
+ * TypeScript の写しは、いつも。Java の写しは、設定の code.backend が "java" のときだけ（SPEC 8.3 節、4.11 節）
  */
-function rulesTargetOf(
+function rulesTargetsOf(
   configPath: string | null,
   config: RobustiveConfig | null,
   io: Io
-): RulesTarget {
+): RulesTarget[] {
   const base =
     configPath !== null ? dirname(resolve(configPath)) : resolve(io.cwd?.() ?? process.cwd())
   const out = config?.rules?.out ?? DEFAULT_RULES_OUT
-  const abs = join(isAbsolute(out) ? out : join(base, out), RULES_FILE)
-  return {
-    file: relative(process.cwd(), abs) || abs,
-    paths: config?.rules?.paths?.typescript,
-    required: config?.rules !== undefined
-  }
+  const languages: RulesLanguage[] =
+    config?.code?.backend === "java" ? ["typescript", "java"] : ["typescript"]
+  return languages.map((language) => {
+    const abs = join(isAbsolute(out) ? out : join(base, out), RULES_FILES[language])
+    return {
+      language,
+      file: relative(process.cwd(), abs) || abs,
+      paths: config?.rules?.paths?.[language],
+      required: config?.rules !== undefined
+    }
+  })
 }
 
 /** 写しの、あるべき中身 */
 function rulesTextOf(target: RulesTarget, io: Io): string {
-  return rulesCopy((io.rulesSource ?? packageRules)(), target.paths)
+  return rulesCopy((io.rulesSource ?? packageRules)(target.language), target.paths)
 }
 
 /** 規約の写しを見る。無い、違う、は、落とす（書き換えない） */
@@ -592,7 +611,7 @@ function runRules(args: readonly string[], io: Io): number {
     return 0
   }
   const [sub, ...rest] = args
-  let target: RulesTarget
+  let targets: RulesTarget[]
   try {
     if (sub !== "sync" && sub !== "check") {
       throw new UsageError(
@@ -603,7 +622,7 @@ function runRules(args: readonly string[], io: Io): number {
     const other = found.rest[0]
     if (other !== undefined)
       throw new UsageError(`知らない引数: ${other}（rules は --config だけ）`)
-    target = rulesTargetOf(
+    targets = rulesTargetsOf(
       found.configPath,
       found.configPath === null ? null : loadConfig(found.configPath),
       io
@@ -615,7 +634,13 @@ function runRules(args: readonly string[], io: Io): number {
     }
     throw e
   }
-  return sub === "sync" ? syncRules(target, io) : checkRules(target, io) ? 0 : 1
+  // 言語ごとに、写す（見る）。全部を流してから、符号を決める
+  let code = 0
+  for (const target of targets) {
+    const one = sub === "sync" ? syncRules(target, io) : checkRules(target, io) ? 0 : 1
+    code = Math.max(code, one)
+  }
+  return code
 }
 
 /** 設定のファイルがあるとき、一緒に渡せない引数（SPEC 8.2 節） */
@@ -667,13 +692,18 @@ function findConfig(
 function optionsOf(
   args: readonly string[],
   io: Io
-): { runs: GenerateOptions[]; rules: RulesTarget; named: boolean; java: JavaSetting | null } {
+): {
+  runs: GenerateOptions[]
+  rules: RulesTarget[]
+  named: boolean
+  java: JavaSetting | null
+} {
   const { configPath, rest } = findConfig(args, io)
   if (configPath === null) {
     // 引数だけで流すときは、Scenes のファイルを必ず渡すので、名指し（SPEC 8.5 節）
     return {
       runs: [parseGenerateArgs(rest)],
-      rules: rulesTargetOf(null, null, io),
+      rules: rulesTargetsOf(null, null, io),
       named: true,
       java: null
     }
@@ -704,7 +734,7 @@ function optionsOf(
   const java = javaSettingOf(configPath, config)
   return {
     runs: configRuns(configPath, config, given, relayout, java),
-    rules: rulesTargetOf(configPath, config, io),
+    rules: rulesTargetsOf(configPath, config, io),
     named: given.length > 0,
     java
   }
@@ -849,7 +879,7 @@ function load(options: GenerateOptions, io: Io): LoadResult | null {
   if (failed) return null
 
   const usecases = all.map((u) => u.usecase)
-  const read =
+  const tsRead =
     options.sources.length > 0
       ? readCode(sourceFiles, usecases, {
           trigger: options.trigger,
@@ -858,7 +888,21 @@ function load(options: GenerateOptions, io: Io): LoadResult | null {
           project
         })
       : null
-  for (const w of read?.warnings ?? []) io.stderr(`警告: ${w}\n`)
+  for (const w of tsRead?.warnings ?? []) io.stderr(`警告: ${w}\n`)
+
+  // バックエンドが Java なら、Java の振る舞いからも、つながりを読み、TypeScript の線と足し合わせる（SPEC 4.11 節）
+  let read = tsRead
+  if (options.javaMain !== null) {
+    let java: JavaBehaviorResult
+    try {
+      java = readJavaCode(options.javaMain, usecases)
+    } catch (e) {
+      io.stderr(`誤り: ${options.javaMain}: 読めない（${errorCode(e)}）\n`)
+      return null
+    }
+    for (const w of java.warnings) io.stderr(`警告: ${w}\n`)
+    read = withJava(tsRead, java, usecases)
+  }
 
   // `--entry`: 画面の外の入口（SPEC 4.4.1 節）
   let entries: ReturnType<typeof readEntries> | null = null
@@ -899,11 +943,36 @@ function load(options: GenerateOptions, io: Io): LoadResult | null {
       ...(code?.facts.get(usecase.name) ?? NO_FACTS),
       entities: typeEntities.get(usecase.name) ?? [],
       entries: entries?.entries.get(usecase.name) ?? [],
-      // コードを読んだか（読んだのに、画面から呼ばれていない操作は、誤りとして見せる。SPEC 5.2 節）
-      sourceRead: code !== null
+      // コード（--source）を読んだか（読んだのに、画面から呼ばれていない操作は、誤りとして見せる。SPEC 5.2 節）。
+      // Java の振る舞いだけを読んだときは、画面を読んでいないので、数えない
+      sourceRead: tsRead !== null
     }
   }))
   return { items, code, sourceFiles }
+}
+
+/**
+ * TypeScript から読んだことに、Java の振る舞いから読んだつながりを、足し合わせる（SPEC 4.11 節）。同じ線は 1 本（TypeScript
+ * の線が先、Java の線は、無いものだけを後ろに）。読めなかった式は、TypeScript のあとに、Java のものを並べる
+ */
+function withJava(
+  read: CodeResult | null,
+  java: JavaBehaviorResult,
+  usecases: readonly UsecaseDef[]
+): CodeResult {
+  const facts = new Map<string, UsecaseFacts>()
+  for (const u of usecases) {
+    const base = read?.facts.get(u.name) ?? NO_FACTS
+    const added = (java.transitions.get(u.name) ?? []).filter(
+      (t) => !base.transitions.some((b) => b.from === t.from && b.to === t.to)
+    )
+    facts.set(u.name, { ...base, transitions: [...base.transitions, ...added] })
+  }
+  return {
+    facts,
+    warnings: [...(read?.warnings ?? []), ...java.warnings],
+    unread: [...(read?.unread ?? []), ...java.unread]
+  }
 }
 
 /**
@@ -952,14 +1021,41 @@ const UNREAD_REASONS: Readonly<Record<UnreadReason, (usecase: string) => string>
   "no-table": (usecase) => `このファイルに、${usecase} の処理の表が無い`,
   unreached: () => "処理の表はあるが、どの処理からも、たどれない関数の中",
   "unreadable-key": () =>
-    "鍵が読めない処理の中（鍵を、keys の別名でなく、文字で直に書いている、など）"
+    "鍵が読めない処理の中（鍵を、keys の別名でなく、文字で直に書いている、など）",
+  // Java の振る舞い（SPEC 4.11 節）
+  "no-usecase-name": (usecase) =>
+    `ユースケースの名前を付けずに、シーンを作っている（new ${javaUsecaseClassName(usecase)}.<シーン>(…) と書いていない）`,
+  "outside-behavior": (usecase) =>
+    `振る舞いのクラス（${javaUsecaseClassName(usecase)}Behavior extends ${javaUsecaseClassName(usecase)}BehaviorBase）の外`,
+  "field-lambda": () => "振る舞いのクラスの、フィールド（ラムダなど）の中",
+  "unreached-method": () =>
+    "振る舞いのクラスの中だが、どのシーンのメソッドからも、たどれないメソッドの中"
 }
 
 /** 目次と check で言う、読めなかった式の理由（短い形） */
 const UNREAD_SHORT: Readonly<Record<UnreadReason, string>> = {
   "no-table": "処理の表が無い",
   unreached: "どの処理からも、たどれない関数の中",
-  "unreadable-key": "鍵が読めない処理の中"
+  "unreadable-key": "鍵が読めない処理の中",
+  "no-usecase-name": "ユースケースの名前が無い",
+  "outside-behavior": "振る舞いのクラスの外",
+  "field-lambda": "フィールドの中",
+  "unreached-method": "どのシーンのメソッドからも、たどれないメソッドの中"
+}
+
+/** 読めなかった式の、直し方 */
+function unreadFixOf(u: UnreadSceneCall): string {
+  const name = javaUsecaseClassName(u.usecase)
+  switch (u.reason) {
+    case "no-usecase-name":
+      return `new ${name}.${u.scene}(…) と、ユースケースの名前を付けて作る`
+    case "outside-behavior":
+    case "field-lambda":
+    case "unreached-method":
+      return `${name}Behavior の、シーンのメソッドの中か、そこから呼ぶ、同じクラスのメソッドの中に移す`
+    default:
+      return `${u.usecase} の振る舞いの処理（鍵のある処理）の中に移す`
+  }
 }
 
 /**
@@ -990,7 +1086,7 @@ function printUnreadList({ code }: LoadResult, io: Io): void {
       io.stderr(
         `  ${u.file}:${u.line}: ${u.usecase}: ${u.course}/${u.scene} — ${UNREAD_REASONS[u.reason](u.usecase)}\n`
       )
-      io.stderr(`    直し方: ${u.usecase} の振る舞いの処理（鍵のある処理）の中に移す\n`)
+      io.stderr(`    直し方: ${unreadFixOf(u)}\n`)
     }
   }
 }

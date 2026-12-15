@@ -106,7 +106,10 @@ export {
   COMMAND_NAME,
   DEFAULT_RULES_OUT,
   RULES_FILE,
+  RULES_FILE_JAVA,
+  RULES_FILES,
   rulesCopy,
+  type RulesLanguage,
   type RulesSource
 } from "./rules.js"
 export {

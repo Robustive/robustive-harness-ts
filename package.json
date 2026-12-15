@@ -29,7 +29,7 @@
     "test": "vitest run",
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
-    "examples": "node dist/cli.js update examples/scenes/saveNote.ts examples/scenes/placeOrder.ts examples/scenes/registerLongNames.ts examples/scenes/reserveSeat.ts --out examples/diagrams --relayout && node dist/cli.js update --config examples/app/robustive.config.ts --relayout && node dist/cli.js update --config examples/app-en/robustive.config.ts --relayout && node dist/cli.js scaffold --config examples/app-java/robustive.config.ts"
+    "examples": "node dist/cli.js update examples/scenes/saveNote.ts examples/scenes/placeOrder.ts examples/scenes/registerLongNames.ts examples/scenes/reserveSeat.ts --out examples/diagrams --relayout && node dist/cli.js update --config examples/app/robustive.config.ts --relayout && node dist/cli.js update --config examples/app-en/robustive.config.ts --relayout && node dist/cli.js scaffold --config examples/app-java/robustive.config.ts && node dist/cli.js update --config examples/app-java/robustive.config.ts --relayout"
   },
   "dependencies": {
     "typescript": "^5.9.3"

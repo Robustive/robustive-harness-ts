@@ -1,4 +1,5 @@
 import ts from "typescript"
+import type { JavaUnreadReason } from "../core/javaBehavior.js"
 import { COURSES, type Course, type UsecaseDef, type UsecaseFacts } from "../core/model.js"
 import type { Project } from "./project.js"
 import { fileStem, readSourceText } from "./source.js"
@@ -20,8 +21,9 @@ export interface CodeOptions {
  * - no-table: そのファイルに、そのユースケースの処理の表が無い（共通の手伝いのファイルなど）
  * - unreached: 処理の表はあるが、どの処理からも、たどれない関数の中にある
  * - unreadable-key: 鍵が読めない処理の中にある（鍵を、`keys` の別名でなく、文字で直に書いている、など）
+ * - Java の振る舞いの理由（SPEC 4.11 節。src/core/javaBehavior.ts の JavaUnreadReason）
  */
-export type UnreadReason = "no-table" | "unreached" | "unreadable-key"
+export type UnreadReason = "no-table" | "unreached" | "unreadable-key" | JavaUnreadReason
 
 /** 読めなかった、シーンを作る式（`<ユースケース>.<コース>.<シーン>(…)`。SPEC 4.8 節） */
 export interface UnreadSceneCall {

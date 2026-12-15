@@ -196,8 +196,8 @@ const CODE_JAVA_FIELDS = [
 ] as const
 /** Java のパッケージの名前の欄（ほかの欄は、道） */
 const CODE_JAVA_PACKAGES = ["basePackage", "runtimePackage"] as const
-/** 規約の写しの、知っている言語（SPEC 8.3 節。今は TypeScript だけ） */
-const RULES_LANGUAGES = ["typescript"] as const
+/** 規約の写しの、知っている言語（SPEC 8.3 節） */
+const RULES_LANGUAGES = ["typescript", "java"] as const
 
 const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v)
@@ -260,16 +260,18 @@ export function validateConfig(value: unknown, path: string): RobustiveConfig {
     if (rules.out !== undefined && !isText(rules.out)) throw fail("rules.out は、フォルダ（文字）")
     if (rules.paths !== undefined) {
       if (!isObject(rules.paths)) {
-        throw fail("rules.paths は、言語ごとの道の並び（{ typescript: [...] }）")
+        throw fail("rules.paths は、言語ごとの道の並び（{ typescript: [...], java: [...] }）")
       }
       const paths = rules.paths
       for (const key of Object.keys(paths).sort()) {
         if (!(RULES_LANGUAGES as readonly string[]).includes(key)) {
-          throw fail(`知らない言語: rules.paths.${key}（今は typescript だけ）`)
+          throw fail(`知らない言語: rules.paths.${key}（typescript か java）`)
         }
       }
-      if (paths.typescript !== undefined && !isTextList(paths.typescript)) {
-        throw fail("rules.paths.typescript は、道の並び（文字の配列）")
+      for (const key of RULES_LANGUAGES) {
+        if (paths[key] !== undefined && !isTextList(paths[key])) {
+          throw fail(`rules.paths.${key} は、道の並び（文字の配列）`)
+        }
       }
     }
   }

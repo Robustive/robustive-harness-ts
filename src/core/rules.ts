@@ -10,6 +10,18 @@ export const COMMAND_NAME = "robustive"
  */
 export const RULES_FILE = "robustive-typescript.md"
 
+/** 写しのファイルの名前（Java の規約。設定の code.backend が "java" のときだけ写す。SPEC 8.3 節、4.11 節） */
+export const RULES_FILE_JAVA = "robustive-java.md"
+
+/** 規約の文の言語（設定の rules.paths の鍵。パッケージの中の `rules/<言語>.md`） */
+export type RulesLanguage = "typescript" | "java"
+
+/** 言語ごとの、写しのファイルの名前 */
+export const RULES_FILES: Readonly<Record<RulesLanguage, string>> = {
+  typescript: RULES_FILE,
+  java: RULES_FILE_JAVA
+}
+
 /** 写し先の既定のフォルダ（設定のファイルのあるフォルダ、か、流したフォルダから見た道） */
 export const DEFAULT_RULES_OUT = ".claude/rules"
 

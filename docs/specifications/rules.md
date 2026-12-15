@@ -1,6 +1,6 @@
 # 規約の文と、規約を配る命令の細かい所
 
-正は [SPEC](../SPEC.md) の 4.9 節（規約の文）と 8.3 節（規約を配る命令。細かい所は、案）。ここは、その手順と場合分けの詳しい説明。食い違ったら SPEC が正。根拠は [decisions/022](../decisions/022-copy-rules-into-product.md)。規約の文そのものは [`rules/typescript.md`](../../rules/typescript.md)。
+正は [SPEC](../SPEC.md) の 4.9 節（規約の文）と 8.3 節（規約を配る命令。細かい所は、案）、Java の分は 4.11 節。ここは、その手順と場合分けの詳しい説明。食い違ったら SPEC が正。根拠は [decisions/022](../decisions/022-copy-rules-into-product.md)、Java の分は [decisions/032](../decisions/032-java-reader.md)。規約の文そのものは [`rules/typescript.md`](../../rules/typescript.md) と [`rules/java.md`](../../rules/java.md)（5 節）。
 
 ## 1. 例と、試験を、1 つの源にする（SPEC の 4.9 節）
 
@@ -61,3 +61,27 @@ paths:
 - 空のフォルダで `rules sync` → 写しができる。
 - 写しを、手で 1 文字変える → `rules check` が 1。
 - 規約の文が変わる → `rules check` が 1 → `rules sync` で 0。
+
+## 5. Java の規約の文（SPEC の 4.11 節、8.3 節）
+
+### 5.1 文と、例と試験
+
+- 置き場は `rules/java.md`（日本語）。節の形は、`rules/typescript.md` と同じ（決まりの一覧、決まりごとに、理由／よい例／悪い例／見る検査）。決まりは 7 つ（試作の 6 つと、雛形のガワの書き換え）。
+- 例の印は、TypeScript と同じ形（1 節）。試験は `test/rules-java.test.ts`。`common` の Scenes の定義（TypeScript）を読み、例ごとの `.java` を、Java の読み手（`readJavaBehaviors`）に、そのまま流す（命令は通さない）。
+  - よい例: 読めなかった式と警告が 0。読んだ線が、表の線と、ちょうど同じ。
+  - 悪い例: 表の理由の読めなかった式が、出る順に出る。読めなかった式のシーンへの線は無い。
+  - 「まだ書いていない」の印: `check` と同じ数え方（`javaNotImplementedMarks` と `pendingMarks`。ドメインは、定義のファイルのあるフォルダの名前）で、表の望む数（`pending`。書かなければ 0）と比べる。
+  - 例の名前と、試験の表の名前が、過不足なく合うことも見る。例のファイルは `.java`。
+- 作りで決めた細かい所（案）:
+  - 例の題材は、会議室の予約（`facility.bookRoom`。このリポジトリのために書いた。見本のアプリの図書館とも、TypeScript の規約の図書館とも、別にした）。
+  - 決まり 1 のよい例（`scene-methods`）が、決まり 2、3、4、6、7 のよい例を兼ねる。決まり 5（文だけ）の悪い形は、印の無いブロックで見せる。決まり 1 は、名前を変えるとコンパイルが通らないので、悪い例を持たない。
+  - 例のファイルの道は、手で書く層のフォルダからのもの（プロダクトの道を、決め打ちしない）。
+
+### 5.2 写し方
+
+- 設定の `code.backend` が `"java"` のときだけ、`rules sync` が、`rules/java.md` を、写し先のフォルダ（`rules.out`。TypeScript の写しと同じフォルダ）の `robustive-java.md` に写す。写しの形は 2 節と同じ（`paths:` は `rules.paths.java`）。
+- `rules check` と `check` も、そのときだけ、Java の写しを見る。見る条件（設定に欄 `rules` があるか、写しのファイルがあるか）は、TypeScript の写しと同じに、言語ごとに見る。
+- `"typescript"`（既定）のときは、Java の写しを、写さないし、見ない（置いてあっても、見ない。`rules.paths.java` も、使わない）。
+- `rules.paths` の鍵は `typescript` と `java`。ほかの鍵は、使い方の誤り（2）。
+- 言う文は、言語ごとに 1 行（TypeScript、Java の順）。終わりの符号は、全部を流してから、いちばん重いもの。
+- 試験が規約の文を差し替える口（`Io.rulesSource`）は、言語を引数に取る。

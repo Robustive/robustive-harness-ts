@@ -237,6 +237,17 @@ rules: {
 
 If there is no config file, or it has no `rules` field, the rules are copied without `paths:` to `.claude/rules` in the folder you run from (or in the config file's folder, if there is one).
 
+When `code.backend` in the config file is `"java"`, the Java coding rules ([rules/java.md](rules/java.md), Japanese) are also copied to `robustive-java.md` in the same folder, and checked the same way. Their `paths:` comes from `rules.paths.java`. The keys of `rules.paths` are `typescript` and `java`; any other key is a usage error (2). With a TypeScript backend (the default), the Java rules are neither copied nor checked.
+
+```ts
+rules: {
+  paths: {
+    typescript: ["src/**/*.ts", "src/**/*.tsx", "src/**/*.vue"],
+    java: ["java/**/*.java"] // Used only when code.backend is "java"
+  }
+}
+```
+
 `rules check` exits with 1 if the copy is missing or differs, and prints `直し方: robustive rules sync を流す` ("how to fix: run robustive rules sync"). It also exits with 1 when an upgrade of robustive-harness-ts changed the coding rules.
 
 `check` looks at the copy too. If the config has a `rules` field, or a copy exists at the default destination, it runs the same check as `rules check` and exits with 1 if they differ. If neither is true, it doesn't look. `visualize` and `update` neither look at nor write the copy.
@@ -344,7 +355,9 @@ All fields are optional (the values above are the defaults). Unknown fields and 
 
 With a Java backend, **`check`** also regenerates the contract and the tool-owned layer from the current definitions and compares them with the files: any difference (it names what changed), a missing skeleton, a leftover skeleton, or a same-named hand-written file fails with 1, even without `--strict`. It also counts `throw new NotImplementedYet("…")` in the hand-written Java folder and lists them together with the TypeScript markers (only `--strict` fails on them).
 
-A small example is in [examples/app-java](examples/app-java/) (its contract and Java are regenerated and compared byte for byte by the tests). Details are in [docs/specifications/scaffold-java.md](docs/specifications/scaffold-java.md) (Japanese).
+With a Java backend, **`visualize`, `update`, and `check` also read the Java behaviors** under `code.java.applicationMain` and add their edges to the ones read from TypeScript ([Java behaviors](#java-behaviors-how-backend-scenes-connect)).
+
+A small example is in [examples/app-java](examples/app-java/) (its contract, Java, and diagrams are regenerated and compared byte for byte by the tests; two of its hand-written behaviors are filled in, and `ReturnBookBehavior` is left as a skeleton). Details are in [docs/specifications/scaffold-java.md](docs/specifications/scaffold-java.md) (Japanese).
 
 ### show, move, label, name, split, merge: inspect and fix diagrams
 
@@ -538,6 +551,32 @@ The tool only reads your code; it never runs it. How to write code so the tool c
   | The goal has the annotation `@boundary <name>`                         | That name, which takes priority over all of the above |
 
 Only calls where `<usecase>` in `R.<domain>.<usecase>` matches the name of the Scenes type (`signIn` for `SignInScenes`) are used.
+
+### Java behaviors: how backend scenes connect
+
+When `code.backend` is `"java"`, the tool also reads the `.java` files under `code.java.applicationMain` (the hand-written layer) and **adds** the edges it finds to the edges read from TypeScript (the same edge appears once). Frontend scenes, screens, and where goals lead are still read from TypeScript. With a TypeScript backend (the default), no Java is read and the output doesn't change. The reader is a small lexical reader written for this tool (no extra dependency): it never compiles or runs Java, and it skips comments and string literals. How to write Java so the tool can read it is in [rules/java.md](rules/java.md) (Japanese); the details are in [docs/specifications/reading-java.md](docs/specifications/reading-java.md) (Japanese).
+
+| What the tool reads | In Java |
+| --- | --- |
+| The use case | `class <Usecase>Behavior extends <Usecase>BehaviorBase` |
+| The handler key (`[B.X]`) | A method named after the scene (entry points: `入口_<scene>`, read as the handler of that scene) |
+| The next scene | `new <Usecase>.<scene>(` inside it; the course comes from the definition |
+| Functions in the same file | Methods of the same class, followed when their name appears (calls, `this::name`) |
+
+```java
+@Override
+protected Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する(
+    BorrowBook.バックエンドは貸し出しを記録する scene) throws Exception {
+  if (deps.shelf().availabilityOf(scene.bookId()) instanceof Availability.onShelf) {
+    return just(new BorrowBook.フロントエンドは貸し出しを表示する(deps.loans().lend(scene.bookId(), scene.memberId())));
+  }
+  return just(new BorrowBook.貸し出し中の場合_バックエンドは予約を受け付ける(scene.bookId(), scene.memberId(), null));
+}
+```
+
+(`バックエンドは貸し出しを記録する`: "the backend records the loan". Both returns become edges; the tool doesn't follow the flow.)
+
+Java code it can't read is reported in the same list of unread scene expressions as TypeScript, and goes into the index's warning baseline that `check` compares against: a scene created without the use case name (`new <scene>(`, an imported nested record), a scene created outside the behavior class (a helper class, or a hand-written parent class in between), a scene created in a field (such as a lambda), and a scene created in a method of the behavior class that no scene method reaches (such as the constructor).
 
 ### Entry points outside the screens (--entry)
 
