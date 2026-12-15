@@ -125,9 +125,11 @@
   - [x] 読むだけの入口を GET で呼ぶ形が、prototype-boilerplate の側で決まった（2026-12-15。指示書は `docs/handoff/prototype-boilerplate-get-entries.md`。返事は、prototype-boilerplate の `docs/handoff/robustive-harness-ts-get-entries.md`。正は、その SPEC の 3.13 節と D-46。ブランチ `template` の `8681405`）。雛形に効くこと: 呼ぶ側（`handOverToBackend` の 3 つの引数）と `entryFactory` は変わらない。GET の入口があるときだけ、behavior のファイルに `<ユースケース>Reads`（`as const satisfies ReadEntries<Z, E>`。リテラル）と、`src/implementation/shared/readEntries.ts` の `READ_ENTRIES` に 1 行が増える。既定は POST（指定が無ければ、表を出さない）。GET の入口の値は、平らな文字・数・真偽だけ。
   - [x] どの入口を GET にするかの伝え方（ユーザー。2026-12-15）: 雛形は、表を出さない（全部 POST のガワ）。`<ユースケース>Reads` と `READ_ENTRIES` の 1 行は、エージェントか人が、規約の文（`rules/typescript.md` に書き方を載せる）に沿って書く。道具に、新しい印を足さない。
   - [x] 上書きの決まり（ユーザー。2026-12-15）: 持ち主で分ける。道具が持つファイルは毎回上書き、人やエージェントが書くファイルは無いときだけ作る。TypeScript は、behavior、choreography、試験の全部が「書くファイル」（足りないシーンのガワは、標準出力に言う。手で書いたコードを、道具は触らない）。Java は、試作のまま 2 つの層。SPEC の 1.2 節を、この言い方に直す（前提がそろってから）。
-  - [x] 「まだ書いていない」の印（ユーザー。2026-12-15）: ガワは、素の `Error` を投げる（`throw new Error("NotImplemented: <ユースケース>/<シーン>")`。読み込み無し。プロダクトは、実行時にこの道具へ依存しない）。言葉は `NotImplemented`（ユーザーの決定。試作の `NotWritten` から変える。Java の側も、移すときに揃える）。`check` が数えるのは、この形で、名前がその関数のユースケースとシーンに合うものだけ（もとからある「Not implemented」と取り違えない）。`check` は、残っている印を一覧で言い、`--strict` のときだけ 1。
+  - [x] 「まだ書いていない」の印（ユーザー。2026-12-15）: ガワは、素の `Error` を投げる（`throw new Error("NotImplementedYet: <ドメイン>.<ユースケース>/<シーン>")`。読み込み無し。プロダクトは、実行時にこの道具へ依存しない）。言葉は `NotImplementedYet`（ユーザーの決定。試作の `NotWritten` から変える。prototype-boilerplate にもとからある `notImplemented<…>()` とも、名前が離れる。Java の側も、移すときに揃える）。`check` が数えるのは、この形で、名前がその関数のユースケースとシーンに合うものだけ（もとからある「Not implemented」と取り違えない）。`check` は、残っている印を一覧で言い、`--strict` のときだけ 1。
   - 登録の一覧（`requirements`、`domainChoreographiesMap`、`READ_ENTRIES` など）は、手で書くファイルなので、道具は直さず、足す行を標準出力に言う（上書きの決まりからの帰結。ユーザーに伝えた）。
-  - [?] 確かめ待ち: フロントの置き場（道を設定で渡す）、フロントエンド／バックエンドの分け目。
+  - [x] 雛形の中身（ユーザー。2026-12-15）: 入口（`Endpoints` の型と、入口の関数）は出さない（空で出す。エージェントが、return と一緒に書く。TypeScript の雛形には、フロント／バックの分け目の決まりが要らない）。出すファイルは 5 つ（behavior、バックエンドの choreography、フロントの choreography、試験 2 つ）。置き場は、設定で道を渡す（既定は prototype-boilerplate の道）。
+  - [ ] SPEC に書く（1.2 節の直し、命令と設定の欄、雛形の文の形）→ 実装（サブエージェント）。TypeScript の雛形は、今ある読み手（`src/read/scenes.ts`）で足りる見込み。試作の道具（中立の形）を移すのは、Java の段（T-8.5）。
+  - [?] 確かめ待ち（T-8.5 で）: Java の雛形の、フロントエンド／バックエンドの分け目と、`システムは` の扱い。
 - [ ] T-8.4 ガワに書く、分岐の return の形を、規約の文に足す
 - [ ] T-8.5 Java の雛形と、Java の読み手（T-7.7。レビューの図を作る時点で要る）
 - [ ] T-8.6 通しの確かめ（要求 → Scenes → 雛形 → 図 → 実装 → `check`）
