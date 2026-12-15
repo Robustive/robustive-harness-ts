@@ -21,6 +21,7 @@
 | 9 | 画面の外の入口は、入るシーンを、データ（`{ usecase, course, scene }`）で書き、入口として渡す | 入口の警告 |
 | 10 | 注記（`@from`、`@boundary`、`@actor`、`@entity`）は、コードで読めない所だけに使う | 一部 |
 | 11 | シーンの名前の主語は、主語の一覧（既定と、設定の `subjects`）にあるものを書く。goals の主語は、システムの側。英語の名前は、キャメルケースと `_` で書く | 一覧に無い主語の警告、goals の主語の警告 |
+| 12 | 雛形のガワ（`throw new Error("NotImplementedYet: …")`）は、次のシーンへの return に書き換える。分岐の元は、その return で書く。印の文字は、書き換えるまで、形を変えない | `check` が数える印 |
 
 「読めなかった式」は、`visualize`、`update`、`check` の終わりに出る、「読めなかった、シーンを作る式」の一覧。1 件に、ファイルと行、作っているシーン、理由、直し方が出る。理由は、次の 3 つ。
 
@@ -870,3 +871,114 @@ export type ExpireHoldScenes = {
 ### 見る検査
 
 一覧に無い主語の警告（`主語「…」が、一覧に無い。設定の subjects に足す`）。主語ごとに 1 度、初めて出たシーンを添えて出る。goals の主語の警告（`goals のシーンの主語が、アクター（…）。バックエンドは／フロントエンドは に直す`）。シーンごとに出る。どちらも、`check` は落とさない（決まり 5 のとおり、直す）。設定の `subjects` の誤り（知らない欄、型の違い、2 つの種類に書いた主語）は、使い方の誤り。
+
+## 12. 雛形のガワは、次のシーンへの return に書き換える
+
+### 理由
+
+`robustive scaffold` が作る behavior は、シーンごとの関数の、ガワだけ。ガワは、決まった文字の `Error` を投げる: `throw new Error("NotImplementedYet: <ドメイン>.<ユースケース>/<シーン>")`。フロントの choreography の、goals ごとの `mutation` のガワも、同じ印。
+
+- ガワの `throw` を、次のシーンへの return（決まり 1 と 4 の形）に書き換える。
+- 分岐（代替コースへ行く所、goals へ行く所）の元は、その return で書く。読み手は、return から、線を引く。`@from` の注記で、元を書かない（決まり 10）。
+- 印の文字は、書き換えるまで、形を変えない。文を言い換えない。別の例外に包まない。関数に切り出さない。`check` は、この形のものだけを数える。形を変えると、書き忘れが、見えなくなる。
+- 書き終えたシーンには、印を残さない。
+
+流れ: ガワに return を書き入れる。図を作る。人が、図でレビューする。そのあとで、実装する。
+
+### よい例
+
+ガワだった behavior に、return を書き入れた。基本コースの次のシーンへ、条件で代替コースへ、goals へ、の線が読める。
+
+<!-- example: shell-to-return good src/behaviors/lendBook.behavior.ts -->
+```ts
+import type { Scenario } from "@robustive/robustive-ts"
+import { R } from "../domain/usecases"
+import type { LendBookScenes } from "../domain/usecases/library/lendBook"
+
+export interface LoanStore {
+  countLoans(bookId: string): Promise<number>
+  record(bookId: string): Promise<void>
+}
+
+export const lendBookBehavior = (scenario: Scenario<LendBookScenes>, store: LoanStore) => {
+  const { basics: B, alternatives: A } = R.library.lendBook.keys
+  return {
+    [B.ユーザは貸出ボタンを押す]: ({ bookId }: { bookId: string }) =>
+      scenario.just(scenario.basics.システムは貸出の上限を確かめる({ bookId })),
+    [B.システムは貸出の上限を確かめる]: async ({ bookId }: { bookId: string }) =>
+      (await store.countLoans(bookId)) < 5
+        ? scenario.just(scenario.basics.上限に達していない場合_システムは貸出を記録する({ bookId }))
+        : scenario.just(scenario.alternatives.上限に達している場合_システムは返却を促す()),
+    [B.上限に達していない場合_システムは貸出を記録する]: async ({ bookId }: { bookId: string }) => {
+      await store.record(bookId)
+      return scenario.just(scenario.goals.システムは貸出の完了を表示する())
+    },
+    [A.上限に達している場合_システムは返却を促す]: () =>
+      scenario.just(scenario.goals.システムは返却のお願いを表示する())
+  }
+}
+```
+
+### 悪い例
+
+ガワのまま（印が残る。`check` が、まだ書いていない所として数える。シーンの間の線は、出ない）。
+
+<!-- example: shell-left bad src/behaviors/lendBook.behavior.ts -->
+```ts
+import type { Scenario } from "@robustive/robustive-ts"
+import { R } from "../domain/usecases"
+import type { LendBookScenes } from "../domain/usecases/library/lendBook"
+
+export const lendBookBehavior = (_scenario: Scenario<LendBookScenes>) => {
+  const { basics: B, alternatives: A } = R.library.lendBook.keys
+  return {
+    [B.ユーザは貸出ボタンを押す]: () => {
+      throw new Error("NotImplementedYet: library.lendBook/ユーザは貸出ボタンを押す")
+    },
+    [B.システムは貸出の上限を確かめる]: () => {
+      throw new Error("NotImplementedYet: library.lendBook/システムは貸出の上限を確かめる")
+    },
+    [B.上限に達していない場合_システムは貸出を記録する]: () => {
+      throw new Error("NotImplementedYet: library.lendBook/上限に達していない場合_システムは貸出を記録する")
+    },
+    [A.上限に達している場合_システムは返却を促す]: () => {
+      throw new Error("NotImplementedYet: library.lendBook/上限に達している場合_システムは返却を促す")
+    }
+  }
+}
+```
+
+印の形を変える（`check` が数えない。書き忘れが、見えなくなる）。上から、文を言い換えたもの、別の例外に包んだもの、関数に切り出したもの（2 つ）。
+
+<!-- example: shell-mark-changed bad src/behaviors/lendBook.behavior.ts -->
+```ts
+import type { Scenario } from "@robustive/robustive-ts"
+import { R } from "../domain/usecases"
+import type { LendBookScenes } from "../domain/usecases/library/lendBook"
+import { TodoError } from "../app/errors"
+
+export const lendBookBehavior = (_scenario: Scenario<LendBookScenes>) => {
+  const { basics: B, alternatives: A } = R.library.lendBook.keys
+
+  const notYet = (scene: string) => new Error(`NotImplementedYet: library.lendBook/${scene}`)
+
+  return {
+    [B.ユーザは貸出ボタンを押す]: () => {
+      throw new Error("まだ: ユーザは貸出ボタンを押す")
+    },
+    [B.システムは貸出の上限を確かめる]: () => {
+      throw new TodoError("NotImplementedYet: library.lendBook/システムは貸出の上限を確かめる")
+    },
+    [B.上限に達していない場合_システムは貸出を記録する]: () => {
+      throw notYet(B.上限に達していない場合_システムは貸出を記録する)
+    },
+    [A.上限に達している場合_システムは返却を促す]: () => {
+      throw notYet(A.上限に達している場合_システムは返却を促す)
+    }
+  }
+}
+```
+
+### 見る検査
+
+`check` が数える印。`check` は、残っている印を、ユースケースごとに、一覧で言う（`まだ書いていない: <コース>/<シーン>（<ファイル>）`）。落とすのは、`check --strict` のときだけ。数えるのは、上の形のまま、ドメイン、ユースケース、シーンが、定義に合うものだけ。

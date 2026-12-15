@@ -1,6 +1,6 @@
 # TASK-TREE
 
-最終更新: 2026-12-15（命令の名前を `generate` から `visualize` に変えた（T-8.3.1））
+最終更新: 2026-12-15（規約の文に決まり 12 を足した（T-8.4）。Java の雛形の、動く側の決め方が決まった（T-8.5））
 
 状態: `[ ]` 未着手、`[~]` 進行中、`[x]` 完了、`[?]` ユーザーの確かめ待ち。節の番号は、`docs/SPEC.md` の節。作業の仕方の学びは `docs/LESSONS.md`、直ったが説明できていないことは `docs/UNRESOLVED.md` に書く（ここには溜めない）。
 
@@ -131,9 +131,12 @@
   - [x] SPEC に書き（1.2 節、8.4 節、8.6 節、`specifications/scaffold-typescript.md`、decisions/030）、実装した（`robustive scaffold`、設定の `code`、`check` が `NotImplementedYet` を数える）。prototype-boilerplate の写しで流し、作ったファイルが、型の検査と lint を通るのを確かめた。雛形の文は、決まった 1 つの形（プロダクトの整形の命令を、あとで流す）。TypeScript の雛形は、今ある読み手（`src/read/scenes.ts`）で足りる見込み。試作の道具（中立の形）を移すのは、Java の段（T-8.5）。
   - [?] 確かめ待ち（T-8.5 で）: Java の雛形の、フロントエンド／バックエンドの分け目と、`システムは` の扱い。
 - [x] T-8.3.1 図を初めて作る命令の名前を、`generate` から `visualize` に変えた（ユーザーの決定。2026-12-15。`scaffold` は、そのまま。古い名前は残さない。目次の印も新しい名前で書き、古い印は読み続ける）。Inspector と prototype-boilerplate の `gen:diagram` の行は、それぞれの側で直す。
-- [~] T-8.4 ガワに書く、分岐の return の形を、規約の文に足す
-  - 決まり 12 として、SPEC の 4.9 節の表に足した（表に無かった決まり 11 も足した）。規約の文と試験は、これから。入口と、読むだけの入口（GET）の表の書き方は、プロダクトの作りの決まりなので、この規約の文には載せない（4.9 節の決まり。prototype-boilerplate は、自分の規約の文に持っている）。
+- [x] T-8.4 ガワに書く、分岐の return の形を、規約の文に足す
+  - 決まり 12 として、SPEC の 4.9 節の表に足した（表に無かった決まり 11 も足した）。規約の文（`rules/typescript.md` の 12 節）と、例 3 つ（`shell-to-return`、`shell-left`、`shell-mark-changed`）を足した。入口と、読むだけの入口（GET）の表の書き方は、プロダクトの作りの決まりなので、この規約の文には載せない（4.9 節の決まり。prototype-boilerplate は、自分の規約の文に持っている）。
 - [ ] T-8.5 Java の雛形と、Java の読み手（T-7.7。レビューの図を作る時点で要る）
+  - 分かったこと: 試作の道具は、Scenes だけでなく、TypeScript の behavior の入口の型（`Endpoints`）、権限の表、指示の型も読む。Java の枠が出そろうのは、エージェントが入口を書いたあと（雛形を流す → 入口と return を書く → もう一度流す）。
+  - [x] シーンが動く側（ユーザー。2026-12-15）: 名前を正にする。`バックエンドは` → バックエンド（Java の枠に出す）。`フロントエンドは` とアクター → フロント。**Java のプロダクトでは、`システムは` のシーンは誤り**（`フロントエンドは`／`バックエンドは` に直すまで、雛形を作らない）。`@frontend` の注記は、持ち込まない。入口は、`バックエンドは` のシーンにだけ書ける。
+  - [?] 確かめ待ち: 命令の形（`scaffold` に入れるか）、中立の形（`contract/scenes.json`）を持つか、Java の置き場とパッケージの名前、Java の実行の仕組み（試作の `java/robustive`）の持ち主、Java の印（`NotImplementedYet`）の形、Java の読み手（段 7）。
 - [ ] T-8.6 通しの確かめ（要求 → Scenes → 雛形 → 図 → 実装 → `check`）
 
 ## T-7 書き方の決まりの正を、robustive-harness-ts に置く（robustive-java-poc の申し送り）

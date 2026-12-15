@@ -1,10 +1,13 @@
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { dirname, isAbsolute, join } from "node:path"
+import { basename, dirname, isAbsolute, join } from "node:path"
 import { afterAll, describe, expect, it } from "vitest"
 import { run } from "../src/command.js"
 import { readDiagramData, type DataRow } from "../src/core/data.js"
+import { pendingMarks } from "../src/core/scaffold.js"
 import type { UnreadReason } from "../src/read/code.js"
+import { readNotImplementedMarks } from "../src/read/scaffold.js"
+import { parseScenesSource } from "../src/read/scenes.js"
 import { ROOT } from "./helpers.js"
 
 /**
@@ -53,8 +56,11 @@ function extractBlocks(text: string): Block[] {
   return blocks
 }
 
-/** 例ごとの、望む結果 */
-type Expected =
+/**
+ * 例ごとの、望む結果。どの例も、`pending`（`check` が数える「まだ書いていない」の印の数。SPEC 8.4 節）を見る。
+ * 書かなければ 0
+ */
+type Expected = { readonly pending?: number } & (
   | {
       readonly kind: "good"
       /** 線（元と先）。記号は `<種類>:<名前>`（名前は、図の名前か、シーンの鍵） */
@@ -69,6 +75,7 @@ type Expected =
       /** 警告に含まれる文字 */
       readonly warning?: string
     }
+)
 
 /** 例の、Scenes のファイル（設定のファイルの無い例。無ければ、lendBook） */
 const LEND_BOOK = "src/domain/usecases/library/lendBook.ts"
@@ -194,7 +201,31 @@ const EXPECTED: Readonly<Record<string, Expected & { readonly usecases?: readonl
     usecases: ["src/domain/usecases/library/expireHold.ts"],
     warning:
       "goals/サービスは取り置きを取り消す: goals のシーンの主語が、アクター（サービス）。バックエンドは／フロントエンドは に直す"
-  }
+  },
+  // 12. 雛形のガワは、次のシーンへの return に書き換える
+  "shell-to-return": {
+    kind: "good",
+    edges: [
+      [
+        "control:システムは貸出の上限を確かめる",
+        "control:上限に達していない場合_システムは貸出を記録する"
+      ],
+      [
+        "control:システムは貸出の上限を確かめる",
+        "control:上限に達している場合_システムは返却を促す"
+      ],
+      [
+        "control:上限に達していない場合_システムは貸出を記録する",
+        "control:システムは貸出の完了を表示する"
+      ],
+      [
+        "control:上限に達している場合_システムは返却を促す",
+        "control:システムは返却のお願いを表示する"
+      ]
+    ]
+  },
+  "shell-left": { kind: "bad", pending: 4 },
+  "shell-mark-changed": { kind: "bad", pending: 0 }
 }
 
 /** 画面の一覧が見つからない警告 */
@@ -212,6 +243,8 @@ interface Outcome {
   readonly rows: readonly DataRow[]
   readonly code: number
   readonly stderr: string
+  /** `check` が数える「まだ書いていない」の印の数（src の中。定義に合うものだけ） */
+  readonly pending: number
 }
 
 /** 標準エラーの、読めなかった式の一覧から、理由を、出た順に */
@@ -262,6 +295,18 @@ function runExample(dir: string, files: readonly Block[], usecases: readonly str
     cwd: () => dir
   })
   const text = stderr.join("")
+  // check と同じ数え方（SPEC 8.4 節）。ドメインは、定義のファイルのあるフォルダの名前
+  const sources = files.filter((f) => /^src\/.*\.tsx?$/.test(f.path)).map((f) => join(dir, f.path))
+  const pending = pendingMarks(
+    readNotImplementedMarks(sources),
+    usecases.flatMap((u) => {
+      const path = join(dir, u)
+      return parseScenesSource(path, readFileSync(path, "utf8")).usecases.map((usecase) => ({
+        domain: basename(dirname(path)),
+        usecase
+      }))
+    })
+  ).length
   const rows = readdirSync(out)
     .filter((f) => f.endsWith(".robustive.svg"))
     .sort()
@@ -271,7 +316,8 @@ function runExample(dir: string, files: readonly Block[], usecases: readonly str
     unread: unreadOf(text),
     rows,
     code,
-    stderr: text
+    stderr: text,
+    pending
   }
 }
 
@@ -327,6 +373,7 @@ describe("規約の文の例を、読み手に流す", () => {
     it(`${name}（${expected.kind}）`, () => {
       const r = runExample(dir, [...common, ...list], expected.usecases ?? [LEND_BOOK])
       expect(r.code, r.stderr).toBe(0)
+      expect(r.pending, "まだ書いていない印の数").toBe(expected.pending ?? 0)
       if (expected.kind === "good") {
         expect(r.unread, r.stderr).toEqual([])
         // 画面の一覧を持たない例（画面の無い例）では、一覧が見つからない警告は、その例に関わらない
