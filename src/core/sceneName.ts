@@ -23,15 +23,18 @@ export interface SubjectsSetting {
 }
 
 /**
- * 既定の一覧（SPEC 4.10 節。設定に書かなくても、効く）。アクターの既定（`ユーザ`、`user`）は、画面から操作する
- * アクター（`ユーザは` のシーン。SPEC 4.4 節）
+ * 既定の一覧（SPEC 4.10 節。設定に書かなくても、効く）。アクターのうち、`ユーザ`、`user` だけが、画面から操作する
+ * アクター（`ユーザは` のシーン。SPEC 4.4 節）。`サービス`、`service` は、設定で足したアクターと同じに読む
  */
 export const DEFAULT_SUBJECTS: SubjectList = {
-  actors: ["ユーザ", "user"],
+  actors: ["ユーザ", "user", "サービス", "service"],
   frontend: ["フロントエンド", "frontend"],
   backend: ["バックエンド", "backend"],
   system: ["システム", "system"]
 }
+
+/** 画面から操作するアクター（SPEC 4.10 節。既定の一覧の、アクターの初めの 2 つ） */
+const USER_SUBJECTS: readonly string[] = ["ユーザ", "user"]
 
 const KINDS = ["actors", "frontend", "backend", "system"] as const
 type Kind = (typeof KINDS)[number]
@@ -116,24 +119,20 @@ export interface SceneName {
   readonly subjectName: string | null
 }
 
-/** 一覧から、主語の種類を引く（アクターの既定は "user"、設定で足したアクターは "actor"） */
+/** 一覧から、主語の種類を引く（`ユーザ`、`user` は "user"、ほかのアクターは "actor"） */
 function kindOf(name: string, list: SubjectList): { subject: Subject; listed: string } | null {
   const key = subjectKey(name)
   for (const kind of KINDS) {
     const listed = list[kind].find((s) => subjectKey(s) === key)
     if (listed === undefined) continue
     if (kind === "actors") {
-      const builtIn = DEFAULT_SUBJECTS.actors.some((s) => subjectKey(s) === key)
-      return { subject: builtIn ? "user" : "actor", listed }
+      const user = USER_SUBJECTS.some((s) => subjectKey(s) === key)
+      return { subject: user ? "user" : "actor", listed }
     }
     return { subject: kind, listed }
   }
   return null
 }
-
-/** 一覧に無い主語の種類（今までの読み方。SPEC 4.1 節、4.4.1 節: `サービス` はコントロール、ほかは主語のアクター） */
-const unlistedSubject = (name: string): Subject =>
-  name === "サービス" || name.toLowerCase() === "service" ? "service" : "unknown"
 
 /** シーンの名前を、条件と本体に分け、本体の頭から主語を取る（SPEC 4.1 節、4.10 節） */
 export function splitSceneName(key: string, list: SubjectList = DEFAULT_SUBJECTS): SceneName {
@@ -146,7 +145,7 @@ export function splitSceneName(key: string, list: SubjectList = DEFAULT_SUBJECTS
     return {
       condition: conditionName === null ? null : englishText(conditionName),
       body: englishText(bodyName),
-      subject: found !== null ? found.subject : head === null ? "unknown" : unlistedSubject(head),
+      subject: found !== null ? found.subject : "unknown",
       subjectName: found !== null ? found.listed : head
     }
   }
@@ -161,12 +160,7 @@ export function splitSceneName(key: string, list: SubjectList = DEFAULT_SUBJECTS
   const found = listed === undefined ? null : kindOf(listed, list)
   if (found !== null) return { condition, body, subject: found.subject, subjectName: found.listed }
   const name = subjectNameOf(body)
-  return {
-    condition,
-    body,
-    subject: name === null ? "unknown" : unlistedSubject(name),
-    subjectName: name
-  }
+  return { condition, body, subject: "unknown", subjectName: name }
 }
 
 /**
@@ -203,7 +197,7 @@ export function unlistedSubjects(
   const out: { subject: string; usecase: UsecaseDef; scene: SceneDef }[] = []
   for (const usecase of usecases) {
     for (const scene of usecase.scenes) {
-      if (scene.subject !== "service" && scene.subject !== "unknown") continue
+      if (scene.subject !== "unknown") continue
       const name = scene.subjectName ?? null
       if (name === null || out.some((o) => o.subject === name)) continue
       out.push({ subject: name, usecase, scene })

@@ -75,7 +75,7 @@ describe("parseScenesSource", () => {
     expect(s.map((x) => [x.condition, x.body, x.subject])).toEqual([
       [null, "ユーザはサインインボタンを押下する", "user"],
       ["GoogleOAuthの場合", "システムはGoogleOAuthを行う", "system"],
-      ["アカウントがない場合", "サービスはアカウントを発行する", "service"],
+      ["アカウントがない場合", "サービスはアカウントを発行する", "actor"],
       [null, "システムはトップページを表示する", "system"],
       [null, "名前に主語が無い", "unknown"]
     ])

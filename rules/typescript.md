@@ -347,9 +347,7 @@ export default defineConfig({
   entries: [
     // メールのサービスの呼び返しは、ふつうの口を通らず、ここでシーンを作って始める
     { boundary: "Mail", actor: "メールのサービス", files: ["src/webhooks"] }
-  ],
-  // 主語の一覧に足す（決まり 11）。サービスは、定期のジョブ
-  subjects: { actors: ["サービス"] }
+  ]
 })
 ```
 
@@ -560,9 +558,7 @@ export default defineConfig({
   source: ["src"],
   project: "tsconfig.json",
   out: "diagrams",
-  entries: [{ boundary: "Timer", actor: "サービス", files: ["src/jobs"] }],
-  // 主語の一覧に足す（決まり 11）
-  subjects: { actors: ["サービス"] }
+  entries: [{ boundary: "Timer", actor: "サービス", files: ["src/jobs"] }]
 })
 ```
 
@@ -591,9 +587,7 @@ export default defineConfig({
   source: ["src"],
   project: "tsconfig.json",
   out: "diagrams",
-  entries: [{ boundary: "Timer", actor: "サービス", files: ["src/jobs"] }],
-  // 主語の一覧に足す（決まり 11）
-  subjects: { actors: ["サービス"] }
+  entries: [{ boundary: "Timer", actor: "サービス", files: ["src/jobs"] }]
 })
 ```
 
@@ -707,7 +701,7 @@ export const reserved = () => R.library.renewLoan.goals.システムは予約が
 
 | 種類 | 既定の主語 | 設定の欄 | 図 |
 | --- | --- | --- | --- |
-| アクター | `ユーザ`、`user` | `subjects.actors` | アクターの操作。既定の主語は、画面から操作する（アクター → 画面 → シーン）。足した主語は、入口のデータにあれば、アクター → 入口 → シーン。無ければ、アクターから、そのシーンのコントロールへ、直に線 |
+| アクター | `ユーザ`、`user`、`サービス`、`service` | `subjects.actors` | アクターの操作。`ユーザ`、`user` は、画面から操作する（アクター → 画面 → シーン）。ほかの主語（`サービス` と、足した主語）は、入口のデータにあれば、アクター → 入口 → シーン。無ければ、アクターから、そのシーンのコントロールへ、直に線 |
 | フロントエンド | `フロントエンド`、`frontend` | `subjects.frontend` | コントロール |
 | バックエンド | `バックエンド`、`backend` | `subjects.backend` | コントロール |
 | システム（動く側を言わない） | `システム`、`system` | （無い） | コントロール |
@@ -716,7 +710,7 @@ export const reserved = () => R.library.renewLoan.goals.システムは予約が
 - 英語の名前: ASCII の英数字と `_` だけで書く。キャメルケースの頭の語が、主語（大文字と小文字は、区別しない）。条件は、初めの `_` の前（`accountExists_backendStartsSession`）。図には、語に分けて、空白でつないで出す（`Account exists`、`Backend starts session`）。全部が大文字の語（`ID`、`MCP`）は、そのまま。
 - アクターの名前は、一覧に書いた文字（英語は、頭を大文字に。`user` → `User`）。`@actor` があれば、そちら（決まり 10）。
 - シナリオのシーンの名前が、全部、英語の形なら、道具が図に書く文字も、英語になる（`No call site`、`(same screen)`）。1 つのシナリオの中で、日本語と英語を混ぜない（混ぜると、日本語のまま）。
-- 一覧に無い主語は、警告になる。書き間違い（`ユーザーは`、`システムが`）も、ここで見つかる。プロダクトのアクター（エージェント、定期のジョブなど）は、`subjects` に足す。同じ主語を、2 つの種類に書かない（設定の誤りになる）。
+- 一覧に無い主語は、警告になる。書き間違い（`ユーザーは`、`システムが`）も、ここで見つかる。プロダクトのアクター（エージェントなど）は、`subjects` に足す（定期のジョブなどの `サービス` は、既定の一覧にある）。同じ主語を、2 つの種類に書かない（設定の誤りになる）。
 
 ### よい例
 
@@ -765,7 +759,7 @@ export default defineConfig({
   source: ["src"],
   project: "tsconfig.json",
   out: "diagrams",
-  // 既定の一覧（ユーザ、フロントエンド、バックエンド、システム）に足す
+  // 既定の一覧（ユーザ、サービス、フロントエンド、バックエンド、システム）に足す
   subjects: { actors: ["司書"] }
 })
 ```

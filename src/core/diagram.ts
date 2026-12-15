@@ -133,9 +133,9 @@ export function isOperation(scene: SceneDef, facts: UsecaseFacts): boolean {
 }
 
 /**
- * 主語の名前を、アクターとして出すシーンなら、その名前（SPEC 4.4.1 節、4.10 節）: 主語が、設定で足したアクター
- * （`@actor` があれば、そちら）か、一覧に無い主語（`サービス` を除く。`PMOは…`）で、goals でも、入口のデータにも
- * 無いシーン。アクターから、コントロールへ、直に線を引く。英語の形の主語は、頭を大文字に
+ * 主語の名前を、アクターとして出すシーンなら、その名前（SPEC 4.4.1 節、4.10 節）: 主語が、`ユーザ` でない
+ * アクター（`サービス`、設定で足したもの。`@actor` があれば、そちら）か、一覧に無い主語（`PMOは…`）で、
+ * goals でも、入口のデータにも無いシーン。アクターから、コントロールへ、直に線を引く。英語の形の主語は、頭を大文字に
  */
 export function subjectActorOf(scene: SceneDef, facts: UsecaseFacts): string | null {
   if (scene.subject !== "unknown" && scene.subject !== "actor") return null
@@ -390,7 +390,7 @@ export function buildDiagram(
       entryList.length === 0
     ) {
       warnings.push(
-        `${sceneLabel(scene)}: 主語（ユーザは、システムは、サービスは）が無いので、コントロールとして出す`
+        `${sceneLabel(scene)}: 主語（「ユーザは」、「システムは」のような、頭の「◯◯は」）が無いので、コントロールとして出す`
       )
     }
     const id = addNode("control", scene.key, shown, `${scene.course}/${scene.key}`)

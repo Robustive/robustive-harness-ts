@@ -67,7 +67,7 @@ const edgeIds = (u: UsecaseDef, facts: UsecaseFacts = NO_FACTS) =>
 describe("主語の一覧（SPEC 4.10 節）", () => {
   it("既定の一覧: アクター、フロントエンド、バックエンド、システム（日本語と英語）", () => {
     expect(DEFAULT_SUBJECTS).toEqual({
-      actors: ["ユーザ", "user"],
+      actors: ["ユーザ", "user", "サービス", "service"],
       frontend: ["フロントエンド", "frontend"],
       backend: ["バックエンド", "backend"],
       system: ["システム", "system"]
@@ -77,9 +77,12 @@ describe("主語の一覧（SPEC 4.10 節）", () => {
 
   it("設定の subjects は、既定のあとに足す（重なりは 1 つ。英語の形は、大文字と小文字を区別しない）", () => {
     expect(
-      subjectListOf({ actors: ["エージェント", "PMO", "ユーザ", "User"], backend: ["サーバ"] })
+      subjectListOf({
+        actors: ["エージェント", "PMO", "ユーザ", "User", "サービス", "Service"],
+        backend: ["サーバ"]
+      })
     ).toEqual({
-      actors: ["ユーザ", "user", "エージェント", "PMO"],
+      actors: ["ユーザ", "user", "サービス", "service", "エージェント", "PMO"],
       frontend: ["フロントエンド", "frontend"],
       backend: ["バックエンド", "backend", "サーバ"],
       system: ["システム", "system"]
@@ -96,7 +99,7 @@ describe("主語の一覧（SPEC 4.10 節）", () => {
     expect(subjectConflicts(subjectListOf({ actors: ["PMO"] }))).toEqual([])
   })
 
-  it("日本語: `<主語>は` で引く。既定のアクターは user、設定で足したアクターは actor", () => {
+  it("日本語: `<主語>は` で引く。ユーザは user、ほかのアクター（既定のサービス、設定で足したもの）は actor", () => {
     const list = subjectListOf({ actors: ["エージェント"] })
     const of = (key: string) => {
       const s = splitSceneName(key, list)
@@ -107,8 +110,8 @@ describe("主語の一覧（SPEC 4.10 節）", () => {
     expect(of("フロントエンドは出す")).toEqual(["frontend", "フロントエンド"])
     expect(of("在庫がある場合_バックエンドは確かめる")).toEqual(["backend", "バックエンド"])
     expect(of("システムは出す")).toEqual(["system", "システム"])
-    // 一覧に無い主語は、今までどおり（サービスはコントロール、ほかは主語のアクター）
-    expect(of("サービスは確かめる")).toEqual(["service", "サービス"])
+    expect(of("サービスは確かめる")).toEqual(["actor", "サービス"])
+    // 一覧に無い主語
     expect(of("PMOは返事をする")).toEqual(["unknown", "PMO"])
     expect(of("名前に主語が無い")).toEqual(["unknown", null])
   })
@@ -134,14 +137,14 @@ describe("英語のシーンの名前（SPEC 4.10 節）", () => {
     ])
     expect(of("FrontendShowsHome")).toEqual([null, "Frontend shows home", "frontend", "frontend"])
     expect(of("systemSavesNote")).toEqual([null, "System saves note", "system", "system"])
-    // 一覧に無い主語
-    expect(of("agentCallsMCPTool")).toEqual([null, "Agent calls MCP tool", "unknown", "agent"])
     expect(of("serviceChecksSchedule")).toEqual([
       null,
       "Service checks schedule",
-      "service",
+      "actor",
       "service"
     ])
+    // 一覧に無い主語
+    expect(of("agentCallsMCPTool")).toEqual([null, "Agent calls MCP tool", "unknown", "agent"])
   })
 
   it("図に出す文字: 語に分けて空白でつなぐ。頭の語は頭を大文字、ほかは小文字。全部が大文字の語は、そのまま", () => {
@@ -240,6 +243,64 @@ describe("種類ごとの扱い（SPEC 4.10 節）", () => {
     expect(withEntry.find((e) => e.id === "actor:PMO->boundary:Slack")?.labels).toEqual([
       "PMOは返事を直す"
     ])
+  })
+
+  it("サービス（既定のアクター）: 入口のデータに無ければ、アクター「サービス」（英語は Service）から、コントロールへ直に。赤にしない。警告しない", () => {
+    const ja = usecaseOf(`export type RestockScenes = {
+  basics: { サービスは予定を確かめる: {}; システムは在庫に足す: {} }
+  alternatives: {}
+  goals: { システムは記録する: {} }
+}
+`)
+    const built = buildDiagram(ja, { ...NO_FACTS, sourceRead: true })
+    const ids = built.diagram.nodes.map((n) => n.id)
+    expect(ids).toContain("actor:サービス")
+    expect(ids).toContain("control:basics/サービスは予定を確かめる")
+    // 画面から操作する形（呼び出し箇所なしのバウンダリ）にならない
+    expect(ids.filter((id) => id.includes("呼び出し箇所なし"))).toEqual([])
+    expect(built.diagram.edges.map((e) => e.id)).toContain(
+      "actor:サービス->control:basics/サービスは予定を確かめる"
+    )
+    // サービスのシーンは、入る線があるので、赤にしない（goals は、behavior が無いので、入る線が無く赤）
+    expect(built.diagram.nodes.filter((n) => n.error === true).map((n) => n.id)).toEqual([
+      "control:goals/システムは記録する"
+    ])
+    expect(built.warnings).toEqual([])
+    expect(unlistedSubjects([ja])).toEqual([])
+
+    const en = usecaseOf(`export type RestockScenes = {
+  basics: { serviceChecksSchedule: {}; systemAddsStock: {} }
+  alternatives: {}
+  goals: { systemRecordsStock: {} }
+}
+`)
+    expect(edgeIds(en, { ...NO_FACTS, sourceRead: true })).toContain(
+      "actor:Service->control:basics/serviceChecksSchedule"
+    )
+    expect(
+      nodesOf(en).some((n) => n.id === "control:basics/serviceChecksSchedule" && n.error === true)
+    ).toBe(false)
+    expect(unlistedSubjects([en])).toEqual([])
+  })
+
+  it("サービス: 入口のデータにあれば、アクター → バウンダリ → シーン（直の線は無い）", () => {
+    const u = usecaseOf(`export type RestockScenes = {
+  basics: { サービスは予定を確かめる: {}; システムは在庫に足す: {} }
+  alternatives: {}
+  goals: { システムは記録する: {} }
+}
+`)
+    const facts: UsecaseFacts = {
+      ...NO_FACTS,
+      entries: [{ scene: "サービスは予定を確かめる", boundary: "Timer", actor: "サービス" }]
+    }
+    const edges = buildDiagram(u, facts).diagram.edges
+    expect(edges.find((e) => e.id === "actor:サービス->boundary:Timer")?.labels).toEqual([
+      "サービスは予定を確かめる"
+    ])
+    expect(edges.map((e) => e.id)).not.toContain(
+      "actor:サービス->control:basics/サービスは予定を確かめる"
+    )
   })
 
   it("フロントエンド、バックエンドは、入口から入っても、システムと同じ（バウンダリからコントロールへ）", () => {

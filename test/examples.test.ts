@@ -125,11 +125,10 @@ describe("generate と update のコマンド", () => {
       "| 図 | 誤り | 作成 | ブランチ | コミット |"
     )
     expect(toc(out)).toBe(toc(DIAGRAMS_DIR))
-    // 一覧に無い主語（設定の無い見本なので、出る。SPEC 4.10 節）と、
-    // @from の無い代替コースは、実行の終わりの一覧に出す（SPEC 5.2 節）
+    // @from の無い代替コースは、実行の終わりの一覧に出す（SPEC 5.2 節）。`サービス` は、既定の一覧のアクター
+    // なので、一覧に無い主語の警告は出ない（SPEC 4.10 節）
     expect(stderr.join("")).toBe(
-      `警告: ${join(SCENES_DIR, "placeOrder.ts")}: PlaceOrderScenes: goals/やり直しもできない場合_サービスは注文を取り消す: 主語「サービス」が、一覧に無い。設定の subjects に足す\n` +
-        "入る線の無いシーン（1）:\n  placeOrder: alternatives/システムは注文の控えを送り直す — placeOrder.robustive.svg\n"
+      "入る線の無いシーン（1）:\n  placeOrder: alternatives/システムは注文の控えを送り直す — placeOrder.robustive.svg\n"
     )
   })
 
@@ -202,8 +201,7 @@ describe("見本のアプリの図（コードから読む。文の見本と、1
     const unlisted = (scene: string, subject: string): string =>
       `警告: ${restock}: RestockScenes: ${scene}: 主語「${subject}」が、一覧に無い。設定の subjects に足す\n`
     expect(stderr.join("")).toBe(
-      unlisted("basics/サービスは入荷の予定を確かめる", "サービス") +
-        unlisted("alternatives/エージェントは在庫の数を直す", "エージェント") +
+      unlisted("alternatives/エージェントは在庫の数を直す", "エージェント") +
         unlisted("alternatives/倉庫係は在庫を数え直す", "倉庫係") +
         "呼び出し箇所の無い操作（1）:\n  placeOrder: alternatives/ユーザは注文を取り消す — placeOrder.ユーザは注文を取り消す.robustive.svg\n"
     )

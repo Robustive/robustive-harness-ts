@@ -14,8 +14,8 @@ export default defineConfig({
     { boundary: "MCP", actor: "エージェント", files: ["src/agent/tools.ts"] },
     { boundary: "Timer", actor: "サービス", files: ["src/jobs"] }
   ],
-  // 既定の一覧（ユーザ、システムなど）に足す主語。サービス（定期のジョブ）は、入口（Timer）から入るアクター
+  // 既定の一覧（ユーザ、サービス、システムなど）に足す主語
   subjects: {
-    actors: ["エージェント", "サービス", "倉庫係"]
+    actors: ["エージェント", "倉庫係"]
   }
 })

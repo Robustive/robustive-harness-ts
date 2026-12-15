@@ -276,7 +276,7 @@ describe("入口を図に足す（SPEC 4.4.1 節）", () => {
     expect(d.nodes.filter((n) => n.error === true)).toEqual([])
   })
 
-  it("入口が無ければ: システムのシーンは、入る線なしで赤。「エージェントは」のシーンは、主語のアクターから直に", () => {
+  it("入口が無ければ: システムのシーンは、入る線なしで赤。「エージェントは」「サービスは」のシーンは、主語のアクターから直に", () => {
     const plain = buildDiagram(RESTOCK, { ...NO_FACTS, sourceRead: true }).diagram
     expect(plain.nodes.filter((n) => n.error === true).map((n) => n.id)).toEqual([
       "control:alternatives/システムは一覧を読む"
@@ -284,8 +284,8 @@ describe("入口を図に足す（SPEC 4.4.1 節）", () => {
     expect(
       edgeOf(plain, "actor:エージェント->control:alternatives/エージェントは数を直す")
     ).toBeDefined()
-    // `サービスは` は、今までどおりコントロール（SPEC 4.1 節）
-    expect(plain.nodes.some((n) => n.id === "control:basics/サービスは予定を確かめる")).toBe(true)
+    // `サービスは` も、既定のアクター「サービス」から直に（SPEC 4.10 節）
+    expect(edgeOf(plain, "actor:サービス->control:basics/サービスは予定を確かめる")).toBeDefined()
   })
 
   it("図を分ける決まり（5.1 節）では、入口のバウンダリも、画面と同じに数える。入口のあるシーンは、赤の一覧に出ない", () => {

@@ -9,12 +9,13 @@ export const COURSES: readonly Course[] = ["basics", "alternatives", "goals"]
 
 /**
  * シーンの名前の主語の種類（SPEC 4.10 節）。
- * - user: 一覧の、既定のアクター（`ユーザ`、`user`）。画面から操作する
- * - actor: 設定で足したアクター（`エージェント`）。入口のデータにあれば操作、無ければ、アクターから直に
+ * - user: 画面から操作するアクター（`ユーザ`、`user`）
+ * - actor: ほかのアクター（既定の `サービス`、`service` と、設定で足した `エージェント`）。入口のデータにあれば
+ *   操作、無ければ、アクターから直に
  * - frontend、backend、system: コントロール
- * - service、unknown: 一覧に無い主語（`サービス`／`service` と、ほか）と、主語の形の無い名前。今までどおりに読む
+ * - unknown: 一覧に無い主語と、主語の形の無い名前。今までどおりに読む
  */
-export type Subject = "user" | "actor" | "frontend" | "backend" | "system" | "service" | "unknown"
+export type Subject = "user" | "actor" | "frontend" | "backend" | "system" | "unknown"
 
 /** シーンの引数のうち、`@entity` の印が付いたもの（SPEC 4.5 節） */
 export interface EntityRef {

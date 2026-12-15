@@ -382,7 +382,7 @@ describe("見本のアプリ（examples/app）: 設定で流した結果と、�
     expect(code).toBe(0)
     // 設定の subjects で足した主語は、一覧に無い警告にならない。引数で流すと、出る（SPEC 4.10 節）
     expect(byConfig.err()).not.toContain("一覧に無い")
-    expect(byArgs.err().match(/が、一覧に無い/g)?.length).toBe(3)
+    expect(byArgs.err().match(/が、一覧に無い/g)?.length).toBe(2)
     const a = filesOf(join(app, "diagrams"))
     expect(a.size).toBeGreaterThan(1)
     expect(a).toEqual(filesOf(out))
