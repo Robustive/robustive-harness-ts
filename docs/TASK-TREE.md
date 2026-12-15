@@ -1,6 +1,6 @@
 # TASK-TREE
 
-最終更新: 2026-12-15（`check` の形が決まり、作り直しに着手した）
+最終更新: 2026-12-15（`check` の新しい形、`--strict`、`generate` の違いのログを入れた）
 
 状態: `[ ]` 未着手、`[~]` 進行中、`[x]` 完了、`[?]` ユーザーの確かめ待ち。節の番号は、`docs/SPEC.md` の節。
 
@@ -115,7 +115,7 @@
 
 フロント／バックエンドが、TypeScript／TypeScript と、TypeScript／Java で。
 
-- [~] T-8.1 `check` を、基準との違いを種類（resolved、deviated、regressed、unchanged）に分けて言う形に改める（ユーザーの決定。SPEC の 1.3 節、8.4 節。落とすのは regressed だけ。警告の基準は目次。端末では、作り直すかを訊く）
+- [x] T-8.1 `check` を、基準との違いを種類（resolved、deviated、regressed、unchanged）に分けて言う形に改める（ユーザーの決定。SPEC の 1.3 節、8.4 節。落とすのは regressed だけ。警告の基準は目次。端末では、作り直すかを訊く）
 - [?] T-8.2 `フロントエンドは`／`バックエンドは` を読む（ユーザーの決定。細かい所は確かめ待ち。SPEC の 10 節の 12）
 - [ ] T-8.3 `gen:code` の TypeScript（T-6.2。behavior はガワだけ。return は、エージェントが書く）
 - [ ] T-8.4 ガワに書く、分岐の return の形を、規約の文に足す
