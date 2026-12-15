@@ -1,6 +1,6 @@
 # TASK-TREE
 
-最終更新: 2026-12-15（Java の読み手と、Java の規約の文を作った（T-8.5）。残りは、実行の仕組みの返事と、通しの確かめ）
+最終更新: 2026-12-15（通しの確かめ: TypeScript／TypeScript は済み。TypeScript／Java は、Java のコンパイルを残す（T-8.6））
 
 状態: `[ ]` 未着手、`[~]` 進行中、`[x]` 完了、`[?]` ユーザーの確かめ待ち。節の番号は、`docs/SPEC.md` の節。作業の仕方の学びは `docs/LESSONS.md`、直ったが説明できていないことは `docs/UNRESOLVED.md` に書く（ここには溜めない）。
 
@@ -129,7 +129,6 @@
   - 登録の一覧（`requirements`、`domainChoreographiesMap`、`READ_ENTRIES` など）は、手で書くファイルなので、道具は直さず、足す行を標準出力に言う（上書きの決まりからの帰結。ユーザーに伝えた）。
   - [x] 雛形の中身（ユーザー。2026-12-15）: 入口（`Endpoints` の型と、入口の関数）は出さない（空で出す。エージェントが、return と一緒に書く。TypeScript の雛形には、フロント／バックの分け目の決まりが要らない）。出すファイルは 5 つ（behavior、バックエンドの choreography、フロントの choreography、試験 2 つ）。置き場は、設定で道を渡す（既定は prototype-boilerplate の道）。
   - [x] SPEC に書き（1.2 節、8.4 節、8.6 節、`specifications/scaffold-typescript.md`、decisions/030）、実装した（`robustive scaffold`、設定の `code`、`check` が `NotImplementedYet` を数える）。prototype-boilerplate の写しで流し、作ったファイルが、型の検査と lint を通るのを確かめた。雛形の文は、決まった 1 つの形（プロダクトの整形の命令を、あとで流す）。TypeScript の雛形は、今ある読み手（`src/read/scenes.ts`）で足りる見込み。試作の道具（中立の形）を移すのは、Java の段（T-8.5）。
-  - [?] 確かめ待ち（T-8.5 で）: Java の雛形の、フロントエンド／バックエンドの分け目と、`システムは` の扱い。
 - [x] T-8.3.1 図を初めて作る命令の名前を、`generate` から `visualize` に変えた（ユーザーの決定。2026-12-15。`scaffold` は、そのまま。古い名前は残さない。目次の印も新しい名前で書き、古い印は読み続ける）。Inspector と prototype-boilerplate の `gen:diagram` の行は、それぞれの側で直す。
 - [x] T-8.4 ガワに書く、分岐の return の形を、規約の文に足す
   - 決まり 12 として、SPEC の 4.9 節の表に足した（表に無かった決まり 11 も足した）。規約の文（`rules/typescript.md` の 12 節）と、例 3 つ（`shell-to-return`、`shell-left`、`shell-mark-changed`）を足した。入口と、読むだけの入口（GET）の表の書き方は、プロダクトの作りの決まりなので、この規約の文には載せない（4.9 節の決まり。prototype-boilerplate は、自分の規約の文に持っている）。
@@ -143,7 +142,9 @@
   - [x] アクターの入口と goals の主語（ユーザー。2026-12-15）: `ユーザ`／`user` のほかのアクターのシーンは、入口があればバックエンド、無ければフロント（`ユーザ`／`user` に入口があれば誤り）。goals の `システムは` も誤り。SPEC の 8.7 節に書き、実装した。見本に、タイマーから始まるユースケース（`サービスは…` が入口）を足した。
   - [x] Java の読み手と、Java の規約の文（ユーザー。2026-12-15）: 自分で書く字句の読み手（依存を足さない）。規約の文は、この道具に持ち、`rules sync` で配る。SPEC の 4.11 節、8.3 節、decisions/032 に書き、実装した（`src/core/javaBehavior.ts`、`rules/java.md`、`docs/specifications/reading-java.md`）。見本（`examples/app-java/diagrams/`）の図を目で見た。試作の Java の振る舞いに流すと、ユースケース 17 のうち 15 に線が出て、線は 48 本、読めなかった式は 0（サブエージェントの報告）。
   - [?] 待ち: Java の実行の仕組みのリポジトリの返事を受けて、雛形の型の名前と形を合わせ、作った Java のコンパイルを確かめる。
-- [ ] T-8.6 通しの確かめ（要求 → Scenes → 雛形 → 図 → 実装 → `check`）
+- [~] T-8.6 通しの確かめ（要求 → Scenes → 雛形 → 図 → 実装 → `check`）
+  - [x] TypeScript／TypeScript（2026-12-15。prototype-boilerplate の写しで。写しは作業用のフォルダ。元のリポジトリは触っていない）: 仮のユースケースの Scenes を書く → 登録の 5 か所に足す → `scaffold`（5 つのファイル）→ 整形 → 型の検査と lint が通る → `check` が印を 5 つ言い、`--strict` は 1 → return と入口を書き入れる → 型の検査と lint が通る → `visualize` で図（基本コース、代替コース、2 つの goals の線が出る。画面が無いので、操作は「呼び出し箇所なし」の赤）→ `check` は 0 で、残りの印（フロントの `mutation` の 2 つ）を言う。
+  - [~] TypeScript／Java: 見本（`examples/app-java/`）で、定義 → `scaffold`（中立の形と Java）→ Java に return を書き入れる → 図（TypeScript の線と Java の線の足し合わせ）→ `check`、までを確かめた。Java のコンパイルと実行は、実行の仕組みのリポジトリを待つ。
 
 ## T-7 書き方の決まりの正を、robustive-harness-ts に置く（robustive-java-poc の申し送り）
 
