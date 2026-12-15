@@ -27,7 +27,7 @@
     "test": "vitest run",
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
-    "examples": "node dist/cli.js generate examples/scenes/saveNote.ts examples/scenes/placeOrder.ts examples/scenes/registerLongNames.ts examples/scenes/reserveSeat.ts --out examples/diagrams --relayout && node dist/cli.js generate examples/app/src/domain/usecases/account/signIn.ts examples/app/src/domain/usecases/shop/placeOrder.ts examples/app/src/domain/usecases/shop/restock.ts --source examples/app/src --project examples/app/tsconfig.json --entry \"MCP=エージェント:examples/app/src/agent/tools.ts\" --entry \"Timer=サービス:examples/app/src/jobs\" --out examples/app/diagrams --relayout"
+    "examples": "node dist/cli.js update examples/scenes/saveNote.ts examples/scenes/placeOrder.ts examples/scenes/registerLongNames.ts examples/scenes/reserveSeat.ts --out examples/diagrams --relayout && node dist/cli.js update examples/app/src/domain/usecases/account/signIn.ts examples/app/src/domain/usecases/shop/placeOrder.ts examples/app/src/domain/usecases/shop/restock.ts --source examples/app/src --project examples/app/tsconfig.json --entry \"MCP=エージェント:examples/app/src/agent/tools.ts\" --entry \"Timer=サービス:examples/app/src/jobs\" --out examples/app/diagrams --relayout"
   },
   "dependencies": {
     "typescript": "^5.9.3"

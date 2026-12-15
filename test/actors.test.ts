@@ -176,12 +176,12 @@ describe("位置の引き継ぎと、check（SPEC 6.2 節、6.3 節、8 節）",
 
   it("--relayout では、選び直す（reserveSeat は、まとめた形に戻る）", () => {
     const args = [join(SCENES_DIR, "reserveSeat.ts"), "--out", dir]
-    expect(run(["generate", ...args, "--relayout"], quiet)).toBe(0)
+    expect(run(["generate", ...args], quiet)).toBe(0)
     writeFileSync(join(dir, "reserveSeat.robustive.svg"), splitRes, "utf8")
     expect(run(["check", ...args], quiet)).toBe(0)
-    expect(run(["generate", ...args], quiet)).toBe(0)
+    expect(run(["update", ...args], quiet)).toBe(0)
     expect(readFileSync(join(dir, "reserveSeat.robustive.svg"), "utf8")).toBe(splitRes)
-    expect(run(["generate", ...args, "--relayout"], quiet)).toBe(0)
+    expect(run(["update", ...args, "--relayout"], quiet)).toBe(0)
     expect(readFileSync(join(dir, "reserveSeat.robustive.svg"), "utf8")).toBe(merged)
   })
 
@@ -327,10 +327,10 @@ describe("ダブルクリックを自分で数える、重ねて放してまと�
       // check が 0、generate（--relayout なし）で変わらない
       const out = join(dir, `onto-${onto.replace(/[:#]/g, "_")}`)
       const args = [join(SCENES_DIR, "reserveSeat.ts"), "--out", out]
-      expect(run(["generate", ...args, "--relayout"], quiet)).toBe(0)
+      expect(run(["generate", ...args], quiet)).toBe(0)
       writeFileSync(join(out, "reserveSeat.robustive.svg"), result.svg, "utf8")
       expect(run(["check", ...args], quiet)).toBe(0)
-      expect(run(["generate", ...args], quiet)).toBe(0)
+      expect(run(["update", ...args], quiet)).toBe(0)
       expect(readFileSync(join(out, "reserveSeat.robustive.svg"), "utf8")).toBe(result.svg)
     }
     // 重ねられた側が 1 つめなら、ダブルクリックでまとめたのと同じ（元のまとめた形と、1 バイトも違わない）

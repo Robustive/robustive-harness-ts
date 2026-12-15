@@ -120,20 +120,20 @@ describe("遠い記号と、記号の無い行の警告（SPEC 8.1 節）", () =
     expect(after).not.toContain("empty-rows")
   })
 
-  it("位置を引き継いで作った図に、遠い記号があれば、generate が知らせる", () => {
+  it("位置を引き継いで作った図に、遠い記号があれば、update が知らせる", () => {
     const a = made()
     expect(cli(["move", a.svg, GOAL, "7,16"]).code).toBe(0)
-    const g = cli(["generate", a.file, "--out", a.out])
+    const g = cli(["update", a.file, "--out", a.out])
     expect(g.code).toBe(0)
     expect(g.stderr).toContain(`警告: ${a.svg}: 記号が、つながる相手から遠い`)
     // --relayout なら、引き継がないので、知らせない
-    const r = cli(["generate", a.file, "--out", a.out, "--relayout"])
+    const r = cli(["update", a.file, "--out", a.out, "--relayout"])
     expect(r.stderr).not.toContain("遠い")
   })
 })
 
 describe("move、label、name（SPEC 8.1 節）", () => {
-  it("move の結果は、エディタの moveNode と 1 バイトも違わない。generate で作り直しても変わらず、check は 0", () => {
+  it("move の結果は、エディタの moveNode と 1 バイトも違わない。update で作り直しても変わらず、check は 0", () => {
     const a = made()
     const before = readFileSync(a.svg, "utf8")
     const model = readDiagramFile(before)
@@ -147,7 +147,7 @@ describe("move、label、name（SPEC 8.1 節）", () => {
     expect(r.stdout).toContain(`直した: ${a.svg}`)
     const moved = readFileSync(a.svg, "utf8")
     expect(moved).toBe(editor.svg)
-    expect(cli(["generate", a.file, "--out", a.out]).code).toBe(0)
+    expect(cli(["update", a.file, "--out", a.out]).code).toBe(0)
     expect(readFileSync(a.svg, "utf8")).toBe(moved)
     expect(cli(["check", a.file, "--out", a.out]).code).toBe(0)
   })

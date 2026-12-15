@@ -279,7 +279,7 @@ describe("引数との関係（SPEC 8.2 節）", () => {
     expect(bad.err()).toContain("設定の usecases に無い")
   })
 
-  it("一緒に渡せるのは、Scenes のファイル、--relayout、--config だけ。ほかは、使い方の誤り（2）", () => {
+  it("一緒に渡せるのは、Scenes のファイル、--config と、命令ごとの引数だけ。ほかは、使い方の誤り（2。SPEC 8.5 節）", () => {
     const d = setup()
     for (const args of [
       ["--out", "x"],
@@ -294,9 +294,26 @@ describe("引数との関係（SPEC 8.2 節）", () => {
       expect(run(["generate", ...args], r.io)).toBe(2)
       expect(r.err()).toContain("があるときは、")
     }
-    const r = ioOf(d)
-    expect(run(["generate", "--relayout"], r.io)).toBe(0)
-    expect(run(["check"], ioOf(d).io)).toBe(0)
+    // generate は、Scenes のファイルと --config だけ
+    for (const flag of ["--relayout", "--accept-regressed", "--strict"]) {
+      const r = ioOf(d)
+      expect(run(["generate", flag], r.io)).toBe(2)
+      expect(r.err()).toContain(`${flag} は`)
+    }
+    expect(run(["generate"], ioOf(d).io)).toBe(0)
+    // update は、それに --relayout と --accept-regressed
+    expect(run(["update", "--relayout"], ioOf(d).io)).toBe(0)
+    expect(run(["update", "--accept-regressed", join(d, "uc", "a.ts")], ioOf(d).io)).toBe(0)
+    const strict = ioOf(d)
+    expect(run(["update", "--strict"], strict.io)).toBe(2)
+    expect(strict.err()).toContain("--strict は、check だけに渡せる")
+    // check は、Scenes のファイル、--config、--strict
+    expect(run(["check", "--strict"], ioOf(d).io)).toBe(0)
+    for (const flag of ["--relayout", "--accept-regressed"]) {
+      const r = ioOf(d)
+      expect(run(["check", flag], r.io)).toBe(2)
+      expect(r.err()).toContain(`${flag} は`)
+    }
   })
 
   it("--config で、場所を渡せる。道は、設定のファイルのあるフォルダから見たもの", () => {
@@ -337,14 +354,14 @@ describe("見本のアプリ（examples/app）: 設定で流した結果と、�
     })
     const byConfig = ioOf(d)
     expect(
-      run(["generate", "--relayout", "--config", join(app, "robustive.config.ts")], byConfig.io)
+      run(["update", "--relayout", "--config", join(app, "robustive.config.ts")], byConfig.io)
     ).toBe(0)
     const e = (p: string): string => join(ROOT, "examples", "app", p)
     const out = join(d, "args")
     const byArgs = ioOf(d)
     const code = run(
       [
-        "generate",
+        "update",
         e("src/domain/usecases/account/signIn.ts"),
         e("src/domain/usecases/shop/placeOrder.ts"),
         e("src/domain/usecases/shop/restock.ts"),

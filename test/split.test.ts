@@ -176,20 +176,20 @@ describe("分けた図の generate と check（見本のアプリ）", () => {
     expect(capture(["check", ...args]).code).toBe(0)
   })
 
-  it("要らなくなった図は、check は、ユースケースの分を合わせて比べるので、ファイルの増減だけなら言わない。generate が消す（SPEC 8.4 節）", () => {
+  it("要らなくなった図は、check は、ユースケースの分を合わせて比べるので、ファイルの増減だけなら言わない。update が消す（SPEC 8.4 節）", () => {
     const stale = join(out, "placeOrder.robustive.svg")
     copyFileSync(first, stale)
     const c = capture(["check", ...args])
     expect(c.code).toBe(0)
     expect(c.stdout).toContain("unchanged  placeOrder\n")
-    const g = capture(["generate", ...args])
+    const g = capture(["update", ...args])
     expect(g.code).toBe(0)
     expect(g.stdout).toContain(`消した: ${stale}\n`)
     expect(readdirSync(out)).not.toContain("placeOrder.robustive.svg")
     expect(readdirSync(out)).toContain("placeOrder.ユーザは注文ボタンを押す.robustive.svg")
   })
 
-  it("分けた図の 1 枚が無い、始まりが違うときは、中身の違い（deviated）として言う。generate は、始まりが違えば置き直す", () => {
+  it("分けた図の 1 枚が無い、始まりが違うときは、中身の違い（deviated）として言う。update は、始まりが違えば置き直す", () => {
     unlinkSync(second)
     const missing = capture(["check", ...args])
     expect(missing.code).toBe(0)
@@ -200,7 +200,7 @@ describe("分けた図の generate と check（見本のアプリ）", () => {
     const wrong = capture(["check", ...args])
     expect(wrong.code).toBe(0)
     expect(wrong.stdout).toBe(missing.stdout)
-    const g = capture(["generate", ...args])
+    const g = capture(["update", ...args])
     expect(g.stderr).toContain(
       `知らせ: ${second}: 図の始まりが違うので、位置を引き継がずに置き直した`
     )

@@ -211,7 +211,7 @@ function runExample(dir: string, files: readonly Block[], usecases: readonly str
   const config = files.some((f) => f.path === "robustive.config.ts")
   const out = join(dir, "diagrams")
   const args = config
-    ? ["generate", "--config", join(dir, "robustive.config.ts"), "--relayout"]
+    ? ["generate", "--config", join(dir, "robustive.config.ts")]
     : [
         "generate",
         ...usecases.map((u) => join(dir, u)),
@@ -220,8 +220,7 @@ function runExample(dir: string, files: readonly Block[], usecases: readonly str
         "--project",
         join(dir, "tsconfig.json"),
         "--out",
-        out,
-        "--relayout"
+        out
       ]
   const stderr: string[] = []
   const code = run(args, {

@@ -210,14 +210,14 @@ export const go = () => R.auth.signIn.basics.システムはアカウントを�
     const out = join(dir, "out")
     const stderr: string[] = []
     const io = { stdout: () => undefined, stderr: (t: string) => stderr.push(t) }
-    const args = [scenes, "--source", src, "--out", out, "--relayout"]
+    const args = [scenes, "--source", src, "--out", out]
     // 入口として渡さなければ、両方のファイルの式を言う
     expect(run(["generate", ...args], io)).toBe(0)
     expect(stderr.join("")).toContain("読めなかった、シーンを作る式（2）")
     stderr.length = 0
     // 入口として渡せば（--source にも入っている）、そのファイルの式だけ、言わない
     const entry = ["--entry", `OAuthコールバック=Google:${handler}`]
-    expect(run(["generate", ...args, ...entry], io)).toBe(0)
+    expect(run(["update", ...args, "--relayout", ...entry], io)).toBe(0)
     const err = stderr.join("")
     expect(err).toContain("読めなかった、シーンを作る式（1）")
     expect(err).toContain(
@@ -237,7 +237,7 @@ export const go = () => R.auth.signIn.basics.システムはアカウントを�
         id.startsWith("boundary:OAuthコールバック->control:basics/システムはアカウントを確かめる")
       )
     ).toBe(true)
-    expect(run(["check", ...args.filter((a) => a !== "--relayout"), ...entry], io)).toBe(0)
+    expect(run(["check", ...args, ...entry], io)).toBe(0)
   })
 })
 
@@ -311,7 +311,7 @@ describe("CLI の --entry", () => {
     const io = { stdout: () => undefined, stderr: (t: string) => stderr.push(t) }
     expect(run(["generate", "a.ts", "--entry", "MCP:src"], io)).toBe(2)
     expect(stderr.join("")).toContain("--entry の形が違う")
-    expect(run(["generate", "a.ts", "--entry"], io)).toBe(2)
+    expect(run(["update", "a.ts", "--entry"], io)).toBe(2)
   })
 
   it("generate と check が、入口を読む（check は 0。入口を外すと、ずれ（deviated）を言う。落とさない）", () => {

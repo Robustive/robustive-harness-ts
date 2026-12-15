@@ -152,10 +152,10 @@ describe("作り直しと check（SPEC 5.5 節）", () => {
     expect(run(["generate", ...args], quiet)).toBe(0)
     writeFileSync(join(out, "placeOrder.robustive.svg"), merged, "utf8")
     expect(run(["check", ...args], quiet)).toBe(0)
-    expect(run(["generate", ...args], quiet)).toBe(0)
+    expect(run(["update", ...args], quiet)).toBe(0)
     expect(readFileSync(join(out, "placeOrder.robustive.svg"), "utf8")).toBe(merged)
     // --relayout は、位置も形も引き継がない（分けた形に戻る）
-    expect(run(["generate", ...args, "--relayout"], quiet)).toBe(0)
+    expect(run(["update", ...args, "--relayout"], quiet)).toBe(0)
     expect(readFileSync(join(out, "placeOrder.robustive.svg"), "utf8")).toBe(split)
   })
 })
@@ -199,7 +199,7 @@ describe("エディタで、終わりのシーンを分ける・まとめる（S
     expect(run(["generate", ...args], quiet)).toBe(0)
     writeFileSync(join(out, "placeOrder.robustive.svg"), again.svg, "utf8")
     expect(run(["check", ...args], quiet)).toBe(0)
-    expect(run(["generate", ...args], quiet)).toBe(0)
+    expect(run(["update", ...args], quiet)).toBe(0)
     expect(readFileSync(join(out, "placeOrder.robustive.svg"), "utf8")).toBe(again.svg)
   })
 

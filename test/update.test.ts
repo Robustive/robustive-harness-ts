@@ -1,0 +1,409 @@
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { afterAll, describe, expect, it } from "vitest"
+import { REGENERATE_QUESTION, run, type Io } from "../src/command.js"
+
+// generate、update、check の役目（SPEC 8.5 節）
+
+const root = mkdtempSync(join(tmpdir(), "robustive-d-update-"))
+afterAll(() => rmSync(root, { recursive: true, force: true }))
+let n = 0
+
+const ORDER = `type Empty = Record<string, never>
+export type OrderScenes = {
+  basics: { ユーザは押す: Empty; システムは確かめる: Empty }
+  alternatives: { 在庫が無い場合_システムは断る: Empty }
+  goals: { システムは出す: Empty }
+}
+`
+const ORDER_BEHAVIOR = `const { basics: B } = R.shop.order.keys
+export const behavior = {
+  [B.ユーザは押す]: () => scenario.just(scenario.basics.システムは確かめる()),
+  [B.システムは確かめる]: () =>
+    ok
+      ? scenario.just(scenario.goals.システムは出す())
+      : scenario.just(scenario.alternatives.在庫が無い場合_システムは断る())
+}
+`
+const CART = `type Empty = Record<string, never>
+export type CartScenes = {
+  basics: { ユーザは入れる: Empty; システムは入れる: Empty }
+  alternatives: Record<string, never>
+  goals: { システムは数を出す: Empty }
+}
+`
+const CART_BEHAVIOR = `const { basics: B } = R.shop.cart.keys
+export const behavior = {
+  [B.ユーザは入れる]: () => scenario.just(scenario.basics.システムは入れる()),
+  [B.システムは入れる]: () => scenario.just(scenario.goals.システムは数を出す())
+}
+`
+const ORDER_SCREEN = "trigger(R.shop.order.basics.ユーザは押す())\n"
+const CART_SCREEN = "trigger(R.shop.cart.basics.ユーザは入れる())\n"
+const UNREAD = "export const toGoal = () => R.shop.order.goals.システムは出す()\n"
+
+function cli(argv: string[], extra: Partial<Io> = {}) {
+  const stdout: string[] = []
+  const stderr: string[] = []
+  const code = run(argv, {
+    stdout: (t) => stdout.push(t),
+    stderr: (t) => stderr.push(t),
+    now: () => "2026-12-15 10:00 +09:00",
+    git: () => null,
+    ...extra
+  })
+  return { code, stdout: stdout.join(""), stderr: stderr.join("") }
+}
+
+const asker = (answer: string | null) => {
+  const asked: string[] = []
+  return { asked, ask: (q: string) => (asked.push(q), answer) }
+}
+
+/**
+ * 見本のプロダクト（order と cart の 2 つのシナリオ。カートの画面は、まだ無い: 赤）。設定のファイルも置く。
+ * made なら、generate で、図を作っておく
+ */
+function product(made = true) {
+  const d = join(root, `p${++n}`)
+  mkdirSync(join(d, "uc"), { recursive: true })
+  mkdirSync(join(d, "src"), { recursive: true })
+  writeFileSync(join(d, "uc", "order.ts"), ORDER)
+  writeFileSync(join(d, "uc", "cart.ts"), CART)
+  writeFileSync(join(d, "src", "order.behavior.ts"), ORDER_BEHAVIOR)
+  writeFileSync(join(d, "src", "cart.behavior.ts"), CART_BEHAVIOR)
+  writeFileSync(join(d, "src", "Order.tsx"), ORDER_SCREEN)
+  const config = join(d, "robustive.config.ts")
+  writeFileSync(config, `export default { usecases: "uc", source: ["src"], out: "diagrams" }\n`)
+  const out = join(d, "diagrams")
+  const order = join(d, "uc", "order.ts")
+  const cart = join(d, "uc", "cart.ts")
+  /** 設定を使わない、引数だけの形（両方のシナリオ） */
+  const args = [order, cart, "--source", join(d, "src"), "--out", out]
+  if (made) expect(cli(["generate", ...args]).code).toBe(0)
+  return {
+    d,
+    out,
+    order,
+    cart,
+    args,
+    config: ["--config", config],
+    svg: (name: string) => join(out, `${name}.robustive.svg`),
+    read: (name: string) => readFileSync(join(out, `${name}.robustive.svg`), "utf8"),
+    toc: () => readFileSync(join(out, "README.md"), "utf8"),
+    write: (f: string, text: string) => writeFileSync(join(d, "src", f), text),
+    remove: (f: string) => rmSync(join(d, "src", f))
+  }
+}
+
+describe("generate: 図の無いシナリオの図だけを作る（SPEC 8.5 節）", () => {
+  it("名指しして、図がもうあれば、断る（1）。何も書かない。update を使うように言う", () => {
+    const p = product()
+    p.write("Cart.tsx", CART_SCREEN)
+    const before = [p.read("order"), p.read("cart"), p.toc()]
+    const r = cli(["generate", ...p.args])
+    expect(r.code).toBe(1)
+    expect(r.stderr).toContain(
+      `誤り: ${p.order}: order の図は、もうある（${p.svg("order")}）。作り直すのは、robustive-d update を使う\n`
+    )
+    expect(r.stderr).toContain(`誤り: ${p.cart}: cart の図は、もうある`)
+    expect(r.stdout).toBe("")
+    expect([p.read("order"), p.read("cart"), p.toc()]).toEqual(before)
+    // 設定があって、Scenes のファイルを渡すのも、名指し
+    const one = cli(["generate", p.cart, ...p.config])
+    expect(one.code).toBe(1)
+    expect(one.stderr).toContain("cart の図は、もうある")
+    // 1 つでも、もうあれば、無いほうも作らない
+    rmSync(p.svg("cart"))
+    expect(cli(["generate", ...p.args]).code).toBe(1)
+    expect(existsSync(p.svg("cart"))).toBe(false)
+  })
+
+  it("名指ししない（設定の全部）ときは、無いものだけを作り（0）、もうあるものは 1 行で言って飛ばす", () => {
+    const p = product()
+    rmSync(p.svg("cart"))
+    // order は、定義から作るものと違うが、もうあるので、書き換えない
+    p.write("Order.tsx", "\n")
+    const order = p.read("order")
+    const r = cli(["generate", ...p.config])
+    expect(r.code).toBe(0)
+    // 道は、設定のファイルのあるフォルダから見たものを、流したフォルダから見たものに直したもの
+    expect(r.stdout).toMatch(
+      /^飛ばした: \S*uc\/order\.ts: order の図は、もうある（作り直すのは、robustive-d update）$/m
+    )
+    expect(r.stdout).toMatch(/^作った: \S*diagrams\/cart\.robustive\.svg$/m)
+    // ログは、作ったシナリオの分だけ（deviated、図が無い）
+    expect(r.stdout).toContain(
+      "deviated   cart\n  deviated   図が無い（基準の図が無い）\nresolved 0、deviated 1、regressed 0、unchanged 0\n"
+    )
+    expect(r.stdout).not.toContain("order\n")
+    expect(p.read("order")).toBe(order)
+    // 全部あれば、飛ばすだけ。何も書かない
+    const toc = p.toc()
+    const again = cli(["generate", ...p.config])
+    expect(again.code).toBe(0)
+    expect(
+      again.stdout
+        .split("\n")
+        .filter((l) => l !== "")
+        .map((l) => l.replace(/^飛ばした: \S*uc\//, "飛ばした: uc/"))
+    ).toEqual([
+      "飛ばした: uc/cart.ts: cart の図は、もうある（作り直すのは、robustive-d update）",
+      "飛ばした: uc/order.ts: order の図は、もうある（作り直すのは、robustive-d update）"
+    ])
+    expect(p.toc()).toBe(toc)
+  })
+
+  it("名前が前から重なる、別のシナリオの図とは、取り違えない", () => {
+    const d = join(root, `prefix${++n}`)
+    mkdirSync(d, { recursive: true })
+    const scenes = (name: string) =>
+      `export type ${name}Scenes = { basics: { ユーザは押す: {}; システムは入れる: {} }; alternatives: {}; goals: {} }\n`
+    const signIn = join(d, "signIn.ts")
+    const google = join(d, "signInWithGoogle.ts")
+    writeFileSync(signIn, scenes("SignIn"))
+    writeFileSync(google, scenes("SignInWithGoogle"))
+    const out = join(d, "out")
+    expect(cli(["generate", google, "--out", out]).code).toBe(0)
+    // signIn. で始まる名前でも、中身が別のシナリオの図は、signIn の図でない
+    writeFileSync(
+      join(out, "signIn.other.robustive.svg"),
+      readFileSync(join(out, "signInWithGoogle.robustive.svg"), "utf8")
+    )
+    const r = cli(["generate", signIn, "--out", out])
+    expect(r.code).toBe(0)
+    expect(r.stdout).toContain(`作った: ${join(out, "signIn.robustive.svg")}\n`)
+    expect(cli(["generate", signIn, "--out", out]).code).toBe(1)
+  })
+
+  it("--relayout、--accept-regressed、--strict は、使い方の誤り（2）", () => {
+    const p = product(false)
+    const relayout = cli(["generate", ...p.args, "--relayout"])
+    expect(relayout.code).toBe(2)
+    expect(relayout.stderr).toContain(
+      "誤り: generate に --relayout は渡せない（今ある図を置き直すのは、robustive-d update --relayout）"
+    )
+    expect(cli(["generate", ...p.args, "--accept-regressed"]).code).toBe(2)
+    expect(cli(["generate", ...p.config, "--relayout"]).code).toBe(2)
+    expect(existsSync(p.out)).toBe(false)
+  })
+})
+
+describe("update: 比べてから、作り直す（SPEC 8.5 節）", () => {
+  it("端末でなければ（ask が無ければ）、訊かずに書く。ログは、書く前に出し、そのあとに作った: の行", () => {
+    const p = product()
+    p.write("Cart.tsx", CART_SCREEN)
+    const r = cli(["update", ...p.args])
+    expect(r.code).toBe(0)
+    expect(r.stdout).toBe(
+      [
+        "resolved   cart",
+        "  resolved   呼び出し箇所の無い操作: basics/ユーザは入れる",
+        "unchanged  order",
+        "resolved 1、deviated 0、regressed 0、unchanged 1",
+        `作った: ${p.svg("cart")}`,
+        `作った: ${join(p.out, "README.md")}`,
+        ""
+      ].join("\n")
+    )
+    expect(cli(["check", ...p.args, "--strict"]).code).toBe(0)
+  })
+
+  it("端末では、書き換える前に訊く。Y か Enter なら書く。n なら書かずに 0", () => {
+    for (const answer of ["Y", "", "y", "yes"]) {
+      const p = product()
+      p.write("Cart.tsx", CART_SCREEN)
+      const a = asker(answer)
+      const r = cli(["update", ...p.args], { ask: a.ask })
+      expect(a.asked).toEqual([REGENERATE_QUESTION])
+      expect(r.code).toBe(0)
+      expect(r.stdout).toContain(`作った: ${p.svg("cart")}`)
+      expect(cli(["check", ...p.args, "--strict"]).code).toBe(0)
+    }
+    for (const answer of ["n", "no", null]) {
+      const p = product()
+      p.write("Cart.tsx", CART_SCREEN)
+      const before = [p.read("cart"), p.toc()]
+      const a = asker(answer)
+      const r = cli(["update", ...p.args], { ask: a.ask })
+      expect(a.asked).toHaveLength(1)
+      expect(r.code).toBe(0)
+      // ログは出すが、書かない
+      expect(r.stdout).toContain("resolved   cart\n")
+      expect(r.stdout).not.toContain("作った:")
+      expect([p.read("cart"), p.toc()]).toEqual(before)
+    }
+  })
+
+  it("書き換えるものが無ければ、訊かない（書かない）", () => {
+    const p = product()
+    const a = asker("y")
+    const r = cli(["update", ...p.args], { ask: a.ask })
+    expect(r.code).toBe(0)
+    expect(a.asked).toEqual([])
+    expect(r.stdout).toBe(
+      "unchanged  cart\nunchanged  order\nresolved 0、deviated 0、regressed 0、unchanged 2\n"
+    )
+    // 目次だけが違えば、訊いて、書く
+    writeFileSync(join(p.out, "README.md"), p.toc().replace("## 誤り", "## 誤 り"))
+    const toc = cli(["update", ...p.args], { ask: a.ask })
+    expect(a.asked).toEqual([REGENERATE_QUESTION])
+    expect(toc.stdout).toContain(`作った: ${join(p.out, "README.md")}\n`)
+    expect(cli(["check", ...p.args, "--strict"]).code).toBe(0)
+  })
+
+  it("regressed のシナリオだけを書き換えず、1。ほかは書く。理由と直し方を、標準エラーに言う", () => {
+    const p = product()
+    const order = p.read("order")
+    p.write("Order.tsx", "\n") // order: 画面から呼ばれなくなった（新しい赤）
+    p.write("Cart.tsx", CART_SCREEN) // cart: 赤が消えた
+    const a = asker("y")
+    const r = cli(["update", ...p.args], { ask: a.ask })
+    expect(r.code).toBe(1)
+    expect(a.asked).toEqual([REGENERATE_QUESTION])
+    expect(r.stdout).toContain(
+      "regressed  order\n  regressed  呼び出し箇所の無い操作: basics/ユーザは押す\n"
+    )
+    expect(r.stdout).toContain(`作った: ${p.svg("cart")}\n`)
+    expect(r.stdout).not.toContain(`作った: ${p.svg("order")}`)
+    expect(p.read("order")).toBe(order)
+    expect(r.stderr).toContain(
+      "誤り: regressed のシナリオは、書き換えなかった: order\n" +
+        "直し方: 実装を直す。分かっていて通すなら、--accept-regressed を付けて流す\n"
+    )
+    // 止めた分は、基準のまま（check は、regressed を言い続ける）
+    const c = cli(["check", ...p.args])
+    expect(c.code).toBe(1)
+    expect(c.stdout).toContain("regressed  order\n")
+    expect(c.stdout).toContain("unchanged  cart\n")
+    // regressed だけで、書き換えるものが無ければ、訊かずに 1
+    const b = asker("y")
+    const only = cli(["update", ...p.args], { ask: b.ask })
+    expect(only.code).toBe(1)
+    expect(b.asked).toEqual([])
+    expect(only.stdout).not.toContain("作った:")
+  })
+
+  it("--accept-regressed なら、regressed のシナリオも書いて、0。ログには regressed の行が残る", () => {
+    const p = product()
+    const order = p.read("order")
+    p.write("Order.tsx", "\n")
+    const r = cli(["update", ...p.args, "--accept-regressed"])
+    expect(r.code).toBe(0)
+    expect(r.stdout).toContain("regressed  order\n")
+    expect(r.stdout).toContain(`作った: ${p.svg("order")}\n`)
+    expect(p.read("order")).not.toBe(order)
+    expect(r.stderr).not.toContain("書き換えなかった")
+    expect(cli(["check", ...p.args, "--strict"]).code).toBe(0)
+    // 設定のファイルと一緒にも渡せる
+    p.write("Order.tsx", ORDER_SCREEN)
+    p.remove("order.behavior.ts")
+    expect(cli(["update", ...p.config]).code).toBe(1)
+    expect(cli(["update", "--accept-regressed", ...p.config]).code).toBe(0)
+  })
+
+  it("図の無いシナリオも作る（deviated、図が無い）", () => {
+    const p = product(false)
+    const r = cli(["update", ...p.args])
+    expect(r.code).toBe(0)
+    expect(r.stdout).toContain("deviated   cart\n  deviated   図が無い（基準の図が無い）\n")
+    expect(r.stdout).toContain(`作った: ${p.svg("cart")}\n`)
+    expect(r.stdout).toContain(`作った: ${p.svg("order")}\n`)
+    // 1 つだけ無いときも
+    rmSync(p.svg("order"))
+    const one = cli(["update", ...p.config])
+    expect(one.code).toBe(0)
+    expect(one.stdout).toMatch(/^作った: \S*diagrams\/order\.robustive\.svg$/m)
+    expect(one.stdout).not.toMatch(/cart\.robustive\.svg/)
+  })
+
+  it("位置は引き継ぐ。--relayout なら、中身が unchanged でも、置き直して書く", () => {
+    const p = product()
+    const fresh = p.read("order")
+    expect(cli(["move", p.svg("order"), "control:basics/システムは確かめる", "9,9"]).code).toBe(0)
+    const moved = p.read("order")
+    const kept = cli(["update", ...p.args])
+    expect(kept.stdout).toContain("unchanged  order\n")
+    expect(kept.stdout).not.toContain("作った:")
+    expect(p.read("order")).toBe(moved)
+    const relayout = cli(["update", ...p.args, "--relayout"])
+    expect(relayout.code).toBe(0)
+    expect(relayout.stdout).toContain("unchanged  order\n")
+    expect(relayout.stdout).toContain(`作った: ${p.svg("order")}\n`)
+    expect(p.read("order")).toBe(fresh)
+  })
+
+  it("中身が unchanged でも、ファイルの文が違えば、書く", () => {
+    const p = product()
+    const fresh = p.read("order")
+    // 絵の文だけを変える（データの行は、そのまま）
+    writeFileSync(p.svg("order"), fresh.replace("<svg ", '<svg data-old="1" '))
+    const r = cli(["update", ...p.args])
+    expect(r.stdout).toContain("unchanged  order\n")
+    expect(r.stdout).toContain(`作った: ${p.svg("order")}\n`)
+    expect(p.read("order")).toBe(fresh)
+  })
+
+  it("目次の警告の節: 書き換えなかった regressed のシナリオの分は、今の目次のまま", () => {
+    const p = product()
+    // 読めなかった式を、分かっていて、基準に入れる
+    p.write("helpers.ts", UNREAD)
+    expect(cli(["update", ...p.args, "--accept-regressed"]).code).toBe(0)
+    const warning =
+      "## 警告（1）\n\n- **読めなかった式**: order: goals/システムは出す — ../src/helpers.ts（処理の表が無い）\n"
+    expect(p.toc()).toContain(warning)
+    // order は、警告が消える（resolved）が、新しい赤も出る（regressed）。cart は、赤が消える
+    p.remove("helpers.ts")
+    p.write("Order.tsx", "\n")
+    p.write("Cart.tsx", CART_SCREEN)
+    const r = cli(["update", ...p.args])
+    expect(r.code).toBe(1)
+    expect(r.stdout).toContain(`作った: ${p.svg("cart")}\n`)
+    // order の分の警告は、止めたので、今の目次のまま
+    expect(p.toc()).toContain(warning)
+    // 通せば、消える
+    expect(cli(["update", ...p.args, "--accept-regressed"]).code).toBe(0)
+    expect(p.toc()).not.toContain("## 警告")
+  })
+
+  it("もう作らない図を消すのは、書き換えたシナリオの分だけ", () => {
+    const p = product()
+    // 前の分け方の図が、残っているとする（中身は、そのシナリオのもの）
+    const staleOrder = join(p.out, "order.ユーザは押す.robustive.svg")
+    const staleCart = join(p.out, "cart.ユーザは入れる.robustive.svg")
+    writeFileSync(staleOrder, p.read("order"))
+    writeFileSync(staleCart, p.read("cart"))
+    p.write("Order.tsx", "\n") // order は regressed で止める
+    const r = cli(["update", ...p.args])
+    expect(r.code).toBe(1)
+    expect(r.stdout).toContain(`消した: ${staleCart}\n`)
+    expect(existsSync(staleCart)).toBe(false)
+    expect(existsSync(staleOrder)).toBe(true)
+    expect(cli(["update", ...p.args, "--accept-regressed"]).stdout).toContain(
+      `消した: ${staleOrder}\n`
+    )
+    expect(existsSync(staleOrder)).toBe(false)
+  })
+})
+
+describe("check は、訊かず、直し方に update を言う（SPEC 8.4 節、8.5 節）", () => {
+  it("端末でも訊かない。書き換えない", () => {
+    const p = product()
+    p.write("Cart.tsx", CART_SCREEN)
+    const before = p.read("cart")
+    const a = asker("y")
+    const r = cli(["check", ...p.args], { ask: a.ask })
+    expect(r.code).toBe(0)
+    expect(a.asked).toEqual([])
+    expect(r.stdout).toContain("直し方: 図を作り直すには、robustive-d update を、同じ引数で流す\n")
+    expect(p.read("cart")).toBe(before)
+  })
+
+  it("--relayout と --accept-regressed は、使い方の誤り（2）", () => {
+    const p = product()
+    expect(cli(["check", ...p.args, "--relayout"]).code).toBe(2)
+    expect(cli(["check", ...p.args, "--accept-regressed"]).code).toBe(2)
+    expect(cli(["check", ...p.config, "--relayout"]).code).toBe(2)
+  })
+})

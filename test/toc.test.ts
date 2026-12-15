@@ -194,7 +194,7 @@ describe("generate と check の目次（SPEC 5.3 節）", () => {
     for (const row of rowsOf(first))
       expect(row.endsWith(` | ${time} | main | abc1234 |`)).toBe(true)
     expect(withoutStamps(first)).toBe(expected)
-    expect(capture(["generate", ...scenes, "--out", out]).code).toBe(0)
+    expect(capture(["update", ...scenes, "--out", out]).code).toBe(0)
     expect(readFileSync(join(out, "README.md"), "utf8")).toBe(first)
     const checked = capture(["check", ...scenes, "--out", out])
     expect(checked.code).toBe(0)
@@ -205,7 +205,7 @@ describe("generate と check の目次（SPEC 5.3 節）", () => {
     const out = join(dir, "partial")
     expect(capture(["generate", ...scenes, "--out", out]).code).toBe(0)
     const first = readFileSync(join(out, "README.md"), "utf8")
-    // saveNote の図を消して、saveNote だけを作り直す（新しくできた図になる）
+    // saveNote の図を消して、saveNote だけを作る（図の無いシナリオなので、generate で作れる。新しくできた図になる）
     unlinkSync(join(out, "saveNote.robustive.svg"))
     const saveNote = scenes.filter((f) => f.endsWith("saveNote.ts"))
     expect(capture(["generate", ...saveNote, "--out", out]).code).toBe(0)
@@ -248,7 +248,7 @@ describe("generate と check の目次（SPEC 5.3 節）", () => {
     const path = join(out, "README.md")
     const human = "# 人が書いた文書\n\n消さないでください。\n"
     writeFileSync(path, human, "utf8")
-    const made = capture(["generate", ...scenes, "--out", out])
+    const made = capture(["update", ...scenes, "--out", out])
     expect(made.code).toBe(0)
     expect(made.stderr).toContain(
       `警告: ${path}: 目次の印の無い README.md があるので、目次を書かない`
@@ -318,7 +318,7 @@ describe("全体の目次（--root。SPEC 5.4 節）", () => {
     mkdirSync(join(root, "old"))
     writeFileSync(join(root, "old", "README.md"), "# 手描きの図\n", "utf8")
     expect(
-      capture(["generate", ...saveNote, "--out", join(root, "notes"), "--root", root]).code
+      capture(["update", ...saveNote, "--out", join(root, "notes"), "--root", root]).code
     ).toBe(0)
     const text = readFileSync(join(root, "README.md"), "utf8")
     expect(text).toContain("| [notes](notes/README.md) | 1 | 1 | 0 |")
@@ -326,7 +326,7 @@ describe("全体の目次（--root。SPEC 5.4 節）", () => {
     expect(text).not.toContain("old")
     // 流し直しても、1 バイトも変わらない
     expect(
-      capture(["generate", ...saveNote, "--out", join(root, "notes"), "--root", root]).code
+      capture(["update", ...saveNote, "--out", join(root, "notes"), "--root", root]).code
     ).toBe(0)
     expect(readFileSync(join(root, "README.md"), "utf8")).toBe(text)
     const args = ["check", ...saveNote, "--out", join(root, "notes"), "--root", root]

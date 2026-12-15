@@ -3,7 +3,7 @@ import { layoutIssues } from "./measure.js"
 import { compareStrings, type Cell, type Diagram, type Layout } from "./model.js"
 
 /**
- * 図の警告（SPEC 8.1 節）。`check`、`show`、`generate`（位置を引き継いだ図の、遠い記号と空いた行）が、同じものを出す。
+ * 図の警告（SPEC 8.1 節）。`check`、`show`、`update`（位置を引き継いだ図の、遠い記号と空いた行）が、同じものを出す。
  * 落とさない。直し方の手がかりを添える（手がかりの `<図>` は、出す側が、図のファイルの道に置き換える）
  */
 
@@ -231,7 +231,7 @@ export function diagramWarnings(
       kind: "crossing",
       items: crossings,
       text: `線の交わり（${crossings.length}）: ${crossings.join("、")}`,
-      hint: "直し方: robustive-d move で記号を、label で線の文字を動かす。全部を置き直すなら generate --relayout"
+      hint: "直し方: robustive-d move で記号を、label で線の文字を動かす。全部を置き直すなら update --relayout"
     })
   }
   const names = pairs([...issues.nameCrossings, ...issues.ownNameCrossings], "が")
@@ -249,7 +249,7 @@ export function diagramWarnings(
       kind: "over-width",
       items: [String(width)],
       text: `図の横幅（${width}）が、上限（${maxWidth}）を超える`,
-      hint: "直し方: robustive-d move で記号を左へ寄せるか、generate --relayout で置き直す"
+      hint: "直し方: robustive-d move で記号を左へ寄せるか、update --relayout で置き直す"
     })
   }
   const far = farNodes(diagram, layout.at)
@@ -263,8 +263,8 @@ export function diagramWarnings(
       text: `記号が、つながる相手から遠い（${far.length}）: ${list.join("、")}`,
       hint:
         steps.length > 0
-          ? `直し方: ${steps.join("、そのあと ")}（相手の近くの空いた升）。全部を置き直すなら generate --relayout`
-          : "直し方: robustive-d move で相手の近くへ動かすか、generate --relayout で置き直す",
+          ? `直し方: ${steps.join("、そのあと ")}（相手の近くの空いた升）。全部を置き直すなら update --relayout`
+          : "直し方: robustive-d move で相手の近くへ動かすか、update --relayout で置き直す",
       moves
     })
   }
@@ -275,7 +275,7 @@ export function diagramWarnings(
       kind: "empty-rows",
       items: list,
       text: `図の中に、記号の無い行が続く（${bands.length}）: ${list.join("、")}`,
-      hint: "直し方: 下の記号を robustive-d move で上へ詰める（遠い記号を動かすと、消えることが多い）か、generate --relayout で置き直す"
+      hint: "直し方: 下の記号を robustive-d move で上へ詰める（遠い記号を動かすと、消えることが多い）か、update --relayout で置き直す"
     })
   }
   return out

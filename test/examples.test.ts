@@ -100,7 +100,7 @@ describe("見本のエンティティ（共有と分割の両方が出る）", (
   })
 })
 
-describe("generate のコマンド", () => {
+describe("generate と update のコマンド", () => {
   const out = mkdtempSync(join(tmpdir(), "robustive-d-"))
   afterAll(() => rmSync(out, { recursive: true, force: true }))
 
@@ -131,10 +131,10 @@ describe("generate のコマンド", () => {
     )
   })
 
-  it("もう一度流すと（今の図の位置を引き継いで）、1 バイトも変わらない。check は 0（SPEC 6.3 節、8 節）", () => {
+  it("update で流し直すと（今の図の位置を引き継いで）、1 バイトも変わらない。check は 0（SPEC 6.3 節、8 節）", () => {
     const args = [...exampleFiles().map((f) => join(SCENES_DIR, f)), "--out", out]
     const quiet = { stdout: () => undefined, stderr: () => undefined }
-    expect(run(["generate", ...args], quiet)).toBe(0)
+    expect(run(["update", ...args], quiet)).toBe(0)
     for (const f of expectedFiles) {
       expect(readFileSync(join(out, f))).toEqual(readFileSync(join(DIAGRAMS_DIR, f)))
     }
@@ -161,7 +161,7 @@ describe("generate のコマンド", () => {
     const stderr: string[] = []
     const io = { stdout: () => undefined, stderr: (t: string) => stderr.push(t) }
     const args = [...files.map((f) => join(SCENES_DIR, f)), "--out", out]
-    expect(run(["generate", ...args], io)).toBe(0)
+    expect(run(["update", ...args], io)).toBe(0)
     expect(run(["check", ...args], io)).toBe(0)
     // 図ごとの警告のほかに、何も出さない
     expect(stderr.filter((t) => !t.startsWith("警告: "))).toEqual([])

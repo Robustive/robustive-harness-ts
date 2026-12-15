@@ -58,7 +58,7 @@ export function modelOfData(data: DiagramData): ReadFileResult {
   if (data.format !== FORMAT_VERSION || data.size === null) {
     return {
       ok: false,
-      reason: `図の形の版（${data.format}）が、今の版（${FORMAT_VERSION}）と違う。robustive-d generate で作り直す`
+      reason: `図の形の版（${data.format}）が、今の版（${FORMAT_VERSION}）と違う。robustive-d update で作り直す`
     }
   }
   const nodes: DiagramNode[] = []
@@ -224,7 +224,7 @@ export type MoveResult =
  * 記号 id を cell に動かして、図を書き出し直す（放したとき）。
  * 位置は、CLI の作り直し（位置の引き継ぎ。SPEC 6.3 節）と同じ道で決める: 記号はすべて今の升のまま、
  * 線の文字の t と名前の側は今の値のまま（重なるものだけ、今の決まりで選び直す）。
- * だから、結果のファイルに generate を流しても、変わらない
+ * だから、結果のファイルに update を流しても、変わらない
  */
 export function moveNode(
   model: DiagramFileModel,
@@ -400,7 +400,7 @@ function relayout(
 
 /**
  * 線の文字を t に動かして、図を書き出し直す（放したとき）。データの行の、その線の文字の t だけが変わる。
- * 記号を動かすときと同じ道（CLI の作り直し）を通すので、結果のファイルに generate を流しても、変わらない
+ * 記号を動かすときと同じ道（CLI の作り直し）を通すので、結果のファイルに update を流しても、変わらない
  */
 export function moveLabel(
   model: DiagramFileModel,

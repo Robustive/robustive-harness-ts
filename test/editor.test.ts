@@ -84,7 +84,7 @@ describe("図のファイルだけから描き直す（SPEC 9.1 節）", () => {
     const text = readFileSync(SAVE_NOTE, "utf8").replace(`{"format":2,`, `{"format":1,`)
     const read = readDiagramFile(text)
     expect(read.ok).toBe(false)
-    expect(!read.ok && read.reason).toContain("generate で作り直す")
+    expect(!read.ok && read.reason).toContain("update で作り直す")
     expect(readDiagramFile("<svg/>").ok).toBe(false)
   })
 })
@@ -153,7 +153,7 @@ describe("記号を動かす（SPEC 9.1 節）", () => {
   })
 })
 
-describe("エディタで動かした図は、CLI の check を通り、generate を流しても変わらない", () => {
+describe("エディタで動かした図は、CLI の check を通り、update を流しても変わらない", () => {
   const dir = mkdtempSync(join(tmpdir(), "robustive-d-editor-"))
   afterAll(() => rmSync(dir, { recursive: true, force: true }))
   const offsets: [number, number][] = [
@@ -219,7 +219,7 @@ describe("エディタで動かした図は、CLI の check を通り、generate
         expect(moveAll(out, k)).toBeGreaterThan(0)
         const before = svgFiles(out).map((p) => readFileSync(p, "utf8"))
         expect(cli(["check", ...c.args, "--out", out])).toBe(0)
-        expect(cli(["generate", ...c.args, "--out", out])).toBe(0)
+        expect(cli(["update", ...c.args, "--out", out])).toBe(0)
         expect(svgFiles(out).map((p) => readFileSync(p, "utf8"))).toEqual(before)
       }
     })
@@ -452,7 +452,7 @@ describe("線の文字の位置（t）と、名前の側を動かす（T-4.7）"
     expect(refused).toBeGreaterThan(0)
   })
 
-  it("動かした t と側は、CLI の check を通り、generate（--relayout なし）で 1 バイトも変わらない", () => {
+  it("動かした t と側は、CLI の check を通り、update（--relayout なし）で 1 バイトも変わらない", () => {
     const out = join(dir, "cli")
     mkdirSync(out, { recursive: true })
     for (const path of svgFiles(DIAGRAMS_DIR)) copyFileSync(path, join(out, path.split("/").pop()!))
@@ -490,7 +490,7 @@ describe("線の文字の位置（t）と、名前の側を動かす（T-4.7）"
     const quiet = { stdout: () => undefined, stderr: () => undefined }
     const before = svgFiles(out).map((p) => readFileSync(p, "utf8"))
     expect(run(["check", ...args, "--out", out], quiet)).toBe(0)
-    expect(run(["generate", ...args, "--out", out], quiet)).toBe(0)
+    expect(run(["update", ...args, "--out", out], quiet)).toBe(0)
     expect(svgFiles(out).map((p) => readFileSync(p, "utf8"))).toEqual(before)
   })
 })

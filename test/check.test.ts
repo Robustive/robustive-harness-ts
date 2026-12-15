@@ -10,7 +10,7 @@ import {
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterAll, describe, expect, it } from "vitest"
-import { colorOf, REGENERATE_QUESTION, run, type Io } from "../src/command.js"
+import { colorOf, run, type Io } from "../src/command.js"
 import {
   compareBaseline,
   formatComparison,
@@ -390,7 +390,7 @@ export const behavior = {
     )
   const SUMMARY = (r: number, d: number, g: number, u: number) =>
     `resolved ${r}、deviated ${d}、regressed ${g}、unchanged ${u}\n`
-  const HINT = "直し方: 図を作り直すには、robustive-d generate を、同じ引数で流す\n"
+  const HINT = "直し方: 図を作り直すには、robustive-d update を、同じ引数で流す\n"
 
   it("作ったばかりなら unchanged（赤があっても、基準にあれば、落とさない）", () => {
     const p = product()
@@ -428,7 +428,7 @@ export const behavior = {
       ].join("\n")
     )
     // 線が減っても
-    expect(cli(["generate", ...p.args]).code).toBe(0)
+    expect(cli(["update", ...p.args]).code).toBe(0)
     p.write("order.behavior.ts", BEHAVIOR)
     expect(cli(["check", ...p.args]).stdout).toContain(
       "  deviated   線が減った: 在庫が無い場合_システムは断る → システムは出す\n"
@@ -462,7 +462,7 @@ export const behavior = {
     )
   })
 
-  it("読めなかった式: 目次に無ければ regressed（1）。generate で目次に入れば unchanged。行の番号が変わっても unchanged。消えれば resolved", () => {
+  it("読めなかった式: 目次に無ければ regressed（1）。update --accept-regressed で目次に入れば unchanged。行の番号が変わっても unchanged。消えれば resolved", () => {
     const p = product()
     const helper = "export const toGoal = () => R.shop.order.goals.システムは出す()\n"
     p.write("helpers.ts", helper)
@@ -474,8 +474,8 @@ export const behavior = {
     expect(added.stderr).toContain(
       `${join(p.d, "src", "helpers.ts")}:1: order: goals/システムは出す`
     )
-    // 基準に入れる（目次の節「警告」。行の番号は書かない）
-    expect(cli(["generate", ...p.args]).code).toBe(0)
+    // 基準に入れる（目次の節「警告」。行の番号は書かない）。regressed なので、分かっていて通す
+    expect(cli(["update", ...p.args, "--accept-regressed"]).code).toBe(0)
     const toc = readFileSync(join(p.out, "README.md"), "utf8")
     expect(toc).toContain(
       "## 警告（1）\n\n- **読めなかった式**: order: goals/システムは出す — ../src/helpers.ts（処理の表が無い）\n"
@@ -492,7 +492,7 @@ export const behavior = {
       `resolved   order\n  resolved   ${line}\n${SUMMARY(1, 0, 0, 0)}${HINT}`
     )
     // 作り直すと、節は消える
-    expect(cli(["generate", ...p.args]).code).toBe(0)
+    expect(cli(["update", ...p.args]).code).toBe(0)
     expect(readFileSync(join(p.out, "README.md"), "utf8")).not.toContain("## 警告")
   })
 
@@ -520,68 +520,24 @@ export const behavior = {
     expect(colorOf(undefined, {})).toBe(false)
   })
 
-  describe("作り直すかを訊く", () => {
-    const asker = (answer: string | null) => {
-      const asked: string[] = []
-      return { asked, ask: (q: string) => (asked.push(q), answer) }
-    }
-    const svgOf = (p: ReturnType<typeof product>) =>
-      readFileSync(join(p.out, "order.robustive.svg"), "utf8")
-
-    it("Y（か、空の Enter）なら、同じ引数の generate を流す", () => {
-      for (const answer of ["Y", "", "y"]) {
-        const p = product()
-        deviate(p)
-        const before = svgOf(p)
-        const a = asker(answer)
-        const r = cli(["check", ...p.args], { ask: a.ask })
-        expect(a.asked).toEqual([REGENERATE_QUESTION])
-        expect(r.code).toBe(0)
-        expect(r.stdout).toContain(`作った: ${join(p.out, "order.robustive.svg")}`)
-        expect(svgOf(p)).not.toBe(before)
-        expect(cli(["check", ...p.args]).stdout).toBe(`unchanged  order\n${SUMMARY(0, 0, 0, 1)}`)
-      }
-    })
-
-    it("n なら、書かない。端末でなければ（ask が無ければ）、訊かない", () => {
-      const p = product()
-      deviate(p)
-      const before = svgOf(p)
-      const a = asker("n")
-      expect(cli(["check", ...p.args], { ask: a.ask }).code).toBe(0)
-      expect(a.asked).toHaveLength(1)
-      expect(svgOf(p)).toBe(before)
-      const r = cli(["check", ...p.args])
-      expect(r.stdout).not.toContain(REGENERATE_QUESTION)
-      expect(svgOf(p)).toBe(before)
-    })
-
-    it("regressed があれば、訊かない。unchanged だけでも、訊かない", () => {
-      const p = product()
-      const a = asker("y")
-      expect(cli(["check", ...p.args], { ask: a.ask }).code).toBe(0)
-      expect(a.asked).toEqual([])
-      deviate(p)
-      p.write("Order.tsx", "\n")
-      const r = cli(["check", ...p.args], { ask: a.ask })
-      expect(r.code).toBe(1)
-      expect(r.stdout).toContain("deviated")
-      expect(a.asked).toEqual([])
-    })
-
-    it("Y で流れる generate は、違いのログを、もう 1 度は言わない", () => {
-      const p = product()
-      deviate(p)
-      const r = cli(["check", ...p.args], { ask: asker("y").ask })
-      expect(r.stdout.match(/線が増えた/g)).toHaveLength(1)
-      expect(r.stdout.match(/resolved \d+、/g)).toHaveLength(1)
-    })
+  it("訊かない（端末でも。作り直すのは update。SPEC 8.5 節）。書き換えない", () => {
+    const p = product()
+    deviate(p)
+    const svg = join(p.out, "order.robustive.svg")
+    const before = readFileSync(svg, "utf8")
+    const asked: string[] = []
+    const r = cli(["check", ...p.args], { ask: (q) => (asked.push(q), "y") })
+    expect(r.code).toBe(0)
+    expect(asked).toEqual([])
+    expect(r.stdout).not.toContain("作った:")
+    expect(r.stdout).toContain(HINT)
+    expect(readFileSync(svg, "utf8")).toBe(before)
   })
 
   describe("check --strict（SPEC 8.4 節）", () => {
     const STRICT = "誤り: --strict: unchanged でないもの（resolved、deviated、regressed）がある\n"
     const STRICT_HINT =
-      "直し方: robustive-d generate を、同じ引数（--strict を除く）で流し、作り直した図と目次をコミットする\n"
+      "直し方: robustive-d update を、同じ引数（--strict を除く）で流し、作り直した図と目次をコミットする\n"
 
     it("unchanged だけなら 0", () => {
       const p = product()
@@ -653,31 +609,34 @@ export const behavior = {
       expect(cli(["check", join(p.d, "order.ts"), "--config", config, "--strict"]).code).toBe(1)
     })
 
-    it("generate に --strict を渡すと、使い方の誤り（2）", () => {
+    it("generate と update に --strict を渡すと、使い方の誤り（2）", () => {
       const p = product()
-      const r = cli(["generate", ...p.args, "--strict"])
-      expect(r.code).toBe(2)
-      expect(r.stderr).toContain("誤り: --strict は、check だけに渡せる")
+      for (const command of ["generate", "update"]) {
+        const r = cli([command, ...p.args, "--strict"])
+        expect(r.code).toBe(2)
+        expect(r.stderr).toContain("誤り: --strict は、check だけに渡せる")
+      }
     })
   })
 
-  describe("generate も、何を変えたかを言う（SPEC 8.4 節）", () => {
-    it("線を足して作り直すと、deviated の行を言い、符号は 0。作り直したあとの check は unchanged", () => {
+  describe("update も、何を変えたかを言う（SPEC 8.4 節、8.5 節）", () => {
+    it("線を足して作り直すと、書き換える前に deviated の行を言い、そのあとに作った: の行。符号は 0。作り直したあとの check は unchanged", () => {
       const p = product()
       deviate(p)
-      const r = cli(["generate", ...p.args])
+      const r = cli(["update", ...p.args])
       expect(r.code).toBe(0)
       const svg = join(p.out, "order.robustive.svg")
       const toc = join(p.out, "README.md")
       expect(r.stdout).toBe(
         [
-          `作った: ${svg}`,
-          `作った: ${toc}`,
           "deviated   order",
           "  deviated   線が増えた: 在庫が無い場合_システムは断る → システムは出す",
-          SUMMARY(0, 1, 0, 0)
+          SUMMARY(0, 1, 0, 0) + `作った: ${svg}`,
+          ""
         ].join("\n")
       )
+      // 目次は、中身が同じなので、書かない（作成の値も、試験では同じ）
+      expect(r.stdout).not.toContain(toc)
       // 直し方と、訊くことは無い
       expect(r.stdout).not.toContain("直し方")
       const after = cli(["check", ...p.args, "--strict"])
@@ -685,24 +644,24 @@ export const behavior = {
       expect(after.stdout).toBe(`unchanged  order\n${SUMMARY(0, 0, 0, 1)}`)
     })
 
-    it("変わらなければ unchanged だけ。色は、check と同じ", () => {
+    it("変わらなければ unchanged だけ（書かないので、作った: も無い）。色は、check と同じ", () => {
       const p = product()
-      expect(cli(["generate", ...p.args]).stdout).toContain(
-        `unchanged  order\n${SUMMARY(0, 0, 0, 1)}`
-      )
-      expect(cli(["generate", ...p.args], { color: true }).stdout).toContain(
+      expect(cli(["update", ...p.args]).stdout).toBe(`unchanged  order\n${SUMMARY(0, 0, 0, 1)}`)
+      expect(cli(["update", ...p.args], { color: true }).stdout).toContain(
         "\u001b[36munchanged\u001b[0m  order\n"
       )
     })
 
-    it("初めて作ると deviated（図が無い）", () => {
-      const p = product()
-      rmSync(p.out, { recursive: true })
-      const r = cli(["generate", ...p.args])
-      expect(r.code).toBe(0)
-      expect(r.stdout).toContain(
-        `deviated   order\n  deviated   図が無い（基準の図が無い）\n${SUMMARY(0, 1, 0, 0)}`
-      )
+    it("初めて作ると deviated（図が無い）。generate でも update でも", () => {
+      for (const command of ["generate", "update"]) {
+        const p = product()
+        rmSync(p.out, { recursive: true })
+        const r = cli([command, ...p.args])
+        expect(r.code).toBe(0)
+        expect(r.stdout).toContain(
+          `deviated   order\n  deviated   図が無い（基準の図が無い）\n${SUMMARY(0, 1, 0, 0)}`
+        )
+      }
     })
 
     it("--relayout で位置だけ変わっても unchanged", () => {
@@ -710,16 +669,16 @@ export const behavior = {
       const svg = join(p.out, "order.robustive.svg")
       expect(cli(["move", svg, "control:basics/システムは確かめる", "9,9"]).code).toBe(0)
       const moved = readFileSync(svg, "utf8")
-      const r = cli(["generate", ...p.args, "--relayout"])
+      const r = cli(["update", ...p.args, "--relayout"])
       expect(r.code).toBe(0)
       expect(readFileSync(svg, "utf8")).not.toBe(moved)
       expect(r.stdout).toContain(`unchanged  order\n${SUMMARY(0, 0, 0, 1)}`)
     })
 
-    it("読めなかった式が増えると regressed と言うが、符号は 0（目次に入る）", () => {
+    it("読めなかった式が増えると regressed と言う。--accept-regressed なら、符号は 0（目次に入る）", () => {
       const p = product()
       p.write("helpers.ts", "export const toGoal = () => R.shop.order.goals.システムは出す()\n")
-      const r = cli(["generate", ...p.args])
+      const r = cli(["update", ...p.args, "--accept-regressed"])
       expect(r.code).toBe(0)
       expect(r.stdout).toContain(
         "regressed  order\n  regressed  読めなかった式: goals/システムは出す — ../src/helpers.ts（処理の表が無い）\n"
@@ -729,7 +688,7 @@ export const behavior = {
   })
 })
 
-describe("generate は、作り直したユースケースの、もう作らない図を消す（SPEC 8.4 節）", () => {
+describe("update は、作り直したユースケースの、もう作らない図を消す（SPEC 8.4 節）", () => {
   const d = mkdtempSync(join(tmpdir(), "robustive-d-prune-"))
   afterAll(() => rmSync(d, { recursive: true, force: true }))
   const scenes = (name: string) =>
@@ -750,9 +709,7 @@ describe("generate は、作り直したユースケースの、もう作らな�
     const other = join(out, "signIn.other.robustive.svg")
     writeFileSync(other, readFileSync(join(out, "signInWithGoogle.robustive.svg"), "utf8"))
     const stdout: string[] = []
-    expect(run(["generate", signIn, "--out", out], { ...io, stdout: (t) => stdout.push(t) })).toBe(
-      0
-    )
+    expect(run(["update", signIn, "--out", out], { ...io, stdout: (t) => stdout.push(t) })).toBe(0)
     expect(stdout).toContain(`消した: ${stale}\n`)
     expect(existsSync(stale)).toBe(false)
     expect(existsSync(other)).toBe(true)
@@ -769,7 +726,7 @@ describe("generate は、作り直したユースケースの、もう作らな�
     const out = join(d, "gone")
     const google = join(d, "signInWithGoogle.ts")
     expect(run(["generate", signIn, google, "--out", out], io)).toBe(0)
-    expect(run(["generate", signIn, "--out", out], io)).toBe(0)
+    expect(run(["update", signIn, "--out", out], io)).toBe(0)
     expect(existsSync(join(out, "signInWithGoogle.robustive.svg"))).toBe(true)
     const stdout: string[] = []
     expect(run(["check", signIn, "--out", out], { ...io, stdout: (t) => stdout.push(t) })).toBe(0)
@@ -779,7 +736,7 @@ describe("generate は、作り直したユースケースの、もう作らな�
         "deviated   signInWithGoogle",
         "  deviated   定義の無いユースケースの図が、残っている: signInWithGoogle.robustive.svg",
         "resolved 0、deviated 1、regressed 0、unchanged 1",
-        "直し方: 図を作り直すには、robustive-d generate を、同じ引数で流す",
+        "直し方: 図を作り直すには、robustive-d update を、同じ引数で流す",
         ""
       ].join("\n")
     )
