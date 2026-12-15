@@ -131,7 +131,8 @@
   - [x] SPEC に書き（1.2 節、8.4 節、8.6 節、`specifications/scaffold-typescript.md`、decisions/030）、実装した（`robustive scaffold`、設定の `code`、`check` が `NotImplementedYet` を数える）。prototype-boilerplate の写しで流し、作ったファイルが、型の検査と lint を通るのを確かめた。雛形の文は、決まった 1 つの形（プロダクトの整形の命令を、あとで流す）。TypeScript の雛形は、今ある読み手（`src/read/scenes.ts`）で足りる見込み。試作の道具（中立の形）を移すのは、Java の段（T-8.5）。
   - [?] 確かめ待ち（T-8.5 で）: Java の雛形の、フロントエンド／バックエンドの分け目と、`システムは` の扱い。
 - [x] T-8.3.1 図を初めて作る命令の名前を、`generate` から `visualize` に変えた（ユーザーの決定。2026-12-15。`scaffold` は、そのまま。古い名前は残さない。目次の印も新しい名前で書き、古い印は読み続ける）。Inspector と prototype-boilerplate の `gen:diagram` の行は、それぞれの側で直す。
-- [ ] T-8.4 ガワに書く、分岐の return の形を、規約の文に足す
+- [~] T-8.4 ガワに書く、分岐の return の形を、規約の文に足す
+  - 決まり 12 として、SPEC の 4.9 節の表に足した（表に無かった決まり 11 も足した）。規約の文と試験は、これから。入口と、読むだけの入口（GET）の表の書き方は、プロダクトの作りの決まりなので、この規約の文には載せない（4.9 節の決まり。prototype-boilerplate は、自分の規約の文に持っている）。
 - [ ] T-8.5 Java の雛形と、Java の読み手（T-7.7。レビューの図を作る時点で要る）
 - [ ] T-8.6 通しの確かめ（要求 → Scenes → 雛形 → 図 → 実装 → `check`）
 
