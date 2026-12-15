@@ -1,6 +1,6 @@
 # TASK-TREE
 
-最終更新: 2026-12-15（`gen:code` の決定を足した: 上書きの決まり、`NotImplemented` の印、GET の伝え方）
+最終更新: 2026-12-15（TypeScript の雛形の命令 `scaffold` を作った（T-8.3））
 
 状態: `[ ]` 未着手、`[~]` 進行中、`[x]` 完了、`[?]` ユーザーの確かめ待ち。節の番号は、`docs/SPEC.md` の節。作業の仕方の学びは `docs/LESSONS.md`、直ったが説明できていないことは `docs/UNRESOLVED.md` に書く（ここには溜めない）。
 
@@ -128,7 +128,7 @@
   - [x] 「まだ書いていない」の印（ユーザー。2026-12-15）: ガワは、素の `Error` を投げる（`throw new Error("NotImplementedYet: <ドメイン>.<ユースケース>/<シーン>")`。読み込み無し。プロダクトは、実行時にこの道具へ依存しない）。言葉は `NotImplementedYet`（ユーザーの決定。試作の `NotWritten` から変える。prototype-boilerplate にもとからある `notImplemented<…>()` とも、名前が離れる。Java の側も、移すときに揃える）。`check` が数えるのは、この形で、名前がその関数のユースケースとシーンに合うものだけ（もとからある「Not implemented」と取り違えない）。`check` は、残っている印を一覧で言い、`--strict` のときだけ 1。
   - 登録の一覧（`requirements`、`domainChoreographiesMap`、`READ_ENTRIES` など）は、手で書くファイルなので、道具は直さず、足す行を標準出力に言う（上書きの決まりからの帰結。ユーザーに伝えた）。
   - [x] 雛形の中身（ユーザー。2026-12-15）: 入口（`Endpoints` の型と、入口の関数）は出さない（空で出す。エージェントが、return と一緒に書く。TypeScript の雛形には、フロント／バックの分け目の決まりが要らない）。出すファイルは 5 つ（behavior、バックエンドの choreography、フロントの choreography、試験 2 つ）。置き場は、設定で道を渡す（既定は prototype-boilerplate の道）。
-  - [ ] SPEC に書く（1.2 節の直し、命令と設定の欄、雛形の文の形）→ 実装（サブエージェント）。TypeScript の雛形は、今ある読み手（`src/read/scenes.ts`）で足りる見込み。試作の道具（中立の形）を移すのは、Java の段（T-8.5）。
+  - [x] SPEC に書き（1.2 節、8.4 節、8.6 節、`specifications/scaffold-typescript.md`、decisions/030）、実装した（`robustive scaffold`、設定の `code`、`check` が `NotImplementedYet` を数える）。prototype-boilerplate の写しで流し、作ったファイルが、型の検査と lint を通るのを確かめた。雛形の文は、決まった 1 つの形（プロダクトの整形の命令を、あとで流す）。TypeScript の雛形は、今ある読み手（`src/read/scenes.ts`）で足りる見込み。試作の道具（中立の形）を移すのは、Java の段（T-8.5）。
   - [?] 確かめ待ち（T-8.5 で）: Java の雛形の、フロントエンド／バックエンドの分け目と、`システムは` の扱い。
 - [ ] T-8.4 ガワに書く、分岐の return の形を、規約の文に足す
 - [ ] T-8.5 Java の雛形と、Java の読み手（T-7.7。レビューの図を作る時点で要る）
