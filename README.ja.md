@@ -33,20 +33,20 @@ yarn install && yarn build
 
 | 命令 | 役目 | 書き換えるか |
 | --- | --- | --- |
-| `generate` | 図の無いシナリオ（Scenes のファイル 1 つ）の図を、初めて作ります | 無い図を作るだけです |
+| `visualize` | 図の無いシナリオ（Scenes のファイル 1 つ）の図を、初めて作ります | 無い図を作るだけです |
 | `update` | 今ある図と比べてから、作り直します | 比べたあとで書き換えます |
 | `check` | 比べるだけです | 書き換えません |
 
 プロダクトの根に設定のファイル（`robustive.config.ts`。[下](#設定のファイル-robustiveconfigts)）を置けば、どの命令も、引数なしで流せます。
 
-### generate: 図の無いシナリオの図を作る
+### visualize: 図の無いシナリオの図を作る
 
 ```bash
 # Scenes の定義だけから作る
-robustive generate examples/scenes/placeOrder.ts --out diagrams
+robustive visualize examples/scenes/placeOrder.ts --out diagrams
 
 # コードからも読む（つながり、操作を受ける画面、goals の行き先、型の宣言の @entity）
-robustive generate \
+robustive visualize \
   examples/app/src/domain/usecases/account/signIn.ts \
   examples/app/src/domain/usecases/shop/placeOrder.ts \
   examples/app/src/domain/usecases/shop/restock.ts \
@@ -94,7 +94,7 @@ robustive generate \
 robustive update examples/scenes/placeOrder.ts --out examples/diagrams
 ```
 
-引数は `generate` と同じで、ほかに `--relayout` と `--accept-regressed` を渡せます。`check` と同じに比べ、同じ形のログを標準出力に出してから、図と目次を書き換えます。
+引数は `visualize` と同じで、ほかに `--relayout` と `--accept-regressed` を渡せます。`check` と同じに比べ、同じ形のログを標準出力に出してから、図と目次を書き換えます。
 
 - 位置は引き継ぎます（[位置を手で直す](#位置を手で直す)）。`--relayout` を付けると、全部を置き直します。
 - 図の無いシナリオも作ります（`deviated`（図が無い）と言います）。
@@ -102,7 +102,7 @@ robustive update examples/scenes/placeOrder.ts --out examples/diagrams
 - **端末では、書き換える前に訊きます**（`図を作り直しますか？ [Y/n]`）。`n` なら、書き換えずに 0 で終わります。端末でないとき（エージェント、CI、パイプ）は、訊かずに書き換えます。
 - 書いたファイルは `作った: <ファイル>`、消したファイルは `消した: <ファイル>` と言います。作り直したシナリオの、もう作らない図（分け方が変わって残った、分けた図）は消します。定義の無くなったユースケースの図は消しません（`check` が `deviated` と言うので、人か、エージェントが消します）。
 
-細かい動きは [docs/specifications/generate-update-check.md](docs/specifications/generate-update-check.md) にあります。
+細かい動きは [docs/specifications/visualize-update-check.md](docs/specifications/visualize-update-check.md) にあります。
 
 ### check: 基準と比べて、何が変わったかを言う
 
@@ -110,7 +110,7 @@ robustive update examples/scenes/placeOrder.ts --out examples/diagrams
 robustive check examples/scenes/placeOrder.ts --out examples/diagrams
 ```
 
-引数は `generate` と同じです。基準は、出力先にある図のファイルと目次（コミットして、人がレビューで認めたもの）です。`check` は、今の定義とコードから作った図の中身を、基準と、ユースケースごとに比べ、違いを種類に分けて、標準出力に言います。位置や、折り返しなど絵の文だけの違いは、違いにしません。
+引数は `visualize` と同じです。基準は、出力先にある図のファイルと目次（コミットして、人がレビューで認めたもの）です。`check` は、今の定義とコードから作った図の中身を、基準と、ユースケースごとに比べ、違いを種類に分けて、標準出力に言います。位置や、折り返しなど絵の文だけの違いは、違いにしません。
 
 | ラベル | 色 | 当たるもの |
 | --- | --- | --- |
@@ -154,18 +154,18 @@ resolved 0、deviated 0、regressed 0、unchanged 1、まだ書いていない 1
 
 ### 目次: 図の一覧
 
-`generate` と `update` は、図のほかに、出力先のフォルダに、目次（`README.md`）を書きます。GitHub などでフォルダを開くと、そのまま見えます。見本: [examples/diagrams/README.md](examples/diagrams/README.md)、[examples/app/diagrams/README.md](examples/app/diagrams/README.md)
+`visualize` と `update` は、図のほかに、出力先のフォルダに、目次（`README.md`）を書きます。GitHub などでフォルダを開くと、そのまま見えます。見本: [examples/diagrams/README.md](examples/diagrams/README.md)、[examples/app/diagrams/README.md](examples/app/diagrams/README.md)
 
-- 1 行めは、印（`<!-- robustive: この目次は、generate と update が作る。手で直さない -->`）です。印の無い `README.md` がもうあれば、人の文書として、書き換えずに警告します。
+- 1 行めは、印（`<!-- robustive: この目次は、visualize と update が作る。手で直さない -->`）です。印の無い `README.md` がもうあれば、人の文書として、書き換えずに警告します。
 - 頭に、誤り（赤）のまとめ、次に、読めなかった式の節「警告（数）」、そのあと、ユースケースごとの表（`| 図 | 誤り | 作成 | ブランチ | コミット |`）です。作成、ブランチ、コミットは、その図を作った日時と、元になったブランチとハッシュです（中身が変わった図の行だけを書き換えます）。
 - `check` は、目次の「警告」の節を、読めなかった式の基準にします。
-- 図が多いときは、ドメインなどのフォルダに分けて流し（`--out <根>/<フォルダ>`）、`--root <根>` を付けると、根に、全体の目次も作ります（`robustive generate <Scenes のファイル…> --source src --out docs/robustness-diagrams/arrangement --root docs/robustness-diagrams`）。
+- 図が多いときは、ドメインなどのフォルダに分けて流し（`--out <根>/<フォルダ>`）、`--root <根>` を付けると、根に、全体の目次も作ります（`robustive visualize <Scenes のファイル…> --source src --out docs/robustness-diagrams/arrangement --root docs/robustness-diagrams`）。
 
 細かい決まりは [docs/specifications/toc.md](docs/specifications/toc.md) にあります。
 
 ### 設定のファイル: robustive.config.ts
 
-プロダクトの根に `robustive.config.ts` を置くと、引数の全部と、画面の外の入口を、ファイルに書けます。`robustive generate`、`robustive update`、`robustive check` を、引数なしで流せます（プロダクトの `package.json` は、`"gen:diagram": "robustive generate"`、`"check": "robustive check"` と書くだけです）。見本: [examples/app/robustive.config.ts](examples/app/robustive.config.ts)
+プロダクトの根に `robustive.config.ts` を置くと、引数の全部と、画面の外の入口を、ファイルに書けます。`robustive visualize`、`robustive update`、`robustive check` を、引数なしで流せます（プロダクトの `package.json` は、`"gen:diagram": "robustive visualize"`、`"check": "robustive check"` と書くだけです）。見本: [examples/app/robustive.config.ts](examples/app/robustive.config.ts)
 
 ```ts
 import { defineConfig } from "robustive-harness-ts"
@@ -202,7 +202,7 @@ export default defineConfig({
 - 道は、設定のファイルのあるフォルダから見たものです。
 - `usecases` がフォルダのときは、直下の `.ts` のうち、定義（`<名前>Scenes` の型）のあるものを `out` に出します。直下のフォルダ（1 段だけ）はドメインとして、`out/<ドメイン>` に出し、`out` に全体の目次を書きます。
 - 入口の例外: `entries` に渡したファイルの中では、処理の外でシーンを作ってよい（`R.<domain>.<usecase>.<コース>.<シーン>(…)` を、その入口から入るシーンとして読みます）。理由を、コメントで書いておけます。
-- 設定のファイルがあるとき、Scenes のファイルを渡すと、そのユースケースだけを流します。一緒に渡せる引数は、`generate` が Scenes のファイルと `--config`、`update` がそれに `--relayout` と `--accept-regressed`、`check` が Scenes のファイル、`--config`、`--strict` です。ほかの引数を渡すと、引数の誤り（2）です。
+- 設定のファイルがあるとき、Scenes のファイルを渡すと、そのユースケースだけを流します。一緒に渡せる引数は、`visualize` が Scenes のファイルと `--config`、`update` がそれに `--relayout` と `--accept-regressed`、`check` が Scenes のファイル、`--config`、`--strict` です。ほかの引数を渡すと、引数の誤り（2）です。
 - 知らない欄、型の違う値、必須の欄の不足、読めない設定のファイルも、引数の誤り（2）です。どの欄かを言います。`subjects` で、同じ主語を 2 つの種類に書いたとき（既定の一覧を含めて）も、同じです。
 - 設定のファイルからの import は、`robustive-harness-ts` からのものだけにしてください。
 - 同じ意味の引数で流したときと、図も目次も、1 バイトも違いません。
@@ -233,7 +233,7 @@ rules: {
 
 `rules check` は、写しが無いか、違えば 1 で終わり、`直し方: robustive rules sync を流す` と出します。robustive-harness-ts を上げて規約の文が変わったときも、1 になります。
 
-`check` も、写しを見ます。設定に欄 `rules` があるか、既定の写し先に写しがあるときに、`rules check` と同じことを見て、違えば 1 で終わります。どちらも無ければ、見ません。`generate` と `update` は、写しを見ませんし、書きません。
+`check` も、写しを見ます。設定に欄 `rules` があるか、既定の写し先に写しがあるときに、`rules check` と同じことを見て、違えば 1 で終わります。どちらも無ければ、見ません。`visualize` と `update` は、写しを見ませんし、書きません。
 
 ### scaffold: コードの雛形を作る
 
@@ -603,7 +603,7 @@ export type PlaceOrderScenes = {
 | `goals のシーンの主語が、アクター（…）。バックエンドは／フロントエンドは に直す` | goals のシーンの主語が、アクター（`サービスは…`、`ユーザは…`、`subjects` で足したアクター、`serviceCancelsOrder`）。シーンごとに出す。図は、今までどおりコントロールで、`check` は落とさない | シーンの名前を、システムの側の主語（`バックエンドは…`（`backend…`）か `フロントエンドは…`（`frontend…`））に直す |
 | `目次の印の無い README.md があるので、目次を書かない` | 出力先に、人が書いた `README.md` がある | 目次が要るなら、そのファイルを別の名前にするか、別の出力先を使う |
 
-赤くしたもの（図の誤り。[図の読み方](#図の読み方)）は、1 つずつの警告にせず、`generate`、`update`、`check` は、全部の図を作った（見た）あとに、まとめて一覧にします。種類ごとに、数と、1 つ 1 行（ユースケース、`<コース>/<シーンの鍵>`、出る図のファイルの名前）です。順は、入力のユースケースの順、シーンの並びの順です。1 つも無ければ、何も出しません。この一覧は、終わりの符号を変えません（`check` が、基準に無い赤を `regressed` として落とすのは、標準出力の、基準との違いのほうです）。
+赤くしたもの（図の誤り。[図の読み方](#図の読み方)）は、1 つずつの警告にせず、`visualize`、`update`、`check` は、全部の図を作った（見た）あとに、まとめて一覧にします。種類ごとに、数と、1 つ 1 行（ユースケース、`<コース>/<シーンの鍵>`、出る図のファイルの名前）です。順は、入力のユースケースの順、シーンの並びの順です。1 つも無ければ、何も出しません。この一覧は、終わりの符号を変えません（`check` が、基準に無い赤を `regressed` として落とすのは、標準出力の、基準との違いのほうです）。
 
 ```text
 呼び出し箇所の無い操作（1）:

@@ -149,7 +149,7 @@ describe("作り直しと check（SPEC 5.5 節）", () => {
     }
     const out = join(dir, "check")
     const args = [join(SCENES_DIR, "placeOrder.ts"), "--out", out]
-    expect(run(["generate", ...args], quiet)).toBe(0)
+    expect(run(["visualize", ...args], quiet)).toBe(0)
     writeFileSync(join(out, "placeOrder.robustive.svg"), merged, "utf8")
     expect(run(["check", ...args], quiet)).toBe(0)
     expect(run(["update", ...args], quiet)).toBe(0)
@@ -196,7 +196,7 @@ describe("エディタで、終わりのシーンを分ける・まとめる（S
     // エディタで分けたものも、CLI が、そのまま引き継ぐ。check も 0
     const out = join(dir, "editor")
     const args = [join(SCENES_DIR, "placeOrder.ts"), "--out", out]
-    expect(run(["generate", ...args], quiet)).toBe(0)
+    expect(run(["visualize", ...args], quiet)).toBe(0)
     writeFileSync(join(out, "placeOrder.robustive.svg"), again.svg, "utf8")
     expect(run(["check", ...args], quiet)).toBe(0)
     expect(run(["update", ...args], quiet)).toBe(0)

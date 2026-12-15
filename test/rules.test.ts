@@ -10,7 +10,7 @@ import { ROOT } from "./helpers.js"
 /**
  * 規約の文（rules/typescript.md）の例を、読み手に流す（SPEC 4.9 節）。
  * 例のコードブロックの、すぐ前の行の印 `<!-- example: <例の名前> <good|bad|common> <ファイルの道> -->` を読み、
- * 例ごとに、common のファイルと合わせて、一時のフォルダに書き、`generate` に流す
+ * 例ごとに、common のファイルと合わせて、一時のフォルダに書き、`visualize` に流す
  */
 
 const RULES = join(ROOT, "rules", "typescript.md")
@@ -232,7 +232,7 @@ function unreadOf(stderr: string): UnreadReason[] {
   return reasons
 }
 
-/** 例のファイルを書いて、generate に流す */
+/** 例のファイルを書いて、visualize に流す */
 function runExample(dir: string, files: readonly Block[], usecases: readonly string[]): Outcome {
   for (const f of files) {
     const path = join(dir, f.path)
@@ -242,9 +242,9 @@ function runExample(dir: string, files: readonly Block[], usecases: readonly str
   const config = files.some((f) => f.path === "robustive.config.ts")
   const out = join(dir, "diagrams")
   const args = config
-    ? ["generate", "--config", join(dir, "robustive.config.ts")]
+    ? ["visualize", "--config", join(dir, "robustive.config.ts")]
     : [
-        "generate",
+        "visualize",
         ...usecases.map((u) => join(dir, u)),
         "--source",
         join(dir, "src"),

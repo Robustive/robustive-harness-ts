@@ -27,7 +27,7 @@
 
 ## SPEC の該当の節
 
-[SPEC](../SPEC.md) の 8.5 節、8.4 節。細かい所は [specifications/generate-update-check.md](../specifications/generate-update-check.md)。
+[SPEC](../SPEC.md) の 8.5 節、8.4 節。細かい所は [specifications/visualize-update-check.md](../specifications/visualize-update-check.md)。
 
 ## 追記（2026-12-15）: `generate` を `visualize` に
 

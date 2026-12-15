@@ -83,7 +83,7 @@ const LABEL = "label:actor:ユーザ->boundary:メモの画面"
 describe("位置の引き継ぎ（SPEC 6.3 節）", () => {
   it("何も変わっていなければ、2 回流しても、1 バイトも違わない", () => {
     const { file, out, svg } = setup(scenes("Empty", GOALS))
-    expect(cli(["generate", file, "--out", out]).code).toBe(0)
+    expect(cli(["visualize", file, "--out", out]).code).toBe(0)
     const first = readFileSync(svg, "utf8")
     expect(cli(["update", file, "--out", out]).code).toBe(0)
     expect(readFileSync(svg, "utf8")).toBe(first)
@@ -92,7 +92,7 @@ describe("位置の引き継ぎ（SPEC 6.3 節）", () => {
 
   it("手で直した、記号の升、名前の側、線の文字の t を保つ。--relayout で、全部を置き直す", () => {
     const { file, out, svg } = setup(scenes("Empty", GOALS))
-    cli(["generate", file, "--out", out])
+    cli(["visualize", file, "--out", out])
     const fresh = readFileSync(svg, "utf8")
     edit(svg, GOAL, (r) => (r.at = [7, 5]))
     edit(svg, SCREEN, (r) => (r.name = "above"))
@@ -116,7 +116,7 @@ describe("位置の引き継ぎ（SPEC 6.3 節）", () => {
 
   it("手で横に出した名前（name: right）を保つ。重なる横の名前は、下に戻して知らせる。check は重なりを落とす", () => {
     const { file, out, svg } = setup(scenes("Empty", GOALS))
-    cli(["generate", file, "--out", out])
+    cli(["visualize", file, "--out", out])
     const END = "boundary:goals/システムは保存したことを知らせる"
     edit(svg, END, (r) => (r.name = "right"))
     expect(cli(["check", file, "--out", out]).code).toBe(0)
@@ -135,7 +135,7 @@ describe("位置の引き継ぎ（SPEC 6.3 節）", () => {
 
   it("シーンを足すと、今ある記号は動かず、新しい記号は重ならずに置かれる。check は、作り直す前は deviated（0）", () => {
     const { file, out, svg } = setup(scenes("Empty", GOALS))
-    cli(["generate", file, "--out", out])
+    cli(["visualize", file, "--out", out])
     const before = dataRows(readFileSync(svg, "utf8"))
     writeFileSync(file, scenes(ADDED, GOALS), "utf8")
     const c = cli(["check", file, "--out", out])
@@ -154,7 +154,7 @@ describe("位置の引き継ぎ（SPEC 6.3 節）", () => {
 
   it("シーンを消すと、その記号は消え、ほかは動かない（空いた列は詰めない）", () => {
     const { file, out, svg } = setup(scenes("Empty", GOALS))
-    cli(["generate", file, "--out", out])
+    cli(["visualize", file, "--out", out])
     const before = dataRows(readFileSync(svg, "utf8"))
     writeFileSync(file, scenes("Empty", "Empty"), "utf8")
     const c = cli(["check", file, "--out", out])
@@ -167,9 +167,9 @@ describe("位置の引き継ぎ（SPEC 6.3 節）", () => {
     expect(cli(["check", file, "--out", out]).code).toBe(0)
   })
 
-  it("重なる位置に書き換えたファイルは、check が 1。generate は、そのものだけ置き直して、警告", () => {
+  it("重なる位置に書き換えたファイルは、check が 1。visualize は、そのものだけ置き直して、警告", () => {
     const { file, out, svg } = setup(scenes("Empty", GOALS))
-    cli(["generate", file, "--out", out])
+    cli(["visualize", file, "--out", out])
     const before = dataRows(readFileSync(svg, "utf8"))
     edit(svg, GOAL, (r) => (r.at = [5, 2]))
     const c = cli(["check", file, "--out", out])
@@ -188,7 +188,7 @@ describe("位置の引き継ぎ（SPEC 6.3 節）", () => {
 
   it("形の版が違うファイルは、引き継がずに置き直し、1 行で知らせる", () => {
     const { file, out, svg } = setup(scenes("Empty", GOALS))
-    cli(["generate", file, "--out", out])
+    cli(["visualize", file, "--out", out])
     const fresh = readFileSync(svg, "utf8")
     edit(svg, GOAL, (r) => (r.at = [7, 5]))
     writeFileSync(svg, readFileSync(svg, "utf8").replace(`{"format":2,`, `{"format":1,`), "utf8")
@@ -200,9 +200,9 @@ describe("位置の引き継ぎ（SPEC 6.3 節）", () => {
 })
 
 describe("check（SPEC 8 節）: データの行の中身（形の版 2）", () => {
-  it("記号の名前や、線の行が、定義から作るものと違えば deviated と言い（落とさない）、generate が書き直す", () => {
+  it("記号の名前や、線の行が、定義から作るものと違えば deviated と言い（落とさない）、visualize が書き直す", () => {
     const { file, out, svg } = setup(scenes("Empty", GOALS))
-    cli(["generate", file, "--out", out])
+    cli(["visualize", file, "--out", out])
     const fresh = readFileSync(svg, "utf8")
     edit(svg, SCREEN, (r) => (r.label = "古い名前"))
     const c = cli(["check", file, "--out", out])
@@ -235,7 +235,7 @@ describe("check（SPEC 8 節）", () => {
 
   it("位置だけを直した図は、0。ファイルは書き換えない", () => {
     const { file, out, svg } = setup(scenes("Empty", GOALS))
-    cli(["generate", file, "--out", out])
+    cli(["visualize", file, "--out", out])
     edit(svg, GOAL, (r) => (r.at = [7, 6]))
     const text = readFileSync(svg, "utf8")
     expect(cli(["check", file, "--out", out]).code).toBe(0)
@@ -244,7 +244,7 @@ describe("check（SPEC 8 節）", () => {
 
   it("図が 2 つ以上でも、全部を見てから、符号を決める。ユースケースの名前の順に言う", () => {
     const a = setup(scenes("Empty", GOALS))
-    cli(["generate", a.file, "--out", a.out])
+    cli(["visualize", a.file, "--out", a.out])
     const other = join(dir, "other.ts")
     writeFileSync(
       other,
@@ -332,7 +332,7 @@ export type MemoScenes = {
   it("赤い「呼び出し箇所なし」が、画面のバウンダリに変わると、升と線の文字の t を継ぐ。図は広がらない", () => {
     const a = memoSetup(memo())
     const args = [a.file, "--source", a.src, "--out", a.out]
-    expect(cli(["generate", ...args]).code).toBe(0)
+    expect(cli(["visualize", ...args]).code).toBe(0)
     const before = rowOf(a.svg, UNCALLED)
     const label = `label:actor:ユーザ->${UNCALLED}`
     edit(a.svg, label, (row) => (row.t = 0.4))
@@ -353,7 +353,7 @@ export type MemoScenes = {
   it("シーンの名前を変える（つながりは同じ）と、そのコントロールと、goals の先の「（元の画面）」が、位置を継ぐ", () => {
     const a = memoSetup(memo())
     const args = [a.file, "--source", a.src, "--out", a.out]
-    expect(cli(["generate", ...args]).code).toBe(0)
+    expect(cli(["visualize", ...args]).code).toBe(0)
     const reason = rowOf(a.svg, "control:alternatives/保存できない場合_システムは理由を伝える")
     const goal = rowOf(a.svg, "control:goals/システムは保存したことを知らせる")
     const goalScreen = rowOf(a.svg, "boundary:goals/システムは保存したことを知らせる")
@@ -369,7 +369,7 @@ export type MemoScenes = {
   it("新しいシーンを 1 つ足すと、つながる相手の近くに置かれ、図は大きく広がらない", () => {
     const a = memoSetup(memo())
     const args = [a.file, "--source", a.src, "--out", a.out]
-    expect(cli(["generate", ...args]).code).toBe(0)
+    expect(cli(["visualize", ...args]).code).toBe(0)
     const [cols, rows] = sizeOf(a.svg) as [number, number]
     writeFileSync(
       a.file,

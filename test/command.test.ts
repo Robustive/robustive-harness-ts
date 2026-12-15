@@ -14,7 +14,7 @@ function runCapture(argv: string[]) {
 describe("run", () => {
   it("知らない引数は、断る（符号 2）", () => {
     for (const arg of ["--behavior", "--presentation", "-x"]) {
-      const r = runCapture(["generate", "a.ts", arg])
+      const r = runCapture(["visualize", "a.ts", arg])
       expect(r.code).toBe(2)
       expect(r.stderr).toContain(`知らない引数: ${arg}`)
     }
@@ -25,32 +25,38 @@ describe("run", () => {
     expect(runCapture([]).code).toBe(2)
   })
 
+  it("古い名前 generate は、知らないコマンド（別名にしない。SPEC 8.5 節）", () => {
+    const r = runCapture(["generate", "a.ts"])
+    expect(r.code).toBe(2)
+    expect(r.stderr).toContain("知らないコマンド: generate")
+  })
+
   it("ファイルが無い、値を取る引数に値が無いときは、符号 2", () => {
-    expect(runCapture(["generate"]).code).toBe(2)
-    expect(runCapture(["generate", "a.ts", "--out"]).code).toBe(2)
-    expect(runCapture(["generate", "a.ts", "--project"]).code).toBe(2)
-    expect(runCapture(["generate", "a.ts", "--source", "--out", "x"]).code).toBe(2)
-    expect(runCapture(["generate", "a.ts", "--out", "x", "--out", "y"]).code).toBe(2)
+    expect(runCapture(["visualize"]).code).toBe(2)
+    expect(runCapture(["visualize", "a.ts", "--out"]).code).toBe(2)
+    expect(runCapture(["visualize", "a.ts", "--project"]).code).toBe(2)
+    expect(runCapture(["visualize", "a.ts", "--source", "--out", "x"]).code).toBe(2)
+    expect(runCapture(["visualize", "a.ts", "--out", "x", "--out", "y"]).code).toBe(2)
   })
 
   it("--max-width は、0 以上の整数だけ受ける", () => {
-    expect(runCapture(["generate", "a.ts", "--max-width", "-1"]).code).toBe(2)
-    expect(runCapture(["generate", "a.ts", "--max-width", "wide"]).code).toBe(2)
-    expect(runCapture(["generate", "a.ts", "--max-width=1.5"]).stderr).toContain("--max-width")
+    expect(runCapture(["visualize", "a.ts", "--max-width", "-1"]).code).toBe(2)
+    expect(runCapture(["visualize", "a.ts", "--max-width", "wide"]).code).toBe(2)
+    expect(runCapture(["visualize", "a.ts", "--max-width=1.5"]).stderr).toContain("--max-width")
     // 値が正しければ、引数の誤りにはならない（ファイルが無いので、符号 1）
-    expect(runCapture(["generate", "no/such/file.ts", "--max-width", "0"]).code).toBe(1)
+    expect(runCapture(["visualize", "no/such/file.ts", "--max-width", "0"]).code).toBe(1)
   })
 
   it("--trigger、--navigate、--views は、--source が無ければ断る", () => {
-    const r = runCapture(["generate", "a.ts", "--trigger", "start"])
+    const r = runCapture(["visualize", "a.ts", "--trigger", "start"])
     expect(r.code).toBe(2)
     expect(r.stderr).toContain("--source と一緒に使う")
-    expect(runCapture(["generate", "a.ts", "--views", "Pages"]).code).toBe(2)
-    expect(runCapture(["generate", "a.ts", "--views"]).stderr).toContain("--views に、値が無い")
+    expect(runCapture(["visualize", "a.ts", "--views", "Pages"]).code).toBe(2)
+    expect(runCapture(["visualize", "a.ts", "--views"]).stderr).toContain("--views に、値が無い")
   })
 
   it("読めないファイルは、符号 1", () => {
-    const r = runCapture(["generate", "no/such/file.ts", "--out", "no/such/out"])
+    const r = runCapture(["visualize", "no/such/file.ts", "--out", "no/such/out"])
     expect(r.code).toBe(1)
     expect(r.stderr).toContain("no/such/file.ts")
   })
@@ -58,7 +64,7 @@ describe("run", () => {
   it("--help は、使い方を出す", () => {
     const r = runCapture(["--help"])
     expect(r.code).toBe(0)
-    expect(r.stdout).toContain("robustive generate")
+    expect(r.stdout).toContain("robustive visualize")
   })
 })
 
@@ -107,8 +113,8 @@ export const behavior = {
     "    直し方: order の振る舞いの処理（鍵のある処理）の中に移す\n"
   ].join("")
 
-  it("generate と check の終わりに、一覧を出す（@from のあるシーンも言う）。警告なので、終わりの符号は変えない", () => {
-    const generated = runCapture(["generate", ...args])
+  it("visualize と check の終わりに、一覧を出す（@from のあるシーンも言う）。警告なので、終わりの符号は変えない", () => {
+    const generated = runCapture(["visualize", ...args])
     expect(generated.code).toBe(0)
     expect(generated.stderr.endsWith(list)).toBe(true)
     const checked = runCapture(["check", ...args])
@@ -117,7 +123,7 @@ export const behavior = {
   })
 
   it("--source が無ければ、一覧を出さない", () => {
-    const r = runCapture(["generate", scenes, "--out", join(dir, "plain")])
+    const r = runCapture(["visualize", scenes, "--out", join(dir, "plain")])
     expect(r.code).toBe(0)
     expect(r.stderr).not.toContain("読めなかった、シーンを作る式")
   })

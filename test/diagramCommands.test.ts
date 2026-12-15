@@ -43,7 +43,7 @@ function made(): { file: string; out: string; svg: string } {
   const file = join(dir, `memo${String(n)}.ts`)
   writeFileSync(file, MEMO, "utf8")
   const out = join(dir, `out${String(n)}`)
-  expect(cli(["generate", file, "--out", out]).code).toBe(0)
+  expect(cli(["visualize", file, "--out", out]).code).toBe(0)
   return { file, out, svg: join(out, "memo.robustive.svg") }
 }
 
@@ -211,7 +211,7 @@ export type EndScenes = {
     const file = join(dir, `end${String(n)}.ts`)
     writeFileSync(file, END, "utf8")
     const out = join(dir, `endOut${String(n)}`)
-    expect(cli(["generate", file, "--out", out]).code).toBe(0)
+    expect(cli(["visualize", file, "--out", out]).code).toBe(0)
     const svg = join(out, "end.robustive.svg")
     const ids = () => showJson(svg).nodes.map((x) => x.id)
     const wasSplit = ids().includes(`${END_ID}#2`)

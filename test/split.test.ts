@@ -140,7 +140,7 @@ describe("planDiagrams（図を、操作ごとに分ける。SPEC 5.1 節）", (
   })
 })
 
-describe("分けた図の generate と check（見本のアプリ）", () => {
+describe("分けた図の visualize と check（見本のアプリ）", () => {
   const app = join(SCENES_DIR, "..", "app")
   const out = mkdtempSync(join(tmpdir(), "robustive-split-"))
   afterAll(() => rmSync(out, { recursive: true, force: true }))
@@ -163,7 +163,7 @@ describe("分けた図の generate と check（見本のアプリ）", () => {
   const second = join(out, "placeOrder.ユーザは入荷の知らせを申し込む.robustive.svg")
 
   it("1 つの画面（カート）から 2 つの操作が始まるので、操作ごとに分ける。check は 0", () => {
-    expect(capture(["generate", ...args]).code).toBe(0)
+    expect(capture(["visualize", ...args]).code).toBe(0)
     expect(readdirSync(out).sort()).toEqual([
       "README.md",
       "placeOrder.ユーザは入荷の知らせを申し込む.robustive.svg",
@@ -215,7 +215,7 @@ describe("分けた図の generate と check（見本のアプリ）", () => {
         file,
         "export type XScenes = { basics: { ユーザは押す: {} }; alternatives: {}; goals: {} }\n"
       )
-      expect(capture(["generate", file, "--out", only]).code).toBe(0)
+      expect(capture(["visualize", file, "--out", only]).code).toBe(0)
       const svg = readdirSync(only).find((f) => f.endsWith(".svg"))!
       expect(svg).toBe("x.robustive.svg")
       expect(readFileSync(join(only, svg), "utf8")).toContain('{"format":2,"usecase":"x","cell":')

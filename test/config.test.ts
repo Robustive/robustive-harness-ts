@@ -160,7 +160,7 @@ export default rd.defineConfig({ usecases: "src", out: "docs" })
       const d = freshDir()
       write(join(d, "robustive.config.ts"), `export default ${value}\n`)
       const r = ioOf(d)
-      expect(run(["generate"], r.io)).toBe(2)
+      expect(run(["visualize"], r.io)).toBe(2)
       expect(r.err()).toContain(message)
     }
   })
@@ -220,7 +220,7 @@ export default defineConfig({ usecases: "uc", source: ["src"], out: "docs/diagra
 `
     )
     const byConfig = ioOf(app)
-    expect(run(["generate"], byConfig.io)).toBe(0)
+    expect(run(["visualize"], byConfig.io)).toBe(0)
     const args = join(d, "args")
     for (const [domain, files] of [
       ["account", ["signIn.ts"]],
@@ -229,7 +229,7 @@ export default defineConfig({ usecases: "uc", source: ["src"], out: "docs/diagra
       const r = ioOf(d)
       const code = run(
         [
-          "generate",
+          "visualize",
           ...files.map((f) => join(app, "uc", domain, f)),
           "--source",
           join(app, "src"),
@@ -272,10 +272,10 @@ describe("引数との関係（SPEC 8.2 節）", () => {
   it("Scenes のファイルを渡せば、そのユースケースだけ。設定に無いファイルは、誤り（2）", () => {
     const d = setup()
     const r = ioOf(d)
-    expect(run(["generate", join(d, "uc", "b.ts")], r.io)).toBe(0)
+    expect(run(["visualize", join(d, "uc", "b.ts")], r.io)).toBe(0)
     expect(readdirSync(join(d, "out")).sort()).toEqual(["README.md", "b.robustive.svg"])
     const bad = ioOf(d)
-    expect(run(["generate", join(d, "other.ts")], bad.io)).toBe(2)
+    expect(run(["visualize", join(d, "other.ts")], bad.io)).toBe(2)
     expect(bad.err()).toContain("設定の usecases に無い")
   })
 
@@ -291,16 +291,16 @@ describe("引数との関係（SPEC 8.2 節）", () => {
       ["--project", "tsconfig.json"]
     ]) {
       const r = ioOf(d)
-      expect(run(["generate", ...args], r.io)).toBe(2)
+      expect(run(["visualize", ...args], r.io)).toBe(2)
       expect(r.err()).toContain("があるときは、")
     }
-    // generate は、Scenes のファイルと --config だけ
+    // visualize は、Scenes のファイルと --config だけ
     for (const flag of ["--relayout", "--accept-regressed", "--strict"]) {
       const r = ioOf(d)
-      expect(run(["generate", flag], r.io)).toBe(2)
+      expect(run(["visualize", flag], r.io)).toBe(2)
       expect(r.err()).toContain(`${flag} は`)
     }
-    expect(run(["generate"], ioOf(d).io)).toBe(0)
+    expect(run(["visualize"], ioOf(d).io)).toBe(0)
     // update は、それに --relayout と --accept-regressed
     expect(run(["update", "--relayout"], ioOf(d).io)).toBe(0)
     expect(run(["update", "--accept-regressed", join(d, "uc", "a.ts")], ioOf(d).io)).toBe(0)
@@ -320,7 +320,7 @@ describe("引数との関係（SPEC 8.2 節）", () => {
     const d = setup()
     const elsewhere = freshDir()
     const r = ioOf(elsewhere)
-    expect(run(["generate", "--config", join(d, "robustive.config.ts")], r.io)).toBe(0)
+    expect(run(["visualize", "--config", join(d, "robustive.config.ts")], r.io)).toBe(0)
     expect(readdirSync(join(d, "out")).sort()).toEqual([
       "README.md",
       "a.robustive.svg",
@@ -329,7 +329,7 @@ describe("引数との関係（SPEC 8.2 節）", () => {
     expect(existsSync(join(elsewhere, "out"))).toBe(false)
     expect(run(["check", `--config=${join(d, "robustive.config.ts")}`], ioOf(elsewhere).io)).toBe(0)
     const missing = ioOf(elsewhere)
-    expect(run(["generate", "--config", join(d, "no.config.ts")], missing.io)).toBe(2)
+    expect(run(["visualize", "--config", join(d, "no.config.ts")], missing.io)).toBe(2)
     expect(missing.err()).toContain("--config の設定のファイルが無い")
   })
 
@@ -337,9 +337,9 @@ describe("引数との関係（SPEC 8.2 節）", () => {
     const d = freshDir()
     write(join(d, "a.ts"), scenesOf("A"))
     const none = ioOf(d)
-    expect(run(["generate"], none.io)).toBe(2)
+    expect(run(["visualize"], none.io)).toBe(2)
     expect(none.err()).toContain("Scenes のファイルが無い")
-    expect(run(["generate", join(d, "a.ts"), "--out", join(d, "out")], ioOf(d).io)).toBe(0)
+    expect(run(["visualize", join(d, "a.ts"), "--out", join(d, "out")], ioOf(d).io)).toBe(0)
     expect(readdirSync(join(d, "out")).sort()).toEqual(["README.md", "a.robustive.svg"])
   })
 })

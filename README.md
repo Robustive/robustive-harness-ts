@@ -33,22 +33,22 @@ This produces `dist/cli.js`. At the root of this repository, run `node dist/cli.
 
 The commands that create and compare diagrams are split by role. This keeps an agent from regenerating diagrams without comparing them first.
 
-| Command    | Role                                                                     | Writes files?                         |
-| ---------- | ------------------------------------------------------------------------ | ------------------------------------- |
-| `generate` | Creates the first diagram for a scenario (one Scenes file) that has none | Only creates diagrams that don't exist |
-| `update`   | Compares with the existing diagrams, then regenerates them               | Writes after comparing                |
-| `check`    | Only compares                                                            | Never                                 |
+| Command     | Role                                                                     | Writes files?                          |
+| ----------- | ------------------------------------------------------------------------ | -------------------------------------- |
+| `visualize` | Creates the first diagram for a scenario (one Scenes file) that has none | Only creates diagrams that don't exist |
+| `update`    | Compares with the existing diagrams, then regenerates them               | Writes after comparing                 |
+| `check`     | Only compares                                                            | Never                                  |
 
 If you put a config file (`robustive.config.ts`, [below](#config-file-robustiveconfigts)) at the root of your product, you can run every command without arguments.
 
-### generate: create diagrams for scenarios that have none
+### visualize: create diagrams for scenarios that have none
 
 ```bash
 # Build from the Scenes definitions only
-robustive generate examples/scenes/placeOrder.ts --out diagrams
+robustive visualize examples/scenes/placeOrder.ts --out diagrams
 
 # Also read the code (connections, the screens that receive operations, where goals lead, @entity on type declarations)
-robustive generate \
+robustive visualize \
   examples/app/src/domain/usecases/account/signIn.ts \
   examples/app/src/domain/usecases/shop/placeOrder.ts \
   examples/app/src/domain/usecases/shop/restock.ts \
@@ -63,7 +63,7 @@ robustive generate \
 
 Each use case gets one diagram, `<usecase>.robustive.svg` (`signIn.robustive.svg` for `SignInScenes`). If two or more operations start from one screen, the use case is split into one diagram per operation ([When a diagram is split](#when-a-diagram-is-split)).
 
-- `generate` does not create a diagram for a scenario that already has one. If you name a Scenes file and its diagram already exists, it refuses and writes nothing (exit code 1). Use `update` to regenerate.
+- `visualize` does not create a diagram for a scenario that already has one. If you name a Scenes file and its diagram already exists, it refuses and writes nothing (exit code 1). Use `update` to regenerate.
 - If you don't name any files (and run everything in the config file), it creates diagrams only for scenarios that have none, and skips the rest with a one-line `飛ばした:` ("skipped:") message (exit code 0).
 - Created scenarios appear as `deviated` (no diagram) in a log with the same format as `check`.
 - `--relayout` is not accepted (it is an argument error, exit code 2).
@@ -98,7 +98,7 @@ What appears in the diagram depends on what you pass.
 robustive update examples/scenes/placeOrder.ts --out examples/diagrams
 ```
 
-`update` takes the same arguments as `generate`, plus `--relayout` and `--accept-regressed`. It compares exactly like `check`, prints the same log to standard output, and then rewrites the diagrams and the index.
+`update` takes the same arguments as `visualize`, plus `--relayout` and `--accept-regressed`. It compares exactly like `check`, prints the same log to standard output, and then rewrites the diagrams and the index.
 
 - Positions carry over ([Fixing positions by hand](#fixing-positions-by-hand)). With `--relayout`, everything is laid out again.
 - It also creates diagrams for scenarios that have none (and reports them as `deviated` (no diagram)).
@@ -106,7 +106,7 @@ robustive update examples/scenes/placeOrder.ts --out examples/diagrams
 - **In a terminal, it asks before writing** (`図を作り直しますか？ [Y/n]`, "Regenerate the diagrams? [Y/n]"). If you answer `n`, it exits with 0 without writing anything. When it is not running in a terminal (an agent, CI, a pipe), it writes without asking.
 - It prints `作った: <file>` ("created:") for each file it writes and `消した: <file>` ("deleted:") for each file it deletes. For a regenerated scenario, it deletes diagrams it no longer produces (split diagrams left over after the split changed). It does not delete diagrams of use cases whose definitions are gone (`check` reports them as `deviated`, so a person or an agent deletes them).
 
-Details are in [docs/specifications/generate-update-check.md](docs/specifications/generate-update-check.md) (Japanese).
+Details are in [docs/specifications/visualize-update-check.md](docs/specifications/visualize-update-check.md) (Japanese).
 
 ### check: compare with the baseline and report what changed
 
@@ -114,7 +114,7 @@ Details are in [docs/specifications/generate-update-check.md](docs/specification
 robustive check examples/scenes/placeOrder.ts --out examples/diagrams
 ```
 
-`check` takes the same arguments as `generate`. The baseline is the diagram files and the index in the output folder (committed, and approved by a person in review). `check` builds the diagram contents from the current definitions and code, compares them with the baseline use case by use case, sorts the differences into kinds, and prints them to standard output. Differences that only affect the drawing, such as positions or wrapping, don't count.
+`check` takes the same arguments as `visualize`. The baseline is the diagram files and the index in the output folder (committed, and approved by a person in review). `check` builds the diagram contents from the current definitions and code, compares them with the baseline use case by use case, sorts the differences into kinds, and prints them to standard output. Differences that only affect the drawing, such as positions or wrapping, don't count.
 
 | Label       | Color | Covers                                                                                                                                                                                                                                      |
 | ----------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -160,18 +160,18 @@ How the comparison works and how results are printed is covered in [docs/specifi
 
 ### Index: the list of diagrams
 
-Besides the diagrams, `generate` and `update` write an index (`README.md`) to the output folder. GitHub and similar sites show it when you open the folder. Samples: [examples/diagrams/README.md](examples/diagrams/README.md), [examples/app/diagrams/README.md](examples/app/diagrams/README.md)
+Besides the diagrams, `visualize` and `update` write an index (`README.md`) to the output folder. GitHub and similar sites show it when you open the folder. Samples: [examples/diagrams/README.md](examples/diagrams/README.md), [examples/app/diagrams/README.md](examples/app/diagrams/README.md)
 
-- The first line is a marker (`<!-- robustive: この目次は、generate と update が作る。手で直さない -->`, "this index is written by generate and update; do not edit by hand"). If a `README.md` without the marker already exists, the tool treats it as a person's document, leaves it alone, and warns.
+- The first line is a marker (`<!-- robustive: この目次は、visualize と update が作る。手で直さない -->`, "this index is written by visualize and update; do not edit by hand"). If a `README.md` without the marker already exists, the tool treats it as a person's document, leaves it alone, and warns.
 - The index starts with a summary of errors (red marks), then a section `警告（N）` ("warnings (N)") for unread scene expressions, then a table per use case (`| 図 | 誤り | 作成 | ブランチ | コミット |`: diagram, errors, created, branch, commit). Created, branch, and commit are when the diagram was made and the branch and hash it was made from (only rows for diagrams whose contents changed are rewritten).
 - `check` uses the index's warnings section as the baseline for unread scene expressions.
-- When you have many diagrams, run the tool per folder (such as per domain) with `--out <root>/<folder>`, and add `--root <root>` to also write an overall index at the root (`robustive generate <scenes-file…> --source src --out docs/robustness-diagrams/arrangement --root docs/robustness-diagrams`).
+- When you have many diagrams, run the tool per folder (such as per domain) with `--out <root>/<folder>`, and add `--root <root>` to also write an overall index at the root (`robustive visualize <scenes-file…> --source src --out docs/robustness-diagrams/arrangement --root docs/robustness-diagrams`).
 
 The detailed rules are in [docs/specifications/toc.md](docs/specifications/toc.md) (Japanese).
 
 ### Config file: robustive.config.ts
 
-Put `robustive.config.ts` at the root of your product to keep all the arguments, and the entry points outside the screens, in a file. Then you can run `robustive generate`, `robustive update`, and `robustive check` without arguments (your product's `package.json` only needs `"gen:diagram": "robustive generate"` and `"check": "robustive check"`). Sample: [examples/app/robustive.config.ts](examples/app/robustive.config.ts)
+Put `robustive.config.ts` at the root of your product to keep all the arguments, and the entry points outside the screens, in a file. Then you can run `robustive visualize`, `robustive update`, and `robustive check` without arguments (your product's `package.json` only needs `"gen:diagram": "robustive visualize"` and `"check": "robustive check"`). Sample: [examples/app/robustive.config.ts](examples/app/robustive.config.ts)
 
 ```ts
 import { defineConfig } from "robustive-harness-ts"
@@ -208,7 +208,7 @@ export default defineConfig({
 - Paths are relative to the folder that contains the config file.
 - When `usecases` is a folder, every `.ts` file directly inside it that contains a definition (a `<Name>Scenes` type) is written to `out`. Each folder directly inside it (one level only) is treated as a domain and written to `out/<domain>`, and an overall index is written to `out`.
 - Exception for entry points: inside the files listed in `entries`, you may create scenes outside a handler (`R.<domain>.<usecase>.<course>.<scene>(…)` is read as a scene entered from that entry point). You can leave a comment explaining why.
-- When a config file is present and you pass Scenes files, only those use cases run. The other arguments you may pass are: for `generate`, Scenes files and `--config`; for `update`, those plus `--relayout` and `--accept-regressed`; for `check`, Scenes files, `--config`, and `--strict`. Any other argument is an argument error (2).
+- When a config file is present and you pass Scenes files, only those use cases run. The other arguments you may pass are: for `visualize`, Scenes files and `--config`; for `update`, those plus `--relayout` and `--accept-regressed`; for `check`, Scenes files, `--config`, and `--strict`. Any other argument is an argument error (2).
 - Unknown fields, values of the wrong type, missing required fields, and a config file that can't be read are also argument errors (2). The message names the field. So is a subject written under two kinds in `subjects` (including the defaults).
 - In the config file, import only from `robustive-harness-ts`.
 - The diagrams and the index are byte-for-byte identical to what you get by running with the equivalent arguments.
@@ -239,7 +239,7 @@ If there is no config file, or it has no `rules` field, the rules are copied wit
 
 `rules check` exits with 1 if the copy is missing or differs, and prints `直し方: robustive rules sync を流す` ("how to fix: run robustive rules sync"). It also exits with 1 when an upgrade of robustive-harness-ts changed the coding rules.
 
-`check` looks at the copy too. If the config has a `rules` field, or a copy exists at the default destination, it runs the same check as `rules check` and exits with 1 if they differ. If neither is true, it doesn't look. `generate` and `update` neither look at nor write the copy.
+`check` looks at the copy too. If the config has a `rules` field, or a copy exists at the default destination, it runs the same check as `rules check` and exits with 1 if they differ. If neither is true, it doesn't look. `visualize` and `update` neither look at nor write the copy.
 
 ### scaffold: create code skeletons
 
@@ -619,7 +619,7 @@ Common warnings:
 | `goals のシーンの主語が、アクター（…）。バックエンドは／フロントエンドは に直す` ("the subject of a goal scene is an actor (…); change it to バックエンドは / フロントエンドは") | The subject of a goal scene is an actor (`サービスは…`, `ユーザは…`, an actor added in `subjects`, `serviceCancelsOrder`). Shown once per scene. The diagram shows it as a control as before, and `check` doesn't fail | Rename the scene with a system-side subject: `バックエンドは…` (`backend…`) or `フロントエンドは…` (`frontend…`) |
 | `目次の印の無い README.md があるので、目次を書かない` ("a README.md without the index marker exists, so the index is not written") | The output folder has a `README.md` written by a person | If you need the index, rename that file or use another output folder |
 
-The red items (errors in the diagram; see [Reading a diagram](#reading-a-diagram)) are not reported as individual warnings. `generate`, `update`, and `check` list them all together after they have made (or checked) every diagram. For each kind, the list shows a count and one line per item (the use case, `<course>/<scene-key>`, and the name of the diagram file it appears in). Items are in the order of the input use cases, then the order of the scenes. If there are none, nothing is printed. This list doesn't change the exit code (`check` fails on red marks not in the baseline as `regressed` through the baseline differences on standard output).
+The red items (errors in the diagram; see [Reading a diagram](#reading-a-diagram)) are not reported as individual warnings. `visualize`, `update`, and `check` list them all together after they have made (or checked) every diagram. For each kind, the list shows a count and one line per item (the use case, `<course>/<scene-key>`, and the name of the diagram file it appears in). Items are in the order of the input use cases, then the order of the scenes. If there are none, nothing is printed. This list doesn't change the exit code (`check` fails on red marks not in the baseline as `regressed` through the baseline differences on standard output).
 
 ```text
 呼び出し箇所の無い操作（1）:

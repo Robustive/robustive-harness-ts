@@ -13,11 +13,15 @@ import { FORMAT_VERSION } from "./svg.js"
 export const TOC_FILE = "README.md"
 
 /** 目次の 1 行め（この印の無い README.md は、人の文書として、書き換えない） */
-export const TOC_MARK = "<!-- robustive: この目次は、generate と update が作る。手で直さない -->"
+export const TOC_MARK = "<!-- robustive: この目次は、visualize と update が作る。手で直さない -->"
 
-/** 古い印（道具の名前を改める前のもの）。目次として読むが、書くときは、新しい印にする */
+/**
+ * 古い印（道具の名前を改める前のものと、命令の名前を generate から visualize に改める前のもの）。目次として読むが、
+ * 書くときは、新しい印にする
+ */
 const LEGACY_TOC_MARKS: readonly string[] = [
-  "<!-- robustive-d: この目次は、generate が作る。手で直さない -->"
+  "<!-- robustive-d: この目次は、generate が作る。手で直さない -->",
+  "<!-- robustive: この目次は、generate と update が作る。手で直さない -->"
 ]
 
 /** 1 行めの印（新しいか、古いもの）の長さ。印でなければ null */

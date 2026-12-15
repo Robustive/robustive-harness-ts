@@ -348,7 +348,7 @@ describe("一覧に無い主語の警告（SPEC 4.10 節）", () => {
     ])
   })
 
-  it("generate が、標準エラーに言う（日本語、英語）。設定の subjects に足せば、言わない", () => {
+  it("visualize が、標準エラーに言う（日本語、英語）。設定の subjects に足せば、言わない", () => {
     const d = freshDir()
     const scenes = write(
       join(d, "uc", "stock.ts"),
@@ -364,7 +364,7 @@ export type ReportScenes = {
 }
 `
     )
-    const r = cli(["generate", scenes, "--out", join(d, "out")])
+    const r = cli(["visualize", scenes, "--out", join(d, "out")])
     expect(r.code).toBe(0)
     expect(r.stderr.split("\n").filter((l) => l.includes("一覧に無い"))).toEqual([
       `警告: ${scenes}: StockScenes: basics/倉庫係は数える: 主語「倉庫係」が、一覧に無い。設定の subjects に足す`,
@@ -380,7 +380,7 @@ export default defineConfig({
 })
 `
     )
-    const c = cli(["generate", "--config", join(d, "robustive.config.ts")])
+    const c = cli(["visualize", "--config", join(d, "robustive.config.ts")])
     expect(c.code).toBe(0)
     expect(c.stderr).not.toContain("一覧に無い")
     // 英語の主語のアクターの名前は、一覧に書いた文字の頭を大文字に
@@ -417,7 +417,7 @@ export default defineConfig({
       join(d, "robustive.config.ts"),
       `export default { usecases: "uc", out: "out", subjects: { actor: ["PMO"] } }\n`
     )
-    const r = cli(["generate", "--config", join(d, "robustive.config.ts")])
+    const r = cli(["visualize", "--config", join(d, "robustive.config.ts")])
     expect(r.code).toBe(2)
     expect(r.stderr).toContain("知らない欄: subjects.actor")
   })
@@ -473,7 +473,7 @@ export type CloseEnScenes = {
     expect(goalActorScenes(plain).map((x) => x.scene.key)).not.toContain("倉庫係は棚を閉じる")
   })
 
-  it("generate が、標準エラーに言う。図は、今までどおり（コントロール）。check は 0 のまま", () => {
+  it("visualize が、標準エラーに言う。図は、今までどおり（コントロール）。check は 0 のまま", () => {
     const d = freshDir()
     write(join(d, "uc", "close.ts"), GOALS)
     const scenes = "uc/close.ts"
@@ -488,7 +488,7 @@ export default defineConfig({
 `
     )
     const config = join(d, "robustive.config.ts")
-    const g = cli(["generate", "--config", config])
+    const g = cli(["visualize", "--config", config])
     expect(g.code).toBe(0)
     const tail = "バックエンドは／フロントエンドは に直す"
     expect(goalWarnings(g.stderr)).toEqual([
@@ -517,7 +517,7 @@ export default defineConfig({
   it("一覧に無い主語の goals は、一覧に無い主語の警告だけ", () => {
     const d = freshDir()
     const scenes = write(join(d, "uc", "close.ts"), GOALS)
-    const r = cli(["generate", scenes, "--out", join(d, "out")])
+    const r = cli(["visualize", scenes, "--out", join(d, "out")])
     expect(r.code).toBe(0)
     expect(goalWarnings(r.stderr).some((l) => l.includes("倉庫係"))).toBe(false)
     expect(r.stderr).toContain("主語「倉庫係」が、一覧に無い")
@@ -605,7 +605,7 @@ export const behavior = {
     write(join(d, "src", "order.behavior.ts"), BEHAVIOR)
     write(join(d, "src", "Order.tsx"), "trigger(R.shop.order.basics.userClicksOrder())\n")
     const args = [join(d, "order.ts"), "--source", join(d, "src"), "--out", join(d, "diagrams")]
-    expect(cli(["generate", ...args]).code).toBe(0)
+    expect(cli(["visualize", ...args]).code).toBe(0)
     return { d, args, write: (f: string, t: string) => write(join(d, "src", f), t) }
   }
 

@@ -234,7 +234,7 @@ describe("check も、規約の写しを見る（SPEC 8.3 節）", () => {
       join(d, "robustive.config.ts"),
       `export default { usecases: "src", out: "docs"${rules === undefined ? "" : `, rules: ${rules}`} }\n`
     )
-    expect(runIn(d, ["generate"]).code).toBe(0)
+    expect(runIn(d, ["visualize"]).code).toBe(0)
     return d
   }
 
@@ -272,9 +272,9 @@ describe("check も、規約の写しを見る（SPEC 8.3 節）", () => {
     expect(r.stderr).toContain("規約の写しが、今の規約の文と違う")
     // Scenes のファイルを渡して絞ったときも、見る
     expect(runIn(d, ["check", join(d, "src/order.ts")], next).code).toBe(1)
-    // generate は、見ないし、書かない
+    // visualize は、見ないし、書かない
     const before = readFileSync(copyIn(d), "utf8")
-    const g = runIn(d, ["generate"], next)
+    const g = runIn(d, ["visualize"], next)
     expect(g.code).toBe(0)
     expect(g.stdout + g.stderr).not.toContain(RULES_FILE)
     expect(readFileSync(copyIn(d), "utf8")).toBe(before)
@@ -294,7 +294,7 @@ describe("check も、規約の写しを見る（SPEC 8.3 節）", () => {
     const d = freshDir()
     const file = write(join(d, "order.ts"), scenes)
     const out = join(d, "docs")
-    expect(runIn(d, ["generate", file, "--out", out]).code).toBe(0)
+    expect(runIn(d, ["visualize", file, "--out", out]).code).toBe(0)
     expect(runIn(d, ["check", file, "--out", out]).code).toBe(0)
     expect(runIn(d, ["rules", "sync"]).code).toBe(0)
     expect(runIn(d, ["check", file, "--out", out]).code).toBe(0)

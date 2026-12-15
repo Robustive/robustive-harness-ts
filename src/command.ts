@@ -90,17 +90,17 @@ import {
 } from "./core/sceneName.js"
 import { collectSourceFiles } from "./read/source.js"
 
-export const USAGE = `使い方: robustive generate <Scenes のファイル…> [--source <フォルダかファイル…>] [--project <tsconfig>]
+export const USAGE = `使い方: robustive visualize <Scenes のファイル…> [--source <フォルダかファイル…>] [--project <tsconfig>]
                    [--trigger <名前>] [--navigate <名前>] [--views <名前>] [--out <フォルダ>] [--max-width <数>]
                    [--root <フォルダ>] [--entry "<バウンダリ>=<アクター>:<ファイルかフォルダ>"]…
-        robustive update <generate と同じ引数> [--relayout] [--accept-regressed]
-        robustive check <generate と同じ引数> [--strict]
-        robustive generate|update|check [<Scenes のファイル…>] [--config <設定のファイル>]
+        robustive update <visualize と同じ引数> [--relayout] [--accept-regressed]
+        robustive check <visualize と同じ引数> [--strict]
+        robustive visualize|update|check [<Scenes のファイル…>] [--config <設定のファイル>]
                    [--relayout、--accept-regressed（update だけ）] [--strict（check だけ）]
         robustive rules sync|check [--config <設定のファイル>]
         robustive scaffold [<Scenes のファイル…>] [--config <設定のファイル>]
 
-  generate                       図の無いシナリオの図だけを、初めて作る。図がもうあるシナリオを、名指し（Scenes の
+  visualize                      図の無いシナリオの図だけを、初めて作る。図がもうあるシナリオを、名指し（Scenes の
                                  ファイルを渡す）すれば断り（1）、名指ししなければ、1 行で言って飛ばす（0）。作り直すのは
                                  update。作ったシナリオは、check と同じ形のログに、deviated（図が無い）と出る
   update                         check と同じに比べ、同じログを出してから、図と目次を作り直す（位置は引き継ぐ。図の無い
@@ -396,7 +396,7 @@ export function run(argv: readonly string[], io: Io): number {
   }
   if (command === "rules") return runRules(rest, io)
   if (command === "scaffold") return runScaffold(rest, io)
-  if (command !== "generate" && command !== "update" && command !== "check") {
+  if (command !== "visualize" && command !== "update" && command !== "check") {
     io.stderr(command === undefined ? USAGE : `知らないコマンド: ${command}\n\n${USAGE}`)
     return 2
   }
@@ -409,9 +409,9 @@ export function run(argv: readonly string[], io: Io): number {
 }
 
 /** 図を作る・比べる命令（SPEC 8.5 節） */
-type DiagramsCommand = "generate" | "update" | "check"
+type DiagramsCommand = "visualize" | "update" | "check"
 
-/** generate、update、check の本体 */
+/** visualize、update、check の本体 */
 function runDiagrams(command: DiagramsCommand, args: readonly string[], io: Io): number {
   // --strict は、check だけ（SPEC 8.4 節）。--accept-regressed は、update だけ（SPEC 8.5 節）。--relayout は、update だけ
   const strict = args.includes("--strict")
@@ -427,8 +427,8 @@ function runDiagrams(command: DiagramsCommand, args: readonly string[], io: Io):
     }
     if (command !== "update" && rest.includes("--relayout")) {
       throw new UsageError(
-        command === "generate"
-          ? "generate に --relayout は渡せない（今ある図を置き直すのは、robustive update --relayout）"
+        command === "visualize"
+          ? "visualize に --relayout は渡せない（今ある図を置き直すのは、robustive update --relayout）"
           : "check に --relayout は渡せない（check は書き換えない。置き直すのは、robustive update --relayout）"
       )
     }
@@ -440,7 +440,7 @@ function runDiagrams(command: DiagramsCommand, args: readonly string[], io: Io):
     }
     throw e
   }
-  if (command === "generate") return generate(parsed.runs, parsed.named, io)
+  if (command === "visualize") return visualize(parsed.runs, parsed.named, io)
   if (command === "update") return update(parsed.runs, accept, io)
 
   // 設定のファイルで、ドメインごとに分けたときは、組ごとに流す（引数で、ドメインごとに流すのと同じ）。全部を流してから、符号を決める
@@ -1324,11 +1324,11 @@ const onlyUsecases = (read: LoadResult, names: ReadonlySet<string>): LoadResult 
       }
 
 /**
- * `generate`（SPEC 8.5 節）: 図の無いシナリオの図だけを、初めて作る。図がもうあるシナリオ（出力先に、そのユースケースの
+ * `visualize`（SPEC 8.5 節）: 図の無いシナリオの図だけを、初めて作る。図がもうあるシナリオ（出力先に、そのユースケースの
  * 図のファイルが 1 つでもある）は、作らない。名指し（named）なら、断る（1。何も書かない）。名指しでなければ、1 行で
  * 言って飛ばす。作ったシナリオは、check と同じ形のログに、deviated（図が無い）と出る（符号は変えない）
  */
-function generate(runs: readonly GenerateOptions[], named: boolean, io: Io): number {
+function visualize(runs: readonly GenerateOptions[], named: boolean, io: Io): number {
   let code = 0
   const loaded: { options: GenerateOptions; read: LoadResult }[] = []
   for (const options of runs) {
@@ -1539,7 +1539,7 @@ function check(options: GenerateOptions, io: Io): CheckOutcome {
     const dataOf = (fileName: string): DiagramData | null =>
       baseline.find((b) => b.fileName === fileName)?.data ?? null
 
-    // 今の図の中身（generate と同じ作り方。記号の形とエンティティの組は、今のファイルから引き継ぐ）
+    // 今の図の中身（visualize と同じ作り方。記号の形とエンティティの組は、今のファイルから引き継ぐ）
     const result = generateDiagrams(usecase, facts, maxWidth, (part) => {
       const data = dataOf(part.fileName)
       return data !== null && data.start === part.start ? previousLayoutOf(data) : undefined

@@ -176,7 +176,7 @@ describe("位置の引き継ぎと、check（SPEC 6.2 節、6.3 節、8 節）",
 
   it("--relayout では、選び直す（reserveSeat は、まとめた形に戻る）", () => {
     const args = [join(SCENES_DIR, "reserveSeat.ts"), "--out", dir]
-    expect(run(["generate", ...args], quiet)).toBe(0)
+    expect(run(["visualize", ...args], quiet)).toBe(0)
     writeFileSync(join(dir, "reserveSeat.robustive.svg"), splitRes, "utf8")
     expect(run(["check", ...args], quiet)).toBe(0)
     expect(run(["update", ...args], quiet)).toBe(0)
@@ -324,10 +324,10 @@ describe("ダブルクリックを自分で数える、重ねて放してまと�
       if (result.kind !== "merged") throw new Error(`まとまらない: ${result.kind}`)
       expect(actorsOf(result.svg)).toEqual(["actor:ユーザ"])
       expect(result.model.layout.at.get("actor:ユーザ")).toEqual(cell)
-      // check が 0、generate（--relayout なし）で変わらない
+      // check が 0、visualize（--relayout なし）で変わらない
       const out = join(dir, `onto-${onto.replace(/[:#]/g, "_")}`)
       const args = [join(SCENES_DIR, "reserveSeat.ts"), "--out", out]
-      expect(run(["generate", ...args], quiet)).toBe(0)
+      expect(run(["visualize", ...args], quiet)).toBe(0)
       writeFileSync(join(out, "reserveSeat.robustive.svg"), result.svg, "utf8")
       expect(run(["check", ...args], quiet)).toBe(0)
       expect(run(["update", ...args], quiet)).toBe(0)

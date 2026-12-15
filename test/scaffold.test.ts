@@ -531,7 +531,7 @@ describe("check の、まだ書いていない印（SPEC 8.4 節）", () => {
   /** 図まで作った見本（印は、scaffold の作った behavior とフロントの choreography にある） */
   const prepared = (): string => {
     const d = setup()
-    expect(run(["generate"], ioOf(d).io)).toBe(0)
+    expect(run(["visualize"], ioOf(d).io)).toBe(0)
     return d
   }
 
@@ -613,7 +613,7 @@ export const j = (x: string) => {
       "誤り: --strict: まだ書いていない印（NotImplementedYet）が残っている（6）\n直し方: まだ書いていない所を書き、印の throw を消す\n"
     )
     expect(strict.err()).not.toContain("robustive update")
-    // update と generate の出力は、印で変わらない
+    // update と visualize の出力は、印で変わらない
     const update = ioOf(d)
     expect(run(["update"], update.io)).toBe(0)
     expect(update.out()).not.toContain("まだ書いていない")

@@ -212,7 +212,7 @@ export const go = () => R.auth.signIn.basics.システムはアカウントを�
     const io = { stdout: () => undefined, stderr: (t: string) => stderr.push(t) }
     const args = [scenes, "--source", src, "--out", out]
     // 入口として渡さなければ、両方のファイルの式を言う
-    expect(run(["generate", ...args], io)).toBe(0)
+    expect(run(["visualize", ...args], io)).toBe(0)
     expect(stderr.join("")).toContain("読めなかった、シーンを作る式（2）")
     stderr.length = 0
     // 入口として渡せば（--source にも入っている）、そのファイルの式だけ、言わない
@@ -309,12 +309,12 @@ describe("CLI の --entry", () => {
   it("形が違えば、使い方の誤り（2）", () => {
     const stderr: string[] = []
     const io = { stdout: () => undefined, stderr: (t: string) => stderr.push(t) }
-    expect(run(["generate", "a.ts", "--entry", "MCP:src"], io)).toBe(2)
+    expect(run(["visualize", "a.ts", "--entry", "MCP:src"], io)).toBe(2)
     expect(stderr.join("")).toContain("--entry の形が違う")
     expect(run(["update", "a.ts", "--entry"], io)).toBe(2)
   })
 
-  it("generate と check が、入口を読む（check は 0。入口を外すと、ずれ（deviated）を言う。落とさない）", () => {
+  it("visualize と check が、入口を読む（check は 0。入口を外すと、ずれ（deviated）を言う。落とさない）", () => {
     const scenes = join(dir, "restock.ts")
     writeFileSync(
       scenes,
@@ -333,7 +333,7 @@ describe("CLI の --entry", () => {
     const out = join(dir, "out")
     const io = { stdout: () => undefined, stderr: () => undefined }
     const args = [scenes, "--entry", `Timer=サービス:${job}`, "--out", out]
-    expect(run(["generate", ...args], io)).toBe(0)
+    expect(run(["visualize", ...args], io)).toBe(0)
     expect(run(["check", ...args], io)).toBe(0)
     const stdout: string[] = []
     expect(run(["check", scenes, "--out", out], { ...io, stdout: (t) => stdout.push(t) })).toBe(0)

@@ -100,7 +100,7 @@ describe("見本のエンティティ（共有と分割の両方が出る）", (
   })
 })
 
-describe("generate と update のコマンド", () => {
+describe("visualize と update のコマンド", () => {
   const out = mkdtempSync(join(tmpdir(), "robustive-"))
   afterAll(() => rmSync(out, { recursive: true, force: true }))
 
@@ -108,7 +108,7 @@ describe("generate と update のコマンド", () => {
     const stdout: string[] = []
     const stderr: string[] = []
     const code = run(
-      ["generate", ...exampleFiles().map((f) => join(SCENES_DIR, f)), "--out", out],
+      ["visualize", ...exampleFiles().map((f) => join(SCENES_DIR, f)), "--out", out],
       {
         stdout: (t) => stdout.push(t),
         stderr: (t) => stderr.push(t)
@@ -175,11 +175,11 @@ describe("見本のアプリの図（コードから読む。文の見本と、1
   const out = mkdtempSync(join(tmpdir(), "robustive-app-"))
   afterAll(() => rmSync(out, { recursive: true, force: true }))
 
-  it("generate --source --project --entry の結果が、examples/app/diagrams と同じ。標準エラーは、終わりの一覧（呼び出し箇所の無い操作）だけ", () => {
+  it("visualize --source --project --entry の結果が、examples/app/diagrams と同じ。標準エラーは、終わりの一覧（呼び出し箇所の無い操作）だけ", () => {
     const stderr: string[] = []
     const code = run(
       [
-        "generate",
+        "visualize",
         join(app, "src/domain/usecases/account/signIn.ts"),
         join(app, "src/domain/usecases/shop/placeOrder.ts"),
         join(app, "src/domain/usecases/shop/restock.ts"),
@@ -227,7 +227,7 @@ describe("英語の見本のアプリの図（examples/app-en。SPEC 4.10 節。
     const app = join(work, "app-en")
     cpSync(en, app, { recursive: true, filter: (src) => !src.startsWith(join(en, "diagrams")) })
     const stderr: string[] = []
-    const code = run(["generate", "--config", join(app, "robustive.config.ts")], {
+    const code = run(["visualize", "--config", join(app, "robustive.config.ts")], {
       stdout: () => undefined,
       stderr: (t) => stderr.push(t)
     })

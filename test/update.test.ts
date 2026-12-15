@@ -4,7 +4,7 @@ import { join } from "node:path"
 import { afterAll, describe, expect, it } from "vitest"
 import { REGENERATE_QUESTION, run, type Io } from "../src/command.js"
 
-// generate、update、check の役目（SPEC 8.5 節）
+// visualize、update、check の役目（SPEC 8.5 節）
 
 const root = mkdtempSync(join(tmpdir(), "robustive-update-"))
 afterAll(() => rmSync(root, { recursive: true, force: true }))
@@ -63,7 +63,7 @@ const asker = (answer: string | null) => {
 
 /**
  * 見本のプロダクト（order と cart の 2 つのシナリオ。カートの画面は、まだ無い: 赤）。設定のファイルも置く。
- * made なら、generate で、図を作っておく
+ * made なら、visualize で、図を作っておく
  */
 function product(made = true) {
   const d = join(root, `p${++n}`)
@@ -81,7 +81,7 @@ function product(made = true) {
   const cart = join(d, "uc", "cart.ts")
   /** 設定を使わない、引数だけの形（両方のシナリオ） */
   const args = [order, cart, "--source", join(d, "src"), "--out", out]
-  if (made) expect(cli(["generate", ...args]).code).toBe(0)
+  if (made) expect(cli(["visualize", ...args]).code).toBe(0)
   return {
     d,
     out,
@@ -97,12 +97,12 @@ function product(made = true) {
   }
 }
 
-describe("generate: 図の無いシナリオの図だけを作る（SPEC 8.5 節）", () => {
+describe("visualize: 図の無いシナリオの図だけを作る（SPEC 8.5 節）", () => {
   it("名指しして、図がもうあれば、断る（1）。何も書かない。update を使うように言う", () => {
     const p = product()
     p.write("Cart.tsx", CART_SCREEN)
     const before = [p.read("order"), p.read("cart"), p.toc()]
-    const r = cli(["generate", ...p.args])
+    const r = cli(["visualize", ...p.args])
     expect(r.code).toBe(1)
     expect(r.stderr).toContain(
       `誤り: ${p.order}: order の図は、もうある（${p.svg("order")}）。作り直すのは、robustive update を使う\n`
@@ -111,12 +111,12 @@ describe("generate: 図の無いシナリオの図だけを作る（SPEC 8.5 節
     expect(r.stdout).toBe("")
     expect([p.read("order"), p.read("cart"), p.toc()]).toEqual(before)
     // 設定があって、Scenes のファイルを渡すのも、名指し
-    const one = cli(["generate", p.cart, ...p.config])
+    const one = cli(["visualize", p.cart, ...p.config])
     expect(one.code).toBe(1)
     expect(one.stderr).toContain("cart の図は、もうある")
     // 1 つでも、もうあれば、無いほうも作らない
     rmSync(p.svg("cart"))
-    expect(cli(["generate", ...p.args]).code).toBe(1)
+    expect(cli(["visualize", ...p.args]).code).toBe(1)
     expect(existsSync(p.svg("cart"))).toBe(false)
   })
 
@@ -126,7 +126,7 @@ describe("generate: 図の無いシナリオの図だけを作る（SPEC 8.5 節
     // order は、定義から作るものと違うが、もうあるので、書き換えない
     p.write("Order.tsx", "\n")
     const order = p.read("order")
-    const r = cli(["generate", ...p.config])
+    const r = cli(["visualize", ...p.config])
     expect(r.code).toBe(0)
     // 道は、設定のファイルのあるフォルダから見たものを、流したフォルダから見たものに直したもの
     expect(r.stdout).toMatch(
@@ -141,7 +141,7 @@ describe("generate: 図の無いシナリオの図だけを作る（SPEC 8.5 節
     expect(p.read("order")).toBe(order)
     // 全部あれば、飛ばすだけ。何も書かない
     const toc = p.toc()
-    const again = cli(["generate", ...p.config])
+    const again = cli(["visualize", ...p.config])
     expect(again.code).toBe(0)
     expect(
       again.stdout
@@ -165,27 +165,27 @@ describe("generate: 図の無いシナリオの図だけを作る（SPEC 8.5 節
     writeFileSync(signIn, scenes("SignIn"))
     writeFileSync(google, scenes("SignInWithGoogle"))
     const out = join(d, "out")
-    expect(cli(["generate", google, "--out", out]).code).toBe(0)
+    expect(cli(["visualize", google, "--out", out]).code).toBe(0)
     // signIn. で始まる名前でも、中身が別のシナリオの図は、signIn の図でない
     writeFileSync(
       join(out, "signIn.other.robustive.svg"),
       readFileSync(join(out, "signInWithGoogle.robustive.svg"), "utf8")
     )
-    const r = cli(["generate", signIn, "--out", out])
+    const r = cli(["visualize", signIn, "--out", out])
     expect(r.code).toBe(0)
     expect(r.stdout).toContain(`作った: ${join(out, "signIn.robustive.svg")}\n`)
-    expect(cli(["generate", signIn, "--out", out]).code).toBe(1)
+    expect(cli(["visualize", signIn, "--out", out]).code).toBe(1)
   })
 
   it("--relayout、--accept-regressed、--strict は、使い方の誤り（2）", () => {
     const p = product(false)
-    const relayout = cli(["generate", ...p.args, "--relayout"])
+    const relayout = cli(["visualize", ...p.args, "--relayout"])
     expect(relayout.code).toBe(2)
     expect(relayout.stderr).toContain(
-      "誤り: generate に --relayout は渡せない（今ある図を置き直すのは、robustive update --relayout）"
+      "誤り: visualize に --relayout は渡せない（今ある図を置き直すのは、robustive update --relayout）"
     )
-    expect(cli(["generate", ...p.args, "--accept-regressed"]).code).toBe(2)
-    expect(cli(["generate", ...p.config, "--relayout"]).code).toBe(2)
+    expect(cli(["visualize", ...p.args, "--accept-regressed"]).code).toBe(2)
+    expect(cli(["visualize", ...p.config, "--relayout"]).code).toBe(2)
     expect(existsSync(p.out)).toBe(false)
   })
 })

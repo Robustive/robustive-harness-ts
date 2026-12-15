@@ -1,4 +1,4 @@
-<!-- robustive: この目次は、generate と update が作る。手で直さない -->
+<!-- robustive: この目次は、visualize と update が作る。手で直さない -->
 # ロバストネス図
 
 ## 誤り（1）

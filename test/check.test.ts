@@ -350,7 +350,7 @@ export const behavior = {
   [A.ユーザは取り消す]: () => scenario.just(scenario.alternatives.システムは取り消す())
 }
 `
-  /** 見本のプロダクト（取り消しは、画面から呼ばれていない: 赤）。generate して、基準を作る */
+  /** 見本のプロダクト（取り消しは、画面から呼ばれていない: 赤）。visualize して、基準を作る */
   const product = () => {
     const d = join(root, `p${++n}`)
     mkdirSync(join(d, "src"), { recursive: true })
@@ -358,7 +358,7 @@ export const behavior = {
     writeFileSync(join(d, "src", "order.behavior.ts"), BEHAVIOR)
     writeFileSync(join(d, "src", "Order.tsx"), "trigger(R.shop.order.basics.ユーザは押す())\n")
     const args = [join(d, "order.ts"), "--source", join(d, "src"), "--out", join(d, "diagrams")]
-    expect(cli(["generate", ...args]).code).toBe(0)
+    expect(cli(["visualize", ...args]).code).toBe(0)
     return {
       d,
       args,
@@ -609,9 +609,9 @@ export const behavior = {
       expect(cli(["check", join(p.d, "order.ts"), "--config", config, "--strict"]).code).toBe(1)
     })
 
-    it("generate と update に --strict を渡すと、使い方の誤り（2）", () => {
+    it("visualize と update に --strict を渡すと、使い方の誤り（2）", () => {
       const p = product()
-      for (const command of ["generate", "update"]) {
+      for (const command of ["visualize", "update"]) {
         const r = cli([command, ...p.args, "--strict"])
         expect(r.code).toBe(2)
         expect(r.stderr).toContain("誤り: --strict は、check だけに渡せる")
@@ -652,8 +652,8 @@ export const behavior = {
       )
     })
 
-    it("初めて作ると deviated（図が無い）。generate でも update でも", () => {
-      for (const command of ["generate", "update"]) {
+    it("初めて作ると deviated（図が無い）。visualize でも update でも", () => {
+      for (const command of ["visualize", "update"]) {
         const p = product()
         rmSync(p.out, { recursive: true })
         const r = cli([command, ...p.args])
@@ -701,7 +701,7 @@ describe("update は、作り直したユースケースの、もう作らない
     writeFileSync(signIn, scenes("SignIn"))
     writeFileSync(google, scenes("SignInWithGoogle"))
     const out = join(d, "diagrams")
-    expect(run(["generate", signIn, google, "--out", out], io)).toBe(0)
+    expect(run(["visualize", signIn, google, "--out", out], io)).toBe(0)
     // 前の分け方の図（分けた図の名前）が、残っているとする。中身は signIn のもの
     const stale = join(out, "signIn.ユーザは押す.robustive.svg")
     writeFileSync(stale, readFileSync(join(out, "signIn.robustive.svg"), "utf8"))
@@ -725,7 +725,7 @@ describe("update は、作り直したユースケースの、もう作らない
     const signIn = join(d, "signIn.ts")
     const out = join(d, "gone")
     const google = join(d, "signInWithGoogle.ts")
-    expect(run(["generate", signIn, google, "--out", out], io)).toBe(0)
+    expect(run(["visualize", signIn, google, "--out", out], io)).toBe(0)
     expect(run(["update", signIn, "--out", out], io)).toBe(0)
     expect(existsSync(join(out, "signInWithGoogle.robustive.svg"))).toBe(true)
     const stdout: string[] = []
