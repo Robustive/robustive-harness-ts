@@ -1,4 +1,4 @@
-import type { Subject } from "./model.js"
+import type { SceneDef, Subject, UsecaseDef } from "./model.js"
 
 /**
  * 条件の切れ目。`GoogleOAuthの場合_…` も `アカウントがない場合_…` もあるので、`の` を含めず `場合_` で切る。
@@ -6,28 +6,183 @@ import type { Subject } from "./model.js"
  */
 const CONDITION_MARK = "場合_"
 
-const SUBJECTS: readonly (readonly [string, Subject])[] = [
-  ["ユーザは", "user"],
-  ["システムは", "system"],
-  ["サービスは", "service"]
-]
-
-export interface SceneName {
-  /** 初めの `場合_` の、`_` より前（`アカウントがない場合`）。無ければ null */
-  readonly condition: string | null
-  /** 条件と `_` を除いた残り */
-  readonly body: string
-  readonly subject: Subject
+/** 主語の一覧（SPEC 4.10 節）。種類ごとに、書いた順、重なり無し */
+export interface SubjectList {
+  readonly actors: readonly string[]
+  readonly frontend: readonly string[]
+  readonly backend: readonly string[]
+  /** 動く側を言わない、システム */
+  readonly system: readonly string[]
 }
 
-/** シーンの名前を、条件と本体に分け、本体の頭から主語を取る（SPEC 4.1 節） */
-export function splitSceneName(key: string): SceneName {
+/** 設定のファイルの `subjects`（SPEC 8.2 節）。既定の一覧に、足す */
+export interface SubjectsSetting {
+  readonly actors?: readonly string[]
+  readonly frontend?: readonly string[]
+  readonly backend?: readonly string[]
+}
+
+/**
+ * 既定の一覧（SPEC 4.10 節。設定に書かなくても、効く）。アクターの既定（`ユーザ`、`user`）は、画面から操作する
+ * アクター（`ユーザは` のシーン。SPEC 4.4 節）
+ */
+export const DEFAULT_SUBJECTS: SubjectList = {
+  actors: ["ユーザ", "user"],
+  frontend: ["フロントエンド", "frontend"],
+  backend: ["バックエンド", "backend"],
+  system: ["システム", "system"]
+}
+
+const KINDS = ["actors", "frontend", "backend", "system"] as const
+type Kind = (typeof KINDS)[number]
+
+/** 一覧の中で、同じ主語と見るための形（英語の形の主語は、大文字と小文字を区別しない） */
+const subjectKey = (s: string): string => (isEnglishName(s) ? s.toLowerCase() : s)
+
+/** 既定の一覧に、設定の `subjects` を足す（種類ごとに、既定のあとに、書いた順。重なりは 1 つ） */
+export function subjectListOf(setting: SubjectsSetting | undefined): SubjectList {
+  const add = (base: readonly string[], extra: readonly string[] | undefined): string[] => {
+    const out = [...base]
+    for (const s of extra ?? []) {
+      if (!out.some((o) => subjectKey(o) === subjectKey(s))) out.push(s)
+    }
+    return out
+  }
+  return {
+    actors: add(DEFAULT_SUBJECTS.actors, setting?.actors),
+    frontend: add(DEFAULT_SUBJECTS.frontend, setting?.frontend),
+    backend: add(DEFAULT_SUBJECTS.backend, setting?.backend),
+    system: [...DEFAULT_SUBJECTS.system]
+  }
+}
+
+/** 2 つ以上の種類に書かれた主語（既定を含めて。見つけた順）と、その種類 */
+export function subjectConflicts(list: SubjectList): { subject: string; kinds: Kind[] }[] {
+  const out: { subject: string; kinds: Kind[] }[] = []
+  for (const kind of KINDS) {
+    for (const s of list[kind]) {
+      const kinds = KINDS.filter((k) => list[k].some((o) => subjectKey(o) === subjectKey(s)))
+      if (kinds.length >= 2 && !out.some((o) => subjectKey(o.subject) === subjectKey(s))) {
+        out.push({ subject: s, kinds })
+      }
+    }
+  }
+  return out
+}
+
+/** 英語の形の名前か（ASCII の英数字と `_` だけ。SPEC 4.10 節） */
+export function isEnglishName(name: string): boolean {
+  return /^[A-Za-z0-9_]+$/.test(name)
+}
+
+/**
+ * キャメルケースの名前を、語に分ける（SPEC 4.10 節）。切れ目は、小文字（か数字）から大文字へ変わる所と、
+ * 大文字の並びのあとに小文字が来る所の、手前。`_` も切れ目（語に含めない）
+ */
+export function englishWords(name: string): string[] {
+  const words: string[] = []
+  for (const part of name.split("_")) {
+    const m = part.match(/[A-Z]+(?![a-z])|[A-Z]?[a-z0-9]+|[A-Z]+|[0-9]+/g)
+    if (m) words.push(...m)
+  }
+  return words
+}
+
+const isAllUpper = (w: string): boolean => /[A-Z]/.test(w) && w === w.toUpperCase()
+const capitalize = (w: string): string => w.charAt(0).toUpperCase() + w.slice(1)
+
+/**
+ * キャメルケースの名前を、図に出す文字にする（SPEC 4.10 節）。語を空白でつなぐ。頭の語は、頭を大文字に。
+ * ほかは、小文字に。全部が大文字の語（`ID`、`MCP`）は、そのまま。head が false なら、頭の語も、ほかと同じ
+ */
+export function englishText(name: string, head = true): string {
+  return englishWords(name)
+    .map((w, i) => (isAllUpper(w) ? w : i === 0 && head ? capitalize(w) : w.toLowerCase()))
+    .join(" ")
+}
+
+export interface SceneName {
+  /**
+   * 条件。日本語は、初めの `場合_` の、`_` より前（`アカウントがない場合`）。英語の形は、初めの `_` より前を、
+   * 図に出す文字にしたもの（`Account exists`）。無ければ null
+   */
+  readonly condition: string | null
+  /** 条件と `_` を除いた残り。英語の形は、図に出す文字にしたもの（`User clicks sign in button`） */
+  readonly body: string
+  readonly subject: Subject
+  /**
+   * 主語の名前。一覧にある主語は、一覧に書いた文字。一覧に無い主語は、名前の中の文字。主語の形が無ければ null
+   */
+  readonly subjectName: string | null
+}
+
+/** 一覧から、主語の種類を引く（アクターの既定は "user"、設定で足したアクターは "actor"） */
+function kindOf(name: string, list: SubjectList): { subject: Subject; listed: string } | null {
+  const key = subjectKey(name)
+  for (const kind of KINDS) {
+    const listed = list[kind].find((s) => subjectKey(s) === key)
+    if (listed === undefined) continue
+    if (kind === "actors") {
+      const builtIn = DEFAULT_SUBJECTS.actors.some((s) => subjectKey(s) === key)
+      return { subject: builtIn ? "user" : "actor", listed }
+    }
+    return { subject: kind, listed }
+  }
+  return null
+}
+
+/** 一覧に無い主語の種類（今までの読み方。SPEC 4.1 節、4.4.1 節: `サービス` はコントロール、ほかは主語のアクター） */
+const unlistedSubject = (name: string): Subject =>
+  name === "サービス" || name.toLowerCase() === "service" ? "service" : "unknown"
+
+/** シーンの名前を、条件と本体に分け、本体の頭から主語を取る（SPEC 4.1 節、4.10 節） */
+export function splitSceneName(key: string, list: SubjectList = DEFAULT_SUBJECTS): SceneName {
+  if (isEnglishName(key)) {
+    const at = key.indexOf("_")
+    const conditionName = at > 0 ? key.slice(0, at) : null
+    const bodyName = at > 0 ? key.slice(at + 1) : key
+    const head = englishWords(bodyName)[0] ?? null
+    const found = head === null ? null : kindOf(head, list)
+    return {
+      condition: conditionName === null ? null : englishText(conditionName),
+      body: englishText(bodyName),
+      subject: found !== null ? found.subject : head === null ? "unknown" : unlistedSubject(head),
+      subjectName: found !== null ? found.listed : head
+    }
+  }
   const at = key.indexOf(CONDITION_MARK)
   const cut = at + CONDITION_MARK.length - 1
   const condition = at > 0 ? key.slice(0, cut) : null
   const body = at > 0 ? key.slice(cut + 1) : key
-  const found = SUBJECTS.find(([prefix]) => body.startsWith(prefix))
-  return { condition, body, subject: found ? found[1] : "unknown" }
+  // 一覧の主語のうち、`<主語>は` で始まるもの（長いものを先に）
+  const listed = KINDS.flatMap((k) => list[k])
+    .filter((s) => body.startsWith(`${s}は`))
+    .sort((a, b) => b.length - a.length)[0]
+  const found = listed === undefined ? null : kindOf(listed, list)
+  if (found !== null) return { condition, body, subject: found.subject, subjectName: found.listed }
+  const name = subjectNameOf(body)
+  return {
+    condition,
+    body,
+    subject: name === null ? "unknown" : unlistedSubject(name),
+    subjectName: name
+  }
+}
+
+/**
+ * シーンの名前の全部を、図に出す文字にする（入る線の無いシーンの記号の名前。条件を落とさない）。
+ * 日本語は、名前のまま。英語の形は、`Account exists, backend starts session`
+ */
+export function sceneText(key: string): string {
+  if (!isEnglishName(key)) return key
+  const at = key.indexOf("_")
+  if (at <= 0) return englishText(key)
+  return `${englishText(key.slice(0, at))}, ${englishText(key.slice(at + 1), false)}`
+}
+
+/** アクターとして出す、主語の名前（英語の形は、頭を大文字に。SPEC 4.10 節） */
+export function actorNameOf(subjectName: string): string {
+  return isEnglishName(subjectName) ? capitalize(subjectName) : subjectName
 }
 
 /**
@@ -36,6 +191,25 @@ export function splitSceneName(key: string): SceneName {
 export function subjectNameOf(body: string): string | null {
   const at = body.indexOf("は")
   return at > 0 ? body.slice(0, at) : null
+}
+
+/**
+ * 一覧に無い主語（SPEC 4.10 節）。主語ごとに 1 つ、初めて出たユースケースとシーン。並びは、渡した順（ユースケースの
+ * 順、シーンの順）で初めて出た順。主語の形の無い名前（日本語の `は` の無い名前）は、含めない
+ */
+export function unlistedSubjects(
+  usecases: readonly UsecaseDef[]
+): { subject: string; usecase: UsecaseDef; scene: SceneDef }[] {
+  const out: { subject: string; usecase: UsecaseDef; scene: SceneDef }[] = []
+  for (const usecase of usecases) {
+    for (const scene of usecase.scenes) {
+      if (scene.subject !== "service" && scene.subject !== "unknown") continue
+      const name = scene.subjectName ?? null
+      if (name === null || out.some((o) => o.subject === name)) continue
+      out.push({ subject: name, usecase, scene })
+    }
+  }
+  return out
 }
 
 /** `SignInScenes` → `signIn`。型の名前が `Scenes` で終わらなければ null */

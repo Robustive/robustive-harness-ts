@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs"
+import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterAll, describe, expect, it } from "vitest"
@@ -125,9 +125,11 @@ describe("generate と update のコマンド", () => {
       "| 図 | 誤り | 作成 | ブランチ | コミット |"
     )
     expect(toc(out)).toBe(toc(DIAGRAMS_DIR))
+    // 一覧に無い主語（設定の無い見本なので、出る。SPEC 4.10 節）と、
     // @from の無い代替コースは、実行の終わりの一覧に出す（SPEC 5.2 節）
     expect(stderr.join("")).toBe(
-      "入る線の無いシーン（1）:\n  placeOrder: alternatives/システムは注文の控えを送り直す — placeOrder.robustive.svg\n"
+      `警告: ${join(SCENES_DIR, "placeOrder.ts")}: PlaceOrderScenes: goals/やり直しもできない場合_サービスは注文を取り消す: 主語「サービス」が、一覧に無い。設定の subjects に足す\n` +
+        "入る線の無いシーン（1）:\n  placeOrder: alternatives/システムは注文の控えを送り直す — placeOrder.robustive.svg\n"
     )
   })
 
@@ -195,8 +197,15 @@ describe("見本のアプリの図（コードから読む。文の見本と、1
       ],
       { stdout: () => undefined, stderr: (t) => stderr.push(t) }
     )
+    // 引数で流すと、主語の一覧に足せないので、一覧に無い主語の警告が出る（設定で流すと、出ない。test/config.test.ts）
+    const restock = join(app, "src/domain/usecases/shop/restock.ts")
+    const unlisted = (scene: string, subject: string): string =>
+      `警告: ${restock}: RestockScenes: ${scene}: 主語「${subject}」が、一覧に無い。設定の subjects に足す\n`
     expect(stderr.join("")).toBe(
-      "呼び出し箇所の無い操作（1）:\n  placeOrder: alternatives/ユーザは注文を取り消す — placeOrder.ユーザは注文を取り消す.robustive.svg\n"
+      unlisted("basics/サービスは入荷の予定を確かめる", "サービス") +
+        unlisted("alternatives/エージェントは在庫の数を直す", "エージェント") +
+        unlisted("alternatives/倉庫係は在庫を数え直す", "倉庫係") +
+        "呼び出し箇所の無い操作（1）:\n  placeOrder: alternatives/ユーザは注文を取り消す — placeOrder.ユーザは注文を取り消す.robustive.svg\n"
     )
     expect(code).toBe(0)
     const expected = readdirSync(join(app, "diagrams")).sort()
@@ -207,6 +216,37 @@ describe("見本のアプリの図（コードから読む。文の見本と、1
     // 目次は、図の行の、作成、ブランチ、コミットの欄を除いて比べる（SPEC 5.3 節）
     const toc = (dir: string) => withoutStamps(readFileSync(join(dir, "README.md"), "utf8"))
     expect(toc(out)).toBe(toc(join(app, "diagrams")))
+  })
+})
+
+describe("英語の見本のアプリの図（examples/app-en。SPEC 4.10 節。文の見本と、1 バイトも違わない）", () => {
+  const en = join(SCENES_DIR, "..", "app-en")
+  const work = mkdtempSync(join(tmpdir(), "robustive-app-en-"))
+  afterAll(() => rmSync(work, { recursive: true, force: true }))
+
+  it("設定のファイルで流した結果が、examples/app-en/diagrams と同じ。警告は出ない", () => {
+    const app = join(work, "app-en")
+    cpSync(en, app, { recursive: true, filter: (src) => !src.startsWith(join(en, "diagrams")) })
+    const stderr: string[] = []
+    const code = run(["generate", "--config", join(app, "robustive.config.ts")], {
+      stdout: () => undefined,
+      stderr: (t) => stderr.push(t)
+    })
+    expect(stderr.join("")).toBe("")
+    expect(code).toBe(0)
+    const expected = readdirSync(join(en, "diagrams")).sort()
+    expect(expected).toEqual(["README.md", "signIn.robustive.svg"])
+    expect(readdirSync(join(app, "diagrams")).sort()).toEqual(expected)
+    const svg = readFileSync(join(app, "diagrams", "signIn.robustive.svg"), "utf8")
+    expect(svg).toBe(readFileSync(join(en, "diagrams", "signIn.robustive.svg"), "utf8"))
+    const toc = (dir: string) => withoutStamps(readFileSync(join(dir, "README.md"), "utf8"))
+    expect(toc(join(app, "diagrams"))).toBe(toc(join(en, "diagrams")))
+    // 図の中の文字は、英語（道具の決まった文字も）
+    const labels = [...svg.matchAll(/"label":"([^"]*)"/g)].map((m) => m[1])
+    expect(labels).toContain("User")
+    expect(labels).toContain("(same screen)")
+    expect(labels).toContain("Backend verifies credentials")
+    expect(svg).toContain('"labels":["Credentials are valid"]')
   })
 })
 

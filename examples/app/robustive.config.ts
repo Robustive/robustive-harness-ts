@@ -1,6 +1,6 @@
 import { defineConfig } from "robustive-harness-ts"
 
-// package.json の examples のスクリプト（examples/app の分）と、同じ意味の設定
+// 見本のアプリの設定。package.json の examples のスクリプトは、これで流す
 export default defineConfig({
   usecases: [
     "src/domain/usecases/account/signIn.ts",
@@ -13,5 +13,9 @@ export default defineConfig({
   entries: [
     { boundary: "MCP", actor: "エージェント", files: ["src/agent/tools.ts"] },
     { boundary: "Timer", actor: "サービス", files: ["src/jobs"] }
-  ]
+  ],
+  // 既定の一覧（ユーザ、システムなど）に足す主語。サービス（定期のジョブ）は、入口（Timer）から入るアクター
+  subjects: {
+    actors: ["エージェント", "サービス", "倉庫係"]
+  }
 })

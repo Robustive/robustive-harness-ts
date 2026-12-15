@@ -1,5 +1,5 @@
 import type { DiagramData } from "./data.js"
-import { SAME_SCREEN, UNCALLED } from "./diagram.js"
+import { isSameScreenLabel, isUncalledLabel, UNCALLED } from "./diagram.js"
 import { compareStrings, copyBaseOf, type NodeKind } from "./model.js"
 
 /**
@@ -147,9 +147,9 @@ function redOf(content: Content): Map<string, { kind: RedKind; scene: string; id
   return out
 }
 
-/** 仮のバウンダリ（「呼び出し箇所なし」と「（元の画面）」）か */
+/** 仮のバウンダリ（「呼び出し箇所なし」と「（元の画面）」。英語のシナリオの形も。SPEC 4.10 節）か */
 const isProvisional = (node: NodeInfo): boolean =>
-  node.kind === "boundary" && (node.label === UNCALLED || node.label === SAME_SCREEN)
+  node.kind === "boundary" && (isUncalledLabel(node.label) || isSameScreenLabel(node.label))
 
 const KIND_NAME: Readonly<Record<string, string>> = {
   actor: "アクター",
@@ -255,7 +255,7 @@ function contentLines(base: Content, cur: Content): Line[] {
       const nNode = after.nodes.get(n)
       if (pNode === undefined || nNode === undefined) continue
       // 呼び出し箇所なしは、赤の増減として言う（下）
-      if (pNode.label !== SAME_SCREEN) continue
+      if (!isSameScreenLabel(pNode.label)) continue
       lines.push(
         forward
           ? {

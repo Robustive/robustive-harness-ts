@@ -1,0 +1,510 @@
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { afterAll, describe, expect, it } from "vitest"
+import { run, type Io } from "../src/command.js"
+import {
+  buildDiagram,
+  generateDiagrams,
+  NO_FACTS,
+  readDiagramData,
+  type UsecaseDef,
+  type UsecaseFacts
+} from "../src/core/index.js"
+import {
+  DEFAULT_SUBJECTS,
+  englishText,
+  sceneText,
+  splitSceneName,
+  subjectConflicts,
+  subjectListOf,
+  unlistedSubjects
+} from "../src/core/sceneName.js"
+import { wrapText } from "../src/core/text.js"
+import { ConfigError, validateConfig } from "../src/read/config.js"
+import { parseScenesSource } from "../src/read/scenes.js"
+import { SCENES_DIR } from "./helpers.js"
+
+/** 主語の一覧と、英語のシーンの名前（SPEC 4.10 節） */
+
+const dir = mkdtempSync(join(tmpdir(), "robustive-subjects-"))
+afterAll(() => rmSync(dir, { recursive: true, force: true }))
+let count = 0
+const freshDir = (): string => {
+  const d = join(dir, `case${++count}`)
+  mkdirSync(d, { recursive: true })
+  return d
+}
+const write = (path: string, text: string): string => {
+  mkdirSync(join(path, ".."), { recursive: true })
+  writeFileSync(path, text)
+  return path
+}
+const cli = (argv: string[], cwd?: string) => {
+  const stdout: string[] = []
+  const stderr: string[] = []
+  const io: Io = {
+    stdout: (t) => stdout.push(t),
+    stderr: (t) => stderr.push(t),
+    now: () => "2026-12-15 10:00 +09:00",
+    git: () => null,
+    ...(cwd === undefined ? {} : { cwd: () => cwd })
+  }
+  const code = run(argv, io)
+  return { code, stdout: stdout.join(""), stderr: stderr.join("") }
+}
+
+const usecaseOf = (text: string, subjects = DEFAULT_SUBJECTS): UsecaseDef => {
+  const u = parseScenesSource("x.ts", text, subjects).usecases[0]
+  if (!u) throw new Error("定義が無い")
+  return u
+}
+const nodesOf = (u: UsecaseDef, facts: UsecaseFacts = NO_FACTS) =>
+  buildDiagram(u, facts).diagram.nodes
+const edgeIds = (u: UsecaseDef, facts: UsecaseFacts = NO_FACTS) =>
+  buildDiagram(u, facts).diagram.edges.map((e) => e.id)
+
+describe("主語の一覧（SPEC 4.10 節）", () => {
+  it("既定の一覧: アクター、フロントエンド、バックエンド、システム（日本語と英語）", () => {
+    expect(DEFAULT_SUBJECTS).toEqual({
+      actors: ["ユーザ", "user"],
+      frontend: ["フロントエンド", "frontend"],
+      backend: ["バックエンド", "backend"],
+      system: ["システム", "system"]
+    })
+    expect(subjectListOf(undefined)).toEqual(DEFAULT_SUBJECTS)
+  })
+
+  it("設定の subjects は、既定のあとに足す（重なりは 1 つ。英語の形は、大文字と小文字を区別しない）", () => {
+    expect(
+      subjectListOf({ actors: ["エージェント", "PMO", "ユーザ", "User"], backend: ["サーバ"] })
+    ).toEqual({
+      actors: ["ユーザ", "user", "エージェント", "PMO"],
+      frontend: ["フロントエンド", "frontend"],
+      backend: ["バックエンド", "backend", "サーバ"],
+      system: ["システム", "system"]
+    })
+  })
+
+  it("同じ主語を、2 つの種類に書いたら、見つける（既定を含めて）", () => {
+    expect(subjectConflicts(subjectListOf({ actors: ["X"], backend: ["X"] }))).toEqual([
+      { subject: "X", kinds: ["actors", "backend"] }
+    ])
+    expect(subjectConflicts(subjectListOf({ actors: ["System"] }))).toEqual([
+      { subject: "System", kinds: ["actors", "system"] }
+    ])
+    expect(subjectConflicts(subjectListOf({ actors: ["PMO"] }))).toEqual([])
+  })
+
+  it("日本語: `<主語>は` で引く。既定のアクターは user、設定で足したアクターは actor", () => {
+    const list = subjectListOf({ actors: ["エージェント"] })
+    const of = (key: string) => {
+      const s = splitSceneName(key, list)
+      return [s.subject, s.subjectName]
+    }
+    expect(of("ユーザは押す")).toEqual(["user", "ユーザ"])
+    expect(of("エージェントは直す")).toEqual(["actor", "エージェント"])
+    expect(of("フロントエンドは出す")).toEqual(["frontend", "フロントエンド"])
+    expect(of("在庫がある場合_バックエンドは確かめる")).toEqual(["backend", "バックエンド"])
+    expect(of("システムは出す")).toEqual(["system", "システム"])
+    // 一覧に無い主語は、今までどおり（サービスはコントロール、ほかは主語のアクター）
+    expect(of("サービスは確かめる")).toEqual(["service", "サービス"])
+    expect(of("PMOは返事をする")).toEqual(["unknown", "PMO"])
+    expect(of("名前に主語が無い")).toEqual(["unknown", null])
+  })
+})
+
+describe("英語のシーンの名前（SPEC 4.10 節）", () => {
+  it("主語は、条件を除いた名前の頭の語（大文字と小文字を区別しない）。条件は、初めの `_` の前", () => {
+    const of = (key: string) => {
+      const s = splitSceneName(key)
+      return [s.condition, s.body, s.subject, s.subjectName]
+    }
+    expect(of("userClicksSignInButton")).toEqual([
+      null,
+      "User clicks sign in button",
+      "user",
+      "user"
+    ])
+    expect(of("accountExists_backendStartsSession")).toEqual([
+      "Account exists",
+      "Backend starts session",
+      "backend",
+      "backend"
+    ])
+    expect(of("FrontendShowsHome")).toEqual([null, "Frontend shows home", "frontend", "frontend"])
+    expect(of("systemSavesNote")).toEqual([null, "System saves note", "system", "system"])
+    // 一覧に無い主語
+    expect(of("agentCallsMCPTool")).toEqual([null, "Agent calls MCP tool", "unknown", "agent"])
+    expect(of("serviceChecksSchedule")).toEqual([
+      null,
+      "Service checks schedule",
+      "service",
+      "service"
+    ])
+  })
+
+  it("図に出す文字: 語に分けて空白でつなぐ。頭の語は頭を大文字、ほかは小文字。全部が大文字の語は、そのまま", () => {
+    expect(englishText("userClicksSignInButton")).toBe("User clicks sign in button")
+    expect(englishText("accountExists")).toBe("Account exists")
+    expect(englishText("userEntersUserID")).toBe("User enters user ID")
+    expect(englishText("agentCallsMCPTool")).toBe("Agent calls MCP tool")
+    expect(englishText("userSelectsAFile")).toBe("User selects A file")
+    expect(englishText("IDIsTaken")).toBe("ID is taken")
+    // 入る線の無いシーンの記号の名前（条件を落とさない）
+    expect(sceneText("accountExists_backendStartsSession")).toBe(
+      "Account exists, backend starts session"
+    )
+    expect(sceneText("userClicksSignInButton")).toBe("User clicks sign in button")
+    expect(sceneText("在庫がある場合_システムは確かめる")).toBe("在庫がある場合_システムは確かめる")
+  })
+
+  it("折り返しは、空白の所で切る（語の途中で切らない。行の終わりに空白を残さない）", () => {
+    for (const text of [
+      "User clicks sign in button",
+      "Account exists, backend starts session",
+      "User signs in with saved credentials"
+    ]) {
+      const lines = wrapText(text, 100, 12)
+      expect(lines.length).toBeGreaterThan(1)
+      expect(lines.join(" ")).toBe(text)
+      for (const line of lines) expect(line).toBe(line.trim())
+    }
+  })
+})
+
+describe("種類ごとの扱い（SPEC 4.10 節）", () => {
+  const SCENES = `export type WorkScenes = {
+  basics: {
+    userOpensPage: {}
+    frontendShowsForm: {}
+    backendSavesWork: {}
+  }
+  alternatives: { agentFixesWork: {} }
+  goals: { systemShowsResult: {} }
+}
+`
+
+  it("英語: user はアクターの操作（アクターの名前は User）。frontend、backend、system はコントロール", () => {
+    const u = usecaseOf(SCENES, subjectListOf({ actors: ["agent"] }))
+    const ids = nodesOf(u).map((n) => n.id)
+    expect(ids).toContain("actor:User")
+    expect(ids).toContain("boundary:work")
+    expect(ids).toContain("control:basics/frontendShowsForm")
+    expect(ids).toContain("control:basics/backendSavesWork")
+    expect(ids).toContain("control:goals/systemShowsResult")
+    // 一覧にアクターとして書いた主語: 入口のデータに無ければ、アクターから、コントロールへ直に
+    expect(ids).toContain("actor:Agent")
+    expect(edgeIds(u)).toContain("actor:Agent->control:alternatives/agentFixesWork")
+    expect(nodesOf(u).find((n) => n.id === "control:basics/backendSavesWork")?.label).toBe(
+      "Backend saves work"
+    )
+  })
+
+  it("一覧にアクターとして書いた主語: 入口のデータにあれば、アクター → バウンダリ → シーン", () => {
+    const u = usecaseOf(SCENES, subjectListOf({ actors: ["agent"] }))
+    const facts: UsecaseFacts = {
+      ...NO_FACTS,
+      entries: [{ scene: "agentFixesWork", boundary: "MCP", actor: "Agent" }]
+    }
+    const edges = buildDiagram(u, facts).diagram.edges
+    const toMcp = edges.find((e) => e.id === "actor:Agent->boundary:MCP")
+    expect(toMcp?.labels).toEqual(["Agent fixes work"])
+    expect(edges.map((e) => e.id)).not.toContain("actor:Agent->control:alternatives/agentFixesWork")
+  })
+
+  it("日本語: 設定で足したアクターは、入口が無ければ直に、あれば入口から（今の PMOは と同じ形）。@actor があれば、そちら", () => {
+    const text = `export type TalkScenes = {
+  basics: { ユーザは話しかける: {}; システムは返事を考える: {} }
+  alternatives: {
+    PMOは返事を直す: {}
+    /** @actor 当番のPMO */
+    PMOは返事を確かめる: {}
+  }
+  goals: { システムは返事を出す: {} }
+}
+`
+    const listed = usecaseOf(text, subjectListOf({ actors: ["PMO"] }))
+    const unlisted = usecaseOf(text)
+    // 一覧に無い（今まで）と、一覧にある（足した）で、@actor の無いシーンの形は同じ
+    expect(edgeIds(listed)).toContain("actor:PMO->control:alternatives/PMOは返事を直す")
+    expect(edgeIds(unlisted)).toContain("actor:PMO->control:alternatives/PMOは返事を直す")
+    // @actor は、一覧にあるアクターの主語にだけ効く（一覧に無い主語は、今までどおり）
+    expect(edgeIds(listed)).toContain("actor:当番のPMO->control:alternatives/PMOは返事を確かめる")
+    expect(edgeIds(unlisted)).toContain("actor:PMO->control:alternatives/PMOは返事を確かめる")
+    const facts: UsecaseFacts = {
+      ...NO_FACTS,
+      entries: [{ scene: "PMOは返事を直す", boundary: "Slack", actor: "PMO" }]
+    }
+    const withEntry = buildDiagram(listed, facts).diagram.edges
+    expect(withEntry.find((e) => e.id === "actor:PMO->boundary:Slack")?.labels).toEqual([
+      "PMOは返事を直す"
+    ])
+  })
+
+  it("フロントエンド、バックエンドは、入口から入っても、システムと同じ（バウンダリからコントロールへ）", () => {
+    const u = usecaseOf(`export type JobScenes = {
+  basics: { バックエンドは集計する: {} }
+  alternatives: {}
+  goals: { システムは記録する: {} }
+}
+`)
+    const facts: UsecaseFacts = {
+      ...NO_FACTS,
+      entries: [{ scene: "バックエンドは集計する", boundary: "Timer", actor: "サービス" }]
+    }
+    const ids = edgeIds(u, facts)
+    expect(ids).toContain("actor:サービス->boundary:Timer")
+    expect(ids).toContain("boundary:Timer->control:basics/バックエンドは集計する")
+  })
+
+  it("設定を書かないときの図は、今までと 1 バイトも違わない（見本の図: test/examples.test.ts。ここは、一覧を渡さない読み方と同じこと）", () => {
+    const text = readFileSync(join(SCENES_DIR, "placeOrder.ts"), "utf8")
+    const a = parseScenesSource("p.ts", text).usecases
+    const b = parseScenesSource("p.ts", text, subjectListOf({})).usecases
+    expect(b).toEqual(a)
+    for (const u of a) {
+      expect(generateDiagrams(u).files.map((f) => f.svg)).toEqual(
+        generateDiagrams(b.find((x) => x.name === u.name)!).files.map((f) => f.svg)
+      )
+    }
+  })
+})
+
+describe("一覧に無い主語の警告（SPEC 4.10 節）", () => {
+  it("主語ごとに 1 度、初めて出た順。主語の形の無い名前は、含めない", () => {
+    const u = usecaseOf(`export type XScenes = {
+  basics: { 倉庫係は数える: {}; システムは記録する: {}; エージェントは直す: {} }
+  alternatives: { 倉庫係は数え直す: {}; agentRetries: {} }
+  goals: { 名前に主語が無い: {} }
+}
+`)
+    expect(unlistedSubjects([u]).map((x) => [x.subject, x.scene.key])).toEqual([
+      ["倉庫係", "倉庫係は数える"],
+      ["エージェント", "エージェントは直す"],
+      ["agent", "agentRetries"]
+    ])
+  })
+
+  it("generate が、標準エラーに言う（日本語、英語）。設定の subjects に足せば、言わない", () => {
+    const d = freshDir()
+    const scenes = write(
+      join(d, "uc", "stock.ts"),
+      `export type StockScenes = {
+  basics: { 倉庫係は数える: {}; システムは記録する: {} }
+  alternatives: { 倉庫係は数え直す: {} }
+  goals: { システムは出す: {} }
+}
+export type ReportScenes = {
+  basics: { clerkCountsStock: {}; backendSavesCount: {} }
+  alternatives: {}
+  goals: { frontendShowsCount: {} }
+}
+`
+    )
+    const r = cli(["generate", scenes, "--out", join(d, "out")])
+    expect(r.code).toBe(0)
+    expect(r.stderr.split("\n").filter((l) => l.includes("一覧に無い"))).toEqual([
+      `警告: ${scenes}: StockScenes: basics/倉庫係は数える: 主語「倉庫係」が、一覧に無い。設定の subjects に足す`,
+      `警告: ${scenes}: ReportScenes: basics/clerkCountsStock: 主語「clerk」が、一覧に無い。設定の subjects に足す`
+    ])
+    write(
+      join(d, "robustive.config.ts"),
+      `import { defineConfig } from "robustive-harness-ts"
+export default defineConfig({
+  usecases: ["uc/stock.ts"],
+  out: "diagrams",
+  subjects: { actors: ["倉庫係", "Clerk"] }
+})
+`
+    )
+    const c = cli(["generate", "--config", join(d, "robustive.config.ts")])
+    expect(c.code).toBe(0)
+    expect(c.stderr).not.toContain("一覧に無い")
+    // 英語の主語のアクターの名前は、一覧に書いた文字の頭を大文字に
+    const svg = readFileSync(join(d, "diagrams", "report.robustive.svg"), "utf8")
+    expect(readDiagramData(svg)?.rows.map((x) => x.id)).toContain("actor:Clerk")
+  })
+
+  it("設定の subjects の誤りは、使い方の誤り（2）: 知らない鍵、型の違い、2 つの種類に書いた主語", () => {
+    const base = { usecases: "uc", out: "out" }
+    const fails = (subjects: unknown): string => {
+      try {
+        validateConfig({ ...base, subjects }, "c.ts")
+      } catch (e) {
+        if (e instanceof ConfigError) return e.message
+        throw e
+      }
+      return ""
+    }
+    expect(fails({ system: ["x"] })).toBe("c.ts: 知らない欄: subjects.system")
+    expect(fails(["x"])).toBe("c.ts: subjects は、{ actors, frontend, backend } のオブジェクト")
+    expect(fails({ actors: "PMO" })).toBe("c.ts: subjects.actors は、主語の並び（文字の配列）")
+    expect(fails({ frontend: [""] })).toBe("c.ts: subjects.frontend は、主語の並び（文字の配列）")
+    expect(fails({ actors: ["PMO"], backend: ["PMO"] })).toBe(
+      "c.ts: 主語「PMO」が、2 つの種類（actors、backend）にある"
+    )
+    expect(fails({ actors: ["バックエンド"] })).toBe(
+      "c.ts: 主語「バックエンド」が、2 つの種類（actors、backend）にある"
+    )
+    expect(fails({ actors: ["PMO"], frontend: [], backend: [] })).toBe("")
+
+    const d = freshDir()
+    write(join(d, "uc", "a.ts"), `export type AScenes = { basics: { ユーザは押す: {} } }\n`)
+    write(
+      join(d, "robustive.config.ts"),
+      `export default { usecases: "uc", out: "out", subjects: { actor: ["PMO"] } }\n`
+    )
+    const r = cli(["generate", "--config", join(d, "robustive.config.ts")])
+    expect(r.code).toBe(2)
+    expect(r.stderr).toContain("知らない欄: subjects.actor")
+  })
+})
+
+describe("道具が図に書く、決まった文字（SPEC 4.10 節）", () => {
+  const scene = (key: string): string => `${key}: {}`
+  const usecase = (basics: string[], alternatives: string[], goals: string[]): UsecaseDef =>
+    usecaseOf(`export type FlowScenes = {
+  basics: { ${basics.map((k) => scene(k)).join("; ")} }
+  alternatives: { ${alternatives.map((k) => scene(k)).join("; ")} }
+  goals: { ${goals.map((k) => scene(k)).join("; ")} }
+}
+`)
+  const read: UsecaseFacts = {
+    ...NO_FACTS,
+    sourceRead: true,
+    transitions: [{ from: "userCancels", to: "backendCancels" }]
+  }
+
+  it("シーンの名前が全部英語の形なら、英語: No call site、(same screen)。id は今の形のまま", () => {
+    const u = usecase(
+      ["userClicksButton", "backendChecks"],
+      ["userCancels", "backendCancels"],
+      ["frontendShowsResult"]
+    )
+    const nodes = nodesOf(u, read)
+    expect(nodes.find((n) => n.id === "boundary:呼び出し箇所なし@basics/userClicksButton")).toEqual(
+      {
+        id: "boundary:呼び出し箇所なし@basics/userClicksButton",
+        kind: "boundary",
+        label: "No call site",
+        error: true
+      }
+    )
+    expect(nodes.find((n) => n.id === "boundary:goals/frontendShowsResult")?.label).toBe(
+      "(same screen)"
+    )
+  })
+
+  it("日本語と英語のシーンが混ざったシナリオは、日本語の文字のまま", () => {
+    const u = usecase(
+      ["userClicksButton", "backendChecks"],
+      ["userCancels", "backendCancels"],
+      ["システムは結果を出す"]
+    )
+    const nodes = nodesOf(u, read)
+    expect(
+      nodes.find((n) => n.id === "boundary:呼び出し箇所なし@basics/userClicksButton")?.label
+    ).toBe("呼び出し箇所なし")
+    expect(nodes.find((n) => n.id === "boundary:goals/システムは結果を出す")?.label).toBe(
+      "（元の画面）"
+    )
+  })
+})
+
+describe("英語のシナリオの check（SPEC 8.4 節。日本語のときと同じに分かれる）", () => {
+  const ORDER = `type Empty = Record<string, never>
+export type OrderScenes = {
+  basics: { userClicksOrder: Empty; backendChecksStock: Empty }
+  alternatives: {
+    outOfStock_backendRejects: Empty
+    userCancels: Empty
+    backendCancels: Empty
+  }
+  goals: { frontendShowsDone: Empty }
+}
+`
+  const BEHAVIOR = `const { basics: B, alternatives: A } = R.shop.order.keys
+export const behavior = {
+  [B.userClicksOrder]: () => scenario.just(scenario.basics.backendChecksStock()),
+  [B.backendChecksStock]: () =>
+    ok
+      ? scenario.just(scenario.goals.frontendShowsDone())
+      : scenario.just(scenario.alternatives.outOfStock_backendRejects()),
+  [A.userCancels]: () => scenario.just(scenario.alternatives.backendCancels())
+}
+`
+  const SUMMARY = (r: number, d: number, g: number, u: number) =>
+    `resolved ${r}、deviated ${d}、regressed ${g}、unchanged ${u}\n`
+  const product = () => {
+    const d = freshDir()
+    write(join(d, "order.ts"), ORDER)
+    write(join(d, "src", "order.behavior.ts"), BEHAVIOR)
+    write(join(d, "src", "Order.tsx"), "trigger(R.shop.order.basics.userClicksOrder())\n")
+    const args = [join(d, "order.ts"), "--source", join(d, "src"), "--out", join(d, "diagrams")]
+    expect(cli(["generate", ...args]).code).toBe(0)
+    return { d, args, write: (f: string, t: string) => write(join(d, "src", f), t) }
+  }
+
+  it("作ったばかりなら unchanged。図には、英語の No call site", () => {
+    const p = product()
+    const r = cli(["check", ...p.args])
+    expect(r.code).toBe(0)
+    expect(r.stdout).toBe(`unchanged  order\n${SUMMARY(0, 0, 0, 1)}`)
+    const svg = readFileSync(join(p.d, "diagrams", "order.robustive.svg"), "utf8")
+    expect(svg).toContain(`"label":"No call site","error":true`)
+    expect(svg).toContain(`"label":"(same screen)"`)
+  })
+
+  it("呼び出し箇所なしが画面に置き換わると resolved。線の増減は deviated。新しい赤は regressed", () => {
+    const resolved = product()
+    resolved.write("Cancel.tsx", "trigger(R.shop.order.alternatives.userCancels())\n")
+    const r1 = cli(["check", ...resolved.args])
+    expect(r1.code).toBe(0)
+    expect(r1.stdout).toContain(
+      "resolved   order\n  resolved   呼び出し箇所の無い操作: alternatives/userCancels\n"
+    )
+
+    const deviated = product()
+    deviated.write(
+      "order.behavior.ts",
+      BEHAVIOR.replace(
+        "\n}\n",
+        ",\n  [A.outOfStock_backendRejects]: () => scenario.just(scenario.goals.frontendShowsDone())\n}\n"
+      )
+    )
+    const r2 = cli(["check", ...deviated.args])
+    expect(r2.code).toBe(0)
+    expect(r2.stdout).toContain(
+      "deviated   order\n  deviated   線が増えた: outOfStock_backendRejects → frontendShowsDone\n"
+    )
+
+    const regressed = product()
+    regressed.write("Order.tsx", "\n")
+    const r3 = cli(["check", ...regressed.args])
+    expect(r3.code).toBe(1)
+    expect(r3.stdout).toBe(
+      [
+        "regressed  order",
+        "  regressed  呼び出し箇所の無い操作: basics/userClicksOrder",
+        SUMMARY(0, 0, 1, 0)
+      ].join("\n")
+    )
+  })
+
+  it("（same screen）が、画面に置き換わると resolved（仮のバウンダリを、英語の名前でも見分ける）", () => {
+    const p = product()
+    p.write(
+      "order.mutation.ts",
+      `const { goals: G } = R.shop.order.keys
+export const mutation = { [G.frontendShowsDone]: () => navigateTo(Boundaries.done) }
+`
+    )
+    p.write("boundaries.ts", `export const Boundaries = { done: { name: "Done" } } as const\n`)
+    const r = cli(["check", ...p.args])
+    expect(r.code).toBe(0)
+    expect(r.stdout).toContain(
+      "  resolved   仮のバウンダリが、画面に置き換わった: (same screen)（goals/frontendShowsDone） → "
+    )
+  })
+})

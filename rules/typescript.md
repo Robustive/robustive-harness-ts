@@ -20,6 +20,7 @@
 | 8 | 画面の一覧は、`Boundaries` と `Views` の形で持つ | 文だけ |
 | 9 | 画面の外の入口は、入るシーンを、データ（`{ usecase, course, scene }`）で書き、入口として渡す | 入口の警告 |
 | 10 | 注記（`@from`、`@boundary`、`@actor`、`@entity`）は、コードで読めない所だけに使う | 一部 |
+| 11 | シーンの名前の主語は、主語の一覧（既定と、設定の `subjects`）にあるものを書く。英語の名前は、キャメルケースと `_` で書く | 一覧に無い主語の警告 |
 
 「読めなかった式」は、`generate`、`update`、`check` の終わりに出る、「読めなかった、シーンを作る式」の一覧。1 件に、ファイルと行、作っているシーン、理由、直し方が出る。理由は、次の 3 つ。
 
@@ -346,7 +347,9 @@ export default defineConfig({
   entries: [
     // メールのサービスの呼び返しは、ふつうの口を通らず、ここでシーンを作って始める
     { boundary: "Mail", actor: "メールのサービス", files: ["src/webhooks"] }
-  ]
+  ],
+  // 主語の一覧に足す（決まり 11）。サービスは、定期のジョブ
+  subjects: { actors: ["サービス"] }
 })
 ```
 
@@ -557,7 +560,9 @@ export default defineConfig({
   source: ["src"],
   project: "tsconfig.json",
   out: "diagrams",
-  entries: [{ boundary: "Timer", actor: "サービス", files: ["src/jobs"] }]
+  entries: [{ boundary: "Timer", actor: "サービス", files: ["src/jobs"] }],
+  // 主語の一覧に足す（決まり 11）
+  subjects: { actors: ["サービス"] }
 })
 ```
 
@@ -586,7 +591,9 @@ export default defineConfig({
   source: ["src"],
   project: "tsconfig.json",
   out: "diagrams",
-  entries: [{ boundary: "Timer", actor: "サービス", files: ["src/jobs"] }]
+  entries: [{ boundary: "Timer", actor: "サービス", files: ["src/jobs"] }],
+  // 主語の一覧に足す（決まり 11）
+  subjects: { actors: ["サービス"] }
 })
 ```
 
@@ -602,7 +609,7 @@ export default defineConfig({
 
 | タグ | 付ける所 | 意味 |
 | --- | --- | --- |
-| `@actor <名前>` | `ユーザは` のシーン | この操作を行うアクター。無ければ「ユーザ」 |
+| `@actor <名前>` | `ユーザは` のシーンと、設定の `subjects` で足したアクターの主語のシーン | この操作を行うアクター。無ければ、主語の名前（「ユーザ」） |
 | `@boundary <名前>` | `ユーザは` のシーン、goals のシーン | 操作を受けるバウンダリ。goals では、移る先の画面。コードから読んだ名前より、優先する |
 | `@from <シーン>` | 代替コースと goals のシーン | このシーンへ来る、元のシーン |
 | `@entity [名前]` | 型の宣言、シーンの引数 | エンティティである印 |
@@ -691,3 +698,162 @@ export const reserved = () => R.library.renewLoan.goals.システムは予約が
 ### 見る検査
 
 一部。`@from` があっても、読めなかった式は出る（決まり 1 の検査）。ほかの注記の使い方は、文だけ。
+
+## 11. 主語は、一覧にあるものを書く。英語の名前は、キャメルケースと `_` で書く
+
+### 理由
+
+読み手は、シーンの名前の主語（だれがするか）を、**主語の一覧**で引いて、図の記号を決める。一覧は、既定のものがあり、設定のファイル（`robustive.config.ts`）の `subjects` で、足せる。
+
+| 種類 | 既定の主語 | 設定の欄 | 図 |
+| --- | --- | --- | --- |
+| アクター | `ユーザ`、`user` | `subjects.actors` | アクターの操作。既定の主語は、画面から操作する（アクター → 画面 → シーン）。足した主語は、入口のデータにあれば、アクター → 入口 → シーン。無ければ、アクターから、そのシーンのコントロールへ、直に線 |
+| フロントエンド | `フロントエンド`、`frontend` | `subjects.frontend` | コントロール |
+| バックエンド | `バックエンド`、`backend` | `subjects.backend` | コントロール |
+| システム（動く側を言わない） | `システム`、`system` | （無い） | コントロール |
+
+- 日本語の名前: 条件（`〜場合_`）を除いた名前を、`<主語>は` で始める。
+- 英語の名前: ASCII の英数字と `_` だけで書く。キャメルケースの頭の語が、主語（大文字と小文字は、区別しない）。条件は、初めの `_` の前（`accountExists_backendStartsSession`）。図には、語に分けて、空白でつないで出す（`Account exists`、`Backend starts session`）。全部が大文字の語（`ID`、`MCP`）は、そのまま。
+- アクターの名前は、一覧に書いた文字（英語は、頭を大文字に。`user` → `User`）。`@actor` があれば、そちら（決まり 10）。
+- シナリオのシーンの名前が、全部、英語の形なら、道具が図に書く文字も、英語になる（`No call site`、`(same screen)`）。1 つのシナリオの中で、日本語と英語を混ぜない（混ぜると、日本語のまま）。
+- 一覧に無い主語は、警告になる。書き間違い（`ユーザーは`、`システムが`）も、ここで見つかる。プロダクトのアクター（エージェント、定期のジョブなど）は、`subjects` に足す。同じ主語を、2 つの種類に書かない（設定の誤りになる）。
+
+### よい例
+
+プロダクトのアクター（司書）を、設定の `subjects` に足す。
+
+<!-- example: subjects-in-config good src/domain/usecases/library/shelveBook.ts -->
+```ts
+import type { Empty } from "@robustive/robustive-ts"
+
+/** 返された本を、棚に戻す */
+export type ShelveBookScenes = {
+  basics: {
+    司書は本を棚に戻す: { bookId: string }
+    システムは本の場所を記録する: { bookId: string }
+  }
+  alternatives: Empty
+  goals: {
+    システムは棚に戻したことを表示する: Empty
+  }
+}
+```
+
+<!-- example: subjects-in-config good src/behaviors/shelveBook.behavior.ts -->
+```ts
+import type { Scenario } from "@robustive/robustive-ts"
+import { R } from "../domain/usecases"
+import type { ShelveBookScenes } from "../domain/usecases/library/shelveBook"
+
+export const shelveBookBehavior = (scenario: Scenario<ShelveBookScenes>) => {
+  const { basics: B } = R.library.shelveBook.keys
+  return {
+    [B.司書は本を棚に戻す]: ({ bookId }: { bookId: string }) =>
+      scenario.just(scenario.basics.システムは本の場所を記録する({ bookId })),
+    [B.システムは本の場所を記録する]: () =>
+      scenario.just(scenario.goals.システムは棚に戻したことを表示する())
+  }
+}
+```
+
+<!-- example: subjects-in-config good robustive.config.ts -->
+```ts
+import { defineConfig } from "robustive-harness-ts"
+
+export default defineConfig({
+  usecases: ["src/domain/usecases/library/shelveBook.ts"],
+  source: ["src"],
+  project: "tsconfig.json",
+  out: "diagrams",
+  // 既定の一覧（ユーザ、フロントエンド、バックエンド、システム）に足す
+  subjects: { actors: ["司書"] }
+})
+```
+
+英語の名前のシナリオ（既定の一覧の `user`、`frontend`、`backend` を使う）。
+
+<!-- example: english-scene-names good src/domain/usecases/library/reserveBook.ts -->
+```ts
+import type { Empty } from "@robustive/robustive-ts"
+
+/** Reserve a book */
+export type ReserveBookScenes = {
+  basics: {
+    userClicksReserveButton: { bookId: string }
+    backendChecksQueue: { bookId: string }
+    queueIsOpen_backendAddsReservation: { bookId: string }
+  }
+  alternatives: {
+    queueIsFull_backendRejectsReservation: Empty
+  }
+  goals: {
+    frontendShowsReservation: Empty
+    frontendShowsQueueIsFull: Empty
+  }
+}
+```
+
+<!-- example: english-scene-names good src/behaviors/reserveBook.behavior.ts -->
+```ts
+import type { Scenario } from "@robustive/robustive-ts"
+import { R } from "../domain/usecases"
+import type { ReserveBookScenes } from "../domain/usecases/library/reserveBook"
+
+export const reserveBookBehavior = (
+  scenario: Scenario<ReserveBookScenes>,
+  isOpen: (bookId: string) => Promise<boolean>
+) => {
+  const { basics: B, alternatives: A } = R.library.reserveBook.keys
+  return {
+    [B.userClicksReserveButton]: ({ bookId }: { bookId: string }) =>
+      scenario.just(scenario.basics.backendChecksQueue({ bookId })),
+    [B.backendChecksQueue]: async ({ bookId }: { bookId: string }) =>
+      (await isOpen(bookId))
+        ? scenario.just(scenario.basics.queueIsOpen_backendAddsReservation({ bookId }))
+        : scenario.just(scenario.alternatives.queueIsFull_backendRejectsReservation()),
+    [B.queueIsOpen_backendAddsReservation]: () =>
+      scenario.just(scenario.goals.frontendShowsReservation()),
+    [A.queueIsFull_backendRejectsReservation]: () =>
+      scenario.just(scenario.goals.frontendShowsQueueIsFull())
+  }
+}
+```
+
+<!-- example: english-scene-names good src/screens/ReservePage.tsx -->
+```tsx
+import { R } from "../domain/usecases"
+import { trigger } from "../app/usecases"
+
+export function ReservePage({ bookId }: { bookId: string }) {
+  return (
+    <button onClick={() => trigger(R.library.reserveBook.basics.userClicksReserveButton({ bookId }))}>
+      Reserve
+    </button>
+  )
+}
+```
+
+### 悪い例
+
+主語を、一覧と違う字で書く（警告: 主語「ユーザー」が、一覧に無い）。図では、主語をアクターとして、直に線を引く（画面からの操作にならない）。
+
+<!-- example: subject-not-listed bad src/domain/usecases/library/renewCard.ts -->
+```ts
+import type { Empty } from "@robustive/robustive-ts"
+
+/** 利用者カードを更新する */
+export type RenewCardScenes = {
+  basics: {
+    ユーザーは更新ボタンを押す: Empty
+    システムはカードの期限を延ばす: Empty
+  }
+  alternatives: Empty
+  goals: {
+    システムは新しい期限を表示する: Empty
+  }
+}
+```
+
+### 見る検査
+
+一覧に無い主語の警告（`主語「…」が、一覧に無い。設定の subjects に足す`）。主語ごとに 1 度、初めて出たシーンを添えて出る。設定の `subjects` の誤り（知らない欄、型の違い、2 つの種類に書いた主語）は、使い方の誤り。

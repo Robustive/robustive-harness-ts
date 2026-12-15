@@ -99,19 +99,29 @@ function wordsOf(text: string): Word[] {
   return words
 }
 
-/** 幅いっぱいまで詰めて、残りを次の行へ送ったときの行の数（行の数を決めるのに使う） */
-function greedyLineCount(widths: readonly number[], maxWidth: number): number {
+/**
+ * 幅いっぱいまで詰めて、残りを次の行へ送ったときの行の数（行の数を決めるのに使う）。
+ * trails は、単位の終わりの空白の幅（行の終わりに来たら、幅に数えない）
+ */
+function greedyLineCount(
+  widths: readonly number[],
+  trails: readonly number[],
+  maxWidth: number
+): number {
   let lines = 1
   let width = 0
-  for (const w of widths) {
-    if (width > 0 && width + w > maxWidth) {
+  widths.forEach((w, i) => {
+    if (width > 0 && width + w - (trails[i] ?? 0) > maxWidth) {
       lines++
       width = 0
     }
     width += w
-  }
+  })
   return lines
 }
+
+/** 単位の終わりの空白（英語の文の、語の間。SPEC 4.10 節）。行の終わりでは、描かず、幅に数えない */
+const trailingSpaces = (unit: string): string => /[ ]*$/.exec(unit)?.[0] ?? ""
 
 /** 読みやすい切れ目（助詞、読点のあと）の、重みの値引き（文字の大きさに対する割合） */
 const GOOD_BREAK_BONUS = 1.5
@@ -189,12 +199,15 @@ export function wrapTextDetail(text: string, maxWidth: number, fontSize: number)
     }
   }
   const widths = units.map((u) => textWidth(u, fontSize))
-  const count = greedyLineCount(widths, maxWidth)
+  const trails = units.map((u) => textWidth(trailingSpaces(u), fontSize))
+  const count = greedyLineCount(widths, trails, maxWidth)
   if (count <= 1) return { lines: [text], brokeWord }
-  const limit = Math.max(maxWidth, ...widths)
+  const limit = Math.max(maxWidth, ...widths.map((w, i) => w - (trails[i] ?? 0)))
   const prefix = [0]
   for (const w of widths) prefix.push((prefix[prefix.length - 1] ?? 0) + w)
-  const widthOf = (from: number, to: number): number => (prefix[to] ?? 0) - (prefix[from] ?? 0)
+  /** from から to の手前までを 1 行にしたときの幅（終わりの空白を除く） */
+  const widthOf = (from: number, to: number): number =>
+    (prefix[to] ?? 0) - (prefix[from] ?? 0) - (to > from ? (trails[to - 1] ?? 0) : 0)
   const n = units.length
 
   interface Candidate {
@@ -240,7 +253,8 @@ export function wrapTextDetail(text: string, maxWidth: number, fontSize: number)
   const lines: string[] = []
   let from = 0
   for (const b of [...best.breaks, n]) {
-    lines.push(units.slice(from, b).join(""))
+    const line = units.slice(from, b).join("")
+    lines.push(line.slice(0, line.length - trailingSpaces(line).length))
     from = b
   }
   return { lines, brokeWord }

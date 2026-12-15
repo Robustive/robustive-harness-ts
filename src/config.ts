@@ -23,6 +23,19 @@ export interface RobustiveRules {
   }
 }
 
+/**
+ * 主語の一覧に足すもの（SPEC 4.10 節）。既定の一覧（アクター: `ユーザ`、`user`。フロントエンド: `フロントエンド`、
+ * `frontend`。バックエンド: `バックエンド`、`backend`。システム: `システム`、`system`）に、足される
+ */
+export interface RobustiveSubjects {
+  /** アクター（`エージェント`、`PMO`） */
+  readonly actors?: readonly string[]
+  /** フロントエンド */
+  readonly frontend?: readonly string[]
+  /** バックエンド */
+  readonly backend?: readonly string[]
+}
+
 /** 設定。道は、設定のファイルのあるフォルダから見たもの */
 export interface RobustiveConfig {
   /**
@@ -48,6 +61,8 @@ export interface RobustiveConfig {
   readonly views?: string
   /** 規約の写し先と、`paths:` の指定（`robustive rules sync`／`rules check`） */
   readonly rules?: RobustiveRules
+  /** 主語の一覧に足すもの（シーンの名前の、だれがするか） */
+  readonly subjects?: RobustiveSubjects
 }
 
 /** 設定を、そのまま返す（型の検査のため） */

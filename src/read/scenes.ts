@@ -7,7 +7,12 @@ import {
   type SceneDef,
   type UsecaseDef
 } from "../core/model.js"
-import { splitSceneName, usecaseNameOf } from "../core/sceneName.js"
+import {
+  DEFAULT_SUBJECTS,
+  splitSceneName,
+  usecaseNameOf,
+  type SubjectList
+} from "../core/sceneName.js"
 
 export interface ReadResult {
   /** ファイルに書かれた順 */
@@ -16,16 +21,20 @@ export interface ReadResult {
 }
 
 /** Scenes のファイルを読む（実行しない。構文として読む。SPEC D-7） */
-export function readScenesFile(path: string): ReadResult {
-  return parseScenesSource(path, readFileSync(path, "utf8"))
+export function readScenesFile(path: string, subjects: SubjectList = DEFAULT_SUBJECTS): ReadResult {
+  return parseScenesSource(path, readFileSync(path, "utf8"), subjects)
 }
 
 /**
  * TypeScript の文から、`type XxxScenes = { basics: {...}; alternatives: {...} | Empty; goals: {...} }` を
  * すべて見つけて、ユースケースの定義にする（SPEC 4.1 節、4.6 節）。
- * fileName は、警告の文と、コンパイラに渡す名前にだけ使う。
+ * fileName は、警告の文と、コンパイラに渡す名前にだけ使う。主語は、subjects の一覧で引く（SPEC 4.10 節）。
  */
-export function parseScenesSource(fileName: string, text: string): ReadResult {
+export function parseScenesSource(
+  fileName: string,
+  text: string,
+  subjects: SubjectList = DEFAULT_SUBJECTS
+): ReadResult {
   const source = ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
   const usecases: UsecaseDef[] = []
   const warnings: string[] = []
@@ -51,7 +60,7 @@ export function parseScenesSource(fileName: string, text: string): ReadResult {
       const courseType = courseTypes.get(course)
       if (!courseType) continue
       for (const member of sceneMembers(courseType)) {
-        const scene = readScene(course, member, typeName, warnings)
+        const scene = readScene(course, member, typeName, warnings, subjects)
         if (scene) scenes.push(scene)
       }
     }
@@ -103,7 +112,8 @@ function readScene(
   course: Course,
   member: ts.TypeElement,
   typeName: string,
-  warnings: string[]
+  warnings: string[],
+  subjects: SubjectList
 ): SceneDef | null {
   const key = ts.isPropertySignature(member) ? propertyName(member.name) : null
   if (!ts.isPropertySignature(member) || key === null) {
@@ -111,13 +121,14 @@ function readScene(
     return null
   }
   const tags = tagsOf(member)
-  const { condition, body, subject } = splitSceneName(key)
+  const { condition, body, subject, subjectName } = splitSceneName(key, subjects)
   return {
     course,
     key,
     condition,
     body,
     subject,
+    subjectName,
     actor: firstTag(tags, "actor"),
     boundary: firstTag(tags, "boundary"),
     from: tags.filter((t) => t.name === "from" && t.text !== "").map((t) => t.text),

@@ -163,6 +163,31 @@ const EXPECTED: Readonly<Record<string, Expected & { readonly usecases?: readonl
     kind: "bad",
     usecases: ["src/domain/usecases/library/renewLoan.ts"],
     unread: ["no-table"]
+  },
+  // 11. 主語は、一覧にあるものを書く。英語の名前は、キャメルケースと _ で書く
+  "subjects-in-config": {
+    kind: "good",
+    nodes: ["actor:司書"],
+    edges: [
+      ["actor:司書", "control:司書は本を棚に戻す"],
+      ["control:司書は本を棚に戻す", "control:システムは本の場所を記録する"]
+    ]
+  },
+  "english-scene-names": {
+    kind: "good",
+    usecases: ["src/domain/usecases/library/reserveBook.ts"],
+    nodes: ["actor:User", "boundary:ReservePage", "boundary:(same screen)"],
+    edges: [
+      ["actor:User", "boundary:ReservePage"],
+      ["boundary:ReservePage", "control:backendChecksQueue"],
+      ["control:backendChecksQueue", "control:queueIsOpen_backendAddsReservation"],
+      ["control:backendChecksQueue", "control:queueIsFull_backendRejectsReservation"]
+    ]
+  },
+  "subject-not-listed": {
+    kind: "bad",
+    usecases: ["src/domain/usecases/library/renewCard.ts"],
+    warning: "主語「ユーザー」が、一覧に無い。設定の subjects に足す"
   }
 }
 

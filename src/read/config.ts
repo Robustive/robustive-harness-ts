@@ -4,6 +4,7 @@ import { runInThisContext } from "node:vm"
 import ts from "typescript"
 import * as api from "../config.js"
 import type { RobustiveConfig } from "../config.js"
+import { subjectConflicts, subjectListOf } from "../core/sceneName.js"
 import { readScenesFile } from "./scenes.js"
 
 /** 設定のファイルの名前（SPEC 8.2 節） */
@@ -22,7 +23,12 @@ function packageName(): string {
 }
 
 /** パッケージが外へ出す、型だけの名前（src/index.ts） */
-const TYPE_NAMES: readonly string[] = ["RobustiveConfig", "RobustiveEntry", "RobustiveRules"]
+const TYPE_NAMES: readonly string[] = [
+  "RobustiveConfig",
+  "RobustiveEntry",
+  "RobustiveRules",
+  "RobustiveSubjects"
+]
 
 /** 差し込む値の名前（設定のファイルの名前と、重ならないもの） */
 const MODULE = "__robustive_d_module__"
@@ -154,10 +160,12 @@ const FIELDS = [
   "trigger",
   "navigate",
   "views",
-  "rules"
+  "rules",
+  "subjects"
 ] as const
 const ENTRY_FIELDS = ["boundary", "actor", "files"] as const
 const RULES_FIELDS = ["out", "paths"] as const
+const SUBJECTS_FIELDS = ["actors", "frontend", "backend"] as const
 /** 規約の写しの、知っている言語（SPEC 8.3 節。今は TypeScript だけ） */
 const RULES_LANGUAGES = ["typescript"] as const
 
@@ -233,6 +241,26 @@ export function validateConfig(value: unknown, path: string): RobustiveConfig {
       if (paths.typescript !== undefined && !isTextList(paths.typescript)) {
         throw fail("rules.paths.typescript は、道の並び（文字の配列）")
       }
+    }
+  }
+  if (v.subjects !== undefined) {
+    if (!isObject(v.subjects))
+      throw fail("subjects は、{ actors, frontend, backend } のオブジェクト")
+    const subjects = v.subjects
+    for (const key of Object.keys(subjects).sort()) {
+      if (!(SUBJECTS_FIELDS as readonly string[]).includes(key)) {
+        throw fail(`知らない欄: subjects.${key}`)
+      }
+    }
+    for (const key of SUBJECTS_FIELDS) {
+      if (subjects[key] !== undefined && !isTextList(subjects[key])) {
+        throw fail(`subjects.${key} は、主語の並び（文字の配列）`)
+      }
+    }
+    // 同じ主語を、2 つの種類に書かない（既定の一覧を含めて。SPEC 4.10 節）
+    const conflict = subjectConflicts(subjectListOf(subjects))[0]
+    if (conflict !== undefined) {
+      throw fail(`主語「${conflict.subject}」が、2 つの種類（${conflict.kinds.join("、")}）にある`)
     }
   }
   return value as unknown as RobustiveConfig

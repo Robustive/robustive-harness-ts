@@ -13,7 +13,7 @@ import {
   type UsecaseFacts,
   NO_FACTS
 } from "./model.js"
-import { subjectNameOf } from "./sceneName.js"
+import { actorNameOf, isEnglishName, sceneText, subjectNameOf } from "./sceneName.js"
 
 /** `@actor` の無い `ユーザは` のシーンのアクター（SPEC 4.2 節） */
 export const DEFAULT_ACTOR = "ユーザ"
@@ -72,6 +72,41 @@ export const UNCALLED = "呼び出し箇所なし"
 /** `@boundary` も移る先も無い goals の先に置くバウンダリの名前（SPEC 4.6 節） */
 export const SAME_SCREEN = "（元の画面）"
 
+/** 英語のシナリオの「呼び出し箇所なし」（SPEC 4.10 節。記号の id は、日本語の形のまま） */
+export const UNCALLED_EN = "No call site"
+
+/** 英語のシナリオの「（元の画面）」（SPEC 4.10 節） */
+export const SAME_SCREEN_EN = "(same screen)"
+
+/** 「呼び出し箇所なし」の名前か（日本語と英語） */
+export const isUncalledLabel = (label: string): boolean =>
+  label === UNCALLED || label === UNCALLED_EN
+
+/** 「（元の画面）」の名前か（日本語と英語） */
+export const isSameScreenLabel = (label: string): boolean =>
+  label === SAME_SCREEN || label === SAME_SCREEN_EN
+
+/**
+ * 道具が図に書く、決まった文字（SPEC 4.10 節）。シナリオのシーンの名前が、全部、英語の形なら、英語。
+ * ほか（日本語と英語が混ざったものを含む）は、日本語
+ */
+export function fixedTextOf(usecase: UsecaseDef): { uncalled: string; sameScreen: string } {
+  const english = usecase.scenes.length > 0 && usecase.scenes.every((s) => isEnglishName(s.key))
+  return english
+    ? { uncalled: UNCALLED_EN, sameScreen: SAME_SCREEN_EN }
+    : { uncalled: UNCALLED, sameScreen: SAME_SCREEN }
+}
+
+/** 主語がコントロールになる種類（SPEC 4.10 節。動く側ごとには、描き分けない） */
+const isControlSubject = (scene: SceneDef): boolean =>
+  scene.subject === "system" || scene.subject === "frontend" || scene.subject === "backend"
+
+/** 操作のアクターの名前（`@actor`、一覧に書いた主語の名前、「ユーザ」の順。SPEC 4.2 節、4.10 節） */
+function userActorOf(scene: SceneDef): string {
+  if (scene.actor !== null) return scene.actor
+  return scene.subjectName ? actorNameOf(scene.subjectName) : DEFAULT_ACTOR
+}
+
 function sceneLabel(scene: SceneDef): string {
   return `${scene.course}/${scene.key}`
 }
@@ -89,23 +124,25 @@ export function entriesOf(facts: UsecaseFacts, scene: SceneDef): FactEntry[] {
 
 /**
  * 操作（アクターからバウンダリへの線になるシーン）か: `ユーザは` のシーンと、画面の外の入口から入る、
- * システムでない、goals でないシーン（`サービスは…`、`エージェントは…`。SPEC 4.4.1 節）
+ * システム（フロントエンド、バックエンドを含む）でない、goals でないシーン（`サービスは…`、`エージェントは…`。
+ * SPEC 4.4.1 節、4.10 節）
  */
 export function isOperation(scene: SceneDef, facts: UsecaseFacts): boolean {
   if (scene.subject === "user") return true
-  return (
-    scene.subject !== "system" && scene.course !== "goals" && entriesOf(facts, scene).length > 0
-  )
+  return !isControlSubject(scene) && scene.course !== "goals" && entriesOf(facts, scene).length > 0
 }
 
 /**
- * 主語の名前を、アクターとして出すシーンなら、その名前（SPEC 4.4.1 節）: 主語が `ユーザ`、`システム`、`サービス`
- * のどれでもなく（`PMOは…`）、goals でも、入口のデータにも無いシーン。アクターから、コントロールへ、直に線を引く
+ * 主語の名前を、アクターとして出すシーンなら、その名前（SPEC 4.4.1 節、4.10 節）: 主語が、設定で足したアクター
+ * （`@actor` があれば、そちら）か、一覧に無い主語（`サービス` を除く。`PMOは…`）で、goals でも、入口のデータにも
+ * 無いシーン。アクターから、コントロールへ、直に線を引く。英語の形の主語は、頭を大文字に
  */
 export function subjectActorOf(scene: SceneDef, facts: UsecaseFacts): string | null {
-  if (scene.subject !== "unknown" || scene.course === "goals") return null
-  if (entriesOf(facts, scene).length > 0) return null
-  return subjectNameOf(scene.body)
+  if (scene.subject !== "unknown" && scene.subject !== "actor") return null
+  if (scene.course === "goals" || entriesOf(facts, scene).length > 0) return null
+  if (scene.subject === "actor" && scene.actor !== null) return scene.actor
+  const name = scene.subjectName === undefined ? subjectNameOf(scene.body) : scene.subjectName
+  return name === null ? null : actorNameOf(name)
 }
 
 /**
@@ -158,6 +195,7 @@ export function buildDiagram(
   splitActors = false
 ): BuildResult {
   const warnings: string[] = []
+  const fixed = fixedTextOf(usecase)
   const inc = (scene: SceneDef): boolean => only === null || only.has(scene)
   const nodes = new Map<string, DiagramNode>()
   const edges = new Map<string, MutableEdge>()
@@ -240,8 +278,7 @@ export function buildDiagram(
     scene: SceneDef
   ): { actor: string; list: { name: string; idName: string; error: boolean }[] } => {
     const entries = entriesOf(facts, scene)
-    const actor =
-      scene.subject === "user" ? (scene.actor ?? DEFAULT_ACTOR) : (entries[0]?.actor ?? "")
+    const actor = scene.subject === "user" ? userActorOf(scene) : (entries[0]?.actor ?? "")
     if (scene.boundary !== null) {
       return { actor, list: [{ name: scene.boundary, idName: scene.boundary, error: false }] }
     }
@@ -255,7 +292,7 @@ export function buildDiagram(
     if (facts.sourceRead === true) {
       return {
         actor,
-        list: [{ name: UNCALLED, idName: `${UNCALLED}@${sceneLabel(scene)}`, error: true }]
+        list: [{ name: fixed.uncalled, idName: `${UNCALLED}@${sceneLabel(scene)}`, error: true }]
       }
     }
     return { actor, list: [{ name: usecase.name, idName: usecase.name, error: false }] }
@@ -282,7 +319,7 @@ export function buildDiagram(
   for (const scene of usecase.scenes) {
     if (!inc(scene)) continue
     // 条件の文字は、入る線に出す。入る線が無ければ、条件ごと、記号や線の文字に出す（条件を落とさない）
-    const shown = hasIncoming(scene) ? scene.body : scene.key
+    const shown = hasIncoming(scene) ? scene.body : sceneText(scene.key)
     const entryList = entriesOf(facts, scene)
     const basicsLine = scene.course === "basics"
     if (operation(scene) && scene.course !== "goals") {
@@ -386,7 +423,7 @@ export function buildDiagram(
       goalBoundary =
         name !== null
           ? addNode("boundary", name, name)
-          : addNode("boundary", SAME_SCREEN, SAME_SCREEN, `${scene.course}/${scene.key}`)
+          : addNode("boundary", fixed.sameScreen, fixed.sameScreen, `${scene.course}/${scene.key}`)
     }
     ends.set(scene, {
       entries: [id],

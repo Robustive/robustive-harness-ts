@@ -7,8 +7,14 @@ export type Course = "basics" | "alternatives" | "goals"
 
 export const COURSES: readonly Course[] = ["basics", "alternatives", "goals"]
 
-/** シーンの名前の主語。どれでもなければ "unknown" */
-export type Subject = "user" | "system" | "service" | "unknown"
+/**
+ * シーンの名前の主語の種類（SPEC 4.10 節）。
+ * - user: 一覧の、既定のアクター（`ユーザ`、`user`）。画面から操作する
+ * - actor: 設定で足したアクター（`エージェント`）。入口のデータにあれば操作、無ければ、アクターから直に
+ * - frontend、backend、system: コントロール
+ * - service、unknown: 一覧に無い主語（`サービス`／`service` と、ほか）と、主語の形の無い名前。今までどおりに読む
+ */
+export type Subject = "user" | "actor" | "frontend" | "backend" | "system" | "service" | "unknown"
 
 /** シーンの引数のうち、`@entity` の印が付いたもの（SPEC 4.5 節） */
 export interface EntityRef {
@@ -22,11 +28,16 @@ export interface SceneDef {
   readonly course: Course
   /** シーンの鍵（型の項目の名前、そのまま） */
   readonly key: string
-  /** 初めの `場合_` の `_` より前（`アカウントがない場合`）。無ければ null */
+  /** 初めの `場合_` の `_` より前（`アカウントがない場合`。英語の形は、初めの `_` より前）。無ければ null */
   readonly condition: string | null
-  /** 条件を除いた残り */
+  /** 条件を除いた残り（英語の形の名前は、図に出す文字にしたもの。SPEC 4.10 節） */
   readonly body: string
   readonly subject: Subject
+  /**
+   * 主語の名前（一覧にあれば、一覧に書いた文字。無ければ、名前の中の文字）。主語の形が無ければ null。
+   * 省けば、日本語の名前の `は` の前（今までの読み方）
+   */
+  readonly subjectName?: string | null
   /** `@actor` */
   readonly actor: string | null
   /** `@boundary` */

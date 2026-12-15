@@ -68,6 +68,12 @@ import { readTypeEntities } from "./read/entities.js"
 import { loadProject, type Project } from "./read/project.js"
 import { packageRules } from "./read/rules.js"
 import { readScenesFile } from "./read/scenes.js"
+import {
+  DEFAULT_SUBJECTS,
+  subjectListOf,
+  unlistedSubjects,
+  type SubjectList
+} from "./core/sceneName.js"
 import { collectSourceFiles } from "./read/source.js"
 
 export const USAGE = `使い方: robustive generate <Scenes のファイル…> [--source <フォルダかファイル…>] [--project <tsconfig>]
@@ -235,6 +241,8 @@ interface GenerateOptions {
    * 定義の無いユースケースの図を言わない（流さなかったユースケースの図と、見分けられないので）
    */
   readonly partial: boolean
+  /** 主語の一覧（SPEC 4.10 節。既定と、設定の subjects） */
+  readonly subjects: SubjectList
 }
 
 class UsageError extends Error {}
@@ -342,6 +350,7 @@ function parseGenerateArgs(args: readonly string[]): GenerateOptions {
     out,
     entries,
     partial: false,
+    subjects: DEFAULT_SUBJECTS,
     project: single.get("--project") ?? null,
     trigger: single.get("--trigger") ?? "trigger",
     navigate: single.get("--navigate") ?? "navigateTo",
@@ -682,7 +691,8 @@ function configRuns(
     relayout,
     root: i === lastRooted ? g.root : null,
     entries,
-    partial: given.length > 0
+    partial: given.length > 0,
+    subjects: subjectListOf(config.subjects)
   }))
 }
 
@@ -705,7 +715,7 @@ function load(options: GenerateOptions, io: Io): LoadResult | null {
   for (const file of options.files) {
     let result
     try {
-      result = readScenesFile(file)
+      result = readScenesFile(file, options.subjects)
     } catch (e) {
       io.stderr(`誤り: ${file}: 読めない（${errorCode(e)}）\n`)
       failed = true
@@ -727,6 +737,14 @@ function load(options: GenerateOptions, io: Io): LoadResult | null {
       }
       all.push({ file, usecase })
     }
+  }
+
+  // 一覧に無い主語は、主語ごとに 1 度、初めて出た所を添えて言う（SPEC 4.10 節。図は、今までどおりに読む）
+  for (const { subject, usecase, scene } of unlistedSubjects(all.map((u) => u.usecase))) {
+    const file = all.find((u) => u.usecase === usecase)?.file ?? ""
+    io.stderr(
+      `警告: ${file}: ${usecase.typeName}: ${scene.course}/${scene.key}: 主語「${subject}」が、一覧に無い。設定の subjects に足す\n`
+    )
   }
 
   // `--project`: 型の検査器（無ければ、たどらない）

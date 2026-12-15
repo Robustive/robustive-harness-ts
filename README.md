@@ -9,13 +9,13 @@ A CLI that draws robustness diagrams from Robustive-ts Scenes definitions (`type
 - You can fix positions by hand. Your fixes survive when the diagram is regenerated.
 - The source of truth for what a diagram contains (what exists and what connects to what) is the Scenes definitions and the behavior. A diagram file stores only positions. `check` compares the committed diagrams (the baseline) with the current definitions and code, and sorts what changed into kinds (`resolved`, `deviated`, `regressed`).
 
-> **Note:** The tool's messages are in Japanese, and so are the scene names in the examples (Robustive-ts scene names are usually written in Japanese). They appear verbatim below, with an English gloss in parentheses where it helps.
+> **Note:** Scene names can be written in Japanese (`ユーザはサインインボタンを押す`) or in English camelCase (`userClicksSignInButton`) ([Scene names](#scene-names)). The tool's own messages (errors, warnings, logs) and the index are in Japanese. Most examples below use Japanese scene names, as Robustive-ts scene names usually are; they appear verbatim, with an English gloss in parentheses where it helps.
 
-A sample diagram (`signIn` from the sample app, generated from the code in `examples/app/`):
+A sample diagram (`signIn` from the English sample app, generated from the code in `examples/app-en/`):
 
-![Robustness diagram for signIn](examples/app/diagrams/signIn.robustive.svg)
+![Robustness diagram for signIn](examples/app-en/diagrams/signIn.robustive.svg)
 
-More samples are in [examples/diagrams/](examples/diagrams/) and [examples/app/diagrams/](examples/app/diagrams/).
+More samples are in [examples/diagrams/](examples/diagrams/), [examples/app/diagrams/](examples/app/diagrams/), and [examples/app-en/diagrams/](examples/app-en/diagrams/).
 
 The specification and design decisions are in [docs/SPEC.md](docs/SPEC.md) (Japanese). Detailed explanations of how things work are in [docs/specifications/](docs/specifications/README.md) (Japanese).
 
@@ -194,12 +194,13 @@ export default defineConfig({
 | `entries`                              | Entry points outside the screens. A list of `{ boundary, actor, files }`                                                  | `--entry`                               |
 | `maxWidth`, `trigger`, `navigate`, `views` | Same as the arguments with the same names                                                                             | `--max-width` and so on                 |
 | `rules`                                | Where to copy the coding rules, and the `paths:` setting ([rules sync, rules check](#rules-sync-rules-check-copy-the-coding-rules-into-your-product)) | (no argument)                           |
+| `subjects`                             | Subjects to add to the subject list ([Scene names](#scene-names)). `{ actors, frontend, backend }`, each a list of strings and optional | (no argument)                           |
 
 - Paths are relative to the folder that contains the config file.
 - When `usecases` is a folder, every `.ts` file directly inside it that contains a definition (a `<Name>Scenes` type) is written to `out`. Each folder directly inside it (one level only) is treated as a domain and written to `out/<domain>`, and an overall index is written to `out`.
 - Exception for entry points: inside the files listed in `entries`, you may create scenes outside a handler (`R.<domain>.<usecase>.<course>.<scene>(…)` is read as a scene entered from that entry point). You can leave a comment explaining why.
 - When a config file is present and you pass Scenes files, only those use cases run. The other arguments you may pass are: for `generate`, Scenes files and `--config`; for `update`, those plus `--relayout` and `--accept-regressed`; for `check`, Scenes files, `--config`, and `--strict`. Any other argument is an argument error (2).
-- Unknown fields, values of the wrong type, missing required fields, and a config file that can't be read are also argument errors (2). The message names the field.
+- Unknown fields, values of the wrong type, missing required fields, and a config file that can't be read are also argument errors (2). The message names the field. So is a subject written under two kinds in `subjects` (including the defaults).
 - In the config file, import only from `robustive-harness-ts`.
 - The diagrams and the index are byte-for-byte identical to what you get by running with the equivalent arguments.
 
@@ -330,9 +331,9 @@ robustive check <scenes-file…> --source <folder> --project <tsconfig> --out <d
 
 | Symbol                               | What it is                                                                                                                                                                                                                                                                                                                                                |
 | ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Actor (stick figure)                 | The person who operates the system: the subject of `ユーザは` ("the user …") scenes. Without the `@actor` annotation, it is named `ユーザ` ("user"). The actor of an entry point outside the screens (`<actor>` in `--entry`) and the subject of a scene whose subject is none of `ユーザ`, `システム`, `サービス` ("user", "system", "service") (PMO in "PMOは…", "PMO …") are actors too |
+| Actor (stick figure)                 | The person who operates the system: the subject of `ユーザは` ("the user …") scenes. Without the `@actor` annotation, it is named `ユーザ` ("user"). The actor of an entry point outside the screens (`<actor>` in `--entry`) and the subject of a scene whose subject is none of `ユーザ`, `システム`, `サービス` ("user", "system", "service") (PMO in "PMOは…", "PMO …") are actors too, as are subjects listed as actors in the config file ([Scene names](#scene-names)) |
 | Boundary (circle with a vertical line) | A screen: one that receives an actor's operation, or one that shows the result of a goal. Entry points outside the screens (`MCP`, `Timer`, and so on) are boundaries too                                                                                                                                                                              |
-| Control (circle with an arrow)       | Scenes that start with `システムは` ("the system …") or `サービスは` ("the service …"), and goal scenes                                                                                                                                                                                                                                                       |
+| Control (circle with an arrow)       | Scenes whose subject is a frontend, backend, or system subject (`システムは` "the system …", `フロントエンドは`, `バックエンドは`, `backendStartsSession`; [Scene names](#scene-names)) or `サービスは` ("the service …"), and goal scenes                                                                                                                                                                                                                                                       |
 | Entity (circle with a line underneath) | A type marked with `@entity`. It is connected by an edge to the controls that use it                                                                                                                                                                                                                                                                  |
 
 - **Diagrams usually flow from left to right** (the basic course runs horizontally). A diagram with a short basic course and many rows of alternative courses may flow from top to bottom.
@@ -365,6 +366,23 @@ When two or more edges without condition labels leave one boundary (when two or 
 - When two or more unconditional edges leave a control, the diagram is not split; you get a warning instead.
 
 The detailed rules are in [docs/specifications/split-diagrams.md](docs/specifications/split-diagrams.md) (Japanese).
+
+## Scene names
+
+The tool looks up the subject of each scene name (who does it) in a **subject list** and picks the symbol from it.
+
+| Kind     | Default subjects           | Config field         | In the diagram                                                                                                                                                                                           |
+| -------- | -------------------------- | -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Actor    | `ユーザ`, `user`           | `subjects.actors`    | An actor's operation. The default subjects operate from screens. An added subject goes actor → entry → scene when the entry data covers it; otherwise an edge goes straight from the actor to the scene's control |
+| Frontend | `フロントエンド`, `frontend` | `subjects.frontend`  | Control                                                                                                                                                                                                  |
+| Backend  | `バックエンド`, `backend`    | `subjects.backend`   | Control                                                                                                                                                                                                  |
+| System   | `システム`, `system`       | (none)               | Control                                                                                                                                                                                                  |
+
+- Japanese names start with `<subject>は`; the condition comes before `〜場合_`.
+- English names use only ASCII letters, digits, and `_`, in camelCase. The first word is the subject (case-insensitive), and the part before the first `_` is the condition (`userClicksSignInButton`, `credentialsAreValid_backendStartsSession`). The diagram shows them split into words (`User clicks sign in button`, `Credentials are valid`). All-caps words (`ID`, `MCP`) are kept as they are. The actor's name is the subject with its first letter capitalized (`User`), or `@actor` when present.
+- When every scene name in a scenario is English, the text the tool writes into the diagram is English too: `No call site` (for `呼び出し箇所なし`) and `(same screen)` (for `（元の画面）`). Symbol ids don't change. The tool's messages and the index stay in Japanese.
+- A subject that isn't in the list gets a warning, and the diagram is drawn as before (`サービスは` is a control; a subject covered by entry data is an actor; any other subject becomes an actor with an edge straight to the control). Add your product's actors (agents, scheduled jobs, and so on) to `subjects` in the config file.
+- English sample: [examples/app-en/](examples/app-en/) (diagram in [examples/app-en/diagrams/](examples/app-en/diagrams/)).
 
 ## What it reads from your code
 
@@ -433,7 +451,7 @@ Write these in the JSDoc of the Scenes type. Each one fills in something the too
 
 | Tag               | Where                                         | Meaning                                                                                                                                        |
 | ----------------- | --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@actor <name>`   | `ユーザは` scenes                              | The actor who performs this operation                                                                                                          |
+| `@actor <name>`   | `ユーザは` scenes, and scenes whose subject is an actor added in `subjects` | The actor who performs this operation                                                                                                          |
 | `@boundary <name>` | `ユーザは` scenes, goal scenes                 | The boundary that receives this operation. On a goal, the screen it leads to. Takes priority over names read from the code                      |
 | `@from <scene>`   | Alternative-course and goal scenes            | The scene that leads to this scene                                                                                                             |
 | `@entity [name]`  | Type declarations, scene parameters           | Marks an entity. Without a name, the type name is used (on a parameter, the parameter name)                                                    |
@@ -524,6 +542,7 @@ Common warnings:
 | `… に、シーン「…」が無い（入口 …）` ("… has no scene '…' (entry …)") | The data in `--entry` code points to a scene that is not in the definitions, or to the wrong course | Fix the data or the definitions |
 | `… の入口（…）の、シーンが読めない` ("can't read the scene of entry (…) in …") | The `scene` in the data in `--entry` code is neither a string nor a value from the key table | Use a string or `R.<domain>.<usecase>.keys.<course>.<key>` |
 | `主語（ユーザは、システムは、サービスは）が無いので、コントロールとして出す` ("no subject (ユーザは, システムは, サービスは), so shown as a control") | The scene name has no subject (`は`) | Put a subject in the name |
+| `主語「…」が、一覧に無い。設定の subjects に足す` ("subject '…' is not in the list; add it to subjects in the config") | The subject of a scene name is not in the subject list ([Scene names](#scene-names)). Shown once per subject, with the first scene that uses it | Add it to `subjects` in the config file, or fix a typo in the name |
 | `目次の印の無い README.md があるので、目次を書かない` ("a README.md without the index marker exists, so the index is not written") | The output folder has a `README.md` written by a person | If you need the index, rename that file or use another output folder |
 
 The red items (errors in the diagram; see [Reading a diagram](#reading-a-diagram)) are not reported as individual warnings. `generate`, `update`, and `check` list them all together after they have made (or checked) every diagram. For each kind, the list shows a count and one line per item (the use case, `<course>/<scene-key>`, and the name of the diagram file it appears in). Items are in the order of the input use cases, then the order of the scenes. If there are none, nothing is printed. This list doesn't change the exit code (`check` fails on red marks not in the baseline as `regressed` through the baseline differences on standard output).
