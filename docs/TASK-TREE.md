@@ -1,6 +1,6 @@
 # TASK-TREE
 
-最終更新: 2026-12-15（goals のシーンの主語がアクターなら、警告する。見本の goals を `バックエンドは` に直した）
+最終更新: 2026-12-15（`gen:code` の前提の決定と、GET の入口の指示書（prototype-boilerplate 向け）を書いた）
 
 状態: `[ ]` 未着手、`[~]` 進行中、`[x]` 完了、`[?]` ユーザーの確かめ待ち。節の番号は、`docs/SPEC.md` の節。作業の仕方の学びは `docs/LESSONS.md`、直ったが説明できていないことは `docs/UNRESOLVED.md` に書く（ここには溜めない）。
 
@@ -121,6 +121,9 @@
 - [x] T-8.2.1 英語のシーンの名前を読む（ユーザーの決定。SPEC の 4.10 節。キャメルケースと `_`。`user`／`system`／`frontend`／`backend`）。英語の見本と、`README.md` の図
 - [x] T-8.2.2 README を、英語（`README.md`）と日本語（`README.ja.md`）に分ける
 - [ ] T-8.3 `gen:code` の TypeScript（T-6.2。behavior はガワだけ。return は、エージェントが書く）
+  - 決まったこと（ユーザー。2026-12-15。SPEC には、前提がそろってから書く）: Robustive-ts は 1.2.0（型で書く）。作りの土台は、robustive-java-poc の生成の道具（`tools/scene-contract/`）を移して育てる。入口の表はコースごと、入口の本文の型は `RawOf`（prototype-boilerplate の形）。試験の置き場は、`test` フォルダにまとめるか、プロダクトのコードと並べるかを選べる。
+  - [?] 待ち: 読むだけの入口を GET で呼ぶ形（prototype-boilerplate の側で先に固める。指示書は `docs/handoff/prototype-boilerplate-get-entries.md`）。決まった入口の定義の書き方を受け取ってから、雛形の形を決める。
+  - [?] 確かめ待ち: フロントの置き場（道を設定で渡す）、登録の一覧の扱い、上書きの決まり、「まだ書いていない」の印。
 - [ ] T-8.4 ガワに書く、分岐の return の形を、規約の文に足す
 - [ ] T-8.5 Java の雛形と、Java の読み手（T-7.7。レビューの図を作る時点で要る）
 - [ ] T-8.6 通しの確かめ（要求 → Scenes → 雛形 → 図 → 実装 → `check`）
