@@ -162,7 +162,8 @@
   - [x] 点 1 の実装（2026-12-17）: `R` が登録し、`usecaseFrom` が `FrontendOnlyDelegate`（道具が持つ層）を渡す。`yarn test` は 600 件。見本を、robustive-java（`819981d`）のソースと合わせて、JDK 25 の `javac -Xlint:all` でコンパイルし（誤り 0）、試験 6 件が通り、見本の `catalog.searchBooks` で、権限の無いアクターは `NotAuthorized`、権限があれば `NoSuchScene`、`Scenario#complete` は、どちらでも 1 回、を確かめた。robustive-java が、`DelegateProvider` と型の無い口を消した（`819981d`）ので、仕様と生成物の文を合わせた。
   - 気づいたこと: 機械が混んでいるとき（ほかのセッションが動いていて、負荷が高いとき）、図を作る試験（`test/subjects.test.ts` の 1 件など）が、5 秒の時間切れで落ちることがある。単独では通る。
   - [x] 点 3、点 4（ユーザー。2026-12-17）: 枠の `authorize` は final。設定の `code.java.actorType` で、枠が、アクターをプロダクトの型に狭める。SPEC の 8.7 節、`specifications/scaffold-java.md`、decisions/033 の追記に書いた。
-  - [ ] 点 3、点 4 の実装と、確かめ
+  - [x] 点 3、点 4 の実装（2026-12-17）: `yarn test` は 604 件。`actorType` を書かない見本は、枠の `authorize` に final が付いただけ。見本と、アクターの型を足した写しを、robustive-java のソースと合わせて `javac -Xlint:all` でコンパイルし（誤り 0）、試験が通るのを確かめた。試作の写し（`actorType: "prototype.domain.actors.Actor"`）で、作った枠と、試作の手書きの振る舞い 15 個が、合わせてコンパイルできた（サブエージェントの報告。Gradle と、試作の試験は、流していない）。
+  - 残り: `actorType` を書いたとき、シーンの名前が `productActor` だと、枠の中で名前が重なる（止める検査が無い）。null のアクターは `NullPointerException`。
   - 試作が、`97b6b97` で試しに流した結果（2026-12-17。試作の `docs/handoff/to-robustive-harness-ts.md` の 5 節）: 指示書の設定のままで読め、Java は 65 ファイル。完了のログは、足りる。気づき (1)（フロントの試験の骨組みを作らない設定）は、決まった（ユーザー。2026-12-17。側ごとに選べる。`code.tests` の `backend`／`frontend` に `false`。SPEC の 8.6 節、`specifications/scaffold-typescript.md`、decisions/030 の追記。実装は、これから）。残りは、確かめ待ち: (2) フロントのシーンが無いユースケースにも、フロントの試験の骨組みができる、(3)「登録が要る」が、登録済みのユースケースにも出る、(4)「鍵が読めないので、足りないガワを言えない」が 2 つ。
   - 点 2（歩数の上限と時計）は、試作が、試験で使うかを見てから。点 5 は、困らない、とのこと。
 - [x] T-8.6 通しの確かめ（要求 → Scenes → 雛形 → 図 → 実装 → `check`）

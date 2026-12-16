@@ -634,6 +634,121 @@ describe("フロントの中だけのユースケースも、R に載せる（SP
   })
 })
 
+describe("振る舞いの枠のアクター（authorize は final。設定の code.java.actorType。SPEC 8.7 節）", () => {
+  const target = (actorType?: string) => ({
+    layout: {
+      domainGenerated: "g/domain",
+      applicationGenerated: "g/application",
+      applicationMain: "main",
+      applicationTest: "test"
+    },
+    basePackage: "example.library",
+    runtimePackage: "io.github.robustive",
+    contractFile: "contract/scenes.json",
+    ...(actorType === undefined ? {} : { actorType })
+  })
+  const BEHAVIOR_DIR = "example/library/application/behaviors/lending"
+  const filesWith = (actorType?: string): Map<string, string> => {
+    const contract = parseContract(readFileSync(join(EXAMPLE, "contract/scenes.json"), "utf8"))
+    const result = writeJava(contract, target(actorType))
+    if (!result.ok) throw new Error(result.problems.join("\n"))
+    return new Map(result.files.map((f) => [f.path, f.content]))
+  }
+
+  it("authorize は final（書き換えて、権限の確かめを外せない）", () => {
+    for (const name of ["BorrowBook", "ReturnBook", "RemindOverdueLoans"]) {
+      const base = readFileSync(join(EXAMPLE, GEN_APP, `lending/${name}BehaviorBase.java`), "utf8")
+      expect(base).toContain(
+        "  @Override\n  public final boolean authorize(Actor actor, String domain, String usecase) {\n    return actor.isAuthorizedTo(domain, usecase);\n"
+      )
+    }
+  })
+
+  it("書かなければ、アクターは実行の仕組みの Actor のまま（productActor は無い）", () => {
+    const files = filesWith()
+    const base = files.get(`g/application/${BEHAVIOR_DIR}/BorrowBookBehaviorBase.java`) ?? ""
+    expect(base).toContain("import io.github.robustive.Actor;\n")
+    expect(base).not.toContain("productActor")
+    expect(base).toContain(
+      "    private 入口の値_バックエンドは貸し出しを記録する(RawValues raw) {\n"
+    )
+    // 見本（書かない）と、1 バイトも違わない
+    expect(base).toBe(
+      readFileSync(join(EXAMPLE, GEN_APP, "lending/BorrowBookBehaviorBase.java"), "utf8")
+    )
+  })
+
+  it("終わりの名前が Actor なら、プロダクトの型を読み込み、実行の仕組みの Actor を完全な名前で書く", () => {
+    const files = filesWith("example.library.domain.actors.Actor")
+    const base = files.get(`g/application/${BEHAVIOR_DIR}/BorrowBookBehaviorBase.java`) ?? ""
+    expect(base).toContain("import example.library.domain.actors.Actor;\n")
+    expect(base).not.toContain("import io.github.robustive.Actor;")
+    expect(base).toContain(
+      "  public final boolean authorize(io.github.robustive.Actor actor, String domain, String usecase) {\n"
+    )
+    expect(base).toContain("バックエンドは貸し出しを記録する(\n")
+    expect(base).toContain(
+      "入口の値_バックエンドは貸し出しを記録する raw, Actor actor) throws Exception;"
+    )
+    expect(base).toContain(
+      "BorrowBook.バックエンドは貸し出しを記録する scene, Actor actor) throws Exception;"
+    )
+    expect(base).toContain("io.github.robustive.Actor actor,")
+    expect(base).toContain("(s, productActor(actor));")
+    expect(base).toContain("(raw), productActor(actor));")
+    expect(base).toContain(
+      [
+        "  private static Actor productActor(io.github.robustive.Actor actor) {",
+        "    if (actor instanceof Actor self) {",
+        "      return self;",
+        "    }",
+        '    throw new IllegalStateException("このプロダクトのアクターでない: " + actor.getClass().getName());',
+        "  }"
+      ].join("\n")
+    )
+    // 試験の骨組みから、入口の値の読み手を作れる（同じパッケージ）
+    expect(base).toContain("    入口の値_バックエンドは貸し出しを記録する(RawValues raw) {\n")
+    const skeleton = files.get(`main/${BEHAVIOR_DIR}/BorrowBookBehavior.java`) ?? ""
+    expect(skeleton).toContain("import example.library.domain.actors.Actor;\n")
+    expect(skeleton).not.toContain("io.github.robustive.Actor")
+    expect(skeleton).toContain("入口の値_バックエンドは貸し出しを記録する raw, Actor actor)")
+    const test = files.get(`test/${BEHAVIOR_DIR}/BorrowBookBehaviorTest.java`) ?? ""
+    expect(test).toContain(
+      [
+        "    var behavior = new BorrowBookBehavior(new BorrowBookBehavior.Deps());",
+        "    var raw = new BorrowBookBehavior.入口の値_バックエンドは貸し出しを記録する(RawValues.empty());",
+        "    assertThatThrownBy(() -> behavior.入口_バックエンドは貸し出しを記録する(raw, null))",
+        "        .isInstanceOf(NotImplementedYet.class);"
+      ].join("\n")
+    )
+    expect(test).not.toContain("Actor")
+    expect(test).not.toContain("Scenario")
+    // FrontendOnlyDelegate は、狭めない
+    const frontendOnly =
+      files.get("g/domain/example/library/domain/usecases/FrontendOnlyDelegate.java") ?? ""
+    expect(frontendOnly).toContain("import io.github.robustive.Actor;\n")
+    expect(frontendOnly).not.toContain("productActor")
+  })
+
+  it("終わりの名前が違えば、両方を読み込む", () => {
+    const files = filesWith("example.library.domain.actors.LibraryActor")
+    const base = files.get(`g/application/${BEHAVIOR_DIR}/ReturnBookBehaviorBase.java`) ?? ""
+    expect(base).toContain("import example.library.domain.actors.LibraryActor;\n")
+    expect(base).toContain("import io.github.robustive.Actor;\n")
+    expect(base).toContain(
+      "  public final boolean authorize(Actor actor, String domain, String usecase) {\n"
+    )
+    expect(base).toContain("  private static LibraryActor productActor(Actor actor) {\n")
+    expect(base).toContain("ReturnBook.バックエンドは返却を記録する scene, LibraryActor actor)")
+    // 入口がまだ無いユースケースの試験の骨組みは、今のまま（流せる所が無い）
+    const test = files.get(`test/${BEHAVIOR_DIR}/ReturnBookBehaviorTest.java`) ?? ""
+    expect(test).toContain("    // 入口が無い（流せる所が無い）\n")
+    const skeleton = files.get(`main/${BEHAVIOR_DIR}/ReturnBookBehavior.java`) ?? ""
+    expect(skeleton).toContain("import example.library.domain.actors.LibraryActor;\n")
+    expect(skeleton).toContain("scene, LibraryActor actor)")
+  })
+})
+
 describe("止まる条件（線の外の型、名前。全部を集めて言う）", () => {
   it("R の中のドメインのクラスの名前が、R の中の型や、読み込む型と重なれば、Java に書けない所として言う", () => {
     const value = JSON.parse(readFileSync(join(EXAMPLE, "contract/scenes.json"), "utf8"))
@@ -1064,6 +1179,22 @@ describe("設定の code（バックエンドが Java。SPEC 8.7 節）", () => 
       [
         `project: "t.json", code: { java: { runtimePackage: "a.class" } }`,
         "code.java.runtimePackage（a.class）: Java の予約の語（class）を含む"
+      ],
+      [
+        `project: "t.json", code: { java: { actorType: "Actor" } }`,
+        "code.java.actorType（Actor）: Java の、パッケージつきの型の名前でない（パッケージが無い）"
+      ],
+      [
+        `project: "t.json", code: { java: { actorType: "a.b-c.Actor" } }`,
+        "code.java.actorType（a.b-c.Actor）: Java の、パッケージつきの型の名前でない"
+      ],
+      [
+        `project: "t.json", code: { java: { actorType: "a.new.Actor" } }`,
+        "code.java.actorType（a.new.Actor）: Java の予約の語（new）を含む"
+      ],
+      [
+        `project: "t.json", code: { java: { actorType: 1 } }`,
+        "code.java.actorType は、パッケージつきの型の名前（文字）"
       ]
     ]
     for (const [field, message] of cases) {

@@ -72,6 +72,11 @@ export interface RobustiveCodeJava {
   readonly applicationMain?: string
   /** application の試験のフォルダ（試験の骨組み）。既定は `java/application/src/test/java` */
   readonly applicationTest?: string
+  /**
+   * プロダクトのアクターの型の、パッケージつきの名前（たとえば `prototype.domain.actors.Actor`）。書けば、振る舞いの枠が、
+   * アクターをこの型に狭めてから、手書きのメソッドに渡す。既定は、無し（実行の仕組みの `Actor` のまま渡す）
+   */
+  readonly actorType?: string
 }
 
 /** 雛形の置き場と、バックエンドの言語（SPEC 8.6 節、8.7 節。`robustive scaffold`）。道は、設定のファイルのあるフォルダから見たもの */

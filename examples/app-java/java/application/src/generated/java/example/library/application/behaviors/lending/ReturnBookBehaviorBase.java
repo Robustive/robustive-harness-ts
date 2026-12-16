@@ -27,7 +27,7 @@ public abstract class ReturnBookBehaviorBase
 
   /** アクターが、このユースケースを始めてよいか（アクターの {@code isAuthorizedTo} に問う） */
   @Override
-  public boolean authorize(Actor actor, String domain, String usecase) {
+  public final boolean authorize(Actor actor, String domain, String usecase) {
     return actor.isAuthorizedTo(domain, usecase);
   }
 

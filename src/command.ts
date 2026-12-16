@@ -1991,7 +1991,8 @@ function javaSettingOf(configPath: string, config: RobustiveConfig): JavaSetting
       },
       basePackage: java.basePackage ?? JAVA_DEFAULTS.basePackage,
       runtimePackage: java.runtimePackage ?? JAVA_DEFAULTS.runtimePackage,
-      contractFile: java.contract ?? JAVA_DEFAULTS.contract
+      contractFile: java.contract ?? JAVA_DEFAULTS.contract,
+      ...(java.actorType === undefined ? {} : { actorType: java.actorType })
     }
   }
 }

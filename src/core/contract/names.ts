@@ -144,3 +144,17 @@ export function packageNameProblem(name: string): string | undefined {
   }
   return undefined
 }
+
+/**
+ * Java の、パッケージつきの型の名前（`prototype.domain.actors.Actor`）の問題（設定の `code.java.actorType`）。点で区切った、
+ * ASCII の Java の識別子が 2 つ以上で、予約の語でないもの。型が本当にあるかは、見ない
+ */
+export function qualifiedTypeNameProblem(name: string): string | undefined {
+  const parts = name.split(".")
+  for (const part of parts) {
+    if (!/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(part)) return "Java の、パッケージつきの型の名前でない"
+    if (JAVA_RESERVED_WORDS.has(part)) return `Java の予約の語（${part}）を含む`
+  }
+  if (parts.length < 2) return "Java の、パッケージつきの型の名前でない（パッケージが無い）"
+  return undefined
+}

@@ -4,7 +4,7 @@ import { runInThisContext } from "node:vm"
 import ts from "typescript"
 import * as api from "../config.js"
 import type { RobustiveConfig } from "../config.js"
-import { packageNameProblem } from "../core/contract/names.js"
+import { packageNameProblem, qualifiedTypeNameProblem } from "../core/contract/names.js"
 import { subjectConflicts, subjectListOf } from "../core/sceneName.js"
 import { readScenesFile } from "./scenes.js"
 
@@ -192,10 +192,13 @@ const CODE_JAVA_FIELDS = [
   "domainGenerated",
   "applicationGenerated",
   "applicationMain",
-  "applicationTest"
+  "applicationTest",
+  "actorType"
 ] as const
 /** Java のパッケージの名前の欄（ほかの欄は、道） */
 const CODE_JAVA_PACKAGES = ["basePackage", "runtimePackage"] as const
+/** Java の、パッケージつきの型の名前の欄 */
+const CODE_JAVA_TYPES = ["actorType"] as const
 /** 規約の写しの、知っている言語（SPEC 8.3 節） */
 const RULES_LANGUAGES = ["typescript", "java"] as const
 
@@ -365,9 +368,16 @@ export function validateConfig(value: unknown, path: string): RobustiveConfig {
         const value = java[key]
         if (value === undefined) continue
         if (!isText(value)) {
-          throw fail(
-            `code.java.${key} は、${(CODE_JAVA_PACKAGES as readonly string[]).includes(key) ? "パッケージの名前" : "道"}（文字）`
-          )
+          const kind = (CODE_JAVA_PACKAGES as readonly string[]).includes(key)
+            ? "パッケージの名前"
+            : (CODE_JAVA_TYPES as readonly string[]).includes(key)
+              ? "パッケージつきの型の名前"
+              : "道"
+          throw fail(`code.java.${key} は、${kind}（文字）`)
+        }
+        if ((CODE_JAVA_TYPES as readonly string[]).includes(key)) {
+          const problem = qualifiedTypeNameProblem(value)
+          if (problem !== undefined) throw fail(`code.java.${key}（${value}）: ${problem}`)
         }
         if ((CODE_JAVA_PACKAGES as readonly string[]).includes(key)) {
           const problem = packageNameProblem(value)

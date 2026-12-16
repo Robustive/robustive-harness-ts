@@ -42,7 +42,7 @@
 
 - `facility.bookRoom`: 利用者が、会議室と時間を選んで、予約する。空いていなければ、空いている部屋を探して並べる。
 
-定義（TypeScript の Scenes）から、`robustive scaffold` が、シーンの型（`BookRoom`。シーンは、その中の record）と、振る舞いの抽象クラス（`BookRoomBehaviorBase`。実行の仕組みの `ScenarioDelegate` を実装する。シーンごとの abstract のメソッド、入口の値の読み手、`just`、`withStatus` など）を作る。例は、そのあとに、手で書く層（`BookRoomBehavior`）を書いたもの。手で書くクラスのコンストラクタは、口の束（`Deps`）だけを受ける。アクター（実行の仕組みの `Actor`）は、シーンごとのメソッドの引数で来る。例のファイルの道は、手で書く層のフォルダからのもの。
+定義（TypeScript の Scenes）から、`robustive scaffold` が、シーンの型（`BookRoom`。シーンは、その中の record）と、振る舞いの抽象クラス（`BookRoomBehaviorBase`。実行の仕組みの `ScenarioDelegate` を実装する。シーンごとの abstract のメソッド、入口の値の読み手、`just`、`withStatus` など）を作る。例は、そのあとに、手で書く層（`BookRoomBehavior`）を書いたもの。手で書くクラスのコンストラクタは、口の束（`Deps`）だけを受ける。アクターは、シーンごとのメソッドの引数で来る（実行の仕組みの `Actor`。設定の `code.java.actorType` を書いたプロダクトでは、その型に狭めたもの）。枠の `authorize` は final（権限の確かめは、アクターの `isAuthorizedTo`。手で書く層で、上書きしない）。例のファイルの道は、手で書く層のフォルダからのもの。
 
 例の前の `<!-- example: … -->` の行は、robustive-harness-ts の試験が、例を取り出して、読み手に流すための印。例を写すときは、要らない。
 

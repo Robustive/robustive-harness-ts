@@ -60,6 +60,8 @@ export interface JavaTarget {
   readonly runtimePackage: string
   /** 中立の形の道（生成物の頭の注釈に書く） */
   readonly contractFile: string
+  /** プロダクトのアクターの型の、パッケージつきの名前（無ければ、実行の仕組みの `Actor` のまま渡す） */
+  readonly actorType?: string
 }
 
 /** 「まだ書いていない」の印の、例外のクラスの名前（実行の仕組みのパッケージの中） */
@@ -84,6 +86,8 @@ interface Packages {
   readonly behaviors: string
   /** 実行の仕組みの型の完全な名前 */
   readonly rt: (name: string) => string
+  /** プロダクトのアクターの型の完全な名前（設定の `code.java.actorType`。無ければ undefined） */
+  readonly productActor: string | undefined
 }
 
 function packagesOf(target: JavaTarget): Packages {
@@ -93,7 +97,8 @@ function packagesOf(target: JavaTarget): Packages {
     usecases: `${base}.domain.usecases`,
     actors: `${base}.domain.actors`,
     behaviors: `${base}.application.behaviors`,
-    rt: (name) => `${target.runtimePackage}.${name}`
+    rt: (name) => `${target.runtimePackage}.${name}`,
+    productActor: target.actorType
   }
 }
 
@@ -1076,7 +1081,13 @@ function renderReader(
     "",
     `    private final ${rawValues} raw;`,
     "",
-    `    private ${cls}(${rawValues} raw) {`,
+    // プロダクトのアクターの型があれば、試験の骨組みが、入口のメソッドを直に呼ぶので、同じパッケージから作れるようにする
+    ...(pkgs.productActor === undefined
+      ? [`    private ${cls}(${rawValues} raw) {`]
+      : [
+          "    /** 同じパッケージ（試験）から、入口のメソッドを直に呼ぶときに作る */",
+          `    ${cls}(${rawValues} raw) {`
+        ]),
     `      this.raw = ${objects}.requireNonNull(raw, "raw");`,
     "    }"
   ]
@@ -1224,7 +1235,13 @@ function writeBehaviorBase(
     pkg,
     new Set([baseName, ...info.entries.map((entry) => readerClass(entry.scene))])
   )
+  // プロダクトのアクターの型（設定の actorType）を先に読み込む（終わりの名前が Actor なら、実行の仕組みのほうを、完全な名前で書く）
+  const product = pkgs.productActor === undefined ? undefined : imports.use(pkgs.productActor)
   const actor = imports.use(pkgs.rt("Actor"))
+  /** 手書きのメソッドが受けるアクターの型 */
+  const handActor = product ?? actor
+  /** 手書きのメソッドへ渡すアクター（プロダクトの型があれば、狭める） */
+  const passActor = product === undefined ? "actor" : "productActor(actor)"
   const directive = imports.use(`${pkgs.usecases}.${directiveName}`)
   const scenes = imports.use(info.scenesFqn)
   const context = imports.use(pkgs.rt("Context"))
@@ -1245,7 +1262,9 @@ function writeBehaviorBase(
     ...javadoc("", [
       `${docText(info.title || className)}（${info.label}）の、バックエンドの振る舞いの枠。`,
       `手書きの {@code ${className}Behavior} が継いで、abstract のメソッドを書く。`,
-      "アクターは、{@link #next} と {@link #entry} の引数で受けて、シーンごとのメソッドに渡す。",
+      product === undefined
+        ? "アクターは、{@link #next} と {@link #entry} の引数で受けて、シーンごとのメソッドに渡す。"
+        : `アクターは、{@link #next} と {@link #entry} の引数で受け、{@code ${product}} に狭めて、シーンごとのメソッドに渡す。`,
       info.entries.length > 0 && endpoints !== null
         ? `入口は、入口の型（{@code ${endpoints.typeName}}）にあるシーン。`
         : "入口は、まだ無い（behavior に入口の型を書いてから、robustive scaffold を流し直す）。"
@@ -1271,7 +1290,7 @@ function writeBehaviorBase(
       ...methodHeader(
         "  ",
         `protected abstract ${ctx} ${entryMethod(entry.scene)}`,
-        `${readerClass(entry.scene)} raw, ${actor} actor`,
+        `${readerClass(entry.scene)} raw, ${handActor} actor`,
         "throws Exception",
         ";"
       )
@@ -1286,7 +1305,7 @@ function writeBehaviorBase(
       ...methodHeader(
         "  ",
         `protected abstract ${ctx} ${scene.name}`,
-        `${scenes}.${scene.name} scene, ${actor} actor`,
+        `${scenes}.${scene.name} scene, ${handActor} actor`,
         "throws Exception",
         ";"
       )
@@ -1296,7 +1315,12 @@ function writeBehaviorBase(
     "",
     "  /** アクターが、このユースケースを始めてよいか（アクターの {@code isAuthorizedTo} に問う） */",
     "  @Override",
-    `  public boolean authorize(${actor} actor, String domain, String usecase) {`,
+    ...methodHeader(
+      "  ",
+      "public final boolean authorize",
+      `${actor} actor, String domain, String usecase`,
+      ""
+    ),
     "    return actor.isAuthorizedTo(domain, usecase);",
     "  }",
     "",
@@ -1313,7 +1337,7 @@ function writeBehaviorBase(
   for (const { scene } of sceneCourses) {
     if (info.backendScenes.has(scene.name)) {
       const label = `      case ${scenes}.${scene.name} s ->`
-      const call = `${scene.name}(s, actor);`
+      const call = `${scene.name}(s, ${passActor});`
       if (`${label} ${call}`.length <= MAX_WIDTH) lines.push(`${label} ${call}`)
       else lines.push(label, `          ${call}`)
     } else {
@@ -1367,7 +1391,7 @@ function writeBehaviorBase(
     lines.push(`    return switch (course + "/" + sceneName) {`)
     for (const entry of info.entries) {
       const label = `      case ${javaString(`${entry.course}/${entry.scene}`)} ->`
-      const call = `${entryMethod(entry.scene)}(new ${readerClass(entry.scene)}(raw), actor);`
+      const call = `${entryMethod(entry.scene)}(new ${readerClass(entry.scene)}(raw), ${passActor});`
       const one = `${label} ${call}`
       if (one.length <= MAX_WIDTH) lines.push(one)
       else lines.push(label, `          ${call}`)
@@ -1392,6 +1416,23 @@ function writeBehaviorBase(
     `    return ${context}.withDirective(scene, directive);`,
     "  }"
   )
+  if (product !== undefined) {
+    lines.push(
+      "",
+      "  /** 実行の仕組みのアクターを、このプロダクトのアクターに狭める（違う型なら、IllegalStateException） */",
+      `  private static ${product} productActor(${actor} actor) {`,
+      `    if (actor instanceof ${product} self) {`,
+      "      return self;",
+      "    }",
+      ...wrapCall(
+        "    ",
+        "throw new IllegalStateException",
+        [`"このプロダクトのアクターでない: " + actor.getClass().getName()`],
+        ";"
+      ),
+      "  }"
+    )
+  }
   if (hasResponseWith && usecase.courses.goals.length > 0) {
     lines.push(
       "",
@@ -1941,7 +1982,8 @@ function writeBehaviorSkeleton(info: UsecaseInfo, directiveName: string, pkgs: P
   const pkg = `${pkgs.behaviors}.${info.domain}`
   const name = `${className}Behavior`
   const imports = new Imports(pkg, new Set([name, `${className}BehaviorBase`, "Deps"]))
-  const actor = imports.use(pkgs.rt("Actor"))
+  // 手書きのメソッドが受けるアクター（設定の actorType があれば、プロダクトの型）
+  const actor = imports.use(pkgs.productActor ?? pkgs.rt("Actor"))
   const directive = imports.use(`${pkgs.usecases}.${directiveName}`)
   const scenes = imports.use(info.scenesFqn)
   const context = imports.use(pkgs.rt("Context"))
@@ -2028,6 +2070,26 @@ function writeTestSkeleton(info: UsecaseInfo, directiveName: string, pkgs: Packa
   const first = info.entries[0]
   if (first === undefined) {
     lines.push("    // 入口が無い（流せる所が無い）")
+  } else if (pkgs.productActor !== undefined) {
+    // プロダクトのアクターの作り方を、道具は知らない。初めの入口のメソッドを、アクターを null にして直に呼ぶ（骨組みは、
+    // アクターに触る前に投げる）
+    const notImplemented = imports.use(pkgs.rt(JAVA_NOT_IMPLEMENTED))
+    const rawValues = imports.use(pkgs.rt("RawValues"))
+    lines.push(
+      ...assignment("    ", "var behavior", `new ${behavior}(new ${behavior}.Deps())`),
+      ...assignment(
+        "    ",
+        "var raw",
+        `new ${behavior}.${readerClass(first.scene)}(${rawValues}.empty())`
+      ),
+      ...wrapCall(
+        "    ",
+        "assertThatThrownBy",
+        [`() -> behavior.${entryMethod(first.scene)}(raw, null)`],
+        ""
+      ),
+      `        .isInstanceOf(${notImplemented}.class);`
+    )
   } else {
     const actor = imports.use(pkgs.rt("Actor"))
     const notImplemented = imports.use(pkgs.rt(JAVA_NOT_IMPLEMENTED))
