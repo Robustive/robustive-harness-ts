@@ -1,6 +1,6 @@
 # `scaffold`（TypeScript の雛形）の細かい所
 
-最終更新: 2026-12-17（試験の骨組みを、側ごとに、作らないと選べる（`code.tests` の `false`））
+最終更新: 2026-12-17（フロントが関わらないユースケースの形と、「登録が要る」を言う条件を、変えた）
 
 正は [`docs/SPEC.md`](../SPEC.md) の 1.2 節と 8.6 節。ここは、雛形の文の形、言う文、場合分け。文の形は、案（prototype-boilerplate の作りで、型の検査と lint が通ることを、手元で確かめて、固める）。
 
@@ -175,7 +175,23 @@ account.viewPublicProfile
 ```
 
 - 道は、流したフォルダから見たもの。
-- 「登録が要る」の行は、ファイルを 1 つでも作ったユースケースにだけ出す。並べる関数は、作った choreography のものだけ（上の例では、フロントの choreography は、もうあったので、並べない）。どのファイルに足すかは、プロダクトの規約の文に任せる（道具は、登録の一覧の場所を知らない）。
+- 「登録が要る」の行（SPEC 8.6 節）: behavior を作ったユースケースには、`登録が要る: ユースケースの表、権限の表、<作った choreography の関数の名前…>`。behavior がもうあって、choreography を作ったユースケースには、`登録が要る: <作った choreography の関数の名前…>`。どちらも作らなければ（試験の骨組みだけを作ったときも）、出さない。並べる関数は、作った choreography のものだけ（上の例では、フロントの choreography は、もうあったので、並べない）。
+- **フロントが関わらないユースケース**（SPEC 8.6 節の見分け方。主語は、設定の `subjects` を足した一覧で引く）のフロントの choreography は、次の形（`keys` の取り出しと `mutation` が無い。ほかは、ふつうの形と同じ）。フロントの試験の骨組みは、作らず、行も出さない。もうあるフロントの choreography は、`もうある:` と言うだけ（足りないガワと「鍵が読めない」は、言わない）。
+
+  ```ts
+  export function createFrontendReplyAsChatMasterChoreography(): () => Choreography<
+    "messaging",
+    "replyAsChatMaster",
+    ReplyAsChatMasterScenes,
+    ResponseDirective
+  > {
+    return () => ({
+      behavior: createReplyAsChatMasterBehavior({})
+    })
+  }
+  ```
+
+  読み込みと、引数の形は、ふつうのフロントの choreography の雛形（3 節）から、`mutation` と `keys` に要るものを除いたもの（細かい形は、実装で、ふつうの形に揃える）。どのファイルに足すかは、プロダクトの規約の文に任せる（道具は、登録の一覧の場所を知らない）。
 - 終わりに、数のまとめを 1 行（作ったファイルの数、もうあったファイルの数、足りないガワの数）。
 
 ## 6. 足りないガワの見つけ方
