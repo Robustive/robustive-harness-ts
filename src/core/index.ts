@@ -197,6 +197,7 @@ export {
   NOT_IMPLEMENTED,
   SCAFFOLD_KINDS,
   SHELL_COURSES,
+  isFrontendLess,
   backendChoreographyName,
   backendChoreographyText,
   backendTestText,

@@ -195,8 +195,8 @@ describe("robustive scaffold（バックエンドが Java。SPEC 8.7 節）", ()
       "shared/behaviors/lending/remindOverdueLoans.behavior.ts",
       "shared/behaviors/lending/returnBook.behavior.ts",
       "shared/endpoints.ts",
+      // remindOverdueLoans は、フロントが関わらない（サービスとバックエンドだけ）ので、フロントの試験の骨組みは無い
       "test/frontend-shared/borrowBook.spec.ts",
-      "test/frontend-shared/remindOverdueLoans.spec.ts",
       "test/frontend-shared/returnBook.spec.ts",
       "test/frontend-shared/searchBooks.spec.ts"
     ])

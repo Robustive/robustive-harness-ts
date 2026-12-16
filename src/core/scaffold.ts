@@ -165,8 +165,46 @@ export function backendChoreographyText(target: ScaffoldTarget): string {
   ])
 }
 
-/** フロントの choreography の雛形（scaffold-typescript.md の 3 節） */
+/**
+ * フロントが関わらないユースケースか（SPEC 8.6 節）: どのコースにも、主語が ユーザ／user、フロントエンド／frontend、
+ * システム／system、一覧に無い主語、読めない主語のシーンが、1 つも無い（残るのは、バックエンドと、ユーザのほかのアクター）。
+ * 主語は、読む所が、設定の `subjects` を足した一覧で引いてある
+ */
+export const isFrontendLess = (usecase: UsecaseDef): boolean =>
+  // シーンの無いユースケースは、見分ける材料が無いので、今までどおり（ふつうの形）
+  usecase.scenes.length > 0 &&
+  usecase.scenes.every((s) => s.subject === "backend" || s.subject === "actor")
+
+/**
+ * フロントが関わらないユースケースの、フロントの choreography の雛形（scaffold-typescript.md の 5 節）。ふつうの形（3 節）から、
+ * `mutation` と `keys` の取り出しに要るものを除いたもの（behavior を返すだけ。表を埋める）
+ */
+function frontendLessChoreographyText(target: ScaffoldTarget): string {
+  const stem = stemOf(target.usecase)
+  return text([
+    `import type { ${stem}Scenes } from "@domain/usecases/${target.domain}/${target.module}"`,
+    `import type { ResponseDirective } from "@domain/usecases/directive"`,
+    `import type { FrontendChoreographyContext } from "@frontend-shared/choreographies/context"`,
+    ...behaviorImport(target),
+    `import { notImplemented } from "@shared/handOverToBackend"`,
+    `import type { Choreography } from "@shared/scenarioDelegate"`,
+    ``,
+    `export function ${frontendChoreographyName(target.usecase)}(`,
+    `  _context: FrontendChoreographyContext`,
+    `): () => ${choreographyType(target)} {`,
+    `  return () => ({`,
+    `    behavior: create${stem}Behavior({`,
+    `      frontend: {},`,
+    `      backend: notImplemented<${stem}Dependencies["backend"]>()`,
+    `    })`,
+    `  })`,
+    `}`
+  ])
+}
+
+/** フロントの choreography の雛形（scaffold-typescript.md の 3 節。フロントが関わらないユースケースは、behavior を返すだけ） */
 export function frontendChoreographyText(target: ScaffoldTarget): string {
+  if (isFrontendLess(target.usecase)) return frontendLessChoreographyText(target)
   const stem = stemOf(target.usecase)
   const scenes = `${stem}Scenes`
   const courses = coursesWithScenes(target.usecase, ["goals"])
@@ -365,18 +403,20 @@ export function formatScaffold(results: readonly ScaffoldUsecaseResult[]): strin
         lines.push(...shellLines(r.target, scenes, "      "))
       }
     }
-    if (r.files.some((f) => f.state === "created")) {
-      const names = r.files.flatMap((f) =>
-        f.state !== "created"
-          ? []
-          : f.kind === "backendChoreography"
-            ? [backendChoreographyName(r.target.usecase)]
-            : f.kind === "frontendChoreography"
-              ? [frontendChoreographyName(r.target.usecase)]
-              : []
-      )
-      lines.push(`  登録が要る: ${["ユースケースの表", "権限の表", ...names].join("、")}`)
-    }
+    // 「登録が要る」は、behavior を作ったとき（表と、作った choreography）か、choreography だけを作ったとき（その関数）。
+    // 試験の骨組みだけを作ったときは、言わない（SPEC 8.6 節）
+    const names = r.files.flatMap((f) =>
+      f.state !== "created"
+        ? []
+        : f.kind === "backendChoreography"
+          ? [backendChoreographyName(r.target.usecase)]
+          : f.kind === "frontendChoreography"
+            ? [frontendChoreographyName(r.target.usecase)]
+            : []
+    )
+    const behaviorCreated = r.files.some((f) => f.state === "created" && f.kind === "behavior")
+    const registered = behaviorCreated ? ["ユースケースの表", "権限の表", ...names] : names
+    if (registered.length > 0) lines.push(`  登録が要る: ${registered.join("、")}`)
   }
   const counts = scaffoldCounts(results)
   lines.push(

@@ -95,7 +95,8 @@ const SPEC_SCENES = SPEC_BLOCKS[0] ?? ""
 
 describe("雛形の文（SPEC 8.6 節。scaffold-typescript.md の 1〜4 節）", () => {
   it("仕様の文書の例と、空白・改行まで同じ", () => {
-    expect(SPEC_BLOCKS).toHaveLength(6)
+    // 7 つめは、フロントが関わらないユースケースの形の目安（引数は、ふつうの形に揃えるので、比べない。下の試験で見る）
+    expect(SPEC_BLOCKS).toHaveLength(7)
     const t = targetOf(SPEC_SCENES)
     expect(behaviorText(t)).toBe(SPEC_BLOCKS[1])
     expect(backendChoreographyText(t)).toBe(SPEC_BLOCKS[2])
@@ -465,12 +466,117 @@ export function createOrderBehavior() {
         `      }`,
         `  もうある: ${shown(d, backTest)}`,
         `  作った: ${shown(d, "src/implementation/test/frontend-shared/order.spec.ts")}`,
-        `  登録が要る: ユースケースの表、権限の表`,
+        // 試験の骨組みだけを作ったときは、「登録が要る」を言わない
         `作った 1、もうあった 4、足りないガワ 3`,
         `次に: プロダクトの整形の命令（Prettier など）を流す（雛形は、決まった 1 つの形で出す）`,
         ``
       ].join("\n")
     )
+  })
+
+  it("フロントが関わらないユースケース: フロントの choreography は behavior を返すだけ。フロントの試験の骨組みは作らない", () => {
+    const d = setup()
+    const remind = write(
+      join(d, "uc", "shop", "remind.ts"),
+      `export const RemindScenes = {
+  basics: { サービスは期限を確かめる: empty, バックエンドは知らせを送る: empty },
+  alternatives: { 期限が無い場合_バックエンドは何もしない: empty },
+  goals: { バックエンドは送った数を返す: empty }
+} satisfies Scenes
+export type RemindScenes = typeof RemindScenes
+`
+    )
+    const r = ioOf(d)
+    expect(run(["scaffold", remind], r.io)).toBe(0)
+    const front = "src/implementation/frontend-shared/choreographies/shop/remind.choreography.ts"
+    expect(readFileSync(join(d, front), "utf8"))
+      .toBe(`import type { RemindScenes } from "@domain/usecases/shop/remind"
+import type { ResponseDirective } from "@domain/usecases/directive"
+import type { FrontendChoreographyContext } from "@frontend-shared/choreographies/context"
+import {
+  createRemindBehavior,
+  type RemindDependencies
+} from "@shared/behaviors/shop/remind.behavior"
+import { notImplemented } from "@shared/handOverToBackend"
+import type { Choreography } from "@shared/scenarioDelegate"
+
+export function createFrontendRemindChoreography(
+  _context: FrontendChoreographyContext
+): () => Choreography<"shop", "remind", RemindScenes, ResponseDirective> {
+  return () => ({
+    behavior: createRemindBehavior({
+      frontend: {},
+      backend: notImplemented<RemindDependencies["backend"]>()
+    })
+  })
+}
+`)
+    expect(existsSync(join(d, "src/implementation/test/frontend-shared/remind.spec.ts"))).toBe(
+      false
+    )
+    expect(existsSync(join(d, "src/implementation/test/backend/remind.spec.ts"))).toBe(true)
+    expect(r.out()).not.toContain("frontend-shared/remind.spec.ts")
+    expect(r.out()).toContain("作った 4、もうあった 0、")
+    expect(r.out()).toContain(
+      "  登録が要る: ユースケースの表、権限の表、createBackendRemindChoreography、createFrontendRemindChoreography\n"
+    )
+
+    // もうあるフロントの choreography は、「もうある」と言うだけ（素の名前の鍵があっても、鍵が読めないと言わない）
+    write(
+      join(d, front),
+      `export const c = () => ({ mutation: () => ({ バックエンドは送った数を返す: () => undefined }) })\n`
+    )
+    const again = ioOf(d)
+    expect(run(["scaffold", remind], again.io)).toBe(0)
+    expect(again.out()).toBe(
+      [
+        "shop.remind",
+        `  もうある: ${shown(d, "src/implementation/shared/behaviors/shop/remind.behavior.ts")}`,
+        `  もうある: ${shown(d, "src/implementation/backend/choreographies/shop/remind.choreography.ts")}`,
+        `  もうある: ${shown(d, front)}`,
+        `  もうある: ${shown(d, "src/implementation/test/backend/remind.spec.ts")}`,
+        "作った 0、もうあった 4、足りないガワ 0",
+        ""
+      ].join("\n")
+    )
+  })
+
+  it("フロントが関わらないかは、設定の subjects を足した一覧で引く（一覧に無い主語があれば、ふつうの形）", () => {
+    const scenes = `export const CountScenes = {
+  basics: { 倉庫係は在庫を数える: empty, バックエンドは在庫を直す: empty },
+  alternatives: {},
+  goals: { バックエンドは直した数を返す: empty }
+} satisfies Scenes
+export type CountScenes = typeof CountScenes
+`
+    const plain = setup()
+    const count = write(join(plain, "uc", "shop", "count.ts"), scenes)
+    expect(run(["scaffold", count], ioOf(plain).io)).toBe(0)
+    const front = "src/implementation/frontend-shared/choreographies/shop/count.choreography.ts"
+    // 倉庫係 は一覧に無い主語: ふつうの形（goals のガワつき）と、フロントの試験
+    expect(readFileSync(join(plain, front), "utf8")).toContain("const mutation = ")
+    expect(existsSync(join(plain, "src/implementation/test/frontend-shared/count.spec.ts"))).toBe(
+      true
+    )
+
+    const added = setup(`{ usecases: "uc", out: "docs", subjects: { actors: ["倉庫係"] } }`)
+    const count2 = write(join(added, "uc", "shop", "count.ts"), scenes)
+    expect(run(["scaffold", count2], ioOf(added).io)).toBe(0)
+    expect(readFileSync(join(added, front), "utf8")).not.toContain("mutation")
+    expect(existsSync(join(added, "src/implementation/test/frontend-shared/count.spec.ts"))).toBe(
+      false
+    )
+  })
+
+  it("「登録が要る」: behavior がもうあって choreography を作ったら、その関数の名前だけ", () => {
+    const d = setup()
+    const order = join(d, "uc/shop/order.ts")
+    expect(run(["scaffold", order], ioOf(d).io)).toBe(0)
+    rmSync(join(d, "src/implementation/frontend-shared/choreographies/shop/order.choreography.ts"))
+    const r = ioOf(d)
+    expect(run(["scaffold", order], r.io)).toBe(0)
+    expect(r.out()).toContain("  登録が要る: createFrontendOrderChoreography\n")
+    expect(r.out()).not.toContain("ユースケースの表")
   })
 
   it("鍵が読めない書き方のファイルは、足りないガワを言えないと 1 行で言う（落とさない）", () => {

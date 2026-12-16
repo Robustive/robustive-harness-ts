@@ -57,6 +57,7 @@ import {
   NOT_IMPLEMENTED,
   SCAFFOLD_KINDS,
   SHELL_COURSES,
+  isFrontendLess,
   formatScaffold,
   missingShells,
   pendingLines,
@@ -1904,11 +1905,16 @@ function runScaffold(args: readonly string[], io: Io): number {
   const results: ScaffoldUsecaseResult[] = []
   for (const { target, paths } of items) {
     const fileResults: ScaffoldFileResult[] = []
+    // フロントが関わらないユースケースは、フロントの試験の骨組みを作らない。もうあるフロントの choreography は、
+    // 「もうある」と言うだけ（足りないガワも、鍵が読めないことも、言わない。SPEC 8.6 節）
+    const frontendLess = isFrontendLess(target.usecase)
     for (const kind of kinds) {
+      if (frontendLess && kind === "frontendTest") continue
       const path = paths[kind]
       if (existsSync(path)) {
         // もうあるファイルは、書き換えない。behavior とフロントの choreography は、足りないガワを探す
-        const courses = SHELL_COURSES[kind]
+        const courses =
+          frontendLess && kind === "frontendChoreography" ? undefined : SHELL_COURSES[kind]
         if (courses === undefined) {
           fileResults.push({ kind, path, state: "exists", missing: [], unreadable: false })
           continue

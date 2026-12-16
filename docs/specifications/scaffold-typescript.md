@@ -179,19 +179,24 @@ account.viewPublicProfile
 - **フロントが関わらないユースケース**（SPEC 8.6 節の見分け方。主語は、設定の `subjects` を足した一覧で引く）のフロントの choreography は、次の形（`keys` の取り出しと `mutation` が無い。ほかは、ふつうの形と同じ）。フロントの試験の骨組みは、作らず、行も出さない。もうあるフロントの choreography は、`もうある:` と言うだけ（足りないガワと「鍵が読めない」は、言わない）。
 
   ```ts
-  export function createFrontendReplyAsChatMasterChoreography(): () => Choreography<
+  export function createFrontendReplyAsChatMasterChoreography(
+    _context: FrontendChoreographyContext
+  ): () => Choreography<
     "messaging",
     "replyAsChatMaster",
     ReplyAsChatMasterScenes,
     ResponseDirective
   > {
     return () => ({
-      behavior: createReplyAsChatMasterBehavior({})
+      behavior: createReplyAsChatMasterBehavior({
+        frontend: {},
+        backend: notImplemented<ReplyAsChatMasterDependencies["backend"]>()
+      })
     })
   }
   ```
 
-  読み込みと、引数の形は、ふつうのフロントの choreography の雛形（3 節）から、`mutation` と `keys` に要るものを除いたもの（細かい形は、実装で、ふつうの形に揃える）。どのファイルに足すかは、プロダクトの規約の文に任せる（道具は、登録の一覧の場所を知らない）。
+  読み込みと、引数の形は、ふつうのフロントの choreography の雛形（3 節）から、`mutation` と `keys` に要るもの（`R`、`Mutation` の読み込み、`keys` の取り出しの行、`mutation`）を除いたもの。上は、関数の所だけ（読み込みは、省いた）。シーンが 1 つも無いユースケースは、フロントが関わらない、とは見ない（ふつうの形）。どのファイルに足すかは、プロダクトの規約の文に任せる（道具は、登録の一覧の場所を知らない）。
 - 終わりに、数のまとめを 1 行（作ったファイルの数、もうあったファイルの数、足りないガワの数）。
 
 ## 6. 足りないガワの見つけ方
