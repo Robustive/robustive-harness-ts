@@ -1418,23 +1418,47 @@ function writeBehaviorBase(
   }
 }
 
-/** R の中の、1 つのドメイン（言語をまたぐユースケースのあるものだけ。定義の順） */
+/** R に載せる、1 つのユースケース（言語をまたぐものと、フロントの中だけのもの） */
+type RUsecase =
+  | { readonly kind: "crossing"; readonly name: string; readonly info: UsecaseInfo }
+  | { readonly kind: "frontendOnly"; readonly name: string; readonly label: string }
+
+/** R の中の、1 つのドメイン（ユースケースが 1 つでもあるものだけ。定義の順） */
 interface RDomain {
   readonly name: string
   /** ドメインのクラスの名前（`R.Lending`、`R.Requirements.Lending`、`R.Delegates.Lending`） */
   readonly className: string
+  /** 言語をまたぐユースケース（コースの型、`R.Requirements`、`R.Delegates` に載る） */
   readonly usecases: readonly UsecaseInfo[]
+  /** 全部のユースケース（フロントの中だけのものも。定義の順） */
+  readonly all: readonly RUsecase[]
 }
 
 /** R のドメインの並び */
 function rDomainsOf(infos: readonly UsecaseInfo[], domains: readonly DomainEntry[]): RDomain[] {
   return domains.flatMap((domain) => {
     const usecases = infos.filter((info) => info.domain === domain.name)
-    return usecases.length === 0
+    const all = domain.usecases.flatMap((usecase): RUsecase[] => {
+      if (usecase.frontendOnly) {
+        return [
+          { kind: "frontendOnly", name: usecase.name, label: `${domain.name}.${usecase.name}` }
+        ]
+      }
+      const info = usecases.find((candidate) => candidate.usecase.name === usecase.name)
+      return info === undefined ? [] : [{ kind: "crossing", name: usecase.name, info }]
+    })
+    return all.length === 0
       ? []
-      : [{ name: domain.name, className: capitalize(domain.name), usecases }]
+      : [{ name: domain.name, className: capitalize(domain.name), usecases, all }]
   })
 }
+
+/** フロントの中だけのユースケースがあるか（`FrontendOnlyDelegate` を作るか） */
+const hasFrontendOnly = (rDomains: readonly RDomain[]): boolean =>
+  rDomains.some((d) => d.all.some((u) => u.kind === "frontendOnly"))
+
+/** フロントの中だけのユースケースに渡す委譲（道具が持つ層。`R` と同じパッケージ） */
+const FRONTEND_ONLY_DELEGATE = "FrontendOnlyDelegate"
 
 /** R の中の、宣言する型の名前（ドメインのクラスの名前と、重なってはいけない） */
 const R_NAMES: readonly string[] = ["R", "Requirements", "Delegates"]
@@ -1445,6 +1469,7 @@ const R_RUNTIME = [
   "Scenario",
   "ScenarioFactory",
   "ScenarioDelegate",
+  "Scene",
   "RawValues",
   "Usecase",
   "UsecaseFactory"
@@ -1470,6 +1495,7 @@ function checkRNames(
   for (const name of [...R_RUNTIME, ...R_JAVA.map((fqn) => fqn.slice(fqn.lastIndexOf(".") + 1))]) {
     taken.set(name, `R が読み込む型 ${name}`)
   }
+  taken.set(FRONTEND_ONLY_DELEGATE, `R が読み込む型 ${FRONTEND_ONLY_DELEGATE}`)
   for (const name of ["String", "Object"]) {
     taken.set(name, `java.lang の ${name}`)
   }
@@ -1525,17 +1551,22 @@ function writeR(
   const robustive = imports.use(pkgs.rt("Robustive"))
   const objects = imports.use("java.util.Objects")
   const directive = imports.use(`${pkg}.${directiveName}`)
-  const all = rDomains.flatMap((d) => d.usecases)
-  // 読み込む型（ユースケースが無ければ、使わないので読み込まない）
+  const frontendOnly = hasFrontendOnly(rDomains)
+  const frontendDelegate = frontendOnly ? imports.use(`${pkg}.${FRONTEND_ONLY_DELEGATE}`) : ""
+  // Requirements と Delegates に載るのは、言語をまたぐユースケースのあるドメインだけ
+  const crossing = rDomains.filter((d) => d.usecases.length > 0)
+  const all = crossing.flatMap((d) => d.usecases)
+  // 読み込む型（使わなければ、読み込まない）
   const rt = (name: string): string => (all.length === 0 ? name : imports.use(pkgs.rt(name)))
-  const scenario = rt("Scenario")
+  const scenario = all.length === 0 && !frontendOnly ? "Scenario" : imports.use(pkgs.rt("Scenario"))
   const factory = rt("ScenarioFactory")
   const delegate = imports.use(pkgs.rt("ScenarioDelegate"))
   const optional = imports.use("java.util.Optional")
   const usecaseType = imports.use(pkgs.rt("Usecase"))
   const rawValues = imports.use(pkgs.rt("RawValues"))
   const supplier = all.length === 0 ? "" : imports.use("java.util.function.Supplier")
-  const unary = rDomains.length === 0 ? "" : imports.use("java.util.function.UnaryOperator")
+  const unary = crossing.length === 0 ? "" : imports.use("java.util.function.UnaryOperator")
+  const sceneType = frontendOnly ? imports.use(pkgs.rt("Scene")) : ""
   const scenesOf = (info: UsecaseInfo): string => imports.use(info.scenesFqn)
   const coursesOf = (info: UsecaseInfo): string =>
     imports.use(`${pkg}.${info.domain}.${info.coursesClass}`)
@@ -1559,13 +1590,18 @@ function writeR(
       ";"
     )
 
-  const domainNames = rDomains.map((d) => d.name)
+  const domainNames = crossing.map((d) => d.name)
   const lines: string[] = [
     ...javadoc("", [
       "ユースケースを流す入口（実行の仕組みの {@code Robustive} を継ぐ）。",
       "{@code R.<ドメイン>.<ユースケース>.<コース>.<シーン>(値)} で、流せる {@code Usecase} を作る。",
       "名前と生の値からは {@code usecaseFrom}（振る舞いは {@link Delegates} で渡す。返る {@code Usecase} は、指示の型が付いたまま）。",
-      "載せるのは、言語をまたぐユースケース（定義の順）。"
+      ...(frontendOnly
+        ? [
+            "載せるのは、全部のユースケース（定義の順）。フロントの中だけのユースケースは、{@code usecaseFrom} だけ",
+            "（{@code FrontendOnlyDelegate} を渡す。{@link Requirements} と {@link Delegates} に、欄は無い）。"
+          ]
+        : ["載せるのは、全部のユースケース（定義の順）。"])
     ]),
     `public final class R extends ${robustive} {`
   ]
@@ -1587,7 +1623,10 @@ function writeR(
     "  public R(Requirements requirements) {",
     "    super();",
     `    ${objects}.requireNonNull(requirements, "requirements");`,
-    ...rDomains.map((d) => `    this.${d.name} = new ${d.className}(requirements.${d.name}());`),
+    ...rDomains.map(
+      (d) =>
+        `    this.${d.name} = new ${d.className}(${d.usecases.length > 0 ? `requirements.${d.name}()` : ""});`
+    ),
     "  }"
   )
 
@@ -1601,13 +1640,13 @@ function writeR(
     ...recordHeader(
       "  ",
       "public record Requirements",
-      rDomains.map((d) => `${d.className} ${d.name}`),
+      crossing.map((d) => `${d.className} ${d.name}`),
       "",
       "{"
     )
   )
   const body: string[][] = []
-  if (rDomains.length > 0) {
+  if (crossing.length > 0) {
     body.push(["    public Requirements {", ...requireAll("      ", domainNames), "    }"])
   }
   body.push([
@@ -1616,12 +1655,12 @@ function writeR(
     ...wrapCall(
       "      ",
       "return new Requirements",
-      rDomains.map((d) => `${d.className}.plain()`),
+      crossing.map((d) => `${d.className}.plain()`),
       ";"
     ),
     "    }"
   ])
-  rDomains.forEach((d, index) => {
+  crossing.forEach((d, index) => {
     body.push([
       `    /** ドメイン ${d.name} の作り方を変える */`,
       ...wrapCall(
@@ -1634,7 +1673,7 @@ function writeR(
       "    }"
     ])
   })
-  for (const d of rDomains) {
+  for (const d of crossing) {
     const names = d.usecases.map((info) => info.usecase.name)
     const nested: string[] = [
       ...javadoc("    ", [`ドメイン ${d.name} の、ユースケースごとの {@code Scenario} の作り方`]),
@@ -1685,21 +1724,20 @@ function writeR(
     "",
     ...javadoc("  ", [
       "ユースケースごとの、振る舞いの作り方（ドメインごとに入れ子）。{@code R} の {@code usecaseFrom} に渡す。フィールドごとに",
-      "型が決まっているので、取り違えると、コンパイルの誤り。名前が見つかったユースケースの {@code Supplier} だけが、1 回呼ばれる。",
-      "実行の仕組みの {@code DelegateProvider} は、実装しない（型の無い口には、渡せない）"
+      "型が決まっているので、取り違えると、コンパイルの誤り。名前が見つかったユースケースの {@code Supplier} だけが、1 回呼ばれる"
     ]),
     ...recordHeader(
       "  ",
       "public record Delegates",
-      rDomains.map((d) => `${d.className} ${d.name}`),
+      crossing.map((d) => `${d.className} ${d.name}`),
       "",
       "{"
     )
   )
-  if (rDomains.length > 0) {
+  if (crossing.length > 0) {
     lines.push("", "    public Delegates {", ...requireAll("      ", domainNames), "    }")
   }
-  for (const d of rDomains) {
+  for (const d of crossing) {
     lines.push(
       "",
       ...javadoc("    ", [`ドメイン ${d.name} の、ユースケースごとの振る舞いの作り方`]),
@@ -1721,12 +1759,12 @@ function writeR(
   }
   lines.push("  }")
 
-  // 型の付いた usecaseFrom（実行の仕組みの口と同じ名前。R.Delegates を渡すと、こちらが選ばれる）
+  // 型の付いた usecaseFrom（名前で振り分け、そのユースケースの振る舞いを R.Delegates から渡す）
   lines.push(
     "",
     ...javadoc("  ", [
       "名前と生の値から、入口から始める {@code Usecase} を作り、そのユースケースの振る舞いを {@code delegates} から渡す",
-      "（実行の仕組みの口と同じ動き。指示の型が付いたまま返る）。ドメインかユースケースの名前が null か、登録に無ければ、空",
+      "（指示の型が付いたまま返る）。ドメインかユースケースの名前が null か、登録に無ければ、空",
       "（{@code Supplier} は呼ばない）。見つかれば、そのユースケースの {@code Supplier} だけを、1 回呼ぶ"
     ]),
     ...wrapCall(
@@ -1748,12 +1786,15 @@ function writeR(
   const empty = `case null, default -> ${optional}.empty();`
   for (const d of rDomains) {
     lines.push(`      case ${javaString(d.name)} ->`, "          switch (usecase) {")
-    for (const info of d.usecases) {
-      const name = info.usecase.name
+    for (const u of d.all) {
+      const name = u.name
       const label = `            case ${javaString(name)} ->`
       const factoryField = `this.${d.name}.${name}Factory`
       const made = ".usecaseFrom(course, sceneName, raw)"
-      const set = `.set(delegates.${d.name}().${name}().get())`
+      const set =
+        u.kind === "crossing"
+          ? `.set(delegates.${d.name}().${name}().get())`
+          : `.set(new ${frontendDelegate}())`
       const chain = `${factoryField}${made}${set}`
       const one = `${label} ${optional}.of(${chain});`
       const two = `                ${optional}.of(${chain});`
@@ -1786,22 +1827,35 @@ function writeR(
         `    public final ${coursesOf(info)} ${info.usecase.name};`
       )
     }
-    for (const info of d.usecases) {
+    for (const u of d.all) {
       lines.push(
         "",
-        `    /** ${info.label} の {@code register} の結果（コースの型と、{@code usecaseFrom} が使う） */`,
-        `    private final UsecaseFactory<${scenesOf(info)}, ${directive}> ${info.usecase.name}Factory;`
+        u.kind === "crossing"
+          ? `    /** ${u.info.label} の {@code register} の結果（コースの型と、{@code usecaseFrom} が使う） */`
+          : `    /** ${u.label} の {@code register} の結果（フロントの中だけ。{@code usecaseFrom} が使う） */`,
+        `    private final UsecaseFactory<${u.kind === "crossing" ? scenesOf(u.info) : sceneType}, ${directive}> ${u.name}Factory;`
       )
     }
-    lines.push("", `    private ${d.className}(Requirements.${d.className} requirements) {`)
-    for (const info of d.usecases) {
-      const name = info.usecase.name
+    lines.push(
+      "",
+      d.usecases.length > 0
+        ? `    private ${d.className}(Requirements.${d.className} requirements) {`
+        : `    private ${d.className}() {`
+    )
+    for (const u of d.all) {
+      const name = u.name
       const factoryLeft = `this.${name}Factory`
-      const args = [javaString(d.name), javaString(name), `requirements.${name}()`]
+      const args = [
+        javaString(d.name),
+        javaString(name),
+        u.kind === "crossing" ? `requirements.${name}()` : `${scenario}::new`
+      ]
       const registered = `register(${args.join(", ")})`
       const wrapped = assignment("      ", factoryLeft, registered)
       if (wrapped.every((line) => line.length <= MAX_WIDTH)) lines.push(...wrapped)
       else lines.push(`      ${factoryLeft} =`, ...wrapCall("          ", "register", args, ";"))
+      if (u.kind !== "crossing") continue
+      const info = u.info
       const made = `new ${coursesOf(info)}(${factoryLeft})`
       const courses = assignment("      ", `this.${name}`, made)
       if (courses.every((line) => line.length <= MAX_WIDTH)) lines.push(...courses)
@@ -1817,6 +1871,64 @@ function writeR(
   lines.push("}")
   return {
     path: `${asPath(pkg)}/R.java`,
+    content: javaFile(generatedHead(contractFile), pkg, imports.lines(), lines),
+    kind: "type"
+  }
+}
+
+/**
+ * `FrontendOnlyDelegate`（道具が持つ層。`R` と同じパッケージ）。フロントの中だけのユースケースに、`R` の `usecaseFrom` が
+ * 渡す委譲。権限の表だけを確かめる。入口を持たない（実行の仕組みの既定が、無いシーンにする。SPEC 8.7 節）
+ */
+function writeFrontendOnlyDelegate(
+  directiveName: string,
+  pkgs: Packages,
+  contractFile: string
+): GeneratedFile {
+  const pkg = pkgs.usecases
+  const self = `${pkg}.${FRONTEND_ONLY_DELEGATE}`
+  const imports = new Imports(pkg, new Set([FRONTEND_ONLY_DELEGATE]), self)
+  const directive = imports.use(`${pkg}.${directiveName}`)
+  const actor = imports.use(pkgs.rt("Actor"))
+  const context = imports.use(pkgs.rt("Context"))
+  const scenario = imports.use(pkgs.rt("Scenario"))
+  const delegate = imports.use(pkgs.rt("ScenarioDelegate"))
+  const scene = imports.use(pkgs.rt("Scene"))
+  const usecase = imports.use(pkgs.rt("Usecase"))
+  const ctx = `${context}<${scene}, ${directive}>`
+  const lines: string[] = [
+    ...javadoc("", [
+      "フロントの中だけのユースケース（Java に、シーンの型と振る舞いが無い）の委譲。{@code R} の {@code usecaseFrom} が渡す。",
+      "入口を持たないので、どのシーンから始めても、無いシーン（実行の仕組みの {@code ScenarioDelegate#entry} の既定）。",
+      "流す前に、アクターの権限の表を確かめる。"
+    ]),
+    ...classHeader(
+      `public final class ${FRONTEND_ONLY_DELEGATE}`,
+      `implements ${delegate}<${scene}, ${directive}>`
+    ),
+    "",
+    "  /** 始めてよいか: アクターの権限の表（{@code Actor#isAuthorizedTo}） */",
+    "  @Override",
+    `  public boolean authorize(${actor} actor, String domain, String usecase) {`,
+    "    return actor.isAuthorizedTo(domain, usecase);",
+    "  }",
+    "",
+    "  /** 入口が無いので、ここへは来ない */",
+    "  @Override",
+    ...wrapCall(
+      "  ",
+      `public ${ctx} next`,
+      [`${ctx} to`, `${actor} actor`, `${scenario}<${scene}, ${directive}> scenario`],
+      " {"
+    ),
+    "    throw new IllegalStateException(",
+    `        ${javaString("フロントの中だけのユースケースは、流さない: ")}`,
+    `            + ${usecase}.pathOf(scenario.domain(), scenario.usecase(), to.scene()));`,
+    "  }",
+    "}"
+  ]
+  return {
+    path: `${asPath(pkg)}/${FRONTEND_ONLY_DELEGATE}.java`,
     content: javaFile(generatedHead(contractFile), pkg, imports.lines(), lines),
     kind: "type"
   }
@@ -2063,6 +2175,9 @@ export function writeJava(contract: SceneContract, target: JavaTarget): WriteRes
     const rDomains = rDomainsOf(infos, contract.domains)
     checkRNames(rDomains, directiveName, problems)
     add(layout.domainGenerated, writeR(rDomains, directiveName, pkgs, contractFile))
+    if (hasFrontendOnly(rDomains)) {
+      add(layout.domainGenerated, writeFrontendOnlyDelegate(directiveName, pkgs, contractFile))
+    }
   }
   const directive = writeDirective(contract, builder, problems, pkgs)
   if (directive) add(layout.domainGenerated, directive)

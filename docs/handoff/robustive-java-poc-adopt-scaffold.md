@@ -1,6 +1,6 @@
 # 指示書: 試作（robustive-java-poc）で、robustive-harness-ts の `scaffold` と `check` を使う
 
-最終更新: 2026-12-17（定義は、値で書く形（Robustive-ts 1.3.0 から）だけを読む。`project` の例を直した（3 節、4.0 節））
+最終更新: 2026-12-17（`R` に、フロントの中だけのユースケースも載せた（5 節の表、7 節の 1）。前の改訂: 値で書く定義、`project` の例）
 
 - 宛先: robustive-java-poc（フロントが TypeScript、バックエンドが Java の試作）のセッション
 - 出どころ: robustive-harness-ts（ユーザーの手元では、試作の隣の `robustive-d/`。`git@github.com:Robustive/robustive-harness-ts.git` の main）
@@ -126,8 +126,8 @@ export class PostMessageScenario extends Scenario<PostMessageScenes, ResponseDir
 | --- | --- | --- | --- |
 | `R`、コースの型の置き場 | `prototype.application`（手書き） | `prototype.domain.usecases`（生成） | import |
 | `R.Requirements`、`R.Delegates` | 平ら（`messaging_postMessage`） | **ドメインごとに入れ子**: `new R.Delegates(new R.Delegates.Messaging(() -> …, …), …)`、`R.Requirements.plain().withMessaging(m -> m.withPostMessage(…))` | 配線 |
-| `usecaseFrom`（名前と生の値から） | 実行の仕組みの口（`Optional<Usecase<?, ?>>`。指示を `instanceof ResponseDirective` で確かめる） | **`R` の、型の付いた口**: `r.usecaseFrom(domain, usecase, course, sceneName, raw, delegates)` が `Optional<Usecase<?, ResponseDirective>>` を返す（`R.Delegates` を渡すと、こちらが選ばれる）。`R.Delegates` は、`DelegateProvider` を実装しない（実行の仕組みの口には、渡せない） | HTTP の層（`instanceof` を外せる） |
-| `R` に載るユースケース | 全部（フロントの中だけのものも。`FrontendOnlyDelegate`） | **言語をまたぐユースケースだけ** | 7 節の 1 |
+| `usecaseFrom`（名前と生の値から） | 実行の仕組みの口（`Optional<Usecase<?, ?>>`。指示を `instanceof ResponseDirective` で確かめる） | **`R` の、型の付いた口**: `r.usecaseFrom(domain, usecase, course, sceneName, raw, delegates)` が `Optional<Usecase<?, ResponseDirective>>` を返す（`R.Delegates` を渡すと、こちらが選ばれる）。`R.Delegates` は、ただの record（実行の仕組みの `DelegateProvider` と、型の無い口は、robustive-java の `819981d` で消えた） | HTTP の層（`instanceof` を外せる） |
+| `R` に載るユースケース | 全部（フロントの中だけのものも。手書きの `FrontendOnlyDelegate`） | **全部**（2026-12-17 から）。フロントの中だけのユースケースは、道具が作る `FrontendOnlyDelegate`（`R` と同じパッケージ。権限だけを確かめ、入口を持たない）を、`usecaseFrom` が渡す。`R.Delegates` と `R.Requirements` に欄は無く、コースの型も無い | 手書きの `FrontendOnlyDelegate` を消す |
 | `R` のコンストラクタ | 歩数の上限と、時計を渡している | `R()` と `R(Requirements)` だけ（上限 1,000、系の時計） | 7 節の 2 |
 | コースの型のメソッド | シーンを、引数で受ける | **値を受けて、中でシーンを作る**（robustive-java の見本と同じ） | 呼んでいる所があれば |
 | 枠のシーンのメソッドの `Actor` | プロダクトの `prototype.domain.actors.Actor`（枠が `productActor(…)` で狭める） | **実行の仕組みの `io.github.robustive.Actor`**（手で書く側が、`instanceof` で狭める） | 全部の振る舞い。7 節の 3 |
@@ -149,7 +149,7 @@ export class PostMessageScenario extends Scenario<PostMessageScenes, ResponseDir
 
 この道具の今の形と、試作の決めが、食い違う所。困る・困らないを、ユーザーを通して知らせてほしい（この道具の側で、ユーザーと決める）。
 
-1. **フロントの中だけのユースケースが、`R` に無い。** 試作は、`receiveMessage`、`receiveChatMasterReply` を `R` に登録し、答えの順（だれでもない人は 401 → 無いシーン 404）と、完了のログを保っている。道具の `R` では、`usecaseFrom` が、空を返す。道具の `R` に、フロントの中だけのユースケースを載せる（シーンの型はライブラリの `Scene`、コースの型は無し）ほうがよいか。
+1. **フロントの中だけのユースケースが、`R` に無い。** → **載せた**（2026-12-17。ユーザーの決定。そちらの知らせを受けて）。道具の `R` が登録し、`usecaseFrom` が、道具の作る `FrontendOnlyDelegate` を渡す。見本（`catalog.searchBooks`）で、権限の無いアクターは `NotAuthorized`、権限があれば `NoSuchScene`、`Scenario#complete` は、どちらでも 1 回呼ばれるのを、確かめた。完了のログを `Scenario` の作り方（`R.Requirements`）で差し込んでいるなら、フロントの中だけのユースケースには欄が無い（素の `Scenario::new`）ので、知らせてほしい。
 2. **`R` に、歩数の上限と、時計を渡せない。** `Robustive(int stepLimit, InstantSource clock)` を呼ぶコンストラクタが、生成物に要るか。
 3. **枠が、アクターを、プロダクトの型に狭めない。** 試作の枠は、`productActor(…)` で狭めて、シーンごとのメソッドに、プロダクトの `Actor`（sealed）を渡している。道具の枠は、実行の仕組みの `Actor` のまま渡す。設定で、プロダクトのアクターの型を指せる形が要るか。
 4. **枠の `authorize` が、final でない。** 権限 → 入口 → 本体の順を、手書きの側で崩せないように、final にするほうがよいか。

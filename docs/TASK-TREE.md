@@ -1,6 +1,6 @@
 # TASK-TREE
 
-最終更新: 2026-12-17（Java の `R` に、フロントの中だけのユースケースも載せる（T-8.9）。仕様を書き、実装に入る）
+最終更新: 2026-12-17（Java の `R` に、フロントの中だけのユースケースも載せた（T-8.9 の点 1）。点 3、点 4 は、確かめ待ち）
 
 状態: `[ ]` 未着手、`[~]` 進行中、`[x]` 完了、`[?]` ユーザーの確かめ待ち。節の番号は、`docs/SPEC.md` の節。作業の仕方の学びは `docs/LESSONS.md`、直ったが説明できていないことは `docs/UNRESOLVED.md` に書く（ここには溜めない）。
 
@@ -159,7 +159,8 @@
   - 残り（このリポジトリの外）: Inspector（^1.2.0）は、Robustive-ts を上げて定義を書き直すまで、この版を使えない。プロダクトの規約の写しは、`rules sync` で写し直す。
 - [ ] T-8.9 試作（robustive-java-poc）が、雛形に置き換える途中で知らせてきた、食い違い（2026-12-17。指示書の 7 節）
   - [x] 点 1（ユーザー。2026-12-17）: フロントの中だけのユースケースも、`R` に載せる（`FrontendOnlyDelegate`）。SPEC の 8.7 節、`specifications/scaffold-java.md`、decisions/033 の追記に書いた。
-  - [ ] 点 1 の実装と、確かめ
+  - [x] 点 1 の実装（2026-12-17）: `R` が登録し、`usecaseFrom` が `FrontendOnlyDelegate`（道具が持つ層）を渡す。`yarn test` は 600 件。見本を、robustive-java（`819981d`）のソースと合わせて、JDK 25 の `javac -Xlint:all` でコンパイルし（誤り 0）、試験 6 件が通り、見本の `catalog.searchBooks` で、権限の無いアクターは `NotAuthorized`、権限があれば `NoSuchScene`、`Scenario#complete` は、どちらでも 1 回、を確かめた。robustive-java が、`DelegateProvider` と型の無い口を消した（`819981d`）ので、仕様と生成物の文を合わせた。
+  - 気づいたこと: 機械が混んでいるとき（ほかのセッションが動いていて、負荷が高いとき）、図を作る試験（`test/subjects.test.ts` の 1 件など）が、5 秒の時間切れで落ちることがある。単独では通る。
   - [ ] 点 3（枠が、アクターをプロダクトの型に狭めない。試作: 設定で型を指せるほうがよい）と、点 4（枠の `authorize` を final に。試作: final のほうがよい）は、確かめ待ち。点 2（歩数の上限と時計）は、試作が、試験で使うかを見てから。点 5 は、困らない、とのこと。
 - [x] T-8.6 通しの確かめ（要求 → Scenes → 雛形 → 図 → 実装 → `check`）
   - [x] TypeScript／TypeScript（2026-12-15。prototype-boilerplate の写しで。写しは作業用のフォルダ。元のリポジトリは触っていない）: 仮のユースケースの Scenes を書く → 登録の 5 か所に足す → `scaffold`（5 つのファイル）→ 整形 → 型の検査と lint が通る → `check` が印を 5 つ言い、`--strict` は 1 → return と入口を書き入れる → 型の検査と lint が通る → `visualize` で図（基本コース、代替コース、2 つの goals の線が出る。画面が無いので、操作は「呼び出し箇所なし」の赤）→ `check` は 0 で、残りの印（フロントの `mutation` の 2 つ）を言う。

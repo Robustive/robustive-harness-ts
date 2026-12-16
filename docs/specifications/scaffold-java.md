@@ -52,7 +52,7 @@ basics と alternatives のシーンの動く側を、**名前の主語**で決�
 | システム（`システム`、`system`） | **誤り**（`フロントエンドは`／`バックエンドは` に直す） |
 | 一覧に無い主語、主語の読めない名前 | **誤り** |
 
-- 側を決めるのは、入口の型（4 節の辿り方）を探したあと。**バックエンドのシーンが 1 つでもあるユースケースが、言語をまたぐユースケース**（アクターのシーンの側を決めたあとで見る）。無ければ、フロントの中だけ（Java に、枠を作らない。中立の形には、名前だけを載せる）。
+- 側を決めるのは、入口の型（4 節の辿り方）を探したあと。**バックエンドのシーンが 1 つでもあるユースケースが、言語をまたぐユースケース**（アクターのシーンの側を決めたあとで見る）。無ければ、フロントの中だけ（Java に、シーンの型も、振る舞いの枠も作らない。`R` には載せる（6 節）。中立の形には、名前だけを載せる）。
 - goals は、側を持たない。**主語は見る**: 主語がシステムのシーンと、一覧に無い主語、主語の読めない名前は、goals でも誤り。フロントの中だけのユースケースのシーンも、同じに見る（Java のプロダクトの、全部の定義）。
 - **入口を書けるのは、主語がバックエンドのシーンと、`ユーザ`／`user` のほかのアクターのシーン**。フロントエンドのシーンと、`ユーザ`／`user` のシーンに入口があれば、誤り（フロントの中だけのユースケースでも）。
 - **入口がまだ無い**（入口の型が無いか、空の）言語をまたぐユースケースは、誤りにせず、知らせる（4 節）。中立の形の `endpoints` は null（型が無いとき）か、`entries` が空。そのときも、バックエンドのシーンの抽象メソッドと、骨組みと、`R` とコースの型の、そのユースケースの分は作る。入口の値の読み手と、入口のメソッドは、無い。
@@ -228,8 +228,8 @@ Java の道具が持つ層: 18 ファイル（書いた 3、消した 1）、骨
 - **コースの型**: `R.<ドメイン>.<ユースケース>.<コース>.<シーン>(値)` の、コースから先。`Robustive.UsecaseFactory<シーンの型, 指示>` を受けて持ち、シーンのあるコースごとに、フィールド（`basics` など）と、内側のクラス（`Basics` など）を置く。全部のシーン（フロントのシーンも、goals も）に、メソッドを置く（引数は record の部品、返り値は `Usecase<シーンの型, 指示>`、中身は `usecaseFactory.startingWith(new <Usecase>.<シーン>(…))`）。部品の名前が `usecaseFactory` のときは、`<Usecase>Courses.this.usecaseFactory` と書く。
 - **`R`**: 実行の仕組みの `Robustive` を継ぐ。言語をまたぐユースケースのあるドメインごとに、public final のフィールド（名前はドメインの名前、型は内側のクラス。名前はドメインの名前の頭を大文字に）。その中に、ユースケースごとの、コースの型のフィールド（public final）と、`register("<ドメイン>", "<ユースケース>", <Scenario の作り方>)` の結果のフィールド（private final の `UsecaseFactory<シーンの型, 指示> <ユースケース>Factory`。コースの型にも、同じものを渡す。コースの型のフィールドを全部並べたあとに、並べる。`UsecaseFactory` は、`Robustive` から継ぐ入れ子の型なので、読み込まずに書く）。並びは、定義の順。コンストラクタは、`R()`（`Requirements.plain()`）と `R(Requirements)`。
   - **`R.Requirements`**（ユースケースごとの、`Scenario` の作り方）: ドメインごとの部品（`Requirements(Lending lending, …)`）と、ドメインごとの入れ子の record（`Requirements.Lending(ScenarioFactory<BorrowBook, ResponseDirective> borrowBook, …)`）。どれも null を断る。`plain()`（全部、`Scenario::new`）、ドメインごとの `with<ドメイン>(UnaryOperator<…> change)`、入れ子の record の、ユースケースごとの `with<Usecase>(ScenarioFactory<…> scenarioFactory)`。
-  - **`R.Delegates`**（ユースケースごとの、振る舞いの作り方。`R` の `usecaseFrom` に渡す）: ドメインごとの部品と、入れ子の record（`Delegates.Lending(Supplier<ScenarioDelegate<BorrowBook, ResponseDirective>> borrowBook, …)`）。どれも null を断る。実行の仕組みの `DelegateProvider` は、実装しない（`delegateFor` を作らない。型の無い口には、渡せない）。
-  - **`R` の `usecaseFrom`**（型の付いた口）: `public Optional<Usecase<?, ResponseDirective>> usecaseFrom(String domain, String usecase, String course, String sceneName, RawValues raw, Delegates delegates)`。実行の仕組みの口（`Robustive#usecaseFrom(…, DelegateProvider)`）と同じ名前で並ぶ（`R.Delegates` を渡すと、こちらが選ばれる）。動きは、実行の仕組みの口に揃える:
+  - **`R.Delegates`**（ユースケースごとの、振る舞いの作り方。`R` の `usecaseFrom` に渡す）: ドメインごとの部品と、入れ子の record（`Delegates.Lending(Supplier<ScenarioDelegate<BorrowBook, ResponseDirective>> borrowBook, …)`）。どれも null を断る。ただの record（`delegateFor` は、作らない）。
+  - **`R` の `usecaseFrom`**（型の付いた口）: `public Optional<Usecase<?, ResponseDirective>> usecaseFrom(String domain, String usecase, String course, String sceneName, RawValues raw, Delegates delegates)`。名前から `Usecase` を作る口は、これだけ（実行の仕組みの、型の無い口と `DelegateProvider` は、robustive-java の `819981d` で消えた）。動きの決まり:
     - 初めに `Objects.requireNonNull(delegates, "delegates")`（名前に関わらず）。
     - ドメイン → ユースケースの、入れ子の `switch`。どちらの `switch` も、終わりは `case null, default -> Optional.empty()`（名前が null でも、登録に無くても、空。`Supplier` は 1 つも呼ばない）。
     - 見つかったら、`Optional.of(this.<ドメイン>.<ユースケース>Factory.usecaseFrom(course, sceneName, raw).set(delegates.<ドメイン>().<ユースケース>().get()))`。その `Supplier` だけを、1 回呼ぶ。`Supplier` が null を返せば、`set` が断る（`NullPointerException`）。
@@ -239,7 +239,7 @@ Java の道具が持つ層: 18 ファイル（書いた 3、消した 1）、骨
   - **フロントの中だけのユースケース**（中立の形の `frontendOnly` が true）も、`R` に載せる。ドメインのクラスは、ユースケースが 1 つでもあるドメインごとに作る（フロントの中だけのユースケースしか無いドメインも）。
     - ドメインのクラスに、`register` の結果のフィールドだけを置く: `private final UsecaseFactory<Scene, 指示> <ユースケース>Factory`（シーンの型は、実行の仕組みの `Scene`。Java に、シーンの型が無いので）。登録は `register("<ドメイン>", "<ユースケース>", Scenario::new)`。コースの型のフィールドは、置かない（`R.<ドメイン>.<ユースケース>.…` の呼び方は、無い）。並びは、言語をまたぐものと合わせて、定義の順。
     - `usecaseFrom` の `switch` に、枝を置く: `Optional.of(this.<ドメイン>.<ユースケース>Factory.usecaseFrom(course, sceneName, raw).set(new FrontendOnlyDelegate()))`。`delegates` は、使わない。
-    - `R.Requirements` と `R.Delegates` に、欄は置かない（プロダクトが書くものが無い）。フロントの中だけのユースケースしか無いドメインは、`Requirements` と `Delegates` に、部品を持たない。
+    - `R.Requirements` と `R.Delegates` に、欄は置かない（プロダクトが書くものが無い）。フロントの中だけのユースケースしか無いドメインは、`Requirements` と `Delegates` に、部品を持たず、ドメインのクラスのコンストラクタは、引数を取らない。
   - **`FrontendOnlyDelegate`**（道具が持つ層。`R` と同じパッケージ。フロントの中だけのユースケースが 1 つでもあるときだけ作る）: `public final class FrontendOnlyDelegate implements ScenarioDelegate<Scene, 指示>`。`authorize(actor, domain, usecase)` は `actor.isAuthorizedTo(domain, usecase)`。`next` は `IllegalStateException`（文は `フロントの中だけのユースケースは、流さない: <Usecase.pathOf(…)>`）。`entry` は、書かない（実行の仕組みの既定が、無いシーンにする）。名前のぶつかりの一覧（`R` が読み込む型）に、`Scene` と `FrontendOnlyDelegate` を足す。
   - 書く所の形: `new R.Delegates(new R.Delegates.Lending(() -> new BorrowBookBehavior(deps), …))`、`R.Requirements.plain().withLending(l -> l.withBorrowBook(…))`。組み立ての所（プロダクト）が、手で書く。ユースケースを足すと、渡していない部品が、コンパイルで落ちる。
 - **振る舞いの抽象クラス**: 実行の仕組みの `ScenarioDelegate<シーンの型, 指示>` を実装する。アクターは持たない。

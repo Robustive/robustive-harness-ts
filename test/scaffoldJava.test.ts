@@ -169,7 +169,7 @@ describe("robustive scaffold（バックエンドが Java。SPEC 8.7 節）", ()
     expect(again.code).toBe(0)
     expect(again.out).toContain(`変わっていない: ${shown(a, "contract/scenes.json")}\n`)
     expect(again.out).toContain(
-      "Java の道具が持つ層: 18 ファイル（書いた 0、消した 0）、骨組みを作った 0\n"
+      "Java の道具が持つ層: 19 ファイル（書いた 0、消した 0）、骨組みを作った 0\n"
     )
   })
 
@@ -425,13 +425,14 @@ describe("シーンが動く側（名前の主語。SPEC 8.7 節）", () => {
     expect(base).toContain(
       "    throw new SceneNotFound(\n        Usecase.entryPathOf(scenario.domain(), scenario.usecase(), course, sceneName));\n"
     )
-    // R と Delegates には、入口の有無に関わらず、言語をまたぐユースケースの全部が載る
+    // R と Delegates には、入口の有無に関わらず、言語をまたぐユースケースの全部が載る。フロントの中だけのものは、R だけ
     const r = readFileSync(join(EXAMPLE, GEN_DOMAIN, "usecases/R.java"), "utf8")
     expect(r).toContain(
       `            case "returnBook" ->\n                Optional.of(\n                    this.lending.returnBookFactory\n`
     )
     expect(r).toContain("public final ReturnBookCourses returnBook;")
-    expect(r).not.toContain("searchBooks")
+    expect(r).not.toContain("SearchBooksCourses")
+    expect(r).not.toContain("searchBooks()")
     const skeleton = readFileSync(join(EXAMPLE, MAIN, "lending/ReturnBookBehavior.java"), "utf8")
     expect(skeleton).toContain(
       `throw new NotImplementedYet("lending.returnBook.basics.バックエンドは返却を記録する");`
@@ -464,6 +465,15 @@ describe("R の型の付いた usecaseFrom（SPEC 8.7 節）", () => {
         "      Delegates delegates) {",
         '    Objects.requireNonNull(delegates, "delegates");',
         "    return switch (domain) {",
+        '      case "catalog" ->',
+        "          switch (usecase) {",
+        '            case "searchBooks" ->',
+        "                Optional.of(",
+        "                    this.catalog.searchBooksFactory",
+        "                        .usecaseFrom(course, sceneName, raw)",
+        "                        .set(new FrontendOnlyDelegate()));",
+        "            case null, default -> Optional.empty();",
+        "          };",
         '      case "lending" ->',
         "          switch (usecase) {",
         '            case "borrowBook" ->',
@@ -487,11 +497,10 @@ describe("R の型の付いた usecaseFrom（SPEC 8.7 節）", () => {
     expect(text).not.toContain("(Usecase<")
   })
 
-  it("R.Delegates は、DelegateProvider を実装しない（delegateFor が無い。読み込まない）", () => {
+  it("R.Delegates は、部品を持つ record だけ（何も実装しない。delegateFor が無い）", () => {
     const text = r()
     expect(text).toContain("  public record Delegates(Lending lending) {\n")
-    expect(text).not.toContain("DelegateProvider;")
-    expect(text).not.toContain("implements DelegateProvider")
+    expect(text).not.toContain("DelegateProvider")
     expect(text).not.toContain("delegateFor")
     expect(text).not.toContain("@Override")
     expect(text).not.toContain("IllegalStateException")
@@ -520,6 +529,108 @@ describe("R の型の付いた usecaseFrom（SPEC 8.7 節）", () => {
         "      this.remindOverdueLoans = new RemindOverdueLoansCourses(this.remindOverdueLoansFactory);"
       ].join("\n")
     )
+  })
+})
+
+describe("フロントの中だけのユースケースも、R に載せる（SPEC 8.7 節）", () => {
+  const r = (): string => readFileSync(join(EXAMPLE, GEN_DOMAIN, "usecases/R.java"), "utf8")
+
+  it("ドメインのクラスに、register の結果だけを持つ（素の Scenario、シーンの型は Scene）。コースの型のフィールドは無い", () => {
+    const text = r()
+    expect(text).toContain("import io.github.robustive.Scene;\n")
+    expect(text).toContain(
+      [
+        "  /** ドメイン catalog */",
+        "  public final class Catalog {",
+        "",
+        "    /** catalog.searchBooks の {@code register} の結果（フロントの中だけ。{@code usecaseFrom} が使う） */",
+        "    private final UsecaseFactory<Scene, ResponseDirective> searchBooksFactory;",
+        "",
+        "    private Catalog() {",
+        '      this.searchBooksFactory = register("catalog", "searchBooks", Scenario::new);',
+        "    }",
+        "  }"
+      ].join("\n")
+    )
+    // ドメインのフィールドは、定義の順（catalog が先）
+    expect(text).toContain(
+      "  /** ドメイン catalog */\n  public final Catalog catalog;\n\n  /** ドメイン lending */\n  public final Lending lending;\n"
+    )
+    expect(text).toContain(
+      "    this.catalog = new Catalog();\n    this.lending = new Lending(requirements.lending());\n"
+    )
+  })
+
+  it("R.Requirements と R.Delegates に、欄は置かない（フロントの中だけしか無いドメインは、部品を持たない）", () => {
+    const text = r()
+    expect(text).toContain("  public record Requirements(Lending lending) {\n")
+    expect(text).toContain("  public record Delegates(Lending lending) {\n")
+    expect(text).not.toContain("record Catalog")
+    expect(text).not.toContain("withCatalog")
+    expect(text).not.toContain("withSearchBooks")
+    expect(text).not.toContain("delegates.catalog()")
+  })
+
+  it("FrontendOnlyDelegate は、権限の表だけを確かめ、next は IllegalStateException。entry は書かない", () => {
+    const text = readFileSync(
+      join(EXAMPLE, GEN_DOMAIN, "usecases/FrontendOnlyDelegate.java"),
+      "utf8"
+    )
+    expect(text).toContain("package example.library.domain.usecases;\n")
+    expect(text).toContain(
+      "public final class FrontendOnlyDelegate implements ScenarioDelegate<Scene, ResponseDirective> {\n"
+    )
+    expect(text).toContain(
+      [
+        "  @Override",
+        "  public boolean authorize(Actor actor, String domain, String usecase) {",
+        "    return actor.isAuthorizedTo(domain, usecase);",
+        "  }"
+      ].join("\n")
+    )
+    expect(text).toContain(
+      [
+        "  @Override",
+        "  public Context<Scene, ResponseDirective> next(",
+        "      Context<Scene, ResponseDirective> to,",
+        "      Actor actor,",
+        "      Scenario<Scene, ResponseDirective> scenario) {",
+        "    throw new IllegalStateException(",
+        '        "フロントの中だけのユースケースは、流さない: "',
+        "            + Usecase.pathOf(scenario.domain(), scenario.usecase(), to.scene()));",
+        "  }"
+      ].join("\n")
+    )
+    expect(text).not.toContain(" entry(")
+    expect(text).not.toContain("complete(")
+  })
+
+  it("フロントの中だけのユースケースが無ければ、FrontendOnlyDelegate を作らない（生成のフォルダに残っていれば、消す）", () => {
+    const d = setup()
+    expect(scaffold(d).code).toBe(0)
+    const delegate = join(d, GEN_DOMAIN, "usecases/FrontendOnlyDelegate.java")
+    expect(existsSync(delegate)).toBe(true)
+    // searchBooks に、バックエンドのシーンを置く（言語をまたぐユースケースになる）
+    edit(
+      join(d, USECASES, "catalog/searchBooks.ts"),
+      "フロントエンドは手元の目録を絞り込む",
+      "バックエンドは手元の目録を絞り込む"
+    )
+    edit(
+      join(d, BEHAVIORS, "catalog/searchBooks.behavior.ts"),
+      /フロントエンドは手元の目録を絞り込む/g,
+      "バックエンドは手元の目録を絞り込む"
+    )
+    const again = scaffold(d)
+    expect(again.code).toBe(0)
+    expect(again.out).toContain(
+      `  消した: ${shown(d, `${GEN_DOMAIN}/usecases/FrontendOnlyDelegate.java`)}\n`
+    )
+    expect(existsSync(delegate)).toBe(false)
+    const text = readFileSync(join(d, GEN_DOMAIN, "usecases/R.java"), "utf8")
+    expect(text).not.toContain("FrontendOnlyDelegate")
+    expect(text).not.toContain("import io.github.robustive.Scene;")
+    expect(text).toContain("  public record Delegates(Catalog catalog, Lending lending) {\n")
   })
 })
 
@@ -567,6 +678,12 @@ describe("止まる条件（線の外の型、名前。全部を集めて言う�
     )
     expect(renamed("usecase")).toContain(
       "usecase: R の中のドメインのクラスの名前 Usecase が、R が読み込む型 Usecase と重なる"
+    )
+    expect(renamed("scene")).toContain(
+      "scene: R の中のドメインのクラスの名前 Scene が、R が読み込む型 Scene と重なる"
+    )
+    expect(renamed("frontendOnlyDelegate")).toContain(
+      "frontendOnlyDelegate: R の中のドメインのクラスの名前 FrontendOnlyDelegate が、R が読み込む型 FrontendOnlyDelegate と重なる"
     )
     expect(renamed("delegateProvider")).toEqual([])
     expect(renamed("override")).toEqual([])

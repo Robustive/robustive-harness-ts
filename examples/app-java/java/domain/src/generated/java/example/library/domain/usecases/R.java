@@ -12,6 +12,7 @@ import io.github.robustive.Robustive;
 import io.github.robustive.Scenario;
 import io.github.robustive.ScenarioDelegate;
 import io.github.robustive.ScenarioFactory;
+import io.github.robustive.Scene;
 import io.github.robustive.Usecase;
 import java.util.Objects;
 import java.util.Optional;
@@ -22,9 +23,13 @@ import java.util.function.UnaryOperator;
  * ユースケースを流す入口（実行の仕組みの {@code Robustive} を継ぐ）。
  * {@code R.<ドメイン>.<ユースケース>.<コース>.<シーン>(値)} で、流せる {@code Usecase} を作る。
  * 名前と生の値からは {@code usecaseFrom}（振る舞いは {@link Delegates} で渡す。返る {@code Usecase} は、指示の型が付いたまま）。
- * 載せるのは、言語をまたぐユースケース（定義の順）。
+ * 載せるのは、全部のユースケース（定義の順）。フロントの中だけのユースケースは、{@code usecaseFrom} だけ
+ * （{@code FrontendOnlyDelegate} を渡す。{@link Requirements} と {@link Delegates} に、欄は無い）。
  */
 public final class R extends Robustive {
+
+  /** ドメイン catalog */
+  public final Catalog catalog;
 
   /** ドメイン lending */
   public final Lending lending;
@@ -38,6 +43,7 @@ public final class R extends Robustive {
   public R(Requirements requirements) {
     super();
     Objects.requireNonNull(requirements, "requirements");
+    this.catalog = new Catalog();
     this.lending = new Lending(requirements.lending());
   }
 
@@ -96,8 +102,7 @@ public final class R extends Robustive {
 
   /**
    * ユースケースごとの、振る舞いの作り方（ドメインごとに入れ子）。{@code R} の {@code usecaseFrom} に渡す。フィールドごとに
-   * 型が決まっているので、取り違えると、コンパイルの誤り。名前が見つかったユースケースの {@code Supplier} だけが、1 回呼ばれる。
-   * 実行の仕組みの {@code DelegateProvider} は、実装しない（型の無い口には、渡せない）
+   * 型が決まっているので、取り違えると、コンパイルの誤り。名前が見つかったユースケースの {@code Supplier} だけが、1 回呼ばれる
    */
   public record Delegates(Lending lending) {
 
@@ -120,7 +125,7 @@ public final class R extends Robustive {
 
   /**
    * 名前と生の値から、入口から始める {@code Usecase} を作り、そのユースケースの振る舞いを {@code delegates} から渡す
-   * （実行の仕組みの口と同じ動き。指示の型が付いたまま返る）。ドメインかユースケースの名前が null か、登録に無ければ、空
+   * （指示の型が付いたまま返る）。ドメインかユースケースの名前が null か、登録に無ければ、空
    * （{@code Supplier} は呼ばない）。見つかれば、そのユースケースの {@code Supplier} だけを、1 回呼ぶ
    */
   public Optional<Usecase<?, ResponseDirective>> usecaseFrom(
@@ -132,6 +137,15 @@ public final class R extends Robustive {
       Delegates delegates) {
     Objects.requireNonNull(delegates, "delegates");
     return switch (domain) {
+      case "catalog" ->
+          switch (usecase) {
+            case "searchBooks" ->
+                Optional.of(
+                    this.catalog.searchBooksFactory
+                        .usecaseFrom(course, sceneName, raw)
+                        .set(new FrontendOnlyDelegate()));
+            case null, default -> Optional.empty();
+          };
       case "lending" ->
           switch (usecase) {
             case "borrowBook" ->
@@ -153,6 +167,17 @@ public final class R extends Robustive {
           };
       case null, default -> Optional.empty();
     };
+  }
+
+  /** ドメイン catalog */
+  public final class Catalog {
+
+    /** catalog.searchBooks の {@code register} の結果（フロントの中だけ。{@code usecaseFrom} が使う） */
+    private final UsecaseFactory<Scene, ResponseDirective> searchBooksFactory;
+
+    private Catalog() {
+      this.searchBooksFactory = register("catalog", "searchBooks", Scenario::new);
+    }
   }
 
   /** ドメイン lending */
