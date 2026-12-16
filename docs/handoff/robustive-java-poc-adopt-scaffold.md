@@ -1,6 +1,6 @@
 # 指示書: 試作（robustive-java-poc）で、robustive-harness-ts の `scaffold` と `check` を使う
 
-最終更新: 2026-12-17（設定の例に `actorType` と `tests: { frontend: false }` を足した。7 節の 1、3、4 は、道具の側で直した）
+最終更新: 2026-12-17（置き換えの結果を受けて、設定の例の `source` に画面のフォルダを足し、`rules.paths` と、手順 7 の注意を書いた）
 
 - 宛先: robustive-java-poc（フロントが TypeScript、バックエンドが Java の試作）のセッション
 - 出どころ: robustive-harness-ts（ユーザーの手元では、試作の隣の `robustive-d/`。`git@github.com:Robustive/robustive-harness-ts.git` の main）
@@ -41,7 +41,8 @@ import { defineConfig } from "robustive-harness-ts"
 
 export default defineConfig({
   usecases: "src/domain/usecases", // 直下のフォルダが、ドメイン
-  source: ["src/implementation"], // 図のために読む TypeScript（振る舞い、画面）。試作の作りに合わせて直す
+  source: ["src/implementation", "src/presentation"], // 図のために読む TypeScript（振る舞いと、画面）。画面のフォルダが無いと、「呼び出し箇所の無い操作」になる
+  rules: { paths: { typescript: ["src/**/*.ts", "src/**/*.tsx"], java: ["java/**/*.java"] } }, // 規約の写しの頭の paths:（触ったときだけ読み込まれる。書かなければ、いつも読み込まれる）
   project: "tsconfig.test.json", // 引数の型を、型の検査器で辿る（code.backend が "java" なら必須）。定義と behavior を含む tsconfig を指す
   out: "diagrams", // 図と目次の置き場
   subjects: { actors: ["ChatMaster"] }, // 既定の主語（ユーザ、サービス、フロントエンド、バックエンド）に足すもの
@@ -117,7 +118,7 @@ export class PostMessageScenario extends Scenario<PostMessageScenes, ResponseDir
    - TypeScript の側は、無いファイル（behavior、フロントの choreography、フロントの試験）だけを作る。試作に、もう全部あれば、何も作らない。置き場が違えば、設定の `code` の欄（`behaviors`、`frontendChoreographies`、`tests`）で合わせる。**思わぬ所にファイルができたら、消して、欄を直す。**
 5. **手で書いた Java を、新しい枠に合わせる**（下の表）。
 6. **配線と、HTTP の層を直す**: `R` の import、`R.Delegates` の作り方（入れ子）。
-7. **`tools/scene-contract` と、`contract:*` のスクリプトを外す。** CI の `contract:check` と `contract:unwritten` を、`robustive check --strict` に替える。
+7. **`tools/scene-contract` と、`contract:*` のスクリプトを外す。** CI の `contract:check` と `contract:unwritten` を、`robustive check --strict` に替える。**`check --strict` は、図が無いと 1 になる**ので、CI に入れるのは、手順 9 で図を作ってコミットするのと、同じ段にする。
 8. **規約を写す**: `robustive rules sync`。試作の `.claude/rules/java.md` の「振る舞いの書き方」は、`robustive-java.md` に任せて、外す（重ねて持たない）。
 9. **図を作る**: `robustive visualize`。読めなかった式、呼び出し箇所の無い操作が出たら、規約（`robustive-java.md`、`robustive-typescript.md`）に沿って、コードを直す（読み手を広げない）。図と目次（`diagrams/`）と、中立の形（`contract/scenes.json`）は、コミットする。
 10. **`robustive check`** が 0 になるのを確かめる。
