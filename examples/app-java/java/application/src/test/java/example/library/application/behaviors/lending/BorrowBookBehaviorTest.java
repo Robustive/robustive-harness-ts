@@ -7,6 +7,7 @@ import example.library.domain.models.BookId;
 import example.library.domain.models.Loan;
 import example.library.domain.models.MemberId;
 import example.library.domain.usecases.R;
+import example.library.domain.usecases.ResponseDirective;
 import example.library.domain.usecases.lending.BorrowBook;
 import io.github.robustive.Actor;
 import io.github.robustive.InteractResult;
@@ -49,7 +50,7 @@ class BorrowBookBehaviorTest {
   }
 
   /** 入口 basics.バックエンドは貸し出しを記録する から流す */
-  private static InteractResult<?, ?> fromEntry(Availability availability) {
+  private static InteractResult<?, ResponseDirective> fromEntry(Availability availability) {
     var delegates =
         new R.Delegates(
             new R.Delegates.Lending(

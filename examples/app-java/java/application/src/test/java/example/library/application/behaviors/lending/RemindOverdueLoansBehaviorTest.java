@@ -6,6 +6,7 @@ import example.library.domain.models.BookId;
 import example.library.domain.models.Loan;
 import example.library.domain.models.MemberId;
 import example.library.domain.usecases.R;
+import example.library.domain.usecases.ResponseDirective;
 import example.library.domain.usecases.lending.RemindOverdueLoans;
 import io.github.robustive.Actor;
 import io.github.robustive.InteractResult;
@@ -29,7 +30,7 @@ class RemindOverdueLoansBehaviorTest {
   /** 確かめた日の記録（偽物の口が足す） */
   private final List<String> recorded = new ArrayList<>();
 
-  private InteractResult<?, ?> remind(List<Loan> overdue) {
+  private InteractResult<?, ResponseDirective> remind(List<Loan> overdue) {
     var behavior =
         new RemindOverdueLoansBehavior(
             new RemindOverdueLoansBehavior.Deps(

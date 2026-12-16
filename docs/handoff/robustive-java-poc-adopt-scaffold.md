@@ -1,6 +1,6 @@
 # 指示書: 試作（robustive-java-poc）で、robustive-harness-ts の `scaffold` と `check` を使う
 
-最終更新: 2026-12-16（初めて書いた）
+最終更新: 2026-12-16（`R` の、型の付いた `usecaseFrom` を足した（5 節の表））
 
 - 宛先: robustive-java-poc（フロントが TypeScript、バックエンドが Java の試作）のセッション
 - 出どころ: robustive-harness-ts（ユーザーの手元では、試作の隣の `robustive-d/`。`git@github.com:Robustive/robustive-harness-ts.git` の main）
@@ -106,6 +106,7 @@ export default defineConfig({
 | --- | --- | --- | --- |
 | `R`、コースの型の置き場 | `prototype.application`（手書き） | `prototype.domain.usecases`（生成） | import |
 | `R.Requirements`、`R.Delegates` | 平ら（`messaging_postMessage`） | **ドメインごとに入れ子**: `new R.Delegates(new R.Delegates.Messaging(() -> …, …), …)`、`R.Requirements.plain().withMessaging(m -> m.withPostMessage(…))` | 配線 |
+| `usecaseFrom`（名前と生の値から） | 実行の仕組みの口（`Optional<Usecase<?, ?>>`。指示を `instanceof ResponseDirective` で確かめる） | **`R` の、型の付いた口**: `r.usecaseFrom(domain, usecase, course, sceneName, raw, delegates)` が `Optional<Usecase<?, ResponseDirective>>` を返す（`R.Delegates` を渡すと、こちらが選ばれる）。`R.Delegates` は、`DelegateProvider` を実装しない（実行の仕組みの口には、渡せない） | HTTP の層（`instanceof` を外せる） |
 | `R` に載るユースケース | 全部（フロントの中だけのものも。`FrontendOnlyDelegate`） | **言語をまたぐユースケースだけ** | 7 節の 1 |
 | `R` のコンストラクタ | 歩数の上限と、時計を渡している | `R()` と `R(Requirements)` だけ（上限 1,000、系の時計） | 7 節の 2 |
 | コースの型のメソッド | シーンを、引数で受ける | **値を受けて、中でシーンを作る**（robustive-java の見本と同じ） | 呼んでいる所があれば |

@@ -427,7 +427,9 @@ describe("シーンが動く側（名前の主語。SPEC 8.7 節）", () => {
     )
     // R と Delegates には、入口の有無に関わらず、言語をまたぐユースケースの全部が載る
     const r = readFileSync(join(EXAMPLE, GEN_DOMAIN, "usecases/R.java"), "utf8")
-    expect(r).toContain(`case "returnBook" -> this.lending.returnBook().get();`)
+    expect(r).toContain(
+      `            case "returnBook" ->\n                Optional.of(\n                    this.lending.returnBookFactory\n`
+    )
     expect(r).toContain("public final ReturnBookCourses returnBook;")
     expect(r).not.toContain("searchBooks")
     const skeleton = readFileSync(join(EXAMPLE, MAIN, "lending/ReturnBookBehavior.java"), "utf8")
@@ -442,6 +444,81 @@ describe("シーンが動く側（名前の主語。SPEC 8.7 節）", () => {
     )
     expect(borrow).toContain(
       "public static final class 入口の値_バックエンドは貸し出しを記録する {"
+    )
+  })
+})
+
+describe("R の型の付いた usecaseFrom（SPEC 8.7 節）", () => {
+  const r = (): string => readFileSync(join(EXAMPLE, GEN_DOMAIN, "usecases/R.java"), "utf8")
+
+  it("名前で振り分け、見つかったユースケースの Supplier だけを呼んで set する。終わりは case null, default で空", () => {
+    const text = r()
+    expect(text).toContain(
+      [
+        "  public Optional<Usecase<?, ResponseDirective>> usecaseFrom(",
+        "      String domain,",
+        "      String usecase,",
+        "      String course,",
+        "      String sceneName,",
+        "      RawValues raw,",
+        "      Delegates delegates) {",
+        '    Objects.requireNonNull(delegates, "delegates");',
+        "    return switch (domain) {",
+        '      case "lending" ->',
+        "          switch (usecase) {",
+        '            case "borrowBook" ->',
+        "                Optional.of(",
+        "                    this.lending.borrowBookFactory",
+        "                        .usecaseFrom(course, sceneName, raw)",
+        "                        .set(delegates.lending().borrowBook().get()));"
+      ].join("\n")
+    )
+    expect(text).toContain(
+      [
+        "            case null, default -> Optional.empty();",
+        "          };",
+        "      case null, default -> Optional.empty();",
+        "    };",
+        "  }"
+      ].join("\n")
+    )
+    // 未検査のキャストと @SuppressWarnings は、書かない
+    expect(text).not.toContain("@SuppressWarnings")
+    expect(text).not.toContain("(Usecase<")
+  })
+
+  it("R.Delegates は、DelegateProvider を実装しない（delegateFor が無い。読み込まない）", () => {
+    const text = r()
+    expect(text).toContain("  public record Delegates(Lending lending) {\n")
+    expect(text).not.toContain("DelegateProvider;")
+    expect(text).not.toContain("implements DelegateProvider")
+    expect(text).not.toContain("delegateFor")
+    expect(text).not.toContain("@Override")
+    expect(text).not.toContain("IllegalStateException")
+    expect(text).toContain("import io.github.robustive.RawValues;\n")
+    expect(text).toContain("import io.github.robustive.Usecase;\n")
+    expect(text).toContain("import java.util.Optional;\n")
+    // UsecaseFactory は、Robustive から継ぐ入れ子の型（読み込まない）
+    expect(text).not.toContain("import io.github.robustive.UsecaseFactory;")
+  })
+
+  it("ドメインのクラスは、register の結果を private final のフィールドに持ち、コースの型にも同じものを渡す", () => {
+    const text = r()
+    expect(text).toContain(
+      "    private final UsecaseFactory<BorrowBook, ResponseDirective> borrowBookFactory;\n"
+    )
+    expect(text).toContain(
+      [
+        '      this.borrowBookFactory = register("lending", "borrowBook", requirements.borrowBook());',
+        "      this.borrowBook = new BorrowBookCourses(this.borrowBookFactory);"
+      ].join("\n")
+    )
+    expect(text).toContain(
+      [
+        "      this.remindOverdueLoansFactory =",
+        '          register("lending", "remindOverdueLoans", requirements.remindOverdueLoans());',
+        "      this.remindOverdueLoans = new RemindOverdueLoansCourses(this.remindOverdueLoansFactory);"
+      ].join("\n")
     )
   })
 })
@@ -478,6 +555,22 @@ describe("止まる条件（線の外の型、名前。全部を集めて言う�
     expect(renamed("scenario")).toContain(
       "scenario: R の中のドメインのクラスの名前 Scenario が、R が読み込む型 Scenario と重なる"
     )
+    // R が読み込む型（型の付いた usecaseFrom の分が入り、delegateFor の分が抜けた）
+    expect(renamed("usecaseFactory")).toContain(
+      "usecaseFactory: R の中のドメインのクラスの名前 UsecaseFactory が、R が読み込む型 UsecaseFactory と重なる"
+    )
+    expect(renamed("optional")).toContain(
+      "optional: R の中のドメインのクラスの名前 Optional が、R が読み込む型 Optional と重なる"
+    )
+    expect(renamed("rawValues")).toContain(
+      "rawValues: R の中のドメインのクラスの名前 RawValues が、R が読み込む型 RawValues と重なる"
+    )
+    expect(renamed("usecase")).toContain(
+      "usecase: R の中のドメインのクラスの名前 Usecase が、R が読み込む型 Usecase と重なる"
+    )
+    expect(renamed("delegateProvider")).toEqual([])
+    expect(renamed("override")).toEqual([])
+    expect(renamed("illegalStateException")).toEqual([])
     expect(renamed("plain")).toContain(
       "plain: ドメインの名前が、R.Requirements の作り方 plain と重なる"
     )

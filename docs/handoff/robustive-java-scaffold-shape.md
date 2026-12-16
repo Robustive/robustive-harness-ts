@@ -1,6 +1,6 @@
 # 返事: 雛形の形が決まった（robustive-java 向け）
 
-最終更新: 2026-12-16（初めて書いた）
+最終更新: 2026-12-16（`R.Delegates` の `delegateFor` を外し、`R` に型の付いた `usecaseFrom` を作った所に合わせた。続きは `robustive-java-typed-usecase-from.md`）
 
 - 宛先: robustive-java（Java の実行の仕組みのリポジトリ）
 - 出どころ: robustive-harness-ts（`scaffold` の Java の雛形と、`check`）
@@ -31,7 +31,7 @@
 
 | 所 | 返事・手本 | 雛形 |
 | --- | --- | --- |
-| `Requirements`、`Delegates` | 平ら（`messaging_listConversations`） | ドメインごとに入れ子の record。`Requirements` は、`plain()`、`with<ドメイン>(UnaryOperator)`、入れ子の record の `with<Usecase>(ScenarioFactory)` を持つ。`delegateFor` は、ドメイン → ユースケースの、入れ子の `switch` |
+| `Requirements`、`Delegates` | 平ら（`messaging_listConversations`） | ドメインごとに入れ子の record。`Requirements` は、`plain()`、`with<ドメイン>(UnaryOperator)`、入れ子の record の `with<Usecase>(ScenarioFactory)` を持つ。`Delegates` は、`DelegateProvider` を実装しない（`R` の、型の付いた `usecaseFrom` に渡す。[robustive-java-typed-usecase-from.md](./robustive-java-typed-usecase-from.md)） |
 | 入口のメソッドの引数 | `入口_<シーン>(RawValues raw, Actor actor)` | `入口_<シーン>(入口の値_<シーン> raw, Actor actor)`。`入口の値_<シーン>` は、枠が持つ、入口の型の項目ごとの読み手（`<項目>()`、`has_<項目>()`、`isNull_<項目>()`。中で `RawValues` を引く）。入口の型は、プロダクトと雛形の役目なので、枠に残した |
 | 枠の、助けのメソッド | `just`、`withStatus` | `just`、`withDirective`、（指示に `responseWith { statusCode }` があれば）`withStatus` |
 | 骨組みの名前 | `ListConversationsSkeleton` | `<Usecase>Behavior`（手で書く層に、無いときだけ作る。コンストラクタは、口の束 `Deps` だけを受ける） |

@@ -7,19 +7,21 @@ import example.library.domain.usecases.lending.RemindOverdueLoans;
 import example.library.domain.usecases.lending.RemindOverdueLoansCourses;
 import example.library.domain.usecases.lending.ReturnBook;
 import example.library.domain.usecases.lending.ReturnBookCourses;
-import io.github.robustive.DelegateProvider;
+import io.github.robustive.RawValues;
 import io.github.robustive.Robustive;
 import io.github.robustive.Scenario;
 import io.github.robustive.ScenarioDelegate;
 import io.github.robustive.ScenarioFactory;
+import io.github.robustive.Usecase;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 
 /**
  * ユースケースを流す入口（実行の仕組みの {@code Robustive} を継ぐ）。
  * {@code R.<ドメイン>.<ユースケース>.<コース>.<シーン>(値)} で、流せる {@code Usecase} を作る。
- * 名前と生の値からは {@code usecaseFrom}（振る舞いは {@link Delegates} で渡す）。
+ * 名前と生の値からは {@code usecaseFrom}（振る舞いは {@link Delegates} で渡す。返る {@code Usecase} は、指示の型が付いたまま）。
  * 載せるのは、言語をまたぐユースケース（定義の順）。
  */
 public final class R extends Robustive {
@@ -93,10 +95,11 @@ public final class R extends Robustive {
   }
 
   /**
-   * ユースケースごとの、振る舞いの作り方（ドメインごとに入れ子）。{@code usecaseFrom} に渡す。フィールドごとに型が
-   * 決まっているので、取り違えると、コンパイルの誤り。名前が見つかったユースケースの {@code Supplier} だけが、1 回呼ばれる
+   * ユースケースごとの、振る舞いの作り方（ドメインごとに入れ子）。{@code R} の {@code usecaseFrom} に渡す。フィールドごとに
+   * 型が決まっているので、取り違えると、コンパイルの誤り。名前が見つかったユースケースの {@code Supplier} だけが、1 回呼ばれる。
+   * 実行の仕組みの {@code DelegateProvider} は、実装しない（型の無い口には、渡せない）
    */
-  public record Delegates(Lending lending) implements DelegateProvider {
+  public record Delegates(Lending lending) {
 
     public Delegates {
       Objects.requireNonNull(lending, "lending");
@@ -113,20 +116,43 @@ public final class R extends Robustive {
         Objects.requireNonNull(remindOverdueLoans, "remindOverdueLoans");
       }
     }
+  }
 
-    @Override
-    public ScenarioDelegate<?, ?> delegateFor(String domain, String usecase) {
-      return switch (domain) {
-        case "lending" ->
-            switch (usecase) {
-              case "borrowBook" -> this.lending.borrowBook().get();
-              case "returnBook" -> this.lending.returnBook().get();
-              case "remindOverdueLoans" -> this.lending.remindOverdueLoans().get();
-              default -> throw new IllegalStateException("登録に無い: " + domain + "." + usecase);
-            };
-        default -> throw new IllegalStateException("登録に無い: " + domain + "." + usecase);
-      };
-    }
+  /**
+   * 名前と生の値から、入口から始める {@code Usecase} を作り、そのユースケースの振る舞いを {@code delegates} から渡す
+   * （実行の仕組みの口と同じ動き。指示の型が付いたまま返る）。ドメインかユースケースの名前が null か、登録に無ければ、空
+   * （{@code Supplier} は呼ばない）。見つかれば、そのユースケースの {@code Supplier} だけを、1 回呼ぶ
+   */
+  public Optional<Usecase<?, ResponseDirective>> usecaseFrom(
+      String domain,
+      String usecase,
+      String course,
+      String sceneName,
+      RawValues raw,
+      Delegates delegates) {
+    Objects.requireNonNull(delegates, "delegates");
+    return switch (domain) {
+      case "lending" ->
+          switch (usecase) {
+            case "borrowBook" ->
+                Optional.of(
+                    this.lending.borrowBookFactory
+                        .usecaseFrom(course, sceneName, raw)
+                        .set(delegates.lending().borrowBook().get()));
+            case "returnBook" ->
+                Optional.of(
+                    this.lending.returnBookFactory
+                        .usecaseFrom(course, sceneName, raw)
+                        .set(delegates.lending().returnBook().get()));
+            case "remindOverdueLoans" ->
+                Optional.of(
+                    this.lending.remindOverdueLoansFactory
+                        .usecaseFrom(course, sceneName, raw)
+                        .set(delegates.lending().remindOverdueLoans().get()));
+            case null, default -> Optional.empty();
+          };
+      case null, default -> Optional.empty();
+    };
   }
 
   /** ドメイン lending */
@@ -141,14 +167,23 @@ public final class R extends Robustive {
     /** 延滞を知らせる（lending.remindOverdueLoans） */
     public final RemindOverdueLoansCourses remindOverdueLoans;
 
+    /** lending.borrowBook の {@code register} の結果（コースの型と、{@code usecaseFrom} が使う） */
+    private final UsecaseFactory<BorrowBook, ResponseDirective> borrowBookFactory;
+
+    /** lending.returnBook の {@code register} の結果（コースの型と、{@code usecaseFrom} が使う） */
+    private final UsecaseFactory<ReturnBook, ResponseDirective> returnBookFactory;
+
+    /** lending.remindOverdueLoans の {@code register} の結果（コースの型と、{@code usecaseFrom} が使う） */
+    private final UsecaseFactory<RemindOverdueLoans, ResponseDirective> remindOverdueLoansFactory;
+
     private Lending(Requirements.Lending requirements) {
-      this.borrowBook =
-          new BorrowBookCourses(register("lending", "borrowBook", requirements.borrowBook()));
-      this.returnBook =
-          new ReturnBookCourses(register("lending", "returnBook", requirements.returnBook()));
-      this.remindOverdueLoans =
-          new RemindOverdueLoansCourses(
-              register("lending", "remindOverdueLoans", requirements.remindOverdueLoans()));
+      this.borrowBookFactory = register("lending", "borrowBook", requirements.borrowBook());
+      this.borrowBook = new BorrowBookCourses(this.borrowBookFactory);
+      this.returnBookFactory = register("lending", "returnBook", requirements.returnBook());
+      this.returnBook = new ReturnBookCourses(this.returnBookFactory);
+      this.remindOverdueLoansFactory =
+          register("lending", "remindOverdueLoans", requirements.remindOverdueLoans());
+      this.remindOverdueLoans = new RemindOverdueLoansCourses(this.remindOverdueLoansFactory);
     }
   }
 }

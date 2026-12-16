@@ -1439,16 +1439,19 @@ function rDomainsOf(infos: readonly UsecaseInfo[], domains: readonly DomainEntry
 /** R の中の、宣言する型の名前（ドメインのクラスの名前と、重なってはいけない） */
 const R_NAMES: readonly string[] = ["R", "Requirements", "Delegates"]
 
-/** R が読み込む、実行の仕組みの型と、Java の型の名前 */
+/** R が読み込む、実行の仕組みの型（`UsecaseFactory` は、`Robustive` から継ぐ入れ子の型）と、Java の型の名前 */
 const R_RUNTIME = [
   "Robustive",
   "Scenario",
   "ScenarioFactory",
   "ScenarioDelegate",
-  "DelegateProvider"
+  "RawValues",
+  "Usecase",
+  "UsecaseFactory"
 ]
 const R_JAVA = [
   "java.util.Objects",
+  "java.util.Optional",
   "java.util.function.Supplier",
   "java.util.function.UnaryOperator"
 ]
@@ -1467,7 +1470,7 @@ function checkRNames(
   for (const name of [...R_RUNTIME, ...R_JAVA.map((fqn) => fqn.slice(fqn.lastIndexOf(".") + 1))]) {
     taken.set(name, `R が読み込む型 ${name}`)
   }
-  for (const name of ["String", "Object", "Override", "IllegalStateException"]) {
+  for (const name of ["String", "Object"]) {
     taken.set(name, `java.lang の ${name}`)
   }
   taken.set(directiveName, `指示の型 ${directiveName}`)
@@ -1513,9 +1516,10 @@ function writeR(
   contractFile: string
 ): GeneratedFile {
   const pkg = pkgs.usecases
+  // UsecaseFactory は、Robustive から継ぐ入れ子の型（読み込まずに書く。同じ名前の型は、完全な名前で書く）
   const imports = new Imports(
     pkg,
-    new Set([...R_NAMES, ...rDomains.map((d) => d.className)]),
+    new Set([...R_NAMES, "UsecaseFactory", ...rDomains.map((d) => d.className)]),
     `${pkg}.R`
   )
   const robustive = imports.use(pkgs.rt("Robustive"))
@@ -1527,7 +1531,9 @@ function writeR(
   const scenario = rt("Scenario")
   const factory = rt("ScenarioFactory")
   const delegate = imports.use(pkgs.rt("ScenarioDelegate"))
-  const provider = imports.use(pkgs.rt("DelegateProvider"))
+  const optional = imports.use("java.util.Optional")
+  const usecaseType = imports.use(pkgs.rt("Usecase"))
+  const rawValues = imports.use(pkgs.rt("RawValues"))
   const supplier = all.length === 0 ? "" : imports.use("java.util.function.Supplier")
   const unary = rDomains.length === 0 ? "" : imports.use("java.util.function.UnaryOperator")
   const scenesOf = (info: UsecaseInfo): string => imports.use(info.scenesFqn)
@@ -1558,7 +1564,7 @@ function writeR(
     ...javadoc("", [
       "ユースケースを流す入口（実行の仕組みの {@code Robustive} を継ぐ）。",
       "{@code R.<ドメイン>.<ユースケース>.<コース>.<シーン>(値)} で、流せる {@code Usecase} を作る。",
-      "名前と生の値からは {@code usecaseFrom}（振る舞いは {@link Delegates} で渡す）。",
+      "名前と生の値からは {@code usecaseFrom}（振る舞いは {@link Delegates} で渡す。返る {@code Usecase} は、指示の型が付いたまま）。",
       "載せるのは、言語をまたぐユースケース（定義の順）。"
     ]),
     `public final class R extends ${robustive} {`
@@ -1678,14 +1684,15 @@ function writeR(
   lines.push(
     "",
     ...javadoc("  ", [
-      "ユースケースごとの、振る舞いの作り方（ドメインごとに入れ子）。{@code usecaseFrom} に渡す。フィールドごとに型が",
-      "決まっているので、取り違えると、コンパイルの誤り。名前が見つかったユースケースの {@code Supplier} だけが、1 回呼ばれる"
+      "ユースケースごとの、振る舞いの作り方（ドメインごとに入れ子）。{@code R} の {@code usecaseFrom} に渡す。フィールドごとに",
+      "型が決まっているので、取り違えると、コンパイルの誤り。名前が見つかったユースケースの {@code Supplier} だけが、1 回呼ばれる。",
+      "実行の仕組みの {@code DelegateProvider} は、実装しない（型の無い口には、渡せない）"
     ]),
     ...recordHeader(
       "  ",
       "public record Delegates",
       rDomains.map((d) => `${d.className} ${d.name}`),
-      provider,
+      "",
       "{"
     )
   )
@@ -1712,30 +1719,62 @@ function writeR(
       "    }"
     )
   }
-  const missing = `throw new IllegalStateException("登録に無い: " + domain + "." + usecase);`
+  lines.push("  }")
+
+  // 型の付いた usecaseFrom（実行の仕組みの口と同じ名前。R.Delegates を渡すと、こちらが選ばれる）
   lines.push(
     "",
-    "    @Override",
-    `    public ${delegate}<?, ?> delegateFor(String domain, String usecase) {`
+    ...javadoc("  ", [
+      "名前と生の値から、入口から始める {@code Usecase} を作り、そのユースケースの振る舞いを {@code delegates} から渡す",
+      "（実行の仕組みの口と同じ動き。指示の型が付いたまま返る）。ドメインかユースケースの名前が null か、登録に無ければ、空",
+      "（{@code Supplier} は呼ばない）。見つかれば、そのユースケースの {@code Supplier} だけを、1 回呼ぶ"
+    ]),
+    ...wrapCall(
+      "  ",
+      `public ${optional}<${usecaseType}<?, ${directive}>> usecaseFrom`,
+      [
+        "String domain",
+        "String usecase",
+        "String course",
+        "String sceneName",
+        `${rawValues} raw`,
+        "Delegates delegates"
+      ],
+      " {"
+    ),
+    `    ${objects}.requireNonNull(delegates, "delegates");`,
+    "    return switch (domain) {"
   )
-  if (rDomains.length === 0) {
-    lines.push(`      ${missing}`)
-  } else {
-    lines.push("      return switch (domain) {")
-    for (const d of rDomains) {
-      lines.push(`        case ${javaString(d.name)} ->`, "            switch (usecase) {")
-      for (const info of d.usecases) {
-        const label = `              case ${javaString(info.usecase.name)} ->`
-        const call = `this.${d.name}.${info.usecase.name}().get();`
-        const one = `${label} ${call}`
-        if (one.length <= MAX_WIDTH) lines.push(one)
-        else lines.push(label, `                  ${call}`)
+  const empty = `case null, default -> ${optional}.empty();`
+  for (const d of rDomains) {
+    lines.push(`      case ${javaString(d.name)} ->`, "          switch (usecase) {")
+    for (const info of d.usecases) {
+      const name = info.usecase.name
+      const label = `            case ${javaString(name)} ->`
+      const factoryField = `this.${d.name}.${name}Factory`
+      const made = ".usecaseFrom(course, sceneName, raw)"
+      const set = `.set(delegates.${d.name}().${name}().get())`
+      const chain = `${factoryField}${made}${set}`
+      const one = `${label} ${optional}.of(${chain});`
+      const two = `                ${optional}.of(${chain});`
+      const three = `                    ${chain});`
+      if (one.length <= MAX_WIDTH) lines.push(one)
+      else if (two.length <= MAX_WIDTH) lines.push(label, two)
+      else if (three.length <= MAX_WIDTH)
+        lines.push(label, `                ${optional}.of(`, three)
+      else {
+        lines.push(
+          label,
+          `                ${optional}.of(`,
+          `                    ${factoryField}`,
+          `                        ${made}`,
+          `                        ${set});`
+        )
       }
-      lines.push(`              default -> ${missing}`, "            };")
     }
-    lines.push(`        default -> ${missing}`, "      };")
+    lines.push(`            ${empty}`, "          };")
   }
-  lines.push("    }", "  }")
+  lines.push(`      ${empty}`, "    };", "  }")
 
   // ドメインのクラス
   for (const d of rDomains) {
@@ -1747,17 +1786,29 @@ function writeR(
         `    public final ${coursesOf(info)} ${info.usecase.name};`
       )
     }
+    for (const info of d.usecases) {
+      lines.push(
+        "",
+        `    /** ${info.label} の {@code register} の結果（コースの型と、{@code usecaseFrom} が使う） */`,
+        `    private final UsecaseFactory<${scenesOf(info)}, ${directive}> ${info.usecase.name}Factory;`
+      )
+    }
     lines.push("", `    private ${d.className}(Requirements.${d.className} requirements) {`)
     for (const info of d.usecases) {
-      const left = `this.${info.usecase.name}`
-      const registered = `register(${javaString(d.name)}, ${javaString(info.usecase.name)}, requirements.${info.usecase.name}())`
-      const made = `new ${coursesOf(info)}(${registered})`
-      const wrapped = assignment("      ", left, made)
+      const name = info.usecase.name
+      const factoryLeft = `this.${name}Factory`
+      const args = [javaString(d.name), javaString(name), `requirements.${name}()`]
+      const registered = `register(${args.join(", ")})`
+      const wrapped = assignment("      ", factoryLeft, registered)
       if (wrapped.every((line) => line.length <= MAX_WIDTH)) lines.push(...wrapped)
+      else lines.push(`      ${factoryLeft} =`, ...wrapCall("          ", "register", args, ";"))
+      const made = `new ${coursesOf(info)}(${factoryLeft})`
+      const courses = assignment("      ", `this.${name}`, made)
+      if (courses.every((line) => line.length <= MAX_WIDTH)) lines.push(...courses)
       else {
         lines.push(
-          `      ${left} =`,
-          ...wrapCall("          ", `new ${coursesOf(info)}`, [registered], ";")
+          `      this.${name} =`,
+          ...wrapCall("          ", `new ${coursesOf(info)}`, [factoryLeft], ";")
         )
       }
     }

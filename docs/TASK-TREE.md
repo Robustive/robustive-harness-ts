@@ -1,6 +1,6 @@
 # TASK-TREE
 
-最終更新: 2026-12-16（robustive-java の頼み: `R` に、型の付いた `usecaseFrom` を足す（T-8.7）。仕様を書き、実装に入る）
+最終更新: 2026-12-16（`R` に、型の付いた `usecaseFrom` を作り、`R.Delegates` の `delegateFor` を外した（T-8.7。済み））
 
 状態: `[ ]` 未着手、`[~]` 進行中、`[x]` 完了、`[?]` ユーザーの確かめ待ち。節の番号は、`docs/SPEC.md` の節。作業の仕方の学びは `docs/LESSONS.md`、直ったが説明できていないことは `docs/UNRESOLVED.md` に書く（ここには溜めない）。
 
@@ -145,10 +145,11 @@
   - [x] 実装（2026-12-16）: 雛形を、robustive-java の形に合わせた（`R`、コースの型、入れ子の `Requirements` と `Delegates`、`ScenarioDelegate` の枠）。印の文字の形を変えた（TypeScript も）。`yarn test` は 575 件。見本（`examples/app-java/java/`）を、robustive-java のソースと合わせて、JDK 25 の `javac` でコンパイルし（誤り 0）、試験 6 件が通るのを、自分で流して確かめた。ドメインを 1 つ足した写しでも、コンパイルが通る。
   - [x] robustive-java への返事を書いた（`docs/handoff/robustive-java-scaffold-shape.md`。決めたこと、手本と違う所、確かめたこと）。ユーザーが、そのリポジトリのセッションに渡す。
   - 残り（T-8 の外）: Gradle でのビルド（座標での依存）は、試していない。言語をまたぐユースケースが 1 つも無いときの `R` は、確かめていない。
-- [ ] T-8.7 `R` に、型の付いた `usecaseFrom` を作る（robustive-java の頼み。2026-12-16。そのリポジトリの `docs/handoff/to-robustive-harness-ts-typed-usecase-from.md`）
+- [x] T-8.7 `R` に、型の付いた `usecaseFrom` を作る（robustive-java の頼み。2026-12-16。そのリポジトリの `docs/handoff/to-robustive-harness-ts-typed-usecase-from.md`）
   - [x] 決まったこと（ユーザー。2026-12-16）: 名前は `usecaseFrom`（実行の仕組みの口と同じ）。`R.Delegates` の `delegateFor`（`DelegateProvider` の実装）は、外す。SPEC の 8.7 節、`specifications/scaffold-java.md`、decisions/033 の追記に書いた。
-  - [ ] 実装（`src/core/contract/javaWrite.ts`、試験、見本、`rules/java.md`）と、Java のコンパイル・試験の確かめ
-  - [ ] robustive-java への返事
+  - [x] 実装（2026-12-16。`src/core/contract/javaWrite.ts`、試験、見本）。`yarn test` は 578 件。見本を、robustive-java（`a2798e9`）のソースと合わせて、JDK 25 の `javac -Xlint:all` でコンパイルし（誤り 0）、試験 6 件が通り、動きの表（名前が null・登録に無い → 空、`Supplier` は見つかった 1 つだけ、`delegates` が null → `NullPointerException`、`R.Delegates` は `DelegateProvider` に渡せない）を確かめた。`rules/java.md` は、触れる所が無く、そのまま。
+  - [x] robustive-java への返事を書いた（`docs/handoff/robustive-java-typed-usecase-from.md`）。先の返事と、試作向けの指示書も、合わせた。ユーザーが渡す。
+  - 残り: 同じドメインに、ユースケース `foo` と `fooFactory` があると、`R` のフィールドの名前が重なる（止める検査が無い。「Java に書けない所」に足すかは、確かめ待ち）。言語をまたぐユースケースが 0 のときの `R` の Java のコンパイルは、確かめていない。
 - [x] T-8.6 通しの確かめ（要求 → Scenes → 雛形 → 図 → 実装 → `check`）
   - [x] TypeScript／TypeScript（2026-12-15。prototype-boilerplate の写しで。写しは作業用のフォルダ。元のリポジトリは触っていない）: 仮のユースケースの Scenes を書く → 登録の 5 か所に足す → `scaffold`（5 つのファイル）→ 整形 → 型の検査と lint が通る → `check` が印を 5 つ言い、`--strict` は 1 → return と入口を書き入れる → 型の検査と lint が通る → `visualize` で図（基本コース、代替コース、2 つの goals の線が出る。画面が無いので、操作は「呼び出し箇所なし」の赤）→ `check` は 0 で、残りの印（フロントの `mutation` の 2 つ）を言う。
   - [x] TypeScript／Java（2026-12-16）: 見本（`examples/app-java/`）で、定義 → `scaffold`（中立の形と Java）→ Java に return を書き入れる → 図（TypeScript の線と Java の線の足し合わせ）→ `check`（0。印 6 つを言う）→ Java のコンパイル（JDK 25。robustive-java のソースと合わせて、誤り 0）→ 試験（JUnit。6 件が通る。入口から流す形と、シーンから流す形）。骨組みのまま（書き入れる前）のコンパイルも通る。
