@@ -39,6 +39,14 @@ robustive-java から、頼みが来た（そのリポジトリの `docs/handoff
 
 指示の型（`ResponseDirective`）は、道具が持つ層の型で、プロダクトに 1 つなので、返り値に書ける。
 
+## 追記（2026-12-17）: フロントの中だけのユースケースも、`R` に載せる
+
+robustive-java-poc が、この道具の雛形に置き換える途中で、知らせてきた。`R` に、フロントの中だけのユースケース（Java に入口も振る舞いも無い）が無いと、`usecaseFrom` が空を返し、HTTP の層は 404 にするしかない。TypeScript の側の答えの順（権限の無いアクターは 401、権限があれば、無いシーンの 404）と、完了のログが、変わってしまう。試作の手書きの `R` は、これらも登録し、権限だけを確かめる委譲を渡していた。
+
+決めたこと（ユーザー）: **載せる。** 道具が、権限だけを確かめる委譲（`FrontendOnlyDelegate`）を、道具が持つ層に作り、`usecaseFrom` が渡す。`R.Delegates` と `R.Requirements` に欄は置かず、コースの型も作らない（案）。
+
+比べた案: 載せない（今のまま）。プロダクトの HTTP の層が、`UsecaseCatalog` と `UsecaseAuthorization` を引いて、自分で 401 を返す。生成物は増えないが、答えの順を守る役が、プロダクトごとの手書きになる。
+
 ## 確かめたこと
 
 SPEC の 8.7 節と、[specifications/scaffold-java.md](../specifications/scaffold-java.md) に書く。

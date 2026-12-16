@@ -1,6 +1,6 @@
 # robustive-harness-ts の仕様
 
-最終更新: 2026-12-17（定義は、値で書く形（Robustive-ts 1.3.0 から）だけを読む。型で書く形は、読まない（4.1 節））
+最終更新: 2026-12-17（Java の `R` に、フロントの中だけのユースケースも載せる（8.7 節））
 
 Robustive-ts の Scenes の定義から、ロバストネス図を作る CLI の、仕様と決定。「案」は、まだユーザーに確かめていない設計。「未確定」は、確かめるまで作らない所（10 節）。
 
@@ -788,7 +788,8 @@ robustive scaffold [<Scenes のファイル…>] [--config <ファイル>]
 - **`check`**: 中立の形か、道具が持つ層が、今の定義から作り直したものと違えば、どこが違うかを言って、1（規約の写しの古さと、同じ強さ）。無い骨組み、余りの骨組み、生成物と同じ名前の手書きのファイルも、言って 1。
 - **Java の実行の仕組み**（エンジン、`NotImplementedYet`、JSON の印）は、**別のリポジトリが配る**（ユーザーの決定。この道具も、プロダクトも、持たない）。robustive-java（座標 `io.github.robustive:robustive-java`。Java 25 以上）。雛形が読み込むパッケージの名前は、設定（`code.java.runtimePackage`。既定は `io.github.robustive`）。型の名前と形は、そのリポジトリの返事（`docs/handoff/to-robustive-harness-ts.md`）に合わせる。根拠は [decisions/033](decisions/033-java-runtime-shape.md)。
 - **雛形の形**（robustive-java の形。Robustive-ts 1.3.0 の流れに揃えたもの）:
-  - **`R`**（`Robustive` を継ぐ。`R.<ドメイン>.<ユースケース>.<コース>.<シーン>(値)` で、流せる `Usecase` を作る）と、ユースケースごとの**コースの型**（`<Usecase>Courses`）を、道具が持つ層に作る。載せるのは、言語をまたぐユースケース。
+  - **`R`**（`Robustive` を継ぐ。`R.<ドメイン>.<ユースケース>.<コース>.<シーン>(値)` で、流せる `Usecase` を作る）と、ユースケースごとの**コースの型**（`<Usecase>Courses`）を、道具が持つ層に作る。コースの型を作るのは、言語をまたぐユースケース。
+  - **フロントの中だけのユースケースも、`R` に載せる**（ユーザーの決定。robustive-java-poc の頼み）。`R` が登録し、`usecaseFrom` は、道具が作る、権限だけを確かめる委譲（`FrontendOnlyDelegate`。入口を持たない）を渡して返す。HTTP の層は、何も書かずに、TypeScript の側と同じ答えの順になる（権限の無いアクターは断られ、権限があれば、無いシーン）。完了も、ほかのユースケースと同じ道を通る。`R.Delegates` と `R.Requirements` に、欄は置かない。コースの型も作らない（Java に、シーンの型が無い）。
   - **`R.Requirements`**（ユースケースごとの、`Scenario` の作り方）と **`R.Delegates`**（ユースケースごとの、振る舞いの作り方。`usecaseFrom` に渡す）は、**ドメインごとに入れ子**にする（ユーザーの決定。`new R.Delegates(new R.Delegates.Lending(…), …)`。`R` の呼び方、Robustive-ts の `requirements` と、同じ並び。組み立てを、ドメインごとに分けられる）。
   - **`R` に、型の付いた `usecaseFrom` を作る**（ユーザーの決定。robustive-java の頼み）。`usecaseFrom(domain, usecase, course, sceneName, raw, R.Delegates)` が、`Optional<Usecase<?, ResponseDirective>>` を返す。名前で振り分け、そのユースケースの `Supplier` だけを呼び、型の付いたまま `set` する（実行の仕組みの `UsecaseFactory#usecaseFrom(course, sceneName, raw)` を使う）。HTTP の層は、指示の型を、実行時に確かめなくてよい。名前は、実行の仕組みの口と同じ（引数の型で、こちらが選ばれる）。
   - **`R.Delegates` は、実行の仕組みの `DelegateProvider` を実装しない**（`delegateFor` を作らない。ユーザーの決定）。型の付いた口だけで使う。型の無い口（`Robustive#usecaseFrom(…, DelegateProvider)`）に、うっかり入る道を無くし、振り分けの表を 1 つにする。型の無い口は、ラムダか、自分で書いた `DelegateProvider` で、使える。

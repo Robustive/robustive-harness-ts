@@ -1,6 +1,6 @@
 # `scaffold`（バックエンドが Java の雛形）の細かい所
 
-最終更新: 2026-12-17（定義は、値で書く形だけを読む。ユースケースの一覧は、`Scenario` を継ぐクラスから読む（Robustive-ts 1.3.0 の形））
+最終更新: 2026-12-17（`R` に、フロントの中だけのユースケースも載せる（`FrontendOnlyDelegate`））
 
 正は [`docs/SPEC.md`](../SPEC.md) の 8.7 節（と 1.2 節、8.4 節）。ここは、流れ、読むもの、中立の形の書式、止まる条件、Java に作るもの、言う文。根拠は [decisions/031](../decisions/031-scaffold-java.md) と [decisions/033](../decisions/033-java-runtime-shape.md)。見本は [examples/app-java](../../examples/app-java/)（設定、中立の形、作った Java をコミットしてある。試験が、作り直した結果と 1 バイトずつ比べる）。
 
@@ -235,7 +235,12 @@ Java の道具が持つ層: 18 ファイル（書いた 3、消した 1）、骨
     - 見つかったら、`Optional.of(this.<ドメイン>.<ユースケース>Factory.usecaseFrom(course, sceneName, raw).set(delegates.<ドメイン>().<ユースケース>().get()))`。その `Supplier` だけを、1 回呼ぶ。`Supplier` が null を返せば、`set` が断る（`NullPointerException`）。
     - コースとシーンの名前は、作るときには確かめない（流すと `NoSuchScene` の失敗。実行の仕組みの動き）。
     - 未検査のキャストと `@SuppressWarnings` は、書かない。
-    - 言語をまたぐユースケースが 1 つも無ければ、`switch (domain)` の中は `case null, default -> Optional.empty()` だけ。
+    - ユースケースが 1 つも無ければ、`switch (domain)` の中は `case null, default -> Optional.empty()` だけ。
+  - **フロントの中だけのユースケース**（中立の形の `frontendOnly` が true）も、`R` に載せる。ドメインのクラスは、ユースケースが 1 つでもあるドメインごとに作る（フロントの中だけのユースケースしか無いドメインも）。
+    - ドメインのクラスに、`register` の結果のフィールドだけを置く: `private final UsecaseFactory<Scene, 指示> <ユースケース>Factory`（シーンの型は、実行の仕組みの `Scene`。Java に、シーンの型が無いので）。登録は `register("<ドメイン>", "<ユースケース>", Scenario::new)`。コースの型のフィールドは、置かない（`R.<ドメイン>.<ユースケース>.…` の呼び方は、無い）。並びは、言語をまたぐものと合わせて、定義の順。
+    - `usecaseFrom` の `switch` に、枝を置く: `Optional.of(this.<ドメイン>.<ユースケース>Factory.usecaseFrom(course, sceneName, raw).set(new FrontendOnlyDelegate()))`。`delegates` は、使わない。
+    - `R.Requirements` と `R.Delegates` に、欄は置かない（プロダクトが書くものが無い）。フロントの中だけのユースケースしか無いドメインは、`Requirements` と `Delegates` に、部品を持たない。
+  - **`FrontendOnlyDelegate`**（道具が持つ層。`R` と同じパッケージ。フロントの中だけのユースケースが 1 つでもあるときだけ作る）: `public final class FrontendOnlyDelegate implements ScenarioDelegate<Scene, 指示>`。`authorize(actor, domain, usecase)` は `actor.isAuthorizedTo(domain, usecase)`。`next` は `IllegalStateException`（文は `フロントの中だけのユースケースは、流さない: <Usecase.pathOf(…)>`）。`entry` は、書かない（実行の仕組みの既定が、無いシーンにする）。名前のぶつかりの一覧（`R` が読み込む型）に、`Scene` と `FrontendOnlyDelegate` を足す。
   - 書く所の形: `new R.Delegates(new R.Delegates.Lending(() -> new BorrowBookBehavior(deps), …))`、`R.Requirements.plain().withLending(l -> l.withBorrowBook(…))`。組み立ての所（プロダクト）が、手で書く。ユースケースを足すと、渡していない部品が、コンパイルで落ちる。
 - **振る舞いの抽象クラス**: 実行の仕組みの `ScenarioDelegate<シーンの型, 指示>` を実装する。アクターは持たない。
   - バックエンドのシーンごとの abstract のメソッド（`<シーン>(<Usecase>.<シーン> scene, Actor actor)`）。入口ごとの abstract のメソッド（`入口_<シーン>(入口の値_<シーン> raw, Actor actor)`）と、入口の値の読み手（`入口の値_<シーン>`。項目ごとに `<項目>()`、`has_<項目>()`、`isNull_<項目>()`。入口の型は、実行の仕組みが持たない、プロダクトと雛形の役目なので、枠が持つ。案）。`Actor` は、実行の仕組みの `Actor`（手で書く側が、プロダクトのアクターの型に見分ける）。
