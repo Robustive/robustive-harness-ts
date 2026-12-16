@@ -38,3 +38,4 @@
 | [030](030-scaffold-typescript.md) | TypeScript の雛形（`scaffold`）の形 | 1.2 節、8.4 節、8.6 節 |
 | [031](031-scaffold-java.md) | Java の雛形（`scaffold` の、バックエンドが Java の分） | 1.2 節、8.7 節 |
 | [032](032-java-reader.md) | Java の読み手と、Java の規約の文 | 4.11 節、8.3 節 |
+| [033](033-java-runtime-shape.md) | Java の雛形を、実行の仕組み（robustive-java）の形に合わせる。印の文字を、言語で揃える | 1.2 節、8.4 節、8.7 節 |

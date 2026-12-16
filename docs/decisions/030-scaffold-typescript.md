@@ -24,3 +24,7 @@
 
 - 読むだけの入口の形は、prototype-boilerplate の側で、先に決めた（指示書は `docs/handoff/prototype-boilerplate-get-entries.md`。その返事で、表は `entryFactory` に渡さず、1 つの登録の表に並べる形になった）。呼ぶ側（`handOverToBackend` の 3 つの引数）は、変わらない。
 - robustive-java-poc の生成の道具（中立の形を作る読み手）を移すのは、Java の段。TypeScript の雛形は、今ある Scenes の読み手で足りる。
+
+## 追記（2026-12-16）: 印の文字の形
+
+印の場所の文字を、`<ドメイン>.<ユースケース>/<シーン>` から、`<ドメイン>.<ユースケース>.<コース>.<シーン>` に変えた（ユーザーの決定。Java の実行の仕組みが作る道と、同じ形に揃える。[決定 033](033-java-runtime-shape.md)）。前の形は、読まない。
