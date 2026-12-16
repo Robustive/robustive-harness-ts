@@ -61,6 +61,35 @@ ${body}
 })
 
 describe("Java の振る舞いの読み手（SPEC 4.11 節）", () => {
+  it("メソッドの引数に、アクター（Actor actor）があっても読む。R.<ドメイン>.<ユースケース>.<コース>.<シーン>(…) は、線にしない", () => {
+    const r = read([
+      behavior(`
+  @Override
+  protected Context<PlaceHold, ResponseDirective> 入口_バックエンドは在庫を確かめる(
+      入口の値_バックエンドは在庫を確かめる raw, Actor actor) throws Exception {
+    return raw.bookId()
+        .map(bookId -> just(new PlaceHold.バックエンドは在庫を確かめる(bookId)))
+        .orElseGet(() -> just(new PlaceHold.バックエンドは本が無いことを伝える()));
+  }
+
+  @Override
+  protected Context<PlaceHold, ResponseDirective> バックエンドは在庫を確かめる(
+      PlaceHold.バックエンドは在庫を確かめる scene, Actor actor) throws Exception {
+    if (actor instanceof Members.Member member && member.canHold()) {
+      return just(new PlaceHold.在庫がある場合_バックエンドは取り置きを記録する(scene.bookId()));
+    }
+    new R().lending.placeHold.goals.バックエンドは取り置きの期限を返す("2026-12-31");
+    return just(new PlaceHold.在庫が無い場合_バックエンドは順番待ちに入れる(scene.bookId()));
+  }`)
+    ])
+    expect(edges(r)).toEqual([
+      "バックエンドは在庫を確かめる -> バックエンドは本が無いことを伝える",
+      "バックエンドは在庫を確かめる -> 在庫がある場合_バックエンドは取り置きを記録する",
+      "バックエンドは在庫を確かめる -> 在庫が無い場合_バックエンドは順番待ちに入れる"
+    ])
+    expect(r.unread).toEqual([])
+  })
+
   it("シーンのメソッドの中の new <Usecase>.<シーン>( を、線にする。条件つきの return も、全部", () => {
     const r = read([
       behavior(`

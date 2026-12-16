@@ -1,6 +1,6 @@
 # `scaffold`（TypeScript の雛形）の細かい所
 
-最終更新: 2026-12-15（初めて書いた）
+最終更新: 2026-12-16（印の文字を `<ドメイン>.<ユースケース>.<コース>.<シーン>` にした（1 節、7 節））
 
 正は [`docs/SPEC.md`](../SPEC.md) の 1.2 節と 8.6 節。ここは、雛形の文の形、言う文、場合分け。文の形は、案（prototype-boilerplate の作りで、型の検査と lint が通ることを、手元で確かめて、固める）。
 
@@ -49,10 +49,10 @@ export function createViewPublicProfileBehavior(
 
   return (_actor: Actor, _scenario: Scenario<ViewPublicProfileScenes>) => ({
     [B.ユーザは公開のプロフィールを開く]: () => {
-      throw new Error("NotImplementedYet: account.viewPublicProfile/ユーザは公開のプロフィールを開く")
+      throw new Error("NotImplementedYet: account.viewPublicProfile.basics.ユーザは公開のプロフィールを開く")
     },
     [B.システムは公開のプロフィールを取得する]: () => {
-      throw new Error("NotImplementedYet: account.viewPublicProfile/システムは公開のプロフィールを取得する")
+      throw new Error("NotImplementedYet: account.viewPublicProfile.basics.システムは公開のプロフィールを取得する")
     }
   })
 }
@@ -60,7 +60,7 @@ export function createViewPublicProfileBehavior(
 
 - 取り出す鍵は、シーンのあるコースだけ（`basics: B`、`alternatives: A`）。並びは、定義の順（basics、alternatives）。
 - 入口（`Endpoints`、`entryFactory`、`WithEndpoints`、`endpoints:`）と、読むだけの入口（`<ユースケース>Reads`）は、出さない。エージェントが、規約の文に沿って足す。
-- 印の文字は、`NotImplementedYet: <ドメイン>.<ユースケース>/<シーンの鍵>`。鍵は、定義のまま（条件つきの名前は、`_` を含む全部）。
+- 印の文字は、`NotImplementedYet: <ドメイン>.<ユースケース>.<コース>.<シーンの鍵>`（コースは `basics`／`alternatives`／`goals`。Java の実行の仕組みが作る道と同じ形。SPEC 1.2 節）。鍵は、定義のまま（条件つきの名前は、`_` を含む全部）。
 - basics と alternatives に、シーンが 1 つも無ければ、behavior は、空の物を返す。
 
 ## 2. バックエンドの choreography
@@ -112,10 +112,10 @@ export function createFrontendViewPublicProfileChoreography(
 
   const mutation = (): Mutation<ViewPublicProfileScenes> => ({
     [G.システムは公開のプロフィールを表示する]: () => {
-      throw new Error("NotImplementedYet: account.viewPublicProfile/システムは公開のプロフィールを表示する")
+      throw new Error("NotImplementedYet: account.viewPublicProfile.goals.システムは公開のプロフィールを表示する")
     },
     [G.アカウントが無い場合_システムはアカウントが無いことを伝える]: () => {
-      throw new Error("NotImplementedYet: account.viewPublicProfile/アカウントが無い場合_システムはアカウントが無いことを伝える")
+      throw new Error("NotImplementedYet: account.viewPublicProfile.goals.アカウントが無い場合_システムはアカウントが無いことを伝える")
     }
   })
 
@@ -183,9 +183,10 @@ account.viewPublicProfile
 
 ## 7. `check` が数える印
 
-- `source` のファイルの中の、`throw new Error("NotImplementedYet: <d>.<u>/<シーン>")`（引数は、文字のリテラル 1 つ。テンプレートの文字で、埋め込みの無いものも読む）。
-- `<d>.<u>` と `<シーン>` が、定義にあるものだけを数える。どの関数の中にあるかは、見ない（案。ガワを写した先でも、名前が合えば数える）。
-- 出し方: ユースケースの行の下に、`まだ書いていない: <コース>/<シーン>（<ファイル>）`。まとめの行に、数を足す。`--strict` で、1 つでもあれば 1。
+- `source` のファイルの中の、`throw new Error("NotImplementedYet: <d>.<u>.<コース>.<シーン>")`（引数は、文字のリテラル 1 つ。テンプレートの文字で、埋め込みの無いものも読む）。
+- `<d>.<u>` が定義にあり、そのコースに、その `<シーン>` があるものだけを数える。前の形（`<d>.<u>/<シーン>`）は、読まない（まだ配っていないので）。どの関数の中にあるかは、見ない（案。ガワを写した先でも、名前が合えば数える）。
+- 出し方: ユースケースの行の下に、`まだ書いていない: <コース>/<シーン>（<ファイル>）`（コースは、印の文字から取る）。まとめの行に、数を足す。`--strict` で、1 つでもあれば 1。
+- Java の入口の印（`<d>.<u>.endpoints.<コース>.<シーン>`。[scaffold-java.md](scaffold-java.md) の 5 節）も、同じ読み方で数え、`まだ書いていない: <コース>/<シーン> の入口（<ファイル>）` と言う。並びは、シーンの定義の順、（同じシーンなら）入口が先、ファイル、行。
 
 ## 8. 分かっている限り
 

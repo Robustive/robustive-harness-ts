@@ -148,7 +148,7 @@ Extra diagrams, a missing or outdated index, and warnings about appearance such 
 
 With **`--strict`**, `check` exits with 1 if anything is not `unchanged` (`resolved`, `deviated`, or `regressed`). It also exits with 1 when only the index differs or is missing. This is for CI, to stop PRs that were opened without regenerating the diagrams.
 
-**Not-yet-written markers**: `check` counts the `throw new Error("NotImplementedYet: <domain>.<usecase>/<scene>")` statements in the `--source` code (the marker that [scaffold](#scaffold-create-code-skeletons) writes into each scene's shell) whose names match a use case and scene in the definitions. It lists them under the use case's line as `まだ書いていない: <course>/<scene>（<file>）` ("not yet written") and adds `まだ書いていない <count>` to the summary line. Labels don't change. Only `--strict` fails on them (exit 1 if any remain). Other forms (such as `Not implemented`) aren't counted. The domain is the name of the folder that contains the definition file. When there are no markers, the output is the same as before.
+**Not-yet-written markers**: `check` counts the `throw new Error("NotImplementedYet: <domain>.<usecase>.<course>.<scene>")` statements in the `--source` code (the marker that [scaffold](#scaffold-create-code-skeletons) writes into each scene's shell; `<course>` is `basics`, `alternatives`, or `goals`) whose domain, use case, course, and scene match the definitions (the course has that scene). The older form `<domain>.<usecase>/<scene>` is not counted. It lists them under the use case's line as `まだ書いていない: <course>/<scene>（<file>）` ("not yet written") and adds `まだ書いていない <count>` to the summary line. Labels don't change. Only `--strict` fails on them (exit 1 if any remain). Other forms (such as `Not implemented`) aren't counted. The domain is the name of the folder that contains the definition file. When there are no markers, the output is the same as before.
 
 ```text
 unchanged  viewPublicProfile
@@ -283,7 +283,7 @@ code: {
 
 - With `tests: "beside"`, the tests go next to the choreographies as `<u>.choreography.spec.ts`.
 - Paths are relative to the folder that contains the config file. The skeleton text (import aliases, type names) assumes the prototype-boilerplate layout.
-- Each scene's shell throws `throw new Error("NotImplementedYet: <d>.<u>/<scene>")`. It is a plain `Error`, so your product does not depend on this tool at run time. `check` counts the markers that remain.
+- Each scene's shell throws `throw new Error("NotImplementedYet: <d>.<u>.<course>.<scene>")` (the same place format as the paths the Java runtime builds). It is a plain `Error`, so your product does not depend on this tool at run time. `check` counts the markers that remain.
 - Entry points, read-only entry points (GET), and screen calls (`trigger(…)`) are not generated. Registries (the use case table, the permission table, and so on) are not edited either; the tool tells you on standard output what needs registering.
 - **Existing files are never rewritten.** If the behavior already exists, the tool prints the shells for scenes that have no key (`[B.X]`, `[A.X]`) in it; if the frontend choreography exists, it prints the `mutation` shells for goals that have no key (`[G.X]`). For a file whose keys it can't read, it says so in one line.
 - The `describe` and `it.todo` text in the tests is English when every scene name in the scenario is English.
@@ -296,7 +296,7 @@ account.viewPublicProfile
   もうある: src/implementation/frontend-shared/choreographies/account/viewPublicProfile.choreography.ts
     足りない goals（mutation に足す）:
       [G.アカウントが無い場合_システムはアカウントが無いことを伝える]: () => {
-        throw new Error("NotImplementedYet: account.viewPublicProfile/アカウントが無い場合_システムはアカウントが無いことを伝える")
+        throw new Error("NotImplementedYet: account.viewPublicProfile.goals.アカウントが無い場合_システムはアカウントが無いことを伝える")
       }
   作った: src/implementation/test/backend/viewPublicProfile.spec.ts
   作った: src/implementation/test/frontend-shared/viewPublicProfile.spec.ts
@@ -321,12 +321,14 @@ For products whose frontend is TypeScript and whose backend is Java, set `code.b
 
 1. Creates the TypeScript side as above, but only the behavior, the frontend choreography, and the frontend test (no backend choreography or backend test).
 2. Reads the definitions and writes a **neutral contract** (JSON, default `contract/scenes.json`). Keep it in your repository: changes to the definitions show up as diffs in pull requests.
-3. Reads the contract back **from the file** and writes Java from it alone. The **tool-owned layer** (scene types, the directive, named types, actor kinds and the permission table, the use case catalog, abstract behavior classes, the entry registry, and the dependency bundle) is overwritten every time, and files in the generated folders that are no longer produced are deleted (nothing outside those folders is deleted). The **hand-written layer** (`<Usecase>Behavior` and `<Usecase>BehaviorTest`) is created only when missing.
+3. Reads the contract back **from the file** and writes Java from it alone. The **tool-owned layer** (scene types, course types `<Usecase>Courses`, `R`, the directive, named types, actor kinds and the permission table, the use case catalog, and abstract behavior classes) is overwritten every time, and files in the generated folders that are no longer produced are deleted (nothing outside those folders is deleted). The **hand-written layer** (`<Usecase>Behavior` and `<Usecase>BehaviorTest`) is created only when missing.
 
 - **Which side a scene runs on comes from its name.** The subject is looked up in the subject list ([Scene names](#scene-names)): a backend subject (`バックエンドは…`, `backend…`) runs on the backend (Java); a frontend subject, or the actor who operates from screens (`ユーザは…`, `user…`), runs on the frontend. A scene of any other actor (`サービスは…` and so on) runs on the backend if it has an entry point (it starts from a timer or the like, and the scene itself is the entry point), and on the frontend otherwise. A `システムは…` (`system…`) scene, or a subject that isn't in the list, is an error in every course, goals included. The `@frontend` annotation is not read.
 - A use case with at least one backend scene crosses languages; one without stays inside the frontend (no Java is generated for it). Entry points may only be on backend scenes and on scenes of actors other than `ユーザ` / `user` (an entry point on a frontend scene or a `ユーザは…` scene is an error).
-- A crossing use case with **no entry point yet** is not an error: the tool prints a `知らせ:` ("notice") line and still writes the abstract methods and skeletons for the backend scenes (without the entry-value reader and the registry entry). This is the normal state right after scaffolding; write the entry points and run `scaffold` again.
-- Each skeleton method throws `throw new NotImplementedYet("<domain>.<usecase>/<scene>")`. The Java runtime (the engine, `NotImplementedYet`, the JSON annotations) is distributed by a separate repository; its package name is `code.java.runtimePackage`.
+- A crossing use case with **no entry point yet** is not an error: the tool prints a `知らせ:` ("notice") line and still writes the abstract methods and skeletons for the backend scenes (without the entry-value reader and the entry method). This is the normal state right after scaffolding; write the entry points and run `scaffold` again.
+- Each skeleton scene method throws `throw new NotImplementedYet("<domain>.<usecase>.<course>.<scene>")`, and each entry method throws `throw new NotImplementedYet("<domain>.<usecase>.endpoints.<course>.<scene>")` (the same strings as the runtime's `Usecase.pathOf` / `entryPathOf`). The Java runtime (robustive-java: the engine, `NotImplementedYet`, the JSON annotations) is distributed by a separate repository; its package name is `code.java.runtimePackage` (default `io.github.robustive`).
+- The generated code follows the runtime's shape. `R` (extends the runtime's `Robustive`) builds runnable use cases with `R.<domain>.<usecase>.<course>.<scene>(values)`, and from names and raw values with `usecaseFrom(…)`. `R.Requirements` (how to make each use case's `Scenario`) and `R.Delegates` (how to make each use case's behavior, passed to `usecaseFrom`) are nested by domain: `new R.Delegates(new R.Delegates.Lending(() -> new BorrowBookBehavior(deps), …))`, `R.Requirements.plain().withLending(l -> l.withBorrowBook(…))`. Only use cases that cross languages are listed. Write the `R.Delegates` in your wiring code by hand; a missing use case is a compile error.
+- The abstract behavior class (`<Usecase>BehaviorBase`) implements the runtime's `ScenarioDelegate`. It doesn't hold the actor: `next` and `entry` receive it and pass it to each scene method (`(<Usecase>.<scene> scene, Actor actor)`, `入口_<scene>(入口の値_<scene> raw, Actor actor)`), and `authorize` asks `actor.isAuthorizedTo(domain, usecase)`. The skeleton's constructor takes only its dependency bundle (`Deps`).
 - Types outside the supported range (such as `Date`, tuples, `unknown`, `T | undefined`) and names that can't be Java names are all collected and reported with file and line, and the run exits with 1 (nothing is written for Java).
 - Leftover skeletons for use cases that no longer exist, and hand-written files with the same path as a generated file, are reported with exit 1 (never deleted).
 - Even when you name Scenes files, the Java side is generated for every use case (there is one contract); a line says so.
@@ -342,7 +344,7 @@ code: {
   java: {
     contract: "contract/scenes.json",
     basePackage: "prototype", // the product's root package
-    runtimePackage: "robustive", // the Java runtime's package
+    runtimePackage: "io.github.robustive", // the Java runtime's package
     domainGenerated: "java/domain/src/generated/java",
     applicationGenerated: "java/application/src/generated/java",
     applicationMain: "java/application/src/main/java",
@@ -353,11 +355,11 @@ code: {
 
 All fields are optional (the values above are the defaults). Unknown fields and values of the wrong type are argument errors (2).
 
-With a Java backend, **`check`** also regenerates the contract and the tool-owned layer from the current definitions and compares them with the files: any difference (it names what changed), a missing skeleton, a leftover skeleton, or a same-named hand-written file fails with 1, even without `--strict`. It also counts `throw new NotImplementedYet("…")` in the hand-written Java folder and lists them together with the TypeScript markers (only `--strict` fails on them).
+With a Java backend, **`check`** also regenerates the contract and the tool-owned layer from the current definitions and compares them with the files: any difference (it names what changed), a missing skeleton, a leftover skeleton, or a same-named hand-written file fails with 1, even without `--strict`. It also counts `throw new NotImplementedYet("…")` in the hand-written Java folder and lists them together with the TypeScript markers; entry-method markers are listed as `まだ書いていない: <course>/<scene> の入口（<file>）` ("… the entry point"). Only `--strict` fails on them.
 
 With a Java backend, **`visualize`, `update`, and `check` also read the Java behaviors** under `code.java.applicationMain` and add their edges to the ones read from TypeScript ([Java behaviors](#java-behaviors-how-backend-scenes-connect)).
 
-A small example is in [examples/app-java](examples/app-java/) (its contract, Java, and diagrams are regenerated and compared byte for byte by the tests; two of its hand-written behaviors are filled in, and `ReturnBookBehavior` is left as a skeleton). Details are in [docs/specifications/scaffold-java.md](docs/specifications/scaffold-java.md) (Japanese).
+A small example is in [examples/app-java](examples/app-java/) (its contract, Java, and diagrams are regenerated and compared byte for byte by the tests; two of its hand-written behaviors and their tests are filled in and compile against robustive-java, and `ReturnBookBehavior` is left as a skeleton). Details are in [docs/specifications/scaffold-java.md](docs/specifications/scaffold-java.md) (Japanese).
 
 ### show, move, label, name, split, merge: inspect and fix diagrams
 
@@ -566,7 +568,7 @@ When `code.backend` is `"java"`, the tool also reads the `.java` files under `co
 ```java
 @Override
 protected Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する(
-    BorrowBook.バックエンドは貸し出しを記録する scene) throws Exception {
+    BorrowBook.バックエンドは貸し出しを記録する scene, Actor actor) throws Exception {
   if (deps.shelf().availabilityOf(scene.bookId()) instanceof Availability.onShelf) {
     return just(new BorrowBook.フロントエンドは貸し出しを表示する(deps.loans().lend(scene.bookId(), scene.memberId())));
   }

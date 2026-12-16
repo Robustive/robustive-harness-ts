@@ -5,14 +5,10 @@ import example.library.domain.models.Availability;
 import example.library.domain.models.BookId;
 import example.library.domain.models.Loan;
 import example.library.domain.models.MemberId;
-import robustive.Scene;
-import robustive.Usecase;
+import io.github.robustive.Scene;
 
 /** usecase: 本を借りる（会員が、棚の本を借りる。貸し出し中なら、予約になる） */
 public sealed interface BorrowBook extends Scene {
-
-  /** ユースケースの名前（lending.borrowBook） */
-  Usecase USECASE = new Usecase("lending", "borrowBook");
 
   /** basics のシーン */
   sealed interface Basics extends BorrowBook, Scene.Basic {}

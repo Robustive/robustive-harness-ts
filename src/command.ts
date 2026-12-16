@@ -1929,14 +1929,14 @@ function runScaffold(args: readonly string[], io: Io): number {
   return code
 }
 
-/** 中立の形と、Java の置き場の既定（SPEC 8.7 節。robustive-java-poc の作り） */
+/** 中立の形と、Java の置き場の既定（SPEC 8.7 節。道は robustive-java-poc の作り。実行の仕組みのパッケージは robustive-java） */
 const JAVA_DEFAULTS = {
   requirements: "src/domain/usecases/index.ts",
   directive: "src/domain/usecases/directive.ts",
   authorization: "src/domain/actors/usecaseAuthorization.ts",
   contract: "contract/scenes.json",
   basePackage: "prototype",
-  runtimePackage: "robustive",
+  runtimePackage: "io.github.robustive",
   domainGenerated: "java/domain/src/generated/java",
   applicationGenerated: "java/application/src/generated/java",
   applicationMain: "java/application/src/main/java",
@@ -2091,7 +2091,7 @@ function scaffoldJava(java: JavaSetting, named: boolean, io: Io): number {
   for (const label of usecasesWithoutEntries(built.contract)) {
     const usecase = label.slice(label.indexOf(".") + 1)
     io.stdout(
-      `知らせ: ${label}: 入口がまだ無い（behavior に、入口の型 ${usecase.charAt(0).toUpperCase()}${usecase.slice(1)}Endpoints と、create…Behavior の返り値の WithEndpoints を書いてから、もう一度 robustive scaffold を流す。それまで、Java の入口の値の読み手と、入口の登録は作らない）\n`
+      `知らせ: ${label}: 入口がまだ無い（behavior に、入口の型 ${usecase.charAt(0).toUpperCase()}${usecase.slice(1)}Endpoints と、create…Behavior の返り値の WithEndpoints を書いてから、もう一度 robustive scaffold を流す。それまで、Java の入口の値の読み手と、入口のメソッドは作らない）\n`
     )
   }
   let applied

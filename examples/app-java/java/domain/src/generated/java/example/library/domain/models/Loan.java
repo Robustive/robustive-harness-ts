@@ -1,7 +1,7 @@
 // 生成物。手で直さない（robustive scaffold で作り直す）。定義: contract/scenes.json（$defs.Loan）
 package example.library.domain.models;
 
-import robustive.Omittable;
+import io.github.robustive.Omittable;
 
 /**
  * 貸し出し

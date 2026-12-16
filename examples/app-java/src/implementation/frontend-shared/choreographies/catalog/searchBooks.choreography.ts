@@ -16,11 +16,13 @@ export function createFrontendSearchBooksChoreography(
 
   const mutation = (): Mutation<SearchBooksScenes> => ({
     [G.フロントエンドは見つかった本を並べる]: () => {
-      throw new Error("NotImplementedYet: catalog.searchBooks/フロントエンドは見つかった本を並べる")
+      throw new Error(
+        "NotImplementedYet: catalog.searchBooks.goals.フロントエンドは見つかった本を並べる"
+      )
     },
     [G.見つからない場合_フロントエンドは何も無いことを伝える]: () => {
       throw new Error(
-        "NotImplementedYet: catalog.searchBooks/見つからない場合_フロントエンドは何も無いことを伝える"
+        "NotImplementedYet: catalog.searchBooks.goals.見つからない場合_フロントエンドは何も無いことを伝える"
       )
     }
   })

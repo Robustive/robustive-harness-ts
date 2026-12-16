@@ -142,7 +142,7 @@ resolved 0、deviated 1、regressed 0、unchanged 2
 
 **`--strict`** を付けると、`unchanged` でないもの（`resolved`、`deviated`、`regressed`）が 1 つでもあれば、1 で終わります。目次だけが違う・無いときも、1 です。CI で、図を作り直さずに出された PR を止めるためのものです。
 
-**まだ書いていない印**: `check` は、`--source` のコードの中の `throw new Error("NotImplementedYet: <ドメイン>.<ユースケース>/<シーン>")`（[scaffold](#scaffold-コードの雛形を作る) が、シーンごとのガワに書く印）のうち、名前が定義のユースケースとシーンに合うものを数え、ユースケースの行の下に `まだ書いていない: <コース>/<シーン>（<ファイル>）` と言い、まとめの行に `まだ書いていない <数>` を足します。ラベルは変えません。落とすのは `--strict` のときだけです（1 つでも残っていれば、1）。形の違うもの（`Not implemented` など）は数えません。ドメインは、定義のファイルのあるフォルダの名前です。印が 1 つも無ければ、出力は今までと同じです。
+**まだ書いていない印**: `check` は、`--source` のコードの中の `throw new Error("NotImplementedYet: <ドメイン>.<ユースケース>.<コース>.<シーン>")`（[scaffold](#scaffold-コードの雛形を作る) が、シーンごとのガワに書く印。コースは `basics`／`alternatives`／`goals`）のうち、ドメイン、ユースケース、コース、シーンが定義に合うもの（そのコースに、そのシーンがある）を数え、ユースケースの行の下に `まだ書いていない: <コース>/<シーン>（<ファイル>）` と言い、まとめの行に `まだ書いていない <数>` を足します。ラベルは変えません。落とすのは `--strict` のときだけです（1 つでも残っていれば、1）。形の違うもの（`Not implemented` など）と、前の形（`<ドメイン>.<ユースケース>/<シーン>`）は数えません。ドメインは、定義のファイルのあるフォルダの名前です。印が 1 つも無ければ、出力は今までと同じです。
 
 ```text
 unchanged  viewPublicProfile
@@ -277,7 +277,7 @@ code: {
 
 - `tests: "beside"` にすると、試験は、choreography の隣の `<u>.choreography.spec.ts` です。
 - 道は、設定のファイルのあるフォルダから見たものです。雛形の文（読み込む別名、型の名前）は、prototype-boilerplate の作りを前提にしています。
-- シーンごとのガワは、`throw new Error("NotImplementedYet: <d>.<u>/<シーン>")` を投げます。素の `Error` なので、プロダクトは、実行時に、この道具へ依存しません。残っている印は、`check` が数えます。
+- シーンごとのガワは、`throw new Error("NotImplementedYet: <d>.<u>.<コース>.<シーン>")` を投げます（場所の文字は、Java の実行の仕組みが作る道と同じ形）。素の `Error` なので、プロダクトは、実行時に、この道具へ依存しません。残っている印は、`check` が数えます。
 - 入口と、読むだけの入口（GET）、画面の呼び出し（`trigger(…)`）は、作りません。登録の一覧（ユースケースの表、権限の表など）も直しません。登録が要るものを、標準出力に言います。
 - **もうあるファイルは、書き換えません。** behavior がもうあれば、鍵（`[B.X]`、`[A.X]`）の無いシーンのガワを、フロントの choreography がもうあれば、鍵（`[G.X]`）の無い goals の `mutation` のガワを、標準出力に言います。鍵が読めない書き方のファイルは、言えないことを 1 行で言います。
 - 試験の `describe` と `it.todo` の文は、シナリオの全部のシーンの名前が英語なら、英語です。
@@ -290,7 +290,7 @@ account.viewPublicProfile
   もうある: src/implementation/frontend-shared/choreographies/account/viewPublicProfile.choreography.ts
     足りない goals（mutation に足す）:
       [G.アカウントが無い場合_システムはアカウントが無いことを伝える]: () => {
-        throw new Error("NotImplementedYet: account.viewPublicProfile/アカウントが無い場合_システムはアカウントが無いことを伝える")
+        throw new Error("NotImplementedYet: account.viewPublicProfile.goals.アカウントが無い場合_システムはアカウントが無いことを伝える")
       }
   作った: src/implementation/test/backend/viewPublicProfile.spec.ts
   作った: src/implementation/test/frontend-shared/viewPublicProfile.spec.ts
@@ -313,12 +313,14 @@ account.viewPublicProfile
 
 1. TypeScript の側は、上のとおりに作ります。ただし、behavior、フロントの choreography、フロントの試験だけです（バックエンドの choreography と試験は作りません）。
 2. 定義を読み、**中立の形**（JSON。既定は `contract/scenes.json`）を書きます。プロダクトのリポジトリに持ってください（定義の変化が、PR の差分で読めます）。
-3. 中立の形を、**ファイルから読み直して**、それだけから Java を作ります。**道具が持つ層**（シーンの型、指示、名前つきの型、アクターの種別と権限の表、ユースケースの一覧、振る舞いの抽象クラス、入口の登録、口の束）は、毎回、上書きし、生成のフォルダの要らないファイルは消します（生成のフォルダの外は、消しません）。**手で書く層**（`<Usecase>Behavior` と `<Usecase>BehaviorTest`）は、無いときだけ作ります。
+3. 中立の形を、**ファイルから読み直して**、それだけから Java を作ります。**道具が持つ層**（シーンの型、コースの型 `<Usecase>Courses`、`R`、指示、名前つきの型、アクターの種別と権限の表、ユースケースの一覧、振る舞いの抽象クラス）は、毎回、上書きし、生成のフォルダの要らないファイルは消します（生成のフォルダの外は、消しません）。**手で書く層**（`<Usecase>Behavior` と `<Usecase>BehaviorTest`）は、無いときだけ作ります。
 
 - **シーンが動く側は、名前で決めます。** 主語を、主語の一覧（[シーンの名前の書き方](#シーンの名前の書き方)）で引きます。バックエンドの主語（`バックエンドは…`、`backend…`）はバックエンド（Java）、フロントエンドの主語と、画面から操作するアクター（`ユーザは…`、`user…`）はフロントです。ほかのアクター（`サービスは…` など）のシーンは、入口があればバックエンド（タイマーなどから始まり、そのシーン自身が入口になる形）、無ければフロントです。`システムは…`（`system…`）のシーンと、一覧に無い主語は、goals を含めて、どのコースでも誤りです。注記 `@frontend` は読みません。
 - バックエンドのシーンが 1 つでもあるユースケースが、言語をまたぐユースケースです。無ければ、フロントの中だけです（Java は作りません）。入口は、バックエンドのシーンか、`ユーザ`／`user` のほかのアクターのシーンにだけ書けます（フロントエンドのシーンと、`ユーザは…` のシーンの入口は、誤りです）。
-- **入口がまだ無い**、言語をまたぐユースケースは、誤りにしません。`知らせ:` の行で言い、バックエンドのシーンの抽象メソッドと骨組みは作ります（入口の値の読み手と、入口の登録は、まだ作りません）。雛形を流した直後の、ふつうの状態です。入口を書いてから、もう一度 `scaffold` を流します。
-- 骨組みのメソッドは、`throw new NotImplementedYet("<ドメイン>.<ユースケース>/<シーン>")` を投げます。Java の実行の仕組み（エンジン、`NotImplementedYet`、JSON の印）は、別のリポジトリが配ります。そのパッケージの名前は `code.java.runtimePackage` です。
+- **入口がまだ無い**、言語をまたぐユースケースは、誤りにしません。`知らせ:` の行で言い、バックエンドのシーンの抽象メソッドと骨組みは作ります（入口の値の読み手と、入口のメソッドは、まだ作りません）。雛形を流した直後の、ふつうの状態です。入口を書いてから、もう一度 `scaffold` を流します。
+- 骨組みのシーンのメソッドは `throw new NotImplementedYet("<ドメイン>.<ユースケース>.<コース>.<シーン>")` を、入口のメソッドは `throw new NotImplementedYet("<ドメイン>.<ユースケース>.endpoints.<コース>.<シーン>")` を投げます（実行の仕組みの `Usecase.pathOf`／`entryPathOf` が作る文字と同じ）。Java の実行の仕組み（robustive-java。エンジン、`NotImplementedYet`、JSON の印）は、別のリポジトリが配ります。そのパッケージの名前は `code.java.runtimePackage` です（既定は `io.github.robustive`）。
+- 作る Java は、実行の仕組みの形に合わせます。`R`（実行の仕組みの `Robustive` を継ぐ）が、`R.<ドメイン>.<ユースケース>.<コース>.<シーン>(値)` で、流せるユースケースを作ります。名前と生の値からは `usecaseFrom(…)` です。`R.Requirements`（ユースケースごとの、`Scenario` の作り方）と `R.Delegates`（ユースケースごとの、振る舞いの作り方。`usecaseFrom` に渡す）は、ドメインごとに入れ子です: `new R.Delegates(new R.Delegates.Lending(() -> new BorrowBookBehavior(deps), …))`、`R.Requirements.plain().withLending(l -> l.withBorrowBook(…))`。載せるのは、言語をまたぐユースケースだけです。`R.Delegates` は、プロダクトの組み立ての所で、手で書きます（書き忘れは、コンパイルで落ちます）。
+- 振る舞いの抽象クラス（`<Usecase>BehaviorBase`）は、実行の仕組みの `ScenarioDelegate` を実装します。アクターは持たず、`next` と `entry` の引数で受けて、シーンごとのメソッド（`(<Usecase>.<シーン> scene, Actor actor)`、`入口_<シーン>(入口の値_<シーン> raw, Actor actor)`）に渡します。`authorize` は `actor.isAuthorizedTo(domain, usecase)` に問います。骨組みのコンストラクタは、口の束（`Deps`）だけを受けます。
 - Java に直せない型（`Date`、タプル、`unknown`、`T | undefined` など）と、Java の名前にならない名前は、全部を集めて、ファイルと行を言い、1 で終わります（Java は書きません）。
 - 定義に無いユースケースの骨組み（余り）と、生成物と同じ道の手書きのファイルは、言って 1 で終わります（消しません）。
 - Scenes のファイルを名指ししても、Java の側は、全部のユースケースで作ります（中立の形は 1 つなので）。その旨を 1 行で言います。
@@ -334,7 +336,7 @@ code: {
   java: {
     contract: "contract/scenes.json",
     basePackage: "prototype", // プロダクトのパッケージの根
-    runtimePackage: "robustive", // 実行の仕組みのパッケージ
+    runtimePackage: "io.github.robustive", // 実行の仕組みのパッケージ
     domainGenerated: "java/domain/src/generated/java",
     applicationGenerated: "java/application/src/generated/java",
     applicationMain: "java/application/src/main/java",
@@ -345,11 +347,11 @@ code: {
 
 どの欄も省けます（上の値が既定です）。知らない欄、型の違う値は、引数の誤り（2）です。
 
-バックエンドが Java のとき、**`check`** は、中立の形と、道具が持つ層も、今の定義から作り直して、ファイルと比べます。違えば（何が違うかを言います）、また、無い骨組み、余りの骨組み、同じ道の手書きのファイルがあれば、`--strict` でなくても 1 です。手で書く Java のフォルダの `throw new NotImplementedYet("…")` も数え、TypeScript の印と同じ一覧に入れます（落とすのは `--strict` だけです）。
+バックエンドが Java のとき、**`check`** は、中立の形と、道具が持つ層も、今の定義から作り直して、ファイルと比べます。違えば（何が違うかを言います）、また、無い骨組み、余りの骨組み、同じ道の手書きのファイルがあれば、`--strict` でなくても 1 です。手で書く Java のフォルダの `throw new NotImplementedYet("…")` も数え、TypeScript の印と同じ一覧に入れます。入口のメソッドの印は、`まだ書いていない: <コース>/<シーン> の入口（<ファイル>）` と言います。落とすのは `--strict` だけです。
 
 バックエンドが Java のとき、**`visualize`、`update`、`check` は、Java の振る舞いも読みます**（`code.java.applicationMain` の下）。読んだ線を、TypeScript から読んだ線に足し合わせます（[Java の振る舞い](#java-の振る舞い-バックエンドのシーンのつながり)）。
 
-小さな見本は [examples/app-java](examples/app-java/) にあります（中立の形、Java、図は、試験が、作り直した結果と 1 バイトずつ比べます。手で書く振る舞いのうち 2 つを書き入れ、`ReturnBookBehavior` は骨組みのまま残しています）。細かい所は [docs/specifications/scaffold-java.md](docs/specifications/scaffold-java.md) にあります。
+小さな見本は [examples/app-java](examples/app-java/) にあります（中立の形、Java、図は、試験が、作り直した結果と 1 バイトずつ比べます。手で書く振る舞いのうち 2 つと、その試験を書き入れ（robustive-java と合わせて、Java のコンパイルが通ります）、`ReturnBookBehavior` は骨組みのまま残しています）。細かい所は [docs/specifications/scaffold-java.md](docs/specifications/scaffold-java.md) にあります。
 
 ### show、move、label、name、split、merge: 図を見る・直す
 
@@ -554,7 +556,7 @@ robustive check <Scenes のファイル…> --source <フォルダ> --project <t
 ```java
 @Override
 protected Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する(
-    BorrowBook.バックエンドは貸し出しを記録する scene) throws Exception {
+    BorrowBook.バックエンドは貸し出しを記録する scene, Actor actor) throws Exception {
   if (deps.shelf().availabilityOf(scene.bookId()) instanceof Availability.onShelf) {
     return just(new BorrowBook.フロントエンドは貸し出しを表示する(deps.loans().lend(scene.bookId(), scene.memberId())));
   }

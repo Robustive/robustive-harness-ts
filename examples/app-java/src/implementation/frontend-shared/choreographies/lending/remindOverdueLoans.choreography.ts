@@ -22,12 +22,12 @@ export function createFrontendRemindOverdueLoansChoreography(
   const mutation = (): Mutation<RemindOverdueLoansScenes> => ({
     [G.バックエンドは送った督促の数を返す]: () => {
       throw new Error(
-        "NotImplementedYet: lending.remindOverdueLoans/バックエンドは送った督促の数を返す"
+        "NotImplementedYet: lending.remindOverdueLoans.goals.バックエンドは送った督促の数を返す"
       )
     },
     [G.延滞が無い場合_バックエンドは確かめた日を返す]: () => {
       throw new Error(
-        "NotImplementedYet: lending.remindOverdueLoans/延滞が無い場合_バックエンドは確かめた日を返す"
+        "NotImplementedYet: lending.remindOverdueLoans.goals.延滞が無い場合_バックエンドは確かめた日を返す"
       )
     }
   })

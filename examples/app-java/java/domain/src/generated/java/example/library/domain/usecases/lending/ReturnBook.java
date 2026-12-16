@@ -2,14 +2,10 @@
 package example.library.domain.usecases.lending;
 
 import example.library.domain.models.BookId;
-import robustive.Scene;
-import robustive.Usecase;
+import io.github.robustive.Scene;
 
 /** usecase: 本を返す（入口は、まだ書いていない） */
 public sealed interface ReturnBook extends Scene {
-
-  /** ユースケースの名前（lending.returnBook） */
-  Usecase USECASE = new Usecase("lending", "returnBook");
 
   /** basics のシーン */
   sealed interface Basics extends ReturnBook, Scene.Basic {}

@@ -42,7 +42,7 @@
 
 - `facility.bookRoom`: 利用者が、会議室と時間を選んで、予約する。空いていなければ、空いている部屋を探して並べる。
 
-定義（TypeScript の Scenes）から、`robustive scaffold` が、シーンの型（`BookRoom`。シーンは、その中の record）と、振る舞いの抽象クラス（`BookRoomBehaviorBase`。シーンごとの abstract のメソッド、入口の値の読み手、`just`、`withStatus` など）を作る。例は、そのあとに、手で書く層（`BookRoomBehavior`）を書いたもの。例のファイルの道は、手で書く層のフォルダからのもの。
+定義（TypeScript の Scenes）から、`robustive scaffold` が、シーンの型（`BookRoom`。シーンは、その中の record）と、振る舞いの抽象クラス（`BookRoomBehaviorBase`。実行の仕組みの `ScenarioDelegate` を実装する。シーンごとの abstract のメソッド、入口の値の読み手、`just`、`withStatus` など）を作る。例は、そのあとに、手で書く層（`BookRoomBehavior`）を書いたもの。手で書くクラスのコンストラクタは、口の束（`Deps`）だけを受ける。アクター（実行の仕組みの `Actor`）は、シーンごとのメソッドの引数で来る。例のファイルの道は、手で書く層のフォルダからのもの。
 
 例の前の `<!-- example: … -->` の行は、robustive-harness-ts の試験が、例を取り出して、読み手に流すための印。例を写すときは、要らない。
 
@@ -86,11 +86,11 @@ export type BookRoomScenes = {
 ```java
 package example.application.behaviors.facility;
 
-import example.domain.actors.Actor;
 import example.domain.usecases.ResponseDirective;
 import example.domain.usecases.facility.BookRoom;
+import io.github.robustive.Actor;
+import io.github.robustive.Context;
 import java.util.List;
-import robustive.Context;
 
 public final class BookRoomBehavior extends BookRoomBehaviorBase {
 
@@ -108,14 +108,13 @@ public final class BookRoomBehavior extends BookRoomBehaviorBase {
 
   private final Deps deps;
 
-  public BookRoomBehavior(Actor actor, Deps deps) {
-    super(actor);
+  public BookRoomBehavior(Deps deps) {
     this.deps = deps;
   }
 
   @Override
   protected Context<BookRoom, ResponseDirective> 入口_バックエンドは空きを確かめる(
-      入口の値_バックエンドは空きを確かめる raw) throws Exception {
+      入口の値_バックエンドは空きを確かめる raw, Actor actor) throws Exception {
     return raw.roomId()
         .flatMap(
             roomId ->
@@ -125,7 +124,7 @@ public final class BookRoomBehavior extends BookRoomBehaviorBase {
 
   @Override
   protected Context<BookRoom, ResponseDirective> バックエンドは空きを確かめる(
-      BookRoom.バックエンドは空きを確かめる scene) throws Exception {
+      BookRoom.バックエンドは空きを確かめる scene, Actor actor) throws Exception {
     if (deps.rooms().isFree(scene.roomId(), scene.slot())) {
       return just(new BookRoom.空いている場合_バックエンドは予約を記録する(scene.roomId(), scene.slot()));
     }
@@ -134,14 +133,14 @@ public final class BookRoomBehavior extends BookRoomBehaviorBase {
 
   @Override
   protected Context<BookRoom, ResponseDirective> 空いている場合_バックエンドは予約を記録する(
-      BookRoom.空いている場合_バックエンドは予約を記録する scene) throws Exception {
+      BookRoom.空いている場合_バックエンドは予約を記録する scene, Actor actor) throws Exception {
     String reservationId = deps.rooms().reserve(scene.roomId(), scene.slot());
     return just(new BookRoom.フロントエンドは予約の完了を表示する(reservationId));
   }
 
   @Override
   protected Context<BookRoom, ResponseDirective> 埋まっている場合_バックエンドは空いている部屋を探す(
-      BookRoom.埋まっている場合_バックエンドは空いている部屋を探す scene) throws Exception {
+      BookRoom.埋まっている場合_バックエンドは空いている部屋を探す scene, Actor actor) throws Exception {
     List<String> free = deps.rooms().freeRooms(scene.slot());
     return free.isEmpty()
         ? noRoom()
@@ -179,14 +178,8 @@ Java のコンパイル（生成の抽象クラスの、abstract のメソッド
 ```java
 package example.application.behaviors.facility;
 
-import example.domain.actors.Actor;
-
 /** 手で書いた、共通の親（記録を足す） */
 public abstract class AuditedBookRoom extends BookRoomBehaviorBase {
-
-  protected AuditedBookRoom(Actor actor) {
-    super(actor);
-  }
 
   protected void audit(String what) {
     System.out.println(what);
@@ -198,20 +191,16 @@ public abstract class AuditedBookRoom extends BookRoomBehaviorBase {
 ```java
 package example.application.behaviors.facility;
 
-import example.domain.actors.Actor;
 import example.domain.usecases.ResponseDirective;
 import example.domain.usecases.facility.BookRoom;
-import robustive.Context;
+import io.github.robustive.Actor;
+import io.github.robustive.Context;
 
 public final class BookRoomBehavior extends AuditedBookRoom {
 
-  public BookRoomBehavior(Actor actor) {
-    super(actor);
-  }
-
   @Override
   protected Context<BookRoom, ResponseDirective> 空いている場合_バックエンドは予約を記録する(
-      BookRoom.空いている場合_バックエンドは予約を記録する scene) throws Exception {
+      BookRoom.空いている場合_バックエンドは予約を記録する scene, Actor actor) throws Exception {
     audit(scene.roomId());
     return just(new BookRoom.フロントエンドは予約の完了を表示する("r-1"));
   }
@@ -242,21 +231,17 @@ public final class BookRoomBehavior extends AuditedBookRoom {
 ```java
 package example.application.behaviors.facility;
 
-import example.domain.actors.Actor;
 import example.domain.usecases.ResponseDirective;
 import example.domain.usecases.facility.BookRoom;
 import example.domain.usecases.facility.BookRoom.フロントエンドは予約の完了を表示する;
-import robustive.Context;
+import io.github.robustive.Actor;
+import io.github.robustive.Context;
 
 public final class BookRoomBehavior extends BookRoomBehaviorBase {
 
-  public BookRoomBehavior(Actor actor) {
-    super(actor);
-  }
-
   @Override
   protected Context<BookRoom, ResponseDirective> 空いている場合_バックエンドは予約を記録する(
-      BookRoom.空いている場合_バックエンドは予約を記録する scene) throws Exception {
+      BookRoom.空いている場合_バックエンドは予約を記録する scene, Actor actor) throws Exception {
     return just(new フロントエンドは予約の完了を表示する("r-1"));
   }
 }
@@ -306,20 +291,16 @@ final class RoomReplies {
 ```java
 package example.application.behaviors.facility;
 
-import example.domain.actors.Actor;
 import example.domain.usecases.ResponseDirective;
 import example.domain.usecases.facility.BookRoom;
-import robustive.Context;
+import io.github.robustive.Actor;
+import io.github.robustive.Context;
 
 public final class BookRoomBehavior extends BookRoomBehaviorBase {
 
-  public BookRoomBehavior(Actor actor) {
-    super(actor);
-  }
-
   @Override
   protected Context<BookRoom, ResponseDirective> 埋まっている場合_バックエンドは空いている部屋を探す(
-      BookRoom.埋まっている場合_バックエンドは空いている部屋を探す scene) throws Exception {
+      BookRoom.埋まっている場合_バックエンドは空いている部屋を探す scene, Actor actor) throws Exception {
     return just(RoomReplies.noRoom());
   }
 }
@@ -331,23 +312,22 @@ public final class BookRoomBehavior extends BookRoomBehaviorBase {
 ```java
 package example.application.behaviors.facility;
 
-import example.domain.actors.Actor;
 import example.domain.usecases.ResponseDirective;
 import example.domain.usecases.facility.BookRoom;
-import robustive.Context;
+import io.github.robustive.Actor;
+import io.github.robustive.Context;
 
 public final class BookRoomBehavior extends BookRoomBehaviorBase {
 
   private final BookRoom.部屋が無い場合_フロントエンドは部屋が無いことを伝える noRoom;
 
-  public BookRoomBehavior(Actor actor) {
-    super(actor);
+  public BookRoomBehavior() {
     this.noRoom = new BookRoom.部屋が無い場合_フロントエンドは部屋が無いことを伝える();
   }
 
   @Override
   protected Context<BookRoom, ResponseDirective> 埋まっている場合_バックエンドは空いている部屋を探す(
-      BookRoom.埋まっている場合_バックエンドは空いている部屋を探す scene) throws Exception {
+      BookRoom.埋まっている場合_バックエンドは空いている部屋を探す scene, Actor actor) throws Exception {
     return withStatus(noRoom, 404);
   }
 }
@@ -372,7 +352,7 @@ public final class BookRoomBehavior extends BookRoomBehaviorBase {
 ```java
   @Override
   protected Context<BookRoom, ResponseDirective> バックエンドは空きを確かめる(
-      BookRoom.バックエンドは空きを確かめる scene) throws Exception {
+      BookRoom.バックエンドは空きを確かめる scene, Actor actor) throws Exception {
     deps.log().info(new BookRoom.部屋が無い場合_フロントエンドは部屋が無いことを伝える().toString());
     return just(new BookRoom.空いている場合_バックエンドは予約を記録する(scene.roomId(), scene.slot()));
   }
@@ -402,24 +382,20 @@ public final class BookRoomBehavior extends BookRoomBehaviorBase {
 ```java
 package example.application.behaviors.facility;
 
-import example.domain.actors.Actor;
 import example.domain.usecases.ResponseDirective;
 import example.domain.usecases.facility.BookRoom;
+import io.github.robustive.Actor;
+import io.github.robustive.Context;
 import java.util.function.Supplier;
-import robustive.Context;
 
 public final class BookRoomBehavior extends BookRoomBehaviorBase {
 
   private final Supplier<Context<BookRoom, ResponseDirective>> noRoom =
       () -> withStatus(new BookRoom.部屋が無い場合_フロントエンドは部屋が無いことを伝える(), 404);
 
-  public BookRoomBehavior(Actor actor) {
-    super(actor);
-  }
-
   @Override
   protected Context<BookRoom, ResponseDirective> 埋まっている場合_バックエンドは空いている部屋を探す(
-      BookRoom.埋まっている場合_バックエンドは空いている部屋を探す scene) throws Exception {
+      BookRoom.埋まっている場合_バックエンドは空いている部屋を探す scene, Actor actor) throws Exception {
     return noRoom.get();
   }
 }
@@ -433,7 +409,7 @@ public final class BookRoomBehavior extends BookRoomBehaviorBase {
 
 ### 理由
 
-`robustive scaffold` が作る振る舞いの骨組み（`<Usecase>Behavior`）は、メソッドごとの、ガワだけ。ガワは、決まった形の例外を投げる: `throw new NotImplementedYet("<ドメイン>.<ユースケース>/<シーン>")`（入口のメソッドも、そのシーンの名前）。
+`robustive scaffold` が作る振る舞いの骨組み（`<Usecase>Behavior`）は、メソッドごとの、ガワだけ。ガワは、決まった形の例外を投げる: シーンのメソッドは `throw new NotImplementedYet("<ドメイン>.<ユースケース>.<コース>.<シーン>")`、入口のメソッドは `throw new NotImplementedYet("<ドメイン>.<ユースケース>.endpoints.<コース>.<シーン>")`（実行の仕組みが、流したときの失敗に付ける場所と、同じ形）。
 
 - ガワの `throw` を、次のシーンへの return（決まり 3 と 4 の形）に書き換える。
 - 分岐（代替コースへ行く所、ゴールへ行く所）の元は、その return で書く。読み手は、return から、線を引く。シナリオの注記（`@from`）で、元を書かない。
@@ -454,40 +430,36 @@ public final class BookRoomBehavior extends BookRoomBehaviorBase {
 ```java
 package example.application.behaviors.facility;
 
-import example.domain.actors.Actor;
 import example.domain.usecases.ResponseDirective;
 import example.domain.usecases.facility.BookRoom;
-import robustive.Context;
-import robustive.NotImplementedYet;
+import io.github.robustive.Actor;
+import io.github.robustive.Context;
+import io.github.robustive.NotImplementedYet;
 
 public final class BookRoomBehavior extends BookRoomBehaviorBase {
 
-  public BookRoomBehavior(Actor actor) {
-    super(actor);
-  }
-
   @Override
   protected Context<BookRoom, ResponseDirective> 入口_バックエンドは空きを確かめる(
-      入口の値_バックエンドは空きを確かめる raw) throws Exception {
-    throw new NotImplementedYet("facility.bookRoom/バックエンドは空きを確かめる");
+      入口の値_バックエンドは空きを確かめる raw, Actor actor) throws Exception {
+    throw new NotImplementedYet("facility.bookRoom.endpoints.basics.バックエンドは空きを確かめる");
   }
 
   @Override
   protected Context<BookRoom, ResponseDirective> バックエンドは空きを確かめる(
-      BookRoom.バックエンドは空きを確かめる scene) throws Exception {
-    throw new NotImplementedYet("facility.bookRoom/バックエンドは空きを確かめる");
+      BookRoom.バックエンドは空きを確かめる scene, Actor actor) throws Exception {
+    throw new NotImplementedYet("facility.bookRoom.basics.バックエンドは空きを確かめる");
   }
 
   @Override
   protected Context<BookRoom, ResponseDirective> 空いている場合_バックエンドは予約を記録する(
-      BookRoom.空いている場合_バックエンドは予約を記録する scene) throws Exception {
-    throw new NotImplementedYet("facility.bookRoom/空いている場合_バックエンドは予約を記録する");
+      BookRoom.空いている場合_バックエンドは予約を記録する scene, Actor actor) throws Exception {
+    throw new NotImplementedYet("facility.bookRoom.basics.空いている場合_バックエンドは予約を記録する");
   }
 
   @Override
   protected Context<BookRoom, ResponseDirective> 埋まっている場合_バックエンドは空いている部屋を探す(
-      BookRoom.埋まっている場合_バックエンドは空いている部屋を探す scene) throws Exception {
-    throw new NotImplementedYet("facility.bookRoom/埋まっている場合_バックエンドは空いている部屋を探す");
+      BookRoom.埋まっている場合_バックエンドは空いている部屋を探す scene, Actor actor) throws Exception {
+    throw new NotImplementedYet("facility.bookRoom.alternatives.埋まっている場合_バックエンドは空いている部屋を探す");
   }
 }
 ```
@@ -498,50 +470,46 @@ public final class BookRoomBehavior extends BookRoomBehaviorBase {
 ```java
 package example.application.behaviors.facility;
 
-import example.domain.actors.Actor;
 import example.domain.usecases.ResponseDirective;
 import example.domain.usecases.facility.BookRoom;
-import robustive.Context;
-import robustive.NotImplementedYet;
+import io.github.robustive.Actor;
+import io.github.robustive.Context;
+import io.github.robustive.NotImplementedYet;
 
 public final class BookRoomBehavior extends BookRoomBehaviorBase {
 
-  private static final String CHECKING = "facility.bookRoom/バックエンドは空きを確かめる";
-
-  public BookRoomBehavior(Actor actor) {
-    super(actor);
-  }
+  private static final String CHECKING = "facility.bookRoom.basics.バックエンドは空きを確かめる";
 
   @Override
   protected Context<BookRoom, ResponseDirective> 入口_バックエンドは空きを確かめる(
-      入口の値_バックエンドは空きを確かめる raw) throws Exception {
+      入口の値_バックエンドは空きを確かめる raw, Actor actor) throws Exception {
     throw new NotImplementedYet("まだ: 空きを確かめる");
   }
 
   @Override
   protected Context<BookRoom, ResponseDirective> バックエンドは空きを確かめる(
-      BookRoom.バックエンドは空きを確かめる scene) throws Exception {
-    throw new IllegalStateException("NotImplementedYet: facility.bookRoom/バックエンドは空きを確かめる");
+      BookRoom.バックエンドは空きを確かめる scene, Actor actor) throws Exception {
+    throw new IllegalStateException("NotImplementedYet: facility.bookRoom.basics.バックエンドは空きを確かめる");
   }
 
   @Override
   protected Context<BookRoom, ResponseDirective> 空いている場合_バックエンドは予約を記録する(
-      BookRoom.空いている場合_バックエンドは予約を記録する scene) throws Exception {
+      BookRoom.空いている場合_バックエンドは予約を記録する scene, Actor actor) throws Exception {
     throw new NotImplementedYet(CHECKING);
   }
 
   @Override
   protected Context<BookRoom, ResponseDirective> 埋まっている場合_バックエンドは空いている部屋を探す(
-      BookRoom.埋まっている場合_バックエンドは空いている部屋を探す scene) throws Exception {
+      BookRoom.埋まっている場合_バックエンドは空いている部屋を探す scene, Actor actor) throws Exception {
     throw notYet("埋まっている場合_バックエンドは空いている部屋を探す");
   }
 
   private static NotImplementedYet notYet(String scene) {
-    return new NotImplementedYet("facility.bookRoom/" + scene);
+    return new NotImplementedYet("facility.bookRoom.alternatives." + scene);
   }
 }
 ```
 
 ### 見る検査
 
-`check` が数える印。`check` は、残っている印を、ユースケースごとに、一覧で言う（`まだ書いていない: <コース>/<シーン>（<ファイル>）`）。落とすのは、`check --strict` のときだけ。数えるのは、上の形のまま、ドメイン、ユースケース、シーンが、定義に合うものだけ。
+`check` が数える印。`check` は、残っている印を、ユースケースごとに、一覧で言う（`まだ書いていない: <コース>/<シーン>（<ファイル>）`。入口の印は `まだ書いていない: <コース>/<シーン> の入口（<ファイル>）`）。落とすのは、`check --strict` のときだけ。数えるのは、上の形のまま、ドメイン、ユースケース、コース、シーンが、定義に合うもの（そのコースに、そのシーンがある）だけ。

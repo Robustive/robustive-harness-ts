@@ -18,9 +18,19 @@ export interface ScaffoldTarget {
 /** 「まだ書いていない」の印の頭（SPEC 1.2 節） */
 export const NOT_IMPLEMENTED = "NotImplementedYet"
 
-/** 印の文字: `NotImplementedYet: <ドメイン>.<ユースケース>/<シーンの鍵>` */
-export const notImplementedText = (domain: string, usecase: string, key: string): string =>
-  `${NOT_IMPLEMENTED}: ${domain}.${usecase}/${key}`
+/**
+ * 印の文字: `NotImplementedYet: <ドメイン>.<ユースケース>.<コース>.<シーンの鍵>`（SPEC 1.2 節。Java の実行の仕組みが作る
+ * 道と同じ形）
+ */
+export const notImplementedText = (
+  domain: string,
+  usecase: string,
+  course: Course,
+  key: string
+): string => `${NOT_IMPLEMENTED}: ${domain}.${usecase}.${course}.${key}`
+
+/** Java の入口の印の、コースの前に入る語（`<ドメイン>.<ユースケース>.endpoints.<コース>.<シーン>`。SPEC 8.7 節） */
+export const ENDPOINTS_SEGMENT = "endpoints"
 
 /** 鍵を取り出す別名（basics: B、alternatives: A、goals: G） */
 const ALIAS: Readonly<Record<Course, string>> = { basics: "B", alternatives: "A", goals: "G" }
@@ -61,7 +71,7 @@ function shellLines(
 ): string[] {
   return scenes.flatMap(({ course, key }, i) => [
     `${indent}[${member(ALIAS[course], key)}]: () => {`,
-    `${indent}  throw new Error(${JSON.stringify(notImplementedText(target.domain, target.usecase.name, key))})`,
+    `${indent}  throw new Error(${JSON.stringify(notImplementedText(target.domain, target.usecase.name, course, key))})`,
     `${indent}}${i < scenes.length - 1 ? "," : ""}`
   ])
 }
@@ -400,13 +410,31 @@ export interface PendingMark {
   readonly usecase: string
   readonly course: Course
   readonly scene: string
+  /** Java の入口のメソッドの印（`<ドメイン>.<ユースケース>.endpoints.<コース>.<シーン>`） */
+  readonly entry: boolean
   readonly file: string
   readonly line: number
 }
 
 /**
- * 印のうち、`<ドメイン>.<ユースケース>` と `<シーン>` が、定義にあるものだけ（scaffold-typescript.md の 7 節）。
- * コースは、定義で、その鍵を持つ初めのコース。並びは、ユースケースの名前、シーンの定義の順、ファイル、行の順
+ * 印の文字の、`<ドメイン>.<ユースケース>.` の後ろ（`<コース>.<シーン>` か `endpoints.<コース>.<シーン>`）を読む。
+ * コースが basics／alternatives／goals でなければ、null
+ */
+function markPlace(rest: string): { course: Course; scene: string; entry: boolean } | null {
+  const entryPrefix = `${ENDPOINTS_SEGMENT}.`
+  const entry = rest.startsWith(entryPrefix)
+  const body = entry ? rest.slice(entryPrefix.length) : rest
+  const dot = body.indexOf(".")
+  if (dot < 0) return null
+  const course = body.slice(0, dot)
+  if (!(COURSES as readonly string[]).includes(course)) return null
+  return { course: course as Course, scene: body.slice(dot + 1), entry }
+}
+
+/**
+ * 印のうち、ドメイン、ユースケース、コース、シーンが、定義に合うもの（そのコースに、そのシーンがある）だけ
+ * （scaffold-typescript.md の 7 節）。前の形（`<ドメイン>.<ユースケース>/<シーン>`）は、読まない。
+ * 並びは、ユースケースの名前、シーンの定義の順、（同じシーンなら）入口が先、ファイル、行の順
  */
 export function pendingMarks(
   marks: readonly NotImplementedMark[],
@@ -417,29 +445,33 @@ export function pendingMarks(
   for (const mark of marks) {
     if (!mark.text.startsWith(prefix)) continue
     const rest = mark.text.slice(prefix.length)
-    const slash = rest.indexOf("/")
-    if (slash < 0) continue
-    const name = rest.slice(0, slash)
-    const scene = rest.slice(slash + 1)
-    const target = usecases.find((u) => `${u.domain}.${u.usecase.name}` === name)
-    if (target === undefined) continue
-    const order = target.usecase.scenes.findIndex((s) => s.key === scene)
-    const def = target.usecase.scenes[order]
-    if (def === undefined) continue
-    found.push({
-      usecase: target.usecase.name,
-      course: def.course,
-      scene,
-      file: mark.file,
-      line: mark.line,
-      order
-    })
+    for (const target of usecases) {
+      const head = `${target.domain}.${target.usecase.name}.`
+      if (!rest.startsWith(head)) continue
+      const place = markPlace(rest.slice(head.length))
+      if (place === null) continue
+      const order = target.usecase.scenes.findIndex(
+        (s) => s.course === place.course && s.key === place.scene
+      )
+      if (order < 0) continue
+      found.push({
+        usecase: target.usecase.name,
+        course: place.course,
+        scene: place.scene,
+        entry: place.entry,
+        file: mark.file,
+        line: mark.line,
+        order
+      })
+      break
+    }
   }
   return found
     .sort(
       (a, b) =>
         compareStrings(a.usecase, b.usecase) ||
         a.order - b.order ||
+        Number(b.entry) - Number(a.entry) ||
         compareStrings(a.file, b.file) ||
         a.line - b.line
     )
@@ -447,6 +479,7 @@ export function pendingMarks(
       usecase: m.usecase,
       course: m.course,
       scene: m.scene,
+      entry: m.entry,
       file: m.file,
       line: m.line
     }))
@@ -457,7 +490,7 @@ export function pendingLines(marks: readonly PendingMark[]): Map<string, string[
   const out = new Map<string, string[]>()
   for (const m of marks) {
     const list = out.get(m.usecase) ?? []
-    list.push(`まだ書いていない: ${m.course}/${m.scene}（${m.file}）`)
+    list.push(`まだ書いていない: ${m.course}/${m.scene}${m.entry ? " の入口" : ""}（${m.file}）`)
     out.set(m.usecase, list)
   }
   return out

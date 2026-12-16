@@ -20,6 +20,7 @@ import {
   formatComparison,
   frontendChoreographyText,
   frontendTestText,
+  pendingLines,
   pendingMarks,
   type ScaffoldTarget
 } from "../src/core/index.js"
@@ -134,16 +135,16 @@ export function createPlaceOrderBehavior(
 
   return (_actor: Actor, _scenario: Scenario<PlaceOrderScenes>) => ({
     [B.ユーザは注文する]: () => {
-      throw new Error("NotImplementedYet: shop.placeOrder/ユーザは注文する")
+      throw new Error("NotImplementedYet: shop.placeOrder.basics.ユーザは注文する")
     },
     [B.システムは在庫を確かめる]: () => {
-      throw new Error("NotImplementedYet: shop.placeOrder/システムは在庫を確かめる")
+      throw new Error("NotImplementedYet: shop.placeOrder.basics.システムは在庫を確かめる")
     },
     [A.在庫が無い場合_システムは入荷を待つ]: () => {
-      throw new Error("NotImplementedYet: shop.placeOrder/在庫が無い場合_システムは入荷を待つ")
+      throw new Error("NotImplementedYet: shop.placeOrder.alternatives.在庫が無い場合_システムは入荷を待つ")
     },
     [A.期限が切れた場合_システムは取り消す]: () => {
-      throw new Error("NotImplementedYet: shop.placeOrder/期限が切れた場合_システムは取り消す")
+      throw new Error("NotImplementedYet: shop.placeOrder.alternatives.期限が切れた場合_システムは取り消す")
     }
   })
 }
@@ -399,17 +400,17 @@ export function createOrderBehavior() {
         `  もうある: ${shown(d, behavior)}`,
         `    足りない basics（behavior に足す）:`,
         `      [B.ユーザは押す]: () => {`,
-        `        throw new Error("NotImplementedYet: shop.order/ユーザは押す")`,
+        `        throw new Error("NotImplementedYet: shop.order.basics.ユーザは押す")`,
         `      }`,
         `    足りない alternatives（behavior に足す）:`,
         `      [A.無い場合_システムは断る]: () => {`,
-        `        throw new Error("NotImplementedYet: shop.order/無い場合_システムは断る")`,
+        `        throw new Error("NotImplementedYet: shop.order.alternatives.無い場合_システムは断る")`,
         `      }`,
         `  もうある: ${shown(d, "src/implementation/backend/choreographies/shop/order.choreography.ts")}`,
         `  もうある: ${shown(d, front)}`,
         `    足りない goals（mutation に足す）:`,
         `      [G.無い場合_システムは伝える]: () => {`,
-        `        throw new Error("NotImplementedYet: shop.order/無い場合_システムは伝える")`,
+        `        throw new Error("NotImplementedYet: shop.order.goals.無い場合_システムは伝える")`,
         `      }`,
         `  もうある: ${shown(d, backTest)}`,
         `  作った: ${shown(d, "src/implementation/test/frontend-shared/order.spec.ts")}`,
@@ -560,23 +561,29 @@ describe("check の、まだ書いていない印（SPEC 8.4 節）", () => {
     const before = ioOf(d)
     run(["check"], before.io)
     expect(run(["scaffold", join(d, "uc/shop/order.ts")], ioOf(d).io)).toBe(0)
-    // 名前の合わないもの、形の違うものは、数えない
+    // 名前の合わないもの、コースの合わないもの、前の形、形の違うものは、数えない
     write(
       join(d, "src", "other.ts"),
       `export const f = () => {
-  throw new Error("NotImplementedYet: account.order/ユーザは押す")
+  throw new Error("NotImplementedYet: account.order.basics.ユーザは押す")
 }
 export const g = () => {
-  throw new Error("NotImplementedYet: shop.order/無いシーン")
+  throw new Error("NotImplementedYet: shop.order.basics.無いシーン")
 }
 export const h = () => {
   throw new Error("Not implemented")
 }
 export const i = () => {
-  throw new Error(\`NotImplementedYet: shop.cart/システムは出す\`)
+  throw new Error(\`NotImplementedYet: shop.cart.goals.システムは出す\`)
 }
 export const j = (x: string) => {
-  throw new Error(\`NotImplementedYet: shop.cart/\${x}\`)
+  throw new Error(\`NotImplementedYet: shop.cart.goals.\${x}\`)
+}
+export const k = () => {
+  throw new Error("NotImplementedYet: shop.cart/システムは出す")
+}
+export const l = () => {
+  throw new Error("NotImplementedYet: shop.cart.basics.システムは出す")
 }
 `
     )
@@ -619,22 +626,49 @@ export const j = (x: string) => {
     expect(update.out()).not.toContain("まだ書いていない")
   })
 
-  it("pendingMarks: ドメイン、ユースケース、シーンが、定義に合うものだけ。並びは、シーンの定義の順、ファイル、行", () => {
+  it("pendingMarks: ドメイン、ユースケース、コース、シーンが、定義に合うものだけ。並びは、シーンの定義の順、入口が先、ファイル、行", () => {
     const usecase = parseScenesSource("x.ts", scenesOf("Order")).usecases[0]!
     const marks = pendingMarks(
       [
-        { file: "b.ts", line: 3, text: "NotImplementedYet: shop.order/システムは出す" },
-        { file: "a.ts", line: 9, text: "NotImplementedYet: shop.order/ユーザは押す" },
-        { file: "a.ts", line: 1, text: "NotImplementedYet: shop.order/システムは出す" },
-        { file: "a.ts", line: 2, text: "NotImplementedYet: other.order/システムは出す" },
+        { file: "b.ts", line: 3, text: "NotImplementedYet: shop.order.goals.システムは出す" },
+        { file: "a.ts", line: 9, text: "NotImplementedYet: shop.order.basics.ユーザは押す" },
+        { file: "z.ts", line: 5, text: "NotImplementedYet: shop.order.basics.システムは確かめる" },
+        {
+          file: "z.ts",
+          line: 1,
+          text: "NotImplementedYet: shop.order.endpoints.basics.システムは確かめる"
+        },
+        { file: "a.ts", line: 1, text: "NotImplementedYet: shop.order.goals.システムは出す" },
+        { file: "a.ts", line: 2, text: "NotImplementedYet: other.order.goals.システムは出す" },
+        // コースが合わない、知らないコース、前の形、形の違うもの
+        { file: "a.ts", line: 3, text: "NotImplementedYet: shop.order.basics.システムは出す" },
+        { file: "a.ts", line: 5, text: "NotImplementedYet: shop.order.extras.システムは出す" },
+        { file: "a.ts", line: 6, text: "NotImplementedYet: shop.order/システムは出す" },
         { file: "a.ts", line: 4, text: "NotImplementedYet: shop.order" }
       ],
       [{ domain: "shop", usecase }]
     )
+    const at = (course: string, scene: string, entry: boolean, file: string, line: number) => ({
+      usecase: "order",
+      course,
+      scene,
+      entry,
+      file,
+      line
+    })
     expect(marks).toEqual([
-      { usecase: "order", course: "basics", scene: "ユーザは押す", file: "a.ts", line: 9 },
-      { usecase: "order", course: "goals", scene: "システムは出す", file: "a.ts", line: 1 },
-      { usecase: "order", course: "goals", scene: "システムは出す", file: "b.ts", line: 3 }
+      at("basics", "ユーザは押す", false, "a.ts", 9),
+      at("basics", "システムは確かめる", true, "z.ts", 1),
+      at("basics", "システムは確かめる", false, "z.ts", 5),
+      at("goals", "システムは出す", false, "a.ts", 1),
+      at("goals", "システムは出す", false, "b.ts", 3)
+    ])
+    expect(pendingLines(marks).get("order")).toEqual([
+      "まだ書いていない: basics/ユーザは押す（a.ts）",
+      "まだ書いていない: basics/システムは確かめる の入口（z.ts）",
+      "まだ書いていない: basics/システムは確かめる（z.ts）",
+      "まだ書いていない: goals/システムは出す（a.ts）",
+      "まだ書いていない: goals/システムは出す（b.ts）"
     ])
   })
 })

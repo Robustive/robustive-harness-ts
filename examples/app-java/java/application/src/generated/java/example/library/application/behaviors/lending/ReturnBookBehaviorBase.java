@@ -1,48 +1,49 @@
 // 生成物。手で直さない（robustive scaffold で作り直す）。定義: src/domain/usecases/lending/returnBook.ts
 package example.library.application.behaviors.lending;
 
-import example.library.domain.actors.Actor;
 import example.library.domain.usecases.ResponseDirective;
 import example.library.domain.usecases.lending.ReturnBook;
-import java.util.Objects;
-import robustive.Choreography;
-import robustive.Context;
-import robustive.RawValues;
-import robustive.SceneNotFound;
-import robustive.ShouldNotRunHere;
-import robustive.Usecase;
+import io.github.robustive.Actor;
+import io.github.robustive.Context;
+import io.github.robustive.RawValues;
+import io.github.robustive.Scenario;
+import io.github.robustive.ScenarioDelegate;
+import io.github.robustive.SceneNotFound;
+import io.github.robustive.ShouldNotRunHere;
+import io.github.robustive.Usecase;
 
 /**
  * 本を返す（lending.returnBook）の、バックエンドの振る舞いの枠。
- * 手書きの {@code ReturnBookBehavior} が継いで、abstract のメソッドを書く。入口は、まだ無い（behavior に入口の型を書いてから、robustive scaffold を流し直す）。
+ * 手書きの {@code ReturnBookBehavior} が継いで、abstract のメソッドを書く。
+ * アクターは、{@link #next} と {@link #entry} の引数で受けて、シーンごとのメソッドに渡す。
+ * 入口は、まだ無い（behavior に入口の型を書いてから、robustive scaffold を流し直す）。
  */
 public abstract class ReturnBookBehaviorBase
-    implements Choreography<ReturnBook, ResponseDirective> {
-
-  /** 流すアクター */
-  protected final Actor actor;
-
-  protected ReturnBookBehaviorBase(Actor actor) {
-    this.actor = Objects.requireNonNull(actor, "actor");
-  }
+    implements ScenarioDelegate<ReturnBook, ResponseDirective> {
 
   /** basics: バックエンドは返却を記録する */
   protected abstract Context<ReturnBook, ResponseDirective> バックエンドは返却を記録する(
-      ReturnBook.バックエンドは返却を記録する scene) throws Exception;
+      ReturnBook.バックエンドは返却を記録する scene, Actor actor) throws Exception;
 
+  /** アクターが、このユースケースを始めてよいか（アクターの {@code isAuthorizedTo} に問う） */
   @Override
-  public final Usecase usecase() {
-    return ReturnBook.USECASE;
+  public boolean authorize(Actor actor, String domain, String usecase) {
+    return actor.isAuthorizedTo(domain, usecase);
   }
 
   /** バックエンドのシーンは、手書きのメソッドへ。フロントのシーンは、ここでは動かない。goals は、流さない */
   @Override
-  public final Context<ReturnBook, ResponseDirective> next(ReturnBook scene) throws Exception {
-    return switch (scene) {
-      case ReturnBook.ユーザは本を返す s -> throw new ShouldNotRunHere(usecase().pathOf(s));
-      case ReturnBook.バックエンドは返却を記録する s -> バックエンドは返却を記録する(s);
+  public final Context<ReturnBook, ResponseDirective> next(
+      Context<ReturnBook, ResponseDirective> to,
+      Actor actor,
+      Scenario<ReturnBook, ResponseDirective> scenario) throws Exception {
+    return switch (to.scene()) {
+      case ReturnBook.ユーザは本を返す s ->
+          throw new ShouldNotRunHere(Usecase.pathOf(scenario.domain(), scenario.usecase(), s));
+      case ReturnBook.バックエンドは返却を記録する s -> バックエンドは返却を記録する(s, actor);
       case ReturnBook.Goals g ->
-          throw new IllegalStateException("goals は流さない: " + usecase().pathOf(g));
+          throw new IllegalStateException(
+              "goals は流さない: " + Usecase.pathOf(scenario.domain(), scenario.usecase(), g));
     };
   }
 
@@ -52,8 +53,13 @@ public abstract class ReturnBookBehaviorBase
    */
   @Override
   public final Context<ReturnBook, ResponseDirective> entry(
-      String course, String sceneName, RawValues raw) throws Exception {
-    throw new SceneNotFound(usecase().entryPathOf(course, sceneName));
+      String course,
+      String sceneName,
+      RawValues raw,
+      Actor actor,
+      Scenario<ReturnBook, ResponseDirective> scenario) throws Exception {
+    throw new SceneNotFound(
+        Usecase.entryPathOf(scenario.domain(), scenario.usecase(), course, sceneName));
   }
 
   /** 指示を添えない（次のシーンへ進むか、ゴールで止まる） */

@@ -21,6 +21,7 @@ import {
   type SceneContract
 } from "../src/core/contract/format.js"
 import { javaNotImplementedMarks } from "../src/core/contract/javaMarks.js"
+import { writeJava } from "../src/core/contract/javaWrite.js"
 import { packageNameProblem } from "../src/core/contract/names.js"
 import { ROOT } from "./helpers.js"
 
@@ -97,21 +98,35 @@ const outputsOf = (d: string): Map<string, string> =>
 const shown = (d: string, p: string): string => relative(process.cwd(), join(d, p))
 
 /**
- * 見本で、骨組みから書き入れた振る舞い（図の見本。SPEC 4.11 節）。scaffold は、あるものを書き換えないので、空から作った
- * 骨組みとは違う。比べるときは除き、骨組みがあることだけを見る
+ * 見本で、骨組みから書き入れた振る舞いと、その試験（図の見本。SPEC 4.11 節。Java のコンパイルも通る）。scaffold は、ある
+ * ものを書き換えないので、空から作った骨組みとは違う。比べるときは除き、骨組みがあることだけを見る（道 → 骨組みの印）
  */
-const WRITTEN = [
-  "java/application/src/main/java/example/library/application/behaviors/lending/BorrowBookBehavior.java",
-  "java/application/src/main/java/example/library/application/behaviors/lending/RemindOverdueLoansBehavior.java"
+const WRITTEN: readonly (readonly [string, string])[] = [
+  [
+    "java/application/src/main/java/example/library/application/behaviors/lending/BorrowBookBehavior.java",
+    "throw new NotImplementedYet("
+  ],
+  [
+    "java/application/src/main/java/example/library/application/behaviors/lending/RemindOverdueLoansBehavior.java",
+    "throw new NotImplementedYet("
+  ],
+  [
+    "java/application/src/test/java/example/library/application/behaviors/lending/BorrowBookBehaviorTest.java",
+    "void まだ書いていない()"
+  ],
+  [
+    "java/application/src/test/java/example/library/application/behaviors/lending/RemindOverdueLoansBehaviorTest.java",
+    "void まだ書いていない()"
+  ]
 ]
 
-/** 書き入れた振る舞いを除いた、中立の形と Java。除いたものは、骨組み（印を持つ）であることを確かめる */
+/** 書き入れた振る舞いと試験を除いた、中立の形と Java。除いたものは、骨組み（印を持つ）であることを確かめる */
 function outputsBesidesWritten(d: string, fresh: boolean): Map<string, string> {
   const all = outputsOf(d)
-  for (const path of WRITTEN) {
+  for (const [path, mark] of WRITTEN) {
     const text = all.get(path)
     expect(text, path).toBeDefined()
-    expect(text?.includes("throw new NotImplementedYet("), path).toBe(fresh)
+    expect(text?.includes(mark), path).toBe(fresh)
     all.delete(path)
   }
   return all
@@ -154,7 +169,7 @@ describe("robustive scaffold（バックエンドが Java。SPEC 8.7 節）", ()
     expect(again.code).toBe(0)
     expect(again.out).toContain(`変わっていない: ${shown(a, "contract/scenes.json")}\n`)
     expect(again.out).toContain(
-      "Java の道具が持つ層: 16 ファイル（書いた 0、消した 0）、骨組みを作った 0\n"
+      "Java の道具が持つ層: 18 ファイル（書いた 0、消した 0）、骨組みを作った 0\n"
     )
   })
 
@@ -284,7 +299,7 @@ describe("シーンが動く側（名前の主語。SPEC 8.7 節）", () => {
     )
     expect(base).toContain("public static final class 入口の値_サービスは延滞を確かめる {")
     expect(base).toContain(
-      "case RemindOverdueLoans.サービスは延滞を確かめる s -> サービスは延滞を確かめる(s);"
+      "case RemindOverdueLoans.サービスは延滞を確かめる s -> サービスは延滞を確かめる(s, actor);"
     )
   })
 
@@ -403,22 +418,23 @@ describe("シーンが動く側（名前の主語。SPEC 8.7 節）", () => {
     )
   })
 
-  it("入口がまだ無いユースケース: 抽象メソッドと骨組みは作る。入口の値の読み手と、入口の登録は無い", () => {
+  it("入口がまだ無いユースケース: 抽象メソッドと骨組みは作る。入口の値の読み手と、入口のメソッドは無い", () => {
     const base = readFileSync(join(EXAMPLE, GEN_APP, "lending/ReturnBookBehaviorBase.java"), "utf8")
     expect(base).not.toContain("入口の値_")
+    expect(base).not.toContain("入口_")
     expect(base).toContain(
-      "    throw new SceneNotFound(usecase().entryPathOf(course, sceneName));\n"
+      "    throw new SceneNotFound(\n        Usecase.entryPathOf(scenario.domain(), scenario.usecase(), course, sceneName));\n"
     )
-    const registry = readFileSync(join(EXAMPLE, GEN_APP, "BehaviorRegistry.java"), "utf8")
-    expect(registry).toContain(`case "borrowBook" ->`)
-    expect(registry).not.toContain(`case "returnBook"`)
-    expect(readFileSync(join(EXAMPLE, GEN_APP, "BehaviorDependencies.java"), "utf8")).toContain(
-      "ReturnBookBehavior.Deps returnBook"
-    )
+    // R と Delegates には、入口の有無に関わらず、言語をまたぐユースケースの全部が載る
+    const r = readFileSync(join(EXAMPLE, GEN_DOMAIN, "usecases/R.java"), "utf8")
+    expect(r).toContain(`case "returnBook" -> this.lending.returnBook().get();`)
+    expect(r).toContain("public final ReturnBookCourses returnBook;")
+    expect(r).not.toContain("searchBooks")
     const skeleton = readFileSync(join(EXAMPLE, MAIN, "lending/ReturnBookBehavior.java"), "utf8")
     expect(skeleton).toContain(
-      `throw new NotImplementedYet("lending.returnBook/バックエンドは返却を記録する");`
+      `throw new NotImplementedYet("lending.returnBook.basics.バックエンドは返却を記録する");`
     )
+    expect(skeleton).toContain("public ReturnBookBehavior(Deps deps) {")
     // 入口のあるユースケースは、読み手と登録がある
     const borrow = readFileSync(
       join(EXAMPLE, GEN_APP, "lending/BorrowBookBehaviorBase.java"),
@@ -431,6 +447,43 @@ describe("シーンが動く側（名前の主語。SPEC 8.7 節）", () => {
 })
 
 describe("止まる条件（線の外の型、名前。全部を集めて言う）", () => {
+  it("R の中のドメインのクラスの名前が、R の中の型や、読み込む型と重なれば、Java に書けない所として言う", () => {
+    const value = JSON.parse(readFileSync(join(EXAMPLE, "contract/scenes.json"), "utf8"))
+    const target = {
+      layout: {
+        domainGenerated: "g/domain",
+        applicationGenerated: "g/application",
+        applicationMain: "main",
+        applicationTest: "test"
+      },
+      basePackage: "example.library",
+      runtimePackage: "io.github.robustive",
+      contractFile: "contract/scenes.json"
+    }
+    const renamed = (name: string): string[] => {
+      const contract = structuredClone(value)
+      contract.domains[1].name = name
+      contract.actors.authorization.usecases = contract.actors.authorization.usecases.map(
+        (row: { domain: string }) => (row.domain === "lending" ? { ...row, domain: name } : row)
+      )
+      const result = writeJava(parseContract(JSON.stringify(contract)), target)
+      return result.ok ? [] : [...result.problems]
+    }
+    expect(renamed("requirements")).toContain(
+      "requirements: R の中のドメインのクラスの名前 Requirements が、R の中の型 Requirements と重なる"
+    )
+    expect(renamed("borrowBook")).toContain(
+      "borrowBook: R の中のドメインのクラスの名前 BorrowBook が、シーンの型 borrowBook.borrowBook と重なる"
+    )
+    expect(renamed("scenario")).toContain(
+      "scenario: R の中のドメインのクラスの名前 Scenario が、R が読み込む型 Scenario と重なる"
+    )
+    expect(renamed("plain")).toContain(
+      "plain: ドメインの名前が、R.Requirements の作り方 plain と重なる"
+    )
+    expect(renamed("loans")).toEqual([])
+  })
+
   it("線の外の型は、場所と理由を、全部言って 1", () => {
     const d = setup()
     edit(
@@ -482,7 +535,7 @@ describe("上書きは持ち主で分ける（道具が持つ層は毎回、手�
   it("道具が持つ層は上書き、骨組みは書き換えない。生成のフォルダの要らないファイルは消す（外は消さない）", () => {
     const d = setup()
     expect(scaffold(d).code).toBe(0)
-    const generated = join(d, GEN_APP, "BehaviorRegistry.java")
+    const generated = join(d, GEN_DOMAIN, "usecases/R.java")
     const skeleton = join(d, MAIN, "lending/BorrowBookBehavior.java")
     writeFileSync(generated, "// 手で直した\n")
     writeFileSync(skeleton, "// 手で書いた\n")
@@ -491,13 +544,13 @@ describe("上書きは持ち主で分ける（道具が持つ層は毎回、手�
     const r = scaffold(d)
     expect(r.code).toBe(0)
     expect(readFileSync(generated, "utf8")).toBe(
-      readFileSync(join(EXAMPLE, GEN_APP, "BehaviorRegistry.java"), "utf8")
+      readFileSync(join(EXAMPLE, GEN_DOMAIN, "usecases/R.java"), "utf8")
     )
     expect(readFileSync(skeleton, "utf8")).toBe("// 手で書いた\n")
     expect(existsSync(stale)).toBe(false)
     expect(existsSync(join(d, GEN_DOMAIN, "usecases/old"))).toBe(false)
     expect(existsSync(outside)).toBe(true)
-    expect(r.out).toContain(`  書いた: ${shown(d, `${GEN_APP}/BehaviorRegistry.java`)}\n`)
+    expect(r.out).toContain(`  書いた: ${shown(d, `${GEN_DOMAIN}/usecases/R.java`)}\n`)
     expect(r.out).toContain(`  消した: ${shown(d, `${GEN_DOMAIN}/usecases/old/Old.java`)}\n`)
   })
 
@@ -505,11 +558,13 @@ describe("上書きは持ち主で分ける（道具が持つ層は毎回、手�
     const d = setup()
     expect(scaffold(d).code).toBe(0)
     const extra = write(join(d, MAIN, "lending/LendBookBehavior.java"), "// 前の名前\n")
-    const shadow = write(join(d, MAIN, "BehaviorRegistry.java"), "// 手書きの登録\n")
+    const shadow = write(join(d, MAIN, "lending/BorrowBookBehaviorBase.java"), "// 手書きの枠\n")
     const r = scaffold(d)
     expect(r.code).toBe(1)
     expect(r.err).toContain(`  余り: ${shown(d, `${MAIN}/lending/LendBookBehavior.java`)}\n`)
-    expect(r.err).toContain(`  手書き: ${shown(d, `${MAIN}/BehaviorRegistry.java`)}\n`)
+    expect(r.err).toContain(
+      `  手書き: ${shown(d, `${MAIN}/lending/BorrowBookBehaviorBase.java`)}\n`
+    )
     expect(existsSync(extra)).toBe(true)
     expect(existsSync(shadow)).toBe(true)
   })
@@ -533,6 +588,24 @@ describe("robustive check（バックエンドが Java）", () => {
     )
     expect(r.out()).toContain(
       `unchanged  returnBook\n  まだ書いていない: basics/バックエンドは返却を記録する（${shown(d, `${MAIN}/lending/ReturnBookBehavior.java`)}）\n  まだ書いていない: goals/フロントエンドは返却を表示する（`
+    )
+  })
+
+  it("Java の入口の印は、入口と言う。同じシーンなら、入口が先", () => {
+    const d = ready()
+    rmSync(join(d, MAIN, "lending/BorrowBookBehavior.java"))
+    expect(scaffold(d).code).toBe(0)
+    const r = ioOf(d)
+    expect(run(["check"], r.io)).toBe(0)
+    const skeleton = shown(d, `${MAIN}/lending/BorrowBookBehavior.java`)
+    expect(r.out()).toContain(
+      [
+        `unchanged  borrowBook`,
+        `  まだ書いていない: basics/バックエンドは貸し出しを記録する の入口（${skeleton}）`,
+        `  まだ書いていない: basics/バックエンドは貸し出しを記録する（${skeleton}）`,
+        `  まだ書いていない: alternatives/貸し出し中の場合_バックエンドは予約を受け付ける（${skeleton}）`,
+        ``
+      ].join("\n")
     )
   })
 
@@ -598,13 +671,15 @@ describe("robustive check（バックエンドが Java）", () => {
     const d = ready()
     rmSync(join(d, MAIN, "lending/ReturnBookBehavior.java"))
     write(join(d, MAIN, "lending/LendBookBehavior.java"), "// 前の名前\n")
-    write(join(d, MAIN, "BehaviorDependencies.java"), "// 手書き\n")
+    write(join(d, MAIN, "lending/ReturnBookBehaviorBase.java"), "// 手書き\n")
     write(join(d, GEN_DOMAIN, "Old.java"), "// 古い\n")
     const r = ioOf(d)
     expect(run(["check"], r.io)).toBe(1)
     expect(r.err()).toContain(`  無い: ${shown(d, `${MAIN}/lending/ReturnBookBehavior.java`)}\n`)
     expect(r.err()).toContain(`  余り: ${shown(d, `${MAIN}/lending/LendBookBehavior.java`)}\n`)
-    expect(r.err()).toContain(`  手書き: ${shown(d, `${MAIN}/BehaviorDependencies.java`)}\n`)
+    expect(r.err()).toContain(
+      `  手書き: ${shown(d, `${MAIN}/lending/ReturnBookBehaviorBase.java`)}\n`
+    )
     expect(r.err()).toContain(`  道具が作らないファイル: ${shown(d, `${GEN_DOMAIN}/Old.java`)}\n`)
   })
 
@@ -664,24 +739,24 @@ describe("Java の印を数える（文字の並びとして読む）", () => {
   it('throw new NotImplementedYet("…") だけを数え、注釈と文字のリテラルの中の見かけは、数えない', () => {
     const text = [
       `class A {`,
-      `  void a() { throw new NotImplementedYet("d.u/シーンA"); }`,
-      `  // throw new NotImplementedYet("d.u/注釈");`,
-      `  /* throw new NotImplementedYet("d.u/塊の注釈"); */`,
-      `  String s = "throw new NotImplementedYet(\\"d.u/文字\\")";`,
+      `  void a() { throw new NotImplementedYet("d.u.basics.シーンA"); }`,
+      `  // throw new NotImplementedYet("d.u.basics.注釈");`,
+      `  /* throw new NotImplementedYet("d.u.basics.塊の注釈"); */`,
+      `  String s = "throw new NotImplementedYet(\\"d.u.basics.文字\\")";`,
       `  String t = """`,
-      `    throw new NotImplementedYet("d.u/テキストブロック");`,
+      `    throw new NotImplementedYet("d.u.basics.テキストブロック");`,
       `    """;`,
       `  void b() {`,
-      `    throw new robustive.NotImplementedYet(`,
-      `        "d.u/シーン\\"B\\"");`,
+      `    throw new io.github.robustive.NotImplementedYet(`,
+      `        "d.u.endpoints.basics.シーン\\"B\\"");`,
       `  }`,
-      `  void c() { throw new NotImplementedYet("d.u/x", cause); }`,
+      `  void c() { throw new NotImplementedYet("d.u.basics.x", cause); }`,
       `  void e() { throw new NotWritten("d.u/古い"); }`,
       `}`
     ].join("\n")
     expect(javaNotImplementedMarks("A.java", text)).toEqual([
-      { file: "A.java", line: 2, text: "NotImplementedYet: d.u/シーンA" },
-      { file: "A.java", line: 10, text: 'NotImplementedYet: d.u/シーン"B"' }
+      { file: "A.java", line: 2, text: "NotImplementedYet: d.u.basics.シーンA" },
+      { file: "A.java", line: 10, text: 'NotImplementedYet: d.u.endpoints.basics.シーン"B"' }
     ])
   })
 })

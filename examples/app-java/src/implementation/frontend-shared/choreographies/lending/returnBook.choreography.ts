@@ -16,7 +16,7 @@ export function createFrontendReturnBookChoreography(
 
   const mutation = (): Mutation<ReturnBookScenes> => ({
     [G.フロントエンドは返却を表示する]: () => {
-      throw new Error("NotImplementedYet: lending.returnBook/フロントエンドは返却を表示する")
+      throw new Error("NotImplementedYet: lending.returnBook.goals.フロントエンドは返却を表示する")
     }
   })
 

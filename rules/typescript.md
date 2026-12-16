@@ -876,7 +876,7 @@ export type ExpireHoldScenes = {
 
 ### 理由
 
-`robustive scaffold` が作る behavior は、シーンごとの関数の、ガワだけ。ガワは、決まった文字の `Error` を投げる: `throw new Error("NotImplementedYet: <ドメイン>.<ユースケース>/<シーン>")`。フロントの choreography の、goals ごとの `mutation` のガワも、同じ印。
+`robustive scaffold` が作る behavior は、シーンごとの関数の、ガワだけ。ガワは、決まった文字の `Error` を投げる: `throw new Error("NotImplementedYet: <ドメイン>.<ユースケース>.<コース>.<シーン>")`（コースは `basics`／`alternatives`／`goals`）。フロントの choreography の、goals ごとの `mutation` のガワも、同じ印（`….goals.<シーン>`）。
 
 - ガワの `throw` を、次のシーンへの return（決まり 1 と 4 の形）に書き換える。
 - 分岐（代替コースへ行く所、goals へ行く所）の元は、その return で書く。読み手は、return から、線を引く。`@from` の注記で、元を書かない（決まり 10）。
@@ -933,16 +933,16 @@ export const lendBookBehavior = (_scenario: Scenario<LendBookScenes>) => {
   const { basics: B, alternatives: A } = R.library.lendBook.keys
   return {
     [B.ユーザは貸出ボタンを押す]: () => {
-      throw new Error("NotImplementedYet: library.lendBook/ユーザは貸出ボタンを押す")
+      throw new Error("NotImplementedYet: library.lendBook.basics.ユーザは貸出ボタンを押す")
     },
     [B.システムは貸出の上限を確かめる]: () => {
-      throw new Error("NotImplementedYet: library.lendBook/システムは貸出の上限を確かめる")
+      throw new Error("NotImplementedYet: library.lendBook.basics.システムは貸出の上限を確かめる")
     },
     [B.上限に達していない場合_システムは貸出を記録する]: () => {
-      throw new Error("NotImplementedYet: library.lendBook/上限に達していない場合_システムは貸出を記録する")
+      throw new Error("NotImplementedYet: library.lendBook.basics.上限に達していない場合_システムは貸出を記録する")
     },
     [A.上限に達している場合_システムは返却を促す]: () => {
-      throw new Error("NotImplementedYet: library.lendBook/上限に達している場合_システムは返却を促す")
+      throw new Error("NotImplementedYet: library.lendBook.alternatives.上限に達している場合_システムは返却を促す")
     }
   }
 }
@@ -960,14 +960,14 @@ import { TodoError } from "../app/errors"
 export const lendBookBehavior = (_scenario: Scenario<LendBookScenes>) => {
   const { basics: B, alternatives: A } = R.library.lendBook.keys
 
-  const notYet = (scene: string) => new Error(`NotImplementedYet: library.lendBook/${scene}`)
+  const notYet = (scene: string) => new Error(`NotImplementedYet: library.lendBook.basics.${scene}`)
 
   return {
     [B.ユーザは貸出ボタンを押す]: () => {
       throw new Error("まだ: ユーザは貸出ボタンを押す")
     },
     [B.システムは貸出の上限を確かめる]: () => {
-      throw new TodoError("NotImplementedYet: library.lendBook/システムは貸出の上限を確かめる")
+      throw new TodoError("NotImplementedYet: library.lendBook.basics.システムは貸出の上限を確かめる")
     },
     [B.上限に達していない場合_システムは貸出を記録する]: () => {
       throw notYet(B.上限に達していない場合_システムは貸出を記録する)
@@ -981,4 +981,4 @@ export const lendBookBehavior = (_scenario: Scenario<LendBookScenes>) => {
 
 ### 見る検査
 
-`check` が数える印。`check` は、残っている印を、ユースケースごとに、一覧で言う（`まだ書いていない: <コース>/<シーン>（<ファイル>）`）。落とすのは、`check --strict` のときだけ。数えるのは、上の形のまま、ドメイン、ユースケース、シーンが、定義に合うものだけ。
+`check` が数える印。`check` は、残っている印を、ユースケースごとに、一覧で言う（`まだ書いていない: <コース>/<シーン>（<ファイル>）`）。落とすのは、`check --strict` のときだけ。数えるのは、上の形のまま、ドメイン、ユースケース、コース、シーンが、定義に合うもの（そのコースに、そのシーンがある）だけ。

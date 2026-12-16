@@ -1,24 +1,24 @@
 package example.library.application.behaviors.lending;
 
-import example.library.domain.actors.Actor;
 import example.library.domain.models.Availability;
 import example.library.domain.models.BookId;
 import example.library.domain.models.Loan;
 import example.library.domain.models.MemberId;
 import example.library.domain.usecases.ResponseDirective;
 import example.library.domain.usecases.lending.BorrowBook;
+import io.github.robustive.Actor;
+import io.github.robustive.Context;
 import java.util.Objects;
-import robustive.Context;
 
 /**
  * 本を借りる（lending.borrowBook）の、バックエンドの振る舞い（手で書く所。骨組みから書き始める）。
- * アクターと、口の束を受けて、1 回の実行ごとに作る。
+ * 口の束を受けて作る。アクターは、シーンごとのメソッドの引数で受ける。
  *
  * <p>棚にあれば、貸し出しを記録して、貸し出しを返す。貸し出し中なら、予約を受け付けて、予約の順番を返す。
  */
 public final class BorrowBookBehavior extends BorrowBookBehaviorBase {
 
-  /** 会員の口（アクターから、会員の id を引く） */
+  /** 会員の口（アクター（実行の仕組みの Actor）から、会員の id を引く） */
   public interface Members {
     MemberId memberIdOf(Actor actor);
   }
@@ -47,14 +47,13 @@ public final class BorrowBookBehavior extends BorrowBookBehaviorBase {
 
   private final Deps deps;
 
-  public BorrowBookBehavior(Actor actor, Deps deps) {
-    super(actor);
+  public BorrowBookBehavior(Deps deps) {
     this.deps = deps;
   }
 
   @Override
-  protected Context<BorrowBook, ResponseDirective> 入口_バックエンドは貸し出しを記録する(入口の値_バックエンドは貸し出しを記録する raw)
-      throws Exception {
+  protected Context<BorrowBook, ResponseDirective> 入口_バックエンドは貸し出しを記録する(
+      入口の値_バックエンドは貸し出しを記録する raw, Actor actor) throws Exception {
     BookId bookId = new BookId(raw.bookId().orElseThrow());
     MemberId memberId = deps.members().memberIdOf(actor);
     return just(new BorrowBook.バックエンドは貸し出しを記録する(bookId, memberId));
@@ -62,7 +61,7 @@ public final class BorrowBookBehavior extends BorrowBookBehaviorBase {
 
   @Override
   protected Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する(
-      BorrowBook.バックエンドは貸し出しを記録する scene) throws Exception {
+      BorrowBook.バックエンドは貸し出しを記録する scene, Actor actor) throws Exception {
     Availability availability = deps.shelf().availabilityOf(scene.bookId());
     if (availability instanceof Availability.onShelf) {
       Loan loan = deps.loans().lend(scene.bookId(), scene.memberId());
@@ -75,7 +74,7 @@ public final class BorrowBookBehavior extends BorrowBookBehaviorBase {
 
   @Override
   protected Context<BorrowBook, ResponseDirective> 貸し出し中の場合_バックエンドは予約を受け付ける(
-      BorrowBook.貸し出し中の場合_バックエンドは予約を受け付ける scene) throws Exception {
+      BorrowBook.貸し出し中の場合_バックエンドは予約を受け付ける scene, Actor actor) throws Exception {
     return reserved(deps.loans().reserve(scene.bookId(), scene.memberId()));
   }
 

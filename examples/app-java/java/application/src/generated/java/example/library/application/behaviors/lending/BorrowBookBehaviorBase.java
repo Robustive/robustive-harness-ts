@@ -1,32 +1,28 @@
 // 生成物。手で直さない（robustive scaffold で作り直す）。定義: src/domain/usecases/lending/borrowBook.ts、src/implementation/shared/behaviors/lending/borrowBook.behavior.ts
 package example.library.application.behaviors.lending;
 
-import example.library.domain.actors.Actor;
 import example.library.domain.usecases.ResponseDirective;
 import example.library.domain.usecases.lending.BorrowBook;
+import io.github.robustive.Actor;
+import io.github.robustive.Context;
+import io.github.robustive.RawValue;
+import io.github.robustive.RawValues;
+import io.github.robustive.Scenario;
+import io.github.robustive.ScenarioDelegate;
+import io.github.robustive.SceneNotFound;
+import io.github.robustive.ShouldNotRunHere;
+import io.github.robustive.Usecase;
 import java.util.Objects;
 import java.util.Optional;
-import robustive.Choreography;
-import robustive.Context;
-import robustive.RawValue;
-import robustive.RawValues;
-import robustive.SceneNotFound;
-import robustive.ShouldNotRunHere;
-import robustive.Usecase;
 
 /**
  * 本を借りる（lending.borrowBook）の、バックエンドの振る舞いの枠。
- * 手書きの {@code BorrowBookBehavior} が継いで、abstract のメソッドを書く。入口は、入口の型（{@code BorrowBookEndpoints}）にあるシーン。
+ * 手書きの {@code BorrowBookBehavior} が継いで、abstract のメソッドを書く。
+ * アクターは、{@link #next} と {@link #entry} の引数で受けて、シーンごとのメソッドに渡す。
+ * 入口は、入口の型（{@code BorrowBookEndpoints}）にあるシーン。
  */
 public abstract class BorrowBookBehaviorBase
-    implements Choreography<BorrowBook, ResponseDirective> {
-
-  /** 流すアクター */
-  protected final Actor actor;
-
-  protected BorrowBookBehaviorBase(Actor actor) {
-    this.actor = Objects.requireNonNull(actor, "actor");
-  }
+    implements ScenarioDelegate<BorrowBook, ResponseDirective> {
 
   /**
    * 入口 basics.バックエンドは貸し出しを記録する の値の読み手（入口の型 {@code BorrowBookEndpoints} の項目ごとのメソッド）。
@@ -89,30 +85,36 @@ public abstract class BorrowBookBehaviorBase
 
   /** 入口: basics.バックエンドは貸し出しを記録する。本文は、まだ確かめていない値（読み手で、項目ごとに読む） */
   protected abstract Context<BorrowBook, ResponseDirective> 入口_バックエンドは貸し出しを記録する(
-      入口の値_バックエンドは貸し出しを記録する raw) throws Exception;
+      入口の値_バックエンドは貸し出しを記録する raw, Actor actor) throws Exception;
 
   /** basics: バックエンドは貸し出しを記録する */
   protected abstract Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する(
-      BorrowBook.バックエンドは貸し出しを記録する scene) throws Exception;
+      BorrowBook.バックエンドは貸し出しを記録する scene, Actor actor) throws Exception;
 
   /** alternatives: 貸し出し中の場合_バックエンドは予約を受け付ける */
   protected abstract Context<BorrowBook, ResponseDirective> 貸し出し中の場合_バックエンドは予約を受け付ける(
-      BorrowBook.貸し出し中の場合_バックエンドは予約を受け付ける scene) throws Exception;
+      BorrowBook.貸し出し中の場合_バックエンドは予約を受け付ける scene, Actor actor) throws Exception;
 
+  /** アクターが、このユースケースを始めてよいか（アクターの {@code isAuthorizedTo} に問う） */
   @Override
-  public final Usecase usecase() {
-    return BorrowBook.USECASE;
+  public boolean authorize(Actor actor, String domain, String usecase) {
+    return actor.isAuthorizedTo(domain, usecase);
   }
 
   /** バックエンドのシーンは、手書きのメソッドへ。フロントのシーンは、ここでは動かない。goals は、流さない */
   @Override
-  public final Context<BorrowBook, ResponseDirective> next(BorrowBook scene) throws Exception {
-    return switch (scene) {
-      case BorrowBook.ユーザは本を借りる s -> throw new ShouldNotRunHere(usecase().pathOf(s));
-      case BorrowBook.バックエンドは貸し出しを記録する s -> バックエンドは貸し出しを記録する(s);
-      case BorrowBook.貸し出し中の場合_バックエンドは予約を受け付ける s -> 貸し出し中の場合_バックエンドは予約を受け付ける(s);
+  public final Context<BorrowBook, ResponseDirective> next(
+      Context<BorrowBook, ResponseDirective> to,
+      Actor actor,
+      Scenario<BorrowBook, ResponseDirective> scenario) throws Exception {
+    return switch (to.scene()) {
+      case BorrowBook.ユーザは本を借りる s ->
+          throw new ShouldNotRunHere(Usecase.pathOf(scenario.domain(), scenario.usecase(), s));
+      case BorrowBook.バックエンドは貸し出しを記録する s -> バックエンドは貸し出しを記録する(s, actor);
+      case BorrowBook.貸し出し中の場合_バックエンドは予約を受け付ける s -> 貸し出し中の場合_バックエンドは予約を受け付ける(s, actor);
       case BorrowBook.Goals g ->
-          throw new IllegalStateException("goals は流さない: " + usecase().pathOf(g));
+          throw new IllegalStateException(
+              "goals は流さない: " + Usecase.pathOf(scenario.domain(), scenario.usecase(), g));
     };
   }
 
@@ -122,14 +124,16 @@ public abstract class BorrowBookBehaviorBase
    */
   @Override
   public final Context<BorrowBook, ResponseDirective> entry(
-      String course, String sceneName, RawValues raw) throws Exception {
-    return switch (course) {
-      case "basics" ->
-          switch (sceneName) {
-            case "バックエンドは貸し出しを記録する" -> 入口_バックエンドは貸し出しを記録する(new 入口の値_バックエンドは貸し出しを記録する(raw));
-            default -> throw new SceneNotFound(usecase().entryPathOf(course, sceneName));
-          };
-      default -> throw new SceneNotFound(usecase().entryPathOf(course, sceneName));
+      String course,
+      String sceneName,
+      RawValues raw,
+      Actor actor,
+      Scenario<BorrowBook, ResponseDirective> scenario) throws Exception {
+    return switch (course + "/" + sceneName) {
+      case "basics/バックエンドは貸し出しを記録する" -> 入口_バックエンドは貸し出しを記録する(new 入口の値_バックエンドは貸し出しを記録する(raw), actor);
+      default ->
+          throw new SceneNotFound(
+              Usecase.entryPathOf(scenario.domain(), scenario.usecase(), course, sceneName));
     };
   }
 

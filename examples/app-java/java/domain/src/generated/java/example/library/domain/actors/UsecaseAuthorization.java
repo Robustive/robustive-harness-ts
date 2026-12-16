@@ -4,7 +4,6 @@ package example.library.domain.actors;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import robustive.Usecase;
 
 /**
  * ユースケースごとに、どのアクターの種別が始められるか（TypeScript の {@code USECASE_AUTHORIZATION}）。ここで決めるのは、
@@ -12,24 +11,31 @@ import robustive.Usecase;
  */
 public final class UsecaseAuthorization {
 
+  /** ドメインと、ユースケースの名前の組（表の鍵） */
+  private record Key(String domain, String usecase) {}
+
   /** ユースケース → 始められる種別 */
-  private static final Map<Usecase, Set<ActorKind>> TABLE =
+  private static final Map<Key, Set<ActorKind>> TABLE =
       Map.ofEntries(
           Map.entry(
-              new Usecase("catalog", "searchBooks"),
+              new Key("catalog", "searchBooks"),
               Set.of(ActorKind.nobody, ActorKind.member, ActorKind.librarian)),
           Map.entry(
-              new Usecase("lending", "borrowBook"), Set.of(ActorKind.member, ActorKind.librarian)),
+              new Key("lending", "borrowBook"), Set.of(ActorKind.member, ActorKind.librarian)),
           Map.entry(
-              new Usecase("lending", "returnBook"), Set.of(ActorKind.member, ActorKind.librarian)),
-          Map.entry(new Usecase("lending", "remindOverdueLoans"), Set.of(ActorKind.scheduler)));
+              new Key("lending", "returnBook"), Set.of(ActorKind.member, ActorKind.librarian)),
+          Map.entry(new Key("lending", "remindOverdueLoans"), Set.of(ActorKind.scheduler)));
 
   private UsecaseAuthorization() {}
 
-  /** 種別 {@code kind} が、ユースケース {@code usecase} を始められるか。表に無いユースケースは、始められない */
-  public static boolean isAllowed(ActorKind kind, Usecase usecase) {
+  /**
+   * 種別 {@code kind} が、ドメイン {@code domain} のユースケース {@code usecase} を始められるか（外から来た名前でよい）。表に
+   * 無いユースケースは、始められない
+   */
+  public static boolean isAllowed(ActorKind kind, String domain, String usecase) {
     Objects.requireNonNull(kind, "kind");
+    Objects.requireNonNull(domain, "domain");
     Objects.requireNonNull(usecase, "usecase");
-    return TABLE.getOrDefault(usecase, Set.of()).contains(kind);
+    return TABLE.getOrDefault(new Key(domain, usecase), Set.of()).contains(kind);
   }
 }

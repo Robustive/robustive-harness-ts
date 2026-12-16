@@ -3,15 +3,11 @@ package example.library.domain.usecases.lending;
 
 import example.library.domain.models.BookId;
 import example.library.domain.models.MemberId;
+import io.github.robustive.Scene;
 import java.util.List;
-import robustive.Scene;
-import robustive.Usecase;
 
 /** usecase: 延滞を知らせる（毎朝のタイマーから、サービスが始める。画面は無い。アクターのシーン自身が、入口） */
 public sealed interface RemindOverdueLoans extends Scene {
-
-  /** ユースケースの名前（lending.remindOverdueLoans） */
-  Usecase USECASE = new Usecase("lending", "remindOverdueLoans");
 
   /** basics のシーン */
   sealed interface Basics extends RemindOverdueLoans, Scene.Basic {}

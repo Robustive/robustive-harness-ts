@@ -1,8 +1,8 @@
 # `scaffold`（バックエンドが Java の雛形）の細かい所
 
-最終更新: 2026-12-15（アクターのシーンは、入口があればバックエンド。goals の `システムは` も誤り（2.1 節、4.1 節））
+最終更新: 2026-12-16（Java の雛形を robustive-java の形（`R`、コースの型、`ScenarioDelegate`）にし、印の文字を `<ドメイン>.<ユースケース>.<コース>.<シーン>` にした（4 節〜7 節））
 
-正は [`docs/SPEC.md`](../SPEC.md) の 8.7 節（と 1.2 節、8.4 節）。ここは、流れ、読むもの、中立の形の書式、止まる条件、Java に作るもの、言う文。根拠は [decisions/031](../decisions/031-scaffold-java.md)。見本は [examples/app-java](../../examples/app-java/)（設定、中立の形、作った Java をコミットしてある。試験が、作り直した結果と 1 バイトずつ比べる）。
+正は [`docs/SPEC.md`](../SPEC.md) の 8.7 節（と 1.2 節、8.4 節）。ここは、流れ、読むもの、中立の形の書式、止まる条件、Java に作るもの、言う文。根拠は [decisions/031](../decisions/031-scaffold-java.md) と [decisions/033](../decisions/033-java-runtime-shape.md)。見本は [examples/app-java](../../examples/app-java/)（設定、中立の形、作った Java をコミットしてある。試験が、作り直した結果と 1 バイトずつ比べる）。
 
 ## 1. 流れ
 
@@ -55,7 +55,7 @@ basics と alternatives のシーンの動く側を、**名前の主語**で決�
 - 側を決めるのは、入口の型（4 節の辿り方）を探したあと。**バックエンドのシーンが 1 つでもあるユースケースが、言語をまたぐユースケース**（アクターのシーンの側を決めたあとで見る）。無ければ、フロントの中だけ（Java に、枠を作らない。中立の形には、名前だけを載せる）。
 - goals は、側を持たない。**主語は見る**: 主語がシステムのシーンと、一覧に無い主語、主語の読めない名前は、goals でも誤り。フロントの中だけのユースケースのシーンも、同じに見る（Java のプロダクトの、全部の定義）。
 - **入口を書けるのは、主語がバックエンドのシーンと、`ユーザ`／`user` のほかのアクターのシーン**。フロントエンドのシーンと、`ユーザ`／`user` のシーンに入口があれば、誤り（フロントの中だけのユースケースでも）。
-- **入口がまだ無い**（入口の型が無いか、空の）言語をまたぐユースケースは、誤りにせず、知らせる（4 節）。中立の形の `endpoints` は null（型が無いとき）か、`entries` が空。そのときも、バックエンドのシーンの抽象メソッドと、骨組みは作る。入口の値の読み手と、入口の登録の、そのユースケースの分は、無い。
+- **入口がまだ無い**（入口の型が無いか、空の）言語をまたぐユースケースは、誤りにせず、知らせる（4 節）。中立の形の `endpoints` は null（型が無いとき）か、`entries` が空。そのときも、バックエンドのシーンの抽象メソッドと、骨組みと、`R` とコースの型の、そのユースケースの分は作る。入口の値の読み手と、入口のメソッドは、無い。
 
 ## 3. 中立の形の書式
 
@@ -157,14 +157,21 @@ basics と alternatives のシーンの動く側を、**名前の主語**で決�
 | 応答の本文 | ゴールの、いちばん上の項目の名前が、`scene`、`course`、`directive`、`meta`、`deviceCredentials`、`error` と重なる |
 | 形 | シーンの引数か、入口の値が、物でない。指示の型が、ユースケースで違う。同じ名前の、別の型がある。権限の表が、計算した値を持つ、または、ユースケースの一覧と、鍵が合わない |
 
-Java を書く所でも、書けない所（シーンの名前が、枠のメソッド `usecase`、`next`、`entry`、`just`、`withDirective`、`withStatus` と重なる。入れ子の型の名前が、囲む型と重なる。入口の値の読み手のメソッドの名前が重なる。違うドメインに同じ名前のユースケースがある。大文字と小文字だけが違うファイル。名前つきの型が、配列、`null` を許す型、ほかの名前への別名）を集めて、`誤り: Java に書けない所がある（<数> 件）:` と言って 1。
+Java を書く所でも、書けない所を集めて、`誤り: Java に書けない所がある（<数> 件）:` と言って 1。
+
+- シーンの名前が、振る舞いの枠のメソッド `next`、`entry`、`authorize`、`complete`、`just`、`withDirective`、`withStatus` と重なる。
+- 入れ子の型の名前が、囲む型と重なる。入口の値の読み手のメソッドの名前が重なる。
+- 違うドメインに同じ名前のユースケースがある（`R` が、どのシーンの型も読み込むので、型の名前が重なる）。
+- `R` の中のドメインのクラスの名前（ドメインの名前の頭を大文字に。`R.Lending`、`R.Requirements.Lending`、`R.Delegates.Lending`）が、`R`、`Requirements`、`Delegates`、`R` が読み込む型（実行の仕組みの `Robustive`、`Scenario`、`ScenarioFactory`、`ScenarioDelegate`、`DelegateProvider`。`Objects`、`Supplier`、`UnaryOperator`。`String`、`Object`、`Override`、`IllegalStateException`。指示の型。シーンの型。コースの型）、ほかのドメインのクラスと重なる。
+- ドメインかユースケースの名前が `plain`（`R.Requirements` と、その入れ子の record の作り方 `plain()` と、部品の読み手が重なる）。
+- 大文字と小文字だけが違うファイル。名前つきの型が、配列、`null` を許す型、ほかの名前への別名。
 
 ### 4.2 知らせる（止めない）
 
 入口がまだ無い、言語をまたぐユースケースごとに、標準出力に 1 行:
 
 ```
-知らせ: lending.returnBook: 入口がまだ無い（behavior に、入口の型 ReturnBookEndpoints と、create…Behavior の返り値の WithEndpoints を書いてから、もう一度 robustive scaffold を流す。それまで、Java の入口の値の読み手と、入口の登録は作らない）
+知らせ: lending.returnBook: 入口がまだ無い（behavior に、入口の型 ReturnBookEndpoints と、create…Behavior の返り値の WithEndpoints を書いてから、もう一度 robustive scaffold を流す。それまで、Java の入口の値の読み手と、入口のメソッドは作らない）
 ```
 
 雛形を流した直後は、どの言語をまたぐユースケースも、この状態（TypeScript の雛形は、入口を出さない。SPEC 1.2 節）。エージェントが、入口と return を書いてから、もう一度流す。
@@ -177,8 +184,8 @@ TypeScript の側の出力（[scaffold-typescript.md](scaffold-typescript.md) �
 Java: 全部のユースケースで作る（中立の形は 1 つなので、名指ししたユースケースに絞らない）   ← 名指ししたときだけ
 作った: contract/scenes.json                         ← 書き直したときは「書き直した」、同じなら「変わっていない」
 知らせ: …（4.2）
-Java の道具が持つ層: 14 ファイル（書いた 3、消した 1）、骨組みを作った 2
-  書いた: java/application/src/generated/java/…/BehaviorRegistry.java
+Java の道具が持つ層: 18 ファイル（書いた 3、消した 1）、骨組みを作った 2
+  書いた: java/domain/src/generated/java/…/R.java
   消した: java/domain/src/generated/java/…/Old.java
   骨組みを作った: java/application/src/main/java/…/ReturnBookBehavior.java
 ```
@@ -196,37 +203,50 @@ Java の道具が持つ層: 14 ファイル（書いた 3、消した 1）、骨
 - 直せるもの（中立の形、道具が持つ層、無い骨組み）があれば、`直し方: robustive scaffold を流す` を 1 行。
 - 落とすのは、`--strict` でなくても（規約の写しの古さと同じ強さ）。全部が合っていれば、標準出力に `合っている: contract/scenes.json と、Java の道具が持つ層と骨組み`。
 - 読めない定義、止まる条件（4.1）は、そのまま言って 1。
-- **まだ書いていない印**: Java の手で書くフォルダ（`code.java.applicationMain`）の全部の `.java` の、`throw new NotImplementedYet("<ドメイン>.<ユースケース>/<シーン>")` を数え、TypeScript の印（[check.md](check.md) の 6 節）と同じ一覧に入れる。名前が定義に合うものだけ。落とすのは `--strict` だけ。
-  - 構文木は作らず、文字の並びとして読む: 注釈（`//`、`/* … */`）と、文字のリテラル（`"…"`、`'…'`、`"""…"""`）の中の見かけは、数えない。クラスの名前は、パッケージを付けた形（`robustive.NotImplementedYet`）でもよい。引数は、文字のリテラル 1 つだけ（2 つ以上、テキストブロック、式は、数えない）。折り返した行でも読む。
+- **まだ書いていない印**: Java の手で書くフォルダ（`code.java.applicationMain`）の全部の `.java` の、`throw new NotImplementedYet("<ドメイン>.<ユースケース>.<コース>.<シーン>")`（シーンのメソッド）と `throw new NotImplementedYet("<ドメイン>.<ユースケース>.endpoints.<コース>.<シーン>")`（入口のメソッド）を数え、TypeScript の印（[check.md](check.md) の 6 節）と同じ一覧に入れる。ドメイン、ユースケース、コース、シーンが定義に合うもの（そのコースに、そのシーンがある）だけ。前の形（`<ドメイン>.<ユースケース>/<シーン>`）は、読まない（案。まだ配っていないので）。入口の印は、`まだ書いていない: <コース>/<シーン> の入口（<ファイル>）` と言う（並びは、同じシーンなら、入口が先）。落とすのは `--strict` だけ。
+  - 構文木は作らず、文字の並びとして読む: 注釈（`//`、`/* … */`）と、文字のリテラル（`"…"`、`'…'`、`"""…"""`）の中の見かけは、数えない。クラスの名前は、パッケージを付けた形（`io.github.robustive.NotImplementedYet`）でもよい。引数は、文字のリテラル 1 つだけ（2 つ以上、テキストブロック、式は、数えない）。折り返した行でも読む。
 
 ## 6. Java に作るもの
 
-道は、設定の `code.java`（既定は、robustive-java-poc の作り）。パッケージは、`<basePackage>.domain.…` と `<basePackage>.application.behaviors`。実行の仕組みの型（`Scene`、`Usecase`、`Choreography`、`Context`、`Course`、`RawValue`、`RawValues`、`ShouldNotRunHere`、`SceneNotFound`、`NotImplementedYet`、`Omittable`、`Discriminator`）は、`<runtimePackage>.…`（既定は `robustive`。別のリポジトリが配る。SPEC 8.7 節）。手で書くアクターの型は `<basePackage>.domain.actors.Actor`（プロダクトが持つ）。
+道は、設定の `code.java`（既定は、robustive-java-poc の作り）。パッケージは、`<basePackage>.domain.…` と `<basePackage>.application.behaviors`。実行の仕組みの型（`Scene`、`Robustive`、`Usecase`、`Scenario`、`ScenarioFactory`、`ScenarioDelegate`、`DelegateProvider`、`Actor`、`Context`、`Course`、`RawValue`、`RawValues`、`ShouldNotRunHere`、`SceneNotFound`、`NotImplementedYet`、`Omittable`、`Discriminator`）は、`<runtimePackage>.…`（既定は `io.github.robustive`。robustive-java が配る。SPEC 8.7 節）。型の名前と形は、robustive-java の返事（`docs/handoff/to-robustive-harness-ts.md`）と手本（`examples/consumer/`）に合わせる。
 
 | 種類 | 置き場 | 作り直し |
 | --- | --- | --- |
-| シーンの型（言語をまたぐユースケースごと） | `domainGenerated/<base>/domain/usecases/<ドメイン>/<Usecase>.java` | 毎回、上書き |
+| シーンの型（`<Usecase>`。言語をまたぐユースケースごと） | `domainGenerated/<base>/domain/usecases/<ドメイン>/<Usecase>.java` | 毎回、上書き |
+| コースの型（`<Usecase>Courses`。同じ） | `domainGenerated/<base>/domain/usecases/<ドメイン>/<Usecase>Courses.java` | 同上 |
+| `R`（`Requirements` と `Delegates` を持つ） | `domainGenerated/<base>/domain/usecases/R.java` | 同上 |
 | 指示、ユースケースの一覧（`UsecaseCatalog`） | `domainGenerated/<base>/domain/usecases/` | 同上 |
 | 名前つきの型 | `domainGenerated/<base>/domain/models/` | 同上 |
 | アクターの種別（`ActorKind`）、権限の表（`UsecaseAuthorization`） | `domainGenerated/<base>/domain/actors/` | 同上 |
-| 振る舞いの抽象クラス（`<Usecase>BehaviorBase`）、入口の登録（`BehaviorRegistry`）、口の束（`BehaviorDependencies`） | `applicationGenerated/<base>/application/behaviors/` | 同上 |
+| 振る舞いの抽象クラス（`<Usecase>BehaviorBase`） | `applicationGenerated/<base>/application/behaviors/<ドメイン>/` | 同上 |
 | 振る舞いを書く場所（`<Usecase>Behavior`） | `applicationMain/<base>/application/behaviors/<ドメイン>/` | **無いものだけを作る。あるものは、変えない** |
 | 試験の骨組み（`<Usecase>BehaviorTest`） | `applicationTest/<base>/application/behaviors/<ドメイン>/` | 同上 |
 
-- 道具が持つ層は、頭に `// 生成物。手で直さない（robustive scaffold で作り直す）。定義: <定義のファイル>` を書く。整形の検査（Spotless など）の対象から外す前提で、道具が決まった形で出す。骨組みは、google-java-format の形に寄せて出す（行の幅 100）。
-- 生成のフォルダの中の、道具が作らないファイルは、`scaffold` が消す。生成のフォルダの外は、消さない。
-- **シーンの型**: ユースケースの sealed interface の中に、コースの sealed interface（`Basics`、`Alternatives`、`Goals`。シーンの無いコースは出さない）と、シーンの record を並べる。名前は、定義の日本語のまま。
-- **振る舞いの抽象クラス**: バックエンドのシーンごとの abstract のメソッド、入口ごとの abstract のメソッド（`入口_<シーン>`）と、入口の値の読み手（`入口の値_<シーン>`。項目ごとに `<項目>()`、`has_<項目>()`、`isNull_<項目>()`）、final の振り分け（`next`。フロントのシーンは `ShouldNotRunHere`）、入口の引き方（`entry`。コースとシーンの名前の両方で引く）、`just`、`withDirective`、（指示に `responseWith { statusCode }` があれば）`withStatus`。
-  - 入口がまだ無いユースケースは、読み手と、入口の abstract のメソッドが無く、`entry` は、どの組も `SceneNotFound` を投げる。javadoc は「入口は、まだ無い」と言う。
-- **入口の登録**: 入口のあるユースケースだけを載せる（`new <Usecase>Behavior(actor, deps.<usecase>())`）。**口の束**は、言語をまたぐユースケースの全部を載せる。
-- **骨組み**: どのメソッドも `@Override` と `throw new NotImplementedYet("<ドメイン>.<ユースケース>/<シーン>")`（入口のメソッドも、そのシーンの名前）。**試験の骨組み**は、初めの入口から流すと `NotImplementedYet` になることを確かめる試験 1 つ（振る舞いを書くと落ちるので、そのときに本物の試験に書き換える）。入口がまだ無ければ、流せる所が無いことを注釈で言う。
+- 道具が持つ層は、頭に `// 生成物。手で直さない（robustive scaffold で作り直す）。定義: <定義のファイル>` を書く。整形の検査（Spotless など）の対象から外す前提で、道具が決まった形で出す。骨組みは、google-java-format の形に寄せて出す（行の幅 100。UTF-16 の単位で数える）。
+- 生成のフォルダの中の、道具が作らないファイルは、`scaffold` が消す。生成のフォルダの外は、消さない。前の版の入口の登録（`BehaviorRegistry`）と口の束（`BehaviorDependencies`）は、作らないので、生成のフォルダに残っていれば消える。
+- **シーンの型**: ユースケースの sealed interface（実行の仕組みの `Scene` を継ぐ）の中に、コースの sealed interface（`Basics`、`Alternatives`、`Goals`。シーンの無いコースは出さない）と、シーンの record を並べる。名前は、定義の日本語のまま。
+- **コースの型**: `R.<ドメイン>.<ユースケース>.<コース>.<シーン>(値)` の、コースから先。`Robustive.UsecaseFactory<シーンの型, 指示>` を受けて持ち、シーンのあるコースごとに、フィールド（`basics` など）と、内側のクラス（`Basics` など）を置く。全部のシーン（フロントのシーンも、goals も）に、メソッドを置く（引数は record の部品、返り値は `Usecase<シーンの型, 指示>`、中身は `usecaseFactory.startingWith(new <Usecase>.<シーン>(…))`）。部品の名前が `usecaseFactory` のときは、`<Usecase>Courses.this.usecaseFactory` と書く。
+- **`R`**: 実行の仕組みの `Robustive` を継ぐ。言語をまたぐユースケースのあるドメインごとに、public final のフィールド（名前はドメインの名前、型は内側のクラス。名前はドメインの名前の頭を大文字に）。その中に、ユースケースごとの、コースの型のフィールド（`register("<ドメイン>", "<ユースケース>", <Scenario の作り方>)` で登録したもの）。並びは、定義の順。コンストラクタは、`R()`（`Requirements.plain()`）と `R(Requirements)`。
+  - **`R.Requirements`**（ユースケースごとの、`Scenario` の作り方）: ドメインごとの部品（`Requirements(Lending lending, …)`）と、ドメインごとの入れ子の record（`Requirements.Lending(ScenarioFactory<BorrowBook, ResponseDirective> borrowBook, …)`）。どれも null を断る。`plain()`（全部、`Scenario::new`）、ドメインごとの `with<ドメイン>(UnaryOperator<…> change)`、入れ子の record の、ユースケースごとの `with<Usecase>(ScenarioFactory<…> scenarioFactory)`。
+  - **`R.Delegates`**（ユースケースごとの、振る舞いの作り方。`DelegateProvider` を実装し、`usecaseFrom` に渡す）: ドメインごとの部品と、入れ子の record（`Delegates.Lending(Supplier<ScenarioDelegate<BorrowBook, ResponseDirective>> borrowBook, …)`）。どれも null を断る。`delegateFor(domain, usecase)` は、ドメイン → ユースケースの `switch` で、その 1 つの `Supplier` だけを呼ぶ。無ければ `IllegalStateException("登録に無い: <ドメイン>.<ユースケース>")`。
+  - 書く所の形: `new R.Delegates(new R.Delegates.Lending(() -> new BorrowBookBehavior(deps), …))`、`R.Requirements.plain().withLending(l -> l.withBorrowBook(…))`。組み立ての所（プロダクト）が、手で書く。ユースケースを足すと、渡していない部品が、コンパイルで落ちる。
+- **振る舞いの抽象クラス**: 実行の仕組みの `ScenarioDelegate<シーンの型, 指示>` を実装する。アクターは持たない。
+  - バックエンドのシーンごとの abstract のメソッド（`<シーン>(<Usecase>.<シーン> scene, Actor actor)`）。入口ごとの abstract のメソッド（`入口_<シーン>(入口の値_<シーン> raw, Actor actor)`）と、入口の値の読み手（`入口の値_<シーン>`。項目ごとに `<項目>()`、`has_<項目>()`、`isNull_<項目>()`。入口の型は、実行の仕組みが持たない、プロダクトと雛形の役目なので、枠が持つ。案）。`Actor` は、実行の仕組みの `Actor`（手で書く側が、プロダクトのアクターの型に見分ける）。
+  - `authorize(actor, domain, usecase)` は `actor.isAuthorizedTo(domain, usecase)`。
+  - final の `next(to, actor, scenario)`: シーンの型への `switch`（`default` を書かない）。バックエンドのシーンは、手書きのメソッドへ。フロントのシーンは `ShouldNotRunHere`、goals は `IllegalStateException`（場所の文字は `Usecase.pathOf(scenario.domain(), scenario.usecase(), s)`）。
+  - final の `entry(course, sceneName, raw, actor, scenario)`: `course + "/" + sceneName` で引く（コースとシーンの名前の両方で引く）。無い組は `SceneNotFound(Usecase.entryPathOf(…))`。入口がまだ無いユースケースは、読み手と、入口の abstract のメソッドが無く、`entry` は、どの組も `SceneNotFound` を投げる。javadoc は「入口は、まだ無い」と言う。
+  - `just`、`withDirective`、（指示に `responseWith { statusCode }` があれば）`withStatus`。
+- **ユースケースの一覧**（`UsecaseCatalog`）: `Item(String domain, String usecase, boolean frontendOnly, List<Entry> entries)`、`Entry(Course course, String scene)`、`ALL`（定義の順）、`find(domain, usecase)`。**権限の表**（`UsecaseAuthorization`）: `isAllowed(ActorKind kind, String domain, String usecase)`。どちらも、ドメインとユースケースの名前の文字で引く（試作の、名前の組の型は、実行の仕組みに無い。案）。
+- **骨組み**: 空の口の束（`public record Deps() {}`）と、コンストラクタ `(Deps deps)`。どのメソッドも `@Override` と、印（5 節）: シーンのメソッドは `throw new NotImplementedYet("<ドメイン>.<ユースケース>.<コース>.<シーン>")`、入口のメソッドは `throw new NotImplementedYet("<ドメイン>.<ユースケース>.endpoints.<コース>.<シーン>")`。
+- **試験の骨組み**: 初めの入口から流すと `NotImplementedYet` になることを確かめる試験 1 つ（振る舞いを書くと落ちるので、そのときに本物の試験に書き換える）。実行の仕組みで流すと、投げずに失敗の結果（`InteractResult.Failure`）で返るので、骨組みの `entry(course, scene, RawValues.empty(), actor, scenario)` を直に呼んで、投げるのを見る（アクターは `new Actor() {}`、シナリオは `new Scenario<シーンの型, 指示>("<ドメイン>", "<ユースケース>", "test")`。案）。入口がまだ無ければ、流せる所が無いことを注釈で言う。
 
 ## 7. 試作（robustive-java-poc）から変えた所
 
 [decisions/031](../decisions/031-scaffold-java.md) の「試作から変える所」のとおり。作りで決めた細かい所（案）:
 
 - 中立の形の版を 4 に上げた（3 節）。
-- 印の文字を、TypeScript の印に揃えて `<ドメイン>.<ユースケース>/<シーン>` にした（試作は `<ドメイン>.<ユースケース>.<コース>.<シーン>`、入口は `….endpoints.<コース>.<シーン>`）。入口のメソッドと、そのシーンのメソッドは、同じ文字になる（`check` の一覧に、同じ行が 2 つ出る）。
+- 印の文字は、試作と同じ `<ドメイン>.<ユースケース>.<コース>.<シーン>`、入口は `….endpoints.<コース>.<シーン>`（実行の仕組みの道の形。TypeScript の印も、この形に揃えた。decisions/033）。一度、TypeScript の印に揃えて `<ドメイン>.<ユースケース>/<シーン>` にしたが、入口のメソッドとシーンのメソッドが同じ文字になるので、戻した。
+- 実行の仕組みが、試作の `java/robustive` から robustive-java に変わった（decisions/033）。試作の `Choreography`、名前の組の `Usecase`、入口の登録（`BehaviorRegistry`）、口の束（`BehaviorDependencies`）、シーンの型の定数 `USECASE`、プロダクトのアクターの型（`<basePackage>.domain.actors.Actor`）は、使わない。`R`、コースの型を足した。
 - 生成物の頭の注釈と、javadoc の中の、試作の決定の番号（`D-36` など）を外した。
 - 試験の骨組みの読み込みは、使うものだけにした（入口が無いとき、使わない型を読み込まない）。
 - 3 つの命令（`contract:generate`／`check`／`unwritten`）は、`scaffold` と `check` に入れた。`unwritten`（印があれば 1）は、`check` の一覧と `--strict` に置き換えた。

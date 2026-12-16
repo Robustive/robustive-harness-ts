@@ -16,11 +16,13 @@ export function createFrontendBorrowBookChoreography(
 
   const mutation = (): Mutation<BorrowBookScenes> => ({
     [G.フロントエンドは貸し出しを表示する]: () => {
-      throw new Error("NotImplementedYet: lending.borrowBook/フロントエンドは貸し出しを表示する")
+      throw new Error(
+        "NotImplementedYet: lending.borrowBook.goals.フロントエンドは貸し出しを表示する"
+      )
     },
     [G.貸し出し中の場合_フロントエンドは予約の順番を表示する]: () => {
       throw new Error(
-        "NotImplementedYet: lending.borrowBook/貸し出し中の場合_フロントエンドは予約の順番を表示する"
+        "NotImplementedYet: lending.borrowBook.goals.貸し出し中の場合_フロントエンドは予約の順番を表示する"
       )
     }
   })
