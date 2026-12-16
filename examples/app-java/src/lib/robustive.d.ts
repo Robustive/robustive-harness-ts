@@ -6,7 +6,13 @@
 /** 引数の無いシーン */
 export type Empty = Record<string, never>
 
-/** シーンの型の形（コースごとの、シーンの名前 → 引数） */
+/** 引数の無いシーン（と、シーンの無いコース）の値 */
+export declare const empty: Empty
+
+/** 引数のあるシーンの値（`withValues<{ … }>()`。型だけを運ぶ） */
+export declare function withValues<T extends object>(): T
+
+/** Scenes の定義の形（コースごとの、シーンの名前 → 引数）。定義は `{ … } satisfies Scenes` と書く */
 export type Scenes = { basics: object; alternatives: object; goals: object }
 
 /** 判別つきの共用体（枝の名前を、項目 case に持つ） */

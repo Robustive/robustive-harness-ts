@@ -10,12 +10,13 @@ const root = mkdtempSync(join(tmpdir(), "robustive-update-"))
 afterAll(() => rmSync(root, { recursive: true, force: true }))
 let n = 0
 
-const ORDER = `type Empty = Record<string, never>
-export type OrderScenes = {
-  basics: { ユーザは押す: Empty; システムは確かめる: Empty }
-  alternatives: { 在庫が無い場合_システムは断る: Empty }
-  goals: { システムは出す: Empty }
-}
+const ORDER = `import { empty, withValues, type Scenes } from "@robustive/robustive-ts"
+export const OrderScenes = {
+  basics: { ユーザは押す: empty, システムは確かめる: empty },
+  alternatives: { 在庫が無い場合_システムは断る: empty },
+  goals: { システムは出す: empty }
+} satisfies Scenes
+export type OrderScenes = typeof OrderScenes
 `
 const ORDER_BEHAVIOR = `const { basics: B } = R.shop.order.keys
 export const behavior = {
@@ -26,12 +27,13 @@ export const behavior = {
       : scenario.just(scenario.alternatives.在庫が無い場合_システムは断る())
 }
 `
-const CART = `type Empty = Record<string, never>
-export type CartScenes = {
-  basics: { ユーザは入れる: Empty; システムは入れる: Empty }
-  alternatives: Record<string, never>
-  goals: { システムは数を出す: Empty }
-}
+const CART = `import { empty, withValues, type Scenes } from "@robustive/robustive-ts"
+export const CartScenes = {
+  basics: { ユーザは入れる: empty, システムは入れる: empty },
+  alternatives: empty,
+  goals: { システムは数を出す: empty }
+} satisfies Scenes
+export type CartScenes = typeof CartScenes
 `
 const CART_BEHAVIOR = `const { basics: B } = R.shop.cart.keys
 export const behavior = {
@@ -159,7 +161,7 @@ describe("visualize: 図の無いシナリオの図だけを作る（SPEC 8.5 �
     const d = join(root, `prefix${++n}`)
     mkdirSync(d, { recursive: true })
     const scenes = (name: string) =>
-      `export type ${name}Scenes = { basics: { ユーザは押す: {}; システムは入れる: {} }; alternatives: {}; goals: {} }\n`
+      `export const ${name}Scenes = { basics: { ユーザは押す: empty, システムは入れる: empty }, alternatives: empty, goals: empty } satisfies Scenes\n`
     const signIn = join(d, "signIn.ts")
     const google = join(d, "signInWithGoogle.ts")
     writeFileSync(signIn, scenes("SignIn"))

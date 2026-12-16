@@ -106,11 +106,12 @@ describe("雛形の文（SPEC 8.6 節。scaffold-typescript.md の 1〜4 節）"
 
   it("代替コースがあれば、behavior は A も取り出し、試験は、代替コースのシーンごとに it.todo を足す", () => {
     const t = targetOf(
-      `export type PlaceOrderScenes = {
-  basics: { ユーザは注文する: {}; システムは在庫を確かめる: {} }
-  alternatives: { 在庫が無い場合_システムは入荷を待つ: {}; 期限が切れた場合_システムは取り消す: {} }
-  goals: { システムは注文を見せる: {} }
-}
+      `export const PlaceOrderScenes = {
+  basics: { ユーザは注文する: empty, システムは在庫を確かめる: empty },
+  alternatives: { 在庫が無い場合_システムは入荷を待つ: empty, 期限が切れた場合_システムは取り消す: empty },
+  goals: { システムは注文を見せる: empty }
+} satisfies Scenes
+export type PlaceOrderScenes = typeof PlaceOrderScenes
 `,
       "shop",
       "placeOrder"
@@ -161,11 +162,12 @@ describe("Usecase API: shop.placeOrder", () => {
 
   it("シーンの無いコースは、取り出さない。basics と alternatives が空なら、behavior は空の物を返す（R を読み込まない）", () => {
     const t = targetOf(
-      `export type NothingScenes = {
-  basics: {}
-  alternatives: Empty
+      `export const NothingScenes = {
+  basics: {},
+  alternatives: empty,
   goals: {}
-}
+} satisfies Scenes
+export type NothingScenes = typeof NothingScenes
 `,
       "misc",
       "nothing"
@@ -197,11 +199,12 @@ export function createNothingBehavior(
 
   it("シナリオの全部のシーンが英語の名前なら、試験の文は英語", () => {
     const t = targetOf(
-      `export type SignInScenes = {
-  basics: { userClicksSignIn: {}; backendStartsSession: {} }
-  alternatives: { accountMissing_backendRejects: {} }
-  goals: { frontendShowsHome: {} }
-}
+      `export const SignInScenes = {
+  basics: { userClicksSignIn: empty, backendStartsSession: empty },
+  alternatives: { accountMissing_backendRejects: empty },
+  goals: { frontendShowsHome: empty }
+} satisfies Scenes
+export type SignInScenes = typeof SignInScenes
 `,
       "account",
       "signIn"
@@ -222,11 +225,12 @@ describe("Frontend service: account.signIn", () => {
 `)
     // 1 つでも英語でない名前があれば、日本語
     const mixed = targetOf(
-      `export type MixScenes = {
-  basics: { userClicksSignIn: {}; システムは確かめる: {} }
-  alternatives: Empty
-  goals: { frontendShowsHome: {} }
-}
+      `export const MixScenes = {
+  basics: { userClicksSignIn: empty, システムは確かめる: empty },
+  alternatives: empty,
+  goals: { frontendShowsHome: empty }
+} satisfies Scenes
+export type MixScenes = typeof MixScenes
 `
     )
     expect(frontendTestText(mixed)).toContain(`describe("フロントのサービス: account.mix"`)
@@ -237,11 +241,12 @@ describe("Frontend service: account.signIn", () => {
 // ---- 命令（SPEC 8.6 節） ----
 
 /** 定義のある Scenes のファイルの中身 */
-const scenesOf = (type: string): string => `export type ${type}Scenes = {
-  basics: { ユーザは押す: {}; システムは確かめる: {} }
-  alternatives: { 無い場合_システムは断る: {} }
-  goals: { システムは出す: {}; 無い場合_システムは伝える: {} }
-}
+const scenesOf = (type: string): string => `export const ${type}Scenes = {
+  basics: { ユーザは押す: empty, システムは確かめる: empty },
+  alternatives: { 無い場合_システムは断る: empty },
+  goals: { システムは出す: empty, 無い場合_システムは伝える: empty }
+} satisfies Scenes
+export type ${type}Scenes = typeof ${type}Scenes
 `
 
 /** ドメインのある見本: uc/shop/order.ts、uc/shop/cart.ts、uc/account/signIn.ts */

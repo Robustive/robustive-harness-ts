@@ -168,12 +168,13 @@ describe("readCode（読めないものの警告）", () => {
   afterAll(() => rmSync(dir, { recursive: true, force: true }))
   const scenes = parseScenesSource(
     "x.ts",
-    `type Empty = Record<string, never>
-export type OrderScenes = {
-  basics: { ユーザは押す: Empty; システムは確かめる: Empty }
-  alternatives: Empty
-  goals: { システムは出す: Empty }
-}`
+    `import { empty, withValues, type Scenes } from "@robustive/robustive-ts"
+export const OrderScenes = {
+  basics: { ユーザは押す: empty, システムは確かめる: empty },
+  alternatives: empty,
+  goals: { システムは出す: empty }
+} satisfies Scenes
+export type OrderScenes = typeof OrderScenes`
   ).usecases
   const file = join(dir, "order.behavior.ts")
   writeFileSync(
@@ -224,12 +225,13 @@ describe("readCode（呼ぶ形でない、関数の名前。SPEC 4.3 節）", ()
   afterAll(() => rmSync(dir, { recursive: true, force: true }))
   const scenes = parseScenesSource(
     "x.ts",
-    `type Empty = Record<string, never>
-export type FlowScenes = {
-  basics: { ユーザは始める: Empty; システムは分ける: Empty; システムは渡す: Empty }
-  alternatives: { システムは値を見る: Empty; システムは回る: Empty }
-  goals: { システムはAを出す: Empty; システムはBを出す: Empty; システムはCを出す: Empty; システムは移る: Empty }
-}`
+    `import { empty, withValues, type Scenes } from "@robustive/robustive-ts"
+export const FlowScenes = {
+  basics: { ユーザは始める: empty, システムは分ける: empty, システムは渡す: empty },
+  alternatives: { システムは値を見る: empty, システムは回る: empty },
+  goals: { システムはAを出す: empty, システムはBを出す: empty, システムはCを出す: empty, システムは移る: empty }
+} satisfies Scenes
+export type FlowScenes = typeof FlowScenes`
   ).usecases
   const file = join(dir, "flow.behavior.ts")
   writeFileSync(
@@ -283,17 +285,19 @@ describe("readCode（始める呼び出しの、オブジェクトの別名、�
   afterAll(() => rmSync(dir, { recursive: true, force: true }))
   const scenes = parseScenesSource(
     "x.ts",
-    `type Empty = Record<string, never>
-export type OrderScenes = {
-  basics: { ユーザは押す: Empty; システムは確かめる: Empty }
-  alternatives: { ユーザは止める: Empty; ユーザは再開する: Empty; ユーザは消す: Empty; ユーザは戻す: Empty }
-  goals: { システムは出す: Empty }
-}
-export type MemberScenes = {
-  basics: { ユーザは加える: Empty }
-  alternatives: Empty
-  goals: Empty
-}`
+    `import { empty, withValues, type Scenes } from "@robustive/robustive-ts"
+export const OrderScenes = {
+  basics: { ユーザは押す: empty, システムは確かめる: empty },
+  alternatives: { ユーザは止める: empty, ユーザは再開する: empty, ユーザは消す: empty, ユーザは戻す: empty },
+  goals: { システムは出す: empty }
+} satisfies Scenes
+export type OrderScenes = typeof OrderScenes
+export const MemberScenes = {
+  basics: { ユーザは加える: empty },
+  alternatives: empty,
+  goals: empty
+} satisfies Scenes
+export type MemberScenes = typeof MemberScenes`
   ).usecases
   const file = join(dir, "Order.vue")
   writeFileSync(
@@ -363,15 +367,16 @@ describe("readCode（読めなかった、シーンを作る式。SPEC 4.8 節�
   afterAll(() => rmSync(dir, { recursive: true, force: true }))
   const scenes = parseScenesSource(
     "x.ts",
-    `type Empty = Record<string, never>
-export type OrderScenes = {
-  basics: { ユーザは押す: Empty; システムは確かめる: Empty; システムは決める: Empty }
+    `import { empty, withValues, type Scenes } from "@robustive/robustive-ts"
+export const OrderScenes = {
+  basics: { ユーザは押す: empty, システムは確かめる: empty, システムは決める: empty },
   alternatives: {
     /** @from システムは確かめる */
-    システムは断る: Empty
-  }
-  goals: { システムは出す: Empty; システムは知らせる: Empty }
-}`
+    システムは断る: empty
+  },
+  goals: { システムは出す: empty, システムは知らせる: empty }
+} satisfies Scenes
+export type OrderScenes = typeof OrderScenes`
   ).usecases
   // 共通の手伝いのファイル（処理の表が無い）
   const helpers = join(dir, "helpers.ts")

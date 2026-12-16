@@ -2,7 +2,9 @@
 
 [English](README.md)
 
-Robustive-ts の Scenes の定義（`type XxxScenes = { basics: …; alternatives: …; goals: … }`）から、ロバストネス図を作る CLI です。
+Robustive-ts の Scenes の定義（`const XxxScenes = { basics: …, alternatives: …, goals: … } satisfies Scenes`）から、ロバストネス図を作る CLI です。
+
+> **Robustive-ts 1.3.0 以上が要ります。** 定義は、値で書く形（`export const XxxScenes = { … } satisfies Scenes` と `export type XxxScenes = typeof XxxScenes`。シーンの値は `withValues<{ … }>()` か `empty`）だけを読みます。型で書く形（`type XxxScenes = { basics: … }`。1.2.0 まで）は読まず、直し方を言って止まります。
 
 - 図は SVG です。GitHub やエディタのプレビュー、ブラウザで、画像としてそのまま見られます。
 - 同じファイルの中に、記号の位置をデータとして 1 要素 1 行で持ちます。位置を動かすと、git の差分にその行だけが出ます。
@@ -66,7 +68,7 @@ robustive visualize \
 
 | 引数 | 意味 |
 | --- | --- |
-| `<Scenes のファイル…>` | Scenes の型を書いた TypeScript のファイル（1 つ以上） |
+| `<Scenes のファイル…>` | Scenes の定義を書いた TypeScript のファイル（1 つ以上） |
 | `--source <フォルダかファイル…>` | behavior、フロントの choreography、画面のコード（`.ts`、`.tsx`、`.vue`）。フォルダを渡すと、その下の全部を読みます。次の `-` で始まる引数までを読みます。試験のファイル（`*.spec.*`、`*.test.*`）と `.d.ts` は読みません |
 | `--project <tsconfig>` | 使う側の `tsconfig.json`。値と型を、ファイルをまたいでたどるのに使います |
 | `--trigger <名前>` | ユースケースを始める関数の名前（既定は `trigger`）。`--source` と一緒に使います |
@@ -540,7 +542,7 @@ robustive check <Scenes のファイル…> --source <フォルダ> --project <t
   | `navigateTo` を呼んでいない | 「（元の画面）」 |
   | goals に注記 `@boundary <名前>` がある | 上のどれよりも優先して、その名前 |
 
-`R.<domain>.<usecase>` の `<usecase>` が、Scenes の型の名前（`SignInScenes` なら `signIn`）と合うものだけを使います。
+`R.<domain>.<usecase>` の `<usecase>` が、Scenes の定義の名前（`SignInScenes` なら `signIn`）と合うものだけを使います。
 
 ### Java の振る舞い: バックエンドのシーンのつながり
 
@@ -589,7 +591,7 @@ const FIX_STOCK = { domain: "shop", usecase: "restock", course: "alternatives", 
 
 ## 注記
 
-Scenes の型の JSDoc に書きます。どれも、自動で読めない所を補うためのものです。
+Scenes の定義の JSDoc（シーンの項目の上。`@entity` は、型の宣言か、`withValues` の型引数の中の項目の上）に書きます。どれも、自動で読めない所を補うためのものです。
 
 | タグ | 付ける所 | 意味 |
 | --- | --- | --- |
@@ -599,21 +601,22 @@ Scenes の型の JSDoc に書きます。どれも、自動で読めない所を
 | `@entity [名前]` | 型の宣言、シーンの引数 | エンティティである印。名前が無ければ、型の名前（引数に付けたときは、引数の名前） |
 
 ```ts
-export type PlaceOrderScenes = {
+export const PlaceOrderScenes = {
   basics: {
     /** @boundary カートの画面 */
-    ユーザは注文ボタンを押す: { cartId: string }
-    システムは在庫を確かめる: {
+    ユーザは注文ボタンを押す: withValues<{ cartId: string }>(),
+    システムは在庫を確かめる: withValues<{
       /** @entity 在庫 */
       stock: { itemId: string; count: number }[]
-    }
-  }
+    }>()
+  },
   alternatives: {
     /** @from システムは在庫を確かめる */
-    在庫がない場合_システムは入荷待ちを案内する: Empty
-  }
+    在庫がない場合_システムは入荷待ちを案内する: empty
+  },
   goals: { … }
-}
+} satisfies Scenes
+export type PlaceOrderScenes = typeof PlaceOrderScenes
 ```
 
 型の宣言に付けた `@entity`（`/** @entity アカウント */ export type AccountRecord = { … }`）を読むには、`--project` が要ります。引数の型が配列、`| null`、入れ子の入れ物でも、中の型に印があれば拾います。

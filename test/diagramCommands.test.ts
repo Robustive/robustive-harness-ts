@@ -5,22 +5,23 @@ import { afterAll, describe, expect, it } from "vitest"
 import { run } from "../src/command.js"
 import { moveNode, readDiagramFile, toggleNode } from "../src/core/index.js"
 
-const MEMO = `type Empty = Record<string, never>
+const MEMO = `import { empty, withValues, type Scenes } from "@robustive/robustive-ts"
 
-export type MemoScenes = {
+export const MemoScenes = {
   basics: {
-    ユーザは保存ボタンを押す: Empty
-    システムはメモを保存する: Empty
-  }
+    ユーザは保存ボタンを押す: empty,
+    システムはメモを保存する: empty
+  },
   alternatives: {
     /** @from システムはメモを保存する */
-    保存できない場合_システムは理由を伝える: Empty
-  }
+    保存できない場合_システムは理由を伝える: empty
+  },
   goals: {
     /** @from システムはメモを保存する */
-    システムは保存したことを知らせる: Empty
+    システムは保存したことを知らせる: empty
   }
-}
+} satisfies Scenes
+export type MemoScenes = typeof MemoScenes
 `
 const GOAL = "control:goals/システムは保存したことを知らせる"
 const SAVE = "control:basics/システムはメモを保存する"
@@ -183,26 +184,27 @@ describe("move、label、name（SPEC 8.1 節）", () => {
 })
 
 describe("split、merge（SPEC 8.1 節）", () => {
-  const END = `type Empty = Record<string, never>
+  const END = `import { empty, withValues, type Scenes } from "@robustive/robustive-ts"
 
-export type EndScenes = {
+export const EndScenes = {
   basics: {
-    ユーザは始める: Empty
-    システムは確かめる: Empty
-    確かめられた場合_システムは進める: Empty
-  }
+    ユーザは始める: empty,
+    システムは確かめる: empty,
+    確かめられた場合_システムは進める: empty
+  },
   alternatives: {
     /** @from システムは確かめる */
-    確かめられない場合_システムはやり直す: Empty
-  }
+    確かめられない場合_システムはやり直す: empty
+  },
   goals: {
     /**
      * @from 確かめられた場合_システムは進める
      * @from 確かめられない場合_システムはやり直す
      */
-    システムは終える: Empty
+    システムは終える: empty
   }
-}
+} satisfies Scenes
+export type EndScenes = typeof EndScenes
 `
   const END_ID = "control:goals/システムは終える"
 

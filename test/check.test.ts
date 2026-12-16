@@ -329,16 +329,17 @@ describe("check のコマンド（基準との違い。SPEC 8.4 節）", () => {
   afterAll(() => rmSync(root, { recursive: true, force: true }))
   let n = 0
 
-  const ORDER = `type Empty = Record<string, never>
-export type OrderScenes = {
-  basics: { ユーザは押す: Empty; システムは確かめる: Empty }
+  const ORDER = `import { empty, withValues, type Scenes } from "@robustive/robustive-ts"
+export const OrderScenes = {
+  basics: { ユーザは押す: empty, システムは確かめる: empty },
   alternatives: {
-    在庫が無い場合_システムは断る: Empty
-    ユーザは取り消す: Empty
-    システムは取り消す: Empty
-  }
-  goals: { システムは出す: Empty }
-}
+    在庫が無い場合_システムは断る: empty,
+    ユーザは取り消す: empty,
+    システムは取り消す: empty
+  },
+  goals: { システムは出す: empty }
+} satisfies Scenes
+export type OrderScenes = typeof OrderScenes
 `
   const BEHAVIOR = `const { basics: B, alternatives: A } = R.shop.order.keys
 export const behavior = {
@@ -692,7 +693,7 @@ describe("update は、作り直したユースケースの、もう作らない
   const d = mkdtempSync(join(tmpdir(), "robustive-prune-"))
   afterAll(() => rmSync(d, { recursive: true, force: true }))
   const scenes = (name: string) =>
-    `export type ${name}Scenes = { basics: { ユーザは押す: {}; システムは入れる: {} }; alternatives: {}; goals: {} }\n`
+    `export const ${name}Scenes = { basics: { ユーザは押す: empty, システムは入れる: empty }, alternatives: empty, goals: empty } satisfies Scenes\n`
   const io = { stdout: () => undefined, stderr: () => undefined }
 
   it("分けた図の残りを消し、`消した:` と言う。名前が前から重なる、別のユースケースの図は消さない", () => {

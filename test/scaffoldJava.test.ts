@@ -581,8 +581,8 @@ describe("止まる条件（線の外の型、名前。全部を集めて言う�
     const d = setup()
     edit(
       join(d, USECASES, "lending/returnBook.ts"),
-      "バックエンドは返却を記録する: { bookId: BookId }",
-      "バックエンドは返却を記録する: { bookId: BookId; at: Date; pair: [string, string]; extra: unknown; late: number | undefined }"
+      "バックエンドは返却を記録する: withValues<{ bookId: BookId }>()",
+      "バックエンドは返却を記録する: withValues<{ bookId: BookId; at: Date; pair: [string, string]; extra: unknown; late: number | undefined }>()"
     )
     const r = scaffold(d)
     expect(r.code).toBe(1)
@@ -604,8 +604,8 @@ describe("止まる条件（線の外の型、名前。全部を集めて言う�
     const d = setup()
     edit(
       join(d, USECASES, "lending/returnBook.ts"),
-      "バックエンドは返却を記録する: { bookId: BookId }",
-      "バックエンドは返却を記録する: { bookId: BookId; hashCode: string; class: string }"
+      "バックエンドは返却を記録する: withValues<{ bookId: BookId }>()",
+      "バックエンドは返却を記録する: withValues<{ bookId: BookId; hashCode: string; class: string }>()"
     )
     const r = scaffold(d)
     expect(r.code).toBe(1)
@@ -736,8 +736,8 @@ describe("robustive check（バックエンドが Java）", () => {
     const d = ready()
     edit(
       join(d, USECASES, "lending/returnBook.ts"),
-      "  alternatives: Empty",
-      "  alternatives: {\n    延滞の場合_バックエンドは延滞金を記録する: { bookId: BookId }\n  }"
+      "  alternatives: empty,",
+      "  alternatives: {\n    延滞の場合_バックエンドは延滞金を記録する: withValues<{ bookId: BookId }>()\n  },"
     )
     edit(
       join(d, BEHAVIORS, "lending/returnBook.behavior.ts"),
@@ -889,7 +889,8 @@ describe("設定の code（バックエンドが Java。SPEC 8.7 節）", () => 
       const d = join(dir, `config${++count}`)
       write(
         join(d, "uc", "shop", "order.ts"),
-        `export type OrderScenes = { basics: { ユーザは押す: {} }; alternatives: {}; goals: {} }\n`
+        `export const OrderScenes = { basics: { ユーザは押す: empty }, alternatives: {}, goals: {} } satisfies Scenes
+export type OrderScenes = typeof OrderScenes\n`
       )
       write(
         join(d, "robustive.config.ts"),

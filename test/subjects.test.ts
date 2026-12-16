@@ -178,15 +178,16 @@ describe("英語のシーンの名前（SPEC 4.10 節）", () => {
 })
 
 describe("種類ごとの扱い（SPEC 4.10 節）", () => {
-  const SCENES = `export type WorkScenes = {
+  const SCENES = `export const WorkScenes = {
   basics: {
-    userOpensPage: {}
-    frontendShowsForm: {}
-    backendSavesWork: {}
-  }
-  alternatives: { agentFixesWork: {} }
-  goals: { systemShowsResult: {} }
-}
+    userOpensPage: empty,
+    frontendShowsForm: empty,
+    backendSavesWork: empty
+  },
+  alternatives: { agentFixesWork: empty },
+  goals: { systemShowsResult: empty }
+} satisfies Scenes
+export type WorkScenes = typeof WorkScenes
 `
 
   it("英語: user はアクターの操作（アクターの名前は User）。frontend、backend、system はコントロール", () => {
@@ -218,15 +219,16 @@ describe("種類ごとの扱い（SPEC 4.10 節）", () => {
   })
 
   it("日本語: 設定で足したアクターは、入口が無ければ直に、あれば入口から（今の PMOは と同じ形）。@actor があれば、そちら", () => {
-    const text = `export type TalkScenes = {
-  basics: { ユーザは話しかける: {}; システムは返事を考える: {} }
+    const text = `export const TalkScenes = {
+  basics: { ユーザは話しかける: empty, システムは返事を考える: empty },
   alternatives: {
-    PMOは返事を直す: {}
+    PMOは返事を直す: empty,
     /** @actor 当番のPMO */
-    PMOは返事を確かめる: {}
-  }
-  goals: { システムは返事を出す: {} }
-}
+    PMOは返事を確かめる: empty
+  },
+  goals: { システムは返事を出す: empty }
+} satisfies Scenes
+export type TalkScenes = typeof TalkScenes
 `
     const listed = usecaseOf(text, subjectListOf({ actors: ["PMO"] }))
     const unlisted = usecaseOf(text)
@@ -247,11 +249,12 @@ describe("種類ごとの扱い（SPEC 4.10 節）", () => {
   })
 
   it("サービス（既定のアクター）: 入口のデータに無ければ、アクター「サービス」（英語は Service）から、コントロールへ直に。赤にしない。警告しない", () => {
-    const ja = usecaseOf(`export type RestockScenes = {
-  basics: { サービスは予定を確かめる: {}; システムは在庫に足す: {} }
-  alternatives: {}
-  goals: { システムは記録する: {} }
-}
+    const ja = usecaseOf(`export const RestockScenes = {
+  basics: { サービスは予定を確かめる: empty, システムは在庫に足す: empty },
+  alternatives: {},
+  goals: { システムは記録する: empty }
+} satisfies Scenes
+export type RestockScenes = typeof RestockScenes
 `)
     const built = buildDiagram(ja, { ...NO_FACTS, sourceRead: true })
     const ids = built.diagram.nodes.map((n) => n.id)
@@ -269,11 +272,12 @@ describe("種類ごとの扱い（SPEC 4.10 節）", () => {
     expect(built.warnings).toEqual([])
     expect(unlistedSubjects([ja])).toEqual([])
 
-    const en = usecaseOf(`export type RestockScenes = {
-  basics: { serviceChecksSchedule: {}; systemAddsStock: {} }
-  alternatives: {}
-  goals: { systemRecordsStock: {} }
-}
+    const en = usecaseOf(`export const RestockScenes = {
+  basics: { serviceChecksSchedule: empty, systemAddsStock: empty },
+  alternatives: {},
+  goals: { systemRecordsStock: empty }
+} satisfies Scenes
+export type RestockScenes = typeof RestockScenes
 `)
     expect(edgeIds(en, { ...NO_FACTS, sourceRead: true })).toContain(
       "actor:Service->control:basics/serviceChecksSchedule"
@@ -285,11 +289,12 @@ describe("種類ごとの扱い（SPEC 4.10 節）", () => {
   })
 
   it("サービス: 入口のデータにあれば、アクター → バウンダリ → シーン（直の線は無い）", () => {
-    const u = usecaseOf(`export type RestockScenes = {
-  basics: { サービスは予定を確かめる: {}; システムは在庫に足す: {} }
-  alternatives: {}
-  goals: { システムは記録する: {} }
-}
+    const u = usecaseOf(`export const RestockScenes = {
+  basics: { サービスは予定を確かめる: empty, システムは在庫に足す: empty },
+  alternatives: {},
+  goals: { システムは記録する: empty }
+} satisfies Scenes
+export type RestockScenes = typeof RestockScenes
 `)
     const facts: UsecaseFacts = {
       ...NO_FACTS,
@@ -305,11 +310,12 @@ describe("種類ごとの扱い（SPEC 4.10 節）", () => {
   })
 
   it("フロントエンド、バックエンドは、入口から入っても、システムと同じ（バウンダリからコントロールへ）", () => {
-    const u = usecaseOf(`export type JobScenes = {
-  basics: { バックエンドは集計する: {} }
-  alternatives: {}
-  goals: { システムは記録する: {} }
-}
+    const u = usecaseOf(`export const JobScenes = {
+  basics: { バックエンドは集計する: empty },
+  alternatives: {},
+  goals: { システムは記録する: empty }
+} satisfies Scenes
+export type JobScenes = typeof JobScenes
 `)
     const facts: UsecaseFacts = {
       ...NO_FACTS,
@@ -335,11 +341,12 @@ describe("種類ごとの扱い（SPEC 4.10 節）", () => {
 
 describe("一覧に無い主語の警告（SPEC 4.10 節）", () => {
   it("主語ごとに 1 度、初めて出た順。主語の形の無い名前は、含めない", () => {
-    const u = usecaseOf(`export type XScenes = {
-  basics: { 倉庫係は数える: {}; システムは記録する: {}; エージェントは直す: {} }
-  alternatives: { 倉庫係は数え直す: {}; agentRetries: {} }
-  goals: { 名前に主語が無い: {} }
-}
+    const u = usecaseOf(`export const XScenes = {
+  basics: { 倉庫係は数える: empty, システムは記録する: empty, エージェントは直す: empty },
+  alternatives: { 倉庫係は数え直す: empty, agentRetries: empty },
+  goals: { 名前に主語が無い: empty }
+} satisfies Scenes
+export type XScenes = typeof XScenes
 `)
     expect(unlistedSubjects([u]).map((x) => [x.subject, x.scene.key])).toEqual([
       ["倉庫係", "倉庫係は数える"],
@@ -352,16 +359,18 @@ describe("一覧に無い主語の警告（SPEC 4.10 節）", () => {
     const d = freshDir()
     const scenes = write(
       join(d, "uc", "stock.ts"),
-      `export type StockScenes = {
-  basics: { 倉庫係は数える: {}; システムは記録する: {} }
-  alternatives: { 倉庫係は数え直す: {} }
-  goals: { システムは出す: {} }
-}
-export type ReportScenes = {
-  basics: { clerkCountsStock: {}; backendSavesCount: {} }
-  alternatives: {}
-  goals: { frontendShowsCount: {} }
-}
+      `export const StockScenes = {
+  basics: { 倉庫係は数える: empty, システムは記録する: empty },
+  alternatives: { 倉庫係は数え直す: empty },
+  goals: { システムは出す: empty }
+} satisfies Scenes
+export type StockScenes = typeof StockScenes
+export const ReportScenes = {
+  basics: { clerkCountsStock: empty, backendSavesCount: empty },
+  alternatives: {},
+  goals: { frontendShowsCount: empty }
+} satisfies Scenes
+export type ReportScenes = typeof ReportScenes
 `
     )
     const r = cli(["visualize", scenes, "--out", join(d, "out")])
@@ -412,7 +421,11 @@ export default defineConfig({
     expect(fails({ actors: ["PMO"], frontend: [], backend: [] })).toBe("")
 
     const d = freshDir()
-    write(join(d, "uc", "a.ts"), `export type AScenes = { basics: { ユーザは押す: {} } }\n`)
+    write(
+      join(d, "uc", "a.ts"),
+      `export const AScenes = { basics: { ユーザは押す: empty } } satisfies Scenes
+export type AScenes = typeof AScenes\n`
+    )
     write(
       join(d, "robustive.config.ts"),
       `export default { usecases: "uc", out: "out", subjects: { actor: ["PMO"] } }\n`
@@ -424,31 +437,33 @@ export default defineConfig({
 })
 
 describe("goals のシーンの主語が、アクターなら、警告（SPEC 4.10 節）", () => {
-  const GOALS = `export type CloseScenes = {
-  basics: { ユーザは閉じる: {}; サービスは期限を確かめる: {}; 倉庫係は数える: {} }
-  alternatives: { サービスは知らせる: {}; システムは記録する: {} }
+  const GOALS = `export const CloseScenes = {
+  basics: { ユーザは閉じる: empty, サービスは期限を確かめる: empty, 倉庫係は数える: empty },
+  alternatives: { サービスは知らせる: empty, システムは記録する: empty },
   goals: {
-    サービスは注文を取り消す: {}
-    取り消せない場合_ユーザは結果を見る: {}
-    倉庫係は棚を閉じる: {}
-    バックエンドは注文を取り消す: {}
-    フロントエンドは結果を出す: {}
-    システムは結果を出す: {}
-    名前に主語が無い: {}
+    サービスは注文を取り消す: empty,
+    取り消せない場合_ユーザは結果を見る: empty,
+    倉庫係は棚を閉じる: empty,
+    バックエンドは注文を取り消す: empty,
+    フロントエンドは結果を出す: empty,
+    システムは結果を出す: empty,
+    名前に主語が無い: empty
   }
-}
-export type CloseEnScenes = {
-  basics: { userClicksClose: {}; serviceChecksSchedule: {} }
-  alternatives: { serviceNotifies: {} }
+} satisfies Scenes
+export type CloseScenes = typeof CloseScenes
+export const CloseEnScenes = {
+  basics: { userClicksClose: empty, serviceChecksSchedule: empty },
+  alternatives: { serviceNotifies: empty },
   goals: {
-    serviceCancelsOrder: {}
-    userSeesResult: {}
-    failed_serviceRetries: {}
-    backendCancelsOrder: {}
-    frontendShowsResult: {}
-    systemShowsResult: {}
+    serviceCancelsOrder: empty,
+    userSeesResult: empty,
+    failed_serviceRetries: empty,
+    backendCancelsOrder: empty,
+    frontendShowsResult: empty,
+    systemShowsResult: empty
   }
-}
+} satisfies Scenes
+export type CloseEnScenes = typeof CloseEnScenes
 `
   const goalWarnings = (stderr: string): string[] =>
     stderr
@@ -525,13 +540,13 @@ export default defineConfig({
 })
 
 describe("道具が図に書く、決まった文字（SPEC 4.10 節）", () => {
-  const scene = (key: string): string => `${key}: {}`
+  const scene = (key: string): string => `${key}: empty`
   const usecase = (basics: string[], alternatives: string[], goals: string[]): UsecaseDef =>
-    usecaseOf(`export type FlowScenes = {
-  basics: { ${basics.map((k) => scene(k)).join("; ")} }
-  alternatives: { ${alternatives.map((k) => scene(k)).join("; ")} }
-  goals: { ${goals.map((k) => scene(k)).join("; ")} }
-}
+    usecaseOf(`export const FlowScenes = {
+  basics: { ${basics.map((k) => scene(k)).join(", ")} },
+  alternatives: { ${alternatives.map((k) => scene(k)).join(", ")} },
+  goals: { ${goals.map((k) => scene(k)).join(", ")} }
+} satisfies Scenes
 `)
   const read: UsecaseFacts = {
     ...NO_FACTS,
@@ -576,16 +591,17 @@ describe("道具が図に書く、決まった文字（SPEC 4.10 節）", () => 
 })
 
 describe("英語のシナリオの check（SPEC 8.4 節。日本語のときと同じに分かれる）", () => {
-  const ORDER = `type Empty = Record<string, never>
-export type OrderScenes = {
-  basics: { userClicksOrder: Empty; backendChecksStock: Empty }
+  const ORDER = `import { empty, withValues, type Scenes } from "@robustive/robustive-ts"
+export const OrderScenes = {
+  basics: { userClicksOrder: empty, backendChecksStock: empty },
   alternatives: {
-    outOfStock_backendRejects: Empty
-    userCancels: Empty
-    backendCancels: Empty
-  }
-  goals: { frontendShowsDone: Empty }
-}
+    outOfStock_backendRejects: empty,
+    userCancels: empty,
+    backendCancels: empty
+  },
+  goals: { frontendShowsDone: empty }
+} satisfies Scenes
+export type OrderScenes = typeof OrderScenes
 `
   const BEHAVIOR = `const { basics: B, alternatives: A } = R.shop.order.keys
 export const behavior = {

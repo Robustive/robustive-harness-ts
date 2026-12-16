@@ -213,7 +213,7 @@ describe("分けた図の visualize と check（見本のアプリ）", () => {
       const file = join(only, "x.ts")
       writeFileSync(
         file,
-        "export type XScenes = { basics: { ユーザは押す: {} }; alternatives: {}; goals: {} }\n"
+        "export const XScenes = { basics: { ユーザは押す: empty }, alternatives: empty, goals: empty } satisfies Scenes\n"
       )
       expect(capture(["visualize", file, "--out", only]).code).toBe(0)
       const svg = readdirSync(only).find((f) => f.endsWith(".svg"))!

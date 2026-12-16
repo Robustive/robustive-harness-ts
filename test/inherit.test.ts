@@ -5,28 +5,29 @@ import { afterAll, describe, expect, it } from "vitest"
 import { run } from "../src/command.js"
 import { readDiagramData } from "../src/core/data.js"
 
-const BASE = `type Empty = Record<string, never>
+const BASE = `import { empty, withValues, type Scenes } from "@robustive/robustive-ts"
 
-export type SaveNoteScenes = {
+export const SaveNoteScenes = {
   basics: {
     /** @boundary メモの画面 */
-    ユーザは保存ボタンを押す: { title: string; body: string }
-    システムはメモを保存する: {
+    ユーザは保存ボタンを押す: withValues<{ title: string; body: string }>(),
+    システムはメモを保存する: withValues<{
       /** @entity メモ */
       note: { title: string; body: string }
-    }
-  }
-  alternatives: ALTERNATIVES
+    }>()
+  },
+  alternatives: ALTERNATIVES,
   goals: GOALS
-}
+} satisfies Scenes
+export type SaveNoteScenes = typeof SaveNoteScenes
 `
 const GOALS = `{
     /** @from システムはメモを保存する */
-    システムは保存したことを知らせる: Empty
+    システムは保存したことを知らせる: empty
   }`
 const ADDED = `{
     /** @from システムはメモを保存する */
-    タイトルが空の場合_システムは入力を促す: Empty
+    タイトルが空の場合_システムは入力を促す: empty
   }`
 
 function scenes(alternatives: string, goals: string): string {
@@ -82,7 +83,7 @@ const LABEL = "label:actor:ユーザ->boundary:メモの画面"
 
 describe("位置の引き継ぎ（SPEC 6.3 節）", () => {
   it("何も変わっていなければ、2 回流しても、1 バイトも違わない", () => {
-    const { file, out, svg } = setup(scenes("Empty", GOALS))
+    const { file, out, svg } = setup(scenes("empty", GOALS))
     expect(cli(["visualize", file, "--out", out]).code).toBe(0)
     const first = readFileSync(svg, "utf8")
     expect(cli(["update", file, "--out", out]).code).toBe(0)
@@ -91,7 +92,7 @@ describe("位置の引き継ぎ（SPEC 6.3 節）", () => {
   })
 
   it("手で直した、記号の升、名前の側、線の文字の t を保つ。--relayout で、全部を置き直す", () => {
-    const { file, out, svg } = setup(scenes("Empty", GOALS))
+    const { file, out, svg } = setup(scenes("empty", GOALS))
     cli(["visualize", file, "--out", out])
     const fresh = readFileSync(svg, "utf8")
     edit(svg, GOAL, (r) => (r.at = [7, 5]))
@@ -115,7 +116,7 @@ describe("位置の引き継ぎ（SPEC 6.3 節）", () => {
   })
 
   it("手で横に出した名前（name: right）を保つ。重なる横の名前は、下に戻して知らせる。check は重なりを落とす", () => {
-    const { file, out, svg } = setup(scenes("Empty", GOALS))
+    const { file, out, svg } = setup(scenes("empty", GOALS))
     cli(["visualize", file, "--out", out])
     const END = "boundary:goals/システムは保存したことを知らせる"
     edit(svg, END, (r) => (r.name = "right"))
@@ -134,7 +135,7 @@ describe("位置の引き継ぎ（SPEC 6.3 節）", () => {
   })
 
   it("シーンを足すと、今ある記号は動かず、新しい記号は重ならずに置かれる。check は、作り直す前は deviated（0）", () => {
-    const { file, out, svg } = setup(scenes("Empty", GOALS))
+    const { file, out, svg } = setup(scenes("empty", GOALS))
     cli(["visualize", file, "--out", out])
     const before = dataRows(readFileSync(svg, "utf8"))
     writeFileSync(file, scenes(ADDED, GOALS), "utf8")
@@ -153,10 +154,10 @@ describe("位置の引き継ぎ（SPEC 6.3 節）", () => {
   })
 
   it("シーンを消すと、その記号は消え、ほかは動かない（空いた列は詰めない）", () => {
-    const { file, out, svg } = setup(scenes("Empty", GOALS))
+    const { file, out, svg } = setup(scenes("empty", GOALS))
     cli(["visualize", file, "--out", out])
     const before = dataRows(readFileSync(svg, "utf8"))
-    writeFileSync(file, scenes("Empty", "Empty"), "utf8")
+    writeFileSync(file, scenes("empty", "empty"), "utf8")
     const c = cli(["check", file, "--out", out])
     expect(c.code).toBe(0)
     expect(c.stdout).toContain("deviated   saveNote\n")
@@ -168,7 +169,7 @@ describe("位置の引き継ぎ（SPEC 6.3 節）", () => {
   })
 
   it("重なる位置に書き換えたファイルは、check が 1。visualize は、そのものだけ置き直して、警告", () => {
-    const { file, out, svg } = setup(scenes("Empty", GOALS))
+    const { file, out, svg } = setup(scenes("empty", GOALS))
     cli(["visualize", file, "--out", out])
     const before = dataRows(readFileSync(svg, "utf8"))
     edit(svg, GOAL, (r) => (r.at = [5, 2]))
@@ -187,7 +188,7 @@ describe("位置の引き継ぎ（SPEC 6.3 節）", () => {
   })
 
   it("形の版が違うファイルは、引き継がずに置き直し、1 行で知らせる", () => {
-    const { file, out, svg } = setup(scenes("Empty", GOALS))
+    const { file, out, svg } = setup(scenes("empty", GOALS))
     cli(["visualize", file, "--out", out])
     const fresh = readFileSync(svg, "utf8")
     edit(svg, GOAL, (r) => (r.at = [7, 5]))
@@ -201,7 +202,7 @@ describe("位置の引き継ぎ（SPEC 6.3 節）", () => {
 
 describe("check（SPEC 8 節）: データの行の中身（形の版 2）", () => {
   it("記号の名前や、線の行が、定義から作るものと違えば deviated と言い（落とさない）、visualize が書き直す", () => {
-    const { file, out, svg } = setup(scenes("Empty", GOALS))
+    const { file, out, svg } = setup(scenes("empty", GOALS))
     cli(["visualize", file, "--out", out])
     const fresh = readFileSync(svg, "utf8")
     edit(svg, SCREEN, (r) => (r.label = "古い名前"))
@@ -219,7 +220,7 @@ describe("check（SPEC 8 節）: データの行の中身（形の版 2）", () 
 
 describe("check（SPEC 8 節）", () => {
   it("図のファイルが無ければ、deviated（落とさない。SPEC 8.4 節）", () => {
-    const { file, out } = setup(scenes("Empty", GOALS))
+    const { file, out } = setup(scenes("empty", GOALS))
     const c = cli(["check", file, "--out", out])
     expect(c.code).toBe(0)
     expect(c.stdout).toBe(
@@ -234,7 +235,7 @@ describe("check（SPEC 8 節）", () => {
   })
 
   it("位置だけを直した図は、0。ファイルは書き換えない", () => {
-    const { file, out, svg } = setup(scenes("Empty", GOALS))
+    const { file, out, svg } = setup(scenes("empty", GOALS))
     cli(["visualize", file, "--out", out])
     edit(svg, GOAL, (r) => (r.at = [7, 6]))
     const text = readFileSync(svg, "utf8")
@@ -243,12 +244,12 @@ describe("check（SPEC 8 節）", () => {
   })
 
   it("図が 2 つ以上でも、全部を見てから、符号を決める。ユースケースの名前の順に言う", () => {
-    const a = setup(scenes("Empty", GOALS))
+    const a = setup(scenes("empty", GOALS))
     cli(["visualize", a.file, "--out", a.out])
     const other = join(dir, "other.ts")
     writeFileSync(
       other,
-      scenes("Empty", GOALS).replace("SaveNoteScenes", "WriteNoteScenes"),
+      scenes("empty", GOALS).replace("SaveNoteScenes", "WriteNoteScenes"),
       "utf8"
     )
     const c = cli(["check", other, a.file, "--out", a.out])
@@ -286,22 +287,23 @@ describe("readDiagramData の名前の側", () => {
 })
 
 describe("入れ替わった記号と、新しい記号の置き方（SPEC 6.3 節）", () => {
-  const MEMO = `type Empty = Record<string, never>
+  const MEMO = `import { empty, withValues, type Scenes } from "@robustive/robustive-ts"
 
-export type MemoScenes = {
+export const MemoScenes = {
   basics: {
-    ユーザは保存ボタンを押す: Empty
-    システムはメモを保存する: Empty
-  }
+    ユーザは保存ボタンを押す: empty,
+    システムはメモを保存する: empty
+  },
   alternatives: {
     /** @from システムはメモを保存する */
-    保存できない場合_REASON: Empty
-  }
+    保存できない場合_REASON: empty
+  },
   goals: {
     /** @from システムはメモを保存する */
-    GOAL: Empty
+    GOAL: empty
   }
-}
+} satisfies Scenes
+export type MemoScenes = typeof MemoScenes
 `
   const memo = (reason = "システムは理由を伝える", goal = "システムは保存したことを知らせる") =>
     MEMO.replace("REASON", reason).replace("GOAL", goal)
@@ -377,7 +379,7 @@ export type MemoScenes = {
         "  goals: {",
         `  goals: {
     /** @from システムはメモを保存する */
-    混み合う場合_システムは待つように伝える: Empty`
+    混み合う場合_システムは待つように伝える: empty,`
       ),
       "utf8"
     )

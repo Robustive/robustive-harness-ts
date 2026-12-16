@@ -1,6 +1,6 @@
 # Java の振る舞いの読み方の細かい所
 
-最終更新: 2026-12-15（初版。字句の扱い、クラスとメソッドの見つけ方、たどり方、入口のメソッド、読めない書き方の符号、足し合わせ）
+最終更新: 2026-12-17（定義を「Scenes の型」と呼んでいた所を「Scenes」に直した。値で書く形だけを読むため。決定 034）
 
 正は [SPEC](../SPEC.md) の 4.11 節（と 4.8 節、8.3 節）。ここは、その手順と場合分けの詳しい説明。食い違ったら SPEC が正。根拠は [decisions/032](../decisions/032-java-reader.md)。書き手が守る書き方の決まりは、[`rules/java.md`](../../rules/java.md)。TypeScript の読み方は [reading-code.md](reading-code.md)。
 
@@ -34,7 +34,7 @@
 
 `class <名前> [<…>] extends <親> … {` で、次の両方に当たるもの。
 
-- `<名前>` が `<Usecase>Behavior`。`<Usecase>` は、定義（Scenes の型）にあるユースケースの名前の頭を大文字にしたもの（`borrowBook` → `BorrowBook`。雛形の `javaText.ts` と同じ）。
+- `<名前>` が `<Usecase>Behavior`。`<Usecase>` は、定義（Scenes）にあるユースケースの名前の頭を大文字にしたもの（`borrowBook` → `BorrowBook`。雛形の `javaText.ts` と同じ）。
 - `<親>` が `<Usecase>BehaviorBase`（パッケージを付けた形 `a.b.<Usecase>BehaviorBase` でもよい。最後の名前で比べる）。
 
 `implements …` は飛ばす。`X.class` の `class` は、宣言と見ない。間に手書きの親を挟んだクラス（`extends AuditedBookRoom`）は、振る舞いのクラスと見ない（そのクラスで作るシーンは、5 節の `outside-behavior`）。同じユースケースの振る舞いのクラスが、2 つ以上あれば、どれも読む。

@@ -1,19 +1,20 @@
-import type { Empty } from "@lib/robustive"
+import { empty, withValues, type Scenes } from "@lib/robustive"
 import type { AccountRecord } from "@domain/models/records"
 
 /** Sample app: sign in */
-export type SignInScenes = {
+export const SignInScenes = {
   basics: {
-    userClicksSignInButton: { email: string }
-    backendVerifiesCredentials: { email: string }
-    credentialsAreValid_backendStartsSession: { account: AccountRecord }
-  }
+    userClicksSignInButton: withValues<{ email: string }>(),
+    backendVerifiesCredentials: withValues<{ email: string }>(),
+    credentialsAreValid_backendStartsSession: withValues<{ account: AccountRecord }>()
+  },
   alternatives: {
-    credentialsAreInvalid_backendReturnsReason: { reason: string }
-    userSignsInWithSavedCredentials: { email: string }
-  }
+    credentialsAreInvalid_backendReturnsReason: withValues<{ reason: string }>(),
+    userSignsInWithSavedCredentials: withValues<{ email: string }>()
+  },
   goals: {
-    frontendShowsHomeScreen: Empty
-    frontendShowsReason: { reason: string }
+    frontendShowsHomeScreen: empty,
+    frontendShowsReason: withValues<{ reason: string }>()
   }
-}
+} satisfies Scenes
+export type SignInScenes = typeof SignInScenes

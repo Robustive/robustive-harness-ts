@@ -1,6 +1,7 @@
 import ts from "typescript"
 import { COURSES, type EntityRef, type UsecaseDef } from "../core/model.js"
 import type { Project } from "./project.js"
+import { findDefinitions, sceneNodesOf } from "./scenes.js"
 
 /** 引数の型をたどる深さの上限（引数の項目を 1 段目と数える。SPEC 4.5 節） */
 export const MAX_ENTITY_DEPTH = 4
@@ -74,34 +75,27 @@ export function readTypeEntities(
     }
   }
 
+  const { definitions } = findDefinitions(sourceFile)
   for (const usecase of usecases) {
-    const alias = sourceFile.statements.find(
-      (s): s is ts.TypeAliasDeclaration =>
-        ts.isTypeAliasDeclaration(s) && s.name.text === usecase.typeName
-    )
-    if (!alias || !ts.isTypeLiteralNode(alias.type)) continue
+    const definition = definitions.find((d) => d.typeName === usecase.typeName)
+    if (!definition) continue
     const list: { scene: string; entity: EntityRef }[] = []
     for (const course of COURSES) {
-      const courseMember = alias.type.members.find(
-        (m) => ts.isPropertySignature(m) && ts.isIdentifier(m.name) && m.name.text === course
-      )
-      if (!courseMember || !ts.isPropertySignature(courseMember) || !courseMember.type) continue
-      const courseType = checker.getTypeFromTypeNode(courseMember.type)
-      const parts = courseType.isUnion() ? courseType.types : [courseType]
-      for (const part of parts) {
-        for (const sceneSymbol of part.getProperties()) {
-          const scene = sceneSymbol.name
-          if (!usecase.scenes.some((s) => s.course === course && s.key === scene)) continue
-          const paramType = checker.getTypeOfSymbol(sceneSymbol)
-          for (const param of paramType.getProperties()) {
-            // 引数に直に付いた `@entity` は、構文で読み済み
-            if ((param.declarations ?? []).some((d) => entityTag(d) !== null)) continue
-            const names: string[] = []
-            walk(checker.getTypeOfSymbol(param), 1, new Set(), names)
-            for (const name of names) {
-              if (!list.some((x) => x.scene === scene && x.entity.name === name)) {
-                list.push({ scene, entity: { name, param: param.name } })
-              }
+      const courseNode = definition.courses.get(course)
+      if (!courseNode) continue
+      for (const { key: scene, value } of sceneNodesOf(courseNode, () => {})) {
+        // 引数の型は、`withValues<T>()` の T（構文から取る。withValues の宣言を引けなくても読める）
+        if (value.kind !== "withValues") continue
+        if (!usecase.scenes.some((s) => s.course === course && s.key === scene)) continue
+        const paramType = checker.getTypeFromTypeNode(value.params)
+        for (const param of paramType.getProperties()) {
+          // 引数に直に付いた `@entity` は、構文で読み済み
+          if ((param.declarations ?? []).some((d) => entityTag(d) !== null)) continue
+          const names: string[] = []
+          walk(checker.getTypeOfSymbol(param), 1, new Set(), names)
+          for (const name of names) {
+            if (!list.some((x) => x.scene === scene && x.entity.name === name)) {
+              list.push({ scene, entity: { name, param: param.name } })
             }
           }
         }

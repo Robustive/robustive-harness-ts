@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterAll, describe, expect, it } from "vitest"
@@ -68,21 +68,60 @@ describe("run", () => {
   })
 })
 
+describe("型で書く形の定義（SPEC 4.1 節。Robustive-ts 1.2.0 まで）は、読まない", () => {
+  const dir = mkdtempSync(join(tmpdir(), "robustive-type-form-"))
+  afterAll(() => rmSync(dir, { recursive: true, force: true }))
+  const typeForm = join(dir, "order.ts")
+  writeFileSync(
+    typeForm,
+    `import type { Empty } from "@robustive/robustive-ts"
+export type OrderScenes = {
+  basics: { ユーザは押す: { id: string }; システムは確かめる: Empty }
+  alternatives: Empty
+  goals: { システムは出す: Empty }
+}
+`
+  )
+  const none = join(dir, "none.ts")
+  writeFileSync(none, `export const x = 1\n`)
+
+  it("型で書く形しか無いファイルは、誤り（1）。値で書く形に直すことを言う。図を書かない", () => {
+    for (const command of ["visualize", "check"]) {
+      const out = join(dir, `out-${command}`)
+      const r = runCapture([command, typeForm, "--out", out])
+      expect(r.code, command).toBe(1)
+      expect(r.stderr, command).toContain(
+        `誤り: ${typeForm}: OrderScenes: 型で書く形の定義（type XxxScenes = { basics: … }）は、読まない。値で書く形（export const XxxScenes = { basics: { … }, alternatives: …, goals: … } satisfies Scenes と、export type XxxScenes = typeof XxxScenes。シーンの値は withValues<{ … }>() か empty。Robustive-ts 1.3.0 から）に直す\n`
+      )
+      expect(existsSync(out), command).toBe(false)
+    }
+  })
+
+  it("定義が 1 つも無いファイルは、値で書く形の定義が無い、と言う", () => {
+    const r = runCapture(["visualize", none, "--out", join(dir, "out-none")])
+    expect(r.code).toBe(1)
+    expect(r.stderr).toContain(
+      `誤り: ${none}: Scenes の定義（export const XxxScenes = { basics: … } satisfies Scenes）が無い\n`
+    )
+  })
+})
+
 describe("読めなかった、シーンを作る式の一覧（SPEC 4.8 節）", () => {
   const dir = mkdtempSync(join(tmpdir(), "robustive-command-"))
   afterAll(() => rmSync(dir, { recursive: true, force: true }))
   const scenes = join(dir, "order.ts")
   writeFileSync(
     scenes,
-    `type Empty = Record<string, never>
-export type OrderScenes = {
-  basics: { ユーザは押す: Empty; システムは確かめる: Empty }
+    `import { empty, withValues, type Scenes } from "@robustive/robustive-ts"
+export const OrderScenes = {
+  basics: { ユーザは押す: empty, システムは確かめる: empty },
   alternatives: {
     /** @from システムは確かめる */
-    システムは断る: Empty
-  }
-  goals: { システムは出す: Empty }
-}
+    システムは断る: empty
+  },
+  goals: { システムは出す: empty }
+} satisfies Scenes
+export type OrderScenes = typeof OrderScenes
 `
   )
   const src = join(dir, "src")

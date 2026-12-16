@@ -1,21 +1,25 @@
 /**
  * 見本 1: 小さいもの。メモを書いて保存する。
- * `@robustive/robustive-ts` には寄らないので、`Empty` は、ここで宣言する。
+ * `@robustive/robustive-ts` には寄らないので、`empty`、`withValues`、`Scenes` は、ここで宣言する。
  */
 type Empty = Record<string, never>
+const empty: Empty = {}
+const withValues = <T extends object>(): T => ({}) as T
+type Scenes = { basics: object; alternatives: object; goals: object }
 
-export type SaveNoteScenes = {
+export const SaveNoteScenes = {
   basics: {
     /** @boundary メモの画面 */
-    ユーザは保存ボタンを押す: { title: string; body: string }
-    システムはメモを保存する: {
+    ユーザは保存ボタンを押す: withValues<{ title: string; body: string }>(),
+    システムはメモを保存する: withValues<{
       /** @entity メモ */
       note: { title: string; body: string }
-    }
-  }
-  alternatives: Empty
+    }>()
+  },
+  alternatives: empty,
   goals: {
     /** @from システムはメモを保存する */
-    システムは保存したことを知らせる: Empty
+    システムは保存したことを知らせる: empty
   }
-}
+} satisfies Scenes
+export type SaveNoteScenes = typeof SaveNoteScenes

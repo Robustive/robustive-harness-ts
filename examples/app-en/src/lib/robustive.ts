@@ -5,6 +5,15 @@ export type Empty = Record<string, never>
 
 export type Course = "basics" | "alternatives" | "goals"
 
+/** Scenes の定義の形（コースごとの、シーンの名前 → 引数）。定義は `{ … } satisfies Scenes` と書く */
+export type Scenes = Record<Course, object>
+
+/** 引数の無いシーン（と、シーンの無いコース） */
+export const empty: Empty = Object.freeze({}) as Empty
+
+/** 引数のあるシーン（`withValues<{ … }>()`。型だけを運ぶ） */
+export const withValues = <T extends object>(): T => Object.freeze({}) as T
+
 type Args<T> = T extends Empty ? [] : [T]
 
 /** Functions that make scenes (`R.account.signIn.basics.X(…)`, `scenario.basics.X(…)`) */

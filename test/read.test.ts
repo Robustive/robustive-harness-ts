@@ -2,55 +2,56 @@ import { describe, expect, it } from "vitest"
 import { parseScenesSource } from "../src/read/scenes.js"
 
 const SOURCE = `
-type Empty = Record<string, never>
+import { empty, withValues, type Scenes } from "@robustive/robustive-ts"
 
 /** 見本 */
-export type SignInScenes = {
+export const SignInScenes = {
   basics: {
     /**
      * @actor 来訪者
      * @boundary サインイン
      */
-    ユーザはサインインボタンを押下する: Empty
-    GoogleOAuthの場合_システムはGoogleOAuthを行う: {
+    ユーザはサインインボタンを押下する: empty,
+    GoogleOAuthの場合_システムはGoogleOAuthを行う: withValues<{
       /** @entity アカウント */
       account: { id: string }
       /** @entity */
       session: string
       sub: string
-    }
-  }
-  alternatives:
-    | {
-        /** @from GoogleOAuthの場合_システムはGoogleOAuthを行う */
-        アカウントがない場合_サービスはアカウントを発行する: Empty
-      }
-    | Empty
+    }>()
+  },
+  alternatives: {
+    /** @from GoogleOAuthの場合_システムはGoogleOAuthを行う */
+    アカウントがない場合_サービスはアカウントを発行する: empty
+  },
   goals: {
     /**
      * @boundary トップ
      * @from GoogleOAuthの場合_システムはGoogleOAuthを行う
      * @from アカウントがない場合_サービスはアカウントを発行する
      */
-    システムはトップページを表示する: Empty
-    名前に主語が無い: Empty
+    システムはトップページを表示する: empty,
+    名前に主語が無い: empty
   }
-}
+} satisfies Scenes
+export type SignInScenes = typeof SignInScenes
 
-export type SignOutScenes = {
-  basics: { ユーザはサインアウトする: Empty }
-  alternatives: Empty
-  goals: Empty
-}
+export const SignOutScenes = {
+  basics: { ユーザはサインアウトする: empty },
+  alternatives: empty,
+  goals: empty
+} satisfies Scenes
+export type SignOutScenes = typeof SignOutScenes
 
-type NotScenes = { basics: { a: Empty } }
+const NotScenes = { basics: { a: empty } } satisfies Scenes
+type NotScenes = typeof NotScenes
 type OtherThing = { foo: string }
 `
 
 describe("parseScenesSource", () => {
   const { usecases, warnings } = parseScenesSource("signIn.ts", SOURCE)
 
-  it("1 つのファイルの、Scenes の型を、書かれた順にすべて取る", () => {
+  it("1 つのファイルの、Scenes の定義を、書かれた順にすべて取る", () => {
     expect(usecases.map((u) => [u.typeName, u.name])).toEqual([
       ["SignInScenes", "signIn"],
       ["SignOutScenes", "signOut"],
@@ -96,11 +97,216 @@ describe("parseScenesSource", () => {
     ])
   })
 
-  it("alternatives: Empty や goals: Empty は、空のコースとして読む", () => {
+  it("alternatives: empty や goals: empty は、空のコースとして読む", () => {
     expect(usecases[1]!.scenes.map((s) => s.course)).toEqual(["basics"])
   })
 
-  it("Scenes の型が無ければ、空", () => {
-    expect(parseScenesSource("x.ts", "export type A = { basics: {} }").usecases).toEqual([])
+  it("Scenes の定義が無ければ、空", () => {
+    const r = parseScenesSource("x.ts", "export const A = { basics: {} }")
+    expect(r.usecases).toEqual([])
+    expect(r.typeForms).toEqual([])
+  })
+})
+
+/** 1 つの定義を読む（警告も返す） */
+const readOne = (text: string) => {
+  const r = parseScenesSource("x.ts", text)
+  return { usecase: r.usecases[0], warnings: r.warnings, typeForms: r.typeForms }
+}
+
+describe("値で書く形の読み方（SPEC 4.1 節）", () => {
+  it("うしろの satisfies、as const、括弧を外して読む", () => {
+    const body = `{
+  basics: { ユーザは押す: empty },
+  alternatives: empty,
+  goals: { システムは出す: empty }
+}`
+    for (const value of [
+      `${body} satisfies Scenes`,
+      `${body} as const`,
+      `${body} as const satisfies Scenes`,
+      `(${body}) satisfies Scenes`,
+      `(${body} as const)`
+    ]) {
+      const { usecase, warnings } = readOne(
+        `export const OrderScenes = ${value}\nexport type OrderScenes = typeof OrderScenes\n`
+      )
+      expect(usecase?.typeName, value).toBe("OrderScenes")
+      expect(
+        usecase?.scenes.map((s) => `${s.course}/${s.key}`),
+        value
+      ).toEqual(["basics/ユーザは押す", "goals/システムは出す"])
+      expect(warnings, value).toEqual([])
+    }
+  })
+
+  it("括弧を外す: 値のまわりの括弧と、コースのまわりの括弧", () => {
+    const { usecase, warnings } = readOne(`export const OrderScenes = ({
+  basics: ({ ユーザは押す: (empty) }),
+  alternatives: (empty),
+  goals: { システムは出す: (withValues<{ id: string }>()) }
+}) satisfies Scenes
+`)
+    expect(usecase?.scenes.map((s) => s.key)).toEqual(["ユーザは押す", "システムは出す"])
+    expect(warnings).toEqual([])
+  })
+
+  it("コースが empty なら、シーンは無い", () => {
+    const { usecase, warnings } = readOne(`export const OrderScenes = {
+  basics: { ユーザは押す: empty },
+  alternatives: empty,
+  goals: empty
+} satisfies Scenes
+`)
+    expect(usecase?.scenes.map((s) => s.course)).toEqual(["basics"])
+    expect(warnings).toEqual([])
+  })
+
+  it("コースが、物の文字でも empty でもない式なら、警告して、シーンの無いコースとして読む", () => {
+    const { usecase, warnings } = readOne(`const more = { システムは断る: empty }
+export const OrderScenes = {
+  basics: { ユーザは押す: empty },
+  alternatives: more,
+  goals: { システムは出す: empty }
+} satisfies Scenes
+`)
+    expect(usecase?.scenes.map((s) => `${s.course}/${s.key}`)).toEqual([
+      "basics/ユーザは押す",
+      "goals/システムは出す"
+    ])
+    expect(warnings).toEqual([
+      "OrderScenes.alternatives: コースの値が、物の文字でも empty でもない。シーンの無いコースとして読む"
+    ])
+  })
+
+  it("シーンの値が withValues<T>() なら、T が引数の型（@entity は、T の中の項目の上）", () => {
+    const { usecase } = readOne(`export const OrderScenes = {
+  basics: {
+    システムは確かめる: withValues<{
+      /** @entity 在庫 */
+      stock: { itemId: string }[]
+      /** @entity */
+      order: Order
+      count: number
+    }>()
+  },
+  alternatives: empty,
+  goals: empty
+} satisfies Scenes
+`)
+    expect(usecase?.scenes[0]?.entities).toEqual([
+      { name: "在庫", param: "stock" },
+      { name: "order", param: "order" }
+    ])
+  })
+
+  it("シーンの値が empty なら、引数は無い（エンティティも無い）", () => {
+    const { usecase, warnings } = readOne(`export const OrderScenes = {
+  basics: { システムは確かめる: empty },
+  alternatives: empty,
+  goals: empty
+} satisfies Scenes
+`)
+    expect(usecase?.scenes.map((s) => [s.key, s.entities])).toEqual([["システムは確かめる", []]])
+    expect(warnings).toEqual([])
+  })
+
+  it("シーンの値が、ほかの式なら、警告して、引数の無いシーンとして読む（シーンは落とさない）", () => {
+    const { usecase, warnings } = readOne(`export const OrderScenes = {
+  basics: {
+    ユーザは押す: {},
+    システムは確かめる: withValues(),
+    システムは数える: make<{ /** @entity 在庫 */ stock: Stock }>()
+  },
+  alternatives: empty,
+  goals: { システムは出す: empty }
+} satisfies Scenes
+`)
+    expect(usecase?.scenes.map((s) => [s.key, s.entities])).toEqual([
+      ["ユーザは押す", []],
+      ["システムは確かめる", []],
+      ["システムは数える", []],
+      ["システムは出す", []]
+    ])
+    expect(warnings).toEqual([
+      "OrderScenes.basics.ユーザは押す: シーンの値が、withValues<T>() でも empty でもない。引数の無いシーンとして読む",
+      "OrderScenes.basics.システムは確かめる: シーンの値が、withValues<T>() でも empty でもない。引数の無いシーンとして読む",
+      "OrderScenes.basics.システムは数える: シーンの値が、withValues<T>() でも empty でもない。引数の無いシーンとして読む"
+    ])
+  })
+
+  it("withValues と empty は、名前で見分ける（x.withValues<T>()、x.empty も同じ）", () => {
+    const { usecase, warnings } = readOne(`import * as R from "@robustive/robustive-ts"
+export const OrderScenes = {
+  basics: {
+    ユーザは押す: R.empty,
+    システムは確かめる: R.withValues<{
+      /** @entity 在庫 */
+      stock: Stock
+    }>()
+  },
+  alternatives: R.empty,
+  goals: { システムは出す: empty }
+} satisfies R.Scenes
+`)
+    expect(usecase?.scenes.map((s) => [s.key, s.entities])).toEqual([
+      ["ユーザは押す", []],
+      ["システムは確かめる", [{ name: "在庫", param: "stock" }]],
+      ["システムは出す", []]
+    ])
+    expect(warnings).toEqual([])
+  })
+
+  it("注記は、シーンの項目の上の JSDoc（@actor、@boundary、@from）", () => {
+    const { usecase } = readOne(`export const OrderScenes = {
+  basics: {
+    /**
+     * @actor 店員
+     * @boundary 注文の画面
+     */
+    ユーザは押す: withValues<{ id: string }>(),
+    システムは確かめる: empty
+  },
+  alternatives: {
+    /** @from システムは確かめる */
+    無い場合_システムは断る: empty
+  },
+  goals: { システムは出す: empty }
+} satisfies Scenes
+`)
+    const [push, , refuse] = usecase!.scenes
+    expect([push?.actor, push?.boundary]).toEqual(["店員", "注文の画面"])
+    expect(refuse?.from).toEqual(["システムは確かめる"])
+  })
+
+  it("型で書く形は、読まない。名前を typeForms に返す（型で書く形しか無ければ、呼ぶ側が誤りにする）", () => {
+    const r = parseScenesSource(
+      "x.ts",
+      `type Empty = Record<string, never>
+export type OrderScenes = {
+  basics: { ユーザは押す: Empty }
+  alternatives: Empty
+  goals: { システムは出す: Empty }
+}
+`
+    )
+    expect(r.usecases).toEqual([])
+    expect(r.typeForms).toEqual(["OrderScenes"])
+    expect(r.warnings).toEqual([])
+  })
+
+  it("値の定義と並んで、型で書く形の定義があれば、値だけを読み、型のほうは読まないと警告する", () => {
+    const r = parseScenesSource(
+      "x.ts",
+      `export const OrderScenes = { basics: { ユーザは押す: empty }, alternatives: empty, goals: empty } satisfies Scenes
+export type OrderScenes = typeof OrderScenes
+export type CartScenes = { basics: { ユーザは入れる: {} }; alternatives: {}; goals: {} }
+`
+    )
+    expect(r.usecases.map((u) => u.typeName)).toEqual(["OrderScenes"])
+    expect(r.typeForms).toEqual(["CartScenes"])
+    expect(r.warnings).toHaveLength(1)
+    expect(r.warnings[0]).toContain("CartScenes: 型で書く形の定義")
+    expect(r.warnings[0]).toContain("Robustive-ts 1.3.0 から")
   })
 })

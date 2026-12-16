@@ -5,39 +5,41 @@ import { parseScenesSource } from "../src/read/scenes.js"
 /** 試験の定義: 取り置きを頼む（バックエンドが Java の、言語をまたぐユースケース） */
 const PLACE_HOLD = parseScenesSource(
   "placeHold.ts",
-  `import type { Empty } from "@robustive/robustive-ts"
-export type PlaceHoldScenes = {
+  `import { empty, withValues, type Scenes } from "@robustive/robustive-ts"
+export const PlaceHoldScenes = {
   basics: {
-    ユーザは取り置きを頼む: { bookId: string }
-    バックエンドは在庫を確かめる: { bookId: string }
-    在庫がある場合_バックエンドは取り置きを記録する: { bookId: string }
-  }
+    ユーザは取り置きを頼む: withValues<{ bookId: string }>(),
+    バックエンドは在庫を確かめる: withValues<{ bookId: string }>(),
+    在庫がある場合_バックエンドは取り置きを記録する: withValues<{ bookId: string }>()
+  },
   alternatives: {
-    在庫が無い場合_バックエンドは順番待ちに入れる: { bookId: string }
-  }
+    在庫が無い場合_バックエンドは順番待ちに入れる: withValues<{ bookId: string }>()
+  },
   goals: {
-    バックエンドは取り置きの期限を返す: { until: string }
-    在庫が無い場合_バックエンドは待ちの順番を返す: { position: number }
-    バックエンドは本が無いことを伝える: Empty
+    バックエンドは取り置きの期限を返す: withValues<{ until: string }>(),
+    在庫が無い場合_バックエンドは待ちの順番を返す: withValues<{ position: number }>(),
+    バックエンドは本が無いことを伝える: empty
   }
-}
+} satisfies Scenes
+export type PlaceHoldScenes = typeof PlaceHoldScenes
 `
 ).usecases
 
 /** もう 1 つの定義（ほかのユースケースのシーンを作る試験のため） */
 const CANCEL_HOLD = parseScenesSource(
   "cancelHold.ts",
-  `import type { Empty } from "@robustive/robustive-ts"
-export type CancelHoldScenes = {
+  `import { empty, withValues, type Scenes } from "@robustive/robustive-ts"
+export const CancelHoldScenes = {
   basics: {
-    ユーザは取り置きを取り消す: { holdId: string }
-    バックエンドは取り置きを消す: { holdId: string }
-  }
-  alternatives: Empty
+    ユーザは取り置きを取り消す: withValues<{ holdId: string }>(),
+    バックエンドは取り置きを消す: withValues<{ holdId: string }>()
+  },
+  alternatives: empty,
   goals: {
-    バックエンドは取り消しを返す: Empty
+    バックエンドは取り消しを返す: empty
   }
-}
+} satisfies Scenes
+export type CancelHoldScenes = typeof CancelHoldScenes
 `
 ).usecases
 

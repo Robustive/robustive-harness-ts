@@ -33,11 +33,12 @@ function write(path: string, text: string): string {
 }
 
 /** 定義のある Scenes のファイルの中身 */
-const scenesOf = (type: string): string => `export type ${type}Scenes = {
-  basics: { ユーザは押す: {}; システムは確かめる: {} }
-  alternatives: {}
-  goals: { システムは出す: {} }
-}
+const scenesOf = (type: string): string => `export const ${type}Scenes = {
+  basics: { ユーザは押す: empty, システムは確かめる: empty },
+  alternatives: empty,
+  goals: { システムは出す: empty }
+} satisfies Scenes
+export type ${type}Scenes = typeof ${type}Scenes
 `
 
 /** 決まった値の io（目次の、作成、ブランチ、コミットを、決める）。cwd は、設定を探すフォルダ */
@@ -197,6 +198,25 @@ describe("usecases（SPEC 8.2 節）", () => {
     expect(configGroups(uc, "out")).toEqual([
       { files: [join(uc, "a.ts"), join(uc, "b.ts")], out: "out", root: null }
     ])
+  })
+
+  it("フォルダ: 型で書く形の定義しか無いファイルも、渡す（飛ばさずに、あとで直し方を言う誤りにする。SPEC 4.1 節）", () => {
+    const d = freshDir()
+    const uc = join(d, "usecases")
+    write(join(uc, "a.ts"), scenesOf("A"))
+    write(
+      join(uc, "old.ts"),
+      `export type OldScenes = { basics: { ユーザは押す: {} }; alternatives: {}; goals: {} }\n`
+    )
+    expect(configGroups(uc, "out")).toEqual([
+      { files: [join(uc, "a.ts"), join(uc, "old.ts")], out: "out", root: null }
+    ])
+    const r = ioOf(d)
+    write(join(d, "robustive.config.ts"), `export default { usecases: "usecases", out: "docs" }\n`)
+    expect(run(["visualize"], r.io)).toBe(1)
+    expect(r.err()).toContain(
+      "OldScenes: 型で書く形の定義（type XxxScenes = { basics: … }）は、読まない"
+    )
   })
 
   it("ファイルの並び: その全部を、書いた順に out へ", () => {

@@ -2,7 +2,9 @@
 
 [日本語](README.ja.md)
 
-A CLI that draws robustness diagrams from Robustive-ts Scenes definitions (`type XxxScenes = { basics: …; alternatives: …; goals: … }`).
+A CLI that draws robustness diagrams from Robustive-ts Scenes definitions (`const XxxScenes = { basics: …, alternatives: …, goals: … } satisfies Scenes`).
+
+> **Requires Robustive-ts 1.3.0 or later.** Only definitions written as values are read (`export const XxxScenes = { … } satisfies Scenes` and `export type XxxScenes = typeof XxxScenes`; each scene's value is `withValues<{ … }>()` or `empty`). Definitions written as types (`type XxxScenes = { basics: … }`, up to 1.2.0) are not read; the tool stops and tells you how to rewrite them.
 
 - Diagrams are SVG. You can view them as plain images on GitHub, in your editor's preview, or in a browser.
 - Each diagram file also stores the symbol positions as data, one element per line. When you move a symbol, the git diff shows only that line.
@@ -70,7 +72,7 @@ Each use case gets one diagram, `<usecase>.robustive.svg` (`signIn.robustive.svg
 
 | Argument                                       | Meaning                                                                                                                                                                                                                                                                  |
 | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `<scenes-file…>`                               | One or more TypeScript files that declare Scenes types                                                                                                                                                                                                                   |
+| `<scenes-file…>`                               | One or more TypeScript files that declare Scenes definitions                                                                                                                                                                                                             |
 | `--source <folder-or-file…>`                   | Behavior, frontend choreography, and screen code (`.ts`, `.tsx`, `.vue`). For a folder, everything under it is read. Reads arguments up to the next one that starts with `-`. Test files (`*.spec.*`, `*.test.*`) and `.d.ts` files are skipped |
 | `--project <tsconfig>`                         | Your project's `tsconfig.json`. Used to follow values and types across files                                                                                                                                                                                             |
 | `--trigger <name>`                             | Name of the function that starts a use case (default `trigger`). Use with `--source`                                                                                                                                                                                     |
@@ -552,7 +554,7 @@ The tool only reads your code; it never runs it. How to write code so the tool c
   | `navigateTo` is not called                                             | `（元の画面）` ("(the original screen)")                 |
   | The goal has the annotation `@boundary <name>`                         | That name, which takes priority over all of the above |
 
-Only calls where `<usecase>` in `R.<domain>.<usecase>` matches the name of the Scenes type (`signIn` for `SignInScenes`) are used.
+Only calls where `<usecase>` in `R.<domain>.<usecase>` matches the name of the Scenes definition (`signIn` for `SignInScenes`) are used.
 
 ### Java behaviors: how backend scenes connect
 
@@ -603,7 +605,7 @@ const FIX_STOCK = { domain: "shop", usecase: "restock", course: "alternatives", 
 
 ## Annotations
 
-Write these in the JSDoc of the Scenes type. Each one fills in something the tool can't read automatically.
+Write these in the JSDoc of the Scenes definition (above the scene's entry; `@entity` goes on a type declaration or on a field inside the type argument of `withValues`). Each one fills in something the tool can't read automatically.
 
 | Tag               | Where                                         | Meaning                                                                                                                                        |
 | ----------------- | --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -613,21 +615,22 @@ Write these in the JSDoc of the Scenes type. Each one fills in something the too
 | `@entity [name]`  | Type declarations, scene parameters           | Marks an entity. Without a name, the type name is used (on a parameter, the parameter name)                                                    |
 
 ```ts
-export type PlaceOrderScenes = {
+export const PlaceOrderScenes = {
   basics: {
     /** @boundary カートの画面 */
-    ユーザは注文ボタンを押す: { cartId: string }
-    システムは在庫を確かめる: {
+    ユーザは注文ボタンを押す: withValues<{ cartId: string }>(),
+    システムは在庫を確かめる: withValues<{
       /** @entity 在庫 */
       stock: { itemId: string; count: number }[]
-    }
-  }
+    }>()
+  },
   alternatives: {
     /** @from システムは在庫を確かめる */
-    在庫がない場合_システムは入荷待ちを案内する: Empty
-  }
+    在庫がない場合_システムは入荷待ちを案内する: empty
+  },
   goals: { … }
-}
+} satisfies Scenes
+export type PlaceOrderScenes = typeof PlaceOrderScenes
 ```
 
 (`カートの画面`: "cart screen"; `ユーザは注文ボタンを押す`: "the user presses the order button"; `システムは在庫を確かめる`: "the system checks the stock"; `在庫`: "stock"; `在庫がない場合_システムは入荷待ちを案内する`: "if out of stock_the system tells the user to wait for restocking".)

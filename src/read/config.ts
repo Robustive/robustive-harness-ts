@@ -394,10 +394,14 @@ export interface ConfigGroup {
 
 const byCode = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
 
-/** 定義（`<名前>Scenes` の型）があるファイルか。読めなければ、誤りにする（あとで、今までどおり言う） */
+/**
+ * 定義（`<名前>Scenes`）があるファイルか。読めなければ、誤りにする（あとで、今までどおり言う）。
+ * 型で書く形の定義しか無いファイルも、渡す（読まないので、あとで、直し方を言う誤りにする。SPEC 4.1 節）
+ */
 function hasDefinition(file: string): boolean {
   try {
-    return readScenesFile(file).usecases.length > 0
+    const result = readScenesFile(file)
+    return result.usecases.length > 0 || result.typeForms.length > 0
   } catch {
     return true
   }

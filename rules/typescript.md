@@ -44,42 +44,44 @@
 
 <!-- example: shared common src/domain/usecases/library/lendBook.ts -->
 ```ts
-import type { Empty } from "@robustive/robustive-ts"
+import { empty, withValues, type Scenes } from "@robustive/robustive-ts"
 
 /** 本を借りる */
-export type LendBookScenes = {
+export const LendBookScenes = {
   basics: {
-    ユーザは貸出ボタンを押す: { bookId: string }
-    システムは貸出の上限を確かめる: { bookId: string }
-    上限に達していない場合_システムは貸出を記録する: { bookId: string }
-  }
+    ユーザは貸出ボタンを押す: withValues<{ bookId: string }>(),
+    システムは貸出の上限を確かめる: withValues<{ bookId: string }>(),
+    上限に達していない場合_システムは貸出を記録する: withValues<{ bookId: string }>()
+  },
   alternatives: {
-    上限に達している場合_システムは返却を促す: Empty
-  }
+    上限に達している場合_システムは返却を促す: empty
+  },
   goals: {
-    システムは貸出の完了を表示する: Empty
-    システムは返却のお願いを表示する: Empty
+    システムは貸出の完了を表示する: empty,
+    システムは返却のお願いを表示する: empty
   }
-}
+} satisfies Scenes
+export type LendBookScenes = typeof LendBookScenes
 ```
 
 <!-- example: shared common src/domain/usecases/library/remindOverdue.ts -->
 ```ts
-import type { Empty } from "@robustive/robustive-ts"
+import { empty, withValues, type Scenes } from "@robustive/robustive-ts"
 
 /** 延滞の知らせを送る */
-export type RemindOverdueScenes = {
+export const RemindOverdueScenes = {
   basics: {
-    サービスは延滞を確かめる: Empty
-    延滞がある場合_システムは知らせを送る: { loanIds: string[] }
-  }
+    サービスは延滞を確かめる: empty,
+    延滞がある場合_システムは知らせを送る: withValues<{ loanIds: string[] }>()
+  },
   alternatives: {
-    システムは届かなかった知らせを記録する: { loanId: string }
-  }
+    システムは届かなかった知らせを記録する: withValues<{ loanId: string }>()
+  },
   goals: {
-    システムは送った数を記録する: { count: number }
+    システムは送った数を記録する: withValues<{ count: number }>()
   }
-}
+} satisfies Scenes
+export type RemindOverdueScenes = typeof RemindOverdueScenes
 ```
 
 画面の一覧（決まり 8）。
@@ -600,7 +602,7 @@ export default defineConfig({
 
 ### 理由
 
-注記は、Scenes の型の JSDoc に書く。コードから読めない所を補う。
+注記は、Scenes の定義の JSDoc（シーンの項目の上。`@entity` は、型の宣言か、`withValues` の型引数の中の項目の上）に書く。コードから読めない所を補う。
 
 | タグ | 付ける所 | 意味 |
 | --- | --- | --- |
@@ -617,26 +619,27 @@ export default defineConfig({
 
 <!-- example: annotations good src/domain/usecases/library/returnBook.ts -->
 ```ts
-import type { Empty } from "@robustive/robustive-ts"
+import { empty, withValues, type Scenes } from "@robustive/robustive-ts"
 
 /** @entity 本 */
 export type Book = { id: string; title: string }
 
 /** 返された本を受け付ける */
-export type ReturnBookScenes = {
+export const ReturnBookScenes = {
   basics: {
     /**
      * @actor 司書
      * @boundary 返却カウンター
      */
-    ユーザは返却を受け付ける: { bookId: string }
-    システムは返却を記録する: { book: Book }
-  }
-  alternatives: Empty
+    ユーザは返却を受け付ける: withValues<{ bookId: string }>(),
+    システムは返却を記録する: withValues<{ book: Book }>()
+  },
+  alternatives: empty,
   goals: {
-    システムは返却の完了を表示する: Empty
+    システムは返却の完了を表示する: empty
   }
-}
+} satisfies Scenes
+export type ReturnBookScenes = typeof ReturnBookScenes
 ```
 
 <!-- example: annotations good src/behaviors/returnBook.behavior.ts -->
@@ -665,21 +668,22 @@ export const returnBookBehavior = (
 
 <!-- example: from-as-escape bad src/domain/usecases/library/renewLoan.ts -->
 ```ts
-import type { Empty } from "@robustive/robustive-ts"
+import { empty, withValues, type Scenes } from "@robustive/robustive-ts"
 
 /** 貸出を延ばす */
-export type RenewLoanScenes = {
+export const RenewLoanScenes = {
   basics: {
-    ユーザは延長ボタンを押す: { loanId: string }
-    システムは予約を確かめる: { loanId: string }
-  }
-  alternatives: Empty
+    ユーザは延長ボタンを押す: withValues<{ loanId: string }>(),
+    システムは予約を確かめる: withValues<{ loanId: string }>()
+  },
+  alternatives: empty,
   goals: {
-    システムは延長の完了を表示する: Empty
+    システムは延長の完了を表示する: empty,
     /** @from システムは予約を確かめる */
-    システムは予約があることを表示する: Empty
+    システムは予約があることを表示する: empty
   }
-}
+} satisfies Scenes
+export type RenewLoanScenes = typeof RenewLoanScenes
 ```
 
 <!-- example: from-as-escape bad src/behaviors/renewRules.ts -->
@@ -720,19 +724,20 @@ export const reserved = () => R.library.renewLoan.goals.システムは予約が
 
 <!-- example: subjects-in-config good src/domain/usecases/library/shelveBook.ts -->
 ```ts
-import type { Empty } from "@robustive/robustive-ts"
+import { empty, withValues, type Scenes } from "@robustive/robustive-ts"
 
 /** 返された本を、棚に戻す */
-export type ShelveBookScenes = {
+export const ShelveBookScenes = {
   basics: {
-    司書は本を棚に戻す: { bookId: string }
-    システムは本の場所を記録する: { bookId: string }
-  }
-  alternatives: Empty
+    司書は本を棚に戻す: withValues<{ bookId: string }>(),
+    システムは本の場所を記録する: withValues<{ bookId: string }>()
+  },
+  alternatives: empty,
   goals: {
-    システムは棚に戻したことを表示する: Empty
+    システムは棚に戻したことを表示する: empty
   }
-}
+} satisfies Scenes
+export type ShelveBookScenes = typeof ShelveBookScenes
 ```
 
 <!-- example: subjects-in-config good src/behaviors/shelveBook.behavior.ts -->
@@ -770,23 +775,24 @@ export default defineConfig({
 
 <!-- example: english-scene-names good src/domain/usecases/library/reserveBook.ts -->
 ```ts
-import type { Empty } from "@robustive/robustive-ts"
+import { empty, withValues, type Scenes } from "@robustive/robustive-ts"
 
 /** Reserve a book */
-export type ReserveBookScenes = {
+export const ReserveBookScenes = {
   basics: {
-    userClicksReserveButton: { bookId: string }
-    backendChecksQueue: { bookId: string }
-    queueIsOpen_backendAddsReservation: { bookId: string }
-  }
+    userClicksReserveButton: withValues<{ bookId: string }>(),
+    backendChecksQueue: withValues<{ bookId: string }>(),
+    queueIsOpen_backendAddsReservation: withValues<{ bookId: string }>()
+  },
   alternatives: {
-    queueIsFull_backendRejectsReservation: Empty
-  }
+    queueIsFull_backendRejectsReservation: empty
+  },
   goals: {
-    frontendShowsReservation: Empty
-    frontendShowsQueueIsFull: Empty
+    frontendShowsReservation: empty,
+    frontendShowsQueueIsFull: empty
   }
-}
+} satisfies Scenes
+export type ReserveBookScenes = typeof ReserveBookScenes
 ```
 
 <!-- example: english-scene-names good src/behaviors/reserveBook.behavior.ts -->
@@ -835,37 +841,39 @@ export function ReservePage({ bookId }: { bookId: string }) {
 
 <!-- example: subject-not-listed bad src/domain/usecases/library/renewCard.ts -->
 ```ts
-import type { Empty } from "@robustive/robustive-ts"
+import { empty, type Scenes } from "@robustive/robustive-ts"
 
 /** 利用者カードを更新する */
-export type RenewCardScenes = {
+export const RenewCardScenes = {
   basics: {
-    ユーザーは更新ボタンを押す: Empty
-    システムはカードの期限を延ばす: Empty
-  }
-  alternatives: Empty
+    ユーザーは更新ボタンを押す: empty,
+    システムはカードの期限を延ばす: empty
+  },
+  alternatives: empty,
   goals: {
-    システムは新しい期限を表示する: Empty
+    システムは新しい期限を表示する: empty
   }
-}
+} satisfies Scenes
+export type RenewCardScenes = typeof RenewCardScenes
 ```
 
 goals のシーンの主語を、アクターにする（警告: goals のシーンの主語が、アクター（サービス）。バックエンドは／フロントエンドは に直す）。夜間の取り置きの取り消しを、Timer から始めるのは、アクターのサービス。取り消す処理は、システムの中なので、`バックエンドは取り置きを取り消す` と書く。
 
 <!-- example: goal-subject-actor bad src/domain/usecases/library/expireHold.ts -->
 ```ts
-import type { Empty } from "@robustive/robustive-ts"
+import { empty, type Scenes } from "@robustive/robustive-ts"
 
 /** 期限の過ぎた取り置きを、取り消す */
-export type ExpireHoldScenes = {
+export const ExpireHoldScenes = {
   basics: {
-    サービスは期限の過ぎた取り置きを探す: Empty
-  }
-  alternatives: Empty
+    サービスは期限の過ぎた取り置きを探す: empty
+  },
+  alternatives: empty,
   goals: {
-    サービスは取り置きを取り消す: Empty
+    サービスは取り置きを取り消す: empty
   }
-}
+} satisfies Scenes
+export type ExpireHoldScenes = typeof ExpireHoldScenes
 ```
 
 ### 見る検査

@@ -2,7 +2,7 @@
 
 正は [SPEC](../SPEC.md) の 8.5 節（細かい所は、案）。`check` の比べ方は [check.md](check.md)。ここは、手順と場合分けの詳しい説明。食い違ったら SPEC が正。根拠は [decisions/026](../decisions/026-separate-generate-update-check.md)。
 
-言葉: **シナリオ**は、Scenes のファイル 1 つ（= ユースケース 1 つ）。絞れる単位は、シナリオ（Scenes のファイルを、引数に渡す）。1 つのファイルに Scenes の型が 2 つ以上あれば、それぞれ図にする。
+言葉: **シナリオ**は、Scenes のファイル 1 つ（= ユースケース 1 つ）。絞れる単位は、シナリオ（Scenes のファイルを、引数に渡す）。1 つのファイルに Scenes の定義が 2 つ以上あれば、それぞれ図にする。
 
 ## 1. `visualize`
 

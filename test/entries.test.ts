@@ -192,11 +192,12 @@ export const bad = () => R.shop.restock.basics.システムは無いシーン()
     const scenes = join(dir, "signIn.ts")
     writeFileSync(
       scenes,
-      `export type SignInScenes = {
-  basics: { ユーザはサインインする: {}; システムはアカウントを確かめる: {} }
-  alternatives: {}
-  goals: { システムはサインインを終える: {} }
-}
+      `export const SignInScenes = {
+  basics: { ユーザはサインインする: empty, システムはアカウントを確かめる: empty },
+  alternatives: {},
+  goals: { システムはサインインを終える: empty }
+} satisfies Scenes
+export type SignInScenes = typeof SignInScenes
 `
     )
     const src = join(dir, "src")
@@ -318,11 +319,12 @@ describe("CLI の --entry", () => {
     const scenes = join(dir, "restock.ts")
     writeFileSync(
       scenes,
-      `export type RestockScenes = {
-  basics: { サービスは予定を確かめる: {}; システムは在庫に足す: {} }
-  alternatives: {}
-  goals: { システムは記録する: {} }
-}
+      `export const RestockScenes = {
+  basics: { サービスは予定を確かめる: empty, システムは在庫に足す: empty },
+  alternatives: {},
+  goals: { システムは記録する: empty }
+} satisfies Scenes
+export type RestockScenes = typeof RestockScenes
 `
     )
     const job = join(dir, "job.ts")

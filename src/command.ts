@@ -96,7 +96,7 @@ import {
   readContract,
   type ReadContractOptions
 } from "./read/contract/read.js"
-import { readScenesFile } from "./read/scenes.js"
+import { NO_DEFINITION_PROBLEM, readScenesFile, typeFormProblem } from "./read/scenes.js"
 import {
   DEFAULT_SUBJECTS,
   goalActorScenes,
@@ -144,7 +144,7 @@ export const USAGE = `使い方: robustive visualize <Scenes のファイル…>
                                  シーンのガワを言う。code.backend が "java" なら、バックエンドは、中立の形と、Java の
                                  型（毎回作り直す）と、振る舞いの骨組み（無いときだけ）を作る
 
-  <Scenes のファイル…>           Robustive-ts の Scenes の型を書いた TypeScript のファイル（1 つが、シナリオ 1 つ）
+  <Scenes のファイル…>           Robustive-ts の Scenes の定義（値で書く形。1.3.0 から）を書いた TypeScript のファイル（1 つが、シナリオ 1 つ）
   --source <フォルダかファイル…>  behavior、choreography、画面のコード（.ts、.tsx、.vue）。次の -- で始まる引数までを読む
   --project <tsconfig>           型の宣言の @entity と、移る先の画面の名前を、ファイルをまたいでたどるのに使う
   --trigger <名前>               始める関数の名前（既定は trigger）
@@ -823,7 +823,9 @@ function load(options: GenerateOptions, io: Io): LoadResult | null {
     }
     for (const w of result.warnings) io.stderr(`警告: ${file}: ${w}\n`)
     if (result.usecases.length === 0) {
-      io.stderr(`誤り: ${file}: Scenes の型（type XxxScenes = { basics: … }）が無い\n`)
+      io.stderr(
+        `誤り: ${file}: ${result.typeForms.length > 0 ? typeFormProblem(result.typeForms) : NO_DEFINITION_PROBLEM}\n`
+      )
       failed = true
     }
     for (const usecase of result.usecases) {
@@ -1865,7 +1867,9 @@ function runScaffold(args: readonly string[], io: Io): number {
     }
     for (const w of result.warnings) io.stderr(`警告: ${file}: ${w}\n`)
     if (result.usecases.length === 0) {
-      io.stderr(`誤り: ${file}: Scenes の型（type XxxScenes = { basics: … }）が無い\n`)
+      io.stderr(
+        `誤り: ${file}: ${result.typeForms.length > 0 ? typeFormProblem(result.typeForms) : NO_DEFINITION_PROBLEM}\n`
+      )
       code = 1
       continue
     }

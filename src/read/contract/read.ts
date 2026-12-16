@@ -30,6 +30,7 @@ import {
   RESPONSE_RESERVED_NAMES
 } from "../../core/contract/names.js"
 import { splitSceneName, type SubjectList } from "../../core/sceneName.js"
+import { definitionOf, sceneValueOf } from "../scenes.js"
 
 /**
  * 定義（requirements、シーンの型、入口の型、指示の型、アクターの種別と権限の表）から、中立の形を作る（SPEC 8.7 節。
@@ -921,7 +922,18 @@ class Reader {
     }
     const directiveNode = initializer.typeArguments?.[1]
     const scenesSymbol = this.aliased(this.checker.getSymbolAtLocation(scenesNode.typeName))
-    const scenesDeclaration: ts.Node = scenesSymbol?.declarations?.[0] ?? scenesNode
+    // 定義は、値で書く形（`const XxxScenes = { … } satisfies Scenes`。SPEC 4.1 節）
+    const valueDeclaration = scenesSymbol?.declarations?.find(ts.isVariableDeclaration)
+    const definition = valueDeclaration ? definitionOf(valueDeclaration) : null
+    if (!valueDeclaration || !definition) {
+      this.violate(
+        "シーンの型が、値で書く形の定義（export const XxxScenes = { basics: … } satisfies Scenes と、export type XxxScenes = typeof XxxScenes。Robustive-ts 1.3.0 から）を指していない",
+        scenesSymbol?.declarations?.[0] ?? scenesNode,
+        { scope, field: "" }
+      )
+      return undefined
+    }
+    const scenesDeclaration: ts.Node = valueDeclaration
     if (directiveNode) {
       const directiveSymbol = ts.isTypeReferenceNode(directiveNode)
         ? this.aliased(this.checker.getSymbolAtLocation(directiveNode.typeName))
@@ -942,6 +954,8 @@ class Reader {
         this.violate(`シーンの型に ${course} が無い`, scenesDeclaration, { scope, field: course })
         continue
       }
+      // `empty` と、ほかの式のコースは、シーンが無い（ほかの式は、定義の読み手が警告する）
+      if (definition.courses.get(course)?.kind !== "object") continue
       const courseType = this.checker.getTypeOfSymbol(courseSymbol)
       if (
         this.checker
@@ -1093,10 +1107,14 @@ class Reader {
     }
     this.checkName(name, declaration, ctx)
     const side = course === "goals" ? undefined : sides.get(name)
-    const params =
-      ts.isPropertySignature(declaration) && declaration.type
-        ? this.fromNode(declaration.type, ctx)
-        : this.fromType(this.checker.getTypeOfSymbol(symbol), ctx, declaration)
+    // 引数は、`withValues<T>()` の T。`empty` と、ほかの式（定義の読み手が警告する）は、引数の無いシーン（SPEC 4.1 節）
+    let params: Schema
+    if (ts.isPropertyAssignment(declaration)) {
+      const value = sceneValueOf(declaration.initializer)
+      params = value.kind === "withValues" ? this.fromNode(value.params, ctx) : EMPTY_OBJECT
+    } else {
+      params = this.fromType(this.checker.getTypeOfSymbol(symbol), ctx, declaration)
+    }
     const object = this.objectOf(params)
     if (!object) this.violate("シーンの引数が、物でない", declaration, ctx)
     else if (course === "goals") {

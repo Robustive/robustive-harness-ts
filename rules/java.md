@@ -48,24 +48,25 @@
 
 <!-- example: shared common src/domain/usecases/facility/bookRoom.ts -->
 ```ts
-import type { Empty } from "@robustive/robustive-ts"
+import { empty, withValues, type Scenes } from "@robustive/robustive-ts"
 
 /** 会議室を予約する */
-export type BookRoomScenes = {
+export const BookRoomScenes = {
   basics: {
-    ユーザは会議室を選ぶ: { roomId: string; slot: string }
-    バックエンドは空きを確かめる: { roomId: string; slot: string }
-    空いている場合_バックエンドは予約を記録する: { roomId: string; slot: string }
-  }
+    ユーザは会議室を選ぶ: withValues<{ roomId: string; slot: string }>(),
+    バックエンドは空きを確かめる: withValues<{ roomId: string; slot: string }>(),
+    空いている場合_バックエンドは予約を記録する: withValues<{ roomId: string; slot: string }>()
+  },
   alternatives: {
-    埋まっている場合_バックエンドは空いている部屋を探す: { slot: string }
-  }
+    埋まっている場合_バックエンドは空いている部屋を探す: withValues<{ slot: string }>()
+  },
   goals: {
-    フロントエンドは予約の完了を表示する: { reservationId: string }
-    埋まっている場合_フロントエンドは空いている部屋を並べる: { roomIds: string[] }
-    部屋が無い場合_フロントエンドは部屋が無いことを伝える: Empty
+    フロントエンドは予約の完了を表示する: withValues<{ reservationId: string }>(),
+    埋まっている場合_フロントエンドは空いている部屋を並べる: withValues<{ roomIds: string[] }>(),
+    部屋が無い場合_フロントエンドは部屋が無いことを伝える: empty
   }
-}
+} satisfies Scenes
+export type BookRoomScenes = typeof BookRoomScenes
 ```
 
 ## 1. シーンの処理を書くメソッドの名前は、シーンの名前のまま

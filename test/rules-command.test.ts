@@ -64,11 +64,12 @@ function runIn(cwd: string, argv: string[], source: RulesSource | null = SOURCE)
 
 const copyIn = (d: string, out = ".claude/rules"): string => join(d, out, RULES_FILE)
 
-const scenes = `export type OrderScenes = {
-  basics: { ユーザは押す: {}; システムは確かめる: {} }
-  alternatives: {}
-  goals: { システムは出す: {} }
-}
+const scenes = `export const OrderScenes = {
+  basics: { ユーザは押す: empty, システムは確かめる: empty },
+  alternatives: {},
+  goals: { システムは出す: empty }
+} satisfies Scenes
+export type OrderScenes = typeof OrderScenes
 `
 
 describe("rules sync と rules check（SPEC 8.3 節）", () => {
