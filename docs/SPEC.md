@@ -1,6 +1,6 @@
 # robustive-harness-ts の仕様
 
-最終更新: 2026-12-16（Java の雛形を、robustive-java（実行の仕組み）の形に合わせる。印の文字を、言語で揃える（1.2 節、8.4 節、8.7 節））
+最終更新: 2026-12-16（Java の `R` に、型の付いた `usecaseFrom` を足し、`R.Delegates` の `delegateFor` を外す（8.7 節））
 
 Robustive-ts の Scenes の定義から、ロバストネス図を作る CLI の、仕様と決定。「案」は、まだユーザーに確かめていない設計。「未確定」は、確かめるまで作らない所（10 節）。
 
@@ -778,6 +778,8 @@ robustive scaffold [<Scenes のファイル…>] [--config <ファイル>]
 - **雛形の形**（robustive-java の形。Robustive-ts 1.3.0 の流れに揃えたもの）:
   - **`R`**（`Robustive` を継ぐ。`R.<ドメイン>.<ユースケース>.<コース>.<シーン>(値)` で、流せる `Usecase` を作る）と、ユースケースごとの**コースの型**（`<Usecase>Courses`）を、道具が持つ層に作る。載せるのは、言語をまたぐユースケース。
   - **`R.Requirements`**（ユースケースごとの、`Scenario` の作り方）と **`R.Delegates`**（ユースケースごとの、振る舞いの作り方。`usecaseFrom` に渡す）は、**ドメインごとに入れ子**にする（ユーザーの決定。`new R.Delegates(new R.Delegates.Lending(…), …)`。`R` の呼び方、Robustive-ts の `requirements` と、同じ並び。組み立てを、ドメインごとに分けられる）。
+  - **`R` に、型の付いた `usecaseFrom` を作る**（ユーザーの決定。robustive-java の頼み）。`usecaseFrom(domain, usecase, course, sceneName, raw, R.Delegates)` が、`Optional<Usecase<?, ResponseDirective>>` を返す。名前で振り分け、そのユースケースの `Supplier` だけを呼び、型の付いたまま `set` する（実行の仕組みの `UsecaseFactory#usecaseFrom(course, sceneName, raw)` を使う）。HTTP の層は、指示の型を、実行時に確かめなくてよい。名前は、実行の仕組みの口と同じ（引数の型で、こちらが選ばれる）。
+  - **`R.Delegates` は、実行の仕組みの `DelegateProvider` を実装しない**（`delegateFor` を作らない。ユーザーの決定）。型の付いた口だけで使う。型の無い口（`Robustive#usecaseFrom(…, DelegateProvider)`）に、うっかり入る道を無くし、振り分けの表を 1 つにする。型の無い口は、ラムダか、自分で書いた `DelegateProvider` で、使える。
   - **入口の登録（`BehaviorRegistry`）と、口の束（`BehaviorDependencies`）は、作らない**（ユーザーの決定。`R.Delegates` が、名前から振る舞いを作る役を持つ。プロダクトの組み立ての所が、`R.Delegates` を手で書く。書き忘れは、コンパイルで落ちる）。
   - **振る舞いの枠**は、実行の仕組みの `ScenarioDelegate` を実装する。アクターは、コンストラクタで持たず、`next` と `entry` の引数で受けて、シーンごとのメソッドに渡す（型は、実行の仕組みの `Actor`。手で書く側が、プロダクトのアクターの型に見分ける）。`authorize` は、`actor.isAuthorizedTo(domain, usecase)`。入口の値の読み手（`入口の値_<シーン>`）は、今までどおり、枠が持つ（案）。
   - ユースケースの一覧（`UsecaseCatalog`）と権限の表（`UsecaseAuthorization`）は、ドメインとユースケースの名前の文字で引く（案。試作の、名前の組の型は、実行の仕組みに無い）。

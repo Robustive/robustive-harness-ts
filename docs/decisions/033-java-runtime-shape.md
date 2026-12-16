@@ -28,6 +28,17 @@ Java の実行の仕組みを、別のリポジトリ（robustive-java）が配�
 - `R` とコースの型は、ドメインの層の生成物（`<basePackage>.domain.usecases`）に置く。
 - 振る舞いの骨組みのコンストラクタは、口の束（`Deps`）だけを受ける（アクターは、引数で来る）。
 
+## 追記（2026-12-16）: 型の付いた `usecaseFrom` と、`delegateFor`
+
+robustive-java から、頼みが来た（そのリポジトリの `docs/handoff/to-robustive-harness-ts-typed-usecase-from.md`）。`R` に、`R.Delegates` を受けて `Optional<Usecase<?, ResponseDirective>>` を返す口を足す（足すことは、ユーザーが決めていた）。HTTP の層の `instanceof ResponseDirective` と、実行の仕組みの中の未検査のキャストを、通らなくなる。
+
+決めたこと（ユーザー）:
+
+1. **名前は、実行の仕組みの口と同じ `usecaseFrom`。** 比べた案は、別の名前（`typedUsecaseFrom` など）。同じ名前なら、呼ぶ側の 1 行を変えずに型が付く。
+2. **`R.Delegates` の `delegateFor`（`DelegateProvider` の実装）は、外す。** 頼みの案は、残す（どちらの口にも渡せる）。残すと、`delegateFor` が呼ばれるのは、型をわざと広げたときだけになり、`DelegateProvider` の型の変数で持つと、黙って型の無い口が選ばれる道が残る。生成物の中の振り分けの表も、2 つになる。外せば、道が 1 つになり、取り違えは、コンパイルの誤りになる。
+
+指示の型（`ResponseDirective`）は、道具が持つ層の型で、プロダクトに 1 つなので、返り値に書ける。
+
 ## 確かめたこと
 
 SPEC の 8.7 節と、[specifications/scaffold-java.md](../specifications/scaffold-java.md) に書く。
