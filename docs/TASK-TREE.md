@@ -1,6 +1,6 @@
 # TASK-TREE
 
-最終更新: 2026-12-16（robustive-java の返事が来た。Java の雛形を、その形に合わせる。印の文字を、言語で揃える（T-8.5））
+最終更新: 2026-12-16（Java の雛形を、robustive-java の形に合わせ、Java のコンパイルと試験を確かめた（T-8.5、T-8.6）。T-8 は、済み）
 
 状態: `[ ]` 未着手、`[~]` 進行中、`[x]` 完了、`[?]` ユーザーの確かめ待ち。節の番号は、`docs/SPEC.md` の節。作業の仕方の学びは `docs/LESSONS.md`、直ったが説明できていないことは `docs/UNRESOLVED.md` に書く（ここには溜めない）。
 
@@ -132,7 +132,7 @@
 - [x] T-8.3.1 図を初めて作る命令の名前を、`generate` から `visualize` に変えた（ユーザーの決定。2026-12-15。`scaffold` は、そのまま。古い名前は残さない。目次の印も新しい名前で書き、古い印は読み続ける）。Inspector と prototype-boilerplate の `gen:diagram` の行は、それぞれの側で直す。
 - [x] T-8.4 ガワに書く、分岐の return の形を、規約の文に足す
   - 決まり 12 として、SPEC の 4.9 節の表に足した（表に無かった決まり 11 も足した）。規約の文（`rules/typescript.md` の 12 節）と、例 3 つ（`shell-to-return`、`shell-left`、`shell-mark-changed`）を足した。入口と、読むだけの入口（GET）の表の書き方は、プロダクトの作りの決まりなので、この規約の文には載せない（4.9 節の決まり。prototype-boilerplate は、自分の規約の文に持っている）。
-- [~] T-8.5 Java の雛形と、Java の読み手（T-7.7。レビューの図を作る時点で要る）
+- [x] T-8.5 Java の雛形と、Java の読み手（T-7.7。レビューの図を作る時点で要る）
   - 分かったこと: 試作の道具は、Scenes だけでなく、TypeScript の behavior の入口の型（`Endpoints`）、権限の表、指示の型も読む。Java の枠が出そろうのは、エージェントが入口を書いたあと（雛形を流す → 入口と return を書く → もう一度流す）。
   - [x] シーンが動く側（ユーザー。2026-12-15）: 名前を正にする。`バックエンドは` → バックエンド（Java の枠に出す）。`フロントエンドは` とアクター → フロント。**Java のプロダクトでは、`システムは` のシーンは誤り**（`フロントエンドは`／`バックエンドは` に直すまで、雛形を作らない）。`@frontend` の注記は、持ち込まない。入口は、`バックエンドは` のシーンにだけ書ける。
   - [x] 作りの持ち主（ユーザー。2026-12-15）: Java の実行の仕組み（試作の `java/robustive`）は、**別のリポジトリが配る**（プロダクトでも、この道具でもない。まだ無いので、作る段が要る。指示書は `docs/handoff/robustive-java-runtime.md`）。中立の形（定義を読んだ結果の JSON）は、プロダクトのリポジトリに持つ。命令は、`scaffold` と `check` に入れる（増やさない）。
@@ -142,11 +142,12 @@
   - [x] アクターの入口と goals の主語（ユーザー。2026-12-15）: `ユーザ`／`user` のほかのアクターのシーンは、入口があればバックエンド、無ければフロント（`ユーザ`／`user` に入口があれば誤り）。goals の `システムは` も誤り。SPEC の 8.7 節に書き、実装した。見本に、タイマーから始まるユースケース（`サービスは…` が入口）を足した。
   - [x] Java の読み手と、Java の規約の文（ユーザー。2026-12-15）: 自分で書く字句の読み手（依存を足さない）。規約の文は、この道具に持ち、`rules sync` で配る。SPEC の 4.11 節、8.3 節、decisions/032 に書き、実装した（`src/core/javaBehavior.ts`、`rules/java.md`、`docs/specifications/reading-java.md`）。見本（`examples/app-java/diagrams/`）の図を目で見た。試作の Java の振る舞いに流すと、ユースケース 17 のうち 15 に線が出て、線は 48 本、読めなかった式は 0（サブエージェントの報告）。
   - [x] 返事が求めていた決定（ユーザー。2026-12-16）: `R.Requirements` と `R.Delegates` は、ドメインごとに入れ子。入口の登録（`BehaviorRegistry`）と口の束（`BehaviorDependencies`）は、作らない。印の場所の文字は、実行の仕組みが作る道の形（`<ドメイン>.<ユースケース>.<コース>.<シーン>`。Java の入口は `….endpoints.<コース>.<シーン>`）にし、TypeScript の印も揃える。SPEC の 1.2 節、8.4 節、8.7 節と decisions/033 に書いた。
-  - [~] 実装: 雛形を、robustive-java の形に合わせる。印の文字の形を変える（TypeScript も）。作った Java のコンパイルを、手元の JDK 25 で確かめる。
-  - [ ] robustive-java への返事（決めたこと、作りにくかった所、本物の雛形ができたこと）を、`docs/handoff/` に書く。
-- [~] T-8.6 通しの確かめ（要求 → Scenes → 雛形 → 図 → 実装 → `check`）
+  - [x] 実装（2026-12-16）: 雛形を、robustive-java の形に合わせた（`R`、コースの型、入れ子の `Requirements` と `Delegates`、`ScenarioDelegate` の枠）。印の文字の形を変えた（TypeScript も）。`yarn test` は 575 件。見本（`examples/app-java/java/`）を、robustive-java のソースと合わせて、JDK 25 の `javac` でコンパイルし（誤り 0）、試験 6 件が通るのを、自分で流して確かめた。ドメインを 1 つ足した写しでも、コンパイルが通る。
+  - [x] robustive-java への返事を書いた（`docs/handoff/robustive-java-scaffold-shape.md`。決めたこと、手本と違う所、確かめたこと）。ユーザーが、そのリポジトリのセッションに渡す。
+  - 残り（T-8 の外）: Gradle でのビルド（座標での依存）は、試していない。言語をまたぐユースケースが 1 つも無いときの `R` は、確かめていない。
+- [x] T-8.6 通しの確かめ（要求 → Scenes → 雛形 → 図 → 実装 → `check`）
   - [x] TypeScript／TypeScript（2026-12-15。prototype-boilerplate の写しで。写しは作業用のフォルダ。元のリポジトリは触っていない）: 仮のユースケースの Scenes を書く → 登録の 5 か所に足す → `scaffold`（5 つのファイル）→ 整形 → 型の検査と lint が通る → `check` が印を 5 つ言い、`--strict` は 1 → return と入口を書き入れる → 型の検査と lint が通る → `visualize` で図（基本コース、代替コース、2 つの goals の線が出る。画面が無いので、操作は「呼び出し箇所なし」の赤）→ `check` は 0 で、残りの印（フロントの `mutation` の 2 つ）を言う。
-  - [~] TypeScript／Java: 見本（`examples/app-java/`）で、定義 → `scaffold`（中立の形と Java）→ Java に return を書き入れる → 図（TypeScript の線と Java の線の足し合わせ）→ `check`、までを確かめた。Java のコンパイルと実行は、実行の仕組みのリポジトリを待つ。
+  - [x] TypeScript／Java（2026-12-16）: 見本（`examples/app-java/`）で、定義 → `scaffold`（中立の形と Java）→ Java に return を書き入れる → 図（TypeScript の線と Java の線の足し合わせ）→ `check`（0。印 6 つを言う）→ Java のコンパイル（JDK 25。robustive-java のソースと合わせて、誤り 0）→ 試験（JUnit。6 件が通る。入口から流す形と、シーンから流す形）。骨組みのまま（書き入れる前）のコンパイルも通る。
 
 ## T-7 書き方の決まりの正を、robustive-harness-ts に置く（robustive-java-poc の申し送り）
 
