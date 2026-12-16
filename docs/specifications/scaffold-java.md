@@ -1,6 +1,6 @@
 # `scaffold`（バックエンドが Java の雛形）の細かい所
 
-最終更新: 2026-12-17（`R` に、フロントの中だけのユースケースも載せる（`FrontendOnlyDelegate`））
+最終更新: 2026-12-17（枠の `authorize` を final にした。設定の `code.java.actorType` で、枠が、アクターをプロダクトの型に狭める）
 
 正は [`docs/SPEC.md`](../SPEC.md) の 8.7 節（と 1.2 節、8.4 節）。ここは、流れ、読むもの、中立の形の書式、止まる条件、Java に作るもの、言う文。根拠は [decisions/031](../decisions/031-scaffold-java.md) と [decisions/033](../decisions/033-java-runtime-shape.md)。見本は [examples/app-java](../../examples/app-java/)（設定、中立の形、作った Java をコミットしてある。試験が、作り直した結果と 1 バイトずつ比べる）。
 
@@ -244,7 +244,15 @@ Java の道具が持つ層: 18 ファイル（書いた 3、消した 1）、骨
   - 書く所の形: `new R.Delegates(new R.Delegates.Lending(() -> new BorrowBookBehavior(deps), …))`、`R.Requirements.plain().withLending(l -> l.withBorrowBook(…))`。組み立ての所（プロダクト）が、手で書く。ユースケースを足すと、渡していない部品が、コンパイルで落ちる。
 - **振る舞いの抽象クラス**: 実行の仕組みの `ScenarioDelegate<シーンの型, 指示>` を実装する。アクターは持たない。
   - バックエンドのシーンごとの abstract のメソッド（`<シーン>(<Usecase>.<シーン> scene, Actor actor)`）。入口ごとの abstract のメソッド（`入口_<シーン>(入口の値_<シーン> raw, Actor actor)`）と、入口の値の読み手（`入口の値_<シーン>`。項目ごとに `<項目>()`、`has_<項目>()`、`isNull_<項目>()`。入口の型は、実行の仕組みが持たない、プロダクトと雛形の役目なので、枠が持つ。案）。`Actor` は、実行の仕組みの `Actor`（手で書く側が、プロダクトのアクターの型に見分ける）。
-  - `authorize(actor, domain, usecase)` は `actor.isAuthorizedTo(domain, usecase)`。
+  - `authorize(actor, domain, usecase)` は **final** で、`actor.isAuthorizedTo(domain, usecase)`。
+  - **設定の `code.java.actorType`**（プロダクトのアクターの型の、パッケージつきの名前。たとえば `prototype.domain.actors.Actor`。既定は、無し）を書いたとき:
+    - abstract のメソッド（シーンごと、入口ごと）と、骨組みのメソッドの、アクターの引数の型が、その型になる。
+    - final の `next` と `entry` は、実行の仕組みの `Actor` で受け（`ScenarioDelegate` の形）、`private static <型> productActor(<実行の仕組みの Actor> actor)` で狭めてから、手書きのメソッドへ渡す。違う型なら `IllegalStateException("このプロダクトのアクターでない: " + actor.getClass().getName())`。`authorize` は、狭めない。
+    - 型の、終わりの名前が、実行の仕組みの `Actor` と同じ（`Actor`）なら、プロダクトの型を読み込み、実行の仕組みのほうを、パッケージつきで書く。
+    - 試験の骨組みは、`entry(…)` でなく、初めの入口のメソッド（`入口_<シーン>(new 入口の値_<シーン>(RawValues.empty()), null)`）を直に呼んで、`NotImplementedYet` を見る（道具は、プロダクトのアクターの作り方を知らないので、アクターは null。骨組みは、アクターに触る前に投げる）。
+    - 書いた名前が、Java の、パッケージつきの型の名前の形（`.` で区切った識別子が 2 つ以上。予約の語でない）でなければ、設定の誤りで止まる（2）。型が本当にあるかは、道具は見ない（Java のコンパイルで分かる）。
+    - `FrontendOnlyDelegate` は、狭めない（アクターを、権限の確かめにだけ使う）。
+    - 設定を足したり変えたりしても、もうある骨組み（手で書くファイル）は、書き換えない。引数の型は、手で直す（Java のコンパイルの誤りで、分かる）。
   - final の `next(to, actor, scenario)`: シーンの型への `switch`（`default` を書かない）。バックエンドのシーンは、手書きのメソッドへ。フロントのシーンは `ShouldNotRunHere`、goals は `IllegalStateException`（場所の文字は `Usecase.pathOf(scenario.domain(), scenario.usecase(), s)`）。
   - final の `entry(course, sceneName, raw, actor, scenario)`: `course + "/" + sceneName` で引く（コースとシーンの名前の両方で引く）。無い組は `SceneNotFound(Usecase.entryPathOf(…))`。入口がまだ無いユースケースは、読み手と、入口の abstract のメソッドが無く、`entry` は、どの組も `SceneNotFound` を投げる。javadoc は「入口は、まだ無い」と言う。
   - `just`、`withDirective`、（指示に `responseWith { statusCode }` があれば）`withStatus`。

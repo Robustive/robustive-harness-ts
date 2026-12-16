@@ -1,6 +1,6 @@
 # TASK-TREE
 
-最終更新: 2026-12-17（Java の `R` に、フロントの中だけのユースケースも載せた（T-8.9 の点 1）。点 3、点 4 は、確かめ待ち）
+最終更新: 2026-12-17（T-8.9 の点 3、点 4 が決まった（`authorize` は final、`code.java.actorType`）。仕様を書き、実装に入る）
 
 状態: `[ ]` 未着手、`[~]` 進行中、`[x]` 完了、`[?]` ユーザーの確かめ待ち。節の番号は、`docs/SPEC.md` の節。作業の仕方の学びは `docs/LESSONS.md`、直ったが説明できていないことは `docs/UNRESOLVED.md` に書く（ここには溜めない）。
 
@@ -122,7 +122,7 @@
 - [x] T-8.2.2 README を、英語（`README.md`）と日本語（`README.ja.md`）に分ける
 - [x] T-8.3 `gen:code` の TypeScript（T-6.2。behavior はガワだけ。return は、エージェントが書く）
   - 決まったこと（ユーザー。2026-12-15。SPEC には、前提がそろってから書く）: Robustive-ts は 1.2.0（型で書く）。作りの土台は、robustive-java-poc の生成の道具（`tools/scene-contract/`）を移して育てる。入口の表はコースごと、入口の本文の型は `RawOf`（prototype-boilerplate の形）。試験の置き場は、`test` フォルダにまとめるか、プロダクトのコードと並べるかを選べる。
-  - [x] 読むだけの入口を GET で呼ぶ形が、prototype-boilerplate の側で決まった（2026-12-15。指示書は `docs/handoff/prototype-boilerplate-get-entries.md`。返事は、prototype-boilerplate の `docs/handoff/robustive-harness-ts-get-entries.md`。正は、その SPEC の 3.13 節と D-46。ブランチ `template` の `8681405`）。雛形に効くこと: 呼ぶ側（`handOverToBackend` の 3 つの引数）と `entryFactory` は変わらない。GET の入口があるときだけ、behavior のファイルに `<ユースケース>Reads`（`as const satisfies ReadEntries<Z, E>`。リテラル）と、`src/implementation/shared/readEntries.ts` の `READ_ENTRIES` に 1 行が増える。既定は POST（指定が無ければ、表を出さない）。GET の入口の値は、平らな文字・数・真偽だけ。
+  - [x] 読むだけの入口を GET で呼ぶ形が、prototype-boilerplate の側で決まった（2026-12-15。指示書は `docs/handoff/prototype-boilerplate-get-entries.md`。返事は、`docs/handoff/robustive-harness-ts-get-entries.md`（2026-12-17 に、prototype-boilerplate から、このリポジトリに移した）。正は、その SPEC の 3.13 節と D-46。ブランチ `template` の `8681405`）。雛形に効くこと: 呼ぶ側（`handOverToBackend` の 3 つの引数）と `entryFactory` は変わらない。GET の入口があるときだけ、behavior のファイルに `<ユースケース>Reads`（`as const satisfies ReadEntries<Z, E>`。リテラル）と、`src/implementation/shared/readEntries.ts` の `READ_ENTRIES` に 1 行が増える。既定は POST（指定が無ければ、表を出さない）。GET の入口の値は、平らな文字・数・真偽だけ。
   - [x] どの入口を GET にするかの伝え方（ユーザー。2026-12-15）: 雛形は、表を出さない（全部 POST のガワ）。`<ユースケース>Reads` と `READ_ENTRIES` の 1 行は、エージェントか人が、規約の文（`rules/typescript.md` に書き方を載せる）に沿って書く。道具に、新しい印を足さない。
   - [x] 上書きの決まり（ユーザー。2026-12-15）: 持ち主で分ける。道具が持つファイルは毎回上書き、人やエージェントが書くファイルは無いときだけ作る。TypeScript は、behavior、choreography、試験の全部が「書くファイル」（足りないシーンのガワは、標準出力に言う。手で書いたコードを、道具は触らない）。Java は、試作のまま 2 つの層。SPEC の 1.2 節を、この言い方に直す（前提がそろってから）。
   - [x] 「まだ書いていない」の印（ユーザー。2026-12-15）: ガワは、素の `Error` を投げる（`throw new Error("NotImplementedYet: <ドメイン>.<ユースケース>/<シーン>")`。読み込み無し。プロダクトは、実行時にこの道具へ依存しない）。言葉は `NotImplementedYet`（ユーザーの決定。試作の `NotWritten` から変える。prototype-boilerplate にもとからある `notImplemented<…>()` とも、名前が離れる。Java の側も、移すときに揃える）。`check` が数えるのは、この形で、名前がその関数のユースケースとシーンに合うものだけ（もとからある「Not implemented」と取り違えない）。`check` は、残っている印を一覧で言い、`--strict` のときだけ 1。
@@ -161,7 +161,10 @@
   - [x] 点 1（ユーザー。2026-12-17）: フロントの中だけのユースケースも、`R` に載せる（`FrontendOnlyDelegate`）。SPEC の 8.7 節、`specifications/scaffold-java.md`、decisions/033 の追記に書いた。
   - [x] 点 1 の実装（2026-12-17）: `R` が登録し、`usecaseFrom` が `FrontendOnlyDelegate`（道具が持つ層）を渡す。`yarn test` は 600 件。見本を、robustive-java（`819981d`）のソースと合わせて、JDK 25 の `javac -Xlint:all` でコンパイルし（誤り 0）、試験 6 件が通り、見本の `catalog.searchBooks` で、権限の無いアクターは `NotAuthorized`、権限があれば `NoSuchScene`、`Scenario#complete` は、どちらでも 1 回、を確かめた。robustive-java が、`DelegateProvider` と型の無い口を消した（`819981d`）ので、仕様と生成物の文を合わせた。
   - 気づいたこと: 機械が混んでいるとき（ほかのセッションが動いていて、負荷が高いとき）、図を作る試験（`test/subjects.test.ts` の 1 件など）が、5 秒の時間切れで落ちることがある。単独では通る。
-  - [ ] 点 3（枠が、アクターをプロダクトの型に狭めない。試作: 設定で型を指せるほうがよい）と、点 4（枠の `authorize` を final に。試作: final のほうがよい）は、確かめ待ち。点 2（歩数の上限と時計）は、試作が、試験で使うかを見てから。点 5 は、困らない、とのこと。
+  - [x] 点 3、点 4（ユーザー。2026-12-17）: 枠の `authorize` は final。設定の `code.java.actorType` で、枠が、アクターをプロダクトの型に狭める。SPEC の 8.7 節、`specifications/scaffold-java.md`、decisions/033 の追記に書いた。
+  - [ ] 点 3、点 4 の実装と、確かめ
+  - 試作が、`97b6b97` で試しに流した結果（2026-12-17。試作の `docs/handoff/to-robustive-harness-ts.md` の 5 節）: 指示書の設定のままで読め、Java は 65 ファイル。完了のログは、足りる。気づき 4 つは、確かめ待ち: (1) フロントの試験の骨組みを作らない設定、(2) フロントのシーンが無いユースケースにも、フロントの試験の骨組みができる、(3)「登録が要る」が、登録済みのユースケースにも出る、(4)「鍵が読めないので、足りないガワを言えない」が 2 つ。
+  - 点 2（歩数の上限と時計）は、試作が、試験で使うかを見てから。点 5 は、困らない、とのこと。
 - [x] T-8.6 通しの確かめ（要求 → Scenes → 雛形 → 図 → 実装 → `check`）
   - [x] TypeScript／TypeScript（2026-12-15。prototype-boilerplate の写しで。写しは作業用のフォルダ。元のリポジトリは触っていない）: 仮のユースケースの Scenes を書く → 登録の 5 か所に足す → `scaffold`（5 つのファイル）→ 整形 → 型の検査と lint が通る → `check` が印を 5 つ言い、`--strict` は 1 → return と入口を書き入れる → 型の検査と lint が通る → `visualize` で図（基本コース、代替コース、2 つの goals の線が出る。画面が無いので、操作は「呼び出し箇所なし」の赤）→ `check` は 0 で、残りの印（フロントの `mutation` の 2 つ）を言う。
   - [x] TypeScript／Java（2026-12-16）: 見本（`examples/app-java/`）で、定義 → `scaffold`（中立の形と Java）→ Java に return を書き入れる → 図（TypeScript の線と Java の線の足し合わせ）→ `check`（0。印 6 つを言う）→ Java のコンパイル（JDK 25。robustive-java のソースと合わせて、誤り 0）→ 試験（JUnit。6 件が通る。入口から流す形と、シーンから流す形）。骨組みのまま（書き入れる前）のコンパイルも通る。

@@ -1,6 +1,6 @@
 # robustive-harness-ts の仕様
 
-最終更新: 2026-12-17（Java の `R` に、フロントの中だけのユースケースも載せる（8.7 節））
+最終更新: 2026-12-17（Java の枠の `authorize` を final にする。設定の `code.java.actorType` で、枠が、アクターをプロダクトの型に狭める（8.7 節））
 
 Robustive-ts の Scenes の定義から、ロバストネス図を作る CLI の、仕様と決定。「案」は、まだユーザーに確かめていない設計。「未確定」は、確かめるまで作らない所（10 節）。
 
@@ -794,7 +794,7 @@ robustive scaffold [<Scenes のファイル…>] [--config <ファイル>]
   - **`R` に、型の付いた `usecaseFrom` を作る**（ユーザーの決定。robustive-java の頼み）。`usecaseFrom(domain, usecase, course, sceneName, raw, R.Delegates)` が、`Optional<Usecase<?, ResponseDirective>>` を返す。名前で振り分け、そのユースケースの `Supplier` だけを呼び、型の付いたまま `set` する（実行の仕組みの `UsecaseFactory#usecaseFrom(course, sceneName, raw)` を使う）。HTTP の層は、指示の型を、実行時に確かめなくてよい。名前から `Usecase` を作る口は、これだけ（実行の仕組みの、型の無い口と `DelegateProvider` は、robustive-java の `819981d` で消えた）。
   - **`R.Delegates` は、ただの record**（`delegateFor` を作らない。ユーザーの決定）。`R` の `usecaseFrom` にだけ渡す。振り分けの表は、`usecaseFrom` の 1 つ。
   - **入口の登録（`BehaviorRegistry`）と、口の束（`BehaviorDependencies`）は、作らない**（ユーザーの決定。`R.Delegates` が、名前から振る舞いを作る役を持つ。プロダクトの組み立ての所が、`R.Delegates` を手で書く。書き忘れは、コンパイルで落ちる）。
-  - **振る舞いの枠**は、実行の仕組みの `ScenarioDelegate` を実装する。アクターは、コンストラクタで持たず、`next` と `entry` の引数で受けて、シーンごとのメソッドに渡す（型は、実行の仕組みの `Actor`。手で書く側が、プロダクトのアクターの型に見分ける）。`authorize` は、`actor.isAuthorizedTo(domain, usecase)`。入口の値の読み手（`入口の値_<シーン>`）は、今までどおり、枠が持つ（案）。
+  - **振る舞いの枠**は、実行の仕組みの `ScenarioDelegate` を実装する。アクターは、コンストラクタで持たず、`next` と `entry` の引数で受けて、シーンごとのメソッドに渡す。**設定の `code.java.actorType`（プロダクトのアクターの型の、パッケージつきの名前）を書けば、枠が、その型に狭めてから渡す**（ユーザーの決定。robustive-java-poc の頼み。違う型のアクターなら `IllegalStateException`）。書かなければ、実行の仕組みの `Actor` のまま渡す（手で書く側が、見分ける）。**`authorize` は final**（ユーザーの決定）で、`actor.isAuthorizedTo(domain, usecase)`。権限の確かめを、手で書く側が、上書きで外せない。入口の値の読み手（`入口の値_<シーン>`）は、今までどおり、枠が持つ（案）。
   - ユースケースの一覧（`UsecaseCatalog`）と権限の表（`UsecaseAuthorization`）は、ドメインとユースケースの名前の文字で引く（案。試作の、名前の組の型は、実行の仕組みに無い）。
 - **設定の欄**（案）:
 
@@ -810,6 +810,7 @@ code: {
     contract: "contract/scenes.json",
     basePackage: "prototype",
     runtimePackage: "io.github.robustive",
+    actorType: "example.library.domain.actors.Actor", // 書けば、枠が、アクターをこの型に狭めて渡す。既定は、無し
     domainGenerated: "java/domain/src/generated/java",
     applicationGenerated: "java/application/src/generated/java",
     applicationMain: "java/application/src/main/java",
