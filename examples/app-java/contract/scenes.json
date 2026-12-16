@@ -9,7 +9,7 @@
           "frontendOnly": true,
           "definedAt": {
             "file": "src/domain/usecases/catalog/searchBooks.ts",
-            "line": 5
+            "line": 6
           },
           "description": "usecase: 本を探す（手元の目録だけで絞る。バックエンドを呼ばない）",
           "courses": {
@@ -42,7 +42,7 @@
           "frontendOnly": false,
           "definedAt": {
             "file": "src/domain/usecases/lending/borrowBook.ts",
-            "line": 4
+            "line": 6
           },
           "description": "usecase: 本を借りる（会員が、棚の本を借りる。貸し出し中なら、予約になる）",
           "courses": {
@@ -52,7 +52,7 @@
                 "side": "frontend",
                 "definedAt": {
                   "file": "src/domain/usecases/lending/borrowBook.ts",
-                  "line": 7
+                  "line": 9
                 },
                 "description": "会員が、本の画面で「借りる」を押す",
                 "params": {
@@ -73,7 +73,7 @@
                 "side": "backend",
                 "definedAt": {
                   "file": "src/domain/usecases/lending/borrowBook.ts",
-                  "line": 8
+                  "line": 10
                 },
                 "params": {
                   "type": "object",
@@ -99,7 +99,7 @@
                 "side": "backend",
                 "definedAt": {
                   "file": "src/domain/usecases/lending/borrowBook.ts",
-                  "line": 11
+                  "line": 13
                 },
                 "params": {
                   "type": "object",
@@ -128,7 +128,7 @@
                 "name": "フロントエンドは貸し出しを表示する",
                 "definedAt": {
                   "file": "src/domain/usecases/lending/borrowBook.ts",
-                  "line": 18
+                  "line": 20
                 },
                 "params": {
                   "type": "object",
@@ -147,7 +147,7 @@
                 "name": "貸し出し中の場合_フロントエンドは予約の順番を表示する",
                 "definedAt": {
                   "file": "src/domain/usecases/lending/borrowBook.ts",
-                  "line": 19
+                  "line": 21
                 },
                 "params": {
                   "type": "object",
@@ -233,7 +233,7 @@
           "frontendOnly": false,
           "definedAt": {
             "file": "src/domain/usecases/lending/returnBook.ts",
-            "line": 5
+            "line": 6
           },
           "description": "usecase: 本を返す（入口は、まだ書いていない）",
           "courses": {
@@ -243,7 +243,7 @@
                 "side": "frontend",
                 "definedAt": {
                   "file": "src/domain/usecases/lending/returnBook.ts",
-                  "line": 7
+                  "line": 8
                 },
                 "params": {
                   "type": "object",
@@ -263,7 +263,7 @@
                 "side": "backend",
                 "definedAt": {
                   "file": "src/domain/usecases/lending/returnBook.ts",
-                  "line": 8
+                  "line": 9
                 },
                 "params": {
                   "type": "object",
@@ -285,7 +285,7 @@
                 "name": "フロントエンドは返却を表示する",
                 "definedAt": {
                   "file": "src/domain/usecases/lending/returnBook.ts",
-                  "line": 12
+                  "line": 13
                 },
                 "params": {
                   "type": "object",
@@ -309,7 +309,7 @@
           "frontendOnly": false,
           "definedAt": {
             "file": "src/domain/usecases/lending/remindOverdueLoans.ts",
-            "line": 6
+            "line": 8
           },
           "description": "usecase: 延滞を知らせる（毎朝のタイマーから、サービスが始める。画面は無い。アクターのシーン自身が、入口）",
           "courses": {
@@ -319,7 +319,7 @@
                 "side": "backend",
                 "definedAt": {
                   "file": "src/domain/usecases/lending/remindOverdueLoans.ts",
-                  "line": 9
+                  "line": 11
                 },
                 "description": "毎朝のタイマーが、サービスを起こす（入口があるので、バックエンドで動く）",
                 "params": {
@@ -340,7 +340,7 @@
                 "side": "backend",
                 "definedAt": {
                   "file": "src/domain/usecases/lending/remindOverdueLoans.ts",
-                  "line": 10
+                  "line": 12
                 },
                 "params": {
                   "type": "object",
@@ -383,7 +383,7 @@
                 "side": "backend",
                 "definedAt": {
                   "file": "src/domain/usecases/lending/remindOverdueLoans.ts",
-                  "line": 20
+                  "line": 22
                 },
                 "params": {
                   "type": "object",
@@ -404,7 +404,7 @@
                 "name": "バックエンドは送った督促の数を返す",
                 "definedAt": {
                   "file": "src/domain/usecases/lending/remindOverdueLoans.ts",
-                  "line": 23
+                  "line": 25
                 },
                 "params": {
                   "type": "object",
@@ -423,7 +423,7 @@
                 "name": "延滞が無い場合_バックエンドは確かめた日を返す",
                 "definedAt": {
                   "file": "src/domain/usecases/lending/remindOverdueLoans.ts",
-                  "line": 24
+                  "line": 26
                 },
                 "params": {
                   "type": "object",

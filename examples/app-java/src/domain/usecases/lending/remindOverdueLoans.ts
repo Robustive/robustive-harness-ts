@@ -1,5 +1,7 @@
-import { withValues, type Scenes } from "@lib/robustive"
+import { Scenario, type Scenes, withValues } from "@lib/robustive"
 import type { BookId, MemberId } from "@domain/models/book"
+import type { ResponseDirective } from "@domain/usecases/directive"
+
 /**
  * usecase: 延滞を知らせる（毎朝のタイマーから、サービスが始める。画面は無い。アクターのシーン自身が、入口）
  */
@@ -25,3 +27,10 @@ export const RemindOverdueLoansScenes = {
   }
 } satisfies Scenes
 export type RemindOverdueLoansScenes = typeof RemindOverdueLoansScenes
+
+export class RemindOverdueLoansScenario extends Scenario<
+  RemindOverdueLoansScenes,
+  ResponseDirective
+> {
+  static readonly scenes = RemindOverdueLoansScenes
+}

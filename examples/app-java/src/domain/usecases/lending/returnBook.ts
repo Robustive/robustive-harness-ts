@@ -1,5 +1,6 @@
-import { empty, withValues, type Scenes } from "@lib/robustive"
+import { empty, Scenario, type Scenes, withValues } from "@lib/robustive"
 import type { BookId } from "@domain/models/book"
+import type { ResponseDirective } from "@domain/usecases/directive"
 
 /** usecase: 本を返す（入口は、まだ書いていない） */
 export const ReturnBookScenes = {
@@ -13,3 +14,7 @@ export const ReturnBookScenes = {
   }
 } satisfies Scenes
 export type ReturnBookScenes = typeof ReturnBookScenes
+
+export class ReturnBookScenario extends Scenario<ReturnBookScenes, ResponseDirective> {
+  static readonly scenes = ReturnBookScenes
+}

@@ -1,6 +1,6 @@
 # 指示書: 試作（robustive-java-poc）で、robustive-harness-ts の `scaffold` と `check` を使う
 
-最終更新: 2026-12-16（`R` の、型の付いた `usecaseFrom` を足した（5 節の表））
+最終更新: 2026-12-17（定義は、値で書く形（Robustive-ts 1.3.0 から）だけを読む。`project` の例を直した（3 節、4.0 節））
 
 - 宛先: robustive-java-poc（フロントが TypeScript、バックエンドが Java の試作）のセッション
 - 出どころ: robustive-harness-ts（ユーザーの手元では、試作の隣の `robustive-d/`。`git@github.com:Robustive/robustive-harness-ts.git` の main）
@@ -42,7 +42,7 @@ import { defineConfig } from "robustive-harness-ts"
 export default defineConfig({
   usecases: "src/domain/usecases", // 直下のフォルダが、ドメイン
   source: ["src/implementation"], // 図のために読む TypeScript（振る舞い、画面）。試作の作りに合わせて直す
-  project: "tsconfig.json", // 引数の型を、型の検査器で辿る（code.backend が "java" なら必須）。定義と behavior を含む tsconfig を指す
+  project: "tsconfig.test.json", // 引数の型を、型の検査器で辿る（code.backend が "java" なら必須）。定義と behavior を含む tsconfig を指す
   out: "diagrams", // 図と目次の置き場
   subjects: { actors: ["ChatMaster"] }, // 既定の主語（ユーザ、サービス、フロントエンド、バックエンド）に足すもの
   code: {
@@ -52,11 +52,31 @@ export default defineConfig({
 })
 ```
 
-- 試作の `tsconfig.json` は、参照の束（`tsc -b`）かもしれない。`project` には、`src/domain` と `src/implementation/shared/behaviors` を、型まで辿れる tsconfig を指す。
+- 試作の `tsconfig.json` は、参照の束（`files: []`）なので、型を辿れない。`project` には、`src/domain` と `src/implementation/shared/behaviors` を、型まで辿れる tsconfig を指す。試作の写しでは、`tsconfig.test.json` で辿れた（2026-12-17 に確かめた）。
 - 定義の置き場の既定: `src/domain/usecases/index.ts`（`requirements`）、`src/domain/usecases/directive.ts`、`src/domain/actors/usecaseAuthorization.ts`（`ActorKind`、`USECASE_AUTHORIZATION`）、`src/implementation/shared/behaviors/<ドメイン>/<ユースケース>.behavior.ts`（入口の型）。試作と同じ。
 - 欄の一覧は `README.ja.md` の「設定のファイル」。
 
 ## 4. 先に直すこと（直さないと、`scaffold` が止まる）
+
+### 4.0 Robustive-ts は 1.3.0 以上で、定義は値で書く形
+
+この道具は、**値で書く定義だけを読む**（Robustive-ts 1.3.0 からの形。2026-12-17 のユーザーの決定。この道具の SPEC 4.1 節）。型で書く形（`type XxxScenes = { basics: … }`）のファイルは、直し方を言って、1 で止まる。
+
+```ts
+export const PostMessageScenes = {
+  basics: { ユーザは発言を送る: withValues<{ body: string }>(), … },
+  alternatives: empty,
+  goals: { … }
+} satisfies Scenes
+export type PostMessageScenes = typeof PostMessageScenes
+
+export class PostMessageScenario extends Scenario<PostMessageScenes, ResponseDirective> {
+  static readonly scenes = PostMessageScenes
+}
+```
+
+- ユースケースの一覧（`src/domain/usecases/index.ts` の `requirements`）は、`postMessage: PostMessageScenario`（`Scenario` を継ぐクラス）の形だけを読む。前の形（`Scenario<PostMessageScenes, ResponseDirective>` を直に書く）は、止まる。
+- 試作は、Robustive-ts を 1.4.0 に上げている途中（2026-12-17 に見た、作業中の状態）。その状態の写しで `scaffold` を流すと、定義と一覧を読めて、4.1 節の誤り（主語が `システム` の 61 件と、その続きの「入口が、動く側を決められないシーンにある」の 14 件）で止まった。ここまでは、見込みどおり。
 
 ### 4.1 `システムは` を、`バックエンドは`／`フロントエンドは` に直す
 

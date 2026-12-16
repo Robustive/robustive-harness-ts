@@ -60,6 +60,8 @@ export type CourseNode =
 export interface DefinitionNode {
   readonly typeName: string
   readonly declaration: ts.VariableDeclaration
+  /** 定義の物の文字（`satisfies`、`as const`、括弧を外したもの） */
+  readonly literal: ts.ObjectLiteralExpression
   /** 書いてあるコースだけ */
   readonly courses: ReadonlyMap<Course, CourseNode>
 }
@@ -124,7 +126,7 @@ export function definitionOf(declaration: ts.VariableDeclaration): DefinitionNod
     }
   }
   if (!hasBasics) return null
-  return { typeName, declaration, courses }
+  return { typeName, declaration, literal, courses }
 }
 
 /** ファイルの、値で書いた定義（書かれた順）と、型で書く形の定義の名前 */

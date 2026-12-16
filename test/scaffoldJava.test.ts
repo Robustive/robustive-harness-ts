@@ -255,7 +255,7 @@ describe("シーンが動く側（名前の主語。SPEC 8.7 節）", () => {
     expect(r.code).toBe(1)
     expect(r.err).toContain("誤り: Java に直せない型か、名前の問題がある（1 件）:\n")
     expect(r.err).toContain(
-      `  src/domain/usecases/lending/returnBook.ts:8: 主語が「システム」（動く側を言わない、システム）。`
+      `  src/domain/usecases/lending/returnBook.ts:9: 主語が「システム」（動く側を言わない、システム）。`
     )
     expect(r.err).toContain("— lending.returnBook.basics.システムは返却を記録する")
     expect(existsSync(join(d, "contract"))).toBe(false)
@@ -596,8 +596,72 @@ describe("止まる条件（線の外の型、名前。全部を集めて言う�
       expect(r.err).toContain(reason)
     }
     expect(r.err).toContain(
-      "src/domain/usecases/lending/returnBook.ts:8: タプル — lending.returnBook.basics.バックエンドは返却を記録する（項目 pair）"
+      "src/domain/usecases/lending/returnBook.ts:9: タプル — lending.returnBook.basics.バックエンドは返却を記録する（項目 pair）"
     )
+  })
+
+  it("requirements の前の形（Scenario<…> を直に書く。1.2.0 まで）は、読まない。直し方を言って 1（何も書かない）", () => {
+    const d = setup()
+    edit(
+      join(d, USECASES, "index.ts"),
+      "    returnBook: ReturnBookScenario,",
+      "    returnBook: Scenario<ReturnBookScenes, ResponseDirective>,"
+    )
+    const r = scaffold(d)
+    expect(r.code).toBe(1)
+    expect(r.err).toContain(
+      "  src/domain/usecases/index.ts:14: ユースケースが、前の形（Scenario<…> を直に書く。Robustive-ts 1.2.0 まで）。読まない。Scenario<シーンの型, 指示の型> を継ぐクラスの名前（export class XxxScenario extends Scenario<XxxScenes, 指示の型> { static readonly scenes = XxxScenes } を定義のファイルに書き、requirements には xxx: XxxScenario と書く。Robustive-ts 1.3.0 の形）に直す — lending.returnBook"
+    )
+    expect(existsSync(join(d, "contract"))).toBe(false)
+  })
+
+  it("requirements の項目の値が、Scenario を継ぐクラスでなければ、1", () => {
+    const d = setup()
+    edit(
+      join(d, USECASES, "lending/returnBook.ts"),
+      "export class ReturnBookScenario extends Scenario<ReturnBookScenes, ResponseDirective> {",
+      "export class ReturnBookScenario {"
+    )
+    const r = scaffold(d)
+    expect(r.code).toBe(1)
+    expect(r.err).toContain(
+      "  src/domain/usecases/index.ts:14: ユースケースが、Scenario<シーンの型, 指示の型> を継ぐクラスの名前（"
+    )
+  })
+
+  it("Scenario を継ぐクラスに static readonly scenes が無ければ、1", () => {
+    const d = setup()
+    edit(
+      join(d, USECASES, "lending/returnBook.ts"),
+      "  static readonly scenes = ReturnBookScenes\n",
+      "  readonly scenes = ReturnBookScenes\n"
+    )
+    const r = scaffold(d)
+    expect(r.code).toBe(1)
+    expect(r.err).toMatch(
+      /src\/domain\/usecases\/lending\/returnBook\.ts:\d+: Scenario を継ぐクラス ReturnBookScenario に、static readonly scenes（= シーンの定義の値）が無い — lending\.returnBook/
+    )
+    expect(existsSync(join(d, "contract"))).toBe(false)
+  })
+
+  it("static readonly scenes が、シーンの型と違う定義を指していれば、1", () => {
+    const d = setup()
+    edit(
+      join(d, USECASES, "lending/returnBook.ts"),
+      'import type { ResponseDirective } from "@domain/usecases/directive"\n',
+      'import type { ResponseDirective } from "@domain/usecases/directive"\nimport { BorrowBookScenes } from "./borrowBook"\n'
+    )
+    edit(
+      join(d, USECASES, "lending/returnBook.ts"),
+      "  static readonly scenes = ReturnBookScenes\n",
+      "  static readonly scenes = BorrowBookScenes\n"
+    )
+    const r = scaffold(d)
+    expect(r.code).toBe(1)
+    expect(r.err).toContain(
+      "Scenario を継ぐクラスの static readonly scenes（BorrowBookScenes）が、シーンの型（ReturnBookScenes）の定義と違う（static readonly scenes = ReturnBookScenes にする） — lending.returnBook"
+    )
+    expect(existsSync(join(d, "contract"))).toBe(false)
   })
 
   it("Java の名前にならない名前（予約の語、record のメソッド）は、止まる", () => {

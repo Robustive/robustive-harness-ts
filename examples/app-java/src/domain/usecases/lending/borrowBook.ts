@@ -1,5 +1,7 @@
-import { withValues, type Scenes } from "@lib/robustive"
+import { Scenario, type Scenes, withValues } from "@lib/robustive"
 import type { Availability, BookId, Loan, MemberId } from "@domain/models/book"
+import type { ResponseDirective } from "@domain/usecases/directive"
+
 /** usecase: 本を借りる（会員が、棚の本を借りる。貸し出し中なら、予約になる） */
 export const BorrowBookScenes = {
   basics: {
@@ -27,3 +29,7 @@ export const BorrowBookScenes = {
   }
 } satisfies Scenes
 export type BorrowBookScenes = typeof BorrowBookScenes
+
+export class BorrowBookScenario extends Scenario<BorrowBookScenes, ResponseDirective> {
+  static readonly scenes = BorrowBookScenes
+}

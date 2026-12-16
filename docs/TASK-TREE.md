@@ -1,6 +1,6 @@
 # TASK-TREE
 
-最終更新: 2026-12-17（Robustive-ts 1.3.0 からの、値で書く定義に合わせる（T-8.8）。仕様を書き、実装に入る）
+最終更新: 2026-12-17（定義は、値で書く形（Robustive-ts 1.3.0 から）だけを読むようにした（T-8.8。済み））
 
 状態: `[ ]` 未着手、`[~]` 進行中、`[x]` 完了、`[?]` ユーザーの確かめ待ち。節の番号は、`docs/SPEC.md` の節。作業の仕方の学びは `docs/LESSONS.md`、直ったが説明できていないことは `docs/UNRESOLVED.md` に書く（ここには溜めない）。
 
@@ -150,11 +150,13 @@
   - [x] 実装（2026-12-16。`src/core/contract/javaWrite.ts`、試験、見本）。`yarn test` は 578 件。見本を、robustive-java（`a2798e9`）のソースと合わせて、JDK 25 の `javac -Xlint:all` でコンパイルし（誤り 0）、試験 6 件が通り、動きの表（名前が null・登録に無い → 空、`Supplier` は見つかった 1 つだけ、`delegates` が null → `NullPointerException`、`R.Delegates` は `DelegateProvider` に渡せない）を確かめた。`rules/java.md` は、触れる所が無く、そのまま。
   - [x] robustive-java への返事を書いた（`docs/handoff/robustive-java-typed-usecase-from.md`）。先の返事と、試作向けの指示書も、合わせた。ユーザーが渡す。
   - 残り: 同じドメインに、ユースケース `foo` と `fooFactory` があると、`R` のフィールドの名前が重なる（止める検査が無い。「Java に書けない所」に足すかは、確かめ待ち）。言語をまたぐユースケースが 0 のときの `R` の Java のコンパイルは、確かめていない。
-- [ ] T-8.8 定義は、値で書く形（Robustive-ts 1.3.0 から）だけを読む（2026-12-17。Robustive-ts が 1.4.0 になった、の知らせから）
+- [x] T-8.8 定義は、値で書く形（Robustive-ts 1.3.0 から）だけを読む（2026-12-17。Robustive-ts が 1.4.0 になった、の知らせから）
   - 分かったこと: 1.4.0 は `ScenarioDelegateWrapper` を足しただけで、響かない。響くのは 1.3.0（Scenes を値で書く）。prototype-boilerplate（1.4.0）の写しで、今の道具は、定義を読めずに止まった。Inspector（^1.2.0）と robustive-java-poc（1.2.0）は、型の形のまま。
   - [x] 決まったこと（ユーザー。2026-12-17）: 読むのは、値の形だけ（型の形は、読まない）。文書と見本は、値の形に書き直す。SPEC の 4.1 節、decisions/034 に書いた。
-  - [ ] 実装（定義の読み手 3 つ、試験の見本、`examples/` の定義、`rules/typescript.md`、README 2 つ）。図の見本が 1 バイトも変わらないこと、prototype-boilerplate の写しで読めることを確かめる
-  - [ ] 試作向けの指示書に、段を足す（Robustive-ts を上げて、定義を書き直す）
+  - [x] 実装（2026-12-17）: 定義の読み手 3 つ、試験の見本、`examples/` の定義、`rules/typescript.md` と `rules/java.md` の例、README 2 つ。`yarn test` は 596 件。図、目次、Java の生成物は、1 バイトも変わらない（`examples/app-java/contract/scenes.json` は、定義の行番号だけ）。prototype-boilerplate（1.4.0）の写しで、定義を読めて図が出て、TypeScript の雛形も、今までどおり動いた。
+  - [x] Java 向けの読み手は、ユースケースの一覧（`requirements`）を、`Scenario` を継ぐクラス（`static readonly scenes` を持つ）から読む（案。1.3.0 の形だけ、の帰結。`specifications/scaffold-java.md`、decisions/034）。robustive-java-poc の作業中の状態（1.4.0 に上げている途中）の写しで、定義と一覧を読めて、主語の誤り（既知）で止まるのを確かめた。
+  - [x] 試作向けの指示書に、4.0 節を足し、`project` の例を直した（試作の `tsconfig.json` は、型を辿れない。`tsconfig.test.json` で辿れた）。
+  - 残り（このリポジトリの外）: Inspector（^1.2.0）は、Robustive-ts を上げて定義を書き直すまで、この版を使えない。プロダクトの規約の写しは、`rules sync` で写し直す。
 - [x] T-8.6 通しの確かめ（要求 → Scenes → 雛形 → 図 → 実装 → `check`）
   - [x] TypeScript／TypeScript（2026-12-15。prototype-boilerplate の写しで。写しは作業用のフォルダ。元のリポジトリは触っていない）: 仮のユースケースの Scenes を書く → 登録の 5 か所に足す → `scaffold`（5 つのファイル）→ 整形 → 型の検査と lint が通る → `check` が印を 5 つ言い、`--strict` は 1 → return と入口を書き入れる → 型の検査と lint が通る → `visualize` で図（基本コース、代替コース、2 つの goals の線が出る。画面が無いので、操作は「呼び出し箇所なし」の赤）→ `check` は 0 で、残りの印（フロントの `mutation` の 2 つ）を言う。
   - [x] TypeScript／Java（2026-12-16）: 見本（`examples/app-java/`）で、定義 → `scaffold`（中立の形と Java）→ Java に return を書き入れる → 図（TypeScript の線と Java の線の足し合わせ）→ `check`（0。印 6 つを言う）→ Java のコンパイル（JDK 25。robustive-java のソースと合わせて、誤り 0）→ 試験（JUnit。6 件が通る。入口から流す形と、シーンから流す形）。骨組みのまま（書き入れる前）のコンパイルも通る。

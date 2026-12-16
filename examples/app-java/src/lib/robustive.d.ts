@@ -18,10 +18,13 @@ export type Scenes = { basics: object; alternatives: object; goals: object }
 /** 判別つきの共用体（枝の名前を、項目 case に持つ） */
 export type SwiftEnumCases<T> = { [K in keyof T]: { case: K } & T[K] }[keyof T]
 
-/** ユースケース（シーンの型と、指示の型）。requirements に、`Scenario<シーンの型, 指示の型>` と書く */
+/**
+ * ユースケース（シーンの型と、指示の型）。定義のファイルで、これを継ぐクラスを作り（`static readonly scenes` に、定義の値）、
+ * requirements には、そのクラスを書く（Robustive-ts 1.3.0 の形）
+ */
 export declare class Scenario<Z extends Scenes, D> {
-  private readonly scenes: Z
-  private readonly directive: D
+  private readonly _scenes: Z
+  private readonly _directive: D
 }
 
 /** シーンの鍵の表（`R.<domain>.<usecase>.keys.basics.X`） */

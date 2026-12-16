@@ -36,7 +36,7 @@ import { definitionOf, sceneValueOf } from "../scenes.js"
  * 定義（requirements、シーンの型、入口の型、指示の型、アクターの種別と権限の表）から、中立の形を作る（SPEC 8.7 節。
  * docs/specifications/scaffold-java.md の 2 節と 4 節）。
  *
- * - ユースケースの一覧は、`requirements`（`Scenario<シーンの型, 指示の型>` の並び）から読む
+ * - ユースケースの一覧は、`requirements`（`Scenario<シーンの型, 指示の型>` を継ぐクラスの並び）から読む
  * - シーンが動く側は、名前の主語で決める（主語の一覧。SPEC 4.10 節）。バックエンドの主語はバックエンド、フロントエンドと
  *   `ユーザ`／`user` の主語はフロント。ほかのアクターの主語は、入口があればバックエンド、無ければフロント。システムの主語と、
  *   一覧に無い主語は、どのコースでも（goals も）誤り。バックエンドのシーンが 1 つでもあるユースケースが、言語をまたぐ
@@ -894,6 +894,75 @@ class Reader {
     }
   }
 
+  /**
+   * requirements の項目の値（`Scenario<シーンの型, 指示の型>` を継ぐクラスの名前。Robustive-ts 1.3.0 の形）から、
+   * `extends Scenario<…>` と、`static readonly scenes = <定義の値>` を取る（scaffold-java.md の 2 節）。読めなければ、違反
+   */
+  scenarioOf(
+    property: ts.ObjectLiteralElementLike,
+    ctx: At
+  ):
+    | {
+        heritage: ts.ExpressionWithTypeArguments
+        scenesNode: ts.TypeReferenceNode
+        scenesValue: { property: ts.PropertyDeclaration; value: ts.Expression }
+      }
+    | undefined {
+    const initializer = ts.isPropertyAssignment(property) ? property.initializer : undefined
+    const shape =
+      "Scenario<シーンの型, 指示の型> を継ぐクラスの名前（export class XxxScenario extends Scenario<XxxScenes, 指示の型> { static readonly scenes = XxxScenes } を定義のファイルに書き、requirements には xxx: XxxScenario と書く。Robustive-ts 1.3.0 の形）"
+    if (initializer && ts.isExpressionWithTypeArguments(initializer)) {
+      this.violate(
+        `ユースケースが、前の形（Scenario<…> を直に書く。Robustive-ts 1.2.0 まで）。読まない。${shape}に直す`,
+        property,
+        ctx
+      )
+      return undefined
+    }
+    const symbol =
+      initializer && (ts.isIdentifier(initializer) || ts.isPropertyAccessExpression(initializer))
+        ? this.aliased(this.checker.getSymbolAtLocation(initializer))
+        : undefined
+    const declaration = symbol?.declarations?.find(ts.isClassDeclaration)
+    const heritage = declaration?.heritageClauses
+      ?.find((clause) => clause.token === ts.SyntaxKind.ExtendsKeyword)
+      ?.types.find((type) => type.expression.getText() === "Scenario")
+    const scenesNode = heritage?.typeArguments?.[0]
+    if (
+      !declaration ||
+      !heritage ||
+      scenesNode === undefined ||
+      !ts.isTypeReferenceNode(scenesNode)
+    ) {
+      this.violate(`ユースケースが、${shape}で無い`, property, ctx)
+      return undefined
+    }
+    const scenesProperty = declaration.members.find(
+      (member): member is ts.PropertyDeclaration =>
+        ts.isPropertyDeclaration(member) &&
+        ts.isIdentifier(member.name) &&
+        member.name.text === "scenes" &&
+        (ts.getCombinedModifierFlags(member) & ts.ModifierFlags.Static) !== 0
+    )
+    if (!scenesProperty?.initializer) {
+      this.violate(
+        `Scenario を継ぐクラス ${declaration.name?.text ?? ""} に、static readonly scenes（= シーンの定義の値）が無い`,
+        declaration.name ?? declaration,
+        ctx
+      )
+      return undefined
+    }
+    let value: ts.Expression = scenesProperty.initializer
+    while (
+      ts.isParenthesizedExpression(value) ||
+      ts.isSatisfiesExpression(value) ||
+      ts.isAsExpression(value)
+    ) {
+      value = value.expression
+    }
+    return { heritage, scenesNode, scenesValue: { property: scenesProperty, value } }
+  }
+
   readUsecase(
     domain: string,
     property: ts.ObjectLiteralElementLike,
@@ -902,25 +971,11 @@ class Reader {
   ): UsecaseEntry | undefined {
     const usecase = property.name?.getText() ?? "?"
     const scope: ViolationScope = { kind: "usecase", domain, usecase }
-    const initializer = ts.isPropertyAssignment(property) ? property.initializer : undefined
-    const scenesNode =
-      initializer && ts.isExpressionWithTypeArguments(initializer)
-        ? initializer.typeArguments?.[0]
-        : undefined
-    if (
-      !initializer ||
-      !ts.isExpressionWithTypeArguments(initializer) ||
-      initializer.expression.getText() !== "Scenario" ||
-      scenesNode === undefined ||
-      !ts.isTypeReferenceNode(scenesNode)
-    ) {
-      this.violate("ユースケースが、Scenario<シーンの型, 指示の型> の書き方で無い", property, {
-        scope,
-        field: ""
-      })
-      return undefined
-    }
-    const directiveNode = initializer.typeArguments?.[1]
+    const found = this.scenarioOf(property, { scope, field: "" })
+    if (!found) return undefined
+    const { heritage, scenesNode, scenesValue } = found
+    const initializer = heritage
+    const directiveNode = heritage.typeArguments?.[1]
     const scenesSymbol = this.aliased(this.checker.getSymbolAtLocation(scenesNode.typeName))
     // 定義は、値で書く形（`const XxxScenes = { … } satisfies Scenes`。SPEC 4.1 節）
     const valueDeclaration = scenesSymbol?.declarations?.find(ts.isVariableDeclaration)
@@ -929,6 +984,16 @@ class Reader {
       this.violate(
         "シーンの型が、値で書く形の定義（export const XxxScenes = { basics: … } satisfies Scenes と、export type XxxScenes = typeof XxxScenes。Robustive-ts 1.3.0 から）を指していない",
         scenesSymbol?.declarations?.[0] ?? scenesNode,
+        { scope, field: "" }
+      )
+      return undefined
+    }
+    // `static readonly scenes` は、シーンの型と同じ定義を指す
+    const scenesValueSymbol = this.aliased(this.checker.getSymbolAtLocation(scenesValue.value))
+    if (scenesValueSymbol?.valueDeclaration !== valueDeclaration) {
+      this.violate(
+        `Scenario を継ぐクラスの static readonly scenes（${scenesValue.value.getText()}）が、シーンの型（${scenesNode.getText()}）の定義と違う（static readonly scenes = ${valueDeclaration.name.getText()} にする）`,
+        scenesValue.property,
         { scope, field: "" }
       )
       return undefined
@@ -945,7 +1010,8 @@ class Reader {
       }
     }
 
-    const scenesType = this.checker.getTypeFromTypeNode(scenesNode)
+    // 定義の物の文字の型（`satisfies Scenes` や `Scenario` の宣言を引けなくても読める）
+    const scenesType = this.checker.getTypeAtLocation(definition.literal)
     const sceneSymbols = {} as Record<Course, ts.Symbol[]>
     for (const course of COURSES) {
       const courseSymbol = scenesType.getProperty(course)

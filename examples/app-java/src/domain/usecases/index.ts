@@ -1,19 +1,18 @@
-import { robustive, Scenario } from "@lib/robustive"
-import type { SearchBooksScenes } from "./catalog/searchBooks"
-import type { ResponseDirective } from "./directive"
-import type { BorrowBookScenes } from "./lending/borrowBook"
-import type { RemindOverdueLoansScenes } from "./lending/remindOverdueLoans"
-import type { ReturnBookScenes } from "./lending/returnBook"
+import { robustive } from "@lib/robustive"
+import { SearchBooksScenario } from "./catalog/searchBooks"
+import { BorrowBookScenario } from "./lending/borrowBook"
+import { RemindOverdueLoansScenario } from "./lending/remindOverdueLoans"
+import { ReturnBookScenario } from "./lending/returnBook"
 
-/** ドメインごとのユースケースの一覧 */
+/** ドメインごとのユースケースの一覧（項目の値は、Scenario を継ぐクラス） */
 export const requirements = {
   catalog: {
-    searchBooks: Scenario<SearchBooksScenes, ResponseDirective>
+    searchBooks: SearchBooksScenario
   },
   lending: {
-    borrowBook: Scenario<BorrowBookScenes, ResponseDirective>,
-    returnBook: Scenario<ReturnBookScenes, ResponseDirective>,
-    remindOverdueLoans: Scenario<RemindOverdueLoansScenes, ResponseDirective>
+    borrowBook: BorrowBookScenario,
+    returnBook: ReturnBookScenario,
+    remindOverdueLoans: RemindOverdueLoansScenario
   }
 }
 
