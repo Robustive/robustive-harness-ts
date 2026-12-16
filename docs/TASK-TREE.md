@@ -120,7 +120,7 @@
 - [x] T-8.2 主語を、一覧で引く（ユーザーの決定。SPEC の 4.10 節。既定の一覧と、設定の `subjects`。一覧に無い主語は、警告）。`フロントエンドは`／`バックエンドは` を、コントロールとして読む。動く側ごとの描き分けと、入口との食い違いの検査は、確かめ待ち（SPEC の 10 節の 12）
 - [x] T-8.2.1 英語のシーンの名前を読む（ユーザーの決定。SPEC の 4.10 節。キャメルケースと `_`。`user`／`system`／`frontend`／`backend`）。英語の見本と、`README.md` の図
 - [x] T-8.2.2 README を、英語（`README.md`）と日本語（`README.ja.md`）に分ける
-- [ ] T-8.3 `gen:code` の TypeScript（T-6.2。behavior はガワだけ。return は、エージェントが書く）
+- [x] T-8.3 `gen:code` の TypeScript（T-6.2。behavior はガワだけ。return は、エージェントが書く）
   - 決まったこと（ユーザー。2026-12-15。SPEC には、前提がそろってから書く）: Robustive-ts は 1.2.0（型で書く）。作りの土台は、robustive-java-poc の生成の道具（`tools/scene-contract/`）を移して育てる。入口の表はコースごと、入口の本文の型は `RawOf`（prototype-boilerplate の形）。試験の置き場は、`test` フォルダにまとめるか、プロダクトのコードと並べるかを選べる。
   - [x] 読むだけの入口を GET で呼ぶ形が、prototype-boilerplate の側で決まった（2026-12-15。指示書は `docs/handoff/prototype-boilerplate-get-entries.md`。返事は、prototype-boilerplate の `docs/handoff/robustive-harness-ts-get-entries.md`。正は、その SPEC の 3.13 節と D-46。ブランチ `template` の `8681405`）。雛形に効くこと: 呼ぶ側（`handOverToBackend` の 3 つの引数）と `entryFactory` は変わらない。GET の入口があるときだけ、behavior のファイルに `<ユースケース>Reads`（`as const satisfies ReadEntries<Z, E>`。リテラル）と、`src/implementation/shared/readEntries.ts` の `READ_ENTRIES` に 1 行が増える。既定は POST（指定が無ければ、表を出さない）。GET の入口の値は、平らな文字・数・真偽だけ。
   - [x] どの入口を GET にするかの伝え方（ユーザー。2026-12-15）: 雛形は、表を出さない（全部 POST のガワ）。`<ユースケース>Reads` と `READ_ENTRIES` の 1 行は、エージェントか人が、規約の文（`rules/typescript.md` に書き方を載せる）に沿って書く。道具に、新しい印を足さない。
