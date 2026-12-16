@@ -1,6 +1,6 @@
 # 指示書: 試作（robustive-java-poc）で、robustive-harness-ts の `scaffold` と `check` を使う
 
-最終更新: 2026-12-17（`R` に、フロントの中だけのユースケースも載せた（5 節の表、7 節の 1）。前の改訂: 値で書く定義、`project` の例）
+最終更新: 2026-12-17（設定の例に `actorType` と `tests: { frontend: false }` を足した。7 節の 1、3、4 は、道具の側で直した）
 
 - 宛先: robustive-java-poc（フロントが TypeScript、バックエンドが Java の試作）のセッション
 - 出どころ: robustive-harness-ts（ユーザーの手元では、試作の隣の `robustive-d/`。`git@github.com:Robustive/robustive-harness-ts.git` の main）
@@ -46,8 +46,10 @@ export default defineConfig({
   out: "diagrams", // 図と目次の置き場
   subjects: { actors: ["ChatMaster"] }, // 既定の主語（ユーザ、サービス、フロントエンド、バックエンド）に足すもの
   code: {
-    backend: "java"
-    // java: { basePackage: "prototype", runtimePackage: "io.github.robustive", … } は、既定のまま
+    backend: "java",
+    tests: { frontend: false }, // フロントの試験の骨組み（it.todo だけ）を、作らない（試験を、主題ごとのファイルに書いているので）
+    java: { actorType: "prototype.domain.actors.Actor" } // 枠が、アクターをこの型に狭めて、手書きのメソッドに渡す
+    // basePackage: "prototype"、runtimePackage: "io.github.robustive" などは、既定のまま
   }
 })
 ```
@@ -108,8 +110,8 @@ export class PostMessageScenario extends Scenario<PostMessageScenes, ResponseDir
 
 1. **名前を直す**（4.1 節）。まだ、試作の道具（`yarn contract:generate`）で作り直して、全部の検査が通る状態にする（道具を替える前に、名前の変更だけを片付ける）。
 2. **設定のファイルを置く**（3 節）。
-3. **手で書いた `R` と、コースの型を、消す**（`java/application/src/main/java/prototype/application/R.java`、`…/behaviors/<ドメイン>/<Usecase>Courses.java`）。道具は、`prototype.domain.usecases.R` と `prototype.domain.usecases.<ドメイン>.<Usecase>Courses` を、`java/domain/src/generated/java` に作る。
-4. **`robustive scaffold` を流す。**
+3. **手で書いた `R` と、コースの型を、消す**（`java/application/src/main/java/prototype/application/R.java`、`…/behaviors/<ドメイン>/<Usecase>Courses.java`）。道具は、`prototype.domain.usecases.R` と `prototype.domain.usecases.<ドメイン>.<Usecase>Courses` を、`java/domain/src/generated/java` に作る。 → **直した**（2026-12-17。ユーザーの決定）。設定の `code.java.actorType` を書けば、枠が狭めて渡す（違う型なら `IllegalStateException`）。そちらの写しで、作った枠と、手書きの振る舞い 15 個が、合わせてコンパイルできた。
+4. **`robustive scaffold` を流す。** → **直した**（2026-12-17。ユーザーの決定）。枠の `authorize` は final。
    - 止まったら（Java に直せない型、名前の問題、主語）、言われた所を直す。
    - 道具が持つ層（生成のフォルダ）は、毎回、上書きされ、道具が作らないファイルは、消える。手で書く層（`<Usecase>Behavior`、`<Usecase>BehaviorTest`）は、**もうあれば、変えない**。
    - TypeScript の側は、無いファイル（behavior、フロントの choreography、フロントの試験）だけを作る。試作に、もう全部あれば、何も作らない。置き場が違えば、設定の `code` の欄（`behaviors`、`frontendChoreographies`、`tests`）で合わせる。**思わぬ所にファイルができたら、消して、欄を直す。**

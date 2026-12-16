@@ -362,6 +362,52 @@ describe("robustive scaffold（SPEC 8.6 節）", () => {
     ])
   })
 
+  it("tests の backend か frontend が false なら、その側の試験の骨組みを作らない（行も数も無い。もうあるファイルも見ない）", () => {
+    const frontOff = setup(`{ usecases: "uc", out: "docs", code: { tests: { frontend: false } } }`)
+    // もうあるフロントの試験は、見ない（「もうある」と言わない）
+    write(join(frontOff, "src/implementation/test/frontend-shared/order.spec.ts"), "// 手書き\n")
+    const a = ioOf(frontOff)
+    expect(run(["scaffold", join(frontOff, "uc/shop/order.ts")], a.io)).toBe(0)
+    expect([...filesOf(join(frontOff, "src")).keys()]).toEqual([
+      "implementation/backend/choreographies/shop/order.choreography.ts",
+      "implementation/frontend-shared/choreographies/shop/order.choreography.ts",
+      "implementation/shared/behaviors/shop/order.behavior.ts",
+      "implementation/test/backend/order.spec.ts",
+      "implementation/test/frontend-shared/order.spec.ts"
+    ])
+    expect(a.out()).not.toContain("frontend-shared/order.spec.ts")
+    expect(a.out()).toContain("作った 4、もうあった 0、")
+
+    const backOff = setup(
+      `{ usecases: "uc", out: "docs", code: { tests: { backend: false, frontend: "spec/front" } } }`
+    )
+    const b = ioOf(backOff)
+    expect(run(["scaffold", join(backOff, "uc/shop/order.ts")], b.io)).toBe(0)
+    expect(
+      [...filesOf(backOff).keys()].filter((f) => !f.startsWith("uc") && !f.startsWith("robustive"))
+    ).toEqual([
+      "spec/front/order.spec.ts",
+      "src/implementation/backend/choreographies/shop/order.choreography.ts",
+      "src/implementation/frontend-shared/choreographies/shop/order.choreography.ts",
+      "src/implementation/shared/behaviors/shop/order.behavior.ts"
+    ])
+    expect(b.out()).not.toContain("test/backend")
+    expect(b.out()).toContain("作った 4、")
+
+    const bothOff = setup(
+      `{ usecases: "uc", out: "docs", code: { tests: { backend: false, frontend: false } } }`
+    )
+    const c = ioOf(bothOff)
+    expect(run(["scaffold", join(bothOff, "uc/shop/order.ts")], c.io)).toBe(0)
+    expect([...filesOf(join(bothOff, "src")).keys()]).toEqual([
+      "implementation/backend/choreographies/shop/order.choreography.ts",
+      "implementation/frontend-shared/choreographies/shop/order.choreography.ts",
+      "implementation/shared/behaviors/shop/order.behavior.ts"
+    ])
+    expect(c.out()).not.toContain(".spec.ts")
+    expect(c.out()).toContain("作った 3、")
+  })
+
   it("もうあるファイルは書き換えない。behavior とフロントの choreography は、足りないガワを言う", () => {
     const d = setup()
     const order = join(d, "uc/shop/order.ts")
@@ -491,7 +537,18 @@ export function createOrderBehavior() {
         `code.tests は、{ backend, frontend } のオブジェクトか、"beside"`
       ],
       [`code: { tests: { e2e: "x" } }`, "知らない欄: code.tests.e2e"],
-      [`code: { tests: { backend: ["x"] } }`, "code.tests.backend は、フォルダ（文字）"]
+      [
+        `code: { tests: { backend: ["x"] } }`,
+        "code.tests.backend は、フォルダ（文字）か、false（試験の骨組みを作らない）"
+      ],
+      [
+        `code: { tests: { frontend: true } }`,
+        "code.tests.frontend は、フォルダ（文字）か、false（試験の骨組みを作らない）"
+      ],
+      [
+        `code: { tests: { backend: null } }`,
+        "code.tests.backend は、フォルダ（文字）か、false（試験の骨組みを作らない）"
+      ]
     ]
     for (const [field, message] of cases) {
       const c = setup(`{ usecases: "uc", out: "docs", ${field} }`)

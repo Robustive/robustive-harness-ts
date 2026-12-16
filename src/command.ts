@@ -1756,7 +1756,17 @@ interface ScaffoldItem {
   readonly paths: Readonly<Record<ScaffoldKind, string>>
 }
 
-/** 雛形の置き場（設定の code。道は、流したフォルダから見たもの） */
+/** 設定の code.tests で、作らないと選んだ試験の骨組み（`false` を書いた側） */
+function skippedTestKinds(config: RobustiveConfig): ReadonlySet<ScaffoldKind> {
+  const tests = config.code?.tests
+  const skipped = new Set<ScaffoldKind>()
+  if (tests === undefined || tests === "beside") return skipped
+  if (tests.backend === false) skipped.add("backendTest")
+  if (tests.frontend === false) skipped.add("frontendTest")
+  return skipped
+}
+
+/** 雛形の置き場（設定の code。道は、流したフォルダから見たもの。作らない試験の道は、使われない） */
 function scaffoldPathsOf(
   config: RobustiveConfig,
   pathOf: (p: string) => string
@@ -1773,13 +1783,17 @@ function scaffoldPathsOf(
     backendTest:
       tests === "beside"
         ? join(backend, domain, `${usecase}.choreography.spec.ts`)
-        : join(pathOf(tests?.backend ?? CODE_DEFAULTS.testsBackend), `${usecase}.spec.ts`),
+        : join(pathOf(testsDir(tests?.backend, CODE_DEFAULTS.testsBackend)), `${usecase}.spec.ts`),
     frontendTest:
       tests === "beside"
         ? join(frontend, domain, `${usecase}.choreography.spec.ts`)
-        : join(pathOf(tests?.frontend ?? CODE_DEFAULTS.testsFrontend), `${usecase}.spec.ts`)
+        : join(pathOf(testsDir(tests?.frontend, CODE_DEFAULTS.testsFrontend)), `${usecase}.spec.ts`)
   })
 }
+
+/** 試験のフォルダ（書かなければ既定。`false` の側は作らないので、道は使われない） */
+const testsDir = (value: string | false | undefined, fallback: string): string =>
+  typeof value === "string" ? value : fallback
 
 /**
  * `robustive scaffold [<Scenes のファイル…>] [--config <ファイル>]`（SPEC 8.6 節）。設定のファイルが要る。
@@ -1880,10 +1894,13 @@ function runScaffold(args: readonly string[], io: Io): number {
   }
 
   // バックエンドが Java なら、TypeScript の側は、behavior、フロントの choreography、フロントの試験だけ（SPEC 8.7 節）
-  const kinds =
+  // 設定の code.tests で false を書いた側の試験の骨組みは、作らない（行も、数も、もうあるファイルも見ない）
+  const skipped = skippedTestKinds(config)
+  const kinds = (
     java === null
       ? SCAFFOLD_KINDS
       : SCAFFOLD_KINDS.filter((k) => k !== "backendChoreography" && k !== "backendTest")
+  ).filter((k) => !skipped.has(k))
   const results: ScaffoldUsecaseResult[] = []
   for (const { target, paths } of items) {
     const fileResults: ScaffoldFileResult[] = []

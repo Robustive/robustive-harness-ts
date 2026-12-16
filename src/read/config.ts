@@ -323,8 +323,8 @@ export function validateConfig(value: unknown, path: string): RobustiveConfig {
         }
       }
       for (const key of CODE_TESTS_FIELDS) {
-        if (tests[key] !== undefined && !isText(tests[key])) {
-          throw fail(`code.tests.${key} は、フォルダ（文字）`)
+        if (tests[key] !== undefined && tests[key] !== false && !isText(tests[key])) {
+          throw fail(`code.tests.${key} は、フォルダ（文字）か、false（試験の骨組みを作らない）`)
         }
       }
     }

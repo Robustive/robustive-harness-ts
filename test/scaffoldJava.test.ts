@@ -206,6 +206,26 @@ describe("robustive scaffold（バックエンドが Java。SPEC 8.7 節）", ()
     expect(r.out).toContain("知らせ: lending.returnBook: 入口がまだ無い（")
   })
 
+  it("tests の frontend が false なら、TypeScript の側のフロントの試験の骨組みも作らない", () => {
+    const d = setup()
+    rmSync(join(d, "src/implementation"), { recursive: true })
+    mkdirSync(join(d, "src/implementation/shared"), { recursive: true })
+    cpSync(
+      join(EXAMPLE, "src/implementation/shared/endpoints.ts"),
+      join(d, "src/implementation/shared/endpoints.ts")
+    )
+    edit(
+      join(d, "robustive.config.ts"),
+      `backend: "java",`,
+      `backend: "java",\n    tests: { frontend: false },`
+    )
+    const r = scaffold(d)
+    expect(r.code).toBe(0)
+    expect(existsSync(join(d, "src/implementation/test"))).toBe(false)
+    expect(r.out).not.toContain(".spec.ts")
+    expect(r.out).toContain("作った 8、もうあった 0、")
+  })
+
   it("Scenes のファイルを名指ししても、Java は、全部のユースケースで作る（その旨を 1 行で言う）", () => {
     const d = setup()
     const r = scaffold(d, [join(d, USECASES, "catalog/searchBooks.ts")])

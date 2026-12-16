@@ -40,10 +40,10 @@ export interface RobustiveSubjects {
 
 /** 試験の雛形の置き場（SPEC 8.6 節）。省いた欄は、既定の道 */
 export interface RobustiveCodeTests {
-  /** バックエンドの試験のフォルダ。既定は `src/implementation/test/backend` */
-  readonly backend?: string
-  /** フロントの試験のフォルダ。既定は `src/implementation/test/frontend-shared` */
-  readonly frontend?: string
+  /** バックエンドの試験のフォルダ。既定は `src/implementation/test/backend`。`false` なら、バックエンドの試験の骨組みを作らない */
+  readonly backend?: string | false
+  /** フロントの試験のフォルダ。既定は `src/implementation/test/frontend-shared`。`false` なら、フロントの試験の骨組みを作らない */
+  readonly frontend?: string | false
 }
 
 /** バックエンドが Java のときに読む、定義の置き場（SPEC 8.7 節）。省いた欄は、既定の道 */

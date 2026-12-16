@@ -284,6 +284,7 @@ code: {
 ```
 
 - With `tests: "beside"`, the tests go next to the choreographies as `<u>.choreography.spec.ts`.
+- Set `backend` or `frontend` in the folder pair to `false` to skip that side's test skeletons (`tests: { frontend: false }`; both `false` skips both; a side you leave out uses its default folder). A skipped side is not listed or counted, and existing files there are not looked at. This also applies to the frontend tests when the backend is Java. `true`, or any value other than a string or `false`, is a configuration error (2).
 - Paths are relative to the folder that contains the config file. The skeleton text (import aliases, type names) assumes the prototype-boilerplate layout.
 - Each scene's shell throws `throw new Error("NotImplementedYet: <d>.<u>.<course>.<scene>")` (the same place format as the paths the Java runtime builds). It is a plain `Error`, so your product does not depend on this tool at run time. `check` counts the markers that remain.
 - Entry points, read-only entry points (GET), and screen calls (`trigger(…)`) are not generated. Registries (the use case table, the permission table, and so on) are not edited either; the tool tells you on standard output what needs registering.
