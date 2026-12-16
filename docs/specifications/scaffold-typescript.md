@@ -1,24 +1,27 @@
 # `scaffold`（TypeScript の雛形）の細かい所
 
-最終更新: 2026-12-16（印の文字を `<ドメイン>.<ユースケース>.<コース>.<シーン>` にした（1 節、7 節））
+最終更新: 2026-12-17（定義の例を、値で書く形（Robustive-ts 1.3.0 から）にした）
 
 正は [`docs/SPEC.md`](../SPEC.md) の 1.2 節と 8.6 節。ここは、雛形の文の形、言う文、場合分け。文の形は、案（prototype-boilerplate の作りで、型の検査と lint が通ることを、手元で確かめて、固める）。
 
 例は、ドメイン `account`、ユースケース `viewPublicProfile`、型 `ViewPublicProfileScenes`。名前の作り方: 型の名前から `Scenes` を取ったもの（`ViewPublicProfile`）を、関数と型の名前に使う。
 
 ```ts
-export type ViewPublicProfileScenes = {
+export const ViewPublicProfileScenes = {
   basics: {
-    ユーザは公開のプロフィールを開く: { accountId: AccountId }
-    システムは公開のプロフィールを取得する: { accountId: AccountId }
-  }
-  alternatives: Empty
+    ユーザは公開のプロフィールを開く: withValues<{ accountId: AccountId }>(),
+    システムは公開のプロフィールを取得する: withValues<{ accountId: AccountId }>()
+  },
+  alternatives: empty,
   goals: {
-    システムは公開のプロフィールを表示する: { profile: PublicProfile }
-    アカウントが無い場合_システムはアカウントが無いことを伝える: Empty
+    システムは公開のプロフィールを表示する: withValues<{ profile: PublicProfile }>(),
+    アカウントが無い場合_システムはアカウントが無いことを伝える: empty
   }
-}
+} satisfies Scenes
+export type ViewPublicProfileScenes = typeof ViewPublicProfileScenes
 ```
+
+定義は、値で書く形だけを読む（SPEC 4.1 節）。雛形（behavior、choreography、試験）の文は、定義の形が変わっても、変わらない（型の名前 `ViewPublicProfileScenes` を、今までどおり使う）。
 
 ## 0. 整形
 

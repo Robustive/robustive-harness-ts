@@ -1,6 +1,6 @@
 # `scaffold`（バックエンドが Java の雛形）の細かい所
 
-最終更新: 2026-12-16（`R` に、型の付いた `usecaseFrom` を足し、`R.Delegates` の `delegateFor` を外した）
+最終更新: 2026-12-17（定義は、値で書く形だけを読む（`empty`、`withValues<T>()`））
 
 正は [`docs/SPEC.md`](../SPEC.md) の 8.7 節（と 1.2 節、8.4 節）。ここは、流れ、読むもの、中立の形の書式、止まる条件、Java に作るもの、言う文。根拠は [decisions/031](../decisions/031-scaffold-java.md) と [decisions/033](../decisions/033-java-runtime-shape.md)。見本は [examples/app-java](../../examples/app-java/)（設定、中立の形、作った Java をコミットしてある。試験が、作り直した結果と 1 バイトずつ比べる）。
 
@@ -133,7 +133,7 @@ basics と alternatives のシーンの動く側を、**名前の主語**で決�
 | `"counter" \| "online"` | `{"enum":[…]}` | `enum`（値は、定義の文字のまま） |
 | 名前つきの物 | `$defs` に `{"type":"object",…}` | `record` |
 | 名前の無い、入れ子の物 | その場に置いた物 | 持ち主の型の中の、入れ子の `record`（名前は、項目の名前の頭を大文字に。配列の中身は `<項目>Item`） |
-| `Empty`、`Record<string, never>` | 項目の無い物 | 部品の無い `record` |
+| 引数の無いシーン（`empty`）。型の中の `Empty`、`Record<string, never>` | 項目の無い物 | 部品の無い `record` |
 | 省ける項目（`?`） | `required` に入れない | 箱の型か、参照の型の null。部品に `@Omittable` |
 | `T \| null` | `{"anyOf":[T,{"type":"null"}]}` | 同上（Java では、無いことと `null` を、見分けない） |
 | 判別つきの共用体、`SwiftEnumCases` | `oneOf` と `x-discriminator` | sealed interface（`@Discriminator("<項目>")`）と、枝ごとの `record`（名前は、判別の値のまま） |

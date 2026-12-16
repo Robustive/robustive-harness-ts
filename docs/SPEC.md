@@ -1,6 +1,6 @@
 # robustive-harness-ts の仕様
 
-最終更新: 2026-12-16（Java の `R` に、型の付いた `usecaseFrom` を足し、`R.Delegates` の `delegateFor` を外す（8.7 節））
+最終更新: 2026-12-17（定義は、値で書く形（Robustive-ts 1.3.0 から）だけを読む。型で書く形は、読まない（4.1 節））
 
 Robustive-ts の Scenes の定義から、ロバストネス図を作る CLI の、仕様と決定。「案」は、まだユーザーに確かめていない設計。「未確定」は、確かめるまで作らない所（10 節）。
 
@@ -115,20 +115,32 @@ robustive-harness-ts は、**npm に登録し、プロダクトが、依存と�
 ### 4.1 Scenes から取れるもの
 
 ```ts
-export type SignInScenes = {
+export const SignInScenes = {
   basics: {
-    ユーザはサインインボタンを押下する: Empty
-    GoogleOAuthの場合_システムはGoogleOAuthを行う: Empty
+    ユーザはサインインボタンを押下する: empty,
+    GoogleOAuthの場合_システムはGoogleOAuthを行う: empty,
     …
-  }
-  alternatives: { アカウントがない場合_システムはアカウントを発行する: { … } }
-  goals: { システムはトップページを表示する: Empty }
-}
+  },
+  alternatives: { アカウントがない場合_システムはアカウントを発行する: withValues<{ … }>() },
+  goals: { システムはトップページを表示する: empty }
+} satisfies Scenes
+export type SignInScenes = typeof SignInScenes
 ```
+
+**読むのは、値で書く形だけ**（Robustive-ts 1.3.0 からの形。ユーザーの決定。[decisions/034](decisions/034-scenes-as-values.md)）。型で書く形（`type XxxScenes = { basics: … }`。1.2.0 まで）は、読まない。プロダクトは、Robustive-ts を 1.3.0 以上にして、定義を書き直してから使う。
+
+読み方（細かい所は、案）:
+
+- **定義**: `const XxxScenes = { … }`（名前が `Scenes` で終わり、`basics` の項目を持つ、物の文字）。うしろの `satisfies …`、`as const`、括弧は、外して読む。型の名前（`type XxxScenes = typeof XxxScenes`）は、同じ名前で、ある前提（behavior と雛形が、型として使う）。
+- **コース**（`basics`、`alternatives`、`goals`）: 物の文字なら、その項目がシーン。`empty` なら、シーンは無い。ほかの式は、警告して、シーンの無いコースとして読む。
+- **シーン**: 項目の名前が、シーンの名前。値が `withValues<T>()` なら、`T` が、シーンの引数の型。`empty` なら、引数は無い。ほかの式は、警告して、引数の無いシーンとして読む（シーンは、落とさない）。
+- `withValues` と `empty` は、名前で見分ける（どこから読み込んだかは、見ない。`x.withValues<T>()` の形も、同じ）。
+- 注記（4.7 節）は、項目の上の JSDoc。`@entity` は、`T` の中の項目の上（4.5 節）。
+- 型で書く形しか無いファイルを渡されたら、誤りで止め、文に、値で書く形に直すことを言う。
 
 | 定義にあるもの | 図での扱い |
 | --- | --- |
-| 型の名前（`SignInScenes`） | 図の名前（`signIn`） |
+| 定義の名前（`SignInScenes`） | 図の名前（`signIn`） |
 | `basics` のシーンと、その並び | 基本コース。並びの順に、線でつなぐ（緑の線） |
 | `alternatives` のシーン | 代替コース |
 | `goals` のシーン | 終わりの場面。コントロールとして出し、その先に、バウンダリを置く（4.6 節） |
@@ -217,11 +229,11 @@ void helpers.trigger(R.authentication.signIn.basics.ユーザはサインイン�
 export type AccountRecord = { … }
 
 // 2. シーンの引数に付ける（その場かぎりの型を、エンティティとして出したいとき）
-アカウントがある場合_システムはセッションを開始する: {
+アカウントがある場合_システムはセッションを開始する: withValues<{
   /** @entity */
   account: AccountRecord
   sub: string
-}
+}>()
 ```
 
 - タグのあとの文字が、図に出す名前。無ければ、型の名前（引数に付けたときは、引数の名前）。
@@ -282,7 +294,7 @@ export const Views = {
 
 ### 4.7 注記のまとめ
 
-Scenes の型の JSDoc に書く。どれも、自動で読めない所を補うためのもの。
+Scenes の定義の JSDoc に書く（シーンの項目の上。`@entity` は、型の宣言か、`withValues` の型引数の中の項目の上）。どれも、自動で読めない所を補うためのもの。
 
 | タグ | 付ける所 | 意味 |
 | --- | --- | --- |
