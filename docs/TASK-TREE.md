@@ -211,7 +211,7 @@
   - [ ] prototype-boilerplate に、骨組みの形が変わったことを知らせる（push のあと。ユーザーに伺う）
 - [x] T-8.12b 定義が 0 件のときの Java の生成物 2 つ（`UsecaseCatalog.java`、`UsecaseAuthorization.java`）が、閉じ（`);`）を欠いて、構文の誤りになっていた（2026-12-17。robustive-java-poc が、JDK 25 でコンパイルして見つけた。ほかの 5 つは通る）
   - [x] 直した（0 件のときは `List.of();`、`Map.ofEntries();`。1 件以上の出力は変えない）。0 件・1 件・見本の全部の生成物で、括弧の数が合うことを確かめる試験を足した。メインで確かめた: `yarn test` 693 件、lint、typecheck、build が 0、見本に差分なし。0 件の写しで、2 つのファイルが閉じているのを見た
-  - [ ] こちらに JDK が無いので、コンパイルは確かめていない。push して（`4d1eff8`）、robustive-java-poc に、もう 1 度のコンパイルを頼んだ（返事待ち）
+  - [x] コンパイルは、robustive-java-poc が確かめた（2026-12-17。こちらには JDK が無い）: 定義 0 件の 7 つのファイルが、javac 25.0.5.1、`-Xlint:all` で、終了コード 0、警告 0。定義 17 件の試作でも、`scaffold` は差分なし、`check --strict` は 0
 - [ ] T-8.15 シナリオの段で、人が図を確かめる形にする（2026-12-17。ユーザーの相談と決定。decisions/038。**decisions/023 を改めた**）
   - [x] 決まったこと（ユーザー。2026-12-17）: 分岐の正を、定義の注記に移す（023 を改める）。向きは、頭から。名前は `@next`。`@from` は、やめる。basics の中は、書いた順に進み、`@next` は、足す行き先と、決まった次の無いシーンの行き先だけ
   - 調べたこと: prototype-boilerplate、試作、Inspector の定義に、`@from` は 1 つも無い。使っているのは、このリポジトリの見本（`examples/scenes` の 5 ファイル）、試験、規約の文、README
