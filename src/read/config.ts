@@ -5,7 +5,7 @@ import ts from "typescript"
 import * as api from "../config.js"
 import type { RobustiveConfig } from "../config.js"
 import { packageNameProblem, qualifiedTypeNameProblem } from "../core/contract/names.js"
-import { subjectConflicts, subjectListOf } from "../core/sceneName.js"
+import { ARCHITECTURES, subjectConflicts, subjectListOf } from "../core/sceneName.js"
 import { readScenesFile } from "./scenes.js"
 
 /** 設定のファイルの名前（SPEC 8.2 節） */
@@ -167,13 +167,14 @@ const FIELDS = [
   "navigate",
   "views",
   "rules",
+  "architecture",
   "subjects",
   "code",
   "environments"
 ] as const
 const ENTRY_FIELDS = ["boundary", "actor", "files"] as const
 const RULES_FIELDS = ["out", "paths"] as const
-const SUBJECTS_FIELDS = ["actors", "frontend", "backend"] as const
+const SUBJECTS_FIELDS = ["actors", "frontend", "backend", "system"] as const
 const CODE_FIELDS = [
   "backend",
   "behaviors",
@@ -263,9 +264,15 @@ export function validateConfig(value: unknown, path: string): RobustiveConfig {
       }
     }
   }
+  if (
+    v.architecture !== undefined &&
+    !(ARCHITECTURES as readonly unknown[]).includes(v.architecture)
+  ) {
+    throw fail(`architecture は、${ARCHITECTURES.map((a) => `"${a}"`).join(" か ")}`)
+  }
   if (v.subjects !== undefined) {
     if (!isObject(v.subjects))
-      throw fail("subjects は、{ actors, frontend, backend } のオブジェクト")
+      throw fail("subjects は、{ actors, frontend, backend, system } のオブジェクト")
     const subjects = v.subjects
     for (const key of Object.keys(subjects).sort()) {
       if (!(SUBJECTS_FIELDS as readonly string[]).includes(key)) {
@@ -327,6 +334,12 @@ export function validateConfig(value: unknown, path: string): RobustiveConfig {
     // バックエンドが Java なら、引数の型を、型の検査器で辿るので、tsconfig が要る（SPEC 8.7 節）
     if (code.backend === "java" && v.project === undefined) {
       throw fail('code.backend が "java" のときは、project（tsconfig の道）が要る')
+    }
+    // バックエンドが Java なら、作りを書かせる（SPEC 4.10 節。無いか standalone は、誤り）
+    if (code.backend === "java" && v.architecture !== "client-server") {
+      throw fail(
+        `code.backend が "java" のときは、architecture: "client-server" と書く（${v.architecture === undefined ? "architecture が無い" : `architecture が "${String(v.architecture)}"`}）`
+      )
     }
     if (code.definitions !== undefined) {
       if (!isObject(code.definitions)) {

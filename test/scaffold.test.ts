@@ -614,7 +614,9 @@ export function createOrderBehavior() {
   })
 
   it("フロントが関わらないユースケース: フロントの choreography は behavior を返すだけ。フロントの試験の骨組みは作らない", () => {
-    const d = setup()
+    const d = setup(
+      `{ usecases: "uc", out: "docs", source: ["src"], architecture: "client-server" }`
+    )
     const remind = write(
       join(d, "uc", "shop", "remind.ts"),
       `export const RemindScenes = {

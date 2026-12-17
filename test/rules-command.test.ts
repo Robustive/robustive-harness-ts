@@ -341,7 +341,7 @@ describe('Java の規約の写し（code.backend が "java" のときだけ。SP
     const d = freshDir()
     write(
       join(d, "robustive.config.ts"),
-      `export default { usecases: "src", out: "docs", project: "tsconfig.json", code: ${code}${rules === "" ? "" : `, rules: ${rules}`} }\n`
+      `export default { usecases: "src", out: "docs", project: "tsconfig.json", ${code.includes("java") ? `architecture: "client-server", ` : ""}code: ${code}${rules === "" ? "" : `, rules: ${rules}`} }\n`
     )
     return d
   }

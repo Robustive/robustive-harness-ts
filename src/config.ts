@@ -36,6 +36,8 @@ export interface RobustiveSubjects {
   readonly frontend?: readonly string[]
   /** バックエンド */
   readonly backend?: readonly string[]
+  /** 動く側を言わない、システム（`アプリ`）。architecture が standalone のプロダクトで書く */
+  readonly system?: readonly string[]
 }
 
 /** 試験の雛形の置き場（SPEC 8.6 節）。省いた欄は、既定の道 */
@@ -157,6 +159,12 @@ export interface RobustiveConfig {
   readonly views?: string
   /** 規約の写し先と、`paths:` の指定（`robustive rules sync`／`rules check`） */
   readonly rules?: RobustiveRules
+  /**
+   * プロダクトの作り（SPEC 4.10 節）。`"client-server"` なら、システムのシーンは `フロントエンドは…`／`バックエンドは…` と
+   * 書き分ける（`システムは…` は誤り）。`"standalone"` なら、`システムは…` と書く（`フロントエンドは…`／`バックエンドは…` は
+   * 誤り）。省ける（`"standalone"`）。code.backend が `"java"` なら、`"client-server"` と書く
+   */
+  readonly architecture?: "client-server" | "standalone"
   /** 主語の一覧に足すもの（シーンの名前の、だれがするか） */
   readonly subjects?: RobustiveSubjects
   /** 雛形の置き場と、バックエンドの言語（`robustive scaffold`）。省ける（既定の道を使う。バックエンドは TypeScript） */

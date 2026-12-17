@@ -154,7 +154,7 @@ resolved 0、deviated 1、regressed 0、unchanged 2
 | 終わりの符号 | 意味 |
 | --- | --- |
 | 0 | `regressed` が無い（`resolved` と `deviated` だけなら、0。コミットした図が古いままでも通します） |
-| 1 | `regressed` がある。記号、名前、線の文字が重なっている。図のデータが読めない、図の形の版が違う。規約の写しが無い、または、古い（[rules sync、rules check](#rules-syncrules-check-規約の文をプロダクトに写す)）。登録の表が古い、権限の表に行が無い（[登録の表](#登録の表)）。定義の `@next` の誤り（[注記](#注記)。図に違いが無くても）。定義とコードの、次のシーンの食い違い（[注記](#注記)） |
+| 1 | `regressed` がある。記号、名前、線の文字が重なっている。図のデータが読めない、図の形の版が違う。規約の写しが無い、または、古い（[rules sync、rules check](#rules-syncrules-check-規約の文をプロダクトに写す)）。登録の表が古い、権限の表に行が無い（[登録の表](#登録の表)）。定義の `@next` の誤り（[注記](#注記)。図に違いが無くても）。定義とコードの、次のシーンの食い違い（[注記](#注記)）。主語が、設定の `architecture` と合わないシーン（[シーンの名前の書き方](#シーンの名前の書き方)。設定のファイルを使うときだけ） |
 | 2 | 引数の誤り |
 
 余る図、目次が無い・違うこと、線の交わりなどの見た目の警告は、落としません。`check` は、ファイルを書き換えませんし、訊きもしません。
@@ -216,7 +216,8 @@ export default defineConfig({
 | `entries` | 画面の外の入口。`{ boundary, actor, files }` の並び | `--entry` |
 | `maxWidth`、`trigger`、`navigate`、`views` | 同じ名前の引数と同じ | `--max-width` など |
 | `rules` | 規約の写し先と、`paths:` の指定（[rules sync、rules check](#rules-syncrules-check-規約の文をプロダクトに写す)） | （引数は無い） |
-| `subjects` | 主語の一覧に足すもの（[シーンの名前の書き方](#シーンの名前の書き方)）。`{ actors, frontend, backend }`（どれも、文字の並び。省ける） | （引数は無い） |
+| `architecture` | プロダクトの作り（[シーンの名前の書き方](#シーンの名前の書き方)）。`"client-server"` か `"standalone"`。省ける（`"standalone"`）。システムのシーンの主語の書き方を決める。`code.backend` が `"java"` なら、`"client-server"` と書く | （引数は無い） |
+| `subjects` | 主語の一覧に足すもの（[シーンの名前の書き方](#シーンの名前の書き方)）。`{ actors, frontend, backend, system }`（どれも、文字の並び。省ける） | （引数は無い） |
 | `code` | 雛形の置き場と、バックエンドの言語（[scaffold](#scaffold-コードの雛形を作る)、[バックエンドが Java](#scaffoldバックエンドが-java)）。`{ backend, behaviors, backendChoreographies, frontendChoreographies, tests, definitions, java }`（どれも省ける。省けば既定の道。バックエンドは TypeScript） | （引数は無い） |
 | `environments` | 画面のまとまり（Web、スマホなど）ごとの、図の読み方。省ける（[下](#environment-画面のまとまりごとに図を作る)） | `--env`（1 つだけを流す） |
 
@@ -224,7 +225,7 @@ export default defineConfig({
 - `usecases` がフォルダのときは、直下の `.ts` のうち、定義（`<名前>Scenes` の型）のあるものを `out` に出します。直下のフォルダ（1 段だけ）はドメインとして、`out/<ドメイン>` に出し、`out` に全体の目次を書きます。
 - 入口の例外: `entries` に渡したファイルの中では、処理の外でシーンを作ってよい（`R.<domain>.<usecase>.<コース>.<シーン>(…)` を、その入口から入るシーンとして読みます）。理由を、コメントで書いておけます。
 - 設定のファイルがあるとき、Scenes のファイルを渡すと、そのユースケースだけを流します。一緒に渡せる引数は、`visualize` が Scenes のファイルと `--config`、`update` がそれに `--relayout` と `--accept-regressed`、`check` が Scenes のファイル、`--config`、`--strict` です。`environments` があれば、`--env <名前>` も渡せます。ほかの引数を渡すと、引数の誤り（2）です。
-- 知らない欄、型の違う値、必須の欄の不足、読めない設定のファイルも、引数の誤り（2）です。どの欄かを言います。`subjects` で、同じ主語を 2 つの種類に書いたとき（既定の一覧を含めて）も、同じです。
+- 知らない欄、型の違う値、必須の欄の不足、読めない設定のファイルも、引数の誤り（2）です。どの欄かを言います。`subjects` で、同じ主語を 2 つの種類に書いたとき（既定の一覧を含めて）も、同じです。`architecture` に、ほかの値を書いたときと、`code.backend` が `"java"` なのに `architecture: "client-server"` が無いときも、同じです。
 - 設定のファイルからの import は、`robustive-harness-ts` からのものだけにしてください。
 - 同じ意味の引数で流したときと、図も目次も、1 バイトも違いません。
 
@@ -251,7 +252,7 @@ export default defineConfig({
 ```
 
 - 鍵が、environment の名前です。小文字の英字で始まり、小文字の英字、数字、`-` だけ（フォルダの名前になります）。1 つ以上。空の `environments: {}` は、引数の誤り（2）です。
-- environment に書けるのは、図を読むための欄だけです: `source`、`entries`（どちらも、頭の欄のあとに足す）、`views`、`trigger`、`navigate`（書けば、頭の欄の代わりに使う）、`exclude`。ほかの欄は、引数の誤り（2）です。`usecases`、`project`、`out`、`maxWidth`、`rules`、`subjects`、`code` は、頭だけに書きます。
+- environment に書けるのは、図を読むための欄だけです: `source`、`entries`（どちらも、頭の欄のあとに足す）、`views`、`trigger`、`navigate`（書けば、頭の欄の代わりに使う）、`exclude`。ほかの欄は、引数の誤り（2）です。`usecases`、`project`、`out`、`maxWidth`、`rules`、`architecture`、`subjects`、`code` は、頭だけに書きます。
 - `exclude`: この environment の図に出さないもの。`"<ドメイン>"` はドメインごと、`"<ドメイン>/<ユースケース>"` はその 1 つ（ドメインの無いユースケースは `"<ユースケース>"`。ユースケースの名前は、定義のファイルの名前から拡張子を除いたもの）。書かなければ、全部が出ます（ユースケースを足せば、何もしなくても、全部の environment に出ます）。定義に無い名前、同じものを 2 度書くこと、全部を外すことは、引数の誤り（2）です。
 - 出し先: environment ごとに `<out>/<名前>` の下に、environment の無いときと同じ形で出します（`diagrams/web/messaging/…`、全体の目次は `diagrams/web/README.md`）。`<out>/README.md` は、environment の目次へのリンクを、設定に書いた順に並べるだけの、まとめの目次になります。`visualize` と `update` が書きます（`--env` で 1 つだけを流したときも、全部の environment を並べます）。`check` は、無い・違うときに知らせます（落としません。`--strict` は 1）。
 - `visualize`、`update`、`check` は、全部の environment を、設定に書いた順に流します。environment ごとに、見出しの 1 行（`environment: <名前>`）を出してから、今までの出力を出します。終わりの符号は、いちばん大きいものです。1 つが誤りで止まっても、残りを流します。端末での `update` の「書く前に訊く」は、environment ごとです。`--env <名前>` で、1 つだけを流します（設定に無い名前、`environments` の無い設定での `--env` は、引数の誤り 2）。Scenes のファイルを渡したときは、そのユースケースを、外していない environment の全部で流します。
@@ -570,7 +571,7 @@ export function todo(what: string): never {
 
 ### scaffold（バックエンドが Java）
 
-フロントが TypeScript、バックエンドが Java のプロダクトでは、設定の `code.backend` を `"java"` にします（そのときは `project` が要ります。引数の型を、型の検査器で辿るためです）。`robustive scaffold` は、次のように動きます。
+フロントが TypeScript、バックエンドが Java のプロダクトでは、設定の `code.backend` を `"java"` にします（そのときは `project` が要ります。引数の型を、型の検査器で辿るためです。`architecture: "client-server"` も要ります）。`robustive scaffold` は、次のように動きます。
 
 1. TypeScript の側は、上のとおりに作ります。ただし、behavior、フロントの choreography、フロントの試験だけです（バックエンドの choreography と試験は作りません）。
 2. 定義を読み、**中立の形**（JSON。既定は `contract/scenes.json`）を書きます。プロダクトのリポジトリに持ってください（定義の変化が、PR の差分で読めます）。
@@ -627,6 +628,7 @@ lending
 ```
 
 ```ts
+architecture: "client-server", // バックエンドが Java なら、書く
 code: {
   backend: "java",
   definitions: {
@@ -797,13 +799,14 @@ robustive check <Scenes のファイル…> --source <フォルダ> --project <t
 | アクター | `ユーザ`、`user`、`サービス`、`service` | `subjects.actors` | アクターの操作。`ユーザ`、`user` は、画面から操作します。ほかの主語（`サービス` と、足した主語）は、入口のデータにあれば、アクター → 入口 → シーン。無ければ、アクターから、そのシーンのコントロールへ、直に線を引きます |
 | フロントエンド | `フロントエンド`、`frontend` | `subjects.frontend` | コントロール |
 | バックエンド | `バックエンド`、`backend` | `subjects.backend` | コントロール |
-| システム | `システム`、`system` | （無い） | コントロール |
+| システム | `システム`、`system` | `subjects.system` | コントロール |
 
 - 日本語の名前は、`<主語>は` で始めます。条件は、`〜場合_` の前です。
 - 英語の名前は、ASCII の英数字と `_` だけで、キャメルケースで書きます。頭の語が主語（大文字と小文字は区別しない）、初めの `_` の前が条件です（`userClicksSignInButton`、`credentialsAreValid_backendStartsSession`）。図には、語に分けて出します（`User clicks sign in button`、`Credentials are valid`）。全部が大文字の語（`ID`、`MCP`）は、そのままです。アクターの名前は、主語の頭を大文字にしたもの（`User`）か、`@actor` です。
 - シナリオのシーンの名前が全部英語なら、道具が図に書く文字も英語です（「呼び出し箇所なし」は `No call site`、「（元の画面）」は `(same screen)`）。記号の id は変わりません。道具の文（誤り、警告、ログ）と目次は、日本語のままです。
 - 一覧に無い主語は、警告します。図は、今までどおりです（入口のデータにあればアクター、無ければ主語をアクターとして、コントロールへ直に線）。プロダクトのアクター（エージェントなど）は、設定のファイルの `subjects` に足してください。定期のジョブなどの `サービス` は、既定の一覧にあります。
 - goals のシーンの主語は、システムの側です（`フロントエンドは`／`バックエンドは`／`システムは`。英語は `frontend…`／`backend…`／`system…`）。主語がアクターの goals のシーン（`サービスは…`、`ユーザは…`、足したアクター、`serviceCancelsOrder`）は、シーンごとに警告します。図は、今までどおり（コントロール）で、`check` は落としません。`サービス` は、Timer などから始めるアクターです。システムの中の処理は、`バックエンドは…` と書きます。
+- **設定の `architecture` で、システムの主語の書き方を決めます。** `"client-server"` のプロダクトは、システムのシーンを `フロントエンドは…`／`バックエンドは…`（英語は `frontend…`／`backend…`）と書き分けます（`システムは…` と、`subjects.system` で足した主語は、誤り）。`"standalone"`（書かなければ、これ）のプロダクトは、`システムは…`（`system…`。`subjects.system` で `アプリ` などを足せる）と書きます（`フロントエンドは…`／`バックエンドは…` と、`subjects.frontend`／`backend` で足した主語は、誤り）。アクターの主語は、どちらでも書けます。合わないシーンは、`visualize`、`update`、`check`、`scaffold` のどれも、定義を読んだら、標準エラーに警告します（同じ警告は 1 度だけ）。`check` は、1 つでもあれば、`--strict` でなくても、1 で終わります（違いの数には入れず、終わりに `誤り: 主語が、設定の architecture と合わないシーン（<数>）がある（上の警告）` と、直し方を言います）。図と雛形は、今までどおり作ります。設定のファイルを使わない流し方（引数だけ）では、見ません。バックエンドが Java なら、`architecture: "client-server"` と書きます（無いか、`"standalone"` なら、設定の誤り（2））。
 - 英語の見本: [examples/app-en/](examples/app-en/)（図は [examples/app-en/diagrams/](examples/app-en/diagrams/)）。
 
 ## コードから読むもの
@@ -968,7 +971,7 @@ export type PlaceOrderScenes = typeof PlaceOrderScenes
 
 | 頭 | 意味 |
 | --- | --- |
-| `誤り:` | 作れない、または `check` が落とす理由（重なり、読めない図、定義の `@next` の誤り、定義とコードの、次のシーンの食い違い）。終わりの符号は 1（引数の誤りは 2） |
+| `誤り:` | 作れない、または `check` が落とす理由（重なり、読めない図、定義の `@next` の誤り、定義とコードの、次のシーンの食い違い、主語が `architecture` と合わないシーン）。終わりの符号は 1（引数の誤りは 2） |
 | `警告:` | 図は作れたが、見てほしい所 |
 | `知らせ:` | 置き直したこと。目次が無い、今の図と違うこと（`check`） |
 | `直し方:` | `check` が落ちたときの直し方（`check` の標準出力の終わりにも、図を作り直す直し方を出します） |
@@ -999,7 +1002,9 @@ export type PlaceOrderScenes = typeof PlaceOrderScenes
 | `… の入口（…）の、シーンが読めない` | `--entry` のコードのデータの `scene` が、文字でも、鍵の表の値でもない | 文字か `R.<domain>.<usecase>.keys.<コース>.<鍵>` にする |
 | `主語（「ユーザは」、「システムは」のような、頭の「◯◯は」）が無いので、コントロールとして出す` | シーンの名前に、主語（`は`）が無い | 名前に主語を入れる |
 | `主語「…」が、一覧に無い。設定の subjects に足す` | シーンの名前の主語が、主語の一覧（[シーンの名前の書き方](#シーンの名前の書き方)）に無い。主語ごとに 1 度、初めて出たシーンを添えて出す | 設定のファイルの `subjects` に足すか、名前の書き間違いを直す |
-| `goals のシーンの主語が、アクター（…）。バックエンドは／フロントエンドは に直す` | goals のシーンの主語が、アクター（`サービスは…`、`ユーザは…`、`subjects` で足したアクター、`serviceCancelsOrder`）。シーンごとに出す。図は、今までどおりコントロールで、`check` は落とさない | シーンの名前を、システムの側の主語（`バックエンドは…`（`backend…`）か `フロントエンドは…`（`frontend…`））に直す |
+| `goals のシーンの主語が、アクター（…）。バックエンドは／フロントエンドは に直す`（設定の `architecture` が `"standalone"` なら、`… システムは に直す`） | goals のシーンの主語が、アクター（`サービスは…`、`ユーザは…`、`subjects` で足したアクター、`serviceCancelsOrder`）。シーンごとに出す。直す先は、設定の `architecture` に合わせる（`"standalone"`（書かないときも）なら `システムは`。`"client-server"` と、設定のファイルを使わない流し方は、`バックエンドは`／`フロントエンドは`）。図は、今までどおりコントロールで、`check` は落とさない | シーンの名前を、システムの側の主語（`バックエンドは…`（`backend…`）か `フロントエンドは…`（`frontend…`）。standalone のプロダクトは `システムは…`（`system…`））に直す |
+| `主語「…」は、architecture が client-server のプロダクトでは、書けない（フロントエンドは…／バックエンドは… に直す）` | 設定の `architecture` が `"client-server"` なのに、シーンの主語が、システム（`システムは…`、`subjects.system` で足した主語）。どの命令でも出し、`check` は落とす（設定のファイルを使うときだけ） | 動く側で書き分ける（`フロントエンドは…`／`バックエンドは…`） |
+| `主語「…」は、architecture が standalone のプロダクトでは、書けない（設定に architecture: "client-server" と書くか、システムは… に直す）` | 設定の `architecture` が `"standalone"`（書かないときも）なのに、シーンの主語が、フロントエンドかバックエンド。どの命令でも出し、`check` は落とす（設定のファイルを使うときだけ） | 分かれたプロダクトなら、設定に `architecture: "client-server"` と書く。そうでなければ、`システムは…` に直す |
 | `目次の印の無い README.md があるので、目次を書かない` | 出力先に、人が書いた `README.md` がある | 目次が要るなら、そのファイルを別の名前にするか、別の出力先を使う |
 
 赤くしたもの（図の誤り。[図の読み方](#図の読み方)）は、1 つずつの警告にせず、`visualize`、`update`、`check` は、全部の図を作った（見た）あとに、まとめて一覧にします。種類ごとに、数と、1 つ 1 行（ユースケース、`<コース>/<シーンの鍵>`、出る図のファイルの名前）です。順は、入力のユースケースの順、シーンの並びの順です。1 つも無ければ、何も出しません。この一覧は、終わりの符号を変えません（`check` が、基準に無い赤を `regressed` として落とすのは、標準出力の、基準との違いのほうです）。

@@ -5,5 +5,7 @@ export default defineConfig({
   usecases: ["src/domain/usecases/account/signIn.ts"],
   source: ["src"],
   project: "tsconfig.json",
-  out: "diagrams"
+  out: "diagrams",
+  // The scenes say backend… / frontend…, so the product is client-server
+  architecture: "client-server"
 })

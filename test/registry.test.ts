@@ -382,7 +382,7 @@ function app(options: { authorization?: string | null } = {}): string {
   )
   write(
     join(d, "robustive.config.ts"),
-    `export default { usecases: "src/domain/usecases", out: "diagrams", source: ["src/implementation"] }\n`
+    `export default { usecases: "src/domain/usecases", out: "diagrams", architecture: "client-server", source: ["src/implementation"] }\n`
   )
   return d
 }
@@ -836,7 +836,7 @@ describe("2 つの choreography の表が、同じファイルになる設定（
     define(d, "shop", "order")
     write(
       join(d, "robustive.config.ts"),
-      `export default { usecases: "src/domain/usecases", out: "diagrams", source: ["src/implementation"], code: { frontendChoreographies: "app/front", backendChoreographies: "app/back" } }\n`
+      `export default { usecases: "src/domain/usecases", out: "diagrams", architecture: "client-server", source: ["src/implementation"], code: { frontendChoreographies: "app/front", backendChoreographies: "app/back" } }\n`
     )
     return d
   }
@@ -866,7 +866,7 @@ describe("2 つの choreography の表が、同じファイルになる設定（
     const d = conflicting()
     write(
       join(d, "robustive.config.ts"),
-      `export default { usecases: "src/domain/usecases", out: "diagrams", code: { backend: "java", frontendChoreographies: "app/front", backendChoreographies: "app/back" } }\n`
+      `export default { usecases: "src/domain/usecases", out: "diagrams", architecture: "client-server", code: { backend: "java", frontendChoreographies: "app/front", backendChoreographies: "app/back" } }\n`
     )
     expect(scaffold(d).err).not.toContain("同じファイルになる")
   })

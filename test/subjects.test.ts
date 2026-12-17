@@ -12,6 +12,7 @@ import {
   type UsecaseFacts
 } from "../src/core/index.js"
 import {
+  architectureErrors,
   DEFAULT_SUBJECTS,
   englishText,
   goalActorScenes,
@@ -408,8 +409,18 @@ export default defineConfig({
       }
       return ""
     }
-    expect(fails({ system: ["x"] })).toBe("c.ts: 知らない欄: subjects.system")
-    expect(fails(["x"])).toBe("c.ts: subjects は、{ actors, frontend, backend } のオブジェクト")
+    expect(fails({ systems: ["x"] })).toBe("c.ts: 知らない欄: subjects.systems")
+    expect(fails(["x"])).toBe(
+      "c.ts: subjects は、{ actors, frontend, backend, system } のオブジェクト"
+    )
+    expect(fails({ system: "アプリ" })).toBe("c.ts: subjects.system は、主語の並び（文字の配列）")
+    expect(fails({ system: ["フロントエンド"] })).toBe(
+      "c.ts: 主語「フロントエンド」が、2 つの種類（frontend、system）にある"
+    )
+    expect(fails({ actors: ["アプリ"], system: ["アプリ"] })).toBe(
+      "c.ts: 主語「アプリ」が、2 つの種類（actors、system）にある"
+    )
+    expect(fails({ system: ["アプリ"] })).toBe("")
     expect(fails({ actors: "PMO" })).toBe("c.ts: subjects.actors は、主語の並び（文字の配列）")
     expect(fails({ frontend: [""] })).toBe("c.ts: subjects.frontend は、主語の並び（文字の配列）")
     expect(fails({ actors: ["PMO"], backend: ["PMO"] })).toBe(
@@ -505,7 +516,8 @@ export default defineConfig({
     const config = join(d, "robustive.config.ts")
     const g = cli(["visualize", "--config", config])
     expect(g.code).toBe(0)
-    const tail = "バックエンドは／フロントエンドは に直す"
+    // architecture を書かない（standalone）ので、直す先は システムは
+    const tail = "システムは に直す"
     expect(goalWarnings(g.stderr)).toEqual([
       `警告: ${scenes}: CloseScenes: goals/サービスは注文を取り消す: goals のシーンの主語が、アクター（サービス）。${tail}`,
       `警告: ${scenes}: CloseScenes: goals/取り消せない場合_ユーザは結果を見る: goals のシーンの主語が、アクター（ユーザ）。${tail}`,
@@ -521,12 +533,38 @@ export default defineConfig({
     expect(ids).toContain("control:goals/倉庫係は棚を閉じる")
     expect(ids).not.toContain("actor:倉庫係->control:goals/倉庫係は棚を閉じる")
 
+    // client-server と、設定のファイルを使わない流し方では、直す先は バックエンドは／フロントエンドは
+    const split = "バックエンドは／フロントエンドは に直す"
+    write(
+      config,
+      `export default { usecases: ["uc/close.ts"], out: "diagrams", architecture: "client-server", subjects: { actors: ["倉庫係"] } }\n`
+    )
+    const cs = goalWarnings(cli(["check", "--config", config]).stderr)
+    expect(cs).toHaveLength(6)
+    expect(cs.every((l) => l.endsWith(`。${split}`))).toBe(true)
+    const plain = goalWarnings(
+      cli(["visualize", join(d, "uc", "close.ts"), "--out", join(d, "plain")]).stderr
+    )
+    // 引数だけでは、倉庫係は一覧に無い（アクターでない）ので、5 つ
+    expect(plain).toHaveLength(5)
+    expect(plain.every((l) => l.endsWith(`。${split}`))).toBe(true)
+    write(
+      config,
+      `export default { usecases: ["uc/close.ts"], out: "diagrams", subjects: { actors: ["倉庫係"] } }\n`
+    )
+
+    // 見本は、どの主語も混ぜて書くので、architecture（standalone）と合わないシーン（フロントエンド、バックエンド）で 1。
+    // goals の主語の警告は、落とさない（誤りの行は、architecture の 2 行だけ）
     const c = cli(["check", "--config", config])
-    expect(c.code).toBe(0)
+    expect(c.code).toBe(1)
     expect(goalWarnings(c.stderr)).toHaveLength(6)
     expect(c.stdout).not.toContain("regressed  close")
-    const strict = cli(["check", "--config", config, "--strict"])
-    expect(strict.code).toBe(0)
+    expect(
+      c.stderr.split("\n").filter((l) => l.startsWith("誤り: ") || l.startsWith("直し方: "))
+    ).toEqual([
+      "誤り: 主語が、設定の architecture と合わないシーン（4）がある（上の警告）",
+      "直し方: シーンの名前の主語を直す（か、設定の architecture を直す）"
+    ])
   })
 
   it("一覧に無い主語の goals は、一覧に無い主語の警告だけ", () => {
@@ -699,5 +737,165 @@ export const mutation = { [G.frontendShowsDone]: () => navigateTo(Boundaries.don
     expect(r.stdout).toContain(
       "  resolved   仮のバウンダリが、画面に置き換わった: (same screen)（goals/frontendShowsDone） → "
     )
+  })
+})
+
+describe("設定の architecture と、システムの主語（SPEC 4.10 節）", () => {
+  const MIXED = `export const MixScenes = {
+  basics: { ユーザは押す: empty, システムは確かめる: empty, バックエンドは記録する: empty },
+  alternatives: { 無い場合_フロントエンドは断る: empty, アプリは数える: empty, 倉庫係は数える: empty },
+  goals: { サービスは知らせる: empty, 名前に主語が無い: empty }
+} satisfies Scenes
+export type MixScenes = typeof MixScenes
+export const MixEnScenes = {
+  basics: { userClicks: empty, systemChecks: empty },
+  alternatives: { failed_backendRejects: empty },
+  goals: { frontendShows: empty }
+} satisfies Scenes
+export type MixEnScenes = typeof MixEnScenes
+`
+  const usecases = (system: string[] = []) =>
+    parseScenesSource("m.ts", MIXED, subjectListOf({ system })).usecases
+  const CS =
+    "は、architecture が client-server のプロダクトでは、書けない（フロントエンドは…／バックエンドは… に直す）"
+  const SA =
+    'は、architecture が standalone のプロダクトでは、書けない（設定に architecture: "client-server" と書くか、システムは… に直す）'
+
+  it("client-server では、システムの主語が誤り。standalone では、フロントエンドとバックエンドの主語が誤り。アクターと、読めない主語は言わない", () => {
+    const [ja, en] = usecases()
+    if (!ja || !en) throw new Error("定義が無い")
+    expect(architectureErrors(ja, "client-server")).toEqual([
+      `basics/システムは確かめる: 主語「システム」${CS}`
+    ])
+    expect(architectureErrors(ja, "standalone")).toEqual([
+      `basics/バックエンドは記録する: 主語「バックエンド」${SA}`,
+      `alternatives/無い場合_フロントエンドは断る: 主語「フロントエンド」${SA}`
+    ])
+    // 英語は、名前に書かれた頭の語
+    expect(architectureErrors(en, "client-server")).toEqual([
+      `basics/systemChecks: 主語「system」${CS}`
+    ])
+    expect(architectureErrors(en, "standalone")).toEqual([
+      `alternatives/failed_backendRejects: 主語「backend」${SA}`,
+      `goals/frontendShows: 主語「frontend」${SA}`
+    ])
+  })
+
+  it("subjects.system で足した主語は、システムの主語（client-server では誤り）", () => {
+    const [ja] = usecases(["アプリ"])
+    if (!ja) throw new Error("定義が無い")
+    expect(architectureErrors(ja, "client-server")).toEqual([
+      `basics/システムは確かめる: 主語「システム」${CS}`,
+      `alternatives/アプリは数える: 主語「アプリ」${CS}`
+    ])
+    expect(architectureErrors(ja, "standalone")).toHaveLength(2)
+  })
+
+  it("設定の誤り: 知らない値。code.backend が java なら、client-server を書かせる", () => {
+    const fails = (value: Record<string, unknown>): string => {
+      try {
+        validateConfig({ usecases: "uc", out: "out", ...value }, "c.ts")
+      } catch (e) {
+        if (e instanceof ConfigError) return e.message
+        throw e
+      }
+      return ""
+    }
+    expect(fails({ architecture: "split" })).toBe(
+      'c.ts: architecture は、"client-server" か "standalone"'
+    )
+    expect(fails({ architecture: "client-server" })).toBe("")
+    expect(fails({ architecture: "standalone" })).toBe("")
+    const java = { project: "t.json", code: { backend: "java" } }
+    expect(fails(java)).toBe(
+      'c.ts: code.backend が "java" のときは、architecture: "client-server" と書く（architecture が無い）'
+    )
+    expect(fails({ ...java, architecture: "standalone" })).toBe(
+      'c.ts: code.backend が "java" のときは、architecture: "client-server" と書く（architecture が "standalone"）'
+    )
+    expect(fails({ ...java, architecture: "client-server" })).toBe("")
+  })
+
+  const ONE = `export const OrderScenes = {
+  basics: { ユーザは注文する: empty, システムは在庫を確かめる: empty },
+  alternatives: {},
+  goals: { フロントエンドは注文を見せる: empty }
+} satisfies Scenes
+export type OrderScenes = typeof OrderScenes
+export class OrderScenario extends Scenario<OrderScenes, ResponseDirective> {}
+`
+  const product = (config: string): string => {
+    const d = freshDir()
+    write(join(d, "uc", "shop", "order.ts"), ONE)
+    write(
+      join(d, "robustive.config.ts"),
+      `export default { usecases: "uc", out: "diagrams"${config} }\n`
+    )
+    return d
+  }
+  const archLines = (stderr: string): string[] =>
+    stderr
+      .split("\n")
+      .filter((l) => l.includes("architecture"))
+      .map((l) => l.replace(/^警告: \S*uc\/shop\/order\.ts: /, "警告: uc/shop/order.ts: "))
+  const TAIL = [
+    "誤り: 主語が、設定の architecture と合わないシーン（1）がある（上の警告）",
+    "直し方: シーンの名前の主語を直す（か、設定の architecture を直す）"
+  ]
+
+  it("visualize、update、check が言う。check は 1（--strict でなくても）。図は作る。違いの数には入れない", () => {
+    const d = product(`, architecture: "client-server"`)
+    const config = join(d, "robustive.config.ts")
+    const warn = `警告: uc/shop/order.ts: OrderScenes: basics/システムは在庫を確かめる: 主語「システム」${CS}`
+    const v = cli(["visualize", "--config", config])
+    expect(v.code).toBe(0)
+    expect(archLines(v.stderr)).toEqual([warn])
+    expect(readFileSync(join(d, "diagrams", "shop", "order.robustive.svg"), "utf8")).toContain(
+      "システムは在庫を確かめる"
+    )
+    const u = cli(["update", "--config", config])
+    expect(u.code).toBe(0)
+    expect(archLines(u.stderr)).toEqual([warn])
+    const c = cli(["check", "--config", config])
+    expect(c.code).toBe(1)
+    expect(c.stdout).toContain("unchanged  order")
+    expect(archLines(c.stderr)).toEqual([warn, ...TAIL])
+  })
+
+  it("書かなければ standalone（フロントエンドは… が誤り）", () => {
+    const d = product("")
+    const c = cli(["check", "--config", join(d, "robustive.config.ts")])
+    expect(archLines(c.stderr)).toEqual([
+      `警告: uc/shop/order.ts: OrderScenes: goals/フロントエンドは注文を見せる: 主語「フロントエンド」${SA}`,
+      ...TAIL
+    ])
+  })
+
+  it("設定のファイルを使わない流し方（引数だけ）では、見ない", () => {
+    const d = product("")
+    const args = [join(d, "uc", "shop", "order.ts"), "--out", join(d, "out")]
+    const v = cli(["visualize", ...args])
+    expect(v.code).toBe(0)
+    const c = cli(["check", ...args])
+    expect(c.code).toBe(0)
+    expect(c.stderr).not.toContain("architecture")
+  })
+
+  it("environment をまたいで、同じ警告は 1 度だけ", () => {
+    const d = product(`, architecture: "client-server", environments: { web: {}, mobile: {} }`)
+    const config = join(d, "robustive.config.ts")
+    expect(cli(["visualize", "--config", config]).code).toBe(0)
+    const c = cli(["check", "--config", config])
+    expect(c.code).toBe(1)
+    expect(archLines(c.stderr)).toHaveLength(3)
+  })
+
+  it("scaffold も言う。終わりの符号は変えない", () => {
+    const d = product(`, architecture: "client-server"`)
+    const s = cli(["scaffold", "--config", join(d, "robustive.config.ts")])
+    expect(s.code).toBe(0)
+    expect(archLines(s.stderr)).toEqual([
+      `警告: uc/shop/order.ts: OrderScenes: basics/システムは在庫を確かめる: 主語「システム」${CS}`
+    ])
   })
 })

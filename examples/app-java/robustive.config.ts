@@ -7,6 +7,8 @@ export default defineConfig({
   source: ["src/implementation"],
   project: "tsconfig.json",
   out: "diagrams",
+  // バックエンドが Java なら、client-server と書く（システムのシーンは、フロントエンドは…／バックエンドは… と書き分ける）
+  architecture: "client-server",
   code: {
     backend: "java",
     java: { basePackage: "example.library" }

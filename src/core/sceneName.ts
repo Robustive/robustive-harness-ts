@@ -20,6 +20,8 @@ export interface SubjectsSetting {
   readonly actors?: readonly string[]
   readonly frontend?: readonly string[]
   readonly backend?: readonly string[]
+  /** 動く側を言わない、システム */
+  readonly system?: readonly string[]
 }
 
 /**
@@ -55,7 +57,7 @@ export function subjectListOf(setting: SubjectsSetting | undefined): SubjectList
     actors: add(DEFAULT_SUBJECTS.actors, setting?.actors),
     frontend: add(DEFAULT_SUBJECTS.frontend, setting?.frontend),
     backend: add(DEFAULT_SUBJECTS.backend, setting?.backend),
-    system: [...DEFAULT_SUBJECTS.system]
+    system: add(DEFAULT_SUBJECTS.system, setting?.system)
   }
 }
 
@@ -224,6 +226,49 @@ export function goalActorScenes(
     }
   }
   return out
+}
+
+/** 設定の `architecture`（SPEC 4.10 節、8.2 節）。プロダクトの作り。書かなければ `"standalone"` */
+export type Architecture = "client-server" | "standalone"
+
+/** `architecture` に書ける値（書いた順） */
+export const ARCHITECTURES: readonly Architecture[] = ["client-server", "standalone"]
+
+/**
+ * 名前に書かれた主語の文字（SPEC 4.10 節）。日本語は、一覧に書いた文字（名前の頭と同じ）。英語の形は、条件を除いた名前の、
+ * 頭の語（大文字と小文字は、書いたまま）。主語の形が無ければ null
+ */
+function writtenSubjectOf(scene: SceneDef): string | null {
+  if (!isEnglishName(scene.key)) return scene.subjectName ?? null
+  const at = scene.key.indexOf("_")
+  return englishWords(at > 0 ? scene.key.slice(at + 1) : scene.key)[0] ?? scene.subjectName ?? null
+}
+
+/**
+ * 主語が、設定の `architecture` と合わないシーン（SPEC 4.10 節）の誤り（`<コース>/<シーン>: <文>`。シーンの順）。
+ * client-server では、システムの主語が、standalone では、フロントエンドとバックエンドの主語が、誤り。アクターの主語と、
+ * 主語の読めないシーン（一覧に無い主語。別の警告がある）は、言わない。図と雛形の読み方は、変えない
+ */
+export function architectureErrors(usecase: UsecaseDef, architecture: Architecture): string[] {
+  const errors: string[] = []
+  for (const scene of usecase.scenes) {
+    const written = writtenSubjectOf(scene) ?? ""
+    const label = `${scene.course}/${scene.key}`
+    if (architecture === "client-server" && scene.subject === "system") {
+      errors.push(
+        `${label}: 主語「${written}」は、architecture が client-server のプロダクトでは、書けない（フロントエンドは…／バックエンドは… に直す）`
+      )
+    }
+    if (
+      architecture === "standalone" &&
+      (scene.subject === "frontend" || scene.subject === "backend")
+    ) {
+      errors.push(
+        `${label}: 主語「${written}」は、architecture が standalone のプロダクトでは、書けない（設定に architecture: "client-server" と書くか、システムは… に直す）`
+      )
+    }
+  }
+  return errors
 }
 
 /** `SignInScenes` → `signIn`。型の名前が `Scenes` で終わらなければ null */

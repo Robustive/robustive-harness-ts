@@ -148,9 +148,11 @@ import {
 import { NO_DEFINITION_PROBLEM, readScenesFile, typeFormProblem } from "./read/scenes.js"
 import {
   DEFAULT_SUBJECTS,
+  architectureErrors,
   goalActorScenes,
   subjectListOf,
   unlistedSubjects,
+  type Architecture,
   type SubjectList
 } from "./core/sceneName.js"
 import { collectSourceFiles } from "./read/source.js"
@@ -175,7 +177,8 @@ export const USAGE = `使い方: robustive visualize <Scenes のファイル…>
   check                          基準（今の図と目次）と、今の定義とコードを比べ、違いを resolved、deviated、
                                  regressed、unchanged に分けて言う（ファイルは書き換えない。訊かない）。落とすのは
                                  regressed、重なり、読めない図、定義の @next の誤り（図に違いが無くても）、
-                                 定義（basics の並びと @next）とコードの、次のシーンの食い違い。
+                                 定義（basics の並びと @next）とコードの、次のシーンの食い違い、
+                                 主語が、設定の architecture と合わないシーン（設定のファイルを使うときだけ）。
                                  規約の写しがあるか、設定に rules があれば、写しが
                                  古くないかも見る。--source のコードの「まだ書いていない」の印（NotImplementedYet）を
                                  数えて言う。設定の code.backend が "java" なら、中立の形と Java の生成物が古くないかも
@@ -342,6 +345,11 @@ interface GenerateOptions {
   /** 主語の一覧（SPEC 4.10 節。既定と、設定の subjects） */
   readonly subjects: SubjectList
   /**
+   * 設定の architecture（SPEC 4.10 節。書かなければ "standalone"）。主語が合わないシーンを言う。設定のファイルを使わない
+   * 流し方（引数だけ）では null（見ない）
+   */
+  readonly architecture: Architecture | null
+  /**
    * バックエンドが Java のとき、手で書く層（設定の code.java.applicationMain）のフォルダ（流したフォルダから見た道）。
    * check が、Java の「まだ書いていない」の印を数える（SPEC 8.7 節）。Java でなければ null
    */
@@ -454,6 +462,7 @@ function parseGenerateArgs(args: readonly string[]): GenerateOptions {
     entries,
     partial: false,
     subjects: DEFAULT_SUBJECTS,
+    architecture: null,
     javaMain: null,
     project: single.get("--project") ?? null,
     trigger: single.get("--trigger") ?? "trigger",
@@ -530,8 +539,9 @@ function runDiagrams(command: DiagramsCommand, args: readonly string[], io: Io):
     throw e
   }
   const envs = parsed.environments
-  // 定義の @next の誤り（SPEC 4.7 節）は、組と environment をまたいで、同じ行を 1 度だけ言う
-  const reported = new Set<string>()
+  // 定義の @next の誤り（SPEC 4.7 節）と、主語が architecture と合わないシーン（SPEC 4.10 節）は、組と environment を
+  // またいで、同じ行を 1 度だけ言う
+  const reported: Reported = { next: new Set(), architecture: new Set() }
   if (command === "visualize" || command === "update") {
     if (envs === null) {
       return command === "visualize"
@@ -578,9 +588,17 @@ function runDiagrams(command: DiagramsCommand, args: readonly string[], io: Io):
   let code = total.code
   const { labels, tocDiffers, pending } = total
   // 定義の @next の誤りは、図に違いが無くても、--strict でなくても、落とす（SPEC 4.7 節、8.4 節。regressed には数えない）
-  if (reported.size > 0) {
-    io.stderr(`誤り: 定義の @next の誤り（${reported.size}）がある（上の警告）\n`)
+  if (reported.next.size > 0) {
+    io.stderr(`誤り: 定義の @next の誤り（${reported.next.size}）がある（上の警告）\n`)
     io.stderr(`直し方: 定義の注記を直す（@next は、元のシーンに、行き先のシーンの名前を書く）\n`)
+    code = Math.max(code, 1)
+  }
+  // 主語が、設定の architecture と合わないシーンも、--strict でなくても、落とす（SPEC 4.10 節、8.4 節。違いの数には入れない）
+  if (reported.architecture.size > 0) {
+    io.stderr(
+      `誤り: 主語が、設定の architecture と合わないシーン（${reported.architecture.size}）がある（上の警告）\n`
+    )
+    io.stderr(`直し方: シーンの名前の主語を直す（か、設定の architecture を直す）\n`)
     code = Math.max(code, 1)
   }
   // 定義とコードの、次のシーンの食い違いも、--strict でなくても、落とす（SPEC 4.7 節、8.4 節。regressed には数えない）。
@@ -656,7 +674,7 @@ function checkRuns(
   runs: readonly GenerateOptions[],
   total: CheckTotal,
   io: Io,
-  reported: Set<string>
+  reported: Reported
 ): void {
   for (const options of runs) {
     const r = check(options, io, reported, total.nextScenes)
@@ -1040,6 +1058,7 @@ function configRuns(
     entries,
     partial: given.length > 0,
     subjects: subjectListOf(config.subjects),
+    architecture: config.architecture ?? "standalone",
     javaMain: java === null ? null : java.pathOf(java.target.layout.applicationMain)
   }))
 }
@@ -1065,13 +1084,41 @@ interface LoadResult {
 function reportDefinitionErrors(
   file: string,
   usecase: UsecaseDef,
-  reported: Set<string>,
+  reported: Reported,
   io: Io
 ): void {
   for (const e of definitionErrors(usecase)) {
     const line = `警告: ${file}: ${usecase.typeName}: ${e}\n`
-    if (reported.has(line)) continue
-    reported.add(line)
+    if (reported.next.has(line)) continue
+    reported.next.add(line)
+    io.stderr(line)
+  }
+}
+
+/** 言った誤りの行（組と environment をまたいで、同じ行を 1 度だけ言い、check が数える） */
+interface Reported {
+  /** 定義の @next の誤り（SPEC 4.7 節） */
+  readonly next: Set<string>
+  /** 主語が、設定の architecture と合わないシーン（SPEC 4.10 節） */
+  readonly architecture: Set<string>
+}
+
+/**
+ * 主語が、設定の architecture と合わないシーン（SPEC 4.10 節）を、シーンの順に、標準エラーに言う。architecture が null
+ * （設定のファイルを使わない流し方）なら、見ない。reported にある行は、言わない
+ */
+function reportArchitectureErrors(
+  file: string,
+  usecase: UsecaseDef,
+  architecture: Architecture | null,
+  reported: Reported,
+  io: Io
+): void {
+  if (architecture === null) return
+  for (const e of architectureErrors(usecase, architecture)) {
+    const line = `警告: ${file}: ${usecase.typeName}: ${e}\n`
+    if (reported.architecture.has(line)) continue
+    reported.architecture.add(line)
     io.stderr(line)
   }
 }
@@ -1080,7 +1127,7 @@ function reportDefinitionErrors(
  * 定義とコードを読む。読めなければ null（誤りは、標準エラーに出してある）。定義の @next の誤りは、読んだ定義ごとに言う
  * （図を作らなくても。SPEC 4.7 節）
  */
-function load(options: GenerateOptions, io: Io, reported: Set<string>): LoadResult | null {
+function load(options: GenerateOptions, io: Io, reported: Reported): LoadResult | null {
   const all: { file: string; usecase: UsecaseDef }[] = []
   let failed = false
   for (const file of options.files) {
@@ -1110,6 +1157,7 @@ function load(options: GenerateOptions, io: Io, reported: Set<string>): LoadResu
       }
       all.push({ file, usecase })
       reportDefinitionErrors(file, usecase, reported, io)
+      reportArchitectureErrors(file, usecase, options.architecture, reported, io)
     }
   }
 
@@ -1121,11 +1169,16 @@ function load(options: GenerateOptions, io: Io, reported: Set<string>): LoadResu
     )
   }
 
-  // goals のシーンの主語が、アクターなら、シーンごとに言う（SPEC 4.10 節。図は、今までどおり。check は、落とさない）
+  // goals のシーンの主語が、アクターなら、シーンごとに言う（SPEC 4.10 節。図は、今までどおり。check は、落とさない）。
+  // 直す先は、設定の architecture に合わせる（standalone なら システムは。client-server と、引数だけの流し方は、今の文）
+  const goalFix =
+    options.architecture === "standalone"
+      ? "システムは に直す"
+      : "バックエンドは／フロントエンドは に直す"
   for (const { subject, usecase, scene } of goalActorScenes(all.map((u) => u.usecase))) {
     const file = all.find((u) => u.usecase === usecase)?.file ?? ""
     io.stderr(
-      `警告: ${file}: ${usecase.typeName}: ${scene.course}/${scene.key}: goals のシーンの主語が、アクター（${subject}）。バックエンドは／フロントエンドは に直す\n`
+      `警告: ${file}: ${usecase.typeName}: ${scene.course}/${scene.key}: goals のシーンの主語が、アクター（${subject}）。${goalFix}\n`
     )
   }
 
@@ -1808,7 +1861,7 @@ function visualize(
   runs: readonly GenerateOptions[],
   named: boolean,
   io: Io,
-  reported: Set<string>
+  reported: Reported
 ): number {
   let code = 0
   const loaded: { options: GenerateOptions; read: LoadResult }[] = []
@@ -1909,7 +1962,7 @@ function update(
   runs: readonly GenerateOptions[],
   accept: boolean,
   io: Io,
-  reported: Set<string>
+  reported: Reported
 ): UpdateOutcome {
   let code = 0
   const plans: UpdatePlan[] = []
@@ -2036,7 +2089,7 @@ interface CheckOutcome {
 function check(
   options: GenerateOptions,
   io: Io,
-  reported: Set<string>,
+  reported: Reported,
   nextScenes: Map<string, NextScenesAccumulator>
 ): CheckOutcome {
   const read = load(options, io, reported)
@@ -2310,8 +2363,9 @@ function runScaffold(args: readonly string[], io: Io): number {
 
   let code = 0
   const items: ScaffoldItem[] = []
-  const reported = new Set<string>()
+  const reported: Reported = { next: new Set(), architecture: new Set() }
   const subjects = subjectListOf(config.subjects)
+  const architecture = config.architecture ?? "standalone"
   // 登録の表は、名指ししても、ドメインのある全部のユースケースで作る（SPEC 8.8 節）。定義は、1 度だけ読む
   const definitions: RegistryDefinition[] = []
   for (const entry of allFiles) {
@@ -2334,8 +2388,13 @@ function runScaffold(args: readonly string[], io: Io): number {
       continue
     }
     if (target) for (const w of result.warnings) io.stderr(`警告: ${file}: ${w}\n`)
-    // 定義の @next の誤り（SPEC 4.7 節）も言う。終わりの符号は変えない
-    if (target) for (const u of result.usecases) reportDefinitionErrors(file, u, reported, io)
+    // 定義の @next の誤り（SPEC 4.7 節）と、主語が architecture と合わないシーン（SPEC 4.10 節）も言う。終わりの符号は変えない
+    if (target) {
+      for (const u of result.usecases) {
+        reportDefinitionErrors(file, u, reported, io)
+        reportArchitectureErrors(file, u, architecture, reported, io)
+      }
+    }
     if (result.usecases.length === 0) {
       io.stderr(
         `誤り: ${file}: ${result.typeForms.length > 0 ? typeFormProblem(result.typeForms) : NO_DEFINITION_PROBLEM}\n`

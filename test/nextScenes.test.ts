@@ -272,6 +272,7 @@ describe("check が、次のシーンの食い違いを言い、1 にする（SP
       join(d, "robustive.config.ts"),
       `export default {
   usecases: ["uc/order.ts"],
+  architecture: "client-server",
   source: ["api"],
   out: "diagrams",
   environments: { web: { source: ["web"] }, mobile: { source: ["mobile"] } }
