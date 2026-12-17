@@ -370,7 +370,7 @@ describe("update: 比べてから、作り直す（SPEC 8.5 節）", () => {
     p.write("helpers.ts", UNREAD)
     expect(cli(["update", ...p.args, "--accept-regressed"]).code).toBe(0)
     const warning =
-      "## 警告（1）\n\n- **読めなかった式**: order: goals/システムは出す — ../src/helpers.ts（処理の表が無い）\n"
+      "## 警告（1）\n\n- **読めなかった式**: order: goals/システムは出す — [../src/helpers.ts](../src/helpers.ts)（処理の表が無い）\n"
     expect(p.toc()).toContain(warning)
     // order は、警告が消える（resolved）が、新しい赤も出る（regressed）。cart は、赤が消える
     p.remove("helpers.ts")

@@ -308,8 +308,8 @@ describe("目次の警告の節（SPEC 5.3 節）", () => {
     expect(lines.slice(lines.indexOf("## 警告（2）"), lines.indexOf("## 警告（2）") + 5)).toEqual([
       "## 警告（2）",
       "",
-      "- **読めなかった式**: cart: goals/システムは空ける — ../src/cart.ts（処理の表が無い）",
-      "- **読めなかった式**: order: goals/システムは出す — ../src/a\\|b.ts（処理の表が無い）",
+      "- **読めなかった式**: cart: goals/システムは空ける — [../src/cart.ts](../src/cart.ts)（処理の表が無い）",
+      "- **読めなかった式**: order: goals/システムは出す — [../src/a\\|b.ts](../src/a|b.ts)（処理の表が無い）",
       ""
     ])
     expect(lines.indexOf("## 警告（2）")).toBeGreaterThan(lines.indexOf("## 誤りは、ありません"))
@@ -330,6 +330,37 @@ describe("目次の警告の節（SPEC 5.3 節）", () => {
     expect(buildToc(sources, first)).toBe(first)
     // 目次でない文からは、読まない
     expect(tocWarnings(first.replace(TOC_MARK, "# 人の文書"))).toEqual([])
+  })
+
+  it("ファイルの道は、Markdown のリンク。空白か丸括弧のある道は、先を山括弧で囲む。リンクを外して読み戻す", () => {
+    const lines = [
+      { usecase: "cart", text: "goals/システムは空ける — ../src/my cart.ts（処理の表が無い）" },
+      { usecase: "order", text: "goals/システムは出す — ../src/(shop)/[id].ts（処理の表が無い）" }
+    ]
+    const toc = buildToc(sources, null, new Map(), { regenerated: new Set(), lines })
+    expect(toc).toContain(
+      "- **読めなかった式**: cart: goals/システムは空ける — [../src/my cart.ts](<../src/my cart.ts>)（処理の表が無い）\n" +
+        "- **読めなかった式**: order: goals/システムは出す — [../src/(shop)/\\[id\\].ts](<../src/(shop)/[id].ts>)（処理の表が無い）\n"
+    )
+    expect(tocWarnings(toc)).toEqual(lines)
+  })
+
+  it("リンクの無い、前の形の目次も、同じ基準に読める。作り直すと、新しい形になる", () => {
+    const lines = [
+      { usecase: "cart", text: "goals/システムは空ける — ../src/my cart.ts（処理の表が無い）" },
+      { usecase: "order", text: "goals/システムは出す — ../src/a|b.ts（処理の表が無い）" }
+    ]
+    const current = buildToc(sources, null, new Map(), { regenerated: new Set(), lines })
+    const old = current
+      .replace("[../src/my cart.ts](<../src/my cart.ts>)", "../src/my cart.ts")
+      .replace("[../src/a\\|b.ts](../src/a|b.ts)", "../src/a\\|b.ts")
+    expect(old).toContain(
+      "- **読めなかった式**: cart: goals/システムは空ける — ../src/my cart.ts（処理の表が無い）\n"
+    )
+    expect(old).not.toBe(current)
+    expect(tocWarnings(old)).toEqual(lines)
+    // 作り直さなかったユースケースの分を、前の形から引き継いでも、新しい形で書く
+    expect(buildToc(sources, old)).toBe(current)
   })
 })
 
@@ -493,7 +524,7 @@ export const behavior = {
     expect(cli(["update", ...p.args, "--accept-regressed"]).code).toBe(0)
     const toc = readFileSync(join(p.out, "README.md"), "utf8")
     expect(toc).toContain(
-      "## 警告（1）\n\n- **読めなかった式**: order: goals/システムは出す — ../src/helpers.ts（処理の表が無い）\n"
+      "## 警告（1）\n\n- **読めなかった式**: order: goals/システムは出す — [../src/helpers.ts](../src/helpers.ts)（処理の表が無い）\n"
     )
     expect(cli(["check", ...p.args]).stdout).toBe(`unchanged  order\n${SUMMARY(0, 0, 0, 1)}`)
     p.write("helpers.ts", `\n\n${helper}`)
@@ -532,7 +563,7 @@ export const behavior = {
       expect(updated.stdout).toContain(`regressed  order\n  regressed  ${line}\n`)
       // 目次の文と、比べる鍵は、目次のフォルダから見た道のまま
       expect(readFileSync(join(out, "README.md"), "utf8")).toContain(
-        "- **読めなかった式**: order: goals/システムは出す — ../../src/helpers.ts（処理の表が無い）\n"
+        "- **読めなかった式**: order: goals/システムは出す — [../../src/helpers.ts](../../src/helpers.ts)（処理の表が無い）\n"
       )
       expect(cli(["check", ...args]).stdout).toBe(`unchanged  order\n${SUMMARY(0, 0, 0, 1)}`)
       // 目次にだけある（消えた）ものも、流したフォルダから見た道で言う
@@ -545,6 +576,26 @@ export const behavior = {
     } finally {
       process.chdir(before)
     }
+  })
+
+  it("リンクの無い、前の形の目次: 警告は unchanged。目次は違うと言うが、落とさない（--strict では 1）。update で新しい形", () => {
+    const p = product()
+    p.write("helpers.ts", "export const toGoal = () => R.shop.order.goals.システムは出す()\n")
+    expect(cli(["update", ...p.args, "--accept-regressed"]).code).toBe(0)
+    const tocPath = join(p.out, "README.md")
+    const linked = readFileSync(tocPath, "utf8")
+    const old = linked.replace("[../src/helpers.ts](../src/helpers.ts)", "../src/helpers.ts")
+    expect(old).not.toBe(linked)
+    writeFileSync(tocPath, old)
+    const r = cli(["check", ...p.args])
+    expect(r.code).toBe(0)
+    expect(r.stdout).toBe(`unchanged  order\n${SUMMARY(0, 0, 0, 1)}`)
+    expect(r.stderr).toContain("目次が、今の図と違う（robustive update で作り直す）")
+    const strict = cli(["check", ...p.args, "--strict"])
+    expect(strict.code).toBe(1)
+    expect(strict.stderr).toContain("誤り: --strict: 目次が、今の図と違う（か、無い）")
+    expect(cli(["update", ...p.args]).code).toBe(0)
+    expect(readFileSync(tocPath, "utf8")).toBe(linked)
   })
 
   it("図の無いユースケースは deviated で 0", () => {

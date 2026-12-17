@@ -57,7 +57,7 @@
 ```text
 ## 警告（1）
 
-- **読めなかった式**: restock: goals/システムは入荷を記録する — ../src/behaviors/stockHelpers.ts（処理の表が無い）
+- **読めなかった式**: restock: goals/システムは入荷を記録する — [../src/behaviors/stockHelpers.ts](../src/behaviors/stockHelpers.ts)（処理の表が無い）
 ```
 
 ### 1.6 `check` が見ること

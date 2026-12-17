@@ -195,9 +195,54 @@ export function tocWarnings(text: string | null): TocWarning[] {
     const rest = line.slice(UNREAD_ITEM.length)
     const sep = rest.indexOf(": ")
     if (sep < 0) continue
-    out.push({ usecase: unescapeText(rest.slice(0, sep)), text: unescapeText(rest.slice(sep + 2)) })
+    out.push({
+      usecase: unescapeText(rest.slice(0, sep)),
+      text: warningTextOf(rest.slice(sep + 2))
+    })
   }
   return out
+}
+
+/** 警告の文の、ファイルの道の前の区切り */
+const FILE_SEP = " — "
+
+/**
+ * 警告の文（`<コース>/<シーン> — <ファイル>（<理由>）`）を、目次の 1 行の文にする（docs/specifications/toc.md の 1.5）。
+ * ファイルの道は、Markdown のリンク（`[<道>](<道>)`。道に空白か丸括弧があれば、先を `<…>` で囲む）。
+ * 形が読めなければ、リンクにせず、文字を外すだけ
+ */
+function warningLineOf(text: string): string {
+  const at = text.indexOf(FILE_SEP)
+  const open = text.lastIndexOf("（")
+  if (at < 0 || !text.endsWith("）") || open <= at + FILE_SEP.length) return escapeText(text)
+  const file = text.slice(at + FILE_SEP.length, open)
+  const target = /[\s()]/.test(file) ? `<${file}>` : file
+  return `${escapeText(text.slice(0, at + FILE_SEP.length))}[${escapeText(file)}](${target})${escapeText(text.slice(open))}`
+}
+
+/** 位置 from から、文字を外していない c の位置。無ければ -1 */
+function unescapedIndexOf(text: string, c: string, from: number): number {
+  for (let i = from; i < text.length; i++) {
+    if (text[i] === "\\") i++
+    else if (text[i] === c) return i
+  }
+  return -1
+}
+
+/**
+ * 目次の 1 行の文から、警告の文（リンクの無い、今までの文）を読む。リンクがあれば、外す（見える文字を、道にする）。
+ * リンクの無い、前の形の文も、同じに読む
+ */
+function warningTextOf(line: string): string {
+  const at = line.indexOf(`${FILE_SEP}[`)
+  if (at < 0) return unescapeText(line)
+  const start = at + FILE_SEP.length + 1
+  const close = unescapedIndexOf(line, "]", start)
+  if (close < 0 || line[close + 1] !== "(") return unescapeText(line)
+  const end =
+    line[close + 2] === "<" ? line.indexOf(">)", close + 3) + 2 : line.indexOf(")", close + 2) + 1
+  if (end <= 1) return unescapeText(line)
+  return `${unescapeText(line.slice(0, at + FILE_SEP.length))}${unescapeText(line.slice(start, close))}${unescapeText(line.slice(end))}`
 }
 
 /** 図のファイル（名前と文） */
@@ -380,7 +425,7 @@ export function buildToc(
     lines.push(
       `## 警告（${warningList.length}）`,
       "",
-      ...warningList.map((w) => `${UNREAD_ITEM}${escapeText(w.usecase)}: ${escapeText(w.text)}`),
+      ...warningList.map((w) => `${UNREAD_ITEM}${escapeText(w.usecase)}: ${warningLineOf(w.text)}`),
       ""
     )
   }

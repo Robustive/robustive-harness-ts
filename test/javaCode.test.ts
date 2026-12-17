@@ -199,10 +199,12 @@ final class LoanReplies {
     expect(r.err()).toContain(
       `読めなかった、シーンを作る式（1）:\n  ${relative(process.cwd(), join(d, MAIN, "lending/LoanReplies.java"))}:8: borrowBook: goals/フロントエンドは貸し出しを表示する — 振る舞いのクラス（BorrowBookBehavior extends BorrowBookBehaviorBase）の外\n    直し方: BorrowBookBehavior の、シーンのメソッドの中か、そこから呼ぶ、同じクラスのメソッドの中に移す\n`
     )
-    // update --accept-regressed で、基準（目次）に入れれば、check は 0
+    // update --accept-regressed で、基準（目次）に入れれば、check は 0。目次の道は、リンク
     expect(run(["update", "--accept-regressed"], ioOf(d).io)).toBe(0)
+    const JAVA_PATH =
+      "../../java/application/src/main/java/example/library/application/behaviors/lending/LoanReplies.java"
     expect(readFileSync(join(d, "diagrams/lending/README.md"), "utf8")).toContain(
-      "goals/フロントエンドは貸し出しを表示する — ../../java/application/src/main/java/example/library/application/behaviors/lending/LoanReplies.java（振る舞いのクラスの外）"
+      `goals/フロントエンドは貸し出しを表示する — [${JAVA_PATH}](${JAVA_PATH})（振る舞いのクラスの外）\n`
     )
     expect(run(["check"], ioOf(d).io)).toBe(0)
     // 直せば、resolved
