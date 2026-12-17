@@ -235,7 +235,11 @@
   - [x] 段 4（済み。README の両方と、規約の文 2 つの頭に書いた）: すすめる流れ（ユーザーが書いた 11 の手順。SPEC 1.5 節に写した。人が欲しい機能を言う → シナリオ → Scenes と `@next` → `visualize` → ドラフトの PR に図を貼り、人が確かめる → `scaffold` → 実装 → 試験 → PR をひらく → 人が図とコードを見る → マージ）を、README（使い方。両方）と、規約の文（`rules/typescript.md`、`rules/java.md`）に書く（ユーザーの決定。2026-12-17。段 1 のサブエージェントに、合わせて頼んだ）
 - [ ] T-8.14 バックエンドが TypeScript のプロダクトでも、`システムは…` を誤りにして、`フロントエンドは`／`バックエンドは` の書き分けを求める（ユーザー。2026-12-17: 道筋の試験（T-8.13）のあとで進める。今は、Java のプロダクトだけが誤り（SPEC 8.7 節）。prototype-boilerplate と Inspector の定義、規約の文（`rules/typescript.md`）、見本が `システムは…` のまま。書き分ければ、道筋の試験で、側ごとの期待を出す道が開ける）
   - ユーザー（2026-12-17）: 分けたほうが分かりやすいので、やる。ただし、サーバーの出てこないプロダクト（Mac のネイティブアプリなど）では、`システムは…`（や `アプリは…`）で済ませられるようにする。設定の名前は `architecture: "standalone"`／`"client-server"`（ユーザーの案）
-  - 伺っている所（未確定）: `architecture` を書かないときの読み方（案: 今のまま、どの主語も書ける）。合わない主語の重さ（案: `check` を 1）。`subjects.system` を足す（`アプリ` など）。`code.backend: "java"` と `standalone` は、設定の誤り
+  - [x] 決まったこと（ユーザー。2026-12-17。decisions/039）: 書かなければ `standalone`。`standalone` では `フロントエンドは…`／`バックエンドは…` を誤りにする。バックエンドが Java なら `architecture: "client-server"` を書かせる（無ければ設定の誤り）。合わない主語は `check` を 1
+  - 私の案（報告する）: `subjects.system` を足す。引数だけの流し方では、検査しない。誤りの文
+  - [x] 仕様を書いた（SPEC 4.10 節、8.2 節、8.4 節。decisions/039）
+  - [ ] 実装（サブエージェント）。見本 `examples/app-java` の設定に、`architecture: "client-server"` を足す
+  - [ ] 決まった形を、prototype-boilerplate と robustive-java-poc に知らせる（試作は、設定に 1 行足すまで、設定の誤りで止まる。push のとき、ユーザーに伺う）
   - prototype-boilerplate は、今の道具では `システムは…` のままで通ることを確かめ、主語の書き換えを入れない、と記録した（そちらの D-50。入口の道と、答えのシーンの文字が変わるため）。これが入るときに、見直してもらう
 - [ ] T-8.9 試作（robustive-java-poc）が、雛形に置き換える途中で知らせてきた、食い違い（2026-12-17。指示書の 7 節）
   - [x] 点 1（ユーザー。2026-12-17）: フロントの中だけのユースケースも、`R` に載せる（`FrontendOnlyDelegate`）。SPEC の 8.7 節、`specifications/scaffold-java.md`、decisions/033 の追記に書いた。

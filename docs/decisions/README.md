@@ -44,3 +44,4 @@
 | [036](036-registration-tables.md) | 登録の表（ユースケースの表、choreography の表、権限の表、Java の振る舞いの表）を、道具が作る | 8.8 節 |
 | [037](037-behavior-spec.md) | 振る舞いの試験の骨組み（`<ユースケース>.behavior.spec.ts`）を、道具が作る | 8.9 節 |
 | [038](038-next-in-scenes.md) | 分岐の正を、定義の注記 `@next` に移す（023 を改める）。`@from` は、やめる | 1.5 節、4.2 節、4.7 節 |
+| [039](039-architecture.md) | 設定の `architecture`（client-server／standalone）で、システムの主語の書き方を決める。書かなければ standalone | 4.10 節、8.2 節、8.4 節 |
