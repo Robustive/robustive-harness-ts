@@ -188,7 +188,8 @@ authentication
         [config required]: ユースケースの表、権限の表、createFrontendSignOutChoreography
 
 [gen] 4、[exists] 3、[missing] 1
-[INFO]: 作ったファイルに、プロダクトの整形の命令（Prettier など）を流してください（雛形は、決まった 1 つの形で出すため）
+
+[INFO]: You may reformat the generated code with your project's formatter (e.g. Prettier). This is optional.
 ```
 
 - **見出し**: 初めの行は、設定の `code.backend` が `"java"` なら `# frontend: TypeScript`、そうでなければ `# TypeScript`（案）。見出しのあとに、空行を 1 つ。
@@ -206,7 +207,7 @@ authentication
 - **もうあるファイルも、全部出す**（ユーザーの決定）。
 - **ファイルの道は、端末のハイパーリンクにする**（ユーザーの決定。OSC 8）: 見える文字は、流したフォルダから見た道。押した先は、`file://` の絶対の道（道の文字は、URL の形に直す）。付けるのは、色と同じく、標準出力が端末で、`NO_COLOR` が無いときだけ。そうでないとき（ファイルに流す、パイプ、試験）は、ただの文字。対応しない端末では、文字がそのまま読める。リンクにするのは、ラベルのあとのファイルの道（Java の側も）。
 - 数の行は `[gen] <作った数>、[exists] <もうあった数>、[missing] <足りないガワの数>`（ユーザーの決定。3 つのラベルに、上の表の色を付ける）。
-- **整形の案内**: ファイルを 1 つでも作ったときだけ、数の行の次に、`[INFO]: 作ったファイルに、プロダクトの整形の命令（Prettier など）を流してください（雛形は、決まった 1 つの形で出すため）`（前の `STEP2:` の行。見出しの形にしたので、`STEP1:`、`STEP2:` は、やめた）。
+- **整形の案内**（ユーザーの決定。2026-12-17。英語で、任意だと言う）: 雛形（TypeScript のファイルか、Java の骨組み）を 1 つでも作ったときだけ、**出力のいちばん終わり**に、空行を 1 つ置いて、`[INFO]: You may reformat the generated code with your project's formatter (e.g. Prettier). This is optional.`。バックエンドが Java のときは、Java の側の数の行のあとに出し、次の行を続ける（`[INFO]: ` のあとの位置に揃える。案）: `Do not reformat files under the generated folders or contract/scenes.json: \`robustive check\` compares them byte for byte.`（生成物と中立の形は、`check` が 1 バイトずつ比べるので）。`STEP1:`、`STEP2:` は、やめた。
 - 標準エラーの行（誤り、警告）は、変えない。
 
 - 道は、流したフォルダから見たもの。
