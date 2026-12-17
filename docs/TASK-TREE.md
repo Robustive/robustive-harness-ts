@@ -194,6 +194,9 @@
   - [x] 仕様を書いた（SPEC 8.9 節、`specifications/behavior-spec.md`、decisions/037）
   - [ ] 実装、確かめ
   - [ ] prototype-boilerplate に、支えの約束を知らせる
+- [ ] 試作（robustive-java-poc）の知らせ（2026-12-17。登録の表を取り入れた。ブランチ `use-robustive-java` の `ca09fce`）: Gradle のビルドを含む検査が通った（生成した `BehaviorDelegates.java` と、名前の順の `R.java` のコンパイルは、試作の側で通った。こちらでは見ていない）。並びの変更で落ちたのは、`R.Delegates` を手で組んでいた試験の 1 か所
+  - [ ] 気づき: `rules sync` が、もうあった写しを書き換えたときも「作った:」と言う（「書き換えた」と言う）
+  - 確かめていない: ユースケースが 0 件のときの、空の `R.java` のコンパイル
 - [ ] T-8.14 バックエンドが TypeScript のプロダクトでも、`システムは…` を誤りにして、`フロントエンドは`／`バックエンドは` の書き分けを求める（ユーザー。2026-12-17: 道筋の試験（T-8.13）のあとで進める。今は、Java のプロダクトだけが誤り（SPEC 8.7 節）。prototype-boilerplate と Inspector の定義、規約の文（`rules/typescript.md`）、見本が `システムは…` のまま。書き分ければ、道筋の試験で、側ごとの期待を出す道が開ける）
 - [ ] T-8.9 試作（robustive-java-poc）が、雛形に置き換える途中で知らせてきた、食い違い（2026-12-17。指示書の 7 節）
   - [x] 点 1（ユーザー。2026-12-17）: フロントの中だけのユースケースも、`R` に載せる（`FrontendOnlyDelegate`）。SPEC の 8.7 節、`specifications/scaffold-java.md`、decisions/033 の追記に書いた。
