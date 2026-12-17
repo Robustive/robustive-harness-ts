@@ -868,9 +868,18 @@ function writeActors(contract: SceneContract, pkgs: Packages): FileBody[] {
     "  private record Key(String domain, String usecase) {}",
     "",
     "  /** ユースケース → 始められる種別 */",
-    `  private static final ${map}<Key, ${set}<ActorKind>> TABLE =`,
-    `      ${map}.ofEntries(`,
-    ...rows.flat(),
+    // 行が 0 なら、閉じた形（`Map.ofEntries();`）にする（`Map.ofEntries(` のまま閉じずに終わらない）
+    ...(rows.length === 0
+      ? assignment(
+          "  ",
+          `private static final ${map}<Key, ${set}<ActorKind>> TABLE`,
+          `${map}.ofEntries()`
+        )
+      : [
+          `  private static final ${map}<Key, ${set}<ActorKind>> TABLE =`,
+          `      ${map}.ofEntries(`,
+          ...rows.flat()
+        ]),
     "",
     "  private UsecaseAuthorization() {}",
     "",
@@ -966,9 +975,10 @@ function writeCatalog(contract: SceneContract, pkgs: Packages, contractFile: str
     ),
     "",
     "  /** 全部のユースケース（定義の順） */",
-    `  public static final ${list}<Item> ALL =`,
-    `      ${list}.of(`,
-    ...items,
+    // ユースケースが 0 なら、閉じた形（`List.of();`）にする（`List.of(` のまま閉じずに終わらない）
+    ...(all.length === 0
+      ? assignment("  ", `public static final ${list}<Item> ALL`, `${list}.of()`)
+      : [`  public static final ${list}<Item> ALL =`, `      ${list}.of(`, ...items]),
     "",
     "  private UsecaseCatalog() {}",
     "",

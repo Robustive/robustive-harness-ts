@@ -1460,3 +1460,109 @@ export type OrderScenes = typeof OrderScenes\n`
     expect(packageNameProblem("a..b")).toBe("Java のパッケージの名前でない")
   })
 })
+
+describe("ユースケースが 0 件・1 件でも、Java の構文が欠けない", () => {
+  const target = {
+    layout: {
+      domainGenerated: "g/domain",
+      applicationGenerated: "g/application",
+      applicationMain: "main",
+      applicationTest: "test"
+    },
+    basePackage: "example.library",
+    runtimePackage: "io.github.robustive",
+    contractFile: "contract/scenes.json"
+  }
+  const example = (): SceneContract =>
+    JSON.parse(readFileSync(join(EXAMPLE, "contract/scenes.json"), "utf8")) as SceneContract
+
+  /** 見本の定義から、`keep` に挙げたユースケース（`<ドメイン>.<ユースケース>`）だけを残す */
+  const only = (keep: readonly string[], change?: (c: Record<string, unknown>) => void) => {
+    const value = structuredClone(example()) as unknown as {
+      domains: { name: string; usecases: { name: string }[] }[]
+      actors: { authorization: { usecases: { domain: string; usecase: string }[] } }
+    }
+    value.domains = value.domains
+      .map((d) => ({
+        ...d,
+        usecases: d.usecases.filter((u) => keep.includes(`${d.name}.${u.name}`))
+      }))
+      .filter((d) => d.usecases.length > 0)
+    value.actors.authorization.usecases = value.actors.authorization.usecases.filter((r) =>
+      keep.includes(`${r.domain}.${r.usecase}`)
+    )
+    change?.(value as unknown as Record<string, unknown>)
+    const result = writeJava(parseContract(JSON.stringify(value)), target)
+    if (!result.ok) throw new Error(result.problems.join("\n"))
+    return new Map(result.files.map((f) => [f.path, f.content]))
+  }
+
+  /** 注釈、文字と文字のリテラルを除いて、括弧の数を数える（開きより先に閉じが来れば、負にして返す） */
+  const brackets = (java: string): Record<string, number> => {
+    const depth: Record<string, number> = { "()": 0, "{}": 0 }
+    let broken = false
+    for (let i = 0; i < java.length; i++) {
+      const ch = java[i]
+      const next = java[i + 1]
+      if (ch === "/" && next === "/") {
+        while (i < java.length && java[i] !== "\n") i++
+      } else if (ch === "/" && next === "*") {
+        i = java.indexOf("*/", i + 2) + 1
+        if (i === 0) throw new Error("閉じていない注釈")
+      } else if (ch === '"' || ch === "'") {
+        for (i++; java[i] !== ch; i++) {
+          if (java[i] === "\\") i++
+          if (i >= java.length || java[i] === "\n") throw new Error("閉じていない文字")
+        }
+      } else if (ch === "(" || ch === "{") {
+        depth[ch === "(" ? "()" : "{}"]!++
+      } else if (ch === ")" || ch === "}") {
+        const key = ch === ")" ? "()" : "{}"
+        if (--depth[key]! < 0) broken = true
+      }
+    }
+    return broken ? { ...depth, broken: 1 } : depth
+  }
+
+  const balanced = (files: Map<string, string>): void => {
+    expect(files.size).toBeGreaterThan(0)
+    for (const [path, content] of files) {
+      expect({ path, ...brackets(content) }).toEqual({ path, "()": 0, "{}": 0 })
+    }
+  }
+
+  const CATALOG = "g/domain/example/library/domain/usecases/UsecaseCatalog.java"
+  const AUTHORIZATION = "g/domain/example/library/domain/actors/UsecaseAuthorization.java"
+
+  it("0 件: ユースケースの一覧と、権限の表は、空の List.of() と Map.ofEntries() で閉じる", () => {
+    const files = only([])
+    expect(files.get(CATALOG)).toContain(
+      "  /** 全部のユースケース（定義の順） */\n  public static final List<Item> ALL = List.of();\n\n  private UsecaseCatalog() {}\n"
+    )
+    expect(files.get(AUTHORIZATION)).toContain(
+      "  /** ユースケース → 始められる種別 */\n  private static final Map<Key, Set<ActorKind>> TABLE = Map.ofEntries();\n\n  private UsecaseAuthorization() {}\n"
+    )
+  })
+
+  it("0 件（指示あり、指示なし）、1 件（言語をまたぐもの、フロントの中だけのもの）、見本: 全部の Java の括弧の数が合う", () => {
+    expect(brackets('a("(", \'{\', "\\"}") // )\n/* { */ {}')).toEqual({ "()": 0, "{}": 0 })
+    expect(brackets("List.of(\n\n  private X() {}")).toEqual({ "()": 1, "{}": 0 })
+    balanced(only([]))
+    balanced(
+      only([], (c) => {
+        c.directive = null
+        c.$defs = {}
+      })
+    )
+    balanced(only(["lending.borrowBook"]))
+    balanced(only(["catalog.searchBooks"]))
+    balanced(
+      only([
+        "catalog.searchBooks",
+        "lending.borrowBook",
+        "lending.remindOverdueLoans",
+        "lending.returnBook"
+      ])
+    )
+  })
+})
