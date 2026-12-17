@@ -161,18 +161,52 @@ describe("フロントのサービス: account.viewPublicProfile", () => {
 
 ## 5. 標準出力
 
+形は、ユーザーの決定（2026-12-17）。ドメインごとの木で、行の頭に、色の付いたラベルを置く。
+
 ```
-account.viewPublicProfile
-  作った: src/implementation/shared/behaviors/account/viewPublicProfile.behavior.ts
-  作った: src/implementation/backend/choreographies/account/viewPublicProfile.choreography.ts
-  もうある: src/implementation/frontend-shared/choreographies/account/viewPublicProfile.choreography.ts
-    足りない goals（mutation に足す）:
-      [G.アカウントが無い場合_システムはアカウントが無いことを伝える]: () => {
-        throw new Error("NotImplementedYet: …")
-      }
-  …
-  登録が要る: ユースケースの表、権限の表、createBackendViewPublicProfileChoreography
+STEP1:
+account
+  └─ viewPublicProfile
+        [gen]: src/implementation/shared/behaviors/account/viewPublicProfile.behavior.ts
+        [gen]: src/implementation/backend/choreographies/account/viewPublicProfile.choreography.ts
+        [exists]: src/implementation/frontend-shared/choreographies/account/viewPublicProfile.choreography.ts
+              [missing]: 足りない goals（mutation に足す）:
+                [G.アカウントが無い場合_システムはアカウントが無いことを伝える]: () => {
+                  throw new Error("NotImplementedYet: …")
+                }
+        [config required]: ユースケースの表、権限の表、createBackendViewPublicProfileChoreography
+
+authentication
+  ├─ refreshMobileTokens
+  │     [exists]: src/implementation/shared/behaviors/authentication/refreshMobileTokens.behavior.ts
+  │     [exists]: src/implementation/frontend-shared/choreographies/authentication/refreshMobileTokens.choreography.ts
+  │           [INFO]: 鍵が読めないので、足りないガワを言えない（鍵は、keys から取り出した別名で書く）
+  └─ signOut
+        [gen]: src/implementation/shared/behaviors/authentication/signOut.behavior.ts
+        [gen]: src/implementation/frontend-shared/choreographies/authentication/signOut.choreography.ts
+        [config required]: ユースケースの表、権限の表、createFrontendSignOutChoreography
+
+[gen] 4、もうあった 3、足りないガワ 1
+
+STEP2: プロダクトの整形の命令（Prettier など）を流す（雛形は、決まった 1 つの形で出す）
 ```
+
+- **木**: 初めの行は `STEP1:`。ドメインの名前（字下げなし）の下に、そのドメインのユースケースを、定義の順に並べる。終わりでないユースケースは `  ├─ <名前>`、終わりは `  └─ <名前>`。ユースケースの下の行は、`  │     `（終わりのユースケースは、空白 8 つ）のあとに書く。その下に付く行（足りないガワ、鍵の知らせ）は、さらに空白 6 つ。足りないガワのコードは、`[missing]:` の行から、空白 2 つ下げる。ドメインとドメインの間、木と数の行の間、数の行と `STEP2:` の間に、空行を 1 つ。
+- **ラベルと色**（色は、標準出力が端末で、`NO_COLOR` が無いときだけ。`check` と同じ決まり。色が付くのは、角括弧を含むラベルの文字だけ）:
+
+  | ラベル | 意味（前の文） | 色 |
+  | --- | --- | --- |
+  | `[gen]` | 作った | 緑 |
+  | `[exists]` | もうある | グレー |
+  | `[missing]` | 足りないガワ | 赤 |
+  | `[config required]` | 登録が要る | 赤 |
+  | `[INFO]` | 知らせ | グレー |
+
+- **もうあるファイルも、全部出す**（ユーザーの決定）。
+- **ファイルの道は、端末のハイパーリンクにする**（ユーザーの決定。OSC 8）: 見える文字は、流したフォルダから見た道（今までと同じ）。押した先は、`file://` の絶対の道（道の文字は、URL の形に直す）。付けるのは、色と同じく、標準出力が端末で、`NO_COLOR` が無いときだけ。そうでないとき（ファイルに流す、パイプ、試験）は、ただの文字で、今までと同じ。対応しない端末では、文字がそのまま読める。リンクにするのは、ラベルのあとのファイルの道（`[gen]`、`[exists]`、Java の側の `[gen]`、`[rewrite]`、`[delete]`、`[scaffold]`）。
+- 数の行は `[gen] <作った数>、もうあった <数>、足りないガワ <数>`（`[gen]` は緑）。
+- `STEP2:` の行は、今までの「次に:」の行と同じ条件で出す（中身も同じ）。
+- 標準エラーの行（誤り、警告）は、変えない。
 
 - 道は、流したフォルダから見たもの。
 - 「登録が要る」の行（SPEC 8.6 節）: behavior を作ったユースケースには、`登録が要る: ユースケースの表、権限の表、<作った choreography の関数の名前…>`。behavior がもうあって、choreography を作ったユースケースには、`登録が要る: <作った choreography の関数の名前…>`。どちらも作らなければ（試験の骨組みだけを作ったときも）、出さない。並べる関数は、作った choreography のものだけ（上の例では、フロントの choreography は、もうあったので、並べない）。

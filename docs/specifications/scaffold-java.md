@@ -182,13 +182,18 @@ TypeScript の側の出力（[scaffold-typescript.md](scaffold-typescript.md) �
 
 ```
 Java: 全部のユースケースで作る（中立の形は 1 つなので、名指ししたユースケースに絞らない）   ← 名指ししたときだけ
-作った: contract/scenes.json                         ← 書き直したときは「書き直した」、同じなら「変わっていない」
-知らせ: …（4.2）
+
+[gen]: contract/scenes.json                          ← 書き直したときは [rewrite]、同じなら [exists]
+[INFO]: …（4.2）
+
 Java の道具が持つ層: 18 ファイル（書いた 3、消した 1）、骨組みを作った 2
-  書いた: java/domain/src/generated/java/…/R.java
-  消した: java/domain/src/generated/java/…/Old.java
-  骨組みを作った: java/application/src/main/java/…/ReturnBookBehavior.java
+  [gen]: java/domain/src/generated/java/…/R.java
+  [delete]: java/domain/src/generated/java/…/Old.java
+  [scaffold]: java/application/src/main/java/…/ReturnBookBehavior.java
 ```
+
+- ラベルと色（ユーザーの決定。2026-12-17。色の決まりは、[scaffold-typescript.md](scaffold-typescript.md) の 5 節）: `[gen]`（緑。中立の形を初めて作った、道具が持つ層を書いた）、`[rewrite]`（黄色。中立の形を書き直した）、`[exists]`（グレー。中立の形が変わっていない）、`[INFO]`（グレー。知らせ）、`[delete]`（黄色。道具が持つ層を消した）、`[scaffold]`（シアン。骨組みを作った）。
+- TypeScript の側の出力との間と、`Java の道具が持つ層:` の行の前に、空行を 1 つ。
 
 - 道は、流したフォルダから見たもの。並びは、作る順（道具が持つ層、骨組み）。
 - 余りの骨組み（定義に無いユースケースの `<…>Behavior.java`、`<…>BehaviorTest.java`）と、生成物と同じ名前の手書きのファイル（application の生成物と、手で書くフォルダの同じ道）は、標準エラーに `  余り: …`、`  手書き: …` と言って、1（消さない）。
