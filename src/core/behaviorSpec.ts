@@ -268,7 +268,7 @@ export const missingPathPlace = (group: PathGroup): string => `describe(${JSON.s
 
 /**
  * `[missing]` の下に出す、足す文（字下げなし）。paths は、1 つの足す所（Basics か Alternatives）の、試験の無い道筋。
- * 入れ子の `describe` ごと（どの段も、初めに出た順）に、その中の `it` を、道筋の順に並べる
+ * 入れ子の `describe` ごとに、その中の `it` を、道筋の順に並べる。外の段は、シナリオの順。中の段は、初めに出た順
  */
 export function missingPathLines(usecase: UsecaseDef, paths: readonly MissingPath[]): string[] {
   const nest = (list: readonly MissingPath[], depth: number): string[] => {
@@ -294,5 +294,12 @@ export function missingPathLines(usecase: UsecaseDef, paths: readonly MissingPat
       ...order.flatMap((name) => describeLines(name, nest(byName.get(name) ?? [], depth + 1)))
     ]
   }
-  return nest(paths, 0)
+  // 外の describe は、シナリオの順（外れる前のシーンが、道筋の上で早いものから）。同じ所なら、道筋を数えた順のまま
+  // （sort は安定）。中の describe と it は、道筋を数えた順で、初めに出た順（behavior-spec.md の 4 節の「並び」）
+  const at = (p: MissingPath): number =>
+    p.steps.findIndex((s) => keyExpression(s) === p.describes[0])
+  return nest(
+    [...paths].sort((a, b) => at(a) - at(b)),
+    0
+  )
 }
