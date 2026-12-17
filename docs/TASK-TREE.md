@@ -1,6 +1,6 @@
 # TASK-TREE
 
-最終更新: 2026-12-17（ほかの道筋を、2 段の describe に置く形にした（T-8.13c）。残りは、T-8.15 の check の食い違いと、scaffold の骨）
+最終更新: 2026-12-17（scaffold が、定義の @next から、全部の道筋の試験を書く（T-8.15 の段 3a）。残りは、return の骨と、check の食い違い）
 
 状態: `[ ]` 未着手、`[~]` 進行中、`[x]` 完了、`[?]` ユーザーの確かめ待ち。節の番号は、`docs/SPEC.md` の節。作業の仕方の学びは `docs/LESSONS.md`、直ったが説明できていないことは `docs/UNRESOLVED.md` に書く（ここには溜めない）。
 
@@ -215,7 +215,9 @@
   - [x] 仕様を書いた（SPEC 1.5 節の流れ、4.2 節、4.7 節、4.8 節、4.9 節。decisions/038）
   - [x] 段 1: `@next` を読み、定義だけで、図が描ける。`@from` は、やめた（見つけたら、書き直すよう言う）。見本、試験、規約の文、README を直した。見本の図は、1 バイトも変わらない。メインで確かめた: `yarn test` 685 件（1 回めは 3 件が時間切れで落ち、流し直すと全部通過。図を作る重い試験で、5 秒を少し超えた。中身の誤りではない）、lint、typecheck、build、examples、editor:build、`check`（app、app-java）が 0。Inspector の Hello の形の定義（`@next` つき、behavior なし）から、分岐 2 本とゴール 2 つの図ができるのを見た
   - [ ] 段 2: `check` が、定義の `@next` と、behavior の return の食い違いを言う（形は、これから。ユーザーに伺う）
-  - [ ] 段 3a: `scaffold` が、定義の `@next` から、全部の道筋の試験（`describe("Alternatives")` まで）を、骨組みに書く（ユーザーの決定。2026-12-17。試験だけ先に。仕様は behavior-spec.md の 3 節、4 節。実装は、サブエージェント）
+  - [x] 段 3a: `scaffold` が、定義の `@next` から、全部の道筋の試験（`describe("Alternatives")` まで）を、骨組みに書く（ユーザーの決定。2026-12-17。試験だけ先に。仕様は behavior-spec.md の 3 節、4 節。実装した）
+    - メインで確かめた: `yarn test` 691 件、lint、typecheck、build が 0、見本に差分なし。写しで、`searchBooks` の定義に `@next` を 2 つ書いて骨組みを作り直し、基本コースのゴールが置き物でなくなること、`Alternatives` が書かれること、流し直しても `[missing]` が出ないこと、Prettier の形であることを見た
+    - 変わったこと: 試験の無い道筋を数える線が、basics の並びと `@next` も含む（behavior がガワだけでも、基本コースを言う）
   - [ ] 段 3b: `scaffold` が、`@next` から、behavior の return の骨を作る（形は、これから。ユーザーに伺う）
   - [x] 段 4（済み。README の両方と、規約の文 2 つの頭に書いた）: すすめる流れ（ユーザーが書いた 11 の手順。SPEC 1.5 節に写した。人が欲しい機能を言う → シナリオ → Scenes と `@next` → `visualize` → ドラフトの PR に図を貼り、人が確かめる → `scaffold` → 実装 → 試験 → PR をひらく → 人が図とコードを見る → マージ）を、README（使い方。両方）と、規約の文（`rules/typescript.md`、`rules/java.md`）に書く（ユーザーの決定。2026-12-17。段 1 のサブエージェントに、合わせて頼んだ）
 - [ ] T-8.14 バックエンドが TypeScript のプロダクトでも、`システムは…` を誤りにして、`フロントエンドは`／`バックエンドは` の書き分けを求める（ユーザー。2026-12-17: 道筋の試験（T-8.13）のあとで進める。今は、Java のプロダクトだけが誤り（SPEC 8.7 節）。prototype-boilerplate と Inspector の定義、規約の文（`rules/typescript.md`）、見本が `システムは…` のまま。書き分ければ、道筋の試験で、側ごとの期待を出す道が開ける）

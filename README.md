@@ -386,7 +386,7 @@ The skeleton text and the cases are covered in [docs/specifications/scaffold-typ
 
 #### Behavior tests
 
-For a TypeScript backend, `scaffold` creates `<u>.behavior.spec.ts` for every use case that has a domain (only when it doesn't exist yet). The test runs the use case from the first scene of the basic course, through the frontend and the backend as one run, and checks the sequence of scenes it passed (`result.path`). Scene and use case names are never written as strings: they come from Robustive-ts `keys`, so a rename shows up in the type check. Right after it is created the test is red: `todo(…)` placeholders (the actor, the first scene's values, and the goal when the definition has more than one) throw, and so do the behavior shells. Fill them in and implement, and it passes. Functional tests (permissions, limits, response shapes) are yours to write in other files.
+For a TypeScript backend, `scaffold` creates `<u>.behavior.spec.ts` for every use case that has a domain (only when it doesn't exist yet). The test runs the use case from the first scene of the basic course, through the frontend and the backend as one run, and checks the sequence of scenes it passed (`result.path`). Scene and use case names are never written as strings: they come from Robustive-ts `keys`, so a rename shows up in the type check. Right after it is created the test is red: `todo(…)` placeholders (the actor, the first scene's values, and the basic course goal when the definition doesn't settle it) throw, and so do the behavior shells. Fill them in and implement, and it passes. Functional tests (permissions, limits, response shapes) are yours to write in other files.
 
 ```ts
 import { describe, expect, it } from "vitest"
@@ -415,6 +415,72 @@ describe(R.lending.keys.returnBook, () => {
   })
 })
 ```
+
+**Every path from the definition's `@next`.** When it creates the file, `scaffold` counts the paths from the definition alone (the order of basics and `@next`; the behavior is not read), the same way as for untested paths below. If there is a basic course (a path through all the basics in order to a goal), the expected sequence ends with that goal (not a placeholder). Otherwise, it ends with the goal if the definition has exactly one, and with the placeholder `todo("基本コースのゴール")` otherwise. If there are other paths, `describe("Alternatives")` follows `describe("Basics")`, in the same shape as the untested paths below. A definition with no `@next` at all gets the skeleton above (no `Alternatives`). For example, with this definition (6 basics, 2 goals, 3 `@next`s):
+
+```ts
+export const HelloScenes = {
+  basics: {
+    ユーザはHelloを送る: withValues<{ text: string }>(),
+    /** @next Nobodyの場合_システムは返事をする */
+    システムはActorを確認する: empty,
+    AuthenticatedUserの場合_システムはトランザクションを開始する: empty,
+    /** @next Nobodyの場合_システムは返事をする */
+    システムはユーザ情報を取得する: empty,
+    システムは挨拶を作る: empty,
+    /** @next システムは返事をする */
+    システムはトランザクションを終える: empty
+  },
+  alternatives: empty,
+  goals: {
+    システムは返事をする: empty,
+    Nobodyの場合_システムは返事をする: empty
+  }
+} satisfies Scenes
+```
+
+`describe("Basics")` ends its expected sequence with `U.keys.goals.システムは返事をする`, and is followed by:
+
+```ts
+  // describe("Basics", …) has the shape above (its expected sequence ends with U.keys.goals.システムは返事をする)
+
+  describe("Alternatives", () => {
+    describe(U.keys.basics.システムはActorを確認する, () => {
+      describe(U.keys.goals.Nobodyの場合_システムは返事をする, () => {
+        it(`should reach ${U.keys.goals.Nobodyの場合_システムは返事をする}`, async () => {
+          const result = await scenario.run(
+            U.basics.ユーザはHelloを送る(todo("初めのシーンの値")),
+            todo("アクター")
+          )
+          expect(result.path).toEqual([
+            U.keys.basics.ユーザはHelloを送る,
+            U.keys.basics.システムはActorを確認する,
+            U.keys.goals.Nobodyの場合_システムは返事をする
+          ])
+        })
+      })
+    })
+    describe(U.keys.basics.システムはユーザ情報を取得する, () => {
+      describe(U.keys.goals.Nobodyの場合_システムは返事をする, () => {
+        it(`should reach ${U.keys.goals.Nobodyの場合_システムは返事をする}`, async () => {
+          const result = await scenario.run(
+            U.basics.ユーザはHelloを送る(todo("初めのシーンの値")),
+            todo("アクター")
+          )
+          expect(result.path).toEqual([
+            U.keys.basics.ユーザはHelloを送る,
+            U.keys.basics.システムはActorを確認する,
+            U.keys.basics.AuthenticatedUserの場合_システムはトランザクションを開始する,
+            U.keys.basics.システムはユーザ情報を取得する,
+            U.keys.goals.Nobodyの場合_システムは返事をする
+          ])
+        })
+      })
+    })
+  })
+```
+
+Running `scaffold` again right after does not report these paths as untested (it recognizes the sequences it wrote).
 
 **The support is yours.** How the frontend and the backend are connected differs per product, so the product provides the support file (`code.tests.scenarioSupport`, default `src/implementation/test/support/scenario.ts`); the tool only fixes its shape. If the file is missing, `scaffold` still creates the tests and prints a `[config required]` line before the summary line.
 
@@ -461,7 +527,7 @@ export function todo(what: string): never {
 }
 ```
 
-**Untested paths.** When the test file already exists, `scaffold` does not rewrite it. It counts the paths through the use case the same way the diagram reads the behavior (the `return`s to the next scene), from the first basic scene until it reaches a goal, never visiting a scene twice. A branch that stops at a scene that is not a goal (a scene that is still a shell, or past an expression the reader can't read) is not a path, so a half-written behavior does not produce tests for partial runs. A path counts as tested if the file contains an array with the same elements in the same order (`keys` lookups ending in `.keys.<course>.<scene>`, or scene-name strings; arrays containing anything else, such as `todo(…)`, don't count). Each untested path is printed under the file's `[exists]` line as an `it` to add, and counted in `[missing]`. The basic course goes in `describe("Basics")`, inside `describe(<first scene>)`, as `it("should follow the basic course")`. Other paths go in `describe("Alternatives")`, inside two levels of `describe`: the outer one is named after the scene before the branch (the scene on the basic course right before the path leaves it), the inner one after the branching scene (the first scene off the basic course), and the test is `` it(`should reach ${<goal>}`) ``. Paths that leave from the same scene share one outer `describe`, and within it, paths with the same branching scene share one inner `describe`. Outer `describe`s follow the scenario (the one that leaves the basic course earliest comes first); inner `describe`s and `it`s keep the order in which the paths were counted. When two `it` names collide within the same inner `describe`, the second one on gets ` (2)`, ` (3)`. Collisions are decided over all the paths read, not just the ones without tests. Every path is run from the first scene of the basic course, and the whole path is checked; setting things up so the run takes that branch is up to you. Only the untested `it`s are printed inside each `describe`; if that `describe` is already in the file, add just the `it`s. If the basic course is still the skeleton (only its last element, the goal, is a `todo(…)` placeholder, and the elements before it match the path), the tool does not suggest a second `it` with the same name; it prints `基本コースのゴールが、置き物のまま（todo("基本コースのゴール") を、次に書き換える）:` ("the basic course goal is still a placeholder; replace it with:") followed by the `U.keys.goals.<name>` to write. While the behavior is still only shells, nothing is printed.
+**Untested paths.** When the test file already exists, `scaffold` does not rewrite it. It counts the paths through the use case from the same lines as the diagram (the order of basics, the definition's `@next`, and the behavior's `return`s to the next scene, merged; duplicates count once), from the first basic scene until it reaches a goal, never visiting a scene twice. A branch that stops at a scene that is not a goal (a scene that is still a shell, or past an expression the reader can't read) is not a path, so a half-written behavior does not produce tests for partial runs. A path counts as tested if the file contains an array with the same elements in the same order (`keys` lookups ending in `.keys.<course>.<scene>`, or scene-name strings; arrays containing anything else, such as `todo(…)`, don't count). Each untested path is printed under the file's `[exists]` line as an `it` to add, and counted in `[missing]`. The basic course goes in `describe("Basics")`, inside `describe(<first scene>)`, as `it("should follow the basic course")`. Other paths go in `describe("Alternatives")`, inside two levels of `describe`: the outer one is named after the scene before the branch (the scene on the basic course right before the path leaves it), the inner one after the branching scene (the first scene off the basic course), and the test is `` it(`should reach ${<goal>}`) ``. Paths that leave from the same scene share one outer `describe`, and within it, paths with the same branching scene share one inner `describe`. Outer `describe`s follow the scenario (the one that leaves the basic course earliest comes first); inner `describe`s and `it`s keep the order in which the paths were counted. When two `it` names collide within the same inner `describe`, the second one on gets ` (2)`, ` (3)`. Collisions are decided over all the paths read, not just the ones without tests. Every path is run from the first scene of the basic course, and the whole path is checked; setting things up so the run takes that branch is up to you. Only the untested `it`s are printed inside each `describe`; if that `describe` is already in the file, add just the `it`s. If the basic course is still the skeleton (only its last element, the goal, is a `todo(…)` placeholder, and the elements before it match the path), the tool does not suggest a second `it` with the same name; it prints `基本コースのゴールが、置き物のまま（todo("基本コースのゴール") を、次に書き換える）:` ("the basic course goal is still a placeholder; replace it with:") followed by the `U.keys.goals.<name>` to write. While there is no `@next` and the behavior is still only shells, nothing is printed.
 
 ```text
         [exists]: src/implementation/test/behavior/application/hello.behavior.spec.ts

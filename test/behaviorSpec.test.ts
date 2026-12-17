@@ -17,6 +17,7 @@ import {
   missingPathLines,
   missingPaths,
   namePaths,
+  scenarioLines,
   scenarioPaths,
   type BehaviorSpecTarget
 } from "../src/core/index.js"
@@ -557,6 +558,172 @@ const c = [U.keys.basics.ユーザはHelloを送る, U.keys.basics.システム�
   })
 })
 
+// ---- 定義の @next から、全部の道筋を書く（behavior-spec.md の 3 節） ----
+
+/** Hello の形の、@next のある定義（basics 6 つ、ゴール 2 つ、@next 3 つ。このリポジトリのために書いた見本） */
+const HELLO_NEXT = `export const HelloScenes = {
+  basics: {
+    ユーザはHelloを送る: withValues<{ text: string }>(),
+    /** @next Nobodyの場合_システムは返事をする */
+    システムはActorを確認する: empty,
+    AuthenticatedUserの場合_システムはトランザクションを開始する: empty,
+    /** @next Nobodyの場合_システムは返事をする */
+    システムはユーザ情報を取得する: empty,
+    システムは挨拶を作る: empty,
+    /** @next システムは返事をする */
+    システムはトランザクションを終える: empty
+  },
+  alternatives: empty,
+  goals: {
+    システムは返事をする: empty,
+    Nobodyの場合_システムは返事をする: empty
+  }
+} satisfies Scenes
+export type HelloScenes = typeof HelloScenes
+export class HelloScenario extends Scenario<HelloScenes, ResponseDirective> {
+  static readonly scenes = HelloScenes
+}
+`
+
+/** HELLO_NEXT の骨組みの全文 */
+const HELLO_NEXT_SPEC = `import { describe, expect, it } from "vitest"
+import { R } from "@domain/usecases"
+import { todo, useScenarioRunner } from "../../support/scenario"
+
+describe(R.application.keys.hello, () => {
+  const U = R.application.hello
+  const scenario = useScenarioRunner()
+
+  describe("Basics", () => {
+    describe(U.keys.basics.ユーザはHelloを送る, () => {
+      it("should follow the basic course", async () => {
+        const result = await scenario.run(
+          U.basics.ユーザはHelloを送る(todo("初めのシーンの値")),
+          todo("アクター")
+        )
+        expect(result.path).toEqual([
+          U.keys.basics.ユーザはHelloを送る,
+          U.keys.basics.システムはActorを確認する,
+          U.keys.basics.AuthenticatedUserの場合_システムはトランザクションを開始する,
+          U.keys.basics.システムはユーザ情報を取得する,
+          U.keys.basics.システムは挨拶を作る,
+          U.keys.basics.システムはトランザクションを終える,
+          U.keys.goals.システムは返事をする
+        ])
+      })
+    })
+  })
+
+  describe("Alternatives", () => {
+    describe(U.keys.basics.システムはActorを確認する, () => {
+      describe(U.keys.goals.Nobodyの場合_システムは返事をする, () => {
+        it(\`should reach \${U.keys.goals.Nobodyの場合_システムは返事をする}\`, async () => {
+          const result = await scenario.run(
+            U.basics.ユーザはHelloを送る(todo("初めのシーンの値")),
+            todo("アクター")
+          )
+          expect(result.path).toEqual([
+            U.keys.basics.ユーザはHelloを送る,
+            U.keys.basics.システムはActorを確認する,
+            U.keys.goals.Nobodyの場合_システムは返事をする
+          ])
+        })
+      })
+    })
+    describe(U.keys.basics.システムはユーザ情報を取得する, () => {
+      describe(U.keys.goals.Nobodyの場合_システムは返事をする, () => {
+        it(\`should reach \${U.keys.goals.Nobodyの場合_システムは返事をする}\`, async () => {
+          const result = await scenario.run(
+            U.basics.ユーザはHelloを送る(todo("初めのシーンの値")),
+            todo("アクター")
+          )
+          expect(result.path).toEqual([
+            U.keys.basics.ユーザはHelloを送る,
+            U.keys.basics.システムはActorを確認する,
+            U.keys.basics.AuthenticatedUserの場合_システムはトランザクションを開始する,
+            U.keys.basics.システムはユーザ情報を取得する,
+            U.keys.goals.Nobodyの場合_システムは返事をする
+          ])
+        })
+      })
+    })
+  })
+})
+`
+
+describe("定義の @next から、全部の道筋を書く（behavior-spec.md の 3 節）", () => {
+  it("Hello の形（basics 6、ゴール 2、@next 3）: 基本コースのゴールを埋め、Alternatives に 2 本（外はシナリオの順）", () => {
+    expect(behaviorSpecText(targetOf(HELLO_NEXT, "application"), "../../support/scenario")).toBe(
+      HELLO_NEXT_SPEC
+    )
+  })
+
+  it("数える線は、basics の並び、@next、behavior の線の足し合わせ（重なれば 1 つ。図の sceneSources と同じ順）", () => {
+    const u = targetOf(HELLO_NEXT).usecase
+    expect(scenarioLines(u).map((l) => `${l.from} -> ${l.to}`)).toEqual([
+      "ユーザはHelloを送る -> システムはActorを確認する",
+      "システムはActorを確認する -> AuthenticatedUserの場合_システムはトランザクションを開始する",
+      "AuthenticatedUserの場合_システムはトランザクションを開始する -> システムはユーザ情報を取得する",
+      "システムはユーザ情報を取得する -> システムは挨拶を作る",
+      "システムは挨拶を作る -> システムはトランザクションを終える",
+      "システムはトランザクションを終える -> システムは返事をする",
+      "システムはActorを確認する -> Nobodyの場合_システムは返事をする",
+      "システムはユーザ情報を取得する -> Nobodyの場合_システムは返事をする"
+    ])
+    // behavior の線は、重なれば 1 つ。新しいものは、行き先のシーンの定義の順の所に入る
+    expect(
+      scenarioLines(u, [
+        { from: "システムはActorを確認する", to: "Nobodyの場合_システムは返事をする" },
+        { from: "システムは挨拶を作る", to: "Nobodyの場合_システムは返事をする" }
+      ]).slice(6)
+    ).toEqual([
+      { from: "システムはActorを確認する", to: "Nobodyの場合_システムは返事をする" },
+      { from: "システムはユーザ情報を取得する", to: "Nobodyの場合_システムは返事をする" },
+      { from: "システムは挨拶を作る", to: "Nobodyの場合_システムは返事をする" }
+    ])
+  })
+
+  it("@next が 1 つも無い定義は、今までの骨組みと同じ（Alternatives を書かない）", () => {
+    const text = behaviorSpecText(targetOf(HELLO, "application"), "./s")
+    expect(text).not.toContain("Alternatives")
+    expect(text).toContain(
+      `          U.keys.basics.システムはユーザ情報を取得する,\n          todo("基本コースのゴール")\n`
+    )
+  })
+
+  it("基本コースがゴールに着かなければ、終わりは今までの決まり（置き物）。ほかの道筋は書く", () => {
+    const t = targetOf(
+      `export const ReturnBookScenes = {
+  basics: {
+    ユーザは返却する: withValues<{ bookId: string }>(),
+    /** @next 貸出が無い場合_システムは断る */
+    システムは貸出を確かめる: empty,
+    システムは返却を記録する: empty
+  },
+  alternatives: {
+    /** @next 貸出が無い場合_システムは伝える */
+    貸出が無い場合_システムは断る: empty
+  },
+  goals: { システムは返却を伝える: empty, 貸出が無い場合_システムは伝える: empty }
+} satisfies Scenes
+export type ReturnBookScenes = typeof ReturnBookScenes
+`
+    )
+    const text = behaviorSpecText(t, "./s")
+    expect(text).toContain(
+      `          U.keys.basics.システムは返却を記録する,\n          todo("基本コースのゴール")\n`
+    )
+    expect(text).toContain(
+      [
+        `  describe("Alternatives", () => {`,
+        `    describe(U.keys.basics.システムは貸出を確かめる, () => {`,
+        `      describe(U.keys.alternatives.貸出が無い場合_システムは断る, () => {`,
+        "        it(`should reach ${U.keys.goals.貸出が無い場合_システムは伝える}`, async () => {"
+      ].join("\n")
+    )
+  })
+})
+
 // ---- 命令（scaffold） ----
 
 /** 型の検査の見本: Robustive-ts 1.4.0 の形（R.<d>.keys.<u>、R.<d>.<u>.keys.<c>.<s>、R.<d>.<u>.<c>.<s>(…)）の最小の型 */
@@ -627,7 +794,7 @@ export function todo(what: string): never {
 const SUPPORT_PATH = "src/implementation/test/support/scenario.ts"
 
 /** 型の検査ができる見本（Hello と returnBook の定義、R、支え）。support が false なら、支えを置かない */
-function app(options: { support?: boolean; config?: string } = {}): string {
+function app(options: { support?: boolean; config?: string; hello?: string } = {}): string {
   const d = freshDir()
   write(join(d, "src/lib/robustive.d.ts"), LIB)
   write(join(d, "src/stubs/vitest.d.ts"), VITEST)
@@ -641,7 +808,7 @@ function app(options: { support?: boolean; config?: string } = {}): string {
     `import { robustive } from "@lib/robustive"\nimport { requirements } from "./requirements.generated"\n\nexport const R = robustive(requirements)\n`
   )
   const head = `import { Scenario, empty, withValues, type Scenes } from "@lib/robustive"\nimport type { ResponseDirective } from "@domain/usecases/directive"\n\n`
-  write(join(d, "src/domain/usecases/application/hello.ts"), head + HELLO)
+  write(join(d, "src/domain/usecases/application/hello.ts"), head + (options.hello ?? HELLO))
   write(
     join(d, "src/domain/usecases/lending/returnBook.ts"),
     `${head}${RETURN_BOOK}export class ReturnBookScenario extends Scenario<ReturnBookScenes, ResponseDirective> {\n  static readonly scenes = ReturnBookScenes\n}\n`
@@ -904,5 +1071,31 @@ export function createHelloBehavior() {
     const r = scaffold(off)
     expect(existsSync(join(off, "src/implementation/test/behavior"))).toBe(false)
     expect(r.out).not.toContain("behavior.spec.ts")
+  })
+  it("@next のある定義の骨組みは、Alternatives まで型の検査を通り、流し直しても [missing] が出ない（behavior がガワでも、@next の線で数える）", () => {
+    const d = app({ hello: HELLO_NEXT })
+    const first = scaffold(d)
+    expect(first.err).toBe("")
+    expect(first.code).toBe(0)
+    // 骨組みの置き場から見た支えの道も、全文の見本と同じ（../../support/scenario）
+    expect(readFileSync(join(d, HELLO_SPEC), "utf8")).toBe(HELLO_NEXT_SPEC)
+    expect(typeErrors(d)).toEqual([])
+    const again = scaffold(d)
+    expect(again.code).toBe(0)
+    expect(again.out).toContain(`        [exists]: ${shown(d, HELLO_SPEC)}\n\n`)
+    expect(again.out).not.toContain("試験の無い道筋")
+    expect(again.out).not.toContain("置き物のまま")
+    expect(again.out).toContain("[gen] 0、[exists] 8、[missing] 0\n")
+
+    // Alternatives の it を 1 つ消すと、その道筋を、試験の無い道筋として言う（@next の線だけで数える）
+    const spec = readFileSync(join(d, HELLO_SPEC), "utf8")
+    const from = spec.indexOf("    describe(U.keys.basics.システムはActorを確認する, () => {")
+    const to = spec.indexOf("    describe(U.keys.basics.システムはユーザ情報を取得する, () => {")
+    write(join(d, HELLO_SPEC), spec.slice(0, from) + spec.slice(to))
+    const less = scaffold(d)
+    expect(less.out).toContain(
+      `        [exists]: ${shown(d, HELLO_SPEC)}\n              [missing]: 試験の無い道筋（describe("Alternatives") に足す）:\n                describe(U.keys.basics.システムはActorを確認する, () => {\n`
+    )
+    expect(less.out).toContain("[gen] 0、[exists] 8、[missing] 1\n")
   })
 })

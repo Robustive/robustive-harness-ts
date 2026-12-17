@@ -1,4 +1,5 @@
-import type { Course, UsecaseDef } from "./model.js"
+import { sceneSources } from "./diagram.js"
+import { NO_FACTS, type Course, type UsecaseDef } from "./model.js"
 
 /**
  * 振る舞いの試験の骨組み（`<ユースケース>.behavior.spec.ts`。SPEC 8.9 節）の文と、試験の無い道筋。文の処理だけ
@@ -81,9 +82,42 @@ const describeLines = (name: string, body: readonly string[]): string[] => [
   `})`
 ]
 
+/** 線（from のシーンの次が、to のシーン。鍵で指す） */
+export interface SceneLine {
+  readonly from: string
+  readonly to: string
+}
+
+/**
+ * 道筋を数える線（behavior-spec.md の 4 節）: 図と同じ足し合わせ（SPEC 4.2 節、4.3 節）。basics の並び（隣り合う 2 つ
+ * ずつ）のあとに、定義の `@next` と、behavior から読んだつながり（transitions）を、図と同じ `sceneSources` で（行き先の
+ * シーンの定義の順に、元のシーンを、`@next`、読んだ順で）。重なれば 1 つ。transitions が空なら、定義だけの線
+ */
+export function scenarioLines(
+  usecase: UsecaseDef,
+  transitions: readonly SceneLine[] = []
+): SceneLine[] {
+  const lines: SceneLine[] = []
+  const add = (from: string, to: string): void => {
+    if (from === to || lines.some((l) => l.from === from && l.to === to)) return
+    lines.push({ from, to })
+  }
+  const basics = usecase.scenes.filter((s) => s.course === "basics")
+  basics.forEach((scene, i) => {
+    const prev = basics[i - 1]
+    if (prev !== undefined) add(prev.key, scene.key)
+  })
+  for (const [scene, sources] of sceneSources(usecase, { ...NO_FACTS, transitions })) {
+    for (const src of sources) add(src.key, scene.key)
+  }
+  return lines
+}
+
 /**
  * 骨組みの文（behavior-spec.md の 3 節）。support は、骨組みから見た、支えのファイルの読み込みの道（拡張子なし）。
- * basics にシーンが無ければ、流すシーンが無いので、`describe("Basics")` に `it.todo` だけの形
+ * basics にシーンが無ければ、流すシーンが無いので、`describe("Basics")` に `it.todo` だけの形。定義（basics の並びと
+ * `@next`）から数えた道筋に、基本コースがあれば、期待の並びの終わりは、そのゴール。ほかの道筋があれば、
+ * `describe("Alternatives")` を、試験の無い道筋を言う文と同じ形で書く
  */
 export function behaviorSpecText(target: BehaviorSpecTarget, support: string): string {
   const { domain, usecase } = target
@@ -103,12 +137,30 @@ export function behaviorSpecText(target: BehaviorSpecTarget, support: string): s
       ``
     ].join("\n")
   }
+  // 定義だけ（basics の並びと `@next`。behavior は読まない）から、4 節と同じ数え方で道筋を数える
+  const named = namePaths(usecase, scenarioPaths(usecase, scenarioLines(usecase)))
+  const base = named.find((p) => p.group === "Basics")
+  const alternatives = named.filter((p) => p.group === "Alternatives")
   const goals = usecase.scenes.filter((s) => s.course === "goals")
   const goal = goals[0]
-  const expected = [
-    ...basics.map(keyExpression),
-    goals.length === 1 && goal !== undefined ? keyExpression(goal) : `todo("基本コースのゴール")`
-  ]
+  const expected =
+    base !== undefined
+      ? base.steps.map(keyExpression)
+      : [
+          ...basics.map(keyExpression),
+          goals.length === 1 && goal !== undefined
+            ? keyExpression(goal)
+            : `todo("基本コースのゴール")`
+        ]
+  const alternativeLines =
+    alternatives.length === 0
+      ? []
+      : [
+          ``,
+          `  describe("Alternatives", () => {`,
+          ...missingPathLines(usecase, alternatives).map((l) => `    ${l}`),
+          `  })`
+        ]
   return [
     `import { describe, expect, it } from "vitest"`,
     `import { R } from "@domain/usecases"`,
@@ -123,6 +175,7 @@ export function behaviorSpecText(target: BehaviorSpecTarget, support: string): s
       (l) => `    ${l}`
     ),
     `  })`,
+    ...alternativeLines,
     `})`,
     ``
   ].join("\n")
@@ -136,7 +189,7 @@ export function behaviorSpecText(target: BehaviorSpecTarget, support: string): s
  */
 export function scenarioPaths(
   usecase: UsecaseDef,
-  transitions: readonly { readonly from: string; readonly to: string }[]
+  transitions: readonly SceneLine[]
 ): PathStep[][] {
   const first = usecase.scenes.find((s) => s.course === "basics")
   if (first === undefined) return []
@@ -237,15 +290,18 @@ const covers = (array: readonly ArrayElement[], steps: readonly PathStep[]): boo
     return e.key === s.key && (e.course === null || e.course === s.course)
   })
 
-/** 試験の無い道筋（置く所と名前つき。並びは、道筋の順） */
+/**
+ * 試験の無い道筋（置く所と名前つき。並びは、道筋の順）。数える線は、basics の並び、定義の `@next`、behavior から読んだ
+ * つながり（transitions）の足し合わせ（scenarioLines）
+ */
 export function missingPaths(
   usecase: UsecaseDef,
-  transitions: readonly { readonly from: string; readonly to: string }[],
+  transitions: readonly SceneLine[],
   arrays: readonly (readonly ArrayElement[])[],
   /** 終わりの要素だけが置き物の配列の、置き物の前までの要素（readSpecArrays の placeholders） */
   placeholders: readonly (readonly ArrayElement[])[] = []
 ): MissingPath[] {
-  return namePaths(usecase, scenarioPaths(usecase, transitions))
+  return namePaths(usecase, scenarioPaths(usecase, scenarioLines(usecase, transitions)))
     .filter((p) => !arrays.some((a) => covers(a, p.steps)))
     .map((p) =>
       p.group === "Basics" && placeholders.some((a) => covers(a, p.steps.slice(0, -1)))

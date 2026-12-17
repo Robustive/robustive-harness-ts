@@ -61,6 +61,8 @@ import {
   NOT_IMPLEMENTED,
   SCAFFOLD_KINDS,
   missingPaths,
+  scenarioLines,
+  scenarioPaths,
   SHELL_COURSES,
   isFrontendLess,
   contractNoticeLines,
@@ -2348,23 +2350,26 @@ function runScaffold(args: readonly string[], io: Io): number {
 }
 
 /**
- * もうある振る舞いの試験の骨組みについて、試験の無い道筋（behavior-spec.md の 4 節）。線は、図と同じ読み（SPEC 4.3 節。
- * behavior のファイルを、図の読み手で読む）。behavior のファイルが無ければ、線が無いので、空
+ * もうある振る舞いの試験の骨組みについて、試験の無い道筋（behavior-spec.md の 4 節）。線は、図と同じ読み（SPEC 4.2 節、
+ * 4.3 節。basics の並び、定義の `@next`、behavior のファイルを図の読み手で読んだつながりの、足し合わせ）。behavior の
+ * ファイルが無ければ、定義の線だけ。道筋が 1 つも無ければ、骨組みを読まずに、空
  */
 function untestedPaths(
   target: ScaffoldTarget,
   behaviorPath: string,
   specPath: string
 ): ReturnType<typeof missingPaths> {
-  if (!existsSync(behaviorPath)) return []
-  const read = readCode([behaviorPath], [target.usecase], {
-    trigger: "trigger",
-    navigate: "navigateTo",
-    views: "Views",
-    project: null
-  })
-  const transitions = read.facts.get(target.usecase.name)?.transitions ?? []
-  if (transitions.length === 0) return []
+  const transitions = existsSync(behaviorPath)
+    ? (readCode([behaviorPath], [target.usecase], {
+        trigger: "trigger",
+        navigate: "navigateTo",
+        views: "Views",
+        project: null
+      }).facts.get(target.usecase.name)?.transitions ?? [])
+    : []
+  if (scenarioPaths(target.usecase, scenarioLines(target.usecase, transitions)).length === 0) {
+    return []
+  }
   const { arrays, placeholders } = readSpecArrays(specPath)
   return missingPaths(target.usecase, transitions, arrays, placeholders)
 }

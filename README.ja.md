@@ -380,7 +380,7 @@ account
 
 #### 振る舞いの試験
 
-バックエンドが TypeScript なら、`scaffold` は、ドメインのある全部のユースケースに、`<u>.behavior.spec.ts` を作ります（無いときだけ）。ユースケースを、基本コースの初めのシーンから、フロントとバックエンドをつないで 1 本で流し、通ったシーンの並び（`result.path`）を確かめる試験です。ユースケースとシーンの名前は、文字でじかに書かず、Robustive-ts の `keys` で書きます（名前を変えれば、型の検査で分かります）。作った直後は、赤です: 置き物 `todo(…)`（アクター、初めのシーンの値、ゴールが 2 つ以上のときのゴール）が投げ、behavior のガワも投げます。値を埋め、実装すると、通ります。機能の試験（権限、上限、応答の形）は、別のファイルに書きます。
+バックエンドが TypeScript なら、`scaffold` は、ドメインのある全部のユースケースに、`<u>.behavior.spec.ts` を作ります（無いときだけ）。ユースケースを、基本コースの初めのシーンから、フロントとバックエンドをつないで 1 本で流し、通ったシーンの並び（`result.path`）を確かめる試験です。ユースケースとシーンの名前は、文字でじかに書かず、Robustive-ts の `keys` で書きます（名前を変えれば、型の検査で分かります）。作った直後は、赤です: 置き物 `todo(…)`（アクター、初めのシーンの値、定義から基本コースのゴールが決まらないときのゴール）が投げ、behavior のガワも投げます。値を埋め、実装すると、通ります。機能の試験（権限、上限、応答の形）は、別のファイルに書きます。
 
 ```ts
 import { describe, expect, it } from "vitest"
@@ -409,6 +409,72 @@ describe(R.lending.keys.returnBook, () => {
   })
 })
 ```
+
+**定義の `@next` から、全部の道筋を書きます。** 作るとき、定義だけ（basics の並びと `@next`。behavior は読まない）から、下の「試験の無い道筋」と同じ数え方で道筋を数えます。基本コース（basics の全部を順に通り、ゴールに着く道筋）があれば、期待の並びの終わりは、そのゴールです（置き物にしません）。無ければ、ゴールが 1 つならそれ、ほかは置き物 `todo("基本コースのゴール")` です。ほかの道筋があれば、`describe("Basics")` のあとに、`describe("Alternatives")` を、下の「試験の無い道筋」と同じ形で書きます。`@next` が 1 つも無い定義では、上の形のまま（`Alternatives` は書きません）。たとえば、次の定義（basics 6 つ、ゴール 2 つ、`@next` 3 つ）では:
+
+```ts
+export const HelloScenes = {
+  basics: {
+    ユーザはHelloを送る: withValues<{ text: string }>(),
+    /** @next Nobodyの場合_システムは返事をする */
+    システムはActorを確認する: empty,
+    AuthenticatedUserの場合_システムはトランザクションを開始する: empty,
+    /** @next Nobodyの場合_システムは返事をする */
+    システムはユーザ情報を取得する: empty,
+    システムは挨拶を作る: empty,
+    /** @next システムは返事をする */
+    システムはトランザクションを終える: empty
+  },
+  alternatives: empty,
+  goals: {
+    システムは返事をする: empty,
+    Nobodyの場合_システムは返事をする: empty
+  }
+} satisfies Scenes
+```
+
+期待の並びの終わりが `U.keys.goals.システムは返事をする` の `describe("Basics")` のあとに、こう書きます:
+
+```ts
+  // describe("Basics", …) は上と同じ形（期待の並びの終わりは U.keys.goals.システムは返事をする）
+
+  describe("Alternatives", () => {
+    describe(U.keys.basics.システムはActorを確認する, () => {
+      describe(U.keys.goals.Nobodyの場合_システムは返事をする, () => {
+        it(`should reach ${U.keys.goals.Nobodyの場合_システムは返事をする}`, async () => {
+          const result = await scenario.run(
+            U.basics.ユーザはHelloを送る(todo("初めのシーンの値")),
+            todo("アクター")
+          )
+          expect(result.path).toEqual([
+            U.keys.basics.ユーザはHelloを送る,
+            U.keys.basics.システムはActorを確認する,
+            U.keys.goals.Nobodyの場合_システムは返事をする
+          ])
+        })
+      })
+    })
+    describe(U.keys.basics.システムはユーザ情報を取得する, () => {
+      describe(U.keys.goals.Nobodyの場合_システムは返事をする, () => {
+        it(`should reach ${U.keys.goals.Nobodyの場合_システムは返事をする}`, async () => {
+          const result = await scenario.run(
+            U.basics.ユーザはHelloを送る(todo("初めのシーンの値")),
+            todo("アクター")
+          )
+          expect(result.path).toEqual([
+            U.keys.basics.ユーザはHelloを送る,
+            U.keys.basics.システムはActorを確認する,
+            U.keys.basics.AuthenticatedUserの場合_システムはトランザクションを開始する,
+            U.keys.basics.システムはユーザ情報を取得する,
+            U.keys.goals.Nobodyの場合_システムは返事をする
+          ])
+        })
+      })
+    })
+  })
+```
+
+作った骨組みは、すぐあとに `scaffold` を流し直しても、試験の無い道筋として言いません（書いた並びを、自分で「ある」と見分けます）。
 
 **支えは、プロダクトが持ちます。** フロントとバックエンドのつなぎ方は、プロダクトごとに違うので、支えのファイル（`code.tests.scenarioSupport`。既定は `src/implementation/test/support/scenario.ts`）は、プロダクトが書きます。道具が決めるのは、形だけです。支えのファイルが無ければ、試験は作り、数の行の前に `[config required]` の行で言います。
 
@@ -455,7 +521,7 @@ export function todo(what: string): never {
 }
 ```
 
-**試験の無い道筋。** 試験のファイルがもうあれば、書き換えません。図と同じ読み（behavior の、次のシーンへの `return`）で、基本コースの初めのシーンから、ゴール（goals のシーン）に着くまでの道筋を数えます（同じシーンを 2 度通らない）。ゴールでないシーンで止まる枝（まだガワだけのシーン、読めなかった式の先）は、道筋にしません（書きかけの behavior で、途中までの試験を言わないため）。同じ要素が同じ並びの配列（終わりが `.keys.<コース>.<シーン>` の `keys` の取り出しか、シーンの名前の文字。`todo(…)` などほかの式の入った配列は数えない）がファイルにあれば、試験があると見ます。試験の無い道筋は、ファイルの `[exists]` の行の下に、足す `it` の文で言い、`[missing]` に数えます。基本コースは `describe("Basics")` の中の、`describe(<初めのシーン>)` の中の `it("should follow the basic course")` に足します。ほかの道筋は `describe("Alternatives")` の中の、2 段の `describe` の中に、`` it(`should reach ${<ゴール>}`) `` で足します。外の段は、外れる前のシーン（基本コースの上で、その道筋が外れる、すぐ前のシーン）の名前、中の段は、分岐のシーン（基本コースから初めて外れたシーン）の名前です（同じ外れる前のシーンの道筋は、1 つの外の `describe` に、その中で、同じ分岐のシーンの道筋は、1 つの中の `describe` にまとめる。外の `describe` は、シナリオの順（基本コースの上で、早く外れるものから）。中の `describe` と `it` は、道筋を数えた順）。同じ中の `describe` の中で `it` の名前が重なれば、2 つめから ` (2)`、` (3)` を付けます。名前の重なりは、試験の無い道筋だけでなく、読んだ道筋の全部で決めます。どの道筋も、基本コースの初めのシーンから流し、道筋の全体を確かめます（その分岐に落ちるように仕込むのは、実装者）。`describe` の中に並べるのは、試験の無い道筋の `it` だけです。その `describe` がもうファイルにあれば、中の `it` だけを足します。基本コースが骨組みのまま（終わりのゴールだけが置き物 `todo(…)` で、その前が道筋と同じ）なら、同じ名前の `it` を足すとは言わず、`基本コースのゴールが、置き物のまま（todo("基本コースのゴール") を、次に書き換える）:` と、書き換える先の `U.keys.goals.<名前>` を言います。behavior がまだガワだけなら、何も言いません。
+**試験の無い道筋。** 試験のファイルがもうあれば、書き換えません。図と同じ読み（basics の並び、定義の `@next`、behavior の、次のシーンへの `return` の、足し合わせ。重なれば 1 つ）で、基本コースの初めのシーンから、ゴール（goals のシーン）に着くまでの道筋を数えます（同じシーンを 2 度通らない）。ゴールでないシーンで止まる枝（まだガワだけのシーン、読めなかった式の先）は、道筋にしません（書きかけの behavior で、途中までの試験を言わないため）。同じ要素が同じ並びの配列（終わりが `.keys.<コース>.<シーン>` の `keys` の取り出しか、シーンの名前の文字。`todo(…)` などほかの式の入った配列は数えない）がファイルにあれば、試験があると見ます。試験の無い道筋は、ファイルの `[exists]` の行の下に、足す `it` の文で言い、`[missing]` に数えます。基本コースは `describe("Basics")` の中の、`describe(<初めのシーン>)` の中の `it("should follow the basic course")` に足します。ほかの道筋は `describe("Alternatives")` の中の、2 段の `describe` の中に、`` it(`should reach ${<ゴール>}`) `` で足します。外の段は、外れる前のシーン（基本コースの上で、その道筋が外れる、すぐ前のシーン）の名前、中の段は、分岐のシーン（基本コースから初めて外れたシーン）の名前です（同じ外れる前のシーンの道筋は、1 つの外の `describe` に、その中で、同じ分岐のシーンの道筋は、1 つの中の `describe` にまとめる。外の `describe` は、シナリオの順（基本コースの上で、早く外れるものから）。中の `describe` と `it` は、道筋を数えた順）。同じ中の `describe` の中で `it` の名前が重なれば、2 つめから ` (2)`、` (3)` を付けます。名前の重なりは、試験の無い道筋だけでなく、読んだ道筋の全部で決めます。どの道筋も、基本コースの初めのシーンから流し、道筋の全体を確かめます（その分岐に落ちるように仕込むのは、実装者）。`describe` の中に並べるのは、試験の無い道筋の `it` だけです。その `describe` がもうファイルにあれば、中の `it` だけを足します。基本コースが骨組みのまま（終わりのゴールだけが置き物 `todo(…)` で、その前が道筋と同じ）なら、同じ名前の `it` を足すとは言わず、`基本コースのゴールが、置き物のまま（todo("基本コースのゴール") を、次に書き換える）:` と、書き換える先の `U.keys.goals.<名前>` を言います。`@next` が無く、behavior がまだガワだけなら、何も言いません。
 
 ```text
         [exists]: src/implementation/test/behavior/application/hello.behavior.spec.ts
