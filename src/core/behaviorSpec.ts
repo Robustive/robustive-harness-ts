@@ -25,13 +25,14 @@ export interface MissingPath {
   /** 置く所 */
   readonly group: PathGroup
   /**
-   * group の中の `describe` の名前の式（基本コースは、初めのシーンの `U.keys.basics.<シーン>`。ほかは、分岐のシーン（基本
-   * コースから初めて外れたシーン）の `U.keys.<コース>.<シーン>`）
+   * group の中の、入れ子の `describe` の名前の式（外から順に）。基本コースは、初めのシーンの `U.keys.basics.<シーン>` の 1 段。
+   * ほかは、外れる前のシーン（基本コースの上で、外れるすぐ前のシーン）と、分岐のシーン（基本コースから初めて外れたシーン）の
+   * `U.keys.<コース>.<シーン>` の 2 段
    */
-  readonly describe: string
+  readonly describes: readonly string[]
   /**
    * `it` の名前の式（基本コースは `"should follow the basic course"`。ほかは `` `should reach ${U.keys.goals.<ゴール>}` ``。
-   * 重なれば `` from ${…} ``、` (2)` を書き添える）
+   * 同じ中の `describe` の中で重なれば、2 つめから ` (2)`、` (3)`）
    */
   readonly name: string
   readonly steps: readonly PathStep[]
@@ -169,11 +170,10 @@ const sameStep = (a: PathStep, b: PathStep): boolean => a.course === b.course &&
 
 /**
  * 道筋の置く所と名前（behavior-spec.md の 4 節）。基本コース（basics の全部を順に通り、ゴールに着く、初めの道筋）は
- * Basics の、初めのシーンの keys の `describe` の、`it("should follow the basic course")`。ほかは Alternatives の、分岐の
- * シーン（基本コース（無ければ、basics の並び）から初めて外れたシーン）の keys の `describe` の、
- * `` it(`should reach ${ゴール}`) ``。同じ `describe` の中で名前が重なれば、重なったものの全部に
- * `` from ${外れる前のシーン} `` を書き添え、それでも重なれば、2 つめから、終わりに ` (2)`、` (3)`。重なりは、渡した道筋の
- * 全部で決める
+ * Basics の、初めのシーンの keys の `describe` の、`it("should follow the basic course")`。ほかは Alternatives の、外れる
+ * 前のシーンの keys の `describe` の中の、分岐のシーン（基本コース（無ければ、basics の並び）から初めて外れたシーン）の keys
+ * の `describe` の、`` it(`should reach ${ゴール}`) ``。同じ中の `describe` の中で名前が重なれば、2 つめから、終わりに
+ * ` (2)`、` (3)`。重なりは、渡した道筋の全部で決める
  */
 export function namePaths(
   usecase: UsecaseDef,
@@ -188,9 +188,16 @@ export function namePaths(
     p[p.length - 1]?.course === "goals"
   const baseIndex = paths.findIndex(isBase)
   const reference = baseIndex >= 0 ? (paths[baseIndex] as readonly PathStep[]) : basics
-  // ほかの道筋の、分岐のシーンと、外れる前のシーンと、ゴール
-  const drafts = paths.map((steps, i) => {
-    if (i === baseIndex) return null
+  const used = new Map<string, number>()
+  return paths.map((steps, i): MissingPath => {
+    if (i === baseIndex) {
+      return {
+        group: "Basics",
+        describes: [keyExpression(steps[0] as PathStep)],
+        name: BASICS_IT_NAME,
+        steps
+      }
+    }
     let at = 0
     while (
       at < steps.length - 1 &&
@@ -199,36 +206,17 @@ export function namePaths(
     ) {
       at++
     }
-    const branch = keyExpression(steps[at] as PathStep)
-    const before = keyExpression(steps[Math.max(at - 1, 0)] as PathStep)
-    const goal = keyExpression(steps[steps.length - 1] as PathStep)
-    return { describe: branch, plain: `should reach \${${goal}}`, before }
-  })
-  // 同じ describe の中で、名前が重なるものには、外れる前のシーンを書き添える
-  const count = new Map<string, number>()
-  const slot = (describe: string, name: string): string => `${describe}\n${name}`
-  for (const d of drafts) {
-    if (d === null) continue
-    count.set(slot(d.describe, d.plain), (count.get(slot(d.describe, d.plain)) ?? 0) + 1)
-  }
-  const used = new Map<string, number>()
-  return paths.map((steps, i): MissingPath => {
-    const d = drafts[i]
-    if (d === null || d === undefined) {
-      return {
-        group: "Basics",
-        describe: keyExpression(steps[0] as PathStep),
-        name: BASICS_IT_NAME,
-        steps
-      }
-    }
-    const text =
-      (count.get(slot(d.describe, d.plain)) ?? 0) > 1 ? `${d.plain} from \${${d.before}}` : d.plain
-    const n = (used.get(slot(d.describe, text)) ?? 0) + 1
-    used.set(slot(d.describe, text), n)
+    const describes = [
+      keyExpression(steps[Math.max(at - 1, 0)] as PathStep),
+      keyExpression(steps[at] as PathStep)
+    ]
+    const text = `should reach \${${keyExpression(steps[steps.length - 1] as PathStep)}}`
+    const slot = [...describes, text].join("\n")
+    const n = (used.get(slot) ?? 0) + 1
+    used.set(slot, n)
     return {
       group: "Alternatives",
-      describe: d.describe,
+      describes,
       name: `\`${text}${n === 1 ? "" : ` (${n})`}\``,
       steps
     }
@@ -280,24 +268,31 @@ export const missingPathPlace = (group: PathGroup): string => `describe(${JSON.s
 
 /**
  * `[missing]` の下に出す、足す文（字下げなし）。paths は、1 つの足す所（Basics か Alternatives）の、試験の無い道筋。
- * `describe` ごと（初めに出た順）に、その中の `it` を、道筋の順に並べる
+ * 入れ子の `describe` ごと（どの段も、初めに出た順）に、その中の `it` を、道筋の順に並べる
  */
 export function missingPathLines(usecase: UsecaseDef, paths: readonly MissingPath[]): string[] {
-  const order: string[] = []
-  const byDescribe = new Map<string, MissingPath[]>()
-  for (const p of paths) {
-    const list = byDescribe.get(p.describe)
-    if (list === undefined) {
-      order.push(p.describe)
-      byDescribe.set(p.describe, [p])
-    } else list.push(p)
+  const nest = (list: readonly MissingPath[], depth: number): string[] => {
+    const order: string[] = []
+    const byName = new Map<string, MissingPath[]>()
+    const lines: string[] = []
+    for (const p of list) {
+      const name = p.describes[depth]
+      if (name === undefined) continue
+      const group = byName.get(name)
+      if (group === undefined) {
+        order.push(name)
+        byName.set(name, [p])
+      } else group.push(p)
+    }
+    for (const p of list) {
+      if (p.describes[depth] === undefined) {
+        lines.push(...itLines(usecase, p.name, p.steps.map(keyExpression)))
+      }
+    }
+    return [
+      ...lines,
+      ...order.flatMap((name) => describeLines(name, nest(byName.get(name) ?? [], depth + 1)))
+    ]
   }
-  return order.flatMap((name) =>
-    describeLines(
-      name,
-      (byDescribe.get(name) ?? []).flatMap((p) =>
-        itLines(usecase, p.name, p.steps.map(keyExpression))
-      )
-    )
-  )
+  return nest(paths, 0)
 }
