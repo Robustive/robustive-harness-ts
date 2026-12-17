@@ -291,34 +291,37 @@ robustive scaffold [<Scenes のファイル…>] [--config <設定のファイ�
 
 - 設定のファイルが要ります（無ければ、引数の誤り 2）。Scenes のファイルを渡せば、そのユースケースだけ。渡さなければ、設定の `usecases` の全部です。
 - 対象は、ドメインのあるユースケース（`usecases` がフォルダで、その直下のフォルダの中にある定義）だけです。ドメインの無い定義は、1 行で言って飛ばします。名指しすれば、引数の誤り（2）です。
-- ユースケース 1 つに、5 つのファイルを作ります（`<d>` はドメイン、`<u>` はユースケース）。置き場は、設定の欄 `code` で変えられます。
+- ユースケース 1 つに、4 つのファイルを作ります（`<d>` はドメイン、`<u>` はユースケース）。置き場は、設定の欄 `code` で変えられます。
 
 | ファイル | 置き場（設定の `code` の欄と、既定） | 中身 |
 | --- | --- | --- |
 | behavior | `behaviors`（`src/implementation/shared/behaviors`）`/<d>/<u>.behavior.ts` | basics と alternatives のシーンごとの、ガワ。依存の型（空） |
 | バックエンドの choreography | `backendChoreographies`（`src/implementation/backend/choreographies`）`/<d>/<u>.choreography.ts` | behavior を作るだけの、決まった形 |
 | フロントの choreography | `frontendChoreographies`（`src/implementation/frontend-shared/choreographies`）`/<d>/<u>.choreography.ts` | behavior と、goals ごとの `mutation` のガワ |
-| バックエンドの試験 | `tests.backend`（`src/implementation/test/backend`）`/<u>.spec.ts` | 枠だけ（`it.todo`） |
-| フロントの試験 | `tests.frontend`（`src/implementation/test/frontend-shared`）`/<u>.spec.ts` | 枠だけ（`it.todo`） |
+| 振る舞いの試験 | `tests.behavior`（`src/implementation/test/behavior`）`/<d>/<u>.behavior.spec.ts` | 基本コースの、シナリオの試験（下の[振る舞いの試験](#振る舞いの試験)） |
 
 ```ts
 code: {
   behaviors: "src/implementation/shared/behaviors",
   backendChoreographies: "src/implementation/backend/choreographies",
   frontendChoreographies: "src/implementation/frontend-shared/choreographies",
-  tests: { backend: "src/implementation/test/backend", frontend: "src/implementation/test/frontend-shared" } // か "beside"
+  tests: {
+    behavior: "src/implementation/test/behavior", // false で、振る舞いの試験を作らない
+    scenarioSupport: "src/implementation/test/support/scenario.ts"
+  } // か "beside"
 }
 ```
 
-- `tests: "beside"` にすると、試験は、choreography の隣の `<u>.choreography.spec.ts` です。
-- フォルダの組の `backend` か `frontend` に `false` を書くと、その側の試験の骨組みを作りません（`tests: { frontend: false }`。両方 `false` なら、どちらも作りません。書かない側は、既定のフォルダです）。作らない側は、行にも数にも出ず、もうあるファイルも見ません。バックエンドが Java のときの、フロントの試験も同じです。`true` や、文字と `false` のほかの値は、設定の誤り（2）です。
+- 振る舞いの試験は、前の試験の骨組み（`it.todo` だけの `<u>.spec.ts`。バックエンドとフロント）に替わりました。バックエンドが TypeScript なら、前の骨組みは、作らず、言いもしません。`tests.backend` と `tests.frontend` は、バックエンドが Java のときの、フロントの試験の骨組みにだけ使います。
+- `tests: "beside"` にすると、振る舞いの試験は、behavior の隣（`<behaviors>/<d>/<u>.behavior.spec.ts`）です。支えの置き場は、既定のままです（バックエンドが Java のときの、フロントの試験は、フロントの choreography の隣の `<u>.choreography.spec.ts`）。
+- `behavior`（バックエンドが Java なら `frontend`）に `false` を書くと、その試験の骨組みを作りません。作らないものは、行にも数にも出ず、もうあるファイルも見ません。`true` や、文字と `false` のほかの値は、設定の誤り（2）です。
 - 道は、設定のファイルのあるフォルダから見たものです。雛形の文（読み込む別名、型の名前）は、prototype-boilerplate の作りを前提にしています。
 - シーンごとのガワは、`throw new Error("NotImplementedYet: <d>.<u>.<コース>.<シーン>")` を投げます（場所の文字は、Java の実行の仕組みが作る道と同じ形）。素の `Error` なので、プロダクトは、実行時に、この道具へ依存しません。残っている印は、`check` が数えます。
 - 入口と、読むだけの入口（GET）、画面の呼び出し（`trigger(…)`）は、作りません。
 - **登録の表は、道具が作ります**（下の[登録の表](#登録の表)）。ユースケースの表と、choreography の表は、毎回作り直し、権限の表には、足りない行を足します。
 - **フロントが関わらないユースケース**（主語が `バックエンド` と、`ユーザ` のほかのアクター（`サービス` など。設定の `subjects` で足したものも）のシーンだけのもの）は、フロントの choreography を、behavior を返すだけの形で作り（`mutation` と `keys` の取り出しが無い）、フロントの試験の骨組みは作りません。もうあるフロントの choreography は、「もうある」と言うだけです。`システムは…` のシーンがあれば、見分けられないので、ふつうの形です。
 - **もうあるファイルは、書き換えません。** behavior がもうあれば、鍵（`[B.X]`、`[A.X]`）の無いシーンのガワを、フロントの choreography がもうあれば、鍵（`[G.X]`）の無い goals の `mutation` のガワを、標準出力に言います。鍵が読めない書き方のファイルは、言えないことを 1 行で言います。
-- 試験の `describe` と `it.todo` の文は、シナリオの全部のシーンの名前が英語なら、英語です。
+- バックエンドが Java のときの、フロントの試験の骨組みの `describe` と `it.todo` の文は、シナリオの全部のシーンの名前が英語なら、英語です。
 - 雛形は、決まった 1 つの形で出します（同じ定義からは、1 バイトも違いません）。プロダクトの整形の決まりは真似ないので、作ったあとに、プロダクトの整形の命令（Prettier など）を流してもかまいません（任意です。生成のフォルダの中の Java と、中立の形は、整形しません）。
 
 ```text
@@ -333,10 +336,10 @@ account
                 [G.アカウントが無い場合_システムはアカウントが無いことを伝える]: () => {
                   throw new Error("NotImplementedYet: account.viewPublicProfile.goals.アカウントが無い場合_システムはアカウントが無いことを伝える")
                 }
-        [gen]: src/implementation/test/backend/viewPublicProfile.spec.ts
-        [gen]: src/implementation/test/frontend-shared/viewPublicProfile.spec.ts
+        [gen]: src/implementation/test/behavior/account/viewPublicProfile.behavior.spec.ts
 
-[gen] 4、[exists] 1、[missing] 1
+[config required]: 振る舞いの試験の支えが無い: src/implementation/test/support/scenario.ts（useScenarioRunner と todo を書き出す。形は README）
+[gen] 3、[exists] 1、[missing] 1
 
 # Registry
 
@@ -349,7 +352,7 @@ account
 [INFO]: You may reformat the generated code with your project's formatter (e.g. Prettier). This is optional.
 ```
 
-標準出力は、見出し（`# TypeScript`。バックエンドが Java なら `# frontend: TypeScript`）のあとの、ドメインごとの木です（ドメインとユースケースは、名前の順。ファイルは、上の表の順）。もうあるファイルも、全部出します。行の頭のラベルは、`[gen]`（作った。緑）、`[exists]`（もうある。グレー）、`[missing]`（足りないガワ。赤）、`[config required]`（道具が権限の表に足した行。中身を決める。赤）、`[INFO]`（知らせ。鍵が読めないときなど。グレー）です。色は、標準出力が端末で、`NO_COLOR` が無いときだけ付けます（`check` と同じ）。そのときは、ラベルのあとのファイルの道を、端末のハイパーリンク（OSC 8。押すと `file://` の絶対の道を開く）にします。ファイルやパイプに流すときは、色もリンクも無い、ただの文字です。終わりに、数のまとめ（`[gen]` 作った、`[exists]` もうあった、`[missing]` 足りないガワ。ラベルの色は同じ）を 1 行で言います。雛形（TypeScript のファイルか、Java の骨組み）を 1 つでも作ったときは、出力のいちばん終わりに、空行を 1 つ置いて、整形の案内（`[INFO]: You may reformat the generated code …`。整形は任意）を出します。バックエンドが Java なら、生成のフォルダの中のファイルと `contract/scenes.json` は整形しないように（`check` が 1 バイトずつ比べるので）、という 2 行めが続きます。
+標準出力は、見出し（`# TypeScript`。バックエンドが Java なら `# frontend: TypeScript`）のあとの、ドメインごとの木です（ドメインとユースケースは、名前の順。ファイルは、上の表の順）。もうあるファイルも、全部出します。行の頭のラベルは、`[gen]`（作った。緑）、`[exists]`（もうある。グレー）、`[missing]`（足りないガワ。赤）、`[config required]`（道具が権限の表に足した行。中身を決める。振る舞いの試験の支えが無いときも。赤）、`[INFO]`（知らせ。鍵が読めないときなど。グレー）です。色は、標準出力が端末で、`NO_COLOR` が無いときだけ付けます（`check` と同じ）。そのときは、ラベルのあとのファイルの道を、端末のハイパーリンク（OSC 8。押すと `file://` の絶対の道を開く）にします。ファイルやパイプに流すときは、色もリンクも無い、ただの文字です。終わりに、数のまとめ（`[gen]` 作った、`[exists]` もうあった、`[missing]` 足りないガワと、試験の無い道筋。ラベルの色は同じ）を 1 行で言います。雛形（TypeScript のファイルか、Java の骨組み）を 1 つでも作ったときは、出力のいちばん終わりに、空行を 1 つ置いて、整形の案内（`[INFO]: You may reformat the generated code …`。整形は任意）を出します。バックエンドが Java なら、生成のフォルダの中のファイルと `contract/scenes.json` は整形しないように（`check` が 1 バイトずつ比べるので）、という 2 行めが続きます。
 
 | 終わりの符号 | 意味 |
 | --- | --- |
@@ -358,6 +361,103 @@ account
 | 2 | 引数の誤り（設定のファイルが無い、ドメインの無い定義を名指しした、設定の誤りなど） |
 
 雛形の文の形と、場合分けは [docs/specifications/scaffold-typescript.md](docs/specifications/scaffold-typescript.md) にあります。
+
+#### 振る舞いの試験
+
+バックエンドが TypeScript なら、`scaffold` は、ドメインのある全部のユースケースに、`<u>.behavior.spec.ts` を作ります（無いときだけ）。ユースケースを、基本コースの初めのシーンから、フロントとバックエンドをつないで 1 本で流し、通ったシーンの並び（`result.path`）を確かめる試験です。ユースケースとシーンの名前は、文字でじかに書かず、Robustive-ts の `keys` で書きます（名前を変えれば、型の検査で分かります）。作った直後は、赤です: 置き物 `todo(…)`（アクター、初めのシーンの値、ゴールが 2 つ以上のときのゴール）が投げ、behavior のガワも投げます。値を埋め、実装すると、通ります。機能の試験（権限、上限、応答の形）は、別のファイルに書きます。
+
+```ts
+import { describe, expect, it } from "vitest"
+import { R } from "@domain/usecases"
+import { todo, useScenarioRunner } from "../../support/scenario"
+
+describe(R.lending.keys.returnBook, () => {
+  const U = R.lending.returnBook
+  const scenario = useScenarioRunner()
+
+  describe("Basics", () => {
+    it(U.keys.basics.ユーザは返却する, async () => {
+      const result = await scenario.run(
+        U.basics.ユーザは返却する(todo("初めのシーンの値")),
+        todo("アクター")
+      )
+      expect(result.path).toEqual([
+        U.keys.basics.ユーザは返却する,
+        U.keys.basics.システムは貸出を確かめる,
+        U.keys.basics.システムは返却を記録する,
+        todo("基本コースのゴール")
+      ])
+    })
+  })
+})
+```
+
+**支えは、プロダクトが持ちます。** フロントとバックエンドのつなぎ方は、プロダクトごとに違うので、支えのファイル（`code.tests.scenarioSupport`。既定は `src/implementation/test/support/scenario.ts`）は、プロダクトが書きます。道具が決めるのは、形だけです。支えのファイルが無ければ、試験は作り、数の行の前に `[config required]` の行で言います。
+
+```ts
+/** ファイルごとに 1 度だけ起こす（describe の頭で呼ぶ。起こすのと閉じるのは、支えが beforeAll／afterAll で行う） */
+export function useScenarioRunner(): {
+  run(
+    usecase: /* R.<ドメイン>.<ユースケース>.<コース>.<シーン>(…) が返すもの */,
+    actor: /* プロダクトのアクター */,
+    options?: /* プロダクトが決める（前の準備など） */
+  ): Promise<{
+    /** シナリオ全体の、通ったシーンの並び（フロントとバックエンドを、1 本につないだもの）。要素は、シーンの名前（keys の値） */
+    readonly path: readonly string[]
+    /** フロントで通ったシーンの並び */
+    readonly frontend: readonly string[]
+    /** バックエンドで通ったシーンの並び（要求ごと） */
+    readonly backend: readonly (readonly string[])[]
+  }>
+}
+
+/** まだ書いていない値の置き物。呼ぶと、Error("NotImplementedYet: <what>") を投げる */
+export function todo(what: string): never
+```
+
+支えの小さな見本（型だけ。`run` は、プロダクトのつなぎ方に書き換える）:
+
+```ts
+import type { Actor } from "@domain/actors"
+
+type Path = { readonly path: readonly string[]; readonly frontend: readonly string[]; readonly backend: readonly (readonly string[])[] }
+
+export function useScenarioRunner(): {
+  run(usecase: unknown, actor: Actor, options?: { readonly before?: () => Promise<void> }): Promise<Path>
+} {
+  return {
+    run: async () => {
+      throw new Error("NotImplementedYet: ここで choreography をつなぐ")
+    }
+  }
+}
+
+export function todo(what: string): never {
+  throw new Error(`NotImplementedYet: ${what}`)
+}
+```
+
+**試験の無い道筋。** 試験のファイルがもうあれば、書き換えません。図と同じ読み（behavior の、次のシーンへの `return`）で、基本コースの初めのシーンから、出る線の無いシーンまでの道筋を数えます（同じシーンを 2 度通らない）。同じ要素が同じ並びの配列（終わりが `.keys.<コース>.<シーン>` の `keys` の取り出しか、シーンの名前の文字。`todo(…)` などほかの式の入った配列は数えない）がファイルにあれば、試験があると見ます。試験の無い道筋は、ファイルの `[exists]` の行の下に、足す `it` の文で言い、`[missing]` に数えます。基本コースは `describe("Basics")` に、ほかの道筋は `describe("Alternatives")` に足します（名前は、外れる前のシーンと、初めて外れたシーン）。behavior がまだガワだけなら、何も言いません。
+
+```text
+        [exists]: src/implementation/test/behavior/application/hello.behavior.spec.ts
+              [missing]: 試験の無い道筋（describe("Alternatives") に足す）:
+                it(`${U.keys.basics.システムはユーザ情報を取得する} → ${U.keys.goals.Nobodyの場合_システムは返事をする}`, async () => {
+                  const result = await scenario.run(
+                    U.basics.ユーザはHelloを送る(todo("初めのシーンの値")),
+                    todo("アクター")
+                  )
+                  expect(result.path).toEqual([
+                    U.keys.basics.ユーザはHelloを送る,
+                    U.keys.basics.システムはActorを確認する,
+                    U.keys.basics.AuthenticatedUserの場合_システムはトランザクションを開始する,
+                    U.keys.basics.システムはユーザ情報を取得する,
+                    U.keys.goals.Nobodyの場合_システムは返事をする
+                  ])
+                })
+```
+
+バックエンドが Java なら、振る舞いの試験は作りません。細かい所は [docs/specifications/behavior-spec.md](docs/specifications/behavior-spec.md) にあります。
 
 #### 登録の表
 

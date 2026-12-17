@@ -1,6 +1,6 @@
 # TASK-TREE
 
-最終更新: 2026-12-17（振る舞いの試験の骨組み（T-8.13）の仕様を書いた。実装は、これから）
+最終更新: 2026-12-17（振る舞いの試験の骨組み（T-8.13）を実装して確かめた）
 
 状態: `[ ]` 未着手、`[~]` 進行中、`[x]` 完了、`[?]` ユーザーの確かめ待ち。節の番号は、`docs/SPEC.md` の節。作業の仕方の学びは `docs/LESSONS.md`、直ったが説明できていないことは `docs/UNRESOLVED.md` に書く（ここには溜めない）。
 
@@ -192,8 +192,11 @@
   - 案で決める所: 支えは、プロダクトが持つ（`test/support/scenario.ts` の `useScenarioRunner()`、`scenario.run(usecase, actor, options?)`、`todo(what)`）。道具は、形だけを決める。返す値は `{ frontend: string[], backend: string[][] }`。片方の側に処理の無いユースケースは、その側の `expect` を出さない。前の骨組み（`it.todo` だけの `<ユースケース>.spec.ts`）は、もう作らない
   - [x] 続けて決まったこと（ユーザー。2026-12-17）: ファイルの名前は `<ユースケース>.behavior.spec.ts`（`scenario` でなく `behavior`）。置き場は `src/implementation/test/behavior/<ドメイン>/`。**確かめるのは、シナリオ全体の 1 本の並び（`result.path`）**（側ごとの並びを道具が作る案は、採らない。`システムは…` の定義では、分け目が分からない）
   - [x] 仕様を書いた（SPEC 8.9 節、`specifications/behavior-spec.md`、decisions/037）
-  - [ ] 実装、確かめ
-  - [ ] prototype-boilerplate に、支えの約束を知らせる
+  - [x] 続けて決まったこと（ユーザー。2026-12-17）: 名前の文字を、じかに書かず、Robustive-ts の `keys` で書く（`describe(R.<ドメイン>.keys.<ユースケース>, …)`、`U.keys.<コース>.<シーン>`。`path` の要素は、シーンの名前）。基本コースは `describe("Basics")` の中の `it`（流すのは `it` の中）。ほかの道筋は `describe("Alternatives")` にまとめる
+  - [x] 実装（骨組みを作る段と、試験の無い道筋を言う段）。`src/core/behaviorSpec.ts`、`src/read/behaviorSpec.ts`、`test/behaviorSpec.test.ts`（17 件）。`yarn test` は 681 件。見本の写しを、バックエンドが TypeScript の設定にして流し、骨組みと、2 回めの `[missing]` を見た
+  - 気づき: 基本コースは「basics の全部を順に通り、ゴールに着く、初めの道筋」なので、behavior の条件式の書き順で、どの道筋が基本コースになるかが変わる。値を受けないシーンに置き物を渡しても、Robustive-ts 1.4.0 の型では、誤りにならない（作る文は、仕様どおり引数なし）。道筋を数えるのに読むのは、そのユースケースの behavior のファイルだけ
+  - 手違い（メインのセッション）: 仕様のコミット `374d5e2` に、`git commit -a` で、サブエージェントの作業中のコードの一部が入った（その時点の HEAD だけでは、ビルドが通らない。push の前。次のコミットで揃う）
+  - [ ] prototype-boilerplate に、支えの約束を知らせる（push のあと）
 - [ ] 試作（robustive-java-poc）の知らせ（2026-12-17。登録の表を取り入れた。ブランチ `use-robustive-java` の `ca09fce`）: Gradle のビルドを含む検査が通った（生成した `BehaviorDelegates.java` と、名前の順の `R.java` のコンパイルは、試作の側で通った。こちらでは見ていない）。並びの変更で落ちたのは、`R.Delegates` を手で組んでいた試験の 1 か所
   - [ ] 気づき: `rules sync` が、もうあった写しを書き換えたときも「作った:」と言う（「書き換えた」と言う）
   - 確かめていない: ユースケースが 0 件のときの、空の `R.java` のコンパイル

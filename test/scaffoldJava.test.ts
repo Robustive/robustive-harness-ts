@@ -243,6 +243,9 @@ describe("robustive scaffold（バックエンドが Java。SPEC 8.7 節）", ()
       "test/frontend-shared/searchBooks.spec.ts"
     ])
     expect(r.out).not.toContain("createBackend")
+    // バックエンドが Java なら、振る舞いの試験の骨組みは作らない（上の一覧に無い）。支えの行も言わない（SPEC 8.9 節）
+    expect(r.out).not.toContain("behavior.spec.ts")
+    expect(r.out).not.toContain("振る舞いの試験の支え")
     // 雛形を流した直後は、入口がまだ無い（誤りにせず、知らせる）
     expect(r.out.startsWith("# frontend: TypeScript\n\n")).toBe(true)
     expect(r.out).toContain(

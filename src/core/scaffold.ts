@@ -1,4 +1,9 @@
-import { behaviorSpecText, missingPathLines, type MissingPath } from "./behaviorSpec.js"
+import {
+  behaviorSpecText,
+  missingPathLines,
+  missingPathPlace,
+  type MissingPath
+} from "./behaviorSpec.js"
 import { COURSES, compareStrings, type Course, type UsecaseDef } from "./model.js"
 import { isEnglishName } from "./sceneName.js"
 
@@ -620,10 +625,12 @@ function usecaseLines(r: ScaffoldUsecaseResult, style: ScaffoldStyle): string[] 
       const scenes = m.keys.map((key) => ({ course: m.course, key }))
       lines.push(...shellLines(r.target, scenes, `${SUB_INDENT}  `))
     }
-    const paths = f.missingPaths ?? []
-    if (paths.length > 0) {
+    // 試験の無い道筋は、足す所（Basics、Alternatives の順）ごとに、見出しと it（behavior-spec.md の 4 節）
+    for (const group of ["Basics", "Alternatives"] as const) {
+      const paths = (f.missingPaths ?? []).filter((p) => p.group === group)
+      if (paths.length === 0) continue
       lines.push(
-        `${SUB_INDENT}${scaffoldLabel("missing", style)}: 試験の無い道筋（describe に足す）:`
+        `${SUB_INDENT}${scaffoldLabel("missing", style)}: 試験の無い道筋（${missingPathPlace(group)} に足す）:`
       )
       for (const p of paths) {
         lines.push(...missingPathLines(r.target.usecase, p).map((l) => `${SUB_INDENT}  ${l}`))

@@ -297,34 +297,37 @@ robustive scaffold [<scenes-file…>] [--config <config-file>]
 
 - A config file is required (without one, it's an argument error, 2). Pass Scenes files to run only those use cases; otherwise every use case in the config's `usecases` runs.
 - Only use cases that have a domain are covered (definitions inside a folder directly under `usecases`, when `usecases` is a folder). Definitions without a domain are skipped with a one-line note. Naming one of them is an argument error (2).
-- Each use case gets five files (`<d>` is the domain, `<u>` the use case). You can change where they go with the `code` field of the config file.
+- Each use case gets four files (`<d>` is the domain, `<u>` the use case). You can change where they go with the `code` field of the config file.
 
 | File                      | Location (`code` field, and default)                                                                       | Contents                                                       |
 | ------------------------- | ---------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
 | behavior                  | `behaviors` (`src/implementation/shared/behaviors`)`/<d>/<u>.behavior.ts`                                  | A shell per basics and alternatives scene. Dependency types (empty) |
 | Backend choreography      | `backendChoreographies` (`src/implementation/backend/choreographies`)`/<d>/<u>.choreography.ts`            | A fixed form that only creates the behavior                    |
 | Frontend choreography     | `frontendChoreographies` (`src/implementation/frontend-shared/choreographies`)`/<d>/<u>.choreography.ts`   | The behavior, and a `mutation` shell per goal                  |
-| Backend test              | `tests.backend` (`src/implementation/test/backend`)`/<u>.spec.ts`                                          | Just the frame (`it.todo`)                                     |
-| Frontend test             | `tests.frontend` (`src/implementation/test/frontend-shared`)`/<u>.spec.ts`                                 | Just the frame (`it.todo`)                                     |
+| Behavior test             | `tests.behavior` (`src/implementation/test/behavior`)`/<d>/<u>.behavior.spec.ts`                           | A scenario test of the basic course (see [Behavior tests](#behavior-tests)) |
 
 ```ts
 code: {
   behaviors: "src/implementation/shared/behaviors",
   backendChoreographies: "src/implementation/backend/choreographies",
   frontendChoreographies: "src/implementation/frontend-shared/choreographies",
-  tests: { backend: "src/implementation/test/backend", frontend: "src/implementation/test/frontend-shared" } // or "beside"
+  tests: {
+    behavior: "src/implementation/test/behavior", // false: no behavior tests
+    scenarioSupport: "src/implementation/test/support/scenario.ts"
+  } // or "beside"
 }
 ```
 
-- With `tests: "beside"`, the tests go next to the choreographies as `<u>.choreography.spec.ts`.
-- Set `backend` or `frontend` in the folder pair to `false` to skip that side's test skeletons (`tests: { frontend: false }`; both `false` skips both; a side you leave out uses its default folder). A skipped side is not listed or counted, and existing files there are not looked at. This also applies to the frontend tests when the backend is Java. `true`, or any value other than a string or `false`, is a configuration error (2).
+- The behavior tests replace the old test skeletons (`<u>.spec.ts` with only `it.todo`, for the backend and the frontend): with a TypeScript backend those are no longer created or listed. `tests.backend` and `tests.frontend` are used only for the frontend test skeletons when the backend is Java.
+- With `tests: "beside"`, the behavior test goes next to the behavior (`<behaviors>/<d>/<u>.behavior.spec.ts`), and the support file stays at its default place. (With a Java backend, the frontend tests go next to the frontend choreography as `<u>.choreography.spec.ts`.)
+- Set `behavior` (or, with a Java backend, `frontend`) to `false` to skip those test skeletons. A skipped kind is not listed or counted, and existing files there are not looked at. `true`, or any value other than a string or `false`, is a configuration error (2).
 - Paths are relative to the folder that contains the config file. The skeleton text (import aliases, type names) assumes the prototype-boilerplate layout.
 - Each scene's shell throws `throw new Error("NotImplementedYet: <d>.<u>.<course>.<scene>")` (the same place format as the paths the Java runtime builds). It is a plain `Error`, so your product does not depend on this tool at run time. `check` counts the markers that remain.
 - Entry points, read-only entry points (GET), and screen calls (`trigger(…)`) are not generated.
 - **The tool writes the registries** (see [Registration tables](#registration-tables) below): the use case table and the choreography tables are regenerated every time, and missing rows are added to the permission table.
 - **A use case the frontend doesn't take part in** (only scenes whose subject is `バックエンド`/backend or an actor other than `ユーザ`/user, such as `サービス` or actors added in `subjects`) gets a frontend choreography that only returns the behavior (no `mutation`, no `keys`), and no frontend test skeleton. An existing frontend choreography for it is only reported as existing. If any scene says `システムは…`, the tool can't tell, so it uses the usual form.
 - **Existing files are never rewritten.** If the behavior already exists, the tool prints the shells for scenes that have no key (`[B.X]`, `[A.X]`) in it; if the frontend choreography exists, it prints the `mutation` shells for goals that have no key (`[G.X]`). For a file whose keys it can't read, it says so in one line.
-- The `describe` and `it.todo` text in the tests is English when every scene name in the scenario is English.
+- The `describe` and `it.todo` text in the Java backend's frontend test skeletons is English when every scene name in the scenario is English.
 - Skeletons are written in one fixed form (the same definitions always give byte-for-byte identical output). The tool doesn't imitate your formatter's rules; you may run your product's formatter (Prettier and so on) afterwards (optional; don't reformat the generated Java folders or the contract).
 
 ```text
@@ -339,10 +342,10 @@ account
                 [G.アカウントが無い場合_システムはアカウントが無いことを伝える]: () => {
                   throw new Error("NotImplementedYet: account.viewPublicProfile.goals.アカウントが無い場合_システムはアカウントが無いことを伝える")
                 }
-        [gen]: src/implementation/test/backend/viewPublicProfile.spec.ts
-        [gen]: src/implementation/test/frontend-shared/viewPublicProfile.spec.ts
+        [gen]: src/implementation/test/behavior/account/viewPublicProfile.behavior.spec.ts
 
-[gen] 4、[exists] 1、[missing] 1
+[config required]: 振る舞いの試験の支えが無い: src/implementation/test/support/scenario.ts（useScenarioRunner と todo を書き出す。形は README）
+[gen] 3、[exists] 1、[missing] 1
 
 # Registry
 
@@ -355,7 +358,7 @@ account
 [INFO]: You may reformat the generated code with your project's formatter (e.g. Prettier). This is optional.
 ```
 
-Standard output is a heading (`# TypeScript`, or `# frontend: TypeScript` when the backend is Java) followed by a tree per domain (domains and use cases in name order; files in the order of the table above). Existing files are listed too. The label at the head of each line is `[gen]` (created; green), `[exists]` (already there; gray), `[missing]` (missing shells; red; `足りない goals（mutation に足す）` means "missing goals (add to mutation)"), `[config required]` (a row the tool added to the permission table, which you must decide; red), or `[INFO]` (a notice, such as keys that can't be read; gray). Colors are used only when standard output is a terminal and `NO_COLOR` is not set (the same rule as `check`); then the file path after each label is also a terminal hyperlink (OSC 8) to its absolute `file://` path. Written to a file or a pipe, the output is plain text with no colors or links. The summary line counts created files (`[gen]`), files already there (`[exists]`), and missing shells (`[missing]`), with the same colors. When any skeleton was created (a TypeScript file or a Java skeleton), the very end of the output has a blank line and an `[INFO]: You may reformat the generated code …` line (formatting is optional). With a Java backend, a second line follows: don't reformat files under the generated folders or `contract/scenes.json`, because `check` compares them byte for byte.
+Standard output is a heading (`# TypeScript`, or `# frontend: TypeScript` when the backend is Java) followed by a tree per domain (domains and use cases in name order; files in the order of the table above). Existing files are listed too. The label at the head of each line is `[gen]` (created; green), `[exists]` (already there; gray), `[missing]` (missing shells; red; `足りない goals（mutation に足す）` means "missing goals (add to mutation)"), `[config required]` (a row the tool added to the permission table, which you must decide, or the missing behavior test support file — `振る舞いの試験の支えが無い` means "the behavior test support is missing"; red), or `[INFO]` (a notice, such as keys that can't be read; gray). Colors are used only when standard output is a terminal and `NO_COLOR` is not set (the same rule as `check`); then the file path after each label is also a terminal hyperlink (OSC 8) to its absolute `file://` path. Written to a file or a pipe, the output is plain text with no colors or links. The summary line counts created files (`[gen]`), files already there (`[exists]`), and missing shells and untested paths (`[missing]`), with the same colors. When any skeleton was created (a TypeScript file or a Java skeleton), the very end of the output has a blank line and an `[INFO]: You may reformat the generated code …` line (formatting is optional). With a Java backend, a second line follows: don't reformat files under the generated folders or `contract/scenes.json`, because `check` compares them byte for byte.
 
 | Exit code | Meaning                                                                                                        |
 | --------- | -------------------------------------------------------------------------------------------------------------- |
@@ -364,6 +367,103 @@ Standard output is a heading (`# TypeScript`, or `# frontend: TypeScript` when t
 | 2         | Argument error (no config file, a definition without a domain was named, a config error, and so on)           |
 
 The skeleton text and the cases are covered in [docs/specifications/scaffold-typescript.md](docs/specifications/scaffold-typescript.md) (Japanese).
+
+#### Behavior tests
+
+For a TypeScript backend, `scaffold` creates `<u>.behavior.spec.ts` for every use case that has a domain (only when it doesn't exist yet). The test runs the use case from the first scene of the basic course, through the frontend and the backend as one run, and checks the sequence of scenes it passed (`result.path`). Scene and use case names are never written as strings: they come from Robustive-ts `keys`, so a rename shows up in the type check. Right after it is created the test is red: `todo(…)` placeholders (the actor, the first scene's values, and the goal when the definition has more than one) throw, and so do the behavior shells. Fill them in and implement, and it passes. Functional tests (permissions, limits, response shapes) are yours to write in other files.
+
+```ts
+import { describe, expect, it } from "vitest"
+import { R } from "@domain/usecases"
+import { todo, useScenarioRunner } from "../../support/scenario"
+
+describe(R.lending.keys.returnBook, () => {
+  const U = R.lending.returnBook
+  const scenario = useScenarioRunner()
+
+  describe("Basics", () => {
+    it(U.keys.basics.ユーザは返却する, async () => {
+      const result = await scenario.run(
+        U.basics.ユーザは返却する(todo("初めのシーンの値")),
+        todo("アクター")
+      )
+      expect(result.path).toEqual([
+        U.keys.basics.ユーザは返却する,
+        U.keys.basics.システムは貸出を確かめる,
+        U.keys.basics.システムは返却を記録する,
+        todo("基本コースのゴール")
+      ])
+    })
+  })
+})
+```
+
+**The support is yours.** How the frontend and the backend are connected differs per product, so the product provides the support file (`code.tests.scenarioSupport`, default `src/implementation/test/support/scenario.ts`); the tool only fixes its shape. If the file is missing, `scaffold` still creates the tests and prints a `[config required]` line before the summary line.
+
+```ts
+/** Start once per file (call at the top of describe; set up and tear down in beforeAll/afterAll) */
+export function useScenarioRunner(): {
+  run(
+    usecase: /* what R.<domain>.<usecase>.<course>.<scene>(…) returns */,
+    actor: /* your product's actor */,
+    options?: /* up to your product (preparation and so on) */
+  ): Promise<{
+    /** Scenes passed through the whole scenario (frontend and backend joined, in order). Elements are scene names (the keys values) */
+    readonly path: readonly string[]
+    /** Scenes passed on the frontend */
+    readonly frontend: readonly string[]
+    /** Scenes passed on the backend (per request) */
+    readonly backend: readonly (readonly string[])[]
+  }>
+}
+
+/** Placeholder for a value not written yet. Throws Error("NotImplementedYet: <what>") */
+export function todo(what: string): never
+```
+
+A minimal support file (types only; replace `run` with your product's wiring):
+
+```ts
+import type { Actor } from "@domain/actors"
+
+type Path = { readonly path: readonly string[]; readonly frontend: readonly string[]; readonly backend: readonly (readonly string[])[] }
+
+export function useScenarioRunner(): {
+  run(usecase: unknown, actor: Actor, options?: { readonly before?: () => Promise<void> }): Promise<Path>
+} {
+  return {
+    run: async () => {
+      throw new Error("NotImplementedYet: connect the choreographies here")
+    }
+  }
+}
+
+export function todo(what: string): never {
+  throw new Error(`NotImplementedYet: ${what}`)
+}
+```
+
+**Untested paths.** When the test file already exists, `scaffold` does not rewrite it. It counts the paths through the use case the same way the diagram reads the behavior (the `return`s to the next scene), from the first basic scene to a scene with no outgoing line, never visiting a scene twice. A path counts as tested if the file contains an array with the same elements in the same order (`keys` lookups ending in `.keys.<course>.<scene>`, or scene-name strings; arrays containing anything else, such as `todo(…)`, don't count). Each untested path is printed under the file's `[exists]` line as an `it` to add, and counted in `[missing]`. The basic course goes in `describe("Basics")`; other paths go in `describe("Alternatives")`, named after the scene before the branch and the first branching scene. While the behavior is still only shells, nothing is printed.
+
+```text
+        [exists]: src/implementation/test/behavior/application/hello.behavior.spec.ts
+              [missing]: 試験の無い道筋（describe("Alternatives") に足す）:
+                it(`${U.keys.basics.システムはユーザ情報を取得する} → ${U.keys.goals.Nobodyの場合_システムは返事をする}`, async () => {
+                  const result = await scenario.run(
+                    U.basics.ユーザはHelloを送る(todo("初めのシーンの値")),
+                    todo("アクター")
+                  )
+                  expect(result.path).toEqual([
+                    U.keys.basics.ユーザはHelloを送る,
+                    U.keys.basics.システムはActorを確認する,
+                    U.keys.basics.AuthenticatedUserの場合_システムはトランザクションを開始する,
+                    U.keys.basics.システムはユーザ情報を取得する,
+                    U.keys.goals.Nobodyの場合_システムは返事をする
+                  ])
+                })
+```
+
+(`試験の無い道筋（describe("Alternatives") に足す）` means "untested paths (add to describe("Alternatives"))".) Behavior tests are not created when the backend is Java. Details are in [docs/specifications/behavior-spec.md](docs/specifications/behavior-spec.md) (Japanese).
 
 #### Registration tables
 

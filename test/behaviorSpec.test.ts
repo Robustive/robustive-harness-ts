@@ -1,0 +1,717 @@
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync
+} from "node:fs"
+import { tmpdir } from "node:os"
+import { join, relative } from "node:path"
+import ts from "typescript"
+import { afterAll, describe, expect, it } from "vitest"
+import { run, type Io } from "../src/command.js"
+import {
+  behaviorSpecText,
+  missingPathLines,
+  missingPaths,
+  namePaths,
+  scenarioPaths,
+  type BehaviorSpecTarget
+} from "../src/core/index.js"
+import { readSpecArrays } from "../src/read/behaviorSpec.js"
+import { parseScenesSource } from "../src/read/scenes.js"
+
+const dir = mkdtempSync(join(tmpdir(), "robustive-behavior-spec-"))
+afterAll(() => rmSync(dir, { recursive: true, force: true }))
+
+let count = 0
+function freshDir(): string {
+  const d = join(dir, `case${++count}`)
+  mkdirSync(d, { recursive: true })
+  return d
+}
+
+function write(path: string, text: string): string {
+  mkdirSync(join(path, ".."), { recursive: true })
+  writeFileSync(path, text)
+  return path
+}
+
+function ioOf() {
+  const stdout: string[] = []
+  const stderr: string[] = []
+  const io: Io = {
+    stdout: (t) => stdout.push(t),
+    stderr: (t) => stderr.push(t),
+    now: () => "2026-12-17 00:00 +09:00",
+    git: () => null,
+    cwd: () => process.cwd()
+  }
+  return { io, out: () => stdout.join(""), err: () => stderr.join("") }
+}
+
+function filesOf(root: string): Map<string, string> {
+  const out = new Map<string, string>()
+  const walk = (d: string): void => {
+    for (const e of readdirSync(d, { withFileTypes: true }).sort((a, b) =>
+      a.name < b.name ? -1 : 1
+    )) {
+      const p = join(d, e.name)
+      if (e.isDirectory()) walk(p)
+      else out.set(relative(root, p), readFileSync(p, "utf8"))
+    }
+  }
+  if (existsSync(root)) walk(root)
+  return out
+}
+
+const targetOf = (text: string, domain = "lending"): BehaviorSpecTarget => {
+  const usecase = parseScenesSource("x.ts", text).usecases[0]
+  if (usecase === undefined) throw new Error("定義が無い")
+  return { domain, usecase }
+}
+
+/** 流したフォルダ（試験は、リポジトリの根）から見た道 */
+const shown = (d: string, p: string): string => relative(process.cwd(), join(d, p))
+
+// ---- 骨組みの文（behavior-spec.md の 3 節） ----
+
+const RETURN_BOOK = `export const ReturnBookScenes = {
+  basics: {
+    ユーザは返却する: withValues<{ bookId: string }>(),
+    システムは貸出を確かめる: empty,
+    システムは返却を記録する: empty
+  },
+  alternatives: { 貸出が無い場合_システムは断る: empty },
+  goals: { システムは返却を伝える: empty, 貸出が無い場合_システムは伝える: empty }
+} satisfies Scenes
+export type ReturnBookScenes = typeof ReturnBookScenes
+`
+
+describe("振る舞いの試験の骨組みの文（behavior-spec.md の 3 節）", () => {
+  it("仕様の文書の例と、空白・改行まで同じ（初めのシーンが値を受ける。ゴールが 2 つ以上なら、終わりは置き物）", () => {
+    const spec = readFileSync(
+      join(process.cwd(), "docs", "specifications", "behavior-spec.md"),
+      "utf8"
+    )
+    const block = spec.split("## 3. 骨組みの文")[1]?.match(/```ts\n([\s\S]*?)```/)?.[1]
+    expect(behaviorSpecText(targetOf(RETURN_BOOK), "../../support/scenario")).toBe(block)
+  })
+
+  it("初めのシーンが値を受けなければ、引数なしで呼ぶ。ゴールが 1 つなら、終わりにそのゴールを書く", () => {
+    const t = targetOf(
+      `export const SearchBooksScenes = {
+  basics: { ユーザは本を探す: empty, システムは本を探す: empty },
+  alternatives: empty,
+  goals: { システムは本の一覧を見せる: withValues<{ count: number }>() }
+} satisfies Scenes
+export type SearchBooksScenes = typeof SearchBooksScenes
+`,
+      "catalog"
+    )
+    expect(behaviorSpecText(t, "../support")).toBe(`import { describe, expect, it } from "vitest"
+import { R } from "@domain/usecases"
+import { todo, useScenarioRunner } from "../support"
+
+describe(R.catalog.keys.searchBooks, () => {
+  const U = R.catalog.searchBooks
+  const scenario = useScenarioRunner()
+
+  describe("Basics", () => {
+    it(U.keys.basics.ユーザは本を探す, async () => {
+      const result = await scenario.run(
+        U.basics.ユーザは本を探す(),
+        todo("アクター")
+      )
+      expect(result.path).toEqual([
+        U.keys.basics.ユーザは本を探す,
+        U.keys.basics.システムは本を探す,
+        U.keys.goals.システムは本の一覧を見せる
+      ])
+    })
+  })
+})
+`)
+  })
+
+  it("英語のシーンの名前でも、Basics の文字は同じ（英語）", () => {
+    const t = targetOf(
+      `export const SignInScenes = {
+  basics: { userClicksSignIn: empty, backendStartsSession: empty },
+  alternatives: { accountMissing_backendRejects: empty },
+  goals: { frontendShowsHome: empty }
+} satisfies Scenes
+export type SignInScenes = typeof SignInScenes
+`,
+      "account"
+    )
+    expect(behaviorSpecText(t, "../../support/scenario"))
+      .toBe(`import { describe, expect, it } from "vitest"
+import { R } from "@domain/usecases"
+import { todo, useScenarioRunner } from "../../support/scenario"
+
+describe(R.account.keys.signIn, () => {
+  const U = R.account.signIn
+  const scenario = useScenarioRunner()
+
+  describe("Basics", () => {
+    it(U.keys.basics.userClicksSignIn, async () => {
+      const result = await scenario.run(
+        U.basics.userClicksSignIn(),
+        todo("アクター")
+      )
+      expect(result.path).toEqual([
+        U.keys.basics.userClicksSignIn,
+        U.keys.basics.backendStartsSession,
+        U.keys.goals.frontendShowsHome
+      ])
+    })
+  })
+})
+`)
+  })
+
+  it('識別子でないシーンの名前は、["…"] で引く（behavior の雛形と同じ決まり）', () => {
+    const t = targetOf(
+      `export const PayScenes = {
+  basics: { "ユーザは 払う": withValues<{ amount: number }>(), "3Dセキュアの場合_システムは確かめる": empty },
+  alternatives: empty,
+  goals: { "システムは 領収を出す": empty }
+} satisfies Scenes
+export type PayScenes = typeof PayScenes
+`,
+      "shop"
+    )
+    const text = behaviorSpecText(t, "./s")
+    expect(text).toContain(`    it(U.keys.basics["ユーザは 払う"], async () => {\n`)
+    expect(text).toContain(`        U.basics["ユーザは 払う"](todo("初めのシーンの値")),\n`)
+    expect(text).toContain(
+      `        U.keys.basics["ユーザは 払う"],\n        U.keys.basics["3Dセキュアの場合_システムは確かめる"],\n        U.keys.goals["システムは 領収を出す"]\n`
+    )
+  })
+
+  it("basics が空なら、流すシーンが無いので、Basics に it.todo だけ（支えを読み込まない）", () => {
+    const t = targetOf(
+      `export const NothingScenes = { basics: {}, alternatives: empty, goals: {} } satisfies Scenes
+export type NothingScenes = typeof NothingScenes
+`,
+      "misc"
+    )
+    expect(behaviorSpecText(t, "./s")).toBe(`import { describe, it } from "vitest"
+import { R } from "@domain/usecases"
+
+describe(R.misc.keys.nothing, () => {
+  describe("Basics", () => {
+    it.todo("Basics")
+  })
+})
+`)
+  })
+})
+
+// ---- 道筋（behavior-spec.md の 4 節） ----
+
+/** Inspector の Hello の形（このリポジトリのために書いた見本） */
+const HELLO = `export const HelloScenes = {
+  basics: {
+    ユーザはHelloを送る: withValues<{ text: string }>(),
+    システムはActorを確認する: empty,
+    AuthenticatedUserの場合_システムはトランザクションを開始する: empty,
+    システムはユーザ情報を取得する: empty
+  },
+  alternatives: empty,
+  goals: {
+    システムは返事をする: empty,
+    Nobodyの場合_システムは返事をする: empty
+  }
+} satisfies Scenes
+export type HelloScenes = typeof HelloScenes
+export class HelloScenario extends Scenario<HelloScenes, ResponseDirective> {
+  static readonly scenes = HelloScenes
+}
+`
+
+const HELLO_LINES = [
+  { from: "ユーザはHelloを送る", to: "システムはActorを確認する" },
+  {
+    from: "システムはActorを確認する",
+    to: "AuthenticatedUserの場合_システムはトランザクションを開始する"
+  },
+  { from: "システムはActorを確認する", to: "Nobodyの場合_システムは返事をする" },
+  {
+    from: "AuthenticatedUserの場合_システムはトランザクションを開始する",
+    to: "システムはユーザ情報を取得する"
+  },
+  { from: "システムはユーザ情報を取得する", to: "システムは返事をする" },
+  { from: "システムはユーザ情報を取得する", to: "Nobodyの場合_システムは返事をする" }
+]
+
+const keysOf = (steps: readonly { course: string; key: string }[]): string[] =>
+  steps.map((s) => `${s.course}.${s.key}`)
+
+describe("道筋の数え方と名前（behavior-spec.md の 4 節）", () => {
+  it("分かれの無いもの: 1 本（基本コース。Basics の、初めのシーンの keys の名前）", () => {
+    const u = targetOf(HELLO).usecase
+    const lines = [
+      { from: "ユーザはHelloを送る", to: "システムはActorを確認する" },
+      {
+        from: "システムはActorを確認する",
+        to: "AuthenticatedUserの場合_システムはトランザクションを開始する"
+      },
+      {
+        from: "AuthenticatedUserの場合_システムはトランザクションを開始する",
+        to: "システムはユーザ情報を取得する"
+      },
+      { from: "システムはユーザ情報を取得する", to: "システムは返事をする" }
+    ]
+    const named = namePaths(u, scenarioPaths(u, lines))
+    expect(named.map((p) => [p.group, p.name])).toEqual([
+      ["Basics", "U.keys.basics.ユーザはHelloを送る"]
+    ])
+    expect(keysOf(named[0]!.steps)).toEqual([
+      "basics.ユーザはHelloを送る",
+      "basics.システムはActorを確認する",
+      "basics.AuthenticatedUserの場合_システムはトランザクションを開始する",
+      "basics.システムはユーザ情報を取得する",
+      "goals.システムは返事をする"
+    ])
+  })
+
+  it("代替コースへ分かれるもの、同じゴールに 2 か所から入るもの（Hello の形: 3 本。深さ優先で、線の順）", () => {
+    const u = targetOf(HELLO).usecase
+    const named = namePaths(u, scenarioPaths(u, HELLO_LINES))
+    expect(named.map((p) => [p.group, p.name, p.steps.length])).toEqual([
+      ["Basics", "U.keys.basics.ユーザはHelloを送る", 5],
+      [
+        "Alternatives",
+        "`${U.keys.basics.システムはユーザ情報を取得する} → ${U.keys.goals.Nobodyの場合_システムは返事をする}`",
+        5
+      ],
+      [
+        "Alternatives",
+        "`${U.keys.basics.システムはActorを確認する} → ${U.keys.goals.Nobodyの場合_システムは返事をする}`",
+        3
+      ]
+    ])
+  })
+
+  it("代替コースのシーンを通るもの", () => {
+    const u = targetOf(RETURN_BOOK).usecase
+    const paths = scenarioPaths(u, [
+      { from: "ユーザは返却する", to: "システムは貸出を確かめる" },
+      { from: "システムは貸出を確かめる", to: "貸出が無い場合_システムは断る" },
+      { from: "システムは貸出を確かめる", to: "システムは返却を記録する" },
+      { from: "システムは返却を記録する", to: "システムは返却を伝える" },
+      { from: "貸出が無い場合_システムは断る", to: "貸出が無い場合_システムは伝える" }
+    ])
+    const named = namePaths(u, paths)
+    // 並びは線の順（代替コースが先）。基本コースは、並びによらず Basics
+    expect(named.map((p) => [p.group, p.name])).toEqual([
+      [
+        "Alternatives",
+        "`${U.keys.basics.システムは貸出を確かめる} → ${U.keys.alternatives.貸出が無い場合_システムは断る}`"
+      ],
+      ["Basics", "U.keys.basics.ユーザは返却する"]
+    ])
+    expect(keysOf(named[0]!.steps)).toEqual([
+      "basics.ユーザは返却する",
+      "basics.システムは貸出を確かめる",
+      "alternatives.貸出が無い場合_システムは断る",
+      "goals.貸出が無い場合_システムは伝える"
+    ])
+  })
+
+  it("輪のあるもの: 通ったシーンへ戻る線は、たどらない。戻る線しか無い枝は、道筋にしない", () => {
+    const u = targetOf(RETURN_BOOK).usecase
+    const paths = scenarioPaths(u, [
+      { from: "ユーザは返却する", to: "システムは貸出を確かめる" },
+      { from: "システムは貸出を確かめる", to: "貸出が無い場合_システムは断る" },
+      { from: "システムは貸出を確かめる", to: "システムは返却を記録する" },
+      // 戻る線（やり直し）
+      { from: "貸出が無い場合_システムは断る", to: "ユーザは返却する" },
+      { from: "システムは返却を記録する", to: "システムは貸出を確かめる" },
+      { from: "システムは返却を記録する", to: "システムは返却を伝える" }
+    ])
+    expect(paths.map(keysOf)).toEqual([
+      [
+        "basics.ユーザは返却する",
+        "basics.システムは貸出を確かめる",
+        "basics.システムは返却を記録する",
+        "goals.システムは返却を伝える"
+      ]
+    ])
+  })
+
+  it("behavior がガワだけ（線が無い）なら、道筋は無い。初めのシーンから出る線が無くても無い", () => {
+    const u = targetOf(RETURN_BOOK).usecase
+    expect(scenarioPaths(u, [])).toEqual([])
+    expect(
+      scenarioPaths(u, [{ from: "システムは返却を記録する", to: "システムは返却を伝える" }])
+    ).toEqual([])
+  })
+
+  it("同じ名前が重なれば、2 つめから ` (2)`", () => {
+    const u = targetOf(RETURN_BOOK).usecase
+    const named = namePaths(
+      u,
+      scenarioPaths(u, [
+        { from: "ユーザは返却する", to: "システムは貸出を確かめる" },
+        { from: "システムは貸出を確かめる", to: "システムは返却を記録する" },
+        { from: "システムは返却を記録する", to: "システムは返却を伝える" },
+        { from: "システムは貸出を確かめる", to: "貸出が無い場合_システムは断る" },
+        { from: "貸出が無い場合_システムは断る", to: "貸出が無い場合_システムは伝える" },
+        { from: "貸出が無い場合_システムは断る", to: "システムは返却を伝える" }
+      ])
+    )
+    expect(named.map((p) => p.name)).toEqual([
+      "U.keys.basics.ユーザは返却する",
+      "`${U.keys.basics.システムは貸出を確かめる} → ${U.keys.alternatives.貸出が無い場合_システムは断る}`",
+      "`${U.keys.basics.システムは貸出を確かめる} → ${U.keys.alternatives.貸出が無い場合_システムは断る} (2)`"
+    ])
+  })
+
+  it("試験があるか: 同じ並びの配列（keys の取り出しか、シーンの名前の文字）があれば、ある。置き物入りの配列は数えない", () => {
+    const d = freshDir()
+    const file = write(
+      join(d, "hello.behavior.spec.ts"),
+      `const a = [
+  U.keys.basics.ユーザはHelloを送る,
+  U.keys.basics.システムはActorを確認する,
+  U.keys.basics["AuthenticatedUserの場合_システムはトランザクションを開始する"],
+  R.application.hello.keys.basics.システムはユーザ情報を取得する,
+  U.keys.goals.システムは返事をする
+]
+const b = ["ユーザはHelloを送る", "システムはActorを確認する", \`Nobodyの場合_システムは返事をする\`]
+// 置き物が入っている（数えない）
+const c = [
+  U.keys.basics.ユーザはHelloを送る,
+  U.keys.basics.システムはActorを確認する,
+  U.keys.basics.AuthenticatedUserの場合_システムはトランザクションを開始する,
+  U.keys.basics.システムはユーザ情報を取得する,
+  todo("ゴール")
+]
+// コースの違う keys（数えない）
+const e = [
+  U.keys.basics.ユーザはHelloを送る,
+  U.keys.basics.システムはActorを確認する,
+  U.keys.basics.AuthenticatedUserの場合_システムはトランザクションを開始する,
+  U.keys.basics.システムはユーザ情報を取得する,
+  U.keys.alternatives.Nobodyの場合_システムは返事をする
+]
+`
+    )
+    const arrays = readSpecArrays(file)
+    expect(arrays).toHaveLength(3)
+    const u = targetOf(HELLO).usecase
+    expect(missingPaths(u, HELLO_LINES, arrays).map((p) => p.name)).toEqual([
+      "`${U.keys.basics.システムはユーザ情報を取得する} → ${U.keys.goals.Nobodyの場合_システムは返事をする}`"
+    ])
+    // 置き物の入った配列だけなら、3 本とも無い
+    expect(missingPaths(u, HELLO_LINES, [])).toHaveLength(3)
+  })
+})
+
+// ---- 命令（scaffold） ----
+
+/** 型の検査の見本: Robustive-ts 1.4.0 の形（R.<d>.keys.<u>、R.<d>.<u>.keys.<c>.<s>、R.<d>.<u>.<c>.<s>(…)）の最小の型 */
+const LIB = `export type Empty = Record<string, never>
+export declare const empty: Empty
+export declare function withValues<T extends object>(): T
+export type Scenes = { basics: object; alternatives: object; goals: object }
+export declare class Scenario<Z extends Scenes, D> {
+  private readonly _scenes: Z
+  private readonly _directive: D
+}
+export interface Usecase<D, U> {
+  readonly domain: D
+  readonly name: U
+}
+type ScenesOf<S> = S extends abstract new () => Scenario<infer Z, unknown> ? Z : never
+type Factory<T, D, U> = {
+  readonly [K in keyof T]: T[K] extends Empty
+    ? (id?: string) => Usecase<D, U>
+    : (withValues: T[K], id?: string) => Usecase<D, U>
+}
+type CourseSelector<Z extends Scenes, D, U> = {
+  readonly keys: { readonly [C in keyof Z]: { readonly [K in keyof Z[C]]: K } }
+} & { readonly [C in keyof Z]: Factory<Z[C], D, U> }
+export type Robustive<R> = { readonly keys: { readonly [D in keyof R]: D } } & {
+  readonly [D in keyof R]: { readonly keys: { readonly [U in keyof R[D]]: U } } & {
+    readonly [U in keyof R[D]]: CourseSelector<ScenesOf<R[D][U]>, D, U>
+  }
+}
+export declare function robustive<R>(requirements: R): Robustive<R>
+`
+
+/** vitest の型の代わり（使う所だけ。toEqual は、期待の型を、確かめる値の型に揃える） */
+const VITEST = `export declare function describe(name: string, fn: () => void): void
+export declare const it: ((name: string, fn: () => Promise<void>) => void) & {
+  todo(name: string): void
+}
+export declare function expect<T>(actual: T): { toEqual(expected: T): void }
+`
+
+/** 約束どおりの形の、最小の支え（behavior-spec.md の 2 節） */
+const SUPPORT = `import type { Actor } from "@domain/actors"
+import type { Usecase } from "@lib/robustive"
+
+export function useScenarioRunner(): {
+  run(
+    usecase: Usecase<string, string>,
+    actor: Actor,
+    options?: { readonly before?: () => Promise<void> }
+  ): Promise<{
+    readonly path: readonly string[]
+    readonly frontend: readonly string[]
+    readonly backend: readonly (readonly string[])[]
+  }>
+} {
+  return {
+    run: async () => {
+      throw new Error("NotImplementedYet: 支え")
+    }
+  }
+}
+
+export function todo(what: string): never {
+  throw new Error(\`NotImplementedYet: \${what}\`)
+}
+`
+
+const SUPPORT_PATH = "src/implementation/test/support/scenario.ts"
+
+/** 型の検査ができる見本（Hello と returnBook の定義、R、支え）。support が false なら、支えを置かない */
+function app(options: { support?: boolean; config?: string } = {}): string {
+  const d = freshDir()
+  write(join(d, "src/lib/robustive.d.ts"), LIB)
+  write(join(d, "src/stubs/vitest.d.ts"), VITEST)
+  write(join(d, "src/domain/actors/index.ts"), `export type Actor = { readonly kind: string }\n`)
+  write(
+    join(d, "src/domain/usecases/directive.ts"),
+    `export type ResponseDirective = { case: "done" }\n`
+  )
+  write(
+    join(d, "src/domain/usecases/index.ts"),
+    `import { robustive } from "@lib/robustive"\nimport { requirements } from "./requirements.generated"\n\nexport const R = robustive(requirements)\n`
+  )
+  const head = `import { Scenario, empty, withValues, type Scenes } from "@lib/robustive"\nimport type { ResponseDirective } from "@domain/usecases/directive"\n\n`
+  write(join(d, "src/domain/usecases/application/hello.ts"), head + HELLO)
+  write(
+    join(d, "src/domain/usecases/lending/returnBook.ts"),
+    `${head}${RETURN_BOOK}export class ReturnBookScenario extends Scenario<ReturnBookScenes, ResponseDirective> {\n  static readonly scenes = ReturnBookScenes\n}\n`
+  )
+  if (options.support !== false) write(join(d, SUPPORT_PATH), SUPPORT)
+  write(
+    join(d, "tsconfig.json"),
+    JSON.stringify({
+      compilerOptions: {
+        target: "ES2022",
+        lib: ["ES2022"],
+        module: "ESNext",
+        moduleResolution: "Bundler",
+        strict: true,
+        noEmit: true,
+        noUnusedLocals: true,
+        skipLibCheck: true,
+        types: [],
+        baseUrl: ".",
+        paths: {
+          vitest: ["src/stubs/vitest.d.ts"],
+          "@lib/*": ["src/lib/*"],
+          "@domain/*": ["src/domain/*"]
+        }
+      },
+      // 振る舞いの試験の骨組みと支えだけ（behavior と choreography の型は、ここでは見ない）
+      include: ["src/implementation/test/**/*.ts"]
+    })
+  )
+  write(
+    join(d, "robustive.config.ts"),
+    `export default ${options.config ?? `{ usecases: "src/domain/usecases", out: "diagrams" }`}\n`
+  )
+  return d
+}
+
+function typeErrors(d: string): string[] {
+  const parsed = ts.getParsedCommandLineOfConfigFile(join(d, "tsconfig.json"), undefined, {
+    ...ts.sys,
+    onUnRecoverableConfigFileDiagnostic: () => undefined
+  })
+  if (parsed === undefined) throw new Error("tsconfig が読めない")
+  return ts
+    .getPreEmitDiagnostics(ts.createProgram(parsed.fileNames, parsed.options))
+    .map(
+      (x) =>
+        `${x.file === undefined ? "" : relative(d, x.file.fileName)}: ${ts.flattenDiagnosticMessageText(x.messageText, "\n")}`
+    )
+}
+
+function scaffold(d: string) {
+  const r = ioOf()
+  const code = run(["scaffold", "--config", join(d, "robustive.config.ts")], r.io)
+  return { code, out: r.out(), err: r.err() }
+}
+
+const HELLO_SPEC = "src/implementation/test/behavior/application/hello.behavior.spec.ts"
+const HELLO_BEHAVIOR = "src/implementation/shared/behaviors/application/hello.behavior.ts"
+
+/** Hello の behavior（3 本の道筋が読める形） */
+const HELLO_IMPLEMENTED = `import { R } from "@domain/usecases"
+
+export function createHelloBehavior() {
+  const { basics: B } = R.application.hello.keys
+  return (actor: { kind: string }, scenario: any) => ({
+    [B.ユーザはHelloを送る]: () => scenario.just(scenario.basics.システムはActorを確認する()),
+    [B.システムはActorを確認する]: () =>
+      actor.kind !== "nobody"
+        ? scenario.just(scenario.basics.AuthenticatedUserの場合_システムはトランザクションを開始する())
+        : scenario.just(scenario.goals.Nobodyの場合_システムは返事をする()),
+    [B.AuthenticatedUserの場合_システムはトランザクションを開始する]: () =>
+      scenario.just(scenario.basics.システムはユーザ情報を取得する()),
+    [B.システムはユーザ情報を取得する]: (user: unknown) =>
+      user !== null
+        ? scenario.just(scenario.goals.システムは返事をする())
+        : scenario.just(scenario.goals.Nobodyの場合_システムは返事をする())
+  })
+}
+`
+
+describe("scaffold の、振る舞いの試験の骨組み（SPEC 8.9 節）", () => {
+  it("作った骨組みは、約束どおりの支えと一緒に、型の検査を通る。名前を間違えれば、型の検査が止める", () => {
+    const d = app()
+    const r = scaffold(d)
+    expect(r.err).toBe("")
+    expect(r.code).toBe(0)
+    expect(existsSync(join(d, HELLO_SPEC))).toBe(true)
+    expect(r.out).not.toContain("振る舞いの試験の支えが無い")
+    expect(typeErrors(d)).toEqual([])
+    // 足す it の文（Alternatives の中）も、型の検査を通る
+    const u = targetOf(HELLO, "application").usecase
+    const lines = missingPaths(u, HELLO_LINES, [])
+      .filter((p) => p.group === "Alternatives")
+      .flatMap((p) => missingPathLines(u, p))
+    const spec = readFileSync(join(d, HELLO_SPEC), "utf8")
+    write(
+      join(d, HELLO_SPEC),
+      spec.replace(
+        /\n {2}\}\)\n\}\)\n$/,
+        `\n  })\n\n  describe("Alternatives", () => {\n${lines.map((l) => `    ${l}`).join("\n")}\n  })\n})\n`
+      )
+    )
+    expect(typeErrors(d)).toEqual([])
+    // 名前を間違えると、止まる
+    write(
+      join(d, HELLO_SPEC),
+      spec.replace("U.keys.basics.システムはActorを確認する", "U.keys.basics.システムは確認する")
+    )
+    expect(typeErrors(d).length).toBeGreaterThan(0)
+  })
+
+  it("支えのファイルが無ければ、骨組みは作り、TypeScript の節の数の行の前に [config required] と言う", () => {
+    const d = app({ support: false })
+    const r = scaffold(d)
+    expect(r.code).toBe(0)
+    expect(existsSync(join(d, HELLO_SPEC))).toBe(true)
+    expect(r.out).toContain(
+      `\n\n[config required]: 振る舞いの試験の支えが無い: ${shown(d, SUPPORT_PATH)}（useScenarioRunner と todo を書き出す。形は README）\n[gen] 8、[exists] 0、[missing] 0\n\n# Registry\n`
+    )
+  })
+
+  it("骨組みがもうあれば、書き換えず、図と同じ読みで道筋を数え、試験の無い道筋を言う（Hello の形。1 本だけ試験がある）", () => {
+    const d = app()
+    expect(scaffold(d).code).toBe(0)
+    // behavior がガワだけなら、道筋が読めないので、何も言わない
+    const shell = scaffold(d)
+    expect(shell.out).toContain(`        [exists]: ${shown(d, HELLO_SPEC)}\n\n`)
+    expect(shell.out).toContain("[gen] 0、[exists] 8、[missing] 0\n")
+
+    write(join(d, HELLO_BEHAVIOR), HELLO_IMPLEMENTED)
+    // 基本コースのゴールを埋めた（1 本だけ試験がある）
+    const spec = readFileSync(join(d, HELLO_SPEC), "utf8").replace(
+      `todo("基本コースのゴール")`,
+      "U.keys.goals.システムは返事をする"
+    )
+    write(join(d, HELLO_SPEC), spec)
+    const before = filesOf(join(d, "src"))
+    const r = scaffold(d)
+    expect(r.code).toBe(0)
+    expect(filesOf(join(d, "src"))).toEqual(before)
+    const start = r.out.indexOf("application\n")
+    expect(r.out.slice(start, r.out.indexOf("\n\n", start))).toBe(
+      [
+        "application",
+        "  └─ hello",
+        `        [exists]: ${shown(d, HELLO_BEHAVIOR)}`,
+        `        [exists]: ${shown(d, "src/implementation/backend/choreographies/application/hello.choreography.ts")}`,
+        `        [exists]: ${shown(d, "src/implementation/frontend-shared/choreographies/application/hello.choreography.ts")}`,
+        `        [exists]: ${shown(d, HELLO_SPEC)}`,
+        `              [missing]: 試験の無い道筋（describe("Alternatives") に足す）:`,
+        "                it(`${U.keys.basics.システムはユーザ情報を取得する} → ${U.keys.goals.Nobodyの場合_システムは返事をする}`, async () => {",
+        `                  const result = await scenario.run(`,
+        `                    U.basics.ユーザはHelloを送る(todo("初めのシーンの値")),`,
+        `                    todo("アクター")`,
+        `                  )`,
+        `                  expect(result.path).toEqual([`,
+        `                    U.keys.basics.ユーザはHelloを送る,`,
+        `                    U.keys.basics.システムはActorを確認する,`,
+        `                    U.keys.basics.AuthenticatedUserの場合_システムはトランザクションを開始する,`,
+        `                    U.keys.basics.システムはユーザ情報を取得する,`,
+        `                    U.keys.goals.Nobodyの場合_システムは返事をする`,
+        `                  ])`,
+        `                })`,
+        "                it(`${U.keys.basics.システムはActorを確認する} → ${U.keys.goals.Nobodyの場合_システムは返事をする}`, async () => {",
+        `                  const result = await scenario.run(`,
+        `                    U.basics.ユーザはHelloを送る(todo("初めのシーンの値")),`,
+        `                    todo("アクター")`,
+        `                  )`,
+        `                  expect(result.path).toEqual([`,
+        `                    U.keys.basics.ユーザはHelloを送る,`,
+        `                    U.keys.basics.システムはActorを確認する,`,
+        `                    U.keys.goals.Nobodyの場合_システムは返事をする`,
+        `                  ])`,
+        `                })`
+      ].join("\n")
+    )
+    expect(r.out).toContain("[gen] 0、[exists] 8、[missing] 2\n")
+
+    // 基本コースの試験も無ければ、Basics の見出しが先
+    write(join(d, HELLO_SPEC), "// まだ書いていない\n")
+    const none = scaffold(d)
+    expect(none.out).toContain(
+      `        [exists]: ${shown(d, HELLO_SPEC)}\n              [missing]: 試験の無い道筋（describe("Basics") に足す）:\n                it(U.keys.basics.ユーザはHelloを送る, async () => {\n`
+    )
+    expect(none.out).toContain("[missing] 3\n")
+  })
+
+  it("何も変えずにもう 1 度流すと、何も変わらない（ファイルも、出力も）", () => {
+    const d = app()
+    expect(scaffold(d).code).toBe(0)
+    write(join(d, HELLO_BEHAVIOR), HELLO_IMPLEMENTED)
+    const files = filesOf(d)
+    const first = scaffold(d)
+    const second = scaffold(d)
+    expect(filesOf(d)).toEqual(files)
+    expect(second.out).toBe(first.out)
+  })
+
+  it('"beside" なら behavior の隣。false なら作らない', () => {
+    const beside = app({
+      config: `{ usecases: "src/domain/usecases", out: "diagrams", code: { tests: "beside" } }`
+    })
+    expect(scaffold(beside).code).toBe(0)
+    const path = "src/implementation/shared/behaviors/application/hello.behavior.spec.ts"
+    expect(readFileSync(join(beside, path), "utf8")).toContain(
+      `import { todo, useScenarioRunner } from "../../../test/support/scenario"\n`
+    )
+    expect(existsSync(join(beside, "src/implementation/test/behavior"))).toBe(false)
+
+    const off = app({
+      config: `{ usecases: "src/domain/usecases", out: "diagrams", code: { tests: { behavior: false } } }`
+    })
+    const r = scaffold(off)
+    expect(existsSync(join(off, "src/implementation/test/behavior"))).toBe(false)
+    expect(r.out).not.toContain("behavior.spec.ts")
+  })
+})

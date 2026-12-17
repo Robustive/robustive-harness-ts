@@ -1,0 +1,221 @@
+import type { Course, UsecaseDef } from "./model.js"
+
+/**
+ * 振る舞いの試験の骨組み（`<ユースケース>.behavior.spec.ts`。SPEC 8.9 節）の文と、試験の無い道筋。文の処理だけ
+ * （ファイルを読まない・書かない）。形は docs/specifications/behavior-spec.md
+ */
+
+/** 骨組みを作る、1 つのユースケース */
+export interface BehaviorSpecTarget {
+  readonly domain: string
+  readonly usecase: UsecaseDef
+}
+
+/** 道筋の 1 つの要素（コースとシーンの名前） */
+export interface PathStep {
+  readonly course: Course
+  readonly key: string
+}
+
+/** 道筋を置く `describe`（基本コースは Basics、ほかは Alternatives） */
+export type PathGroup = "Basics" | "Alternatives"
+
+/** 名前の付いた道筋 */
+export interface MissingPath {
+  /** 置く所 */
+  readonly group: PathGroup
+  /** `it` の名前の式（`U.keys.basics.<初めのシーン>` か、`` `${U.keys.…} → ${U.keys.…}` ``） */
+  readonly name: string
+  readonly steps: readonly PathStep[]
+}
+
+/** JavaScript の名前として書けるか（書けなければ、`X["…"]` で引く。behavior の雛形と同じ決まり） */
+const isIdentifier = (name: string): boolean =>
+  /^[\p{ID_Start}$_][\p{ID_Continue}$‌‍]*$/u.test(name)
+
+const member = (obj: string, name: string): string =>
+  isIdentifier(name) ? `${obj}.${name}` : `${obj}[${JSON.stringify(name)}]`
+
+/** 期待の並びの要素と、名前に使う式（`U.keys.<コース>.<シーン>`） */
+const keyExpression = (step: PathStep): string => member(`U.keys.${step.course}`, step.key)
+
+/** 1 つの `it`（字下げなし。行の並び）。name は、`it` の名前の式 */
+function itLines(usecase: UsecaseDef, name: string, expected: readonly string[]): string[] {
+  const first = usecase.scenes.find((s) => s.course === "basics")
+  if (first === undefined) return []
+  const call = `${member("U.basics", first.key)}(${first.takesValues === true ? `todo("初めのシーンの値")` : ""})`
+  return [
+    `it(${name}, async () => {`,
+    `  const result = await scenario.run(`,
+    `    ${call},`,
+    `    todo("アクター")`,
+    `  )`,
+    `  expect(result.path).toEqual([`,
+    ...expected.map((e, i) => `    ${e}${i < expected.length - 1 ? "," : ""}`),
+    `  ])`,
+    `})`
+  ]
+}
+
+/** 基本コースの `it` の名前の式（初めのシーンの keys） */
+const basicsItName = (first: PathStep): string => keyExpression(first)
+
+/**
+ * 骨組みの文（behavior-spec.md の 3 節）。support は、骨組みから見た、支えのファイルの読み込みの道（拡張子なし）。
+ * basics にシーンが無ければ、流すシーンが無いので、`describe("Basics")` に `it.todo` だけの形
+ */
+export function behaviorSpecText(target: BehaviorSpecTarget, support: string): string {
+  const { domain, usecase } = target
+  const describeName = member(`${member("R", domain)}.keys`, usecase.name)
+  const basics = usecase.scenes.filter((s) => s.course === "basics")
+  const first = basics[0]
+  if (first === undefined) {
+    return [
+      `import { describe, it } from "vitest"`,
+      `import { R } from "@domain/usecases"`,
+      ``,
+      `describe(${describeName}, () => {`,
+      `  describe("Basics", () => {`,
+      `    it.todo("Basics")`,
+      `  })`,
+      `})`,
+      ``
+    ].join("\n")
+  }
+  const goals = usecase.scenes.filter((s) => s.course === "goals")
+  const goal = goals[0]
+  const expected = [
+    ...basics.map(keyExpression),
+    goals.length === 1 && goal !== undefined ? keyExpression(goal) : `todo("基本コースのゴール")`
+  ]
+  return [
+    `import { describe, expect, it } from "vitest"`,
+    `import { R } from "@domain/usecases"`,
+    `import { todo, useScenarioRunner } from ${JSON.stringify(support)}`,
+    ``,
+    `describe(${describeName}, () => {`,
+    `  const U = ${member(member("R", domain), usecase.name)}`,
+    `  const scenario = useScenarioRunner()`,
+    ``,
+    `  describe("Basics", () => {`,
+    ...itLines(usecase, basicsItName(first), expected).map((l) => `    ${l}`),
+    `  })`,
+    `})`,
+    ``
+  ].join("\n")
+}
+
+/**
+ * 道筋（behavior-spec.md の 4 節）: 基本コースの初めのシーンから、読めた線（transitions。鍵で指す）をたどり、出る線の無い
+ * シーンに着くまでの並び。深さ優先で、線の並びの順。同じシーンを 2 度通らない（通ったシーンへ戻る線は、たどらない。戻る線
+ * しか無いシーンで終わる枝は、道筋にしない）。線が 1 本も無い（behavior が、まだガワだけ）か、初めのシーンから出る線が
+ * 無ければ、空
+ */
+export function scenarioPaths(
+  usecase: UsecaseDef,
+  transitions: readonly { readonly from: string; readonly to: string }[]
+): PathStep[][] {
+  const first = usecase.scenes.find((s) => s.course === "basics")
+  if (first === undefined) return []
+  const courseOf = new Map<string, Course>()
+  for (const s of usecase.scenes) if (!courseOf.has(s.key)) courseOf.set(s.key, s.course)
+  const next = new Map<string, string[]>()
+  for (const { from, to } of transitions) {
+    if (!courseOf.has(from) || !courseOf.has(to)) continue
+    const list = next.get(from) ?? []
+    if (!list.includes(to)) list.push(to)
+    next.set(from, list)
+  }
+  const paths: PathStep[][] = []
+  const walk = (trail: string[]): void => {
+    const here = trail[trail.length - 1] as string
+    const outs = next.get(here) ?? []
+    if (outs.length === 0) {
+      if (trail.length > 1) {
+        paths.push(trail.map((key) => ({ course: courseOf.get(key) as Course, key })))
+      }
+      return
+    }
+    for (const to of outs) {
+      if (trail.includes(to)) continue
+      walk([...trail, to])
+    }
+  }
+  walk([first.key])
+  return paths
+}
+
+const sameStep = (a: PathStep, b: PathStep): boolean => a.course === b.course && a.key === b.key
+
+/**
+ * 道筋の置く所と名前（behavior-spec.md の 4 節）。基本コース（basics の全部を順に通り、ゴールに着く、初めの道筋）は
+ * Basics の、初めのシーンの keys の名前。ほかは Alternatives で、基本コース（無ければ、basics の並び）から外れる前の
+ * シーンと、初めて外れたシーンを keys でつないだ文字。同じ名前が重なれば、2 つめから、終わりに ` (2)`、` (3)`
+ */
+export function namePaths(
+  usecase: UsecaseDef,
+  paths: readonly (readonly PathStep[])[]
+): MissingPath[] {
+  const basics: PathStep[] = usecase.scenes
+    .filter((s) => s.course === "basics")
+    .map((s) => ({ course: s.course, key: s.key }))
+  const isBase = (p: readonly PathStep[]): boolean =>
+    p.length === basics.length + 1 &&
+    basics.every((b, i) => sameStep(b, p[i] as PathStep)) &&
+    p[p.length - 1]?.course === "goals"
+  const baseIndex = paths.findIndex(isBase)
+  const reference = baseIndex >= 0 ? (paths[baseIndex] as readonly PathStep[]) : basics
+  const used = new Map<string, number>()
+  return paths.map((steps, i) => {
+    if (i === baseIndex) {
+      return { group: "Basics", name: basicsItName(steps[0] as PathStep), steps }
+    }
+    let at = 0
+    while (
+      at < steps.length - 1 &&
+      at < reference.length &&
+      sameStep(steps[at] as PathStep, reference[at] as PathStep)
+    ) {
+      at++
+    }
+    const off = steps[at] as PathStep
+    const before = steps[Math.max(at - 1, 0)] as PathStep
+    const text = `\${${keyExpression(before)}} → \${${keyExpression(off)}}`
+    const n = (used.get(text) ?? 0) + 1
+    used.set(text, n)
+    return { group: "Alternatives", name: `\`${text}${n === 1 ? "" : ` (${n})`}\``, steps }
+  })
+}
+
+/** ファイルの中の、配列の書き方の要素（`keys` からの取り出しは、コースつき。シーンの名前の文字は、コース無し） */
+export interface ArrayElement {
+  readonly course: Course | null
+  readonly key: string
+}
+
+/** 道筋と、配列（要素の数と並び）が同じか */
+const covers = (array: readonly ArrayElement[], steps: readonly PathStep[]): boolean =>
+  array.length === steps.length &&
+  array.every((e, i) => {
+    const s = steps[i] as PathStep
+    return e.key === s.key && (e.course === null || e.course === s.course)
+  })
+
+/** 試験の無い道筋（置く所と名前つき。並びは、道筋の順） */
+export function missingPaths(
+  usecase: UsecaseDef,
+  transitions: readonly { readonly from: string; readonly to: string }[],
+  arrays: readonly (readonly ArrayElement[])[]
+): MissingPath[] {
+  return namePaths(usecase, scenarioPaths(usecase, transitions)).filter(
+    (p) => !arrays.some((a) => covers(a, p.steps))
+  )
+}
+
+/** `[missing]` の見出しの、足す所 */
+export const missingPathPlace = (group: PathGroup): string => `describe(${JSON.stringify(group)})`
+
+/** `[missing]` の下に出す、足す `it` の文（字下げなし） */
+export function missingPathLines(usecase: UsecaseDef, path: MissingPath): string[] {
+  return itLines(usecase, path.name, path.steps.map(keyExpression))
+}

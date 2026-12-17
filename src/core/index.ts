@@ -237,11 +237,13 @@ export {
 export {
   behaviorSpecText,
   missingPathLines,
+  missingPathPlace,
   missingPaths,
   namePaths,
   scenarioPaths,
   type ArrayElement,
   type BehaviorSpecTarget,
   type MissingPath,
+  type PathGroup,
   type PathStep
 } from "./behaviorSpec.js"
