@@ -1,6 +1,6 @@
 # robustive-harness-ts の仕様
 
-最終更新: 2026-12-17（位置を引き継ぐとき、線の文字の置き場が無ければ、今ある記号をまとめてずらして、間をあける）
+最終更新: 2026-12-17（設定のファイルに、environment（画面のまとまりごとに図を作る）を足した。8.2.1 節）
 
 Robustive-ts の Scenes の定義から、ロバストネス図を作る CLI の、仕様と決定。「案」は、まだユーザーに確かめていない設計。「未確定」は、確かめるまで作らない所（10 節）。
 
@@ -670,6 +670,7 @@ export default defineConfig({
 | `rules` | 規約の写し先と、`paths:` の指定（8.3 節） | （引数は無い） |
 | `subjects` | 主語の一覧に足すもの（4.10 節）。`{ actors, frontend, backend }`（どれも、文字の並び。省ける） | （引数は無い） |
 | `code` | 雛形の置き場と、バックエンドの言語（8.6 節、8.7 節）。省ける（既定の道を使う。バックエンドは TypeScript） | （引数は無い） |
+| `environments` | 画面のまとまり（Web、スマホなど）ごとの、図の読み方（下の 8.2.1 節）。省ける | `--env`（1 つだけを流す） |
 
 - **`usecases` がフォルダのとき**: 直下の `.ts` のうち、定義のあるものを `out` に出す。直下のフォルダ（1 段だけ）は、**ドメイン**: `out/<ドメイン>` に出し、`out` に、全体の目次を書く。
 - **`usecases` がファイルの並びのとき**: その全部を、`out` に出す。
@@ -680,6 +681,32 @@ export default defineConfig({
 - 知らない欄、型の違う値、必須の欄（`usecases`、`out`）の不足は、使い方の誤り（2）。どの欄かを言う。
 - **同じ意味の引数で流したときと、図も、目次も、1 バイトも違わない**（D-5）。
 - パッケージは、`defineConfig` と、設定の型を、外へ出す（`package.json` の `exports`。`bin` は、今のまま）。
+
+#### 8.2.1 environment（画面のまとまりごとに、図を作る。ユーザーの決定。2026-12-17。細かい所は、案）
+
+画面のコードが 2 つ以上のまとまり（Web とスマホなど）に分かれ、それぞれが画面の一覧（`Views`）を持つプロダクトは、1 つの設定のファイルに、environment をいくつも書く。定義、雛形、規約は 1 つで、図だけを、environment ごとに作る。根拠と、比べた案は [decisions/035](decisions/035-environments.md)。細かい決まりは [specifications/config-file.md](specifications/config-file.md) の「environment」。
+
+```ts
+export default defineConfig({
+  usecases: "src/domain/usecases",
+  source: ["src/implementation"], // どの environment でも読む、共通の層
+  project: "tsconfig.json",
+  out: "diagrams",
+  environments: {
+    web: {
+      source: ["src/presentation/web-frontend"], // 頭の source に、足して読む
+      exclude: ["authentication/signInWithGoogleOnMobile"] // この environment が使わないユースケース
+    },
+    mobile: { source: ["src/presentation/mobile-frontend"], exclude: ["account"] }
+  }
+})
+```
+
+- **environment に書ける欄**は、図を読むためのものだけ: `source`、`entries`（どちらも、頭の欄に**足す**）、`views`、`trigger`、`navigate`（頭の欄の代わりに使う）、`exclude`。ほかの欄は、使い方の誤り（2）。`usecases`、`project`、`out`、`maxWidth`、`rules`、`subjects`、`code` は、頭だけ。
+- **`exclude`**: この environment の図に出さないもの。`"<ドメイン>"`（ドメインごと）か、`"<ドメイン>/<ユースケース>"`（ドメインの無いユースケースは `"<ユースケース>"`）。**書かなければ、全部が出る**（ユースケースを足したとき、何もしなくても、全部の environment に出る）。定義に無い名前は、使い方の誤り（2）。
+- **出し先**: `<out>/<environment の名前>` の下に、environment の無いときと同じ形で出す（`diagrams/web/messaging/…`、全体の目次は `diagrams/web/README.md`）。`<out>` には、**まとめの目次**（`README.md`。environment の目次へのリンクを、設定に書いた順に並べるだけ）を書く。
+- **命令**: `visualize`、`update`、`check` は、全部の environment を、設定に書いた順に流す（environment ごとに、見出しの 1 行を出す）。終わりの符号は、いちばん大きいもの。`--env <名前>` で、1 つだけを流す。`scaffold` と `rules` は、environment を見ない（頭の欄だけ。`--env` は、使い方の誤り）。
+- **`environments` の無い設定は、今までと、1 バイトも違わない動き。**
 
 ### 8.3 規約を配る命令（robustive-java-poc の申し送りの段 3。ユーザーの決定。細かい所は、案）
 
