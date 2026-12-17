@@ -162,11 +162,12 @@
   - [x] 実装（2026-12-17）: `yarn test` は 629 件（`test/environments.test.ts` を足した）。`environments` の無い設定と、見本は、1 バイトも変わらない。手元の小さなプロダクト（Web とスマホに、同じ名前の画面のファイルと、それぞれの `Views`）で、`visualize` と `check --strict` が 0、同じユースケースのバウンダリが、environment ごとの `Views` の名前（「Webのサインイン」「スマホのサインイン」）になるのを確かめ、図を目で見た。作りで決めた細かい所は、`specifications/config-file.md` の終わり。
   - [x] prototype-boilerplate に、決まった形を知らせた（2026-12-17）
   - 残り: 本物のプロダクト（prototype-boilerplate）では、まだ流していない。`check --strict` の「まだ書いていない」の数が、environment の数だけ重なる（直すかは、使ってみてから）。
-- [x] T-8.11 `scaffold` の標準出力を、ドメインごとの木と、色の付いたラベルにする（2026-12-17。ユーザーの依頼）
+- [ ] T-8.11 `scaffold` の標準出力を、ドメインごとの木と、色の付いたラベルにする（2026-12-17。ユーザーの依頼）
   - [x] 決まったこと（ユーザー。2026-12-17）: 形とラベルの色（`[gen]` 緑、`[config required]` 赤、`[INFO]` グレー、`[scaffold]` シアン、`[rewrite]` 黄色）。もうあるファイルも全部出す。道は、端末のハイパーリンク（OSC 8。端末のときだけ）。`specifications/scaffold-typescript.md` の 5 節、`scaffold-java.md` の 4.3 に書いた。`[exists]`、`[missing]`、`[delete]` の名前と色は、案。
   - [x] 実装（2026-12-17）: `yarn test` は 631 件。色とリンクは、標準出力が端末のときだけ（そうでなければ、エスケープの文字が 1 つも無い）。試作の写しで、新しい形の出力を見た。色ありの出力は、サブエージェントが、端末を装って確かめた（符号の並び）。**本物の端末での見え方（色、リンクが押せるか）は、見ていない。**
   - [x] 数の行も、ラベルで言う（`[gen] 0、[exists] 34、[missing] 0`。ユーザー。2026-12-17）
   - [x] Java の側も、一覧のあとに数の行（`Java:`、一覧、`[gen] …、[exists] …、[delete] …、[scaffold] …`。ユーザー。2026-12-17。「道具が持つ層」という言葉を、出力から無くす。`scaffold-java.md` の 4.3）。`yarn test` は 631 件。試作の写しで、出力を見た。
+  - [ ] 見出しで分ける形に直す（ユーザー。2026-12-17。出力を見ての依頼）: `# frontend: TypeScript`、`# Usecase API Contract`、`# backend: Java`。`STEP1:`／`STEP2:` をやめる。Java も、ドメインとユースケースの木にして、`[exists]` の行も出す。入口がまだ無い、の知らせの文を直す。仕様は書いた（`scaffold-typescript.md` の 5 節、`scaffold-java.md` の 4.3）。細かい所（`(shared)`、`(deleted)`、整形の案内を `[INFO]` に、バックエンドも TypeScript のときの見出し）は、案。実装は、これから
 - [ ] T-8.9 試作（robustive-java-poc）が、雛形に置き換える途中で知らせてきた、食い違い（2026-12-17。指示書の 7 節）
   - [x] 点 1（ユーザー。2026-12-17）: フロントの中だけのユースケースも、`R` に載せる（`FrontendOnlyDelegate`）。SPEC の 8.7 節、`specifications/scaffold-java.md`、decisions/033 の追記に書いた。
   - [x] 点 1 の実装（2026-12-17）: `R` が登録し、`usecaseFrom` が `FrontendOnlyDelegate`（道具が持つ層）を渡す。`yarn test` は 600 件。見本を、robustive-java（`819981d`）のソースと合わせて、JDK 25 の `javac -Xlint:all` でコンパイルし（誤り 0）、試験 6 件が通り、見本の `catalog.searchBooks` で、権限の無いアクターは `NotAuthorized`、権限があれば `NoSuchScene`、`Scenario#complete` は、どちらでも 1 回、を確かめた。robustive-java が、`DelegateProvider` と型の無い口を消した（`819981d`）ので、仕様と生成物の文を合わせた。

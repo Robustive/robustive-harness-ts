@@ -178,25 +178,51 @@ Java を書く所でも、書けない所を集めて、`誤り: Java に書け�
 
 ### 4.3 標準出力（scaffold）
 
-TypeScript の側の出力（[scaffold-typescript.md](scaffold-typescript.md) の 5 節。バックエンドの 2 つのファイルの行は無い）のあとに:
+TypeScript の側の出力（[scaffold-typescript.md](scaffold-typescript.md) の 5 節。見出しは `# frontend: TypeScript`。バックエンドの 2 つのファイルの行は無い）のあとに、2 つの見出し（形は、ユーザーの決定。2026-12-17）:
 
 ```
+
+# Usecase API Contract
 
 [INFO]: Java は、全部のユースケースで作る（中立の形は 1 つなので、名指ししたユースケースに絞らない）   ← 名指ししたときだけ
 [gen]: contract/scenes.json                          ← 書き直したときは [rewrite]、同じなら [exists]
-[INFO]: …（4.2）
 
-Java:
-  [gen]: java/domain/src/generated/java/…/R.java
-  [delete]: java/domain/src/generated/java/…/Old.java
-  [scaffold]: java/application/src/main/java/…/ReturnBookBehavior.java
-[gen] 3、[exists] 15、[delete] 1、[scaffold] 2
+lending
+  └─ returnBook
+        [INFO]: Endpoint Not Defined: behaviorにエンドポイント定義（ReturnBookEndpoints）と、create…Behaviorの返り値のWithEndpointsを書いてもう一度 `robustive scaffold` を実行してください。
+                それまでエントリポイントでの引数の型を確かめるクラスとエントリポイントのメソッドは作られません。
+
+# backend: Java
+
+(shared)
+      [gen]: java/domain/src/generated/java/…/R.java
+      [exists]: java/domain/src/generated/java/…/UsecaseCatalog.java
+
+lending
+  ├─ borrowBook
+  │     [exists]: java/domain/src/generated/java/…/BorrowBook.java
+  │     [exists]: java/application/src/generated/java/…/BorrowBookBehaviorBase.java
+  │     [exists]: java/application/src/main/java/…/BorrowBookBehavior.java
+  └─ returnBook
+        [gen]: java/application/src/generated/java/…/ReturnBookBehaviorBase.java
+        [scaffold]: java/application/src/main/java/…/ReturnBookBehavior.java
+
+(deleted)
+      [delete]: java/domain/src/generated/java/…/Old.java
+
+[gen] 2、[exists] 4、[delete] 1、[scaffold] 1
 ```
 
-- 形は、ユーザーの決定（2026-12-17）。TypeScript の側（木のあとに、数の行）と、同じ並び: 見出し `Java:`、ファイルの一覧（字下げ 2 つ）、数の行。
-- **数の行**: `[gen] <書いた数>、[exists] <変わらなかった数>、[delete] <消した数>、[scaffold] <作った骨組みの数>`。数えるのは、Java のファイルだけ（中立の形は、数えない）。`[gen]` と `[exists]` を足すと、道具が毎回作り直すファイル（生成物）の総数。変わらなかったファイルは、数だけを言い、行は出さない。一覧が空でも、見出しと数の行は出す。
-- ラベルと色（色の決まりは、[scaffold-typescript.md](scaffold-typescript.md) の 5 節）: `[gen]`（緑。中立の形を初めて作った、生成物を書いた）、`[rewrite]`（黄色。中立の形を書き直した）、`[exists]`（グレー。変わっていない）、`[INFO]`（グレー。知らせ）、`[delete]`（黄色。生成物を消した）、`[scaffold]`（シアン。骨組みを作った）。数の行のラベルにも、同じ色を付ける。
-- TypeScript の側の出力との間と、`Java:` の行の前に、空行を 1 つ。
+- **`# Usecase API Contract`**: 見出し、空行、中立の形のファイルの行。そのあとに、知らせのあるユースケースだけの木（TypeScript の側と同じ字下げ）。知らせが無ければ、木は出さない。
+  - **入口がまだ無い、の知らせ**（文は、ユーザーの決定）: 2 行。2 行めは、1 行めの `[INFO]: ` のあとの文字の位置に揃える（空白 8 つ）。型の名前は、`<ユースケース（頭を大文字）>Endpoints`。
+- **`# backend: Java`**: 見出し、空行、木、空行、数の行。
+  - ユースケースに属するファイル（コースの型、枠、骨組み、試験の骨組みなど。道具がそのユースケースのために作るもの）は、ドメインとユースケースの木に出す。並びは、TypeScript の側と同じ（名前の順）。ユースケースの中は、作る順。
+  - ユースケースに属さないファイル（`R`、`UsecaseCatalog`、`FrontendOnlyDelegate`、モデル、アクター、directive など）は、初めの `(shared)` に、字下げ 6 つで出す。
+  - 消したファイルは、終わりの `(deleted)` に出す（無ければ、この見出しも出さない）。
+  - **変わらなかったファイルも、`[exists]` で、全部出す**（ユーザーの決定）。生成物の変わらなかったものと、もうあった骨組みの、両方。
+  - **数の行**: `[gen] <書いた数>、[exists] <[exists] の行の数>、[delete] <消した数>、[scaffold] <作った骨組みの数>`。数えるのは、Java のファイルだけ（中立の形は、数えない）。出した行の数と、合う。
+- ラベルと色（色の決まりは、[scaffold-typescript.md](scaffold-typescript.md) の 5 節）: `[gen]`（緑）、`[rewrite]`（黄色。中立の形を書き直した）、`[exists]`（グレー）、`[INFO]`（グレー）、`[delete]`（黄色）、`[scaffold]`（シアン。骨組みを作った）。数の行のラベルにも、同じ色を付ける。
+- 見出しの前と後ろ、木と数の行の間に、空行を 1 つ。
 
 - 道は、流したフォルダから見たもの。並びは、作る順（道具が持つ層、骨組み）。
 - 余りの骨組み（定義に無いユースケースの `<…>Behavior.java`、`<…>BehaviorTest.java`）と、生成物と同じ名前の手書きのファイル（application の生成物と、手で書くフォルダの同じ道）は、標準エラーに `  余り: …`、`  手書き: …` と言って、1（消さない）。
