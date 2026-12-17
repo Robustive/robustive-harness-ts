@@ -398,17 +398,19 @@ describe(R.lending.keys.returnBook, () => {
   const scenario = useScenarioRunner()
 
   describe("Basics", () => {
-    it(U.keys.basics.ユーザは返却する, async () => {
-      const result = await scenario.run(
-        U.basics.ユーザは返却する(todo("初めのシーンの値")),
-        todo("アクター")
-      )
-      expect(result.path).toEqual([
-        U.keys.basics.ユーザは返却する,
-        U.keys.basics.システムは貸出を確かめる,
-        U.keys.basics.システムは返却を記録する,
-        todo("基本コースのゴール")
-      ])
+    describe(U.keys.basics.ユーザは返却する, () => {
+      it("should follow the basic course", async () => {
+        const result = await scenario.run(
+          U.basics.ユーザは返却する(todo("初めのシーンの値")),
+          todo("アクター")
+        )
+        expect(result.path).toEqual([
+          U.keys.basics.ユーザは返却する,
+          U.keys.basics.システムは貸出を確かめる,
+          U.keys.basics.システムは返却を記録する,
+          todo("基本コースのゴール")
+        ])
+      })
     })
   })
 })
@@ -459,23 +461,25 @@ export function todo(what: string): never {
 }
 ```
 
-**Untested paths.** When the test file already exists, `scaffold` does not rewrite it. It counts the paths through the use case the same way the diagram reads the behavior (the `return`s to the next scene), from the first basic scene until it reaches a goal, never visiting a scene twice. A branch that stops at a scene that is not a goal (a scene that is still a shell, or past an expression the reader can't read) is not a path, so a half-written behavior does not produce tests for partial runs. A path counts as tested if the file contains an array with the same elements in the same order (`keys` lookups ending in `.keys.<course>.<scene>`, or scene-name strings; arrays containing anything else, such as `todo(…)`, don't count). Each untested path is printed under the file's `[exists]` line as an `it` to add, and counted in `[missing]`. The basic course goes in `describe("Basics")`; other paths go in `describe("Alternatives")`, named after the scene before the branch and the first branching scene. If the basic course is still the skeleton (only its last element, the goal, is a `todo(…)` placeholder, and the elements before it match the path), the tool does not suggest a second `it` with the same name; it prints `基本コースのゴールが、置き物のまま（todo("基本コースのゴール") を、次に書き換える）:` ("the basic course goal is still a placeholder; replace it with:") followed by the `U.keys.goals.<name>` to write. While the behavior is still only shells, nothing is printed.
+**Untested paths.** When the test file already exists, `scaffold` does not rewrite it. It counts the paths through the use case the same way the diagram reads the behavior (the `return`s to the next scene), from the first basic scene until it reaches a goal, never visiting a scene twice. A branch that stops at a scene that is not a goal (a scene that is still a shell, or past an expression the reader can't read) is not a path, so a half-written behavior does not produce tests for partial runs. A path counts as tested if the file contains an array with the same elements in the same order (`keys` lookups ending in `.keys.<course>.<scene>`, or scene-name strings; arrays containing anything else, such as `todo(…)`, don't count). Each untested path is printed under the file's `[exists]` line as an `it` to add, and counted in `[missing]`. The basic course goes in `describe("Basics")`, inside `describe(<first scene>)`, as `it("should follow the basic course")`. Other paths go in `describe("Alternatives")`, inside a `describe` named after the branching scene (the first scene where the path leaves the basic course; paths with the same branching scene share one `describe`), as `` it(`should reach ${<goal>}`) ``. When two names collide within the same `describe`, every colliding name gets `` from ${<the scene before the branch>} ``, and if they still collide, ` (2)`, ` (3)` from the second one on. Collisions are decided over all the paths read, not just the ones without tests. Every path is run from the first scene of the basic course, and the whole path is checked; setting things up so the run takes that branch is up to you. Only the untested `it`s are printed inside each `describe`; if that `describe` is already in the file, add just the `it`s. If the basic course is still the skeleton (only its last element, the goal, is a `todo(…)` placeholder, and the elements before it match the path), the tool does not suggest a second `it` with the same name; it prints `基本コースのゴールが、置き物のまま（todo("基本コースのゴール") を、次に書き換える）:` ("the basic course goal is still a placeholder; replace it with:") followed by the `U.keys.goals.<name>` to write. While the behavior is still only shells, nothing is printed.
 
 ```text
         [exists]: src/implementation/test/behavior/application/hello.behavior.spec.ts
               [missing]: 試験の無い道筋（describe("Alternatives") に足す）:
-                it(`${U.keys.basics.システムはユーザ情報を取得する} → ${U.keys.goals.Nobodyの場合_システムは返事をする}`, async () => {
-                  const result = await scenario.run(
-                    U.basics.ユーザはHelloを送る(todo("初めのシーンの値")),
-                    todo("アクター")
-                  )
-                  expect(result.path).toEqual([
-                    U.keys.basics.ユーザはHelloを送る,
-                    U.keys.basics.システムはActorを確認する,
-                    U.keys.basics.AuthenticatedUserの場合_システムはトランザクションを開始する,
-                    U.keys.basics.システムはユーザ情報を取得する,
-                    U.keys.goals.Nobodyの場合_システムは返事をする
-                  ])
+                describe(U.keys.goals.Nobodyの場合_システムは返事をする, () => {
+                  it(`should reach ${U.keys.goals.Nobodyの場合_システムは返事をする} from ${U.keys.basics.システムはユーザ情報を取得する}`, async () => {
+                    const result = await scenario.run(
+                      U.basics.ユーザはHelloを送る(todo("初めのシーンの値")),
+                      todo("アクター")
+                    )
+                    expect(result.path).toEqual([
+                      U.keys.basics.ユーザはHelloを送る,
+                      U.keys.basics.システムはActorを確認する,
+                      U.keys.basics.AuthenticatedUserの場合_システムはトランザクションを開始する,
+                      U.keys.basics.システムはユーザ情報を取得する,
+                      U.keys.goals.Nobodyの場合_システムは返事をする
+                    ])
+                  })
                 })
 ```
 

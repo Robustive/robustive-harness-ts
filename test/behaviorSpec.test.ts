@@ -120,23 +120,25 @@ describe(R.catalog.keys.searchBooks, () => {
   const scenario = useScenarioRunner()
 
   describe("Basics", () => {
-    it(U.keys.basics.ユーザは本を探す, async () => {
-      const result = await scenario.run(
-        U.basics.ユーザは本を探す(),
-        todo("アクター")
-      )
-      expect(result.path).toEqual([
-        U.keys.basics.ユーザは本を探す,
-        U.keys.basics.システムは本を探す,
-        U.keys.goals.システムは本の一覧を見せる
-      ])
+    describe(U.keys.basics.ユーザは本を探す, () => {
+      it("should follow the basic course", async () => {
+        const result = await scenario.run(
+          U.basics.ユーザは本を探す(),
+          todo("アクター")
+        )
+        expect(result.path).toEqual([
+          U.keys.basics.ユーザは本を探す,
+          U.keys.basics.システムは本を探す,
+          U.keys.goals.システムは本の一覧を見せる
+        ])
+      })
     })
   })
 })
 `)
   })
 
-  it("英語のシーンの名前でも、Basics の文字は同じ（英語）", () => {
+  it("英語のシーンの名前でも、Basics と should follow the basic course の文字は同じ（英語）", () => {
     const t = targetOf(
       `export const SignInScenes = {
   basics: { userClicksSignIn: empty, backendStartsSession: empty },
@@ -157,16 +159,18 @@ describe(R.account.keys.signIn, () => {
   const scenario = useScenarioRunner()
 
   describe("Basics", () => {
-    it(U.keys.basics.userClicksSignIn, async () => {
-      const result = await scenario.run(
-        U.basics.userClicksSignIn(),
-        todo("アクター")
-      )
-      expect(result.path).toEqual([
-        U.keys.basics.userClicksSignIn,
-        U.keys.basics.backendStartsSession,
-        U.keys.goals.frontendShowsHome
-      ])
+    describe(U.keys.basics.userClicksSignIn, () => {
+      it("should follow the basic course", async () => {
+        const result = await scenario.run(
+          U.basics.userClicksSignIn(),
+          todo("アクター")
+        )
+        expect(result.path).toEqual([
+          U.keys.basics.userClicksSignIn,
+          U.keys.basics.backendStartsSession,
+          U.keys.goals.frontendShowsHome
+        ])
+      })
     })
   })
 })
@@ -185,10 +189,10 @@ export type PayScenes = typeof PayScenes
       "shop"
     )
     const text = behaviorSpecText(t, "./s")
-    expect(text).toContain(`    it(U.keys.basics["ユーザは 払う"], async () => {\n`)
-    expect(text).toContain(`        U.basics["ユーザは 払う"](todo("初めのシーンの値")),\n`)
+    expect(text).toContain(`    describe(U.keys.basics["ユーザは 払う"], () => {\n`)
+    expect(text).toContain(`          U.basics["ユーザは 払う"](todo("初めのシーンの値")),\n`)
     expect(text).toContain(
-      `        U.keys.basics["ユーザは 払う"],\n        U.keys.basics["3Dセキュアの場合_システムは確かめる"],\n        U.keys.goals["システムは 領収を出す"]\n`
+      `          U.keys.basics["ユーザは 払う"],\n          U.keys.basics["3Dセキュアの場合_システムは確かめる"],\n          U.keys.goals["システムは 領収を出す"]\n`
     )
   })
 
@@ -252,7 +256,7 @@ const keysOf = (steps: readonly { course: string; key: string }[]): string[] =>
   steps.map((s) => `${s.course}.${s.key}`)
 
 describe("道筋の数え方と名前（behavior-spec.md の 4 節）", () => {
-  it("分かれの無いもの: 1 本（基本コース。Basics の、初めのシーンの keys の名前）", () => {
+  it("分かれの無いもの: 1 本（基本コース。Basics の、初めのシーンの keys の describe の、should follow the basic course）", () => {
     const u = targetOf(HELLO).usecase
     const lines = [
       { from: "ユーザはHelloを送る", to: "システムはActorを確認する" },
@@ -267,8 +271,8 @@ describe("道筋の数え方と名前（behavior-spec.md の 4 節）", () => {
       { from: "システムはユーザ情報を取得する", to: "システムは返事をする" }
     ]
     const named = namePaths(u, scenarioPaths(u, lines))
-    expect(named.map((p) => [p.group, p.name])).toEqual([
-      ["Basics", "U.keys.basics.ユーザはHelloを送る"]
+    expect(named.map((p) => [p.group, p.describe, p.name])).toEqual([
+      ["Basics", "U.keys.basics.ユーザはHelloを送る", '"should follow the basic course"']
     ])
     expect(keysOf(named[0]!.steps)).toEqual([
       "basics.ユーザはHelloを送る",
@@ -279,19 +283,21 @@ describe("道筋の数え方と名前（behavior-spec.md の 4 節）", () => {
     ])
   })
 
-  it("代替コースへ分かれるもの、同じゴールに 2 か所から入るもの（Hello の形: 3 本。深さ優先で、線の順）", () => {
+  it("同じ分岐のシーンに 2 か所から入るもの（Hello の形: 3 本。深さ優先で、線の順）: 名前が重なるので、全部に from を書き添える", () => {
     const u = targetOf(HELLO).usecase
     const named = namePaths(u, scenarioPaths(u, HELLO_LINES))
-    expect(named.map((p) => [p.group, p.name, p.steps.length])).toEqual([
-      ["Basics", "U.keys.basics.ユーザはHelloを送る", 5],
+    expect(named.map((p) => [p.group, p.describe, p.name, p.steps.length])).toEqual([
+      ["Basics", "U.keys.basics.ユーザはHelloを送る", '"should follow the basic course"', 5],
       [
         "Alternatives",
-        "`${U.keys.basics.システムはユーザ情報を取得する} → ${U.keys.goals.Nobodyの場合_システムは返事をする}`",
+        "U.keys.goals.Nobodyの場合_システムは返事をする",
+        "`should reach ${U.keys.goals.Nobodyの場合_システムは返事をする} from ${U.keys.basics.システムはユーザ情報を取得する}`",
         5
       ],
       [
         "Alternatives",
-        "`${U.keys.basics.システムはActorを確認する} → ${U.keys.goals.Nobodyの場合_システムは返事をする}`",
+        "U.keys.goals.Nobodyの場合_システムは返事をする",
+        "`should reach ${U.keys.goals.Nobodyの場合_システムは返事をする} from ${U.keys.basics.システムはActorを確認する}`",
         3
       ]
     ])
@@ -308,12 +314,13 @@ describe("道筋の数え方と名前（behavior-spec.md の 4 節）", () => {
     ])
     const named = namePaths(u, paths)
     // 並びは線の順（代替コースが先）。基本コースは、並びによらず Basics
-    expect(named.map((p) => [p.group, p.name])).toEqual([
+    expect(named.map((p) => [p.group, p.describe, p.name])).toEqual([
       [
         "Alternatives",
-        "`${U.keys.basics.システムは貸出を確かめる} → ${U.keys.alternatives.貸出が無い場合_システムは断る}`"
+        "U.keys.alternatives.貸出が無い場合_システムは断る",
+        "`should reach ${U.keys.goals.貸出が無い場合_システムは伝える}`"
       ],
-      ["Basics", "U.keys.basics.ユーザは返却する"]
+      ["Basics", "U.keys.basics.ユーザは返却する", '"should follow the basic course"']
     ])
     expect(keysOf(named[0]!.steps)).toEqual([
       "basics.ユーザは返却する",
@@ -375,7 +382,7 @@ describe("道筋の数え方と名前（behavior-spec.md の 4 節）", () => {
     ])
   })
 
-  it("同じ名前が重なれば、2 つめから ` (2)`", () => {
+  it("同じ分岐のシーンで、ゴールが違えば、重ならない（from を書き添えない）", () => {
     const u = targetOf(RETURN_BOOK).usecase
     const named = namePaths(
       u,
@@ -388,10 +395,48 @@ describe("道筋の数え方と名前（behavior-spec.md の 4 節）", () => {
         { from: "貸出が無い場合_システムは断る", to: "システムは返却を伝える" }
       ])
     )
+    expect(named.map((p) => [p.describe, p.name])).toEqual([
+      ["U.keys.basics.ユーザは返却する", '"should follow the basic course"'],
+      [
+        "U.keys.alternatives.貸出が無い場合_システムは断る",
+        "`should reach ${U.keys.goals.貸出が無い場合_システムは伝える}`"
+      ],
+      [
+        "U.keys.alternatives.貸出が無い場合_システムは断る",
+        "`should reach ${U.keys.goals.システムは返却を伝える}`"
+      ]
+    ])
+  })
+
+  it("from を書き添えても重なれば、2 つめから ` (2)`。重ならない名前には、書き添えない", () => {
+    const u = targetOf(
+      `export const ReturnBookScenes = {
+  basics: { ユーザは返却する: empty, システムは貸出を確かめる: empty, システムは返却を記録する: empty },
+  alternatives: { 貸出が無い場合_システムは断る: empty, システムは延滞を確かめる: empty, システムは罰金を記録する: empty },
+  goals: { システムは返却を伝える: empty, 貸出が無い場合_システムは伝える: empty }
+} satisfies Scenes
+export type ReturnBookScenes = typeof ReturnBookScenes
+`
+    ).usecase
+    const named = namePaths(
+      u,
+      scenarioPaths(u, [
+        { from: "ユーザは返却する", to: "システムは貸出を確かめる" },
+        { from: "システムは貸出を確かめる", to: "システムは返却を記録する" },
+        { from: "システムは返却を記録する", to: "システムは返却を伝える" },
+        { from: "システムは貸出を確かめる", to: "貸出が無い場合_システムは断る" },
+        { from: "貸出が無い場合_システムは断る", to: "システムは延滞を確かめる" },
+        { from: "貸出が無い場合_システムは断る", to: "システムは罰金を記録する" },
+        { from: "貸出が無い場合_システムは断る", to: "システムは返却を伝える" },
+        { from: "システムは延滞を確かめる", to: "貸出が無い場合_システムは伝える" },
+        { from: "システムは罰金を記録する", to: "貸出が無い場合_システムは伝える" }
+      ])
+    )
     expect(named.map((p) => p.name)).toEqual([
-      "U.keys.basics.ユーザは返却する",
-      "`${U.keys.basics.システムは貸出を確かめる} → ${U.keys.alternatives.貸出が無い場合_システムは断る}`",
-      "`${U.keys.basics.システムは貸出を確かめる} → ${U.keys.alternatives.貸出が無い場合_システムは断る} (2)`"
+      '"should follow the basic course"',
+      "`should reach ${U.keys.goals.貸出が無い場合_システムは伝える} from ${U.keys.basics.システムは貸出を確かめる}`",
+      "`should reach ${U.keys.goals.貸出が無い場合_システムは伝える} from ${U.keys.basics.システムは貸出を確かめる} (2)`",
+      "`should reach ${U.keys.goals.システムは返却を伝える}`"
     ])
   })
 
@@ -430,8 +475,9 @@ const e = [
     // 終わりだけが置き物の配列（c）は、置き物の前までを別に返す
     expect(placeholders.map((a) => a.length)).toEqual([4])
     const u = targetOf(HELLO).usecase
+    // 名前の重なりは、ファイルに今ある試験でなく、読んだ道筋の全部で決める（残る 1 本にも from が付く）
     expect(missingPaths(u, HELLO_LINES, arrays).map((p) => p.name)).toEqual([
-      "`${U.keys.basics.システムはユーザ情報を取得する} → ${U.keys.goals.Nobodyの場合_システムは返事をする}`"
+      "`should reach ${U.keys.goals.Nobodyの場合_システムは返事をする} from ${U.keys.basics.システムはユーザ情報を取得する}`"
     ])
     // 置き物の入った配列だけなら、3 本とも無い
     expect(missingPaths(u, HELLO_LINES, [])).toHaveLength(3)
@@ -646,9 +692,10 @@ describe("scaffold の、振る舞いの試験の骨組み（SPEC 8.9 節）", (
     expect(typeErrors(d)).toEqual([])
     // 足す it の文（Alternatives の中）も、型の検査を通る
     const u = targetOf(HELLO, "application").usecase
-    const lines = missingPaths(u, HELLO_LINES, [])
-      .filter((p) => p.group === "Alternatives")
-      .flatMap((p) => missingPathLines(u, p))
+    const lines = missingPathLines(
+      u,
+      missingPaths(u, HELLO_LINES, []).filter((p) => p.group === "Alternatives")
+    )
     const spec = readFileSync(join(d, HELLO_SPEC), "utf8")
     write(
       join(d, HELLO_SPEC),
@@ -705,29 +752,31 @@ describe("scaffold の、振る舞いの試験の骨組み（SPEC 8.9 節）", (
         `        [exists]: ${shown(d, "src/implementation/frontend-shared/choreographies/application/hello.choreography.ts")}`,
         `        [exists]: ${shown(d, HELLO_SPEC)}`,
         `              [missing]: 試験の無い道筋（describe("Alternatives") に足す）:`,
-        "                it(`${U.keys.basics.システムはユーザ情報を取得する} → ${U.keys.goals.Nobodyの場合_システムは返事をする}`, async () => {",
-        `                  const result = await scenario.run(`,
-        `                    U.basics.ユーザはHelloを送る(todo("初めのシーンの値")),`,
-        `                    todo("アクター")`,
-        `                  )`,
-        `                  expect(result.path).toEqual([`,
-        `                    U.keys.basics.ユーザはHelloを送る,`,
-        `                    U.keys.basics.システムはActorを確認する,`,
-        `                    U.keys.basics.AuthenticatedUserの場合_システムはトランザクションを開始する,`,
-        `                    U.keys.basics.システムはユーザ情報を取得する,`,
-        `                    U.keys.goals.Nobodyの場合_システムは返事をする`,
-        `                  ])`,
-        `                })`,
-        "                it(`${U.keys.basics.システムはActorを確認する} → ${U.keys.goals.Nobodyの場合_システムは返事をする}`, async () => {",
-        `                  const result = await scenario.run(`,
-        `                    U.basics.ユーザはHelloを送る(todo("初めのシーンの値")),`,
-        `                    todo("アクター")`,
-        `                  )`,
-        `                  expect(result.path).toEqual([`,
-        `                    U.keys.basics.ユーザはHelloを送る,`,
-        `                    U.keys.basics.システムはActorを確認する,`,
-        `                    U.keys.goals.Nobodyの場合_システムは返事をする`,
-        `                  ])`,
+        `                describe(U.keys.goals.Nobodyの場合_システムは返事をする, () => {`,
+        "                  it(`should reach ${U.keys.goals.Nobodyの場合_システムは返事をする} from ${U.keys.basics.システムはユーザ情報を取得する}`, async () => {",
+        `                    const result = await scenario.run(`,
+        `                      U.basics.ユーザはHelloを送る(todo("初めのシーンの値")),`,
+        `                      todo("アクター")`,
+        `                    )`,
+        `                    expect(result.path).toEqual([`,
+        `                      U.keys.basics.ユーザはHelloを送る,`,
+        `                      U.keys.basics.システムはActorを確認する,`,
+        `                      U.keys.basics.AuthenticatedUserの場合_システムはトランザクションを開始する,`,
+        `                      U.keys.basics.システムはユーザ情報を取得する,`,
+        `                      U.keys.goals.Nobodyの場合_システムは返事をする`,
+        `                    ])`,
+        `                  })`,
+        "                  it(`should reach ${U.keys.goals.Nobodyの場合_システムは返事をする} from ${U.keys.basics.システムはActorを確認する}`, async () => {",
+        `                    const result = await scenario.run(`,
+        `                      U.basics.ユーザはHelloを送る(todo("初めのシーンの値")),`,
+        `                      todo("アクター")`,
+        `                    )`,
+        `                    expect(result.path).toEqual([`,
+        `                      U.keys.basics.ユーザはHelloを送る,`,
+        `                      U.keys.basics.システムはActorを確認する,`,
+        `                      U.keys.goals.Nobodyの場合_システムは返事をする`,
+        `                    ])`,
+        `                  })`,
         `                })`
       ].join("\n")
     )
@@ -749,7 +798,7 @@ describe("scaffold の、振る舞いの試験の骨組み（SPEC 8.9 節）", (
     write(join(d, HELLO_SPEC), "// まだ書いていない\n")
     const none = scaffold(d)
     expect(none.out).toContain(
-      `        [exists]: ${shown(d, HELLO_SPEC)}\n              [missing]: 試験の無い道筋（describe("Basics") に足す）:\n                it(U.keys.basics.ユーザはHelloを送る, async () => {\n`
+      `        [exists]: ${shown(d, HELLO_SPEC)}\n              [missing]: 試験の無い道筋（describe("Basics") に足す）:\n                describe(U.keys.basics.ユーザはHelloを送る, () => {\n                  it("should follow the basic course", async () => {\n`
     )
     expect(none.out).toContain("[missing] 3\n")
   })

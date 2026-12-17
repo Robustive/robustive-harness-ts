@@ -626,7 +626,7 @@ function usecaseLines(r: ScaffoldUsecaseResult, style: ScaffoldStyle): string[] 
       const scenes = m.keys.map((key) => ({ course: m.course, key }))
       lines.push(...shellLines(r.target, scenes, `${SUB_INDENT}  `))
     }
-    // 試験の無い道筋は、足す所（Basics、Alternatives の順）ごとに、見出しと it（behavior-spec.md の 4 節）
+    // 試験の無い道筋は、足す所（Basics、Alternatives の順）ごとに、見出しと、describe ごとの it（behavior-spec.md の 4 節）
     // 基本コースのゴールが置き物のままなら、it を足さず、置き物を書き換えると言う（behavior-spec.md の 4 節）
     for (const p of (f.missingPaths ?? []).filter((m) => m.placeholder === true)) {
       const { head, goal } = placeholderLines(p)
@@ -643,9 +643,7 @@ function usecaseLines(r: ScaffoldUsecaseResult, style: ScaffoldStyle): string[] 
       lines.push(
         `${SUB_INDENT}${scaffoldLabel("missing", style)}: 試験の無い道筋（${missingPathPlace(group)} に足す）:`
       )
-      for (const p of paths) {
-        lines.push(...missingPathLines(r.target.usecase, p).map((l) => `${SUB_INDENT}  ${l}`))
-      }
+      lines.push(...missingPathLines(r.target.usecase, paths).map((l) => `${SUB_INDENT}  ${l}`))
     }
   }
   // 登録は、道具が作る（`# Registry` の節。SPEC 8.8 節）。前の「登録が要る」の行は、やめた
