@@ -321,20 +321,26 @@ code: {
 - 雛形は、決まった 1 つの形で出します（同じ定義からは、1 バイトも違いません）。プロダクトの整形の決まりは真似ないので、作ったあとに、プロダクトの整形の命令（Prettier など）を流してください。
 
 ```text
-account.viewPublicProfile
-  作った: src/implementation/shared/behaviors/account/viewPublicProfile.behavior.ts
-  作った: src/implementation/backend/choreographies/account/viewPublicProfile.choreography.ts
-  もうある: src/implementation/frontend-shared/choreographies/account/viewPublicProfile.choreography.ts
-    足りない goals（mutation に足す）:
-      [G.アカウントが無い場合_システムはアカウントが無いことを伝える]: () => {
-        throw new Error("NotImplementedYet: account.viewPublicProfile.goals.アカウントが無い場合_システムはアカウントが無いことを伝える")
-      }
-  作った: src/implementation/test/backend/viewPublicProfile.spec.ts
-  作った: src/implementation/test/frontend-shared/viewPublicProfile.spec.ts
-  登録が要る: ユースケースの表、権限の表、createBackendViewPublicProfileChoreography
-作った 4、もうあった 1、足りないガワ 1
-次に: プロダクトの整形の命令（Prettier など）を流す（雛形は、決まった 1 つの形で出す）
+STEP1:
+account
+  └─ viewPublicProfile
+        [gen]: src/implementation/shared/behaviors/account/viewPublicProfile.behavior.ts
+        [gen]: src/implementation/backend/choreographies/account/viewPublicProfile.choreography.ts
+        [exists]: src/implementation/frontend-shared/choreographies/account/viewPublicProfile.choreography.ts
+              [missing]: 足りない goals（mutation に足す）:
+                [G.アカウントが無い場合_システムはアカウントが無いことを伝える]: () => {
+                  throw new Error("NotImplementedYet: account.viewPublicProfile.goals.アカウントが無い場合_システムはアカウントが無いことを伝える")
+                }
+        [gen]: src/implementation/test/backend/viewPublicProfile.spec.ts
+        [gen]: src/implementation/test/frontend-shared/viewPublicProfile.spec.ts
+        [config required]: ユースケースの表、権限の表、createBackendViewPublicProfileChoreography
+
+[gen] 4、もうあった 1、足りないガワ 1
+
+STEP2: プロダクトの整形の命令（Prettier など）を流す（雛形は、決まった 1 つの形で出す）
 ```
+
+標準出力は、ドメインごとの木です（ドメインとユースケースは、名前の順。ファイルは、上の表の順）。もうあるファイルも、全部出します。行の頭のラベルは、`[gen]`（作った。緑）、`[exists]`（もうある。グレー）、`[missing]`（足りないガワ。赤）、`[config required]`（登録が要る。赤）、`[INFO]`（知らせ。鍵が読めないときなど。グレー）です。色は、標準出力が端末で、`NO_COLOR` が無いときだけ付けます（`check` と同じ）。そのときは、ラベルのあとのファイルの道を、端末のハイパーリンク（OSC 8。押すと `file://` の絶対の道を開く）にします。ファイルやパイプに流すときは、色もリンクも無い、ただの文字です。終わりに、数のまとめ（作った、もうあった、足りないガワ）と、作ったファイルがあれば、整形の命令を流すことを（`STEP2:`）、1 行ずつ言います。
 
 | 終わりの符号 | 意味 |
 | --- | --- |
@@ -354,7 +360,7 @@ account.viewPublicProfile
 
 - **シーンが動く側は、名前で決めます。** 主語を、主語の一覧（[シーンの名前の書き方](#シーンの名前の書き方)）で引きます。バックエンドの主語（`バックエンドは…`、`backend…`）はバックエンド（Java）、フロントエンドの主語と、画面から操作するアクター（`ユーザは…`、`user…`）はフロントです。ほかのアクター（`サービスは…` など）のシーンは、入口があればバックエンド（タイマーなどから始まり、そのシーン自身が入口になる形）、無ければフロントです。`システムは…`（`system…`）のシーンと、一覧に無い主語は、goals を含めて、どのコースでも誤りです。注記 `@frontend` は読みません。
 - バックエンドのシーンが 1 つでもあるユースケースが、言語をまたぐユースケースです。無ければ、フロントの中だけです（Java のシーンの型と振る舞いは作りません。`R` には載ります）。入口は、バックエンドのシーンか、`ユーザ`／`user` のほかのアクターのシーンにだけ書けます（フロントエンドのシーンと、`ユーザは…` のシーンの入口は、誤りです）。
-- **入口がまだ無い**、言語をまたぐユースケースは、誤りにしません。`知らせ:` の行で言い、バックエンドのシーンの抽象メソッドと骨組みは作ります（入口の値の読み手と、入口のメソッドは、まだ作りません）。雛形を流した直後の、ふつうの状態です。入口を書いてから、もう一度 `scaffold` を流します。
+- **入口がまだ無い**、言語をまたぐユースケースは、誤りにしません。`[INFO]:` の行で言い、バックエンドのシーンの抽象メソッドと骨組みは作ります（入口の値の読み手と、入口のメソッドは、まだ作りません）。雛形を流した直後の、ふつうの状態です。入口を書いてから、もう一度 `scaffold` を流します。
 - 骨組みのシーンのメソッドは `throw new NotImplementedYet("<ドメイン>.<ユースケース>.<コース>.<シーン>")` を、入口のメソッドは `throw new NotImplementedYet("<ドメイン>.<ユースケース>.endpoints.<コース>.<シーン>")` を投げます（実行の仕組みの `Usecase.pathOf`／`entryPathOf` が作る文字と同じ）。Java の実行の仕組み（robustive-java。エンジン、`NotImplementedYet`、JSON の印）は、別のリポジトリが配ります。そのパッケージの名前は `code.java.runtimePackage` です（既定は `io.github.robustive`）。
 - 作る Java は、実行の仕組みの形に合わせます。`R`（実行の仕組みの `Robustive` を継ぐ）が、`R.<ドメイン>.<ユースケース>.<コース>.<シーン>(値)` で、流せるユースケースを作ります。名前と生の値からは `usecaseFrom(…, delegates)` です（`R.Delegates` を渡すと、指示の型が付いた `Usecase<?, ResponseDirective>` が返ります）。`R.Requirements`（ユースケースごとの、`Scenario` の作り方）と `R.Delegates`（ユースケースごとの、振る舞いの作り方。`usecaseFrom` に渡す）は、ドメインごとに入れ子です: `new R.Delegates(new R.Delegates.Lending(() -> new BorrowBookBehavior(deps), …))`、`R.Requirements.plain().withLending(l -> l.withBorrowBook(…))`。`R.Requirements` と `R.Delegates` に載せるのは、言語をまたぐユースケースだけです。フロントの中だけのユースケースも `R` に載りますが、使えるのは `usecaseFrom` だけです（道具が作る `FrontendOnlyDelegate` を渡します。権限の表だけを確かめ、入口を持たないので、権限があれば、どのシーンも無いシーンです）。`R.Delegates` は、プロダクトの組み立ての所で、手で書きます（書き忘れは、コンパイルで落ちます）。
 - 振る舞いの抽象クラス（`<Usecase>BehaviorBase`）は、実行の仕組みの `ScenarioDelegate` を実装します。アクターは持たず、`next` と `entry` の引数で受けて、シーンごとのメソッド（`(<Usecase>.<シーン> scene, Actor actor)`、`入口_<シーン>(入口の値_<シーン> raw, Actor actor)`）に渡します。`authorize` は final で、`actor.isAuthorizedTo(domain, usecase)` に問います（手で書く側は、上書きできません）。骨組みのコンストラクタは、口の束（`Deps`）だけを受けます。
@@ -362,6 +368,7 @@ account.viewPublicProfile
 - Java に直せない型（`Date`、タプル、`unknown`、`T | undefined` など）と、Java の名前にならない名前は、全部を集めて、ファイルと行を言い、1 で終わります（Java は書きません）。
 - 定義に無いユースケースの骨組み（余り）と、生成物と同じ道の手書きのファイルは、言って 1 で終わります（消しません）。
 - Scenes のファイルを名指ししても、Java の側は、全部のユースケースで作ります（中立の形は 1 つなので）。その旨を 1 行で言います。
+- 標準出力は、TypeScript の側の出力のあと、空行を 1 つ置いて、中立の形の行（`[gen]` 初めて作った、`[rewrite]` 書き直した、`[exists]` 変わっていない）と、入口がまだ無いことの知らせ（`[INFO]`）。空行のあと、`Java の道具が持つ層: <数> ファイル（書いた <数>、消した <数>）、骨組みを作った <数>` と、ファイルごとの行（`[gen]` 書いた、`[delete]` 消した、`[scaffold]` 骨組みを作った）です。色（`[rewrite]` と `[delete]` は黄色、`[scaffold]` はシアン）とリンクの決まりは、TypeScript の側と同じです。
 
 ```ts
 code: {

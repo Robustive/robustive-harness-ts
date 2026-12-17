@@ -212,6 +212,9 @@ export {
   pendingLines,
   pendingMarks,
   scaffoldCounts,
+  scaffoldFileLine,
+  scaffoldLabel,
+  scaffoldPath,
   scaffoldText,
   type MarkUsecase,
   type MissingShells,
@@ -220,6 +223,8 @@ export {
   type ScaffoldCounts,
   type ScaffoldFileResult,
   type ScaffoldKind,
+  type ScaffoldLabel,
+  type ScaffoldStyle,
   type ScaffoldTarget,
   type ScaffoldUsecaseResult
 } from "./scaffold.js"

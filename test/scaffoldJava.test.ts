@@ -9,7 +9,8 @@ import {
   writeFileSync
 } from "node:fs"
 import { tmpdir } from "node:os"
-import { join, relative } from "node:path"
+import { join, relative, resolve } from "node:path"
+import { pathToFileURL } from "node:url"
 import { afterAll, describe, expect, it } from "vitest"
 import { run, type Io } from "../src/command.js"
 import {
@@ -167,9 +168,9 @@ describe("robustive scaffold（バックエンドが Java。SPEC 8.7 節）", ()
     expect(outputsOf(a)).toEqual(outputsOf(b))
     const again = scaffold(a)
     expect(again.code).toBe(0)
-    expect(again.out).toContain(`変わっていない: ${shown(a, "contract/scenes.json")}\n`)
+    expect(again.out).toContain(`\n[exists]: ${shown(a, "contract/scenes.json")}\n`)
     expect(again.out).toContain(
-      "Java の道具が持つ層: 19 ファイル（書いた 0、消した 0）、骨組みを作った 0\n"
+      "\n\nJava の道具が持つ層: 19 ファイル（書いた 0、消した 0）、骨組みを作った 0\n"
     )
   })
 
@@ -202,8 +203,8 @@ describe("robustive scaffold（バックエンドが Java。SPEC 8.7 節）", ()
     ])
     expect(r.out).not.toContain("createBackend")
     // 雛形を流した直後は、入口がまだ無い（誤りにせず、知らせる）
-    expect(r.out).toContain("知らせ: lending.borrowBook: 入口がまだ無い（")
-    expect(r.out).toContain("知らせ: lending.returnBook: 入口がまだ無い（")
+    expect(r.out).toContain("\n[INFO]: lending.borrowBook: 入口がまだ無い（")
+    expect(r.out).toContain("\n[INFO]: lending.returnBook: 入口がまだ無い（")
   })
 
   it("tests の frontend が false なら、TypeScript の側のフロントの試験の骨組みも作らない", () => {
@@ -223,7 +224,7 @@ describe("robustive scaffold（バックエンドが Java。SPEC 8.7 節）", ()
     expect(r.code).toBe(0)
     expect(existsSync(join(d, "src/implementation/test"))).toBe(false)
     expect(r.out).not.toContain(".spec.ts")
-    expect(r.out).toContain("作った 8、もうあった 0、")
+    expect(r.out).toContain("[gen] 8、もうあった 0、")
   })
 
   it("Scenes のファイルを名指ししても、Java は、全部のユースケースで作る（その旨を 1 行で言う）", () => {
@@ -231,9 +232,9 @@ describe("robustive scaffold（バックエンドが Java。SPEC 8.7 節）", ()
     const r = scaffold(d, [join(d, USECASES, "catalog/searchBooks.ts")])
     expect(r.code).toBe(0)
     expect(r.out).toContain(
-      "Java: 全部のユースケースで作る（中立の形は 1 つなので、名指ししたユースケースに絞らない）\n"
+      "\n\nJava: 全部のユースケースで作る（中立の形は 1 つなので、名指ししたユースケースに絞らない）\n\n[gen]: "
     )
-    expect(r.out).not.toContain("lending.borrowBook\n")
+    expect(r.out).not.toMatch(/[├└]─ borrowBook\n/)
     expect(outputsBesidesWritten(d, true)).toEqual(outputsBesidesWritten(EXAMPLE, false))
   })
 })
@@ -644,7 +645,7 @@ describe("フロントの中だけのユースケースも、R に載せる（SP
     const again = scaffold(d)
     expect(again.code).toBe(0)
     expect(again.out).toContain(
-      `  消した: ${shown(d, `${GEN_DOMAIN}/usecases/FrontendOnlyDelegate.java`)}\n`
+      `  [delete]: ${shown(d, `${GEN_DOMAIN}/usecases/FrontendOnlyDelegate.java`)}\n`
     )
     expect(existsSync(delegate)).toBe(false)
     const text = readFileSync(join(d, GEN_DOMAIN, "usecases/R.java"), "utf8")
@@ -959,8 +960,70 @@ describe("上書きは持ち主で分ける（道具が持つ層は毎回、手�
     expect(existsSync(stale)).toBe(false)
     expect(existsSync(join(d, GEN_DOMAIN, "usecases/old"))).toBe(false)
     expect(existsSync(outside)).toBe(true)
-    expect(r.out).toContain(`  書いた: ${shown(d, `${GEN_DOMAIN}/usecases/R.java`)}\n`)
-    expect(r.out).toContain(`  消した: ${shown(d, `${GEN_DOMAIN}/usecases/old/Old.java`)}\n`)
+    expect(r.out).toContain(`  [gen]: ${shown(d, `${GEN_DOMAIN}/usecases/R.java`)}\n`)
+    expect(r.out).toContain(`  [delete]: ${shown(d, `${GEN_DOMAIN}/usecases/old/Old.java`)}\n`)
+  })
+
+  it("Java の側の出力: ラベル（[rewrite]、[gen]、[delete]、[scaffold]）と空行。色ありなら、ラベルに色、道にリンク", () => {
+    const d = setup()
+    expect(scaffold(d).code).toBe(0)
+    const prepare = (): void => {
+      edit(join(d, "contract/scenes.json"), /\n$/, "\n\n")
+      writeFileSync(join(d, GEN_DOMAIN, "usecases/R.java"), "// 手で直した\n")
+      write(join(d, GEN_DOMAIN, "usecases/old/Old.java"), "// 古い\n")
+      rmSync(join(d, MAIN, "lending/ReturnBookBehavior.java"))
+    }
+    prepare()
+    const r = scaffold(d)
+    expect(r.code).toBe(0)
+    // TypeScript の側（作ったものが無いので、STEP2: は無い）のあと、空行。Java の道具が持つ層の行の前にも、空行
+    const tail = "[gen] 0、もうあった 11、足りないガワ 0\n"
+    expect(r.out.slice(r.out.indexOf(tail))).toBe(
+      [
+        tail,
+        `[rewrite]: ${shown(d, "contract/scenes.json")}`,
+        "[INFO]: lending.returnBook: 入口がまだ無い（behavior に、入口の型 ReturnBookEndpoints と、create…Behavior の返り値の WithEndpoints を書いてから、もう一度 robustive scaffold を流す。それまで、Java の入口の値の読み手と、入口のメソッドは作らない）",
+        "",
+        "Java の道具が持つ層: 19 ファイル（書いた 1、消した 1）、骨組みを作った 1",
+        `  [gen]: ${shown(d, `${GEN_DOMAIN}/usecases/R.java`)}`,
+        `  [delete]: ${shown(d, `${GEN_DOMAIN}/usecases/old/Old.java`)}`,
+        `  [scaffold]: ${shown(d, `${MAIN}/lending/ReturnBookBehavior.java`)}`,
+        ""
+      ].join("\n")
+    )
+    expect(r.out).not.toContain("\u001b")
+
+    // 色あり: ラベルの文字だけに色（[rewrite] と [delete] は黄色、[gen] は緑、[scaffold] はシアン、[INFO] はグレー）。
+    // 道は、OSC 8 のリンク（先は file:// の絶対の道）
+    prepare()
+    const c = ioOf(d)
+    expect(run(["scaffold"], { ...c.io, color: true })).toBe(0)
+    const paint = (code: string, label: string): string => `\u001b[${code}m${label}\u001b[0m`
+    const link = (p: string): string =>
+      `\u001b]8;;${pathToFileURL(resolve(p)).href}\u001b\\${p}\u001b]8;;\u001b\\`
+    const out = c.out()
+    expect(out).toContain(
+      `\n${paint("33", "[rewrite]")}: ${link(shown(d, "contract/scenes.json"))}\n`
+    )
+    expect(out).toContain(`\n${paint("90", "[INFO]")}: lending.returnBook: `)
+    expect(out).toContain(
+      `\n  ${paint("32", "[gen]")}: ${link(shown(d, `${GEN_DOMAIN}/usecases/R.java`))}\n`
+    )
+    expect(out).toContain(
+      `\n  ${paint("33", "[delete]")}: ${link(shown(d, `${GEN_DOMAIN}/usecases/old/Old.java`))}\n`
+    )
+    expect(out).toContain(
+      `\n  ${paint("36", "[scaffold]")}: ${link(shown(d, `${MAIN}/lending/ReturnBookBehavior.java`))}\n`
+    )
+    expect(link(shown(d, "contract/scenes.json"))).toContain(
+      `file://${resolve(d, "contract/scenes.json")}`
+    )
+    // 変わっていない中立の形は [exists]（グレー）
+    const again = ioOf(d)
+    expect(run(["scaffold"], { ...again.io, color: true })).toBe(0)
+    expect(again.out()).toContain(
+      `\n${paint("90", "[exists]")}: ${link(shown(d, "contract/scenes.json"))}\n`
+    )
   })
 
   it("余りの骨組みと、生成物と同じ名前の手書きのファイルは、言って 1（消さない）", () => {

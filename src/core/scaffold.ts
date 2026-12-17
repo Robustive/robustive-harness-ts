@@ -374,60 +374,129 @@ export function scaffoldCounts(results: readonly ScaffoldUsecaseResult[]): Scaff
   return { created, existing, missing }
 }
 
+/** 標準出力の、色とリンク（scaffold-typescript.md の 5 節） */
+export interface ScaffoldStyle {
+  /** ラベルに色を付け、ファイルの道を端末のハイパーリンク（OSC 8）にするか。CLI は、標準出力が端末で、NO_COLOR が無いときに true */
+  readonly color: boolean
+  /** 道（流したフォルダから見たもの）から、押した先の URL（`file://` の絶対の道）を作る。無ければ、リンクにしない */
+  readonly url?: (path: string) => string
+}
+
+/** 標準出力のラベル（scaffold-typescript.md の 5 節、scaffold-java.md の 4.3） */
+export type ScaffoldLabel =
+  "gen" | "exists" | "missing" | "config required" | "INFO" | "scaffold" | "rewrite" | "delete"
+
+/** ラベルの色（ANSI）: 緑、グレー（明るい黒）、赤、シアン、黄色 */
+const LABEL_COLOR: Readonly<Record<ScaffoldLabel, string>> = {
+  gen: "32",
+  exists: "90",
+  missing: "31",
+  "config required": "31",
+  INFO: "90",
+  scaffold: "36",
+  rewrite: "33",
+  delete: "33"
+}
+
+/** 角括弧を含むラベルの文字（color なら、その文字だけに色を付ける） */
+export function scaffoldLabel(label: ScaffoldLabel, style: ScaffoldStyle): string {
+  const text = `[${label}]`
+  return style.color ? `\u001b[${LABEL_COLOR[label]}m${text}\u001b[0m` : text
+}
+
+/** ファイルの道（color で、url があれば、OSC 8 のハイパーリンク。見える文字は、道のまま） */
+export function scaffoldPath(path: string, style: ScaffoldStyle): string {
+  if (!style.color || style.url === undefined) return path
+  return `\u001b]8;;${style.url(path)}\u001b\\${path}\u001b]8;;\u001b\\`
+}
+
+/** `<ラベル>: <ファイルの道>` の 1 行（字下げを除く） */
+export const scaffoldFileLine = (
+  label: ScaffoldLabel,
+  path: string,
+  style: ScaffoldStyle
+): string => `${scaffoldLabel(label, style)}: ${scaffoldPath(path, style)}`
+
+/** ユースケースの下に付く行（足りないガワ、鍵の知らせ）の、ファイルの行からの字下げ */
+const SUB_INDENT = "      "
+
 /**
- * 標準出力の文（scaffold-typescript.md の 5 節）。ユースケースごとに、作ったファイル、もうあったファイル、足りないガワ、
- * 登録が要るもの。並びは、`<ドメイン>.<ユースケース>` の順、ファイルは SCAFFOLD_KINDS の順。終わりに、数のまとめと、
- * （作ったファイルがあれば）整形の命令を流すことを、1 行ずつ
+ * 標準出力の文（scaffold-typescript.md の 5 節）。`STEP1:` のあと、ドメインごとの木（ドメインは名前の順、ユースケースは
+ * 名前の順、ファイルは SCAFFOLD_KINDS の順）。ユースケースの下に、作ったファイル、もうあったファイル、足りないガワ、
+ * 登録が要るもの。終わりに、数のまとめと、（作ったファイルがあれば）`STEP2:` の行
  */
-export function formatScaffold(results: readonly ScaffoldUsecaseResult[]): string {
-  const nameOf = (r: ScaffoldUsecaseResult): string => `${r.target.domain}.${r.target.usecase.name}`
-  const sorted = [...results].sort((a, b) => compareStrings(nameOf(a), nameOf(b)))
-  const lines: string[] = []
-  for (const r of sorted) {
-    lines.push(nameOf(r))
-    for (const f of r.files) {
-      if (f.state === "created") {
-        lines.push(`  作った: ${f.path}`)
-        continue
-      }
-      lines.push(`  もうある: ${f.path}`)
-      if (f.unreadable) {
-        lines.push(
-          `    鍵が読めないので、足りないガワを言えない（鍵は、keys から取り出した別名で書く）`
-        )
-        continue
-      }
-      for (const m of f.missing) {
-        lines.push(`    足りない ${m.course}（${MISSING_PLACE[m.course]}）:`)
-        const scenes = m.keys.map((key) => ({ course: m.course, key }))
-        lines.push(...shellLines(r.target, scenes, "      "))
-      }
-    }
-    // 「登録が要る」は、behavior を作ったとき（表と、作った choreography）か、choreography だけを作ったとき（その関数）。
-    // 試験の骨組みだけを作ったときは、言わない（SPEC 8.6 節）
-    const names = r.files.flatMap((f) =>
-      f.state !== "created"
-        ? []
-        : f.kind === "backendChoreography"
-          ? [backendChoreographyName(r.target.usecase)]
-          : f.kind === "frontendChoreography"
-            ? [frontendChoreographyName(r.target.usecase)]
-            : []
-    )
-    const behaviorCreated = r.files.some((f) => f.state === "created" && f.kind === "behavior")
-    const registered = behaviorCreated ? ["ユースケースの表", "権限の表", ...names] : names
-    if (registered.length > 0) lines.push(`  登録が要る: ${registered.join("、")}`)
-  }
+export function formatScaffold(
+  results: readonly ScaffoldUsecaseResult[],
+  style: ScaffoldStyle = { color: false }
+): string {
+  const domains = [...new Set(results.map((r) => r.target.domain))].sort(compareStrings)
+  const lines: string[] = ["STEP1:"]
+  domains.forEach((domain, d) => {
+    if (d > 0) lines.push("")
+    lines.push(domain)
+    const usecases = results
+      .filter((r) => r.target.domain === domain)
+      .sort((a, b) => compareStrings(a.target.usecase.name, b.target.usecase.name))
+    usecases.forEach((r, i) => {
+      const last = i === usecases.length - 1
+      lines.push(`  ${last ? "└─" : "├─"} ${r.target.usecase.name}`)
+      lines.push(...usecaseLines(r, style).map((l) => `${last ? "        " : "  │     "}${l}`))
+    })
+  })
   const counts = scaffoldCounts(results)
   lines.push(
-    `作った ${counts.created}、もうあった ${counts.existing}、足りないガワ ${counts.missing}`
+    "",
+    `${scaffoldLabel("gen", style)} ${counts.created}、もうあった ${counts.existing}、足りないガワ ${counts.missing}`
   )
   if (counts.created > 0) {
     lines.push(
-      `次に: プロダクトの整形の命令（Prettier など）を流す（雛形は、決まった 1 つの形で出す）`
+      "",
+      `STEP2: プロダクトの整形の命令（Prettier など）を流す（雛形は、決まった 1 つの形で出す）`
     )
   }
   return `${lines.join("\n")}\n`
+}
+
+/** 1 つのユースケースの下の行（木の字下げを除く） */
+function usecaseLines(r: ScaffoldUsecaseResult, style: ScaffoldStyle): string[] {
+  const lines: string[] = []
+  for (const f of r.files) {
+    if (f.state === "created") {
+      lines.push(scaffoldFileLine("gen", f.path, style))
+      continue
+    }
+    lines.push(scaffoldFileLine("exists", f.path, style))
+    if (f.unreadable) {
+      lines.push(
+        `${SUB_INDENT}${scaffoldLabel("INFO", style)}: 鍵が読めないので、足りないガワを言えない（鍵は、keys から取り出した別名で書く）`
+      )
+      continue
+    }
+    for (const m of f.missing) {
+      lines.push(
+        `${SUB_INDENT}${scaffoldLabel("missing", style)}: 足りない ${m.course}（${MISSING_PLACE[m.course]}）:`
+      )
+      const scenes = m.keys.map((key) => ({ course: m.course, key }))
+      lines.push(...shellLines(r.target, scenes, `${SUB_INDENT}  `))
+    }
+  }
+  // 「登録が要る」は、behavior を作ったとき（表と、作った choreography）か、choreography だけを作ったとき（その関数）。
+  // 試験の骨組みだけを作ったときは、言わない（SPEC 8.6 節）
+  const names = r.files.flatMap((f) =>
+    f.state !== "created"
+      ? []
+      : f.kind === "backendChoreography"
+        ? [backendChoreographyName(r.target.usecase)]
+        : f.kind === "frontendChoreography"
+          ? [frontendChoreographyName(r.target.usecase)]
+          : []
+  )
+  const behaviorCreated = r.files.some((f) => f.state === "created" && f.kind === "behavior")
+  const registered = behaviorCreated ? ["ユースケースの表", "権限の表", ...names] : names
+  if (registered.length > 0) {
+    lines.push(`${scaffoldLabel("config required", style)}: ${registered.join("、")}`)
+  }
+  return lines
 }
 
 /** 「まだ書いていない」の印の 1 つ（ファイルの中の、`throw new Error("NotImplementedYet: …")`） */

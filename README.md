@@ -327,22 +327,26 @@ code: {
 - Skeletons are written in one fixed form (the same definitions always give byte-for-byte identical output). The tool doesn't imitate your formatter's rules, so run your product's formatter (Prettier and so on) afterwards.
 
 ```text
-account.viewPublicProfile
-  作った: src/implementation/shared/behaviors/account/viewPublicProfile.behavior.ts
-  作った: src/implementation/backend/choreographies/account/viewPublicProfile.choreography.ts
-  もうある: src/implementation/frontend-shared/choreographies/account/viewPublicProfile.choreography.ts
-    足りない goals（mutation に足す）:
-      [G.アカウントが無い場合_システムはアカウントが無いことを伝える]: () => {
-        throw new Error("NotImplementedYet: account.viewPublicProfile.goals.アカウントが無い場合_システムはアカウントが無いことを伝える")
-      }
-  作った: src/implementation/test/backend/viewPublicProfile.spec.ts
-  作った: src/implementation/test/frontend-shared/viewPublicProfile.spec.ts
-  登録が要る: ユースケースの表、権限の表、createBackendViewPublicProfileChoreography
-作った 4、もうあった 1、足りないガワ 1
-次に: プロダクトの整形の命令（Prettier など）を流す（雛形は、決まった 1 つの形で出す）
+STEP1:
+account
+  └─ viewPublicProfile
+        [gen]: src/implementation/shared/behaviors/account/viewPublicProfile.behavior.ts
+        [gen]: src/implementation/backend/choreographies/account/viewPublicProfile.choreography.ts
+        [exists]: src/implementation/frontend-shared/choreographies/account/viewPublicProfile.choreography.ts
+              [missing]: 足りない goals（mutation に足す）:
+                [G.アカウントが無い場合_システムはアカウントが無いことを伝える]: () => {
+                  throw new Error("NotImplementedYet: account.viewPublicProfile.goals.アカウントが無い場合_システムはアカウントが無いことを伝える")
+                }
+        [gen]: src/implementation/test/backend/viewPublicProfile.spec.ts
+        [gen]: src/implementation/test/frontend-shared/viewPublicProfile.spec.ts
+        [config required]: ユースケースの表、権限の表、createBackendViewPublicProfileChoreography
+
+[gen] 4、もうあった 1、足りないガワ 1
+
+STEP2: プロダクトの整形の命令（Prettier など）を流す（雛形は、決まった 1 つの形で出す）
 ```
 
-(`作った` means "created", `もうある` "already exists", `足りない goals（mutation に足す）` "missing goals (add to mutation)", `登録が要る` "needs registering" (the use case table, the permission table, and the created functions). The summary counts created files, existing files, and missing shells, and the last line says to run your product's formatter.)
+Standard output is a tree per domain (domains and use cases in name order; files in the order of the table above). Existing files are listed too. The label at the head of each line is `[gen]` (created; green), `[exists]` (already there; gray), `[missing]` (missing shells; red; `足りない goals（mutation に足す）` means "missing goals (add to mutation)"), `[config required]` (needs registering: the use case table, the permission table, and the created functions; red), or `[INFO]` (a notice, such as keys that can't be read; gray). Colors are used only when standard output is a terminal and `NO_COLOR` is not set (the same rule as `check`); then the file path after each label is also a terminal hyperlink (OSC 8) to its absolute `file://` path. Written to a file or a pipe, the output is plain text with no colors or links. The summary line counts created files (`[gen]`), files already there (`もうあった`), and missing shells (`足りないガワ`), and, when files were created, the `STEP2:` line says to run your product's formatter.
 
 | Exit code | Meaning                                                                                                        |
 | --------- | -------------------------------------------------------------------------------------------------------------- |
@@ -362,7 +366,7 @@ For products whose frontend is TypeScript and whose backend is Java, set `code.b
 
 - **Which side a scene runs on comes from its name.** The subject is looked up in the subject list ([Scene names](#scene-names)): a backend subject (`バックエンドは…`, `backend…`) runs on the backend (Java); a frontend subject, or the actor who operates from screens (`ユーザは…`, `user…`), runs on the frontend. A scene of any other actor (`サービスは…` and so on) runs on the backend if it has an entry point (it starts from a timer or the like, and the scene itself is the entry point), and on the frontend otherwise. A `システムは…` (`system…`) scene, or a subject that isn't in the list, is an error in every course, goals included. The `@frontend` annotation is not read.
 - A use case with at least one backend scene crosses languages; one without stays inside the frontend (no scene types or behaviors are generated for it in Java; `R` still registers it). Entry points may only be on backend scenes and on scenes of actors other than `ユーザ` / `user` (an entry point on a frontend scene or a `ユーザは…` scene is an error).
-- A crossing use case with **no entry point yet** is not an error: the tool prints a `知らせ:` ("notice") line and still writes the abstract methods and skeletons for the backend scenes (without the entry-value reader and the entry method). This is the normal state right after scaffolding; write the entry points and run `scaffold` again.
+- A crossing use case with **no entry point yet** is not an error: the tool prints an `[INFO]:` line and still writes the abstract methods and skeletons for the backend scenes (without the entry-value reader and the entry method). This is the normal state right after scaffolding; write the entry points and run `scaffold` again.
 - Each skeleton scene method throws `throw new NotImplementedYet("<domain>.<usecase>.<course>.<scene>")`, and each entry method throws `throw new NotImplementedYet("<domain>.<usecase>.endpoints.<course>.<scene>")` (the same strings as the runtime's `Usecase.pathOf` / `entryPathOf`). The Java runtime (robustive-java: the engine, `NotImplementedYet`, the JSON annotations) is distributed by a separate repository; its package name is `code.java.runtimePackage` (default `io.github.robustive`).
 - The generated code follows the runtime's shape. `R` (extends the runtime's `Robustive`) builds runnable use cases with `R.<domain>.<usecase>.<course>.<scene>(values)`, and from names and raw values with `usecaseFrom(…, delegates)` (passing an `R.Delegates` returns a `Usecase<?, ResponseDirective>`, with the directive type kept). `R.Requirements` (how to make each use case's `Scenario`) and `R.Delegates` (how to make each use case's behavior, passed to `usecaseFrom`) are nested by domain: `new R.Delegates(new R.Delegates.Lending(() -> new BorrowBookBehavior(deps), …))`, `R.Requirements.plain().withLending(l -> l.withBorrowBook(…))`. `R.Requirements` and `R.Delegates` list only use cases that cross languages. Frontend-only use cases are registered in `R` too, but only for `usecaseFrom`, which hands them a generated `FrontendOnlyDelegate`. That delegate checks the actor's permission table and has no entry points, so after the permission check every scene is a missing scene. Write the `R.Delegates` in your wiring code by hand; a missing use case is a compile error.
 - The abstract behavior class (`<Usecase>BehaviorBase`) implements the runtime's `ScenarioDelegate`. It doesn't hold the actor: `next` and `entry` receive it and pass it to each scene method (`(<Usecase>.<scene> scene, Actor actor)`, `入口_<scene>(入口の値_<scene> raw, Actor actor)`), and `authorize` is final and asks `actor.isAuthorizedTo(domain, usecase)` (hand-written code can't override it). The skeleton's constructor takes only its dependency bundle (`Deps`).
@@ -370,6 +374,7 @@ For products whose frontend is TypeScript and whose backend is Java, set `code.b
 - Types outside the supported range (such as `Date`, tuples, `unknown`, `T | undefined`) and names that can't be Java names are all collected and reported with file and line, and the run exits with 1 (nothing is written for Java).
 - Leftover skeletons for use cases that no longer exist, and hand-written files with the same path as a generated file, are reported with exit 1 (never deleted).
 - Even when you name Scenes files, the Java side is generated for every use case (there is one contract); a line says so.
+- Standard output: after the TypeScript output and one blank line, a line for the contract (`[gen]` created for the first time, `[rewrite]` rewritten, `[exists]` unchanged) and the notices that entry points are missing (`[INFO]`). After another blank line comes `Java の道具が持つ層: <n> ファイル（書いた <n>、消した <n>）、骨組みを作った <n>` ("tool-owned layer: n files (written n, deleted n), skeletons created n") and one line per file (`[gen]` written, `[delete]` deleted, `[scaffold]` skeleton created). Colors (`[rewrite]` and `[delete]` yellow, `[scaffold]` cyan) and links follow the same rule as the TypeScript side.
 
 ```ts
 code: {

@@ -9,6 +9,7 @@ import {
   writeFileSync
 } from "node:fs"
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path"
+import { pathToFileURL } from "node:url"
 import {
   DEFAULT_MAX_WIDTH,
   FORMAT_VERSION,
@@ -62,6 +63,9 @@ import {
   isFrontendLess,
   formatScaffold,
   missingShells,
+  scaffoldFileLine,
+  scaffoldLabel,
+  type ScaffoldStyle,
   pendingLines,
   pendingMarks,
   scaffoldText,
@@ -2208,8 +2212,13 @@ function runScaffold(args: readonly string[], io: Io): number {
     }
     results.push({ target, files: fileResults })
   }
-  io.stdout(formatScaffold(results))
-  if (java !== null) code = Math.max(code, scaffoldJava(java, named, io))
+  // 色とリンクは、io.color のときだけ。リンクの先は、流したフォルダから見た道を、file:// の絶対の道にしたもの
+  const style: ScaffoldStyle = {
+    color: io.color === true,
+    url: (p) => pathToFileURL(resolve(p)).href
+  }
+  io.stdout(formatScaffold(results, style))
+  if (java !== null) code = Math.max(code, scaffoldJava(java, named, style, io))
   return code
 }
 
@@ -2347,10 +2356,12 @@ function reportStrayJava(
  * 上書き（生成のフォルダの要らないファイルは消す）→ 無い骨組みだけ作る。中立の形は 1 つなので、名指ししても、全部の
  * ユースケースで作る
  */
-function scaffoldJava(java: JavaSetting, named: boolean, io: Io): number {
+function scaffoldJava(java: JavaSetting, named: boolean, style: ScaffoldStyle, io: Io): number {
+  // TypeScript の側の出力との間に、空行を 1 つ（scaffold-java.md の 4.3）
+  io.stdout("\n")
   if (named) {
     io.stdout(
-      `Java: 全部のユースケースで作る（中立の形は 1 つなので、名指ししたユースケースに絞らない）\n`
+      `Java: 全部のユースケースで作る（中立の形は 1 つなので、名指ししたユースケースに絞らない）\n\n`
     )
   }
   const text = contractTextOf(java, io)
@@ -2359,7 +2370,7 @@ function scaffoldJava(java: JavaSetting, named: boolean, io: Io): number {
   const shown = java.pathOf(java.target.contractFile)
   const before = existsSync(contractPath) ? readFileSync(contractPath, "utf8") : null
   if (before === text) {
-    io.stdout(`変わっていない: ${shown}\n`)
+    io.stdout(`${scaffoldFileLine("exists", shown, style)}\n`)
   } else {
     try {
       mkdirSync(dirname(contractPath), { recursive: true })
@@ -2368,7 +2379,7 @@ function scaffoldJava(java: JavaSetting, named: boolean, io: Io): number {
       io.stderr(`誤り: ${shown}: 書けない（${errorCode(e)}）\n`)
       return 1
     }
-    io.stdout(`${before === null ? "作った" : "書き直した"}: ${shown}\n`)
+    io.stdout(`${scaffoldFileLine(before === null ? "gen" : "rewrite", shown, style)}\n`)
   }
   // Java は、書いた中立の形を、ファイルから読み直したものだけから作る（SPEC 8.7 節）
   const built = javaFilesOf(java, readFileSync(contractPath, "utf8"), io)
@@ -2376,7 +2387,7 @@ function scaffoldJava(java: JavaSetting, named: boolean, io: Io): number {
   for (const label of usecasesWithoutEntries(built.contract)) {
     const usecase = label.slice(label.indexOf(".") + 1)
     io.stdout(
-      `知らせ: ${label}: 入口がまだ無い（behavior に、入口の型 ${usecase.charAt(0).toUpperCase()}${usecase.slice(1)}Endpoints と、create…Behavior の返り値の WithEndpoints を書いてから、もう一度 robustive scaffold を流す。それまで、Java の入口の値の読み手と、入口のメソッドは作らない）\n`
+      `${scaffoldLabel("INFO", style)}: ${label}: 入口がまだ無い（behavior に、入口の型 ${usecase.charAt(0).toUpperCase()}${usecase.slice(1)}Endpoints と、create…Behavior の返り値の WithEndpoints を書いてから、もう一度 robustive scaffold を流す。それまで、Java の入口の値の読み手と、入口のメソッドは作らない）\n`
     )
   }
   let applied
@@ -2388,11 +2399,13 @@ function scaffoldJava(java: JavaSetting, named: boolean, io: Io): number {
   }
   const types = built.files.filter((f) => f.kind === "type").length
   io.stdout(
-    `Java の道具が持つ層: ${types} ファイル（書いた ${applied.written.length}、消した ${applied.removed.length}）、骨組みを作った ${applied.created.length}\n`
+    `\nJava の道具が持つ層: ${types} ファイル（書いた ${applied.written.length}、消した ${applied.removed.length}）、骨組みを作った ${applied.created.length}\n`
   )
-  for (const path of applied.written) io.stdout(`  書いた: ${java.pathOf(path)}\n`)
-  for (const path of applied.removed) io.stdout(`  消した: ${java.pathOf(path)}\n`)
-  for (const path of applied.created) io.stdout(`  骨組みを作った: ${java.pathOf(path)}\n`)
+  const fileLine = (label: "gen" | "delete" | "scaffold", path: string): void =>
+    io.stdout(`  ${scaffoldFileLine(label, java.pathOf(path), style)}\n`)
+  for (const path of applied.written) fileLine("gen", path)
+  for (const path of applied.removed) fileLine("delete", path)
+  for (const path of applied.created) fileLine("scaffold", path)
   return reportStrayJava(java, applied, io) ? 1 : 0
 }
 
