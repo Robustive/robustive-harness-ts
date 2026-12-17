@@ -1,6 +1,6 @@
 # 振る舞いの試験の骨組み（`<ユースケース>.behavior.spec.ts`）
 
-最終更新: 2026-12-17（基本コースは、初めのシーンの describe と it("should follow the basic course")。ほかの道筋は、分岐のシーンの describe と it(`should reach <ゴール>`)）
+最終更新: 2026-12-17（ほかの道筋は、外れる前のシーンと分岐のシーンの、2 段の describe に置く。from の書き添えは、やめた）
 
 正は [`docs/SPEC.md`](../SPEC.md) の 8.9 節。ここは、骨組みの文の形、支えの約束、道筋の数え方、言う文。根拠は [decisions/037](../decisions/037-behavior-spec.md)。見本にしたのは、Inspector の `hello.spec.ts`（ユースケースを初めのシーンから流し、通ったシーンの並びを確かめる試験）。
 
@@ -76,7 +76,7 @@ describe(R.lending.keys.returnBook, () => {
 ```
 
 - **名前の文字を、じかに書かない**（ユーザーの決定。2026-12-17）: `describe` の名前は `R.<ドメイン>.keys.<ユースケース>`。ユースケースは `const U = R.<ドメイン>.<ユースケース>` に受け、シーンを作るのは `U.<コース>.<シーン>(…)`、期待の並びの要素は `U.keys.<コース>.<シーン>`。名前を変えたとき、型の検査で分かる。
-- **まとまり**（ユーザーの決定。2026-12-17）: 基本コースの試験は、`describe("Basics", () => { … })` の中の、名前が初めのシーンの `keys`（`U.keys.basics.<初めのシーン>`）の `describe` の中の、`it("should follow the basic course", …)`。流すのと確かめるのは、`it` の中で行う（`describe` の中で流さない。失敗が、その試験の赤として出て、支えが、ファイルごとに 1 度だけ起こせる）。`describe` には、`async` を付けない。基本コースのほかの道筋は、`describe("Alternatives", () => { … })` の中に、分岐のシーンごとの `describe` と、道筋ごとの `it` で置く（4 節。雛形のときには、`Alternatives` を書かない）。`Basics`、`Alternatives`、`should follow the basic course`、`should reach` の文字は、シーンの名前の言葉によらず、この英語。
+- **まとまり**（ユーザーの決定。2026-12-17）: 基本コースの試験は、`describe("Basics", () => { … })` の中の、名前が初めのシーンの `keys`（`U.keys.basics.<初めのシーン>`）の `describe` の中の、`it("should follow the basic course", …)`。流すのと確かめるのは、`it` の中で行う（`describe` の中で流さない。失敗が、その試験の赤として出て、支えが、ファイルごとに 1 度だけ起こせる）。`describe` には、`async` を付けない。基本コースのほかの道筋は、`describe("Alternatives", () => { … })` の中に、外れる前のシーンと分岐のシーンの 2 段の `describe` と、道筋ごとの `it` で置く（4 節。雛形のときには、`Alternatives` を書かない）。`Basics`、`Alternatives`、`should follow the basic course`、`should reach` の文字は、シーンの名前の言葉によらず、この英語。
 - 流すのは、基本コースの初めのシーン。そのシーンが値を受けなければ、引数なしで呼ぶ（置き物を渡すと、型の誤りになる）。
 - 期待の並びは、定義の basics の全部を、書いた順に。終わりは、ゴールが 1 つだけなら、そのゴール（`U.keys.goals.<名前>`）。2 つ以上か、無ければ、置き物 `todo("基本コースのゴール")`（どのゴールかは、定義からは決まらない）。
 - 代替コースとゴールの道筋は、雛形のときには書かない（どこから分かれるかは、定義に無い）。実装のあと、4 節が言う。
@@ -90,32 +90,35 @@ describe(R.lending.keys.returnBook, () => {
 
 - **道筋**: 基本コースの初めのシーンから、線をたどって、**ゴール（goals のシーン）に着くまで**の、シーンの並び（要素は、コースとシーンの名前の組）。ゴールでないシーンで止まる枝（まだガワだけのシーン、読めなかった式の先）は、道筋にしない（書きかけの behavior で、途中までの試験を言わないため）。同じシーンを 2 度通らないものだけ（輪は、1 周めで止める）。数える線は、読めた線だけ（読めなかった式の先は、数えない）。並びは、深さ優先で、線の並び（図と同じ順）。
 - **試験があるか**: 骨組みのファイルのどこかに、要素の数と並びが、その道筋と同じ配列の書き方（`[…]`）があれば、ある。要素は、`keys` からの取り出し（終わりが `.keys.<コース>.<シーン>` か `.keys.<コース>["<シーン>"]` の式）か、シーンの名前の文字。ほかの式（置き物 `todo(…)` など）の入った配列は、数えない。
-- **置く所と名前**（ユーザーの決定。2026-12-17）: 基本コース（basics の全部を順に通り、ゴールに着く、初めの道筋）は、`describe("Basics")` の中の、`describe(U.keys.basics.<初めのシーン>)` の中の、`it("should follow the basic course")`。ほかの道筋は、`describe("Alternatives")` の中の、**分岐のシーン**（その道筋が、基本コースから初めて外れたシーン）の `keys` を名前にした `describe` の中の `it` で、名前は、着くゴールを言う `` `should reach ${U.keys.goals.<ゴール>}` ``（分岐のシーンの名前を、決まりどおり `〜の場合_` で書いていれば、説明に、条件が出る）。同じ分岐のシーンの道筋は、1 つの `describe` にまとめる。
+- **置く所と名前**（ユーザーの決定。2026-12-17）: 基本コース（basics の全部を順に通り、ゴールに着く、初めの道筋）は、`describe("Basics")` の中の、`describe(U.keys.basics.<初めのシーン>)` の中の、`it("should follow the basic course")`。ほかの道筋は、`describe("Alternatives")` の中の、**2 段の `describe`** の中の `it`: 外の段は、**外れる前のシーン**（基本コースの上で、その道筋が外れる、すぐ前のシーン）の `keys`。中の段は、**分岐のシーン**（その道筋が、基本コースから初めて外れたシーン）の `keys`（分岐のシーンの名前を、決まりどおり `〜の場合_` で書いていれば、説明に、条件が出る）。`it` の名前は、着くゴールを言う `` `should reach ${U.keys.goals.<ゴール>}` ``。同じ外れる前のシーンの道筋は、1 つの外の `describe` に、その中で、同じ分岐のシーンの道筋は、1 つの中の `describe` にまとめる。
   - 流すのは、どの道筋も、基本コースの初めのシーンから（途中のシーンからは、流さない。前の処理（トランザクションなど）があるため）。その分岐に落ちるように、前もって仕込むのは、実装者。確かめるのは、道筋の全体（`result.path`）。
-  - 同じ `describe` の中で、名前が重なれば（同じ分岐のシーンに、別の元から入る道筋など）、重なったものの全部に、外れる前のシーンを書き添える（案）: `` `should reach ${ゴール} from ${U.keys.<コース>.<外れる前のシーン>}` ``。それでも重なれば、2 つめから、終わりに ` (2)`、` (3)`。
+  - シーンの全部を入れ子にする形は、取らない（ユーザーと比べた。道筋を、`describe` の連なりと、期待の並びの 2 か所に書くことになり、基本コースにシーンを足すと、下の全部の字下げが動くため）。
+  - 同じ中の `describe` の中で、`it` の名前が重なれば（分岐のあとの道が違って、同じゴールに着く）、2 つめから、終わりに ` (2)`、` (3)`。`from` の書き添えは、やめた（外の段が、元を言う）。
 - **言う文**（ファイルの `[exists]` の行の下。足りないガワと同じ字下げ）:
 
 ```
         [exists]: src/implementation/test/behavior/application/hello.behavior.spec.ts
               [missing]: 試験の無い道筋（describe("Alternatives") に足す）:
-                describe(U.keys.goals.Nobodyの場合_システムは返事をする, () => {
-                  it(`should reach ${U.keys.goals.Nobodyの場合_システムは返事をする} from ${U.keys.basics.システムはユーザ情報を取得する}`, async () => {
-                    const result = await scenario.run(
-                      U.basics.ユーザはHelloを送る(todo("初めのシーンの値")),
-                      todo("アクター")
-                    )
-                    expect(result.path).toEqual([
-                      U.keys.basics.ユーザはHelloを送る,
-                      U.keys.basics.システムはActorを確認する,
-                      U.keys.basics.AuthenticatedUserの場合_システムはトランザクションを開始する,
-                      U.keys.basics.システムはユーザ情報を取得する,
-                      U.keys.goals.Nobodyの場合_システムは返事をする
-                    ])
+                describe(U.keys.basics.システムはユーザ情報を取得する, () => {
+                  describe(U.keys.goals.Nobodyの場合_システムは返事をする, () => {
+                    it(`should reach ${U.keys.goals.Nobodyの場合_システムは返事をする}`, async () => {
+                      const result = await scenario.run(
+                        U.basics.ユーザはHelloを送る(todo("初めのシーンの値")),
+                        todo("アクター")
+                      )
+                      expect(result.path).toEqual([
+                        U.keys.basics.ユーザはHelloを送る,
+                        U.keys.basics.システムはActorを確認する,
+                        U.keys.basics.AuthenticatedUserの場合_システムはトランザクションを開始する,
+                        U.keys.basics.システムはユーザ情報を取得する,
+                        U.keys.goals.Nobodyの場合_システムは返事をする
+                      ])
+                    })
                   })
                 })
 ```
 
-- 見出しの行は、足す所ごとに 1 つ: 基本コースの道筋なら `試験の無い道筋（describe("Basics") に足す）:`、ほかは `試験の無い道筋（describe("Alternatives") に足す）:`（その下に、基本コースは `describe(初めのシーン)` と `it`、ほかは、分岐のシーンごとの `describe` と、その中の、試験の無い道筋の `it` を並べる。同じ分岐のシーンの `describe` が、もうファイルにあっても、同じ形で言う。人が、中の `it` だけを足す。名前の重なりは、ファイルに今ある試験でなく、読んだ道筋の全部で決める）。`describe("Alternatives")` が、まだファイルに無くても、同じ文で言う（人が、まとまりごと足す）。
+- 見出しの行は、足す所ごとに 1 つ: 基本コースの道筋なら `試験の無い道筋（describe("Basics") に足す）:`、ほかは `試験の無い道筋（describe("Alternatives") に足す）:`（その下に、基本コースは `describe(初めのシーン)` と `it`、ほかは、外れる前のシーンの `describe`、その中の分岐のシーンの `describe`、その中の、試験の無い道筋の `it` を並べる。同じ `describe` が、もうファイルにあっても、同じ形で言う。人が、中の `it` だけを足す。名前の重なりは、ファイルに今ある試験でなく、読んだ道筋の全部で決める）。`describe("Alternatives")` が、まだファイルに無くても、同じ文で言う（人が、まとまりごと足す）。
 - **骨組みの置き物が残っているとき**: 基本コースの道筋に試験が無く、ファイルに、終わりの要素だけが置き物（`todo(…)`）で、その前の要素が、道筋のゴールの前までと同じ配列があれば、`it` を足すとは言わず、置き物を書き換えると言う（足すと、同じ名前の `it` が 2 つになる）:
 
 ```
