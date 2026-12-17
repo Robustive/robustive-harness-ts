@@ -202,16 +202,47 @@ export default defineConfig({
 | `rules` | 規約の写し先と、`paths:` の指定（[rules sync、rules check](#rules-syncrules-check-規約の文をプロダクトに写す)） | （引数は無い） |
 | `subjects` | 主語の一覧に足すもの（[シーンの名前の書き方](#シーンの名前の書き方)）。`{ actors, frontend, backend }`（どれも、文字の並び。省ける） | （引数は無い） |
 | `code` | 雛形の置き場と、バックエンドの言語（[scaffold](#scaffold-コードの雛形を作る)、[バックエンドが Java](#scaffoldバックエンドが-java)）。`{ backend, behaviors, backendChoreographies, frontendChoreographies, tests, definitions, java }`（どれも省ける。省けば既定の道。バックエンドは TypeScript） | （引数は無い） |
+| `environments` | 画面のまとまり（Web、スマホなど）ごとの、図の読み方。省ける（[下](#environment-画面のまとまりごとに図を作る)） | `--env`（1 つだけを流す） |
 
 - 道は、設定のファイルのあるフォルダから見たものです。
 - `usecases` がフォルダのときは、直下の `.ts` のうち、定義（`<名前>Scenes` の型）のあるものを `out` に出します。直下のフォルダ（1 段だけ）はドメインとして、`out/<ドメイン>` に出し、`out` に全体の目次を書きます。
 - 入口の例外: `entries` に渡したファイルの中では、処理の外でシーンを作ってよい（`R.<domain>.<usecase>.<コース>.<シーン>(…)` を、その入口から入るシーンとして読みます）。理由を、コメントで書いておけます。
-- 設定のファイルがあるとき、Scenes のファイルを渡すと、そのユースケースだけを流します。一緒に渡せる引数は、`visualize` が Scenes のファイルと `--config`、`update` がそれに `--relayout` と `--accept-regressed`、`check` が Scenes のファイル、`--config`、`--strict` です。ほかの引数を渡すと、引数の誤り（2）です。
+- 設定のファイルがあるとき、Scenes のファイルを渡すと、そのユースケースだけを流します。一緒に渡せる引数は、`visualize` が Scenes のファイルと `--config`、`update` がそれに `--relayout` と `--accept-regressed`、`check` が Scenes のファイル、`--config`、`--strict` です。`environments` があれば、`--env <名前>` も渡せます。ほかの引数を渡すと、引数の誤り（2）です。
 - 知らない欄、型の違う値、必須の欄の不足、読めない設定のファイルも、引数の誤り（2）です。どの欄かを言います。`subjects` で、同じ主語を 2 つの種類に書いたとき（既定の一覧を含めて）も、同じです。
 - 設定のファイルからの import は、`robustive-harness-ts` からのものだけにしてください。
 - 同じ意味の引数で流したときと、図も目次も、1 バイトも違いません。
 
 細かい所は [docs/specifications/config-file.md](docs/specifications/config-file.md) にあります。
+
+#### environment: 画面のまとまりごとに、図を作る
+
+画面のコードが 2 つ以上のまとまり（Web とスマホなど）に分かれ、それぞれが画面の一覧（`Views`）を持つときは、設定のファイルに、まとまりごとの environment を書きます。定義、雛形、規約は 1 つのままで、図だけを、environment ごとに作ります。
+
+```ts
+export default defineConfig({
+  usecases: "src/domain/usecases",
+  source: ["src/implementation"], // どの environment でも読む、共通の層
+  project: "tsconfig.json",
+  out: "diagrams",
+  environments: {
+    web: {
+      source: ["src/presentation/web-frontend"], // 頭の source に、足して読む
+      exclude: ["authentication/signInWithGoogleOnMobile"] // この environment が使わないユースケース
+    },
+    mobile: { source: ["src/presentation/mobile-frontend"], exclude: ["account"] }
+  }
+})
+```
+
+- 鍵が、environment の名前です。小文字の英字で始まり、小文字の英字、数字、`-` だけ（フォルダの名前になります）。1 つ以上。空の `environments: {}` は、引数の誤り（2）です。
+- environment に書けるのは、図を読むための欄だけです: `source`、`entries`（どちらも、頭の欄のあとに足す）、`views`、`trigger`、`navigate`（書けば、頭の欄の代わりに使う）、`exclude`。ほかの欄は、引数の誤り（2）です。`usecases`、`project`、`out`、`maxWidth`、`rules`、`subjects`、`code` は、頭だけに書きます。
+- `exclude`: この environment の図に出さないもの。`"<ドメイン>"` はドメインごと、`"<ドメイン>/<ユースケース>"` はその 1 つ（ドメインの無いユースケースは `"<ユースケース>"`。ユースケースの名前は、定義のファイルの名前から拡張子を除いたもの）。書かなければ、全部が出ます（ユースケースを足せば、何もしなくても、全部の environment に出ます）。定義に無い名前、同じものを 2 度書くこと、全部を外すことは、引数の誤り（2）です。
+- 出し先: environment ごとに `<out>/<名前>` の下に、environment の無いときと同じ形で出します（`diagrams/web/messaging/…`、全体の目次は `diagrams/web/README.md`）。`<out>/README.md` は、environment の目次へのリンクを、設定に書いた順に並べるだけの、まとめの目次になります。`visualize` と `update` が書きます（`--env` で 1 つだけを流したときも、全部の environment を並べます）。`check` は、無い・違うときに知らせます（落としません。`--strict` は 1）。
+- `visualize`、`update`、`check` は、全部の environment を、設定に書いた順に流します。environment ごとに、見出しの 1 行（`environment: <名前>`）を出してから、今までの出力を出します。終わりの符号は、いちばん大きいものです。1 つが誤りで止まっても、残りを流します。端末での `update` の「書く前に訊く」は、environment ごとです。`--env <名前>` で、1 つだけを流します（設定に無い名前、`environments` の無い設定での `--env` は、引数の誤り 2）。Scenes のファイルを渡したときは、そのユースケースを、外していない environment の全部で流します。
+- `check` が見る、規約の写しと、中立の形と Java の生成物（バックエンドが Java のとき）は、environment ごとに繰り返さず、1 回だけ見ます。
+- `scaffold`、`rules sync`、`rules check` は、environment を見ません（`--env` は、引数の誤り 2）。
+- `environments` の無い設定は、今までと、1 バイトも違わない動きです。
+- `environments` を足す前に `<out>` の直下にあった図と目次は、道具は消しません。人が消してください（`<out>/README.md` は、まとめの目次に置き換わります）。
 
 ### rules sync、rules check: 規約の文をプロダクトに写す
 

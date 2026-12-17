@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync, statSync } from "node:fs"
-import { join } from "node:path"
+import { basename, extname, join } from "node:path"
 import { runInThisContext } from "node:vm"
 import ts from "typescript"
 import * as api from "../config.js"
@@ -31,6 +31,7 @@ const TYPE_NAMES: readonly string[] = [
   "RobustiveCodeTests",
   "RobustiveConfig",
   "RobustiveEntry",
+  "RobustiveEnvironment",
   "RobustiveRules",
   "RobustiveSubjects"
 ]
@@ -167,7 +168,8 @@ const FIELDS = [
   "views",
   "rules",
   "subjects",
-  "code"
+  "code",
+  "environments"
 ] as const
 const ENTRY_FIELDS = ["boundary", "actor", "files"] as const
 const RULES_FIELDS = ["out", "paths"] as const
@@ -234,26 +236,7 @@ export function validateConfig(value: unknown, path: string): RobustiveConfig {
   ) {
     throw fail("maxWidth は、0 以上の整数")
   }
-  if (v.entries !== undefined) {
-    if (!Array.isArray(v.entries)) throw fail("entries は、{ boundary, actor, files } の並び")
-    v.entries.forEach((entry: unknown, i: number) => {
-      const name = `entries[${i}]`
-      if (!isObject(entry)) throw fail(`${name} は、{ boundary, actor, files } のオブジェクト`)
-      for (const key of Object.keys(entry).sort()) {
-        if (!(ENTRY_FIELDS as readonly string[]).includes(key)) {
-          throw fail(`知らない欄: ${name}.${key}`)
-        }
-      }
-      for (const key of ENTRY_FIELDS) {
-        if (entry[key] === undefined) throw fail(`必須の欄 ${name}.${key} が無い`)
-      }
-      if (!isText(entry.boundary)) throw fail(`${name}.boundary は、文字（バウンダリの名前）`)
-      if (!isText(entry.actor)) throw fail(`${name}.actor は、文字（アクターの名前）`)
-      if (!isTextList(entry.files)) {
-        throw fail(`${name}.files は、ファイルかフォルダの並び（文字の配列）`)
-      }
-    })
-  }
+  if (v.entries !== undefined) validateEntries(v.entries, "entries", fail)
   if (v.rules !== undefined) {
     if (!isObject(v.rules)) throw fail("rules は、{ out, paths } のオブジェクト")
     const rules = v.rules
@@ -386,7 +369,99 @@ export function validateConfig(value: unknown, path: string): RobustiveConfig {
       }
     }
   }
+  if (v.environments !== undefined) validateEnvironments(v.environments, fail)
   return value as unknown as RobustiveConfig
+}
+
+/** 入口の並び（頭の entries と、environment の entries）を確かめる。field は、言うときの欄の名前 */
+function validateEntries(
+  entries: unknown,
+  field: string,
+  fail: (message: string) => ConfigError
+): void {
+  if (!Array.isArray(entries)) throw fail(`${field} は、{ boundary, actor, files } の並び`)
+  entries.forEach((entry: unknown, i: number) => {
+    const name = `${field}[${i}]`
+    if (!isObject(entry)) throw fail(`${name} は、{ boundary, actor, files } のオブジェクト`)
+    for (const key of Object.keys(entry).sort()) {
+      if (!(ENTRY_FIELDS as readonly string[]).includes(key)) {
+        throw fail(`知らない欄: ${name}.${key}`)
+      }
+    }
+    for (const key of ENTRY_FIELDS) {
+      if (entry[key] === undefined) throw fail(`必須の欄 ${name}.${key} が無い`)
+    }
+    if (!isText(entry.boundary)) throw fail(`${name}.boundary は、文字（バウンダリの名前）`)
+    if (!isText(entry.actor)) throw fail(`${name}.actor は、文字（アクターの名前）`)
+    if (!isTextList(entry.files)) {
+      throw fail(`${name}.files は、ファイルかフォルダの並び（文字の配列）`)
+    }
+  })
+}
+
+/** environment に書ける欄（SPEC 8.2.1 節。図を読むためのものだけ） */
+const ENVIRONMENT_FIELDS = ["source", "entries", "views", "trigger", "navigate", "exclude"] as const
+/** environment の名前（フォルダの名前になる） */
+const ENVIRONMENT_NAME = /^[a-z][a-z0-9-]*$/
+
+/**
+ * environments を確かめる（SPEC 8.2.1 節）。名前の形、空、知らない欄、型の違う値。exclude が定義に無い名前かは、
+ * 定義のファイルを探してから分かるので、ここでは見ない（excludedGroups）
+ */
+function validateEnvironments(value: unknown, fail: (message: string) => ConfigError): void {
+  if (!isObject(value)) {
+    throw fail(
+      "environments は、environment の名前から、{ source, entries, views, trigger, navigate, exclude } への表"
+    )
+  }
+  const names = Object.keys(value)
+  if (names.length === 0) throw fail("environments が空（environment を 1 つ以上書く）")
+  for (const name of names) {
+    if (!ENVIRONMENT_NAME.test(name)) {
+      throw fail(
+        `environment の名前 ${name} が、形に合わない（小文字の英字で始まり、小文字の英字、数字、- だけ）`
+      )
+    }
+    const field = `environments.${name}`
+    const env = value[name]
+    if (!isObject(env)) {
+      throw fail(`${field} は、{ ${ENVIRONMENT_FIELDS.join(", ")} } のオブジェクト`)
+    }
+    for (const key of Object.keys(env).sort()) {
+      if (!(ENVIRONMENT_FIELDS as readonly string[]).includes(key)) {
+        throw fail(
+          (FIELDS as readonly string[]).includes(key)
+            ? `${field}.${key} は、environment に書けない（頭にだけ書く。environment に書けるのは、${ENVIRONMENT_FIELDS.join("、")}）`
+            : `知らない欄: ${field}.${key}`
+        )
+      }
+    }
+    if (env.source !== undefined && !isTextList(env.source)) {
+      throw fail(`${field}.source は、フォルダかファイルの並び（文字の配列）`)
+    }
+    if (env.entries !== undefined) validateEntries(env.entries, `${field}.entries`, fail)
+    for (const key of ["trigger", "navigate", "views"] as const) {
+      if (env[key] !== undefined && !isText(env[key]))
+        throw fail(`${field}.${key} は、文字（名前）`)
+    }
+    if (env.exclude !== undefined) {
+      if (!isTextList(env.exclude)) {
+        throw fail(
+          `${field}.exclude は、"<ドメイン>" か "<ドメイン>/<ユースケース>" の並び（文字の配列）`
+        )
+      }
+      const seen = new Set<string>()
+      for (const item of env.exclude) {
+        if (!/^[^/]+(\/[^/]+)?$/.test(item)) {
+          throw fail(
+            `${field}.exclude の ${item} が、形に合わない（"<ドメイン>" か "<ドメイン>/<ユースケース>"）`
+          )
+        }
+        if (seen.has(item)) throw fail(`${field}.exclude に、${item} が 2 度ある`)
+        seen.add(item)
+      }
+    }
+  }
 }
 
 /** 設定のファイルを読んで、確かめる */
@@ -466,4 +541,47 @@ export function configGroups(usecases: string | readonly string[], out: string):
     throw new ConfigError(`usecases（${usecases}）に、定義のあるファイルが無い`)
   }
   return groups
+}
+
+/** 組の、ドメインの名前（usecases のフォルダの直下のフォルダ）。ドメインの無い組は null */
+export const domainOf = (group: ConfigGroup): string | null =>
+  group.root === null ? null : basename(group.out)
+
+/** ユースケースの名前（定義のファイルの名前から、拡張子を除いたもの。SPEC 8.2.1 節） */
+export const usecaseNameOf = (file: string): string => basename(file, extname(file))
+
+/**
+ * environment の exclude（SPEC 8.2.1 節）を当てて、外したユースケースを除いた組を返す（ファイルの無くなった組は、除く）。
+ * `"<ドメイン>"` は、そのドメインの全部。`"<ドメイン>/<ユースケース>"` は、その 1 つ。ドメインの無いユースケースは
+ * `"<ユースケース>"`。定義に無い名前と、全部を外すことは、誤り。field は、言うときの欄の名前（`<設定>: environments.web`）
+ */
+export function excludedGroups(
+  groups: readonly ConfigGroup[],
+  exclude: readonly string[],
+  field: string
+): ConfigGroup[] {
+  const keyOf = (g: ConfigGroup, file: string): string => {
+    const domain = domainOf(g)
+    return domain === null ? usecaseNameOf(file) : `${domain}/${usecaseNameOf(file)}`
+  }
+  const domains = new Set(groups.flatMap((g) => domainOf(g) ?? []))
+  const usecases = new Set(groups.flatMap((g) => g.files.map((f) => keyOf(g, f))))
+  for (const item of exclude) {
+    if (item.includes("/") ? !usecases.has(item) : !domains.has(item) && !usecases.has(item)) {
+      throw new ConfigError(
+        `${field}.exclude の ${item} は、定義に無い（${item.includes("/") ? "ユースケース" : "ドメインも、ユースケースも"}無い）`
+      )
+    }
+  }
+  const out = groups
+    .map((g) => ({
+      ...g,
+      files: g.files.filter((f) => {
+        const domain = domainOf(g)
+        return !exclude.includes(keyOf(g, f)) && (domain === null || !exclude.includes(domain))
+      })
+    }))
+    .filter((g) => g.files.length > 0)
+  if (out.length === 0) throw new ConfigError(`${field}.exclude が、全部のユースケースを外している`)
+  return out
 }

@@ -98,4 +98,11 @@ code: {
 - **命令**: `visualize`、`update`、`check` は、environment ごとに、見出しの 1 行（`environment: <名前>`）を出してから、今までの出力を出す。終わりの符号は、いちばん大きいもの。1 つが誤りで止まっても、残りを流す（`update` の、端末での「書く前に訊く」は、environment ごと）。`--env <名前>` は、1 つだけ（設定に無い名前、`environments` の無い設定での `--env` は、使い方の誤り 2）。Scenes のファイルを渡したときは、そのユースケースを、外していない environment の全部で流す。
 - **`scaffold`、`rules sync`、`rules check`**: environment を見ない。`check` が見る、規約の写しと、中立の形と Java の生成物は、1 回だけ見る（environment ごとに繰り返さない）。
 - **移すとき**: `environments` を足す前に `<out>` の直下にあった図と目次は、道具は消さない。人が消す（`<out>/README.md` は、まとめの目次に置き換わる）。
+- **作りで決めた細かい所（案）**:
+  - まとめの目次は、全部の environment を流したあとに書く。`<out>` に、印の無い `README.md` があれば、書き換えずに警告する（全体の目次と同じ）。`check` の知らせは、`まとめの目次が無い`／`まとめの目次が、設定の environments と違う`。端末の `update` で、全部の environment の書き換えを断ったときは、まとめの目次も書かない。
+  - `exclude` に、`"account"` と `"account/signIn"` を両方書くのは、通す（同じ文字の 2 度書きだけが、誤り）。定義に無い名前と、全部を外すことの検査は、`--env` で 1 つだけを流すときも、全部の environment に行う。
+  - Scenes のファイルを渡し、それを外してある environment は、見出しも出さずに飛ばす。流す environment が 1 つも残らなければ、使い方の誤り（2）。
+  - 頭だけの欄を environment に書いたら、`environments.<名前>.<欄> は、environment に書けない` と言う（知らない欄とは、分ける）。
+  - `--env` は 1 回だけ（`--env=<名前>` の形も読む）。
+  - `check --strict` の「まだ書いていない」の数は、environment ごとに数えて足す（共通の層の印は、environment の数だけ重なる）。
 

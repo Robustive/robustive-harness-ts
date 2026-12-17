@@ -36,6 +36,7 @@ import {
   previousLayoutOf,
   readDiagramData,
   buildRootToc,
+  buildEnvironmentsToc,
   buildToc,
   formatStampTime,
   isToc,
@@ -76,8 +77,14 @@ import {
   type DiagramCommand
 } from "./diagramCommands.js"
 import { readCode, type CodeResult, type UnreadReason, type UnreadSceneCall } from "./read/code.js"
-import { CONFIG_FILE, ConfigError, configGroups, loadConfig } from "./read/config.js"
-import type { RobustiveConfig } from "./config.js"
+import {
+  CONFIG_FILE,
+  ConfigError,
+  configGroups,
+  excludedGroups,
+  loadConfig
+} from "./read/config.js"
+import type { RobustiveConfig, RobustiveEnvironment } from "./config.js"
 import { parseEntrySpec, readEntries, type EntrySpec } from "./read/entries.js"
 import { readTypeEntities } from "./read/entities.js"
 import { loadProject, type Project } from "./read/project.js"
@@ -115,7 +122,7 @@ export const USAGE = `使い方: robustive visualize <Scenes のファイル…>
                    [--root <フォルダ>] [--entry "<バウンダリ>=<アクター>:<ファイルかフォルダ>"]…
         robustive update <visualize と同じ引数> [--relayout] [--accept-regressed]
         robustive check <visualize と同じ引数> [--strict]
-        robustive visualize|update|check [<Scenes のファイル…>] [--config <設定のファイル>]
+        robustive visualize|update|check [<Scenes のファイル…>] [--config <設定のファイル>] [--env <名前>]
                    [--relayout、--accept-regressed（update だけ）] [--strict（check だけ）]
         robustive rules sync|check [--config <設定のファイル>]
         robustive scaffold [<Scenes のファイル…>] [--config <設定のファイル>]
@@ -165,6 +172,8 @@ export const USAGE = `使い方: robustive visualize <Scenes のファイル…>
                                  ほかの引数の代わりに、それを使う（一緒に渡せるのは、Scenes のファイル、update の
                                  --relayout と --accept-regressed、check の --strict だけ。Scenes のファイルを渡せば、
                                  そのシナリオだけを流す）
+  --env <名前>                   設定の environments（画面のまとまりごとの図の読み方）のうち、1 つだけを流す。渡さなければ、
+                                 全部の environment を、設定に書いた順に流す（図は <out>/<名前> に出す）
 
 図を見る・直す（図のファイルだけを読む）:
 ${DIAGRAM_USAGE}`
@@ -451,12 +460,7 @@ function runDiagrams(command: DiagramsCommand, args: readonly string[], io: Io):
   const strict = args.includes("--strict")
   const accept = args.includes("--accept-regressed")
   const rest = args.filter((a) => a !== "--strict" && a !== "--accept-regressed")
-  let parsed: {
-    runs: readonly GenerateOptions[]
-    rules: readonly RulesTarget[]
-    named: boolean
-    java: JavaSetting | null
-  }
+  let parsed: ParsedOptions
   try {
     if (strict && command !== "check") {
       throw new UsageError("--strict は、check だけに渡せる")
@@ -479,22 +483,46 @@ function runDiagrams(command: DiagramsCommand, args: readonly string[], io: Io):
     }
     throw e
   }
-  if (command === "visualize") return visualize(parsed.runs, parsed.named, io)
-  if (command === "update") return update(parsed.runs, accept, io)
+  const envs = parsed.environments
+  if (command === "visualize" || command === "update") {
+    if (envs === null) {
+      return command === "visualize"
+        ? visualize(parsed.runs, parsed.named, io)
+        : update(parsed.runs, accept, io).code
+    }
+    // environment ごとに、見出しの 1 行を出してから、今までどおりに流す（SPEC 8.2.1 節）。終わりの符号は、いちばん大きいもの
+    let code = 0
+    let declined = 0
+    for (const env of envs.runs) {
+      io.stdout(`environment: ${env.name}\n`)
+      if (command === "visualize") {
+        code = Math.max(code, visualize(env.runs, parsed.named, io))
+      } else {
+        const r = update(env.runs, accept, io)
+        code = Math.max(code, r.code)
+        if (r.declined) declined++
+      }
+    }
+    // まとめの目次（--env で 1 つだけを流したときも、全部の environment を並べる）。端末で、全部の environment の書き換えを
+    // 断ったときは、書かない
+    if (declined < envs.runs.length) writeEnvironmentsToc(envs.out, envs.names, io)
+    return code
+  }
 
   // 設定のファイルで、ドメインごとに分けたときは、組ごとに流す（引数で、ドメインごとに流すのと同じ）。全部を流してから、符号を決める
-  let code = 0
-  const { runs, rules } = parsed
-  const labels = new Set<DiffLabel>()
-  let tocDiffers = false
-  let pending = 0
-  for (const options of runs) {
-    const r = check(options, io)
-    for (const l of r.labels) labels.add(l)
-    if (r.tocDiffers) tocDiffers = true
-    pending += r.pending
-    code = Math.max(code, r.code)
+  const { rules } = parsed
+  const total: CheckTotal = { code: 0, labels: new Set(), tocDiffers: false, pending: 0 }
+  if (envs === null) {
+    checkRuns(parsed.runs, total, io)
+  } else {
+    for (const env of envs.runs) {
+      io.stdout(`environment: ${env.name}\n`)
+      checkRuns(env.runs, total, io)
+    }
+    if (checkEnvironmentsToc(envs.out, envs.names, io)) total.tocDiffers = true
   }
+  let code = total.code
+  const { labels, tocDiffers, pending } = total
   // check は、規約の写しも見る（SPEC 8.3 節）。設定に rules があるか、既定の写し先に写しがあるときだけ。言語ごとに
   // （Java の写しは、code.backend が "java" のときだけ）
   for (const target of rules) {
@@ -528,6 +556,25 @@ function runDiagrams(command: DiagramsCommand, args: readonly string[], io: Io):
   }
   // check は、訊かない（作り直すのは update。SPEC 8.4 節、8.5 節）
   return code
+}
+
+/** check の、全部の組を合わせた結果（--strict に使う） */
+interface CheckTotal {
+  code: number
+  readonly labels: Set<DiffLabel>
+  tocDiffers: boolean
+  pending: number
+}
+
+/** check を、組ごとに流し、結果を total に足す */
+function checkRuns(runs: readonly GenerateOptions[], total: CheckTotal, io: Io): void {
+  for (const options of runs) {
+    const r = check(options, io)
+    for (const l of r.labels) total.labels.add(l)
+    if (r.tocDiffers) total.tocDiffers = true
+    total.pending += r.pending
+    total.code = Math.max(total.code, r.code)
+  }
 }
 
 /** 規約の写し先（SPEC 8.3 節）。言語ごとに 1 つ */
@@ -622,6 +669,9 @@ function runRules(args: readonly string[], io: Io): number {
     }
     const found = findConfig(rest, io)
     const other = found.rest[0]
+    if (other === "--env" || other?.startsWith("--env=") === true) {
+      throw new UsageError("rules は、environment を見ないので、--env は渡せない")
+    }
     if (other !== undefined)
       throw new UsageError(`知らない引数: ${other}（rules は --config だけ）`)
     targets = rulesTargetsOf(
@@ -687,27 +737,75 @@ function findConfig(
   return { configPath, rest }
 }
 
+/** 1 つの environment の、流す組（SPEC 8.2.1 節） */
+interface EnvironmentRun {
+  readonly name: string
+  readonly runs: readonly GenerateOptions[]
+}
+
+/** 引数と設定から決めた、流すもの */
+interface ParsedOptions {
+  /** environment の無いときの、流す組（environment のあるときは、空） */
+  readonly runs: readonly GenerateOptions[]
+  readonly rules: readonly RulesTarget[]
+  readonly named: boolean
+  readonly java: JavaSetting | null
+  /**
+   * 設定に environments があるとき: まとめの目次を書くフォルダ（設定の out）、全部の environment の名前（設定に書いた順）、
+   * 流す environment（--env なら 1 つ）。無ければ null
+   */
+  readonly environments: {
+    readonly out: string
+    readonly names: readonly string[]
+    readonly runs: readonly EnvironmentRun[]
+  } | null
+}
+
+/** `--env <名前>`（`--env=<名前>`）を取り出す（SPEC 8.2.1 節）。無ければ env は null。rest は、ほかの引数 */
+function takeEnv(args: readonly string[]): { env: string | null; rest: string[] } {
+  let env: string | null = null
+  const rest: string[] = []
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i] ?? ""
+    let value: string | undefined
+    if (arg === "--env") {
+      value = args[i + 1]
+      i++
+    } else if (arg.startsWith("--env=")) {
+      value = arg.slice("--env=".length)
+    } else {
+      rest.push(arg)
+      continue
+    }
+    if (value === undefined || value === "" || value.startsWith("--")) {
+      throw new UsageError("--env に、値が無い")
+    }
+    if (env !== null) throw new UsageError("--env が 2 つある")
+    env = value
+  }
+  return { env, rest }
+}
+
 /**
  * 引数から、流す組と、規約の写し先を作る。設定のファイルがあれば、それから作る（SPEC 8.2 節）。
- * 無ければ、今までどおり、引数だけから 1 組
+ * 無ければ、今までどおり、引数だけから 1 組。設定に environments があれば、environment ごとに組を作る（SPEC 8.2.1 節）
  */
-function optionsOf(
-  args: readonly string[],
-  io: Io
-): {
-  runs: GenerateOptions[]
-  rules: RulesTarget[]
-  named: boolean
-  java: JavaSetting | null
-} {
-  const { configPath, rest } = findConfig(args, io)
+function optionsOf(args: readonly string[], io: Io): ParsedOptions {
+  const taken = takeEnv(args)
+  const { configPath, rest } = findConfig(taken.rest, io)
   if (configPath === null) {
+    if (taken.env !== null) {
+      throw new UsageError(
+        "--env は、設定のファイルの environments と一緒に使う（設定のファイルが無い）"
+      )
+    }
     // 引数だけで流すときは、Scenes のファイルを必ず渡すので、名指し（SPEC 8.5 節）
     return {
       runs: [parseGenerateArgs(rest)],
       rules: rulesTargetsOf(null, null, io),
       named: true,
-      java: null
+      java: null,
+      environments: null
     }
   }
 
@@ -734,11 +832,53 @@ function optionsOf(
   }
   const config = loadConfig(configPath)
   const java = javaSettingOf(configPath, config)
+  const environments = config.environments
+  if (environments === undefined) {
+    if (taken.env !== null) {
+      throw new UsageError(`${configPath} に environments が無いので、--env は渡せない`)
+    }
+    return {
+      runs: configRuns(configPath, config, given, relayout, java),
+      rules: rulesTargetsOf(configPath, config, io),
+      named: given.length > 0,
+      java,
+      environments: null
+    }
+  }
+  const names = Object.keys(environments)
+  if (taken.env !== null && !names.includes(taken.env)) {
+    throw new UsageError(
+      `--env の ${taken.env} は、${configPath} の environments に無い（${names.join("、")}）`
+    )
+  }
+  // 全部の environment の組を作る（exclude の誤りは、--env で 1 つだけを流すときも、全部を見る）
+  const all = names.map((name) => ({
+    name,
+    runs: configRuns(configPath, config, given, relayout, java, {
+      name,
+      ...(environments[name] ?? {})
+    })
+  }))
+  // Scenes のファイルを渡したときは、そのユースケースを、外していない environment の全部で流す
+  const runs = all.filter((e) => (taken.env === null || e.name === taken.env) && e.runs.length > 0)
+  if (runs.length === 0) {
+    throw new UsageError(
+      taken.env === null
+        ? "渡した Scenes のファイルのユースケースは、どの environment でも、exclude で外してある"
+        : `渡した Scenes のファイルのユースケースは、environment ${taken.env} の exclude で外してある`
+    )
+  }
+  const base = relative(process.cwd(), dirname(resolve(configPath)))
   return {
-    runs: configRuns(configPath, config, given, relayout, java),
+    runs: [],
     rules: rulesTargetsOf(configPath, config, io),
     named: given.length > 0,
-    java
+    java,
+    environments: {
+      out: isAbsolute(config.out) ? config.out : join(base, config.out),
+      names,
+      runs
+    }
   }
 }
 
@@ -748,23 +888,36 @@ function configRuns(
   config: RobustiveConfig,
   given: readonly string[],
   relayout: boolean,
-  java: JavaSetting | null
+  java: JavaSetting | null,
+  env: (RobustiveEnvironment & { readonly name: string }) | null = null
 ): GenerateOptions[] {
   const base = relative(process.cwd(), dirname(resolve(configPath)))
   const pathOf = (p: string): string => (isAbsolute(p) ? p : join(base, p))
-  const sources = (config.source ?? []).map(pathOf)
+  // environment の source と entries は、頭のものに足す。views、trigger、navigate は、あれば代わりに使う（SPEC 8.2.1 節）
+  const sources = [...(config.source ?? []), ...(env?.source ?? [])].map(pathOf)
+  const trigger = env?.trigger ?? config.trigger
+  const navigate = env?.navigate ?? config.navigate
+  const views = env?.views ?? config.views
   if (
     sources.length === 0 &&
-    (config.trigger !== undefined || config.navigate !== undefined || config.views !== undefined)
+    (trigger !== undefined || navigate !== undefined || views !== undefined)
   ) {
-    throw new UsageError(`${configPath}: trigger、navigate、views は、source と一緒に使う`)
+    throw new UsageError(
+      `${configPath}: ${env === null ? "" : `environments.${env.name}: `}trigger、navigate、views は、source と一緒に使う`
+    )
   }
   const usecases =
     typeof config.usecases === "string" ? pathOf(config.usecases) : config.usecases.map(pathOf)
-  let groups = configGroups(usecases, pathOf(config.out))
+  // environment の根は <out>/<名前>（その下は、environment の無いときと同じ形）
+  const out = env === null ? pathOf(config.out) : join(pathOf(config.out), env.name)
+  let groups = configGroups(usecases, out)
+  const all = new Set(groups.flatMap((g) => g.files.map((f) => resolve(f))))
+  // この environment が使わないユースケースを外す（定義に無い名前、全部を外すことは、誤り）
+  if (env?.exclude !== undefined) {
+    groups = excludedGroups(groups, env.exclude, `${configPath}: environments.${env.name}`)
+  }
   // Scenes のファイルを渡せば、そのユースケースだけ（設定の usecases に無いファイルは、誤り）
   if (given.length > 0) {
-    const all = new Set(groups.flatMap((g) => g.files.map((f) => resolve(f))))
     for (const f of given) {
       if (!all.has(resolve(f))) throw new UsageError(`${f} は、設定の usecases に無い`)
     }
@@ -773,7 +926,7 @@ function configRuns(
       .map((g) => ({ ...g, files: g.files.filter((f) => wanted.has(resolve(f))) }))
       .filter((g) => g.files.length > 0)
   }
-  const entries: EntrySpec[] = (config.entries ?? []).flatMap((e) =>
+  const entries: EntrySpec[] = [...(config.entries ?? []), ...(env?.entries ?? [])].flatMap((e) =>
     e.files.map((f) => ({ boundary: e.boundary, actor: e.actor, path: pathOf(f) }))
   )
   // 全体の目次は、ドメインの組の、終わりの 1 つで書く（引数で、ドメインごとに --root を渡して流したときと、同じ中身）
@@ -783,9 +936,9 @@ function configRuns(
     out: g.out,
     sources,
     project: config.project === undefined ? null : pathOf(config.project),
-    trigger: config.trigger ?? "trigger",
-    navigate: config.navigate ?? "navigateTo",
-    views: config.views ?? "Views",
+    trigger: trigger ?? "trigger",
+    navigate: navigate ?? "navigateTo",
+    views: views ?? "Views",
     maxWidth: config.maxWidth ?? DEFAULT_MAX_WIDTH,
     relayout,
     root: i === lastRooted ? g.root : null,
@@ -1271,6 +1424,48 @@ function checkRootToc(root: string, io: Io): boolean {
   return false
 }
 
+/**
+ * まとめの目次（environment のあるときの `<out>/README.md`。SPEC 8.2.1 節）を書く。中身が同じなら書かない。
+ * 印の無い README.md は、人の文書なので、書き換えずに警告する
+ */
+function writeEnvironmentsToc(out: string, names: readonly string[], io: Io): void {
+  const path = join(out, TOC_FILE)
+  const previous = existsSync(path) ? readFileSync(path, "utf8") : null
+  if (previous !== null && !isToc(previous)) {
+    io.stderr(`警告: ${path}: 目次の印の無い ${TOC_FILE} があるので、まとめの目次を書かない\n`)
+    return
+  }
+  const text = buildEnvironmentsToc(names)
+  if (previous !== null && withCurrentMark(previous) === text) return
+  mkdirSync(out, { recursive: true })
+  writeFileSync(path, text, "utf8")
+  io.stdout(`作った: ${path}\n`)
+}
+
+/**
+ * まとめの目次を見る（SPEC 8.2.1 節）。無い、違う、は、1 行で知らせる（落とさない）。印の無い README.md は、警告だけ。
+ * 無いか、違えば true を返す（check --strict が落とす）
+ */
+function checkEnvironmentsToc(out: string, names: readonly string[], io: Io): boolean {
+  const path = join(out, TOC_FILE)
+  if (!existsSync(path)) {
+    io.stderr(`知らせ: ${path}: まとめの目次が無い（robustive update で作る）\n`)
+    return true
+  }
+  const text = readFileSync(path, "utf8")
+  if (!isToc(text)) {
+    io.stderr(`警告: ${path}: 目次の印の無い ${TOC_FILE} なので、まとめの目次を見ない\n`)
+    return false
+  }
+  if (withCurrentMark(text) !== buildEnvironmentsToc(names)) {
+    io.stderr(
+      `知らせ: ${path}: まとめの目次が、設定の environments と違う（robustive update で作り直す）\n`
+    )
+    return true
+  }
+  return false
+}
+
 /** 基準の図の、読めた 1 つ */
 interface BaselineFile {
   readonly fileName: string
@@ -1584,7 +1779,7 @@ interface UpdatePlan {
  * （accept なら、書き換える）。1 つでも止めたら 1。端末（io.ask）では、書き換える前に訊く（書き換えるものが無ければ、
  * 訊かない）。図の無いシナリオも作る。もう作らない図を消すのは、書き換えたシナリオの分だけ
  */
-function update(runs: readonly GenerateOptions[], accept: boolean, io: Io): number {
+function update(runs: readonly GenerateOptions[], accept: boolean, io: Io): UpdateOutcome {
   let code = 0
   const plans: UpdatePlan[] = []
   for (const options of runs) {
@@ -1664,7 +1859,9 @@ function update(runs: readonly GenerateOptions[], accept: boolean, io: Io): numb
         (p.options.root !== null && rootTocWouldChange(p.options.root))
     )
   // 端末では、書き換える前に訊く。n なら、書き換えずに 0
-  if (changes && io.ask !== undefined && !yes(io.ask(REGENERATE_QUESTION))) return code
+  if (changes && io.ask !== undefined && !yes(io.ask(REGENERATE_QUESTION))) {
+    return { code, declined: true }
+  }
 
   const stampOf = stamper(io)
   for (const { options, writes, warnings, blocked } of plans) {
@@ -1679,7 +1876,13 @@ function update(runs: readonly GenerateOptions[], accept: boolean, io: Io): numb
     io.stderr(`直し方: 実装を直す。分かっていて通すなら、--accept-regressed を付けて流す\n`)
     code = 1
   }
-  return code
+  return { code, declined: false }
+}
+
+/** update の結果（終わりの符号と、端末で、書き換えを断ったか） */
+interface UpdateOutcome {
+  readonly code: number
+  readonly declined: boolean
 }
 
 /** check の結果（終わりの符号と、出たラベル。--strict に使う） */
@@ -1872,6 +2075,9 @@ function runScaffold(args: readonly string[], io: Io): number {
     }
     const given: string[] = []
     for (const arg of rest) {
+      if (arg === "--env" || arg.startsWith("--env=")) {
+        throw new UsageError("scaffold は、environment を見ないので、--env は渡せない")
+      }
       if (arg.startsWith("-")) {
         throw new UsageError(
           `知らない引数: ${arg}（scaffold は、Scenes のファイルと --config だけ）`

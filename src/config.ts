@@ -97,6 +97,28 @@ export interface RobustiveCode {
   readonly tests?: RobustiveCodeTests | "beside"
 }
 
+/**
+ * 画面のまとまり（Web、スマホなど）ごとの、図の読み方（SPEC 8.2.1 節）。図は `<out>/<environment の名前>` に出す。
+ * 道は、設定のファイルのあるフォルダから見たもの
+ */
+export interface RobustiveEnvironment {
+  /** 頭の `source` のあとに、足して読むフォルダかファイル */
+  readonly source?: readonly string[]
+  /** 頭の `entries` のあとに、足す入口 */
+  readonly entries?: readonly RobustiveEntry[]
+  /** 画面の一覧の値の名前。書けば、頭の `views` の代わりに使う */
+  readonly views?: string
+  /** 始める関数の名前。書けば、頭の `trigger` の代わりに使う */
+  readonly trigger?: string
+  /** 移る関数の名前。書けば、頭の `navigate` の代わりに使う */
+  readonly navigate?: string
+  /**
+   * この environment の図に出さないもの。`"<ドメイン>"`（ドメインごと）か、`"<ドメイン>/<ユースケース>"`（ドメインの無い
+   * ユースケースは `"<ユースケース>"`）。書かなければ、全部が出る
+   */
+  readonly exclude?: readonly string[]
+}
+
 /** 設定。道は、設定のファイルのあるフォルダから見たもの */
 export interface RobustiveConfig {
   /**
@@ -126,6 +148,11 @@ export interface RobustiveConfig {
   readonly subjects?: RobustiveSubjects
   /** 雛形の置き場と、バックエンドの言語（`robustive scaffold`）。省ける（既定の道を使う。バックエンドは TypeScript） */
   readonly code?: RobustiveCode
+  /**
+   * 画面のまとまりごとの、図の読み方（鍵が名前。小文字の英字で始まり、小文字の英字、数字、`-` だけ）。書けば、
+   * visualize、update、check は、environment ごとに、`<out>/<名前>` へ図を作る。省ける
+   */
+  readonly environments?: Readonly<Record<string, RobustiveEnvironment>>
 }
 
 /** 設定を、そのまま返す（型の検査のため） */

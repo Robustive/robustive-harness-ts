@@ -386,6 +386,17 @@ export function buildRootToc(folders: readonly RootTocFolder[]): string {
   return lines.join("\n")
 }
 
+/**
+ * まとめの目次（environment のあるときの `<out>/README.md`。SPEC 8.2.1 節）。印、見出し、environment ごとに、その全体の
+ * 目次へのリンクを 1 行（渡した順。設定に書いた順）。日時などは書かない（同じ設定からは、1 バイトも違わない）
+ */
+export function buildEnvironmentsToc(environments: readonly string[]): string {
+  const lines: string[] = [TOC_MARK, "# ロバストネス図", ""]
+  for (const name of environments) lines.push(`- ${link(name, TOC_FILE, name)}`)
+  lines.push("")
+  return lines.join("\n")
+}
+
 /** 何も作り直さない（警告は、全部を、今の目次から引き継ぐ） */
 const KEEP_WARNINGS: TocWarnings = { regenerated: new Set(), lines: [] }
 

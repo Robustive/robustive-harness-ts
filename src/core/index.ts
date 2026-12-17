@@ -133,6 +133,7 @@ export {
 } from "./ends.js"
 export {
   buildRootToc,
+  buildEnvironmentsToc,
   type RootTocFolder,
   buildToc,
   formatStampTime,

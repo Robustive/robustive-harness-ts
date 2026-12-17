@@ -1,6 +1,6 @@
 # TASK-TREE
 
-最終更新: 2026-12-17（設定のファイルの environment が決まり、仕様を書いた（T-8.10）。実装は、これから）
+最終更新: 2026-12-17（設定のファイルの environment を実装した（T-8.10））
 
 状態: `[ ]` 未着手、`[~]` 進行中、`[x]` 完了、`[?]` ユーザーの確かめ待ち。節の番号は、`docs/SPEC.md` の節。作業の仕方の学びは `docs/LESSONS.md`、直ったが説明できていないことは `docs/UNRESOLVED.md` に書く（ここには溜めない）。
 
@@ -157,10 +157,11 @@
   - [x] Java 向けの読み手は、ユースケースの一覧（`requirements`）を、`Scenario` を継ぐクラス（`static readonly scenes` を持つ）から読む（案。1.3.0 の形だけ、の帰結。`specifications/scaffold-java.md`、decisions/034）。robustive-java-poc の作業中の状態（1.4.0 に上げている途中）の写しで、定義と一覧を読めて、主語の誤り（既知）で止まるのを確かめた。
   - [x] 試作向けの指示書に、4.0 節を足し、`project` の例を直した（試作の `tsconfig.json` は、型を辿れない。`tsconfig.test.json` で辿れた）。
   - 残り（このリポジトリの外）: Inspector（^1.2.0）は、Robustive-ts を上げて定義を書き直すまで、この版を使えない。プロダクトの規約の写しは、`rules sync` で写し直す。
-- [ ] T-8.10 設定のファイルの environment（画面のまとまりごとに、図を作る。2026-12-17。prototype-boilerplate の、Web とスマホの画面から）
+- [x] T-8.10 設定のファイルの environment（画面のまとまりごとに、図を作る。2026-12-17。prototype-boilerplate の、Web とスマホの画面から）
   - [x] 決まったこと（ユーザー。2026-12-17）: 1 つの設定のファイルに `environments`。`source` は頭に足す。使わないユースケースは `exclude`。出し先は `<out>/<名前>`。まとめの目次を作る。SPEC の 8.2.1 節、`specifications/config-file.md` の「environment」、decisions/035 に書いた。
-  - [ ] 実装と、確かめ
-  - [ ] prototype-boilerplate に、決まった形を知らせる
+  - [x] 実装（2026-12-17）: `yarn test` は 629 件（`test/environments.test.ts` を足した）。`environments` の無い設定と、見本は、1 バイトも変わらない。手元の小さなプロダクト（Web とスマホに、同じ名前の画面のファイルと、それぞれの `Views`）で、`visualize` と `check --strict` が 0、同じユースケースのバウンダリが、environment ごとの `Views` の名前（「Webのサインイン」「スマホのサインイン」）になるのを確かめ、図を目で見た。作りで決めた細かい所は、`specifications/config-file.md` の終わり。
+  - [x] prototype-boilerplate に、決まった形を知らせた（2026-12-17）
+  - 残り: 本物のプロダクト（prototype-boilerplate）では、まだ流していない。`check --strict` の「まだ書いていない」の数が、environment の数だけ重なる（直すかは、使ってみてから）。
 - [ ] T-8.9 試作（robustive-java-poc）が、雛形に置き換える途中で知らせてきた、食い違い（2026-12-17。指示書の 7 節）
   - [x] 点 1（ユーザー。2026-12-17）: フロントの中だけのユースケースも、`R` に載せる（`FrontendOnlyDelegate`）。SPEC の 8.7 節、`specifications/scaffold-java.md`、decisions/033 の追記に書いた。
   - [x] 点 1 の実装（2026-12-17）: `R` が登録し、`usecaseFrom` が `FrontendOnlyDelegate`（道具が持つ層）を渡す。`yarn test` は 600 件。見本を、robustive-java（`819981d`）のソースと合わせて、JDK 25 の `javac -Xlint:all` でコンパイルし（誤り 0）、試験 6 件が通り、見本の `catalog.searchBooks` で、権限の無いアクターは `NotAuthorized`、権限があれば `NoSuchScene`、`Scenario#complete` は、どちらでも 1 回、を確かめた。robustive-java が、`DelegateProvider` と型の無い口を消した（`819981d`）ので、仕様と生成物の文を合わせた。

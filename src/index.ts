@@ -7,6 +7,7 @@ export type {
   RobustiveCodeTests,
   RobustiveConfig,
   RobustiveEntry,
+  RobustiveEnvironment,
   RobustiveRules,
   RobustiveSubjects
 } from "./config.js"

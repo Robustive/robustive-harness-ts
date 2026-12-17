@@ -208,16 +208,47 @@ export default defineConfig({
 | `rules`                                | Where to copy the coding rules, and the `paths:` setting ([rules sync, rules check](#rules-sync-rules-check-copy-the-coding-rules-into-your-product)) | (no argument)                           |
 | `subjects`                             | Subjects to add to the subject list ([Scene names](#scene-names)). `{ actors, frontend, backend }`, each a list of strings and optional | (no argument)                           |
 | `code`                                 | Where the code skeletons go, and the backend language ([scaffold](#scaffold-create-code-skeletons), [Java backend](#scaffold-with-a-java-backend)). `{ backend, behaviors, backendChoreographies, frontendChoreographies, tests, definitions, java }`, all optional (defaults are used when omitted; the backend defaults to TypeScript) | (no argument)                           |
+| `environments`                         | How to read the diagrams for each group of screens (web, mobile, and so on). Optional ([below](#environments-diagrams-for-each-group-of-screens)) | `--env` (run only one)                  |
 
 - Paths are relative to the folder that contains the config file.
 - When `usecases` is a folder, every `.ts` file directly inside it that contains a definition (a `<Name>Scenes` type) is written to `out`. Each folder directly inside it (one level only) is treated as a domain and written to `out/<domain>`, and an overall index is written to `out`.
 - Exception for entry points: inside the files listed in `entries`, you may create scenes outside a handler (`R.<domain>.<usecase>.<course>.<scene>(…)` is read as a scene entered from that entry point). You can leave a comment explaining why.
-- When a config file is present and you pass Scenes files, only those use cases run. The other arguments you may pass are: for `visualize`, Scenes files and `--config`; for `update`, those plus `--relayout` and `--accept-regressed`; for `check`, Scenes files, `--config`, and `--strict`. Any other argument is an argument error (2).
+- When a config file is present and you pass Scenes files, only those use cases run. The other arguments you may pass are: for `visualize`, Scenes files and `--config`; for `update`, those plus `--relayout` and `--accept-regressed`; for `check`, Scenes files, `--config`, and `--strict`. With `environments`, `--env <name>` too. Any other argument is an argument error (2).
 - Unknown fields, values of the wrong type, missing required fields, and a config file that can't be read are also argument errors (2). The message names the field. So is a subject written under two kinds in `subjects` (including the defaults).
 - In the config file, import only from `robustive-harness-ts`.
 - The diagrams and the index are byte-for-byte identical to what you get by running with the equivalent arguments.
 
 Details are in [docs/specifications/config-file.md](docs/specifications/config-file.md) (Japanese).
+
+#### Environments: diagrams for each group of screens
+
+When your screen code is split into groups (web and mobile, say) and each group has its own list of screens (`Views`), write one environment per group in the config file. The definitions, skeletons, and coding rules stay shared; only the diagrams are made per environment.
+
+```ts
+export default defineConfig({
+  usecases: "src/domain/usecases",
+  source: ["src/implementation"], // The shared layer, read in every environment
+  project: "tsconfig.json",
+  out: "diagrams",
+  environments: {
+    web: {
+      source: ["src/presentation/web-frontend"], // Read in addition to the top-level source
+      exclude: ["authentication/signInWithGoogleOnMobile"] // Use cases this environment doesn't use
+    },
+    mobile: { source: ["src/presentation/mobile-frontend"], exclude: ["account"] }
+  }
+})
+```
+
+- The keys are the environment names: a lowercase letter, then lowercase letters, digits, and `-` (they become folder names). At least one; an empty `environments: {}` is an argument error (2).
+- An environment may only have the fields for reading the diagrams: `source` and `entries` (added after the top-level ones), `views`, `trigger`, and `navigate` (used instead of the top-level ones when present), and `exclude`. Any other field is an argument error (2). `usecases`, `project`, `out`, `maxWidth`, `rules`, `subjects`, and `code` are top-level only.
+- `exclude`: what this environment's diagrams leave out. `"<domain>"` leaves out the whole domain, `"<domain>/<use case>"` one use case (a use case without a domain is just `"<use case>"`; the use case name is the definition file's name without the extension). Without `exclude`, every use case appears (a use case you add shows up in every environment). A name that isn't in the definitions, the same entry twice, and leaving out every use case are argument errors (2).
+- Output: each environment goes under `<out>/<name>`, in the same shape as without environments (`diagrams/web/messaging/…`, with the overall index at `diagrams/web/README.md`). `<out>/README.md` becomes a summary index that only links to each environment's index, in the order written in the config. `visualize` and `update` write it (even with `--env`, it lists every environment); `check` reports when it is missing or different (it doesn't fail; `--strict` exits with 1).
+- `visualize`, `update`, and `check` run every environment in the order written in the config, printing a heading line `environment: <name>` before each environment's usual output. The exit code is the largest one. When one environment stops on an error, the rest still run. In a terminal, `update` asks before writing once per environment. `--env <name>` runs only that one (a name not in the config, or `--env` without `environments`, is an argument error, 2). When you pass Scenes files, those use cases run in every environment that doesn't exclude them.
+- `check` looks at the coding rules copy, and (with a Java backend) the neutral contract and the generated Java, only once, not per environment.
+- `scaffold`, `rules sync`, and `rules check` ignore environments (`--env` is an argument error, 2).
+- Without `environments`, everything behaves exactly as before.
+- When you add `environments`, the tool doesn't delete the diagrams and indexes that were directly under `<out>`. Delete them yourself (`<out>/README.md` is replaced by the summary index).
 
 ### rules sync, rules check: copy the coding rules into your product
 
