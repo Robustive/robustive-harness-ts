@@ -367,7 +367,7 @@ The skeleton text and the cases are covered in [docs/specifications/scaffold-typ
 
 #### Registration tables
 
-After the skeletons, `scaffold` writes the registration tables, so nobody copies rows by hand. They list **every** use case that has a domain (even when you name Scenes files), domains and use cases in name order. The places and names are fixed (no config fields). With no definitions at all, `scaffold` still writes empty tables and exits 0 (so a product whose sample use cases were all deleted still compiles; `visualize`, `update`, and `check` still fail with 2). If `code.frontendChoreographies` and `code.backendChoreographies` share a parent folder (TypeScript backend), both tables would be the same file: `scaffold` and `check` write nothing and exit 2.
+After the skeletons, `scaffold` writes the registration tables, so nobody copies rows by hand. They list **every** use case that has a domain (even when you name Scenes files), domains and use cases in name order. The places and names are fixed (no config fields). With no definitions at all, `scaffold` still writes empty tables and exits 0 (so a product whose sample use cases were all deleted still compiles; `visualize`, `update`, and `check` still fail with 2). With a Java backend and no use cases, the directive type is taken from the type that `code.definitions.directive` exports (if it exports exactly one), so an empty `R` and an empty `BehaviorDelegates` are still generated; otherwise they are not, and an `[INFO]` line says so. If `code.frontendChoreographies` and `code.backendChoreographies` share a parent folder (TypeScript backend), both tables would be the same file: `scaffold` and `check` write nothing and exit 2.
 
 | Table | File | Handling |
 | --- | --- | --- |

@@ -873,7 +873,8 @@ describe("2 つの choreography の表が、同じファイルになる設定（
 })
 
 describe("バックエンドが Java（registration-tables.md の 6、8 節）", () => {
-  it("定義が 1 つも無くても、Java の側も、ユースケースが 0 のまま流す（中立の形と、アクターの表とユースケースの一覧）", () => {
+  /** 見本のアプリから、ユースケースと、その名残（behavior、choreography、試験、権限の表の行）を全部消したもの */
+  const emptyJavaApp = (): string => {
     const d = freshDir()
     cpSync(EXAMPLE, d, {
       recursive: true,
@@ -897,19 +898,38 @@ describe("バックエンドが Java（registration-tables.md の 6、8 節）",
       auth,
       `${read(auth).slice(0, read(auth).indexOf("/** ユースケースごとに"))}export const USECASE_AUTHORIZATION = {}\n`
     )
+    return d
+  }
+  const GEN = "java/domain/src/generated/java/example/library/domain"
+  const BEHAVIOR_DELEGATES =
+    "java/application/src/generated/java/example/library/application/behaviors/BehaviorDelegates.java"
+
+  it("定義が 1 つも無くても、Java の側も、ユースケースが 0 のまま流す。指示の型は、指示の型のファイルが書き出す型から読む", () => {
+    const d = emptyJavaApp()
     const r = scaffold(d)
     expect(r.err).toBe("")
     expect(r.code).toBe(0)
+    expect(r.out).not.toContain("指示の型が決まらない")
     expect(read(join(d, REQUIREMENTS))).toContain("export const requirements = {}\n")
     expect(read(join(d, FRONT_TABLE))).toContain(
       "export function createFrontendChoreographies() {\n"
     )
     expect(existsSync(join(d, BACK_TABLE))).toBe(false)
     expect(existsSync(join(d, "contract/scenes.json"))).toBe(true)
-    // 指示の型は、ユースケースの Scenario の型の引数から読むので、ユースケースが 0 なら、R と指示と BehaviorDelegates は作らない
-    const gen = join(d, "java/domain/src/generated/java/example/library/domain")
-    expect(existsSync(join(gen, "usecases/UsecaseCatalog.java"))).toBe(true)
-    expect(existsSync(join(gen, "usecases/R.java"))).toBe(false)
+    expect(existsSync(join(d, GEN, "usecases/UsecaseCatalog.java"))).toBe(true)
+    expect(existsSync(join(d, GEN, "usecases/ResponseDirective.java"))).toBe(true)
+    // ユースケースの無い R（record は部品なし。usecaseFrom は、どの名前でも空）
+    const rJava = read(join(d, GEN, "usecases/R.java"))
+    expect(rJava).toContain("  public record Requirements() {\n")
+    expect(rJava).toContain("  public record Delegates() {\n  }\n")
+    expect(rJava).toContain(
+      "    return switch (domain) {\n      case null, default -> Optional.empty();\n    };\n"
+    )
+    expect(rJava).toContain("Optional<Usecase<?, ResponseDirective>> usecaseFrom(")
+    // 空の振る舞いの表
+    expect(read(join(d, BEHAVIOR_DELEGATES))).toContain(
+      "  public record Deps() {}\n\n  public static R.Delegates of(Deps deps) {\n    return new R.Delegates();\n  }\n"
+    )
     // 型の検査（TypeScript の側。空の表を読み込む index.ts）
     const parsed = ts.getParsedCommandLineOfConfigFile(join(d, "tsconfig.json"), undefined, {
       ...ts.sys,
@@ -919,6 +939,43 @@ describe("バックエンドが Java（registration-tables.md の 6、8 節）",
     const files = parsed.fileNames.filter((f) => !f.endsWith("robustive.config.ts"))
     const errors = ts.getPreEmitDiagnostics(ts.createProgram(files, parsed.options))
     expect(errors.map((x) => ts.flattenDiagnosticMessageText(x.messageText, "\n"))).toEqual([])
+    // check は、定義が無いときの誤り（2）のまま
+    expect(check(d).code).toBe(2)
+  })
+
+  it("指示の型のファイルが、同じ名前の値と型を書き出しても、型は 1 つ", () => {
+    const d = emptyJavaApp()
+    const directive = join(d, "src/domain/usecases/directive.ts")
+    write(
+      directive,
+      `${read(directive)}\nexport const ResponseDirective = {\n  responseWith: (statusCode: number) => ({ case: "responseWith" as const, statusCode })\n}\n`
+    )
+    const r = scaffold(d)
+    expect(r.code).toBe(0)
+    expect(existsSync(join(d, GEN, "usecases/R.java"))).toBe(true)
+  })
+
+  it("指示の型のファイルが書き出す型が 1 つでなければ、R と指示と振る舞いの表を作らず、知らせる", () => {
+    for (const extra of ['export type Other = { case: "other" }\n', null]) {
+      const d = emptyJavaApp()
+      const directive = join(d, "src/domain/usecases/directive.ts")
+      write(
+        directive,
+        extra === null
+          ? read(directive).replace("export type ResponseDirective", "type ResponseDirective")
+          : `${read(directive)}${extra}`
+      )
+      const r = scaffold(d)
+      expect(r.err).toBe("")
+      expect(r.code).toBe(0)
+      expect(r.out).toContain(
+        `\n[INFO]: 指示の型が決まらないので、R を作らない（${shown(d, "src/domain/usecases/directive.ts")} が書き出す型が、1 つでない）\n`
+      )
+      expect(existsSync(join(d, GEN, "usecases/R.java"))).toBe(false)
+      expect(existsSync(join(d, GEN, "usecases/ResponseDirective.java"))).toBe(false)
+      expect(existsSync(join(d, BEHAVIOR_DELEGATES))).toBe(false)
+      expect(existsSync(join(d, GEN, "usecases/UsecaseCatalog.java"))).toBe(true)
+    }
   })
 
   it("check: code.definitions.requirements を書かず、ユースケースの表が無ければ 1", () => {

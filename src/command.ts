@@ -2776,6 +2776,16 @@ function scaffoldJava(
   // Java は、書いた中立の形を、ファイルから読み直したものだけから作る（SPEC 8.7 節）
   const built = javaFilesOf(java, readFileSync(contractPath, "utf8"), io)
   if (built === null) return { code: 1, scaffolded: 0 }
+  // ユースケースが 0 件で、指示の型のファイルが書き出す型が 1 つでなければ、R を作らない（registration-tables.md の 1 節）
+  if (
+    built.contract.directive === null &&
+    built.contract.domains.every((d) => d.usecases.length === 0)
+  ) {
+    const directive = relative(process.cwd(), java.read.directive) || java.read.directive
+    io.stdout(
+      `${scaffoldLabel("INFO", style)}: 指示の型が決まらないので、R を作らない（${directive} が書き出す型が、1 つでない）\n`
+    )
+  }
   // 知らせのあるユースケースだけの木（入口がまだ無い）。無ければ、木は出さない
   const notices = contractNoticeLines(
     usecasesWithoutEntries(built.contract).map((label) => ({

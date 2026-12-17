@@ -815,7 +815,8 @@ class Reader {
   read(
     requirementsFile: string,
     behaviorsDir: string,
-    authorizationFile: string
+    authorizationFile: string,
+    directiveFile: string
   ): ReadContractResult {
     const indexFile = this.program.getSourceFile(requirementsFile)
     const requirementsScope: ViolationScope = { kind: "requirements" }
@@ -844,7 +845,7 @@ class Reader {
     }
 
     const domains: DomainEntry[] = []
-    const directives: { symbol: ts.Symbol; node: ts.TypeReferenceNode; at: ts.Node }[] = []
+    const directives: { symbol: ts.Symbol; node: ts.Node; at: ts.Node }[] = []
     /** requirements の、ユースケースごとの behavior のファイルの道（当たらないファイルを見つけるため） */
     const expectedBehaviors = new Set<string>()
     for (const domainProperty of literal.properties) {
@@ -878,7 +879,32 @@ class Reader {
     }
     this.checkStrayBehaviors(behaviorsDir, expectedBehaviors)
     const actors = this.readActors(authorizationFile, domains)
+    // ユースケースが 1 つも無ければ、指示の型は、指示の型のファイルが書き出す型から読む（registration-tables.md の 1 節）
+    if (domains.every((d) => d.usecases.length === 0)) {
+      const exported = this.exportedTypes(directiveFile)
+      if (exported.length === 1) directives.push(...exported)
+    }
     return this.result(domains, this.readDirective(directives), actors)
+  }
+
+  /**
+   * ファイルが書き出す型（型の別名か interface。同じ名前の値の書き出しがあってもよい）。名前ごとに 1 つ。並びは、書いた順
+   */
+  exportedTypes(path: string): { symbol: ts.Symbol; node: ts.Node; at: ts.Node }[] {
+    const file = this.program.getSourceFile(path)
+    if (!file) return []
+    const out: { symbol: ts.Symbol; node: ts.Node; at: ts.Node }[] = []
+    for (const statement of file.statements) {
+      if (!ts.isTypeAliasDeclaration(statement) && !ts.isInterfaceDeclaration(statement)) continue
+      const exported = (ts.getModifiers(statement) ?? []).some(
+        (m) => m.kind === ts.SyntaxKind.ExportKeyword
+      )
+      if (!exported) continue
+      const symbol = this.checker.getSymbolAtLocation(statement.name)
+      if (symbol === undefined || out.some((o) => o.symbol === symbol)) continue
+      out.push({ symbol, node: statement.name, at: statement })
+    }
+    return out
   }
 
   /**
@@ -983,7 +1009,7 @@ class Reader {
     domain: string,
     property: ts.ObjectLiteralElementLike,
     behaviorsDir: string,
-    directives: { symbol: ts.Symbol; node: ts.TypeReferenceNode; at: ts.Node }[]
+    directives: { symbol: ts.Symbol; node: ts.Node; at: ts.Node }[]
   ): UsecaseEntry | undefined {
     const usecase = property.name?.getText() ?? "?"
     const scope: ViolationScope = { kind: "usecase", domain, usecase }
@@ -1383,7 +1409,7 @@ class Reader {
   }
 
   readDirective(
-    directives: readonly { symbol: ts.Symbol; node: ts.TypeReferenceNode; at: ts.Node }[]
+    directives: readonly { symbol: ts.Symbol; node: ts.Node; at: ts.Node }[]
   ): DirectiveEntry | null {
     const [first] = directives
     if (first === undefined) return null
@@ -1707,5 +1733,10 @@ export function readContract(options: ReadContractOptions): ReadContractResult {
     ],
     options: { ...parsed.options, noEmit: true, composite: false, incremental: false }
   })
-  return new Reader(root, program, options.subjects).read(requirements, behaviorsDir, authorization)
+  return new Reader(root, program, options.subjects).read(
+    requirements,
+    behaviorsDir,
+    authorization,
+    directive
+  )
 }
