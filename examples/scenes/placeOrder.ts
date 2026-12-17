@@ -13,11 +13,17 @@ export const PlaceOrderScenes = {
   basics: {
     /** @boundary カートの画面 */
     ユーザは注文ボタンを押す: withValues<{ cartId: string }>(),
+    /**
+     * @next 在庫がない場合_システムは入荷待ちを案内する
+     * @next つながらない場合_システムはエラーを通知する
+     */
     システムは在庫を確かめる: withValues<{
       /** @entity 在庫 */
       stock: { itemId: string; count: number }[]
     }>(),
+    /** @next 支払いができない場合_システムは支払いの誤りを伝える */
     在庫がある場合_システムは支払いを行う: withValues<{ amount: number }>(),
+    /** @next システムは注文の完了を表示する */
     支払いができた場合_システムは注文を確定する: withValues<{
       /** @entity 注文 */
       order: OrderRecord
@@ -26,44 +32,42 @@ export const PlaceOrderScenes = {
     }>()
   },
   alternatives: {
-    /** @from システムは在庫を確かめる */
+    /** @next ユーザは入荷の知らせを申し込む */
     在庫がない場合_システムは入荷待ちを案内する: empty,
     /**
      * @boundary 入荷待ちの画面
-     * @from 在庫がない場合_システムは入荷待ちを案内する
+     * @next システムは入荷の知らせを登録する
      */
     ユーザは入荷の知らせを申し込む: empty,
-    /** @from ユーザは入荷の知らせを申し込む */
+    /**
+     * @next 登録できた場合_システムは登録を知らせる
+     * @next つながらない場合_システムはエラーを通知する
+     */
     システムは入荷の知らせを登録する: withValues<{
       /** @entity */
       subscription: { itemId: string }
     }>(),
-    /** @from 在庫がある場合_システムは支払いを行う */
+    /** @next ユーザは支払いの方法を変える */
     支払いができない場合_システムは支払いの誤りを伝える: empty,
     /**
      * @boundary 支払いの画面
-     * @from 支払いができない場合_システムは支払いの誤りを伝える
+     * @next システムは支払いをやり直す
      */
     ユーザは支払いの方法を変える: withValues<{ method: string }>(),
-    /** @from ユーザは支払いの方法を変える */
+    /**
+     * @next やり直しもできない場合_バックエンドは注文を取り消す
+     * @next つながらない場合_システムはエラーを通知する
+     */
     システムは支払いをやり直す: withValues<{ amount: number }>(),
     システムは注文の控えを送り直す: empty
   },
   goals: {
-    /**
-     * @boundary 注文完了の画面
-     * @from 支払いができた場合_システムは注文を確定する
-     */
+    /** @boundary 注文完了の画面 */
     システムは注文の完了を表示する: empty,
-    /** @from システムは入荷の知らせを登録する */
     登録できた場合_システムは登録を知らせる: empty,
-    /** @from システムは支払いをやり直す */
     やり直しもできない場合_バックエンドは注文を取り消す: empty,
     /**
      * 何か所からも入る終わりのシーン。図では、入る元ごとに記号を分け、先のバウンダリも、記号ごとに持つ（SPEC 5.5 節）
-     * @from システムは在庫を確かめる
-     * @from システムは入荷の知らせを登録する
-     * @from システムは支払いをやり直す
      */
     つながらない場合_システムはエラーを通知する: empty
   }
@@ -74,6 +78,7 @@ export const CancelOrderScenes = {
   basics: {
     /** @boundary 注文の一覧 */
     ユーザは注文を取り消す: withValues<{ orderId: string }>(),
+    /** @next システムは取り消したことを表示する */
     システムは注文を取り消す: withValues<{
       /** @entity 注文 */
       order: OrderRecord
@@ -81,7 +86,6 @@ export const CancelOrderScenes = {
   },
   alternatives: empty,
   goals: {
-    /** @from システムは注文を取り消す */
     システムは取り消したことを表示する: withValues<{
       /** @entity 注文 */
       order: OrderRecord

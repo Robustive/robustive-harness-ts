@@ -245,7 +245,7 @@ describe("layoutDiagram（見本のすべてのユースケース）", () => {
           subject: "system",
           actor: null,
           boundary: null,
-          from: [],
+          next: [],
           entities: []
         }
       ]
@@ -262,7 +262,7 @@ function system(key: string, entities: string[] = []): SceneDef {
     ...splitSceneName(key),
     actor: null,
     boundary: null,
-    from: [],
+    next: [],
     entities: entities.map((name) => ({ name, param: name }))
   }
 }

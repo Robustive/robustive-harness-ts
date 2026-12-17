@@ -11,7 +11,7 @@ export const SaveNoteScenes = {
   basics: {
     /** @boundary メモの画面 */
     ユーザは保存ボタンを押す: withValues<{ title: string; body: string }>(),
-    システムはメモを保存する: withValues<{
+NEXT    システムはメモを保存する: withValues<{
       /** @entity メモ */
       note: { title: string; body: string }
     }>()
@@ -22,16 +22,20 @@ export const SaveNoteScenes = {
 export type SaveNoteScenes = typeof SaveNoteScenes
 `
 const GOALS = `{
-    /** @from システムはメモを保存する */
     システムは保存したことを知らせる: empty
   }`
 const ADDED = `{
-    /** @from システムはメモを保存する */
     タイトルが空の場合_システムは入力を促す: empty
   }`
 
+/** 定義を作る。メモを保存するシーンの次（`@next`）は、alternatives と goals に書いたシーン全部 */
 function scenes(alternatives: string, goals: string): string {
-  return BASE.replace("ALTERNATIVES", alternatives).replace("GOALS", goals)
+  const next = [alternatives, goals].flatMap((t) =>
+    [...t.matchAll(/^ {4}(\S+): empty/gm)].map((m) => m[1])
+  )
+  const doc =
+    next.length === 0 ? "" : `    /**\n${next.map((k) => `     * @next ${k}\n`).join("")}     */\n`
+  return BASE.replace("NEXT", doc).replace("ALTERNATIVES", alternatives).replace("GOALS", goals)
 }
 
 const dir = mkdtempSync(join(tmpdir(), "robustive-inherit-"))
@@ -296,21 +300,23 @@ describe("入れ替わった記号と、新しい記号の置き方（SPEC 6.3 �
 export const MemoScenes = {
   basics: {
     ユーザは保存ボタンを押す: empty,
+    /**
+     * @next 保存できない場合_REASON
+     * @next GOAL
+     */
     システムはメモを保存する: empty
   },
   alternatives: {
-    /** @from システムはメモを保存する */
     保存できない場合_REASON: empty
   },
   goals: {
-    /** @from システムはメモを保存する */
     GOAL: empty
   }
 } satisfies Scenes
 export type MemoScenes = typeof MemoScenes
 `
   const memo = (reason = "システムは理由を伝える", goal = "システムは保存したことを知らせる") =>
-    MEMO.replace("REASON", reason).replace("GOAL", goal)
+    MEMO.replaceAll("REASON", reason).replaceAll("GOAL", goal)
   const UNCALLED = "boundary:呼び出し箇所なし@basics/ユーザは保存ボタンを押す"
   const rowOf = (svg: string, id: string): Record<string, unknown> => {
     const line = dataRows(readFileSync(svg, "utf8")).get(id)
@@ -379,12 +385,16 @@ export type MemoScenes = typeof MemoScenes
     const [cols, rows] = sizeOf(a.svg) as [number, number]
     writeFileSync(
       a.file,
-      memo().replace(
-        "  goals: {",
-        `  goals: {
-    /** @from システムはメモを保存する */
+      memo()
+        .replace(
+          "     */\n    システムはメモを保存する",
+          "     * @next 混み合う場合_システムは待つように伝える\n     */\n    システムはメモを保存する"
+        )
+        .replace(
+          "  goals: {",
+          `  goals: {
     混み合う場合_システムは待つように伝える: empty,`
-      ),
+        ),
       "utf8"
     )
     expect(cli(["update", ...args]).code).toBe(0)
@@ -406,11 +416,11 @@ export type MemoScenes = typeof MemoScenes
 export const MemoScenes = {
   basics: {
     ユーザは保存ボタンを押す: empty,
+    /** @next システムは保存したことを知らせる */
     システムはメモを保存する: empty
   },
   alternatives: {},
   goals: {
-    /** @from システムはメモを保存する */
     システムは保存したことを知らせる: empty
   }
 } satisfies Scenes

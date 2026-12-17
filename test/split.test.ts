@@ -16,14 +16,14 @@ import type { SceneDef, UsecaseDef, UsecaseFacts } from "../src/core/model.js"
 import { splitSceneName } from "../src/core/sceneName.js"
 import { SCENES_DIR } from "./helpers.js"
 
-function scene(course: SceneDef["course"], key: string, from: string[] = []): SceneDef {
+function scene(course: SceneDef["course"], key: string, next: string[] = []): SceneDef {
   return {
     course,
     key,
     ...splitSceneName(key),
     actor: null,
     boundary: null,
-    from,
+    next,
     entities: []
   }
 }
@@ -34,15 +34,18 @@ const USECASE: UsecaseDef = {
   typeName: "SubscribeScenes",
   scenes: [
     scene("basics", "ユーザは解約を予約する"),
-    scene("basics", "システムは解約を予約する"),
+    scene("basics", "システムは解約を予約する", ["予約した"]),
     scene("basics", "ユーザは周期を切り替える"),
-    scene("basics", "システムは周期を切り替える"),
+    scene("basics", "システムは周期を切り替える", [
+      "切り替えた",
+      "変えられない場合_システムは理由を伝える"
+    ]),
     scene("basics", "ユーザは申し込む"),
     scene("basics", "システムは申し込みを受ける"),
     scene("alternatives", "システムは迷子"),
-    scene("goals", "予約した", ["システムは解約を予約する"]),
-    scene("goals", "切り替えた", ["システムは周期を切り替える"]),
-    scene("goals", "変えられない場合_システムは理由を伝える", ["システムは周期を切り替える"])
+    scene("goals", "予約した"),
+    scene("goals", "切り替えた"),
+    scene("goals", "変えられない場合_システムは理由を伝える")
   ]
 }
 const FACTS: UsecaseFacts = {
@@ -123,9 +126,9 @@ describe("planDiagrams（図を、操作ごとに分ける。SPEC 5.1 節）", (
       typeName: "ForkScenes",
       scenes: [
         scene("basics", "ユーザは押す"),
-        scene("basics", "システムは確かめる"),
-        scene("goals", "出した", ["システムは確かめる"]),
-        scene("goals", "残した", ["システムは確かめる"])
+        scene("basics", "システムは確かめる", ["出した", "残した"]),
+        scene("goals", "出した"),
+        scene("goals", "残した")
       ]
     }
     const r = planDiagrams(usecase, { ...FACTS, transitions: [], triggers: [] })
@@ -230,8 +233,8 @@ describe("redScenesOf（赤くしたものを、実行の終わりの一覧の�
     ...USECASE,
     scenes: [
       ...USECASE.scenes.slice(0, 7),
-      scene("alternatives", "ユーザは取り消す"),
-      scene("alternatives", "システムは取り消す", ["ユーザは取り消す"]),
+      scene("alternatives", "ユーザは取り消す", ["システムは取り消す"]),
+      scene("alternatives", "システムは取り消す"),
       ...USECASE.scenes.slice(7)
     ]
   }

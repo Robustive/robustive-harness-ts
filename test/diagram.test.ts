@@ -12,7 +12,7 @@ import { splitSceneName } from "../src/core/sceneName.js"
 function scene(
   course: SceneDef["course"],
   key: string,
-  extra: Partial<Pick<SceneDef, "actor" | "boundary" | "from" | "entities">> = {}
+  extra: Partial<Pick<SceneDef, "actor" | "boundary" | "next" | "from" | "entities">> = {}
 ): SceneDef {
   return {
     course,
@@ -20,7 +20,8 @@ function scene(
     ...splitSceneName(key),
     actor: extra.actor ?? null,
     boundary: extra.boundary ?? null,
-    from: extra.from ?? [],
+    next: extra.next ?? [],
+    ...(extra.from ? { from: extra.from } : {}),
     entities: extra.entities ?? []
   }
 }
@@ -30,16 +31,18 @@ const USECASE: UsecaseDef = {
   typeName: "SignInScenes",
   scenes: [
     scene("basics", "ユーザはボタンを押す", { boundary: "サインイン" }),
-    scene("basics", "システムは確かめる", { entities: [{ name: "アカウント", param: "a" }] }),
-    scene("basics", "OKの場合_システムは通す"),
+    scene("basics", "システムは確かめる", {
+      entities: [{ name: "アカウント", param: "a" }],
+      next: ["NGの場合_システムは断る"]
+    }),
+    scene("basics", "OKの場合_システムは通す", { next: ["システムはトップを出す"] }),
     scene("basics", "ユーザは次へ進む"),
-    scene("alternatives", "NGの場合_システムは断る", { from: ["システムは確かめる"] }),
+    scene("alternatives", "NGの場合_システムは断る", {
+      next: ["失敗した場合_システムは理由を出す", "無いシーン"]
+    }),
     scene("alternatives", "システムは迷子"),
-    scene("goals", "システムはトップを出す", { from: ["OKの場合_システムは通す"] }),
-    scene("goals", "失敗した場合_システムは理由を出す", {
-      boundary: "エラー",
-      from: ["NGの場合_システムは断る", "無いシーン"]
-    })
+    scene("goals", "システムはトップを出す"),
+    scene("goals", "失敗した場合_システムは理由を出す", { boundary: "エラー" })
   ]
 }
 
@@ -65,7 +68,7 @@ describe("buildDiagram", () => {
     )
   })
 
-  it("basics の並びは緑、@from は黒。条件は、入る線に出す", () => {
+  it("basics の並びは緑、@next は黒。条件は、入る線に出す", () => {
     const e = new Map(diagram.edges.map((x) => [x.id, x]))
     const pick = (id: string) => {
       const x = e.get(id)
@@ -121,12 +124,13 @@ describe("buildDiagram", () => {
       name: "x",
       typeName: "XScenes",
       scenes: [
-        scene("basics", "システムは始める"),
-        scene("goals", "システムはAを出す", { from: ["システムは始める"] }),
-        scene("goals", "システムはBを出す", { from: ["システムは始める"] }),
-        scene("goals", "システムはCへ移る", { from: ["システムは始める"], boundary: "画面C" }),
+        scene("basics", "システムは始める", {
+          next: ["システムはAを出す", "システムはBを出す", "システムはCへ移る", "システムはDへ移る"]
+        }),
+        scene("goals", "システムはAを出す"),
+        scene("goals", "システムはBを出す"),
+        scene("goals", "システムはCへ移る", { boundary: "画面C" }),
         scene("goals", "システムはDへ移る", {
-          from: ["システムは始める"],
           boundary: "画面C",
           entities: [{ name: "記録", param: "r" }]
         })
@@ -166,9 +170,29 @@ describe("buildDiagram", () => {
     expect(errors).toEqual(["control:alternatives/システムは迷子"])
   })
 
-  it("見つからない @from を、警告する。@from の無い代替コースは、赤くするだけ（警告は、実行の終わりの一覧）", () => {
+  it("見つからない @next を、警告する。入る線の無い代替コースは、赤くするだけ（警告は、実行の終わりの一覧）", () => {
     expect(warnings).toEqual([
-      "goals/失敗した場合_システムは理由を出す: @from のシーン「無いシーン」が見つからない"
+      "alternatives/NGの場合_システムは断る: @next のシーン「無いシーン」が見つからない"
+    ])
+  })
+
+  it("goals の @next と、やめた @from は、警告して、線を引かない（SPEC 4.7 節）", () => {
+    const built = buildDiagram({
+      name: "x",
+      typeName: "XScenes",
+      scenes: [
+        scene("basics", "システムは始める", { next: ["システムは終える", "システムは終える"] }),
+        scene("alternatives", "NGの場合_システムは断る", { from: ["システムは始める"] }),
+        scene("goals", "システムは終える", { next: ["NGの場合_システムは断る"] })
+      ]
+    })
+    expect(built.warnings).toEqual([
+      "alternatives/NGの場合_システムは断る: @from は、やめた（元のシーン「システムは始める」に、@next NGの場合_システムは断る と書く）",
+      "goals/システムは終える: goals のシーンに、@next は書けない"
+    ])
+    expect(built.diagram.edges.map((e) => e.id)).toEqual([
+      "control:basics/システムは始める->control:goals/システムは終える",
+      "control:goals/システムは終える->boundary:goals/システムは終える"
     ])
   })
 
@@ -206,14 +230,14 @@ describe("buildDiagram（コードから読んだこと）", () => {
     scenes: [
       scene("basics", "ユーザは押す"),
       scene("basics", "システムは確かめる"),
-      scene("basics", "システムは確定する"),
+      scene("basics", "システムは確定する", { next: ["システムは画面を移らない"] }),
       scene("alternatives", "NGの場合_システムは断る"),
       scene("alternatives", "システムは内側で始まる"),
       scene("alternatives", "システムは画面から始まる"),
       scene("goals", "システムは完了を出す"),
       scene("goals", "失敗した場合_システムは理由を出す"),
       scene("goals", "システムは注記で移る", { boundary: "注記の画面" }),
-      scene("goals", "システムは画面を移らない", { from: ["システムは確定する"] })
+      scene("goals", "システムは画面を移らない")
     ]
   }
   const facts: UsecaseFacts = {
@@ -224,7 +248,7 @@ describe("buildDiagram（コードから読んだこと）", () => {
       { from: "システムは確定する", to: "システムは完了を出す" },
       { from: "システムは確定する", to: "失敗した場合_システムは理由を出す" },
       { from: "NGの場合_システムは断る", to: "システムは注記で移る" },
-      // @from と重なるもの（1 本になる）
+      // @next と重なるもの（1 本になる）
       { from: "システムは確定する", to: "システムは画面を移らない" }
     ],
     triggers: [
@@ -308,7 +332,7 @@ describe("buildDiagram（コードから読んだこと）", () => {
     ).toEqual([[], true])
   })
 
-  it("@from と、コードから読んだつながりは、重なれば 1 本", () => {
+  it("@next と、コードから読んだつながりは、重なれば 1 本", () => {
     const ids = diagram.edges.map((e) => e.id)
     expect(
       ids.filter(
@@ -394,8 +418,8 @@ describe("buildDiagram（Boundaries の鍵でたどれた、操作を受ける�
     typeName: "SignOutScenes",
     scenes: [
       scene("basics", "ユーザは押す"),
-      scene("basics", "システムは終える"),
-      scene("goals", "システムはサインインを出す", { from: ["システムは終える"] })
+      scene("basics", "システムは終える", { next: ["システムはサインインを出す"] }),
+      scene("goals", "システムはサインインを出す")
     ]
   }
   const facts: UsecaseFacts = {

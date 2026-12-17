@@ -12,6 +12,10 @@ export const SignInScenes = {
      * @boundary サインイン
      */
     ユーザはサインインボタンを押下する: empty,
+    /**
+     * @next アカウントがない場合_サービスはアカウントを発行する
+     * @next システムはトップページを表示する
+     */
     GoogleOAuthの場合_システムはGoogleOAuthを行う: withValues<{
       /** @entity アカウント */
       account: { id: string }
@@ -21,15 +25,11 @@ export const SignInScenes = {
     }>()
   },
   alternatives: {
-    /** @from GoogleOAuthの場合_システムはGoogleOAuthを行う */
+    /** @next システムはトップページを表示する */
     アカウントがない場合_サービスはアカウントを発行する: empty
   },
   goals: {
-    /**
-     * @boundary トップ
-     * @from GoogleOAuthの場合_システムはGoogleOAuthを行う
-     * @from アカウントがない場合_サービスはアカウントを発行する
-     */
+    /** @boundary トップ */
     システムはトップページを表示する: empty,
     名前に主語が無い: empty
   }
@@ -82,7 +82,7 @@ describe("parseScenesSource", () => {
     ])
   })
 
-  it("JSDoc の @actor、@boundary、@from（複数）と、引数の @entity を取る", () => {
+  it("JSDoc の @actor、@boundary、@next（複数）と、引数の @entity を取る", () => {
     const [user, oauth, , top] = usecases[0]!.scenes
     expect(user!.actor).toBe("来訪者")
     expect(user!.boundary).toBe("サインイン")
@@ -91,10 +91,12 @@ describe("parseScenesSource", () => {
       { name: "session", param: "session" }
     ])
     expect(top!.boundary).toBe("トップ")
-    expect(top!.from).toEqual([
-      "GoogleOAuthの場合_システムはGoogleOAuthを行う",
-      "アカウントがない場合_サービスはアカウントを発行する"
+    expect(oauth!.next).toEqual([
+      "アカウントがない場合_サービスはアカウントを発行する",
+      "システムはトップページを表示する"
     ])
+    expect(top!.next).toEqual([])
+    expect(top!.from).toBeUndefined()
   })
 
   it("alternatives: empty や goals: empty は、空のコースとして読む", () => {
@@ -257,7 +259,7 @@ export const OrderScenes = {
     expect(warnings).toEqual([])
   })
 
-  it("注記は、シーンの項目の上の JSDoc（@actor、@boundary、@from）", () => {
+  it("注記は、シーンの項目の上の JSDoc（@actor、@boundary、@next）。やめた @from も、警告のために取る", () => {
     const { usecase } = readOne(`export const OrderScenes = {
   basics: {
     /**
@@ -265,18 +267,23 @@ export const OrderScenes = {
      * @boundary 注文の画面
      */
     ユーザは押す: withValues<{ id: string }>(),
+    /** @next 無い場合_システムは断る */
     システムは確かめる: empty
   },
   alternatives: {
-    /** @from システムは確かめる */
     無い場合_システムは断る: empty
   },
-  goals: { システムは出す: empty }
+  goals: {
+    /** @from システムは確かめる */
+    システムは出す: empty
+  }
 } satisfies Scenes
 `)
-    const [push, , refuse] = usecase!.scenes
+    const [push, check, refuse, done] = usecase!.scenes
     expect([push?.actor, push?.boundary]).toEqual(["店員", "注文の画面"])
-    expect(refuse?.from).toEqual(["システムは確かめる"])
+    expect(check?.next).toEqual(["無い場合_システムは断る"])
+    expect(refuse?.from).toBeUndefined()
+    expect(done?.from).toEqual(["システムは確かめる"])
   })
 
   it("型で書く形は、読まない。名前を typeForms に返す（型で書く形しか無ければ、呼ぶ側が誤りにする）", () => {

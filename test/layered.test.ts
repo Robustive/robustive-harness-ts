@@ -15,7 +15,7 @@ function scene(course: SceneDef["course"], key: string): SceneDef {
     ...splitSceneName(key),
     actor: null,
     boundary: null,
-    from: [],
+    next: [],
     entities: []
   }
 }

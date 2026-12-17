@@ -369,11 +369,13 @@ describe("readCode（読めなかった、シーンを作る式。SPEC 4.8 節�
     "x.ts",
     `import { empty, withValues, type Scenes } from "@robustive/robustive-ts"
 export const OrderScenes = {
-  basics: { ユーザは押す: empty, システムは確かめる: empty, システムは決める: empty },
-  alternatives: {
-    /** @from システムは確かめる */
-    システムは断る: empty
+  basics: {
+    ユーザは押す: empty,
+    /** @next システムは断る */
+    システムは確かめる: empty,
+    システムは決める: empty
   },
+  alternatives: { システムは断る: empty },
   goals: { システムは出す: empty, システムは知らせる: empty }
 } satisfies Scenes
 export type OrderScenes = typeof OrderScenes`
@@ -489,7 +491,7 @@ export const behavior = {
     ).toBe(false)
   })
 
-  it("@from のあるシーンを作る式も、読めなかった式として出す", () => {
+  it("@next の行き先のシーンを作る式も、読めなかった式として出す", () => {
     expect(unread.filter((u) => u.scene === "システムは断る")).toEqual([
       {
         file: helpers,

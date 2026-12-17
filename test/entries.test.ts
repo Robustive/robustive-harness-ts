@@ -13,7 +13,7 @@ import { parseEntrySpec, readEntries } from "../src/read/entries.js"
 function scene(
   course: SceneDef["course"],
   key: string,
-  extra: Partial<Pick<SceneDef, "boundary" | "from">> = {}
+  extra: Partial<Pick<SceneDef, "boundary" | "next">> = {}
 ): SceneDef {
   return {
     course,
@@ -21,7 +21,7 @@ function scene(
     ...splitSceneName(key),
     actor: null,
     boundary: extra.boundary ?? null,
-    from: extra.from ?? [],
+    next: extra.next ?? [],
     entities: []
   }
 }
@@ -31,16 +31,14 @@ const RESTOCK: UsecaseDef = {
   typeName: "RestockScenes",
   scenes: [
     scene("basics", "サービスは予定を確かめる"),
-    scene("basics", "システムは在庫に足す"),
-    scene("alternatives", "システムは一覧を読む"),
-    scene("alternatives", "エージェントは数を直す"),
-    scene("alternatives", "ユーザは数を直す", { boundary: "在庫" }),
-    scene("alternatives", "PMOは数え直す"),
-    scene("alternatives", "システムは保存する", {
-      from: ["エージェントは数を直す", "ユーザは数を直す", "PMOは数え直す"]
-    }),
-    scene("goals", "システムは一覧を返す", { from: ["システムは一覧を読む"] }),
-    scene("goals", "システムは記録する", { from: ["システムは在庫に足す", "システムは保存する"] })
+    scene("basics", "システムは在庫に足す", { next: ["システムは記録する"] }),
+    scene("alternatives", "システムは一覧を読む", { next: ["システムは一覧を返す"] }),
+    scene("alternatives", "エージェントは数を直す", { next: ["システムは保存する"] }),
+    scene("alternatives", "ユーザは数を直す", { boundary: "在庫", next: ["システムは保存する"] }),
+    scene("alternatives", "PMOは数え直す", { next: ["システムは保存する"] }),
+    scene("alternatives", "システムは保存する", { next: ["システムは記録する"] }),
+    scene("goals", "システムは一覧を返す"),
+    scene("goals", "システムは記録する")
   ]
 }
 

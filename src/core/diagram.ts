@@ -146,8 +146,9 @@ export function subjectActorOf(scene: SceneDef, facts: UsecaseFacts): string | n
 }
 
 /**
- * 各シーンへ入る元: `@from`（書かれた順）と、behavior から読んだつながり（読んだ順）。重なれば 1 つ。
- * シーンの鍵から、シーンを引く。同じ鍵が 2 つのコースにあれば、basics、alternatives、goals の順で先のもの
+ * 各シーンへ入る元: `@next`（元のシーンの、定義の順）と、behavior から読んだつながり（読んだ順）。重なれば 1 つ。
+ * シーンの鍵から、シーンを引く。同じ鍵が 2 つのコースにあれば、basics、alternatives、goals の順で先のもの。
+ * goals のシーンの `@next` と、やめた `@from` は、警告して、読まない（SPEC 4.7 節）
  */
 export function sceneSources(
   usecase: UsecaseDef,
@@ -156,14 +157,31 @@ export function sceneSources(
 ): Map<SceneDef, SceneDef[]> {
   const byKey = new Map<string, SceneDef>()
   for (const scene of usecase.scenes) if (!byKey.has(scene.key)) byKey.set(scene.key, scene)
+  /** 元のシーンごとの、`@next` の行き先（見つかったもの。書いた順） */
+  const nexts = new Map<SceneDef, SceneDef[]>()
+  for (const scene of usecase.scenes) {
+    for (const key of scene.from ?? []) {
+      warnings?.push(
+        `${sceneLabel(scene)}: @from は、やめた（元のシーン「${key}」に、@next ${scene.key} と書く）`
+      )
+    }
+    if (scene.next.length === 0) continue
+    if (scene.course === "goals") {
+      warnings?.push(`${sceneLabel(scene)}: goals のシーンに、@next は書けない`)
+      continue
+    }
+    const found: SceneDef[] = []
+    for (const key of scene.next) {
+      const dst = byKey.get(key)
+      if (dst) found.push(dst)
+      else warnings?.push(`${sceneLabel(scene)}: @next のシーン「${key}」が見つからない`)
+    }
+    nexts.set(scene, found)
+  }
   const sources = new Map<SceneDef, SceneDef[]>()
   for (const scene of usecase.scenes) {
     const found: SceneDef[] = []
-    for (const key of scene.from) {
-      const src = byKey.get(key)
-      if (src) found.push(src)
-      else warnings?.push(`${sceneLabel(scene)}: @from のシーン「${key}」が見つからない`)
-    }
+    for (const [src, dsts] of nexts) if (dsts.includes(scene)) found.push(src)
     for (const t of facts.transitions) {
       if (t.to !== scene.key) continue
       const src = byKey.get(t.from)
@@ -179,7 +197,7 @@ export function sceneSources(
 
 /**
  * Scenes の定義と、コードから読んだこと（facts）から、記号と線の一覧を組み立てる（SPEC 4 節、5 節）。
- * つながりは、basics の並び、`@from`、behavior から読んだつながり。
+ * つながりは、basics の並び、`@next`、behavior から読んだつながり。
  */
 export function buildDiagram(
   usecase: UsecaseDef,
@@ -464,7 +482,7 @@ export function buildDiagram(
     connect(prev, cur, cur.condition, true)
   }
 
-  // `@from` とコードから読んだつながり（黒。ただし、基本コースの最後から、条件の無い goals へは緑。SPEC 4.6 節）
+  // `@next` とコードから読んだつながり（黒。ただし、基本コースの最後から、条件の無い goals へは緑。SPEC 4.6 節）
   for (const scene of usecase.scenes) {
     for (const src of sources.get(scene) ?? []) {
       const basics = src === lastBasics && scene.course === "goals" && scene.condition === null
@@ -490,7 +508,7 @@ export function buildDiagram(
         for (const id of endsOf(scene).entries) errorNodes.add(id)
       } else {
         warnings.push(
-          `${sceneLabel(scene)}: 入る線が（コードにも @from にも）無いので、線なしで置く`
+          `${sceneLabel(scene)}: 入る線が（コードにも @next にも）無いので、線なしで置く`
         )
       }
     }

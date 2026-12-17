@@ -1294,7 +1294,7 @@ function terminalWarningOf(out: string): (warning: string) => string {
 /**
  * 読めなかった、シーンを作る式の一覧（SPEC 4.8 節）。警告で、終わりの符号は変えない。
  * 1 件に、ファイルと行、作っているシーン、理由、直し方。並びは、ファイルを読む順、行の順。
- * 作るシーンに `@from` があっても、言う。コードを読まなかったときと、1 件も無いときは、何も出さない
+ * 作るシーンへの `@next` があっても、言う。コードを読まなかったときと、1 件も無いときは、何も出さない
  */
 function printUnreadList({ code }: LoadResult, io: Io): void {
   if (code === null) return

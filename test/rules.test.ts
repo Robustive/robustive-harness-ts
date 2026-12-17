@@ -156,7 +156,7 @@ const EXPECTED: Readonly<Record<string, Expected & { readonly usecases?: readonl
     kind: "bad",
     warning: "remindOverdue の入口（Timer）の、シーンが読めない"
   },
-  // 10. 注記は、コードで読めない所だけに使う
+  // 10. 注記の使い方。分岐は、定義の @next で書く
   annotations: {
     kind: "good",
     usecases: ["src/domain/usecases/library/returnBook.ts"],
@@ -166,7 +166,7 @@ const EXPECTED: Readonly<Record<string, Expected & { readonly usecases?: readonl
       ["control:システムは返却を記録する", "control:システムは返却の完了を表示する"]
     ]
   },
-  "from-as-escape": {
+  "next-as-escape": {
     kind: "bad",
     usecases: ["src/domain/usecases/library/renewLoan.ts"],
     unread: ["no-table"]

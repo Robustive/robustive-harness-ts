@@ -11,13 +11,15 @@ export const PlaceOrderScenes = {
     }>()
   },
   alternatives: {
+    /** @next ユーザは入荷の知らせを申し込む */
     在庫がない場合_システムは入荷待ちを案内する: withValues<{ stock: readonly StockRecord[] }>(),
-    /** @from 在庫がない場合_システムは入荷待ちを案内する */
     ユーザは入荷の知らせを申し込む: withValues<{ itemId: string }>(),
     システムは入荷の知らせを登録する: withValues<{ itemId: string }>(),
-    /** どの画面からも呼ばれていない操作（図では、誤りとして赤で出る。SPEC 5.2 節） */
+    /**
+     * どの画面からも呼ばれていない操作（図では、誤りとして赤で出る。SPEC 5.2 節）
+     * @next システムは注文を取り消す
+     */
     ユーザは注文を取り消す: withValues<{ orderId: string }>(),
-    /** @from ユーザは注文を取り消す */
     システムは注文を取り消す: withValues<{ orderId: string }>()
   },
   goals: {

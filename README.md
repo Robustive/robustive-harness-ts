@@ -43,6 +43,22 @@ The commands that create and compare diagrams are split by role. This keeps an a
 
 If you put a config file (`robustive.config.ts`, [below](#config-file-robustiveconfigts)) at the root of your product, you can run every command without arguments.
 
+### Recommended workflow
+
+The intended use is to start from a boilerplate and build the product by adding one feature (roughly, one use case) at a time. To add a feature, go in this order:
+
+1. A person says what feature they want.
+2. An agent writes the scenario (the basic course and the alternative courses).
+3. The agent turns the scenario into Scenes. It fills in the branches (which scene comes after which) with the `@next` annotation in the definitions ([Annotations](#annotations)). This annotation is the source of truth for branches.
+4. The agent runs `visualize`. The diagrams (SVG) are created. Red marks caused by screens that don't exist yet (`呼び出し箇所なし`, "no call site") are allowed (they aren't implemented yet).
+5. The agent writes a draft PR (with the robustness diagrams pasted in, so a person can check them). A person checks the robustness diagrams (there is not a single line of code yet).
+6. The agent runs `scaffold`. The behaviors, choreographies, and tests (specs) are created.
+7. The agent implements the behaviors. The scene each `return` leads to follows `@next` in the definitions.
+8. The agent writes the tests.
+9. The agent opens the PR (takes it out of draft). Before that, it runs `check` to compare the definitions, the diagrams, and the implementation. The goal is no warnings. Unusual entry points are resolved in the config file, with a person involved.
+10. A person reviews the robustness diagrams and the code in the PR.
+11. A person merges it.
+
 ### visualize: create diagrams for scenarios that have none
 
 ```bash
@@ -89,7 +105,7 @@ What appears in the diagram depends on what you pass.
 
 | What you pass         | What appears in the diagram                                                                                                                                                                                                                       |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Scenes files only     | The basic course, plus whatever the annotations (`@from`, `@boundary`, `@actor`, `@entity`) describe. Without `@boundary`, the boundary that receives an operation is named after the use case. Goals lead to `（元の画面）` ("(the original screen)") |
+| Scenes files only     | The basic course, plus whatever the annotations (`@next`, `@boundary`, `@actor`, `@entity`) describe. Without `@boundary`, the boundary that receives an operation is named after the use case. Goals lead to `（元の画面）` ("(the original screen)") |
 | Plus `--source`       | Everything above, plus connections read from the behavior, the boundaries that receive operations (read from screen code), and the screens that goals lead to (read from the goals handlers)                                                       |
 | Plus `--project`      | Everything above, plus `@entity` on type declarations and the `name` of `Boundaries` values (used for the screens goals lead to and the boundaries that receive operations)                                                                         |
 | Plus `--entry`        | Everything above, plus entry points outside the screens (the entry's actor and boundary)                                                                                                                                                           |
@@ -682,7 +698,7 @@ robustive check <scenes-file…> --source <folder> --project <tsconfig> --out <d
 - No edge is drawn into a `ユーザは` scene following the order of basics. A user's operation always starts from the actor.
 - **Red marks errors in the scenario** (scenes that nothing connects to).
   - **A red `呼び出し箇所なし` ("no call site") boundary** is an operation that no screen calls. The code was read with `--source`, but there is no call that starts that `ユーザは` scene and no `@boundary`. The error is that no screen calls it. Without `--source`, this is not an error.
-  - **A red symbol and name** is an alternative-course or goal scene with no incoming edge (neither the code nor `@from` says where it comes from).
+  - **A red symbol and name** is an alternative-course or goal scene with no incoming edge (neither the code nor `@next` says where it comes from).
 - **Edge labels**: an edge from an actor to a boundary is labeled with the operation (the name of the `ユーザは…` scene). If a scene is named `◯◯の場合_…` ("in case ◯◯_…"), the edge into that scene is labeled with the condition (`◯◯の場合`, "in case ◯◯"). An edge with a condition label is a branch.
 - A goal's control leads to the screen that shows the result. A goal that doesn't change screens leads to `（元の画面）` ("(the original screen)").
 - Where edges cross, one of them (the one that is not on the basic course) hops over the other with a small semicircle. Two edges that connect the same two symbols in opposite directions are drawn in parallel, slightly apart.
@@ -730,7 +746,7 @@ The tool looks up the subject of each scene name (who does it) in a **subject li
 
 The tool only reads your code; it never runs it. How to write code so the tool can read it (the coding rules) is in [rules/typescript.md](rules/typescript.md) (Japanese). Details on how code is read are in [docs/specifications/reading-code.md](docs/specifications/reading-code.md) (Japanese).
 
-- **Behavior: how scenes connect**: in the table of handlers keyed by scene name (`[B.X]: () => …`), the tool picks up `scenario.(basics|alternatives|goals).Y(…)` inside each handler and draws an edge "from X to Y". It also follows functions in the same file. For connections it can't pick up (such as inside a function in another file), rewrite the code into a readable form (create the scene inside that behavior's handler). The `@from` annotation adds edges, but it doesn't clear the warning about unread scene expressions.
+- **Behavior: how scenes connect**: in the table of handlers keyed by scene name (`[B.X]: () => …`), the tool picks up `scenario.(basics|alternatives|goals).Y(…)` inside each handler and draws an edge "from X to Y". It also follows functions in the same file. For connections it can't pick up (such as inside a function in another file), rewrite the code into a readable form (create the scene inside that behavior's handler). These edges are added to the ones from the `@next` annotation. `@next` doesn't clear the warning about unread scene expressions.
 
   ```ts
   const { basics: B } = R.account.signIn.keys
@@ -815,13 +831,13 @@ const FIX_STOCK = { domain: "shop", usecase: "restock", course: "alternatives", 
 
 ## Annotations
 
-Write these in the JSDoc of the Scenes definition (above the scene's entry; `@entity` goes on a type declaration or on a field inside the type argument of `withValues`). Each one fills in something the tool can't read automatically.
+Write these in the JSDoc of the Scenes definition (above the scene's entry; `@entity` goes on a type declaration or on a field inside the type argument of `withValues`). Apart from `@next`, each one fills in something the tool can't read automatically. `@next` is the source of truth for branches (which scene comes after which): the definitions alone are enough to draw the whole diagram, before any code is written.
 
 | Tag               | Where                                         | Meaning                                                                                                                                        |
 | ----------------- | --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
 | `@actor <name>`   | `ユーザは` scenes, and scenes whose subject is an actor added in `subjects` | The actor who performs this operation                                                                                                          |
 | `@boundary <name>` | `ユーザは` scenes, goal scenes                 | The boundary that receives this operation. On a goal, the screen it leads to. Takes priority over names read from the code                      |
-| `@from <scene>`   | Alternative-course and goal scenes            | The scene that leads to this scene                                                                                                             |
+| `@next <scene>`   | Basic-course and alternative-course scenes    | The scene that comes after this one (write as many as you need, in order). Within the basic course, scenes follow one another in the order written, without it. Use `@next` for the extra destinations (branches) and for scenes with no fixed next scene (the end of the basic course, alternative courses) |
 | `@entity [name]`  | Type declarations, scene parameters           | Marks an entity. Without a name, the type name is used (on a parameter, the parameter name)                                                    |
 
 ```ts
@@ -829,13 +845,13 @@ export const PlaceOrderScenes = {
   basics: {
     /** @boundary カートの画面 */
     ユーザは注文ボタンを押す: withValues<{ cartId: string }>(),
+    /** @next 在庫がない場合_システムは入荷待ちを案内する */
     システムは在庫を確かめる: withValues<{
       /** @entity 在庫 */
       stock: { itemId: string; count: number }[]
     }>()
   },
   alternatives: {
-    /** @from システムは在庫を確かめる */
     在庫がない場合_システムは入荷待ちを案内する: empty
   },
   goals: { … }
@@ -844,6 +860,11 @@ export type PlaceOrderScenes = typeof PlaceOrderScenes
 ```
 
 (`カートの画面`: "cart screen"; `ユーザは注文ボタンを押す`: "the user presses the order button"; `システムは在庫を確かめる`: "the system checks the stock"; `在庫`: "stock"; `在庫がない場合_システムは入荷待ちを案内する`: "if out of stock_the system tells the user to wait for restocking".)
+
+- Scene names in `@next` are looked up by name across courses. Writing the same destination twice counts once. The condition label on the edge comes from the destination scene's name (`〜の場合_`), as before.
+- The edges in the diagram are the basic-course order, `@next`, and the edges read from the behaviors, added together (overlapping edges become one).
+- `@next` can't be written on goal scenes (the tool warns and ignores it).
+- `@from` (the annotation that named the source on the destination scene) has been retired. If you write it, the tool warns and draws no edge. Write `@next` on the source scene instead.
 
 To read `@entity` on a type declaration (`/** @entity アカウント */ export type AccountRecord = { … }`), you need `--project`. If a parameter's type is an array, `| null`, or a nested container, the mark on the inner type is still picked up.
 
@@ -896,8 +917,10 @@ Common warnings:
 
 | Warning | What is happening | What to do |
 | --- | --- | --- |
-| `入る線が（コードにも @from にも）無いので、線なしで置く` ("no incoming edge (in the code or @from), so placed without one") | The tool can't tell where an alternative-course or goal `ユーザは` scene comes from (these are not marked red) | Write a handler in the behavior, or add `@from` |
-| `@from のシーン「…」が見つからない` ("scene '…' in @from not found") | No scene with the name written in `@from` exists in the definitions | Fix the name |
+| `入る線が（コードにも @next にも）無いので、線なしで置く` ("no incoming edge (in the code or @next), so placed without one") | The tool can't tell where an alternative-course or goal `ユーザは` scene comes from (these are not marked red) | Write `@next` on the source scene, or write a handler in the behavior |
+| `@next のシーン「…」が見つからない` ("scene '…' in @next not found") | No scene with the name written in `@next` exists in the definitions | Fix the name |
+| `goals のシーンに、@next は書けない` ("@next can't be written on a goal scene") | `@next` was written on a goal scene (it is ignored) | Remove it |
+| `@from は、やめた（元のシーン「…」に、@next … と書く）` ("@from has been retired (write @next … on the source scene '…')") | The retired `@from` annotation was written (no edge is drawn) | Write `@next` on the source scene and remove `@from` |
 | `… に、シーン「…」が無い` ("… has no scene '…'") | A call or handler key in the code refers to a scene that is not in the definitions | Fix the definitions or the code |
 | `trigger の引数から、ユースケースのシーンが読めない` ("can't read a use case scene from the trigger argument") | The argument of the starting call is not of the form `R.<domain>.<usecase>.<course>.<scene>(…)`, not a function in the same file that returns a scene, and not a pass-through of a function parameter | Match the form, or add `@boundary` |
 | `trigger の引数から、ユースケースが分からない` ("can't tell the use case from the trigger argument") | The argument creates a scene (`….<course>.<scene>(…)`), but the use case can't be read (`G[kind].…`, a property missing from an object alias, and so on) | Use `R.<domain>.<usecase>` or an alias of it |
@@ -905,7 +928,7 @@ Common warnings:
 | `… は、移る先が 2 つ以上ある。初めの「…」を使う` ("… has two or more destinations; using the first, '…'") | One goal handler calls `navigateTo` two or more times | If that's wrong, add `@boundary` |
 | `画面の一覧「Views」が、--source の中に見つからない` ("screen list 'Views' not found in --source") | `--project` is given, but the screen list can't be read. Boundaries are named after files | Include the file with the list in `--source`, or pass its name with `--views` |
 | `… から、条件の無い線が N 本出る` ("N unconditional edges leave …") | Two or more edges that are not branches leave one control | Check the definitions (are separate operations lined up in the basic course?) or how the code is read |
-| `どの始まりからも着けないシーン（…）を、… にまとめた` ("scenes no start reaches (…) were collected into …") | Some scenes don't belong to any of the split diagrams | Add incoming edges in the code or with `@from` |
+| `どの始まりからも着けないシーン（…）を、… にまとめた` ("scenes no start reaches (…) were collected into …") | Some scenes don't belong to any of the split diagrams | Add incoming edges with `@next` or in the code |
 | `記号が、つながる相手から遠い` ("a symbol is far from its neighbors") | The distance from a symbol to its nearest neighbor (horizontal plus vertical, with the symbol width of 2 cells as 1) is 5 or more. This happens, for example, when positions carried over and a new symbol landed far away. Reported by `check`, `show`, and `update` when positions carry over | Run the suggested `move` (a cell near the neighbor that has been verified as free). To lay everything out again, `update --relayout` |
 | `図の中に、記号の無い行が続く` ("consecutive empty rows in the diagram") | Three or more rows with no symbols sit between rows that have symbols | `move` the lower symbols up (moving the far symbol often clears this) |
 | `図の横幅（…）が、上限（…）を超えた` ("diagram width (…) exceeds the limit (…)") | The symbols and edge labels didn't fit within the limit | Raise `--max-width`, or leave it |
@@ -929,7 +952,7 @@ The red items (errors in the diagram; see [Reading a diagram](#reading-a-diagram
 | List | What is happening | What to do |
 | --- | --- | --- |
 | `呼び出し箇所の無い操作` ("operations with no call site") | No screen in the code starts the `ユーザは` scene (only with `--source`). In the diagram, a red `呼び出し箇所なし` ("no call site") boundary | Start it from a screen with `trigger`, or add `@boundary` |
-| `入る線の無いシーン` ("scenes with no incoming edge") | The tool can't tell where a non-`ユーザは` alternative-course or goal scene comes from. In the diagram, the symbol and name are red | Write a handler in the behavior, or add `@from` |
+| `入る線の無いシーン` ("scenes with no incoming edge") | The tool can't tell where a non-`ユーザは` alternative-course or goal scene comes from. In the diagram, the symbol and name are red | Write `@next` on the source scene, or write a handler in the behavior |
 
 ## Open questions
 

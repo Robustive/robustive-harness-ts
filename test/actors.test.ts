@@ -35,7 +35,7 @@ const scene = (key: string, extra: Partial<SceneDef> = {}): SceneDef => ({
   ...splitSceneName(key),
   actor: null,
   boundary: null,
-  from: [],
+  next: [],
   entities: [],
   ...extra
 })

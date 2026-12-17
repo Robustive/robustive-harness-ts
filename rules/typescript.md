@@ -6,6 +6,22 @@
 - 読めない書き方に、読み手を合わせない。コードを、シナリオに合う形に直す。効率や共通化より、シナリオのとおりに読めることを取る。
 - **警告は、`check` が落とさなくても、直す。**
 
+## すすめる流れ
+
+使い方の想定は、Boilerplate を元に、機能（≒ ユースケース）を 1 つずつ足しながら作っていくこと。機能を 1 つ足すときは、次の順で進める。
+
+1. 人が、こんな機能が欲しい、と言う。
+2. エージェントが、シナリオ（基本コース、代替コース）を書く。
+3. エージェントが、シナリオを Scenes に落とす。分岐（あるシーンの次が、どのシーンか）は、定義の注記 `@next` で補う（決まり 10）。分岐の正は、この注記。
+4. エージェントが `visualize` する。図（SVG）ができる。画面がまだ無いことによる赤（呼び出し箇所なし）は、許す（未実装なので）。
+5. エージェントが、ドラフトで PR を書く（ロバストネス図を貼って、人が確かめられるようにする）。人が、ロバストネス図を確かめる（コードは、まだ 1 行も無い）。
+6. エージェントが `scaffold` する。behavior、choreography、試験（spec）ができる。
+7. エージェントが、behavior を実装する。次のシーンへの return の行き先は、定義の `@next` に合わせる（決まり 12）。
+8. エージェントが、試験を書く。
+9. エージェントが、PR をひらく（ドラフトを外す）。`check` で、定義と、図と、実装を、比べておく。警告が無いことを目指す。ふつうでない入口は、人を交えて、設定のファイルで解く。
+10. 人が、PR で、ロバストネス図とコードを見る。
+11. 人が、マージする。
+
 ## 決まりの一覧
 
 | # | 決まり | 見る検査 |
@@ -19,9 +35,9 @@
 | 7 | goals で画面を移るときは、`navigateTo(Boundaries.X)` | 文だけ |
 | 8 | 画面の一覧は、`Boundaries` と `Views` の形で持つ | 文だけ |
 | 9 | 画面の外の入口は、入るシーンを、データ（`{ usecase, course, scene }`）で書き、入口として渡す | 入口の警告 |
-| 10 | 注記（`@from`、`@boundary`、`@actor`、`@entity`）は、コードで読めない所だけに使う | 一部 |
+| 10 | 注記（`@next`、`@boundary`、`@actor`、`@entity`）の使い方。分岐は、定義の `@next` で書く。`@next` は、読めない書き方の逃げ道にしない | 一部 |
 | 11 | シーンの名前の主語は、主語の一覧（既定と、設定の `subjects`）にあるものを書く。goals の主語は、システムの側。英語の名前は、キャメルケースと `_` で書く | 一覧に無い主語の警告、goals の主語の警告 |
-| 12 | 雛形のガワ（`throw new Error("NotImplementedYet: …")`）は、次のシーンへの return に書き換える。分岐の元は、その return で書く。印の文字は、書き換えるまで、形を変えない | `check` が数える印 |
+| 12 | 雛形のガワ（`throw new Error("NotImplementedYet: …")`）は、次のシーンへの return に書き換える。return の行き先は、定義の `@next` に合わせる。印の文字は、書き換えるまで、形を変えない | `check` が数える印 |
 
 「読めなかった式」は、`visualize`、`update`、`check` の終わりに出る、「読めなかった、シーンを作る式」の一覧。1 件に、ファイルと行、作っているシーン、理由、直し方が出る。理由は、次の 3 つ。
 
@@ -598,21 +614,24 @@ export default defineConfig({
 
 入口の警告（`… の入口（Timer）の、シーンが読めない`、`… に、シーン「…」が無い（入口 Timer）`）。
 
-## 10. 注記は、コードで読めない所だけに使う
+## 10. 注記の使い方。分岐は、定義の `@next` で書く
 
 ### 理由
 
-注記は、Scenes の定義の JSDoc（シーンの項目の上。`@entity` は、型の宣言か、`withValues` の型引数の中の項目の上）に書く。コードから読めない所を補う。
+注記は、Scenes の定義の JSDoc（シーンの項目の上。`@entity` は、型の宣言か、`withValues` の型引数の中の項目の上）に書く。`@next` のほかは、コードから読めない所を補う。`@next` は、分岐（あるシーンの次が、どのシーンか）の正。コードを書く前に、定義だけで、図が全部描けるようにする。
 
 | タグ | 付ける所 | 意味 |
 | --- | --- | --- |
 | `@actor <名前>` | `ユーザは` のシーンと、設定の `subjects` で足したアクターの主語のシーン | この操作を行うアクター。無ければ、主語の名前（「ユーザ」） |
 | `@boundary <名前>` | `ユーザは` のシーン、goals のシーン | 操作を受けるバウンダリ。goals では、移る先の画面。コードから読んだ名前より、優先する |
-| `@from <シーン>` | 代替コースと goals のシーン | このシーンへ来る、元のシーン |
+| `@next <シーン>` | basics と代替コースのシーン | このシーンの次の、シーン（いくつでも書ける。書いた順）。basics の中は、書かなくても、書いた順に次へ進む。`@next` には、それに足す行き先（分岐）と、決まった次の無いシーン（basics の終わり、代替コース）の行き先を書く |
 | `@entity [名前]` | 型の宣言、シーンの引数 | エンティティである印 |
 
 - `@boundary` は、コードから読めない画面に使う（HTTP の道から入るもの、外のサイトへ送り出すもの、など）。
-- `@from` は、読めない書き方の逃げ道にしない。先に、コードを決まり 1〜3 の形に直す。`@from` を書いても、読めなかった式の警告は、消えない。
+- `@next` のシーンの名前は、コースをまたいで、名前で引く。goals のシーンには、書けない（警告になり、読まない）。見つからない名前も、警告になる。
+- 図の線は、basics の並び、`@next`、behavior の return から読んだ線の、足し合わせ。behavior の return の行き先は、`@next` に合わせる（決まり 12）。
+- `@next` は、読めない書き方の逃げ道にしない。先に、コードを決まり 1〜3 の形に直す。`@next` を書いても、読めなかった式の警告は、消えない。
+- `@from`（行き先の側に、元を書く注記）は、やめた。書くと、警告になり、線を引かない。元のシーンに `@next` を書く。
 - `@entity` は、型の宣言に付ける（その型を引数に持つ、全部のシーンに効く）。その場かぎりの型には、シーンの引数に付ける。
 
 ### よい例
@@ -632,6 +651,7 @@ export const ReturnBookScenes = {
      * @boundary 返却カウンター
      */
     ユーザは返却を受け付ける: withValues<{ bookId: string }>(),
+    /** @next システムは返却の完了を表示する */
     システムは返却を記録する: withValues<{ book: Book }>()
   },
   alternatives: empty,
@@ -664,9 +684,9 @@ export const returnBookBehavior = (
 
 ### 悪い例
 
-`@from` で線を補って、別のファイルでシーンを作ったままにする（理由: 処理の表が無い。`@from` があっても、出る）。
+`@next` で線を補って、別のファイルでシーンを作ったままにする（理由: 処理の表が無い。`@next` があっても、出る）。
 
-<!-- example: from-as-escape bad src/domain/usecases/library/renewLoan.ts -->
+<!-- example: next-as-escape bad src/domain/usecases/library/renewLoan.ts -->
 ```ts
 import { empty, withValues, type Scenes } from "@robustive/robustive-ts"
 
@@ -674,19 +694,19 @@ import { empty, withValues, type Scenes } from "@robustive/robustive-ts"
 export const RenewLoanScenes = {
   basics: {
     ユーザは延長ボタンを押す: withValues<{ loanId: string }>(),
+    /** @next システムは予約があることを表示する */
     システムは予約を確かめる: withValues<{ loanId: string }>()
   },
   alternatives: empty,
   goals: {
     システムは延長の完了を表示する: empty,
-    /** @from システムは予約を確かめる */
     システムは予約があることを表示する: empty
   }
 } satisfies Scenes
 export type RenewLoanScenes = typeof RenewLoanScenes
 ```
 
-<!-- example: from-as-escape bad src/behaviors/renewRules.ts -->
+<!-- example: next-as-escape bad src/behaviors/renewRules.ts -->
 ```ts
 import { R } from "../domain/usecases"
 
@@ -696,7 +716,7 @@ export const reserved = () => R.library.renewLoan.goals.システムは予約が
 
 ### 見る検査
 
-一部。`@from` があっても、読めなかった式は出る（決まり 1 の検査）。ほかの注記の使い方は、文だけ。
+一部。`@next` があっても、読めなかった式は出る（決まり 1 の検査）。見つからない `@next` のシーン、goals に書いた `@next`、`@from` は、警告になる。ほかの注記の使い方は、文だけ。
 
 ## 11. 主語は、一覧にあるものを書く。英語の名前は、キャメルケースと `_` で書く
 
@@ -887,11 +907,11 @@ export type ExpireHoldScenes = typeof ExpireHoldScenes
 `robustive scaffold` が作る behavior は、シーンごとの関数の、ガワだけ。ガワは、決まった文字の `Error` を投げる: `throw new Error("NotImplementedYet: <ドメイン>.<ユースケース>.<コース>.<シーン>")`（コースは `basics`／`alternatives`／`goals`）。フロントの choreography の、goals ごとの `mutation` のガワも、同じ印（`….goals.<シーン>`）。
 
 - ガワの `throw` を、次のシーンへの return（決まり 1 と 4 の形）に書き換える。
-- 分岐（代替コースへ行く所、goals へ行く所）の元は、その return で書く。読み手は、return から、線を引く。`@from` の注記で、元を書かない（決まり 10）。
+- 分岐（代替コースへ行く所、goals へ行く所）は、定義の `@next` で書く（決まり 10）。return の行き先は、`@next` に合わせる。読み手は、return からも、線を引く（`@next` の線と、足し合わせる）。
 - 印の文字は、書き換えるまで、形を変えない。文を言い換えない。別の例外に包まない。関数に切り出さない。`check` は、この形のものだけを数える。形を変えると、書き忘れが、見えなくなる。
 - 書き終えたシーンには、印を残さない。
 
-流れ: ガワに return を書き入れる。図を作る。人が、図でレビューする。そのあとで、実装する。
+流れ: 定義（`@next`）から図を作り、人が、図でレビューする。そのあとで、雛形を作り、ガワに return を書き入れる（すすめる流れ）。
 
 ### よい例
 

@@ -10,14 +10,16 @@ const MEMO = `import { empty, withValues, type Scenes } from "@robustive/robusti
 export const MemoScenes = {
   basics: {
     ユーザは保存ボタンを押す: empty,
+    /**
+     * @next 保存できない場合_システムは理由を伝える
+     * @next システムは保存したことを知らせる
+     */
     システムはメモを保存する: empty
   },
   alternatives: {
-    /** @from システムはメモを保存する */
     保存できない場合_システムは理由を伝える: empty
   },
   goals: {
-    /** @from システムはメモを保存する */
     システムは保存したことを知らせる: empty
   }
 } satisfies Scenes
@@ -189,18 +191,16 @@ describe("split、merge（SPEC 8.1 節）", () => {
 export const EndScenes = {
   basics: {
     ユーザは始める: empty,
+    /** @next 確かめられない場合_システムはやり直す */
     システムは確かめる: empty,
+    /** @next システムは終える */
     確かめられた場合_システムは進める: empty
   },
   alternatives: {
-    /** @from システムは確かめる */
+    /** @next システムは終える */
     確かめられない場合_システムはやり直す: empty
   },
   goals: {
-    /**
-     * @from 確かめられた場合_システムは進める
-     * @from 確かめられない場合_システムはやり直す
-     */
     システムは終える: empty
   }
 } satisfies Scenes

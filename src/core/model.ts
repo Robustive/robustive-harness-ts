@@ -43,8 +43,10 @@ export interface SceneDef {
   readonly actor: string | null
   /** `@boundary` */
   readonly boundary: string | null
-  /** `@from`（書かれた順） */
-  readonly from: readonly string[]
+  /** `@next`（書かれた順。このシーンの次のシーン。SPEC 4.7 節） */
+  readonly next: readonly string[]
+  /** `@from`（やめた注記。書かれた順。線は引かず、警告だけを出す。SPEC 4.7 節）。省けば、無い */
+  readonly from?: readonly string[]
   /** 引数の `@entity`（書かれた順） */
   readonly entities: readonly EntityRef[]
   /** 値を受けるシーン（`withValues<T>()`）か。省けば、受けない */

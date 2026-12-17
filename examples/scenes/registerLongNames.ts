@@ -1,5 +1,5 @@
 /**
- * 見本 3: 名前が長いもの。会員を登録し、管理者が承認する。英字の混じる名前、2 人のアクター、2 つの @from を含む。
+ * 見本 3: 名前が長いもの。会員を登録し、管理者が承認する。英字の混じる名前、2 人のアクター、2 つの @next を持つシーンを含む。
  * `@robustive/robustive-ts` には寄らないので、`empty`、`withValues`、`Scenes` は、ここで宣言する。
  */
 type Empty = Record<string, never>
@@ -14,10 +14,14 @@ export const RegisterMemberScenes = {
       name: string
       email: string
     }>(),
+    /**
+     * @next すでに同じメールアドレスで登録されている場合_システムはパスワードの再設定の案内を表示する
+     */
     システムは入力されたメールアドレスがすでに登録されていないかを確かめる: withValues<{
       /** @entity 会員のアカウント */
       account: { email: string } | null
     }>(),
+    /** @next メールの送信に失敗した場合_システムは時間をおいて送信をやり直す予定を登録する */
     登録されていない場合_システムは確認のためのメールをSMTPServerから送信する: withValues<{
       email: string
     }>(),
@@ -26,26 +30,22 @@ export const RegisterMemberScenes = {
      * @boundary 承認待ちの会員の一覧と承認の操作の画面
      */
     ユーザは承認待ちの会員の申し込みの内容を確かめて承認する: withValues<{ memberId: string }>(),
+    /**
+     * @next メールの送信に失敗した場合_システムは時間をおいて送信をやり直す予定を登録する
+     * @next システムは登録の完了を知らせる
+     */
     システムは会員のアカウントを有効にしてWelcomeMailを送る: withValues<{
       /** @entity 会員のアカウント */
       account: { email: string }
     }>()
   },
   alternatives: {
-    /** @from システムは入力されたメールアドレスがすでに登録されていないかを確かめる */
     すでに同じメールアドレスで登録されている場合_システムはパスワードの再設定の案内を表示する:
       empty,
-    /**
-     * @from 登録されていない場合_システムは確認のためのメールをSMTPServerから送信する
-     * @from システムは会員のアカウントを有効にしてWelcomeMailを送る
-     */
     メールの送信に失敗した場合_システムは時間をおいて送信をやり直す予定を登録する: empty
   },
   goals: {
-    /**
-     * @boundary 登録が完了したことと次にすることを知らせる画面
-     * @from システムは会員のアカウントを有効にしてWelcomeMailを送る
-     */
+    /** @boundary 登録が完了したことと次にすることを知らせる画面 */
     システムは登録の完了を知らせる: empty
   }
 } satisfies Scenes

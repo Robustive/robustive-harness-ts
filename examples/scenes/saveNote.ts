@@ -11,6 +11,7 @@ export const SaveNoteScenes = {
   basics: {
     /** @boundary メモの画面 */
     ユーザは保存ボタンを押す: withValues<{ title: string; body: string }>(),
+    /** @next システムは保存したことを知らせる */
     システムはメモを保存する: withValues<{
       /** @entity メモ */
       note: { title: string; body: string }
@@ -18,7 +19,6 @@ export const SaveNoteScenes = {
   },
   alternatives: empty,
   goals: {
-    /** @from システムはメモを保存する */
     システムは保存したことを知らせる: empty
   }
 } satisfies Scenes

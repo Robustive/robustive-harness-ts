@@ -12,6 +12,7 @@ export const ReserveSeatScenes = {
   basics: {
     /** @boundary 席の一覧の画面 */
     ユーザは席を選んで仮押さえする: withValues<{ seatId: string }>(),
+    /** @next 空いていない場合_システムはほかの席を勧める */
     システムは席の空きを確かめる: withValues<{
       /** @entity 席 */
       seat: { id: string }
@@ -19,23 +20,20 @@ export const ReserveSeatScenes = {
     空いている場合_システムは席を仮押さえする: empty,
     /** @boundary 支払いの画面 */
     ユーザは支払いの情報を入れて確定する: withValues<{ card: string }>(),
+    /** @next 支払いができない場合_システムは仮押さえを解く */
     システムは支払いを行う: withValues<{ amount: number }>(),
+    /** @next システムは予約の完了を表示する */
     支払いができた場合_システムは予約を確定する: withValues<{
       /** @entity 席 */
       seat: { id: string }
     }>()
   },
   alternatives: {
-    /** @from システムは席の空きを確かめる */
     空いていない場合_システムはほかの席を勧める: empty,
-    /** @from システムは支払いを行う */
     支払いができない場合_システムは仮押さえを解く: empty
   },
   goals: {
-    /**
-     * @boundary 予約完了の画面
-     * @from 支払いができた場合_システムは予約を確定する
-     */
+    /** @boundary 予約完了の画面 */
     システムは予約の完了を表示する: empty
   }
 } satisfies Scenes

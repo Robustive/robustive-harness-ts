@@ -114,11 +114,12 @@ describe("読めなかった、シーンを作る式の一覧（SPEC 4.8 節）"
     scenes,
     `import { empty, withValues, type Scenes } from "@robustive/robustive-ts"
 export const OrderScenes = {
-  basics: { ユーザは押す: empty, システムは確かめる: empty },
-  alternatives: {
-    /** @from システムは確かめる */
-    システムは断る: empty
+  basics: {
+    ユーザは押す: empty,
+    /** @next システムは断る */
+    システムは確かめる: empty
   },
+  alternatives: { システムは断る: empty },
   goals: { システムは出す: empty }
 } satisfies Scenes
 export type OrderScenes = typeof OrderScenes
@@ -152,7 +153,7 @@ export const behavior = {
     "    直し方: order の振る舞いの処理（鍵のある処理）の中に移す\n"
   ].join("")
 
-  it("visualize と check の終わりに、一覧を出す（@from のあるシーンも言う）。警告なので、終わりの符号は変えない", () => {
+  it("visualize と check の終わりに、一覧を出す（@next の行き先のシーンも言う）。警告なので、終わりの符号は変えない", () => {
     const generated = runCapture(["visualize", ...args])
     expect(generated.code).toBe(0)
     expect(generated.stderr.endsWith(list)).toBe(true)

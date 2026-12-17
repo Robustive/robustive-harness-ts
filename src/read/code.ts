@@ -41,7 +41,7 @@ export interface CodeResult {
   /** ユースケースの名前から、読んだこと */
   readonly facts: ReadonlyMap<string, UsecaseFacts>
   readonly warnings: readonly string[]
-  /** 読めなかった、シーンを作る式（作るシーンに `@from` があっても、言う）。ファイルを読む順、行の順 */
+  /** 読めなかった、シーンを作る式（作るシーンへの `@next` があっても、言う）。ファイルを読む順、行の順 */
   readonly unread: readonly UnreadSceneCall[]
 }
 
