@@ -39,6 +39,7 @@ const scenesOf = (type: string): string => `export const ${type}Scenes = {
   goals: { システムは出す: empty }
 } satisfies Scenes
 export type ${type}Scenes = typeof ${type}Scenes
+export class ${type}Scenario extends Scenario<${type}Scenes, ResponseDirective> {}
 `
 
 /** 試験の規約の文（実物の rules/typescript.md は、読まない） */

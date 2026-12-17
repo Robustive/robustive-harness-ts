@@ -205,69 +205,6 @@
           }
         },
         {
-          "name": "returnBook",
-          "frontendOnly": false,
-          "definedAt": {
-            "file": "src/domain/usecases/lending/returnBook.ts"
-          },
-          "description": "usecase: 本を返す（入口は、まだ書いていない）",
-          "courses": {
-            "basics": [
-              {
-                "name": "ユーザは本を返す",
-                "side": "frontend",
-                "params": {
-                  "type": "object",
-                  "properties": {
-                    "bookId": {
-                      "$ref": "#/$defs/BookId"
-                    }
-                  },
-                  "required": [
-                    "bookId"
-                  ],
-                  "additionalProperties": false
-                }
-              },
-              {
-                "name": "バックエンドは返却を記録する",
-                "side": "backend",
-                "params": {
-                  "type": "object",
-                  "properties": {
-                    "bookId": {
-                      "$ref": "#/$defs/BookId"
-                    }
-                  },
-                  "required": [
-                    "bookId"
-                  ],
-                  "additionalProperties": false
-                }
-              }
-            ],
-            "alternatives": [],
-            "goals": [
-              {
-                "name": "フロントエンドは返却を表示する",
-                "params": {
-                  "type": "object",
-                  "properties": {
-                    "returnedAt": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "returnedAt"
-                  ],
-                  "additionalProperties": false
-                }
-              }
-            ]
-          },
-          "endpoints": null
-        },
-        {
           "name": "remindOverdueLoans",
           "frontendOnly": false,
           "definedAt": {
@@ -410,6 +347,69 @@
               }
             ]
           }
+        },
+        {
+          "name": "returnBook",
+          "frontendOnly": false,
+          "definedAt": {
+            "file": "src/domain/usecases/lending/returnBook.ts"
+          },
+          "description": "usecase: 本を返す（入口は、まだ書いていない）",
+          "courses": {
+            "basics": [
+              {
+                "name": "ユーザは本を返す",
+                "side": "frontend",
+                "params": {
+                  "type": "object",
+                  "properties": {
+                    "bookId": {
+                      "$ref": "#/$defs/BookId"
+                    }
+                  },
+                  "required": [
+                    "bookId"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              {
+                "name": "バックエンドは返却を記録する",
+                "side": "backend",
+                "params": {
+                  "type": "object",
+                  "properties": {
+                    "bookId": {
+                      "$ref": "#/$defs/BookId"
+                    }
+                  },
+                  "required": [
+                    "bookId"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            ],
+            "alternatives": [],
+            "goals": [
+              {
+                "name": "フロントエンドは返却を表示する",
+                "params": {
+                  "type": "object",
+                  "properties": {
+                    "returnedAt": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "returnedAt"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            ]
+          },
+          "endpoints": null
         }
       ]
     }
@@ -506,22 +506,22 @@
         },
         {
           "domain": "lending",
-          "usecase": "returnBook",
-          "allowed": {
-            "nobody": false,
-            "member": true,
-            "librarian": true,
-            "scheduler": false
-          }
-        },
-        {
-          "domain": "lending",
           "usecase": "remindOverdueLoans",
           "allowed": {
             "nobody": false,
             "member": false,
             "librarian": false,
             "scheduler": true
+          }
+        },
+        {
+          "domain": "lending",
+          "usecase": "returnBook",
+          "allowed": {
+            "nobody": false,
+            "member": true,
+            "librarian": true,
+            "scheduler": false
           }
         }
       ]

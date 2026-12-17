@@ -249,6 +249,9 @@ const scenesOf = (type: string): string => `export const ${type}Scenes = {
   goals: { システムは出す: empty, 無い場合_システムは伝える: empty }
 } satisfies Scenes
 export type ${type}Scenes = typeof ${type}Scenes
+export class ${type}Scenario extends Scenario<${type}Scenes, ResponseDirective> {
+  static readonly scenes = ${type}Scenes
+}
 `
 
 /** ドメインのある見本: uc/shop/order.ts、uc/shop/cart.ts、uc/account/signIn.ts */
@@ -261,6 +264,10 @@ function setup(config = `{ usecases: "uc", out: "docs", source: ["src"] }`): str
   mkdirSync(join(d, "src"))
   return d
 }
+
+/** 雛形（定義、設定、道具が作る登録の表を除いたファイル） */
+const handWritten = (f: string): boolean =>
+  !f.startsWith("uc") && !f.startsWith("robustive") && !f.endsWith(".generated.ts")
 
 /** 流したフォルダ（試験は、リポジトリの根）から見た道 */
 const shown = (d: string, p: string): string => relative(process.cwd(), join(d, p))
@@ -275,9 +282,11 @@ describe("robustive scaffold（SPEC 8.6 節）", () => {
       "implementation/backend/choreographies/account/signIn.choreography.ts",
       "implementation/backend/choreographies/shop/cart.choreography.ts",
       "implementation/backend/choreographies/shop/order.choreography.ts",
+      "implementation/backend/choreographies.generated.ts",
       "implementation/frontend-shared/choreographies/account/signIn.choreography.ts",
       "implementation/frontend-shared/choreographies/shop/cart.choreography.ts",
       "implementation/frontend-shared/choreographies/shop/order.choreography.ts",
+      "implementation/frontend-shared/choreographies.generated.ts",
       "implementation/shared/behaviors/account/signIn.behavior.ts",
       "implementation/shared/behaviors/shop/cart.behavior.ts",
       "implementation/shared/behaviors/shop/order.behavior.ts",
@@ -296,9 +305,6 @@ describe("robustive scaffold（SPEC 8.6 節）", () => {
       `${bar}[gen]: ${shown(d, `src/implementation/test/backend/${name}.spec.ts`)}`,
       `${bar}[gen]: ${shown(d, `src/implementation/test/frontend-shared/${name}.spec.ts`)}`
     ]
-    const stem = (name: string): string => name.charAt(0).toUpperCase() + name.slice(1)
-    const register = (name: string, bar: string): string =>
-      `${bar}[config required]: ユースケースの表、権限の表、createBackend${stem(name)}Choreography、createFrontend${stem(name)}Choreography`
     const last = "        "
     const mid = "  │     "
     expect(r.out()).toBe(
@@ -308,17 +314,22 @@ describe("robustive scaffold（SPEC 8.6 節）", () => {
         "account",
         "  └─ signIn",
         ...files5("signIn", "account", last),
-        register("signIn", last),
         "",
         "shop",
         "  ├─ cart",
         ...files5("cart", "shop", mid),
-        register("cart", mid),
         "  └─ order",
         ...files5("order", "shop", last),
-        register("order", last),
         "",
         "[gen] 15、[exists] 0、[missing] 0",
+        // 登録の表の節（registration-tables.md の 7 節）。権限の表のファイルが無ければ、作らずに言う
+        "",
+        "# Registry",
+        "",
+        `[gen]: ${shown(d, "uc/requirements.generated.ts")}`,
+        `[gen]: ${shown(d, "src/implementation/frontend-shared/choreographies.generated.ts")}`,
+        `[gen]: ${shown(d, "src/implementation/backend/choreographies.generated.ts")}`,
+        `[config required]: 権限の表のファイルが無い: ${shown(d, "src/domain/actors/usecaseAuthorization.ts")}`,
         // 雛形を作ったら、出力の終わりに、空行を 1 つ置いて、整形の案内（バックエンドが TypeScript なら 1 行）
         "",
         "[INFO]: You may reformat the generated code with your project's formatter (e.g. Prettier). This is optional.",
@@ -347,7 +358,7 @@ describe("robustive scaffold（SPEC 8.6 節）", () => {
     const out1 = first.out()
     expect(out1).toContain(`        ${paint("32", "[gen]")}: ${link(shown(d, behavior))}\n`)
     expect(out1).toContain(
-      `        ${paint("31", "[config required]")}: ユースケースの表、権限の表、createBackendOrderChoreography、createFrontendOrderChoreography\n`
+      `\n${paint("31", "[config required]")}: 権限の表のファイルが無い: ${shown(d, "src/domain/actors/usecaseAuthorization.ts")}\n`
     )
     // 数の行の 3 つのラベルも、表の色（[gen] 緑、[exists] グレー、[missing] 赤）
     expect(out1).toContain(
@@ -392,8 +403,22 @@ describe("robustive scaffold（SPEC 8.6 節）", () => {
     const d = setup()
     const r = ioOf(d)
     expect(run(["scaffold", join(d, "uc", "shop", "cart.ts")], r.io)).toBe(0)
-    expect([...filesOf(join(d, "src")).keys()].every((f) => f.includes("cart."))).toBe(true)
-    expect(filesOf(join(d, "src")).size).toBe(5)
+    const made = [...filesOf(join(d, "src")).keys()].filter((f) => !f.endsWith(".generated.ts"))
+    expect(made.every((f) => f.includes("cart."))).toBe(true)
+    expect(made).toHaveLength(5)
+    // 登録の表は、全部のユースケースで作る。choreography の表に載るのは、choreography のファイルがあるものだけ
+    expect(readFileSync(join(d, "uc/requirements.generated.ts"), "utf8")).toContain(
+      "  account: {\n    signIn: SignInScenario\n  },\n  shop: {\n    cart: CartScenario,\n    order: OrderScenario\n  }\n"
+    )
+    const front = readFileSync(
+      join(d, "src/implementation/frontend-shared/choreographies.generated.ts"),
+      "utf8"
+    )
+    expect(front).toContain(
+      "    shop: {\n      cart: createFrontendCartChoreography(context)\n    }\n"
+    )
+    expect(front).not.toContain("Order")
+    expect(front).not.toContain("SignIn")
   })
 
   it("置き場は、設定の code で変えられる（道は、設定のファイルのあるフォルダから見たもの）", () => {
@@ -415,9 +440,7 @@ describe("robustive scaffold（SPEC 8.6 節）", () => {
         r.io
       )
     ).toBe(0)
-    expect(
-      [...filesOf(d).keys()].filter((f) => !f.startsWith("uc") && !f.startsWith("robustive"))
-    ).toEqual([
+    expect([...filesOf(d).keys()].filter(handWritten)).toEqual([
       "app/back/shop/order.choreography.ts",
       "app/behaviors/shop/order.behavior.ts",
       "app/front/shop/order.choreography.ts",
@@ -431,7 +454,7 @@ describe("robustive scaffold（SPEC 8.6 節）", () => {
   it('tests: "beside" なら、試験は choreography の隣の <ユースケース>.choreography.spec.ts', () => {
     const d = setup(`{ usecases: "uc", out: "docs", code: { tests: "beside" } }`)
     expect(run(["scaffold", join(d, "uc/shop/order.ts")], ioOf(d).io)).toBe(0)
-    expect([...filesOf(join(d, "src")).keys()]).toEqual([
+    expect([...filesOf(join(d, "src")).keys()].filter(handWritten)).toEqual([
       "implementation/backend/choreographies/shop/order.choreography.spec.ts",
       "implementation/backend/choreographies/shop/order.choreography.ts",
       "implementation/frontend-shared/choreographies/shop/order.choreography.spec.ts",
@@ -446,7 +469,7 @@ describe("robustive scaffold（SPEC 8.6 節）", () => {
     write(join(frontOff, "src/implementation/test/frontend-shared/order.spec.ts"), "// 手書き\n")
     const a = ioOf(frontOff)
     expect(run(["scaffold", join(frontOff, "uc/shop/order.ts")], a.io)).toBe(0)
-    expect([...filesOf(join(frontOff, "src")).keys()]).toEqual([
+    expect([...filesOf(join(frontOff, "src")).keys()].filter(handWritten)).toEqual([
       "implementation/backend/choreographies/shop/order.choreography.ts",
       "implementation/frontend-shared/choreographies/shop/order.choreography.ts",
       "implementation/shared/behaviors/shop/order.behavior.ts",
@@ -461,9 +484,7 @@ describe("robustive scaffold（SPEC 8.6 節）", () => {
     )
     const b = ioOf(backOff)
     expect(run(["scaffold", join(backOff, "uc/shop/order.ts")], b.io)).toBe(0)
-    expect(
-      [...filesOf(backOff).keys()].filter((f) => !f.startsWith("uc") && !f.startsWith("robustive"))
-    ).toEqual([
+    expect([...filesOf(backOff).keys()].filter(handWritten)).toEqual([
       "spec/front/order.spec.ts",
       "src/implementation/backend/choreographies/shop/order.choreography.ts",
       "src/implementation/frontend-shared/choreographies/shop/order.choreography.ts",
@@ -477,7 +498,7 @@ describe("robustive scaffold（SPEC 8.6 節）", () => {
     )
     const c = ioOf(bothOff)
     expect(run(["scaffold", join(bothOff, "uc/shop/order.ts")], c.io)).toBe(0)
-    expect([...filesOf(join(bothOff, "src")).keys()]).toEqual([
+    expect([...filesOf(join(bothOff, "src")).keys()].filter(handWritten)).toEqual([
       "implementation/backend/choreographies/shop/order.choreography.ts",
       "implementation/frontend-shared/choreographies/shop/order.choreography.ts",
       "implementation/shared/behaviors/shop/order.behavior.ts"
@@ -546,9 +567,15 @@ export function createOrderBehavior() {
         `                }`,
         `        [exists]: ${shown(d, backTest)}`,
         `        [gen]: ${shown(d, "src/implementation/test/frontend-shared/order.spec.ts")}`,
-        // 試験の骨組みだけを作ったときは、「登録が要る」を言わない
         ``,
         `[gen] 1、[exists] 4、[missing] 3`,
+        ``,
+        `# Registry`,
+        ``,
+        `[exists]: ${shown(d, "uc/requirements.generated.ts")}`,
+        `[exists]: ${shown(d, "src/implementation/frontend-shared/choreographies.generated.ts")}`,
+        `[exists]: ${shown(d, "src/implementation/backend/choreographies.generated.ts")}`,
+        `[config required]: 権限の表のファイルが無い: ${shown(d, "src/domain/actors/usecaseAuthorization.ts")}`,
         ``,
         `[INFO]: You may reformat the generated code with your project's formatter (e.g. Prettier). This is optional.`,
         ``
@@ -566,6 +593,7 @@ export function createOrderBehavior() {
   goals: { バックエンドは送った数を返す: empty }
 } satisfies Scenes
 export type RemindScenes = typeof RemindScenes
+export class RemindScenario extends Scenario<RemindScenes, ResponseDirective> {}
 `
     )
     const r = ioOf(d)
@@ -599,17 +627,20 @@ export function createFrontendRemindChoreography(
     expect(existsSync(join(d, "src/implementation/test/backend/remind.spec.ts"))).toBe(true)
     expect(r.out()).not.toContain("frontend-shared/remind.spec.ts")
     expect(r.out()).toContain("[gen] 4、[exists] 0、")
-    expect(r.out()).toContain(
-      "        [config required]: ユースケースの表、権限の表、createBackendRemindChoreography、createFrontendRemindChoreography\n"
-    )
+    // 前の「登録が要る」の行は、やめた（登録は、道具が作る）
+    expect(r.out()).not.toContain("ユースケースの表")
 
-    // もうあるフロントの choreography は、「もうある」と言うだけ（素の名前の鍵があっても、鍵が読めないと言わない）
+    // もうあるフロントの choreography は、「もうある」と言うだけ（素の名前の鍵があっても、鍵が読めないと言わない）。
+    // 作り手の関数が無いので、choreography の表には載せず、1（registration-tables.md の 3 節）
     write(
       join(d, front),
       `export const c = () => ({ mutation: () => ({ バックエンドは送った数を返す: () => undefined }) })\n`
     )
     const again = ioOf(d)
-    expect(run(["scaffold", remind], again.io)).toBe(0)
+    expect(run(["scaffold", remind], again.io)).toBe(1)
+    expect(again.err()).toBe(
+      `誤り: ${shown(d, front)}: createFrontendRemindChoreography が読めない（書き出した関数で、引数は 0 か 1）\n`
+    )
     expect(again.out()).toBe(
       [
         "# TypeScript",
@@ -621,8 +652,15 @@ export function createFrontendRemindChoreography(
         `        [exists]: ${shown(d, front)}`,
         `        [exists]: ${shown(d, "src/implementation/test/backend/remind.spec.ts")}`,
         "",
-        // 作ったファイルが無ければ、整形の案内は出さない
         "[gen] 0、[exists] 4、[missing] 0",
+        "",
+        "# Registry",
+        "",
+        `[exists]: ${shown(d, "uc/requirements.generated.ts")}`,
+        `[rewrite]: ${shown(d, "src/implementation/frontend-shared/choreographies.generated.ts")}`,
+        `[exists]: ${shown(d, "src/implementation/backend/choreographies.generated.ts")}`,
+        `[config required]: 権限の表のファイルが無い: ${shown(d, "src/domain/actors/usecaseAuthorization.ts")}`,
+        // 作ったファイルが無ければ、整形の案内は出さない
         ""
       ].join("\n")
     )
@@ -635,6 +673,7 @@ export function createFrontendRemindChoreography(
   goals: { バックエンドは直した数を返す: empty }
 } satisfies Scenes
 export type CountScenes = typeof CountScenes
+export class CountScenario extends Scenario<CountScenes, ResponseDirective> {}
 `
     const plain = setup()
     const count = write(join(plain, "uc", "shop", "count.ts"), scenes)
@@ -655,15 +694,17 @@ export type CountScenes = typeof CountScenes
     )
   })
 
-  it("「登録が要る」: behavior がもうあって choreography を作ったら、その関数の名前だけ", () => {
+  it("前の「登録が要る」の行は、やめた。choreography を作り直せば、表は、作ったあとのファイルで作る", () => {
     const d = setup()
     const order = join(d, "uc/shop/order.ts")
     expect(run(["scaffold", order], ioOf(d).io)).toBe(0)
     rmSync(join(d, "src/implementation/frontend-shared/choreographies/shop/order.choreography.ts"))
     const r = ioOf(d)
     expect(run(["scaffold", order], r.io)).toBe(0)
-    expect(r.out()).toContain("        [config required]: createFrontendOrderChoreography\n")
-    expect(r.out()).not.toContain("ユースケースの表")
+    expect(r.out()).not.toMatch(/\[config required\]: (ユースケースの表|create)/)
+    expect(r.out()).toContain(
+      `\n[exists]: ${shown(d, "src/implementation/frontend-shared/choreographies.generated.ts")}\n`
+    )
   })
 
   it("鍵が読めない書き方のファイルは、足りないガワを言えないと 1 行で言う（落とさない）", () => {
@@ -774,6 +815,7 @@ export type CountScenes = typeof CountScenes
     expect(run(["scaffold"], first.io)).toBe(0)
     const files = filesOf(join(d, "src"))
     rmSync(join(d, "src"), { recursive: true })
+    rmSync(join(d, "uc/requirements.generated.ts"))
     const second = ioOf(d)
     expect(run(["scaffold"], second.io)).toBe(0)
     expect(filesOf(join(d, "src"))).toEqual(files)

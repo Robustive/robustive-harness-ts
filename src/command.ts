@@ -5,6 +5,7 @@ import {
   readdirSync,
   readFileSync,
   readSync,
+  statSync,
   unlinkSync,
   writeFileSync
 } from "node:fs"
@@ -74,6 +75,8 @@ import {
   pendingLines,
   pendingMarks,
   scaffoldText,
+  frontendChoreographyName,
+  backendChoreographyName,
   type ScaffoldFileResult,
   type ScaffoldKind,
   type ScaffoldTarget,
@@ -99,6 +102,26 @@ import { readTypeEntities } from "./read/entities.js"
 import { loadProject, type Project } from "./read/project.js"
 import { packageRules } from "./read/rules.js"
 import { readHandlerKeys, readNotImplementedMarks } from "./read/scaffold.js"
+import { readAuthorizationTable, readExportedArity, readScenarioClasses } from "./read/registry.js"
+import {
+  addedRowNote,
+  backendChoreographiesText,
+  CHOREOGRAPHIES_TABLE_FILE,
+  formatRegistry,
+  frontendChoreographiesText,
+  insertAuthorizationRows,
+  missingAuthorizationRows,
+  noAuthorizationNote,
+  REQUIREMENTS_TABLE_FILE,
+  requirementsTableText,
+  unknownAuthorizationRows,
+  unknownRowNote,
+  type AuthorizationTable,
+  type ChoreographyEntry,
+  type RegistryLine,
+  type RequirementsEntry,
+  type UsecaseName
+} from "./core/registry.js"
 import {
   ContractFormatError,
   parseContract,
@@ -539,6 +562,8 @@ function runDiagrams(command: DiagramsCommand, args: readonly string[], io: Io):
       if (!checkRules(target, io)) code = Math.max(code, 1)
     }
   }
+  // 登録の表（SPEC 8.8 節）。生成の表は、ファイルがあるときだけ見る
+  if (parsed.registry !== null && !checkRegistry(parsed.registry, io)) code = Math.max(code, 1)
   // バックエンドが Java なら、中立の形と、Java の道具が持つ層と骨組みも見る（SPEC 8.7 節。規約の写しと同じ強さ）
   if (parsed.java !== null && !checkJava(parsed.java, io)) code = Math.max(code, 1)
   // --strict: unchanged でないものか、目次の違い（無いを含む）があれば、1（SPEC 8.4 節）
@@ -759,6 +784,8 @@ interface ParsedOptions {
   readonly rules: readonly RulesTarget[]
   readonly named: boolean
   readonly java: JavaSetting | null
+  /** 登録の表（SPEC 8.8 節。check が、ファイルがあれば見る）。設定が無いか、usecases がフォルダでなければ null */
+  readonly registry: RegistrySetting | null
   /**
    * 設定に environments があるとき: まとめの目次を書くフォルダ（設定の out）、全部の environment の名前（設定に書いた順）、
    * 流す environment（--env なら 1 つ）。無ければ null
@@ -814,6 +841,7 @@ function optionsOf(args: readonly string[], io: Io): ParsedOptions {
       rules: rulesTargetsOf(null, null, io),
       named: true,
       java: null,
+      registry: null,
       environments: null
     }
   }
@@ -851,6 +879,7 @@ function optionsOf(args: readonly string[], io: Io): ParsedOptions {
       rules: rulesTargetsOf(configPath, config, io),
       named: given.length > 0,
       java,
+      registry: registrySettingOf(configPath, config),
       environments: null
     }
   }
@@ -883,6 +912,7 @@ function optionsOf(args: readonly string[], io: Io): ParsedOptions {
     rules: rulesTargetsOf(configPath, config, io),
     named: given.length > 0,
     java,
+    registry: registrySettingOf(configPath, config),
     environments: {
       out: isAbsolute(config.out) ? config.out : join(base, config.out),
       names,
@@ -2075,6 +2105,8 @@ function runScaffold(args: readonly string[], io: Io): number {
   let pathsOf: (domain: string, usecase: string) => Record<ScaffoldKind, string>
   let named: boolean
   let java: JavaSetting | null
+  let allFiles: { file: string; domain: string | null }[]
+  let registry: RegistrySetting | null
   try {
     const { configPath, rest } = findConfig(args, io)
     if (configPath === null) {
@@ -2097,6 +2129,7 @@ function runScaffold(args: readonly string[], io: Io): number {
     named = given.length > 0
     config = loadConfig(configPath)
     java = javaSettingOf(configPath, config)
+    registry = registrySettingOf(configPath, config)
     const base = relative(process.cwd(), dirname(resolve(configPath)))
     const pathOf = (p: string): string => (isAbsolute(p) ? p : join(base, p))
     pathsOf = scaffoldPathsOf(config, pathOf)
@@ -2107,6 +2140,7 @@ function runScaffold(args: readonly string[], io: Io): number {
     files = groups.flatMap((g) =>
       g.files.map((file) => ({ file, domain: g.root === null ? null : basename(g.out) }))
     )
+    allFiles = files
     if (named) {
       const all = new Map(files.map((f) => [resolve(f.file), f]))
       const picked: { file: string; domain: string | null }[] = []
@@ -2133,9 +2167,17 @@ function runScaffold(args: readonly string[], io: Io): number {
   let code = 0
   const items: ScaffoldItem[] = []
   const subjects = subjectListOf(config.subjects)
-  for (const { file, domain } of files) {
+  // 登録の表は、名指ししても、ドメインのある全部のユースケースで作る（SPEC 8.8 節）。定義は、1 度だけ読む
+  const definitions: RegistryDefinition[] = []
+  for (const entry of allFiles) {
+    const { file, domain } = entry
+    const target = files.includes(entry)
     if (domain === null) {
-      io.stdout(`飛ばした: ${file}: ドメインが無い（usecases のフォルダの直下のフォルダに無い）\n`)
+      if (target) {
+        io.stdout(
+          `飛ばした: ${file}: ドメインが無い（usecases のフォルダの直下のフォルダに無い）\n`
+        )
+      }
       continue
     }
     let result
@@ -2146,7 +2188,7 @@ function runScaffold(args: readonly string[], io: Io): number {
       code = 1
       continue
     }
-    for (const w of result.warnings) io.stderr(`警告: ${file}: ${w}\n`)
+    if (target) for (const w of result.warnings) io.stderr(`警告: ${file}: ${w}\n`)
     if (result.usecases.length === 0) {
       io.stderr(
         `誤り: ${file}: ${result.typeForms.length > 0 ? typeFormProblem(result.typeForms) : NO_DEFINITION_PROBLEM}\n`
@@ -2155,6 +2197,8 @@ function runScaffold(args: readonly string[], io: Io): number {
       continue
     }
     const module = basename(file, ".ts")
+    definitions.push({ file, domain, module, usecases: result.usecases })
+    if (!target) continue
     for (const usecase of result.usecases) {
       items.push({ target: { domain, usecase, module }, paths: pathsOf(domain, usecase.name) })
     }
@@ -2224,6 +2268,8 @@ function runScaffold(args: readonly string[], io: Io): number {
   }
   io.stdout(formatScaffold(results, style, java !== null))
   let scaffolded = scaffoldCounts(results).created
+  // 登録の表（SPEC 8.8 節）。Java の側は、表を書き、権限の表に差し込んでから、定義を読む
+  if (registry !== null) code = Math.max(code, writeRegistry(registry, definitions, style, io))
   if (java !== null) {
     const done = scaffoldJava(java, named, style, io)
     code = Math.max(code, done.code)
@@ -2234,9 +2280,307 @@ function runScaffold(args: readonly string[], io: Io): number {
   return code
 }
 
+/** 登録の表を作る、1 つの定義のファイル（ドメインのあるもの） */
+interface RegistryDefinition {
+  readonly file: string
+  readonly domain: string
+  /** 定義のファイルの名前（拡張子を除く） */
+  readonly module: string
+  readonly usecases: readonly UsecaseDef[]
+}
+
+/** 登録の表の置き場（SPEC 8.8 節。道は、流したフォルダから見たもの） */
+interface RegistrySetting {
+  /** 設定の usecases のフォルダ */
+  readonly usecases: string
+  /** フロントの choreography のフォルダ */
+  readonly frontendChoreographies: string
+  /** バックエンドの choreography のフォルダ（バックエンドが TypeScript のときだけ。Java なら null） */
+  readonly backendChoreographies: string | null
+  /** 権限の表のファイル（code.definitions.authorization） */
+  readonly authorization: string
+  /** 主語の一覧（定義を読むため） */
+  readonly subjects: SubjectList
+}
+
+/** 登録の表の置き場を、設定から決める。usecases がフォルダでなければ、表は作らない（null） */
+function registrySettingOf(configPath: string, config: RobustiveConfig): RegistrySetting | null {
+  if (typeof config.usecases !== "string") return null
+  const base = relative(process.cwd(), dirname(resolve(configPath)))
+  const pathOf = (p: string): string => (isAbsolute(p) ? p : join(base, p))
+  const usecases = pathOf(config.usecases)
+  try {
+    if (!statSync(usecases).isDirectory()) return null
+  } catch {
+    return null
+  }
+  const code = config.code ?? {}
+  return {
+    usecases,
+    frontendChoreographies: pathOf(
+      code.frontendChoreographies ?? CODE_DEFAULTS.frontendChoreographies
+    ),
+    backendChoreographies:
+      code.backend === "java"
+        ? null
+        : pathOf(code.backendChoreographies ?? CODE_DEFAULTS.backendChoreographies),
+    authorization: pathOf(code.definitions?.authorization ?? JAVA_DEFAULTS.authorization),
+    subjects: subjectListOf(config.subjects)
+  }
+}
+
+/** choreography の表のファイル（choreography のフォルダの親の、choreographies.generated.ts） */
+const choreographiesTableOf = (folder: string): string =>
+  join(dirname(folder), CHOREOGRAPHIES_TABLE_FILE)
+
+/** 作り直した登録の表（文）と、表を作るときの誤り（標準エラーの行） */
+interface BuiltRegistry {
+  readonly files: readonly { readonly path: string; readonly text: string }[]
+  /** ドメインのある、全部のユースケース */
+  readonly defined: readonly UsecaseName[]
+  readonly errors: readonly string[]
+}
+
+/** 定義と、今ある choreography のファイルから、生成の表を作る（registration-tables.md の 1〜4 節） */
+function buildRegistry(
+  setting: RegistrySetting,
+  definitions: readonly RegistryDefinition[]
+): BuiltRegistry {
+  const errors: string[] = []
+  const requirements: RequirementsEntry[] = []
+  const defined: UsecaseName[] = []
+  for (const def of definitions) {
+    for (const u of def.usecases) defined.push({ domain: def.domain, usecase: u.name })
+    let classes: string[]
+    try {
+      classes = readScenarioClasses(def.file)
+    } catch (e) {
+      errors.push(`誤り: ${def.file}: 読めない（${errorCode(e)}）`)
+      continue
+    }
+    if (classes.length !== 1) {
+      errors.push(`誤り: ${def.file}: Scenario を継ぐクラスが 1 つでない`)
+      continue
+    }
+    for (const u of def.usecases) {
+      requirements.push({
+        domain: def.domain,
+        usecase: u.name,
+        module: def.module,
+        className: classes[0] as string
+      })
+    }
+  }
+  const choreographies = (
+    folder: string,
+    fnOf: (usecase: UsecaseDef) => string
+  ): ChoreographyEntry[] => {
+    const entries: ChoreographyEntry[] = []
+    for (const def of definitions) {
+      for (const u of def.usecases) {
+        const path = join(folder, def.domain, `${u.name}.choreography.ts`)
+        if (!existsSync(path)) continue
+        const fn = fnOf(u)
+        let arity: number | null
+        try {
+          arity = readExportedArity(path, fn)
+        } catch (e) {
+          errors.push(`誤り: ${path}: 読めない（${errorCode(e)}）`)
+          continue
+        }
+        if (arity === null || arity > 1) {
+          errors.push(`誤り: ${path}: ${fn} が読めない（書き出した関数で、引数は 0 か 1）`)
+          continue
+        }
+        entries.push({ domain: def.domain, usecase: u.name, fn, takesArgument: arity === 1 })
+      }
+    }
+    return entries
+  }
+  const files = [
+    {
+      path: join(setting.usecases, REQUIREMENTS_TABLE_FILE),
+      text: requirementsTableText(dedupeImports(requirements))
+    },
+    {
+      path: choreographiesTableOf(setting.frontendChoreographies),
+      text: frontendChoreographiesText(
+        basename(setting.frontendChoreographies),
+        choreographies(setting.frontendChoreographies, frontendChoreographyName)
+      )
+    }
+  ]
+  if (setting.backendChoreographies !== null) {
+    files.push({
+      path: choreographiesTableOf(setting.backendChoreographies),
+      text: backendChoreographiesText(
+        basename(setting.backendChoreographies),
+        choreographies(setting.backendChoreographies, backendChoreographyName)
+      )
+    })
+  }
+  return { files, defined, errors }
+}
+
+/**
+ * 1 つの定義のファイルに、ユースケースが 2 つ以上あるとき、同じクラスを 2 度読み込まない（2 つめからは、表に載せない）。
+ * 仕様（registration-tables.md の 2 節）は、ファイルに 1 つのユースケースを前提にしている
+ */
+function dedupeImports(entries: readonly RequirementsEntry[]): RequirementsEntry[] {
+  const seen = new Set<string>()
+  return entries.filter((e) => {
+    const id = `${e.domain}/${e.module}/${e.className}`
+    if (seen.has(id)) return false
+    seen.add(id)
+    return true
+  })
+}
+
+/**
+ * scaffold の、登録の表（SPEC 8.8 節）: 生成の表を書き（中身が同じなら、書かない）、権限の表に、足りない行を差し込む。
+ * 標準出力に `# Registry` の節。終わりの符号（誤りがあれば 1）を返す
+ */
+function writeRegistry(
+  setting: RegistrySetting,
+  definitions: readonly RegistryDefinition[],
+  style: ScaffoldStyle,
+  io: Io
+): number {
+  let code = 0
+  const built = buildRegistry(setting, definitions)
+  for (const e of built.errors) io.stderr(`${e}\n`)
+  if (built.errors.length > 0) code = 1
+  const lines: RegistryLine[] = []
+  const put = (path: string, text: string): "gen" | "rewrite" | "exists" | null => {
+    const before = existsSync(path) ? readFileSync(path, "utf8") : null
+    if (before === text) return "exists"
+    try {
+      mkdirSync(dirname(path), { recursive: true })
+      writeFileSync(path, text, "utf8")
+    } catch (e) {
+      io.stderr(`誤り: ${path}: 書けない（${errorCode(e)}）\n`)
+      code = 1
+      return null
+    }
+    return before === null ? "gen" : "rewrite"
+  }
+  for (const f of built.files) {
+    const label = put(f.path, f.text)
+    if (label !== null) lines.push({ kind: "file", label, path: f.path, notes: [] })
+  }
+  // 権限の表: 足りない行だけを、全部 false で差し込む。ファイルが無ければ、作らない
+  const path = setting.authorization
+  if (!existsSync(path)) {
+    lines.push({ kind: "note", label: "config required", text: noAuthorizationNote(path) })
+  } else {
+    let table: AuthorizationTable | null = null
+    try {
+      table = readAuthorizationTable(path)
+    } catch (e) {
+      io.stderr(`誤り: ${path}: 読めない（${errorCode(e)}）\n`)
+      code = 1
+    }
+    if (table !== null) {
+      const missing = missingAuthorizationRows(table, built.defined)
+      const unknown = unknownAuthorizationRows(table, built.defined)
+      const inserted = insertAuthorizationRows(table, missing)
+      let label: "rewrite" | "exists" | null = "exists"
+      let added: readonly UsecaseName[] = []
+      if (inserted === null) {
+        io.stderr(
+          `誤り: ${path}: 権限の表に差し込めない（${table.problem ?? "物の書き方で無い"}）。足りない行: ${missing.map((u) => `${u.domain}.${u.usecase}`).join("、")}\n`
+        )
+        code = 1
+      } else if (inserted !== table.text) {
+        const written = put(path, inserted)
+        label = written === null ? null : "rewrite"
+        if (written !== null) added = missing
+      }
+      if (label !== null) {
+        lines.push({
+          kind: "file",
+          label,
+          path,
+          notes: [
+            ...added.map((u) => ({ label: "config required" as const, text: addedRowNote(u) })),
+            ...unknown.map((u) => ({ label: "INFO" as const, text: unknownRowNote(u) }))
+          ]
+        })
+      }
+    }
+  }
+  io.stdout(formatRegistry(lines, style))
+  return code
+}
+
+/** 登録の表を見る、ドメインのある全部の定義（読めない定義は、飛ばす。図の読み手が言う） */
+function registryDefinitionsOf(setting: RegistrySetting): RegistryDefinition[] {
+  const out: RegistryDefinition[] = []
+  for (const g of configGroups(setting.usecases, setting.usecases)) {
+    if (g.root === null) continue
+    const domain = basename(g.out)
+    for (const file of g.files) {
+      try {
+        const result = readScenesFile(file, setting.subjects)
+        if (result.usecases.length === 0) continue
+        out.push({ file, domain, module: basename(file, ".ts"), usecases: result.usecases })
+      } catch {
+        continue
+      }
+    }
+  }
+  return out
+}
+
+/**
+ * check の、登録の表（registration-tables.md の 8 節）: 生成の表は、ファイルがあれば、作り直したものと比べる。権限の表は、
+ * ユースケースの表の生成のファイルがあるときに、行の足りなさを見る。書き換えない。全部が合っていれば true
+ */
+function checkRegistry(setting: RegistrySetting, io: Io): boolean {
+  const tables = [
+    join(setting.usecases, REQUIREMENTS_TABLE_FILE),
+    choreographiesTableOf(setting.frontendChoreographies),
+    ...(setting.backendChoreographies === null
+      ? []
+      : [choreographiesTableOf(setting.backendChoreographies)])
+  ]
+  // 生成の表が 1 つも無ければ、見ない（scaffold を使わないプロダクトを、落とさない）
+  if (!tables.some((p) => existsSync(p))) return true
+  let ok = true
+  const built = buildRegistry(setting, registryDefinitionsOf(setting))
+  for (const e of built.errors) io.stderr(`${e}\n`)
+  if (built.errors.length > 0) ok = false
+  for (const f of built.files) {
+    if (!existsSync(f.path)) continue
+    if (readFileSync(f.path, "utf8") !== f.text) {
+      io.stderr(`誤り: ${f.path}: 登録の表が古い（robustive scaffold で作り直す）\n`)
+      ok = false
+    }
+  }
+  const path = setting.authorization
+  if (existsSync(tables[0] as string) && existsSync(path)) {
+    let table: AuthorizationTable | null = null
+    try {
+      table = readAuthorizationTable(path)
+    } catch (e) {
+      io.stderr(`誤り: ${path}: 読めない（${errorCode(e)}）\n`)
+      ok = false
+    }
+    const missing = table === null ? [] : missingAuthorizationRows(table, built.defined)
+    if (missing.length > 0) {
+      io.stderr(
+        `誤り: ${path}: 権限の表に行が無い: ${missing.map((u) => `${u.domain}.${u.usecase}`).join("、")}（robustive scaffold が足す）\n`
+      )
+      ok = false
+    }
+  }
+  return ok
+}
+
 /** 中立の形と、Java の置き場の既定（SPEC 8.7 節。道は robustive-java-poc の作り。実行の仕組みのパッケージは robustive-java） */
 const JAVA_DEFAULTS = {
-  requirements: "src/domain/usecases/index.ts",
+  /** 設定の usecases がフォルダでないときの、ユースケースの一覧のファイル（フォルダなら、その直下の生成の表） */
+  requirements: "src/domain/usecases/requirements.generated.ts",
   directive: "src/domain/usecases/directive.ts",
   authorization: "src/domain/actors/usecaseAuthorization.ts",
   contract: "contract/scenes.json",
@@ -2258,6 +2602,11 @@ interface JavaSetting {
   readonly read: ReadContractOptions
   /** Java を書くときの設定（置き場、パッケージ、中立の形の道） */
   readonly target: JavaTarget
+  /**
+   * ユースケースの一覧のファイルが、既定（道具が作る requirements.generated.ts。SPEC 8.8 節）のとき、その道（流したフォルダ
+   * から見たもの）。設定の code.definitions.requirements を書いたときは null
+   */
+  readonly generatedRequirements: string | null
 }
 
 /** 設定の code.backend が "java" なら、Java の設定を作る。ほかは null */
@@ -2270,14 +2619,21 @@ function javaSettingOf(configPath: string, config: RobustiveConfig): JavaSetting
   const fromRoot = (p: string): string => resolve(root, p)
   const definitions = code.definitions ?? {}
   const java = code.java ?? {}
+  // ユースケースの一覧の既定は、道具が作る表（設定の usecases のフォルダの直下。SPEC 8.8 節）
+  const generated =
+    typeof config.usecases === "string"
+      ? join(config.usecases, REQUIREMENTS_TABLE_FILE)
+      : JAVA_DEFAULTS.requirements
+  const requirements = definitions.requirements ?? generated
   return {
+    generatedRequirements: definitions.requirements === undefined ? pathOf(generated) : null,
     root,
     pathOf,
     read: {
       root,
       // validateConfig が、Java なら project があることを確かめてある
       tsconfig: fromRoot(config.project ?? "tsconfig.json"),
-      requirements: fromRoot(definitions.requirements ?? JAVA_DEFAULTS.requirements),
+      requirements: fromRoot(requirements),
       directive: fromRoot(definitions.directive ?? JAVA_DEFAULTS.directive),
       authorization: fromRoot(definitions.authorization ?? JAVA_DEFAULTS.authorization),
       behaviors: fromRoot(code.behaviors ?? CODE_DEFAULTS.behaviors),
@@ -2436,6 +2792,12 @@ function scaffoldJava(
  * 骨組み、生成物と同じ名前の手書きのファイル。どれかがあれば、どこが違うかを言って false（書き換えない）
  */
 function checkJava(java: JavaSetting, io: Io): boolean {
+  // ユースケースの一覧が、道具が作る表で、まだ無い（registration-tables.md の 8 節）
+  const generated = java.generatedRequirements
+  if (generated !== null && !existsSync(generated)) {
+    io.stderr(`誤り: ${generated}: ユースケースの表が無い（robustive scaffold で作る）\n`)
+    return false
+  }
   const text = contractTextOf(java, io)
   if (text === null) return false
   const built = javaFilesOf(java, text, io)

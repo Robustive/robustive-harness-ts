@@ -1,6 +1,6 @@
 # TASK-TREE
 
-最終更新: 2026-12-17（登録の表（T-8.12）の仕様を書いた。実装は、これから）
+最終更新: 2026-12-17（登録の表（T-8.12）を実装して確かめた。定義が 1 つも無いときと、表の置き場が重なるときが、残り）
 
 状態: `[ ]` 未着手、`[~]` 進行中、`[x]` 完了、`[?]` ユーザーの確かめ待ち。節の番号は、`docs/SPEC.md` の節。作業の仕方の学びは `docs/LESSONS.md`、直ったが説明できていないことは `docs/UNRESOLVED.md` に書く（ここには溜めない）。
 
@@ -175,10 +175,11 @@
   - 調べたこと（prototype-boilerplate の `5a12a77`）: ユースケースの表は `src/domain/usecases/index.ts` の `requirements`（並びは、手で決めた順。名前の順ではない）。権限の表は `src/domain/actors/usecaseAuthorization.ts`（もう、型 `UsecaseAuthorization` で、行の抜けがコンパイルの誤りになる）。フロントの choreography の表は `src/implementation/frontend-shared/service.ts` の `createChoreographies(context)`（どれも `createFrontend…Choreography(context)`。`replyAsChatMaster` だけ、引数なし）。バックエンドの表は `src/implementation/backend/domainChoreographiesMap.ts`（どれも `createBackend…Choreography(deps.<ドメイン>.<ユースケース>)`。フロントの中だけのユースケースは、引数なし）。バックエンドが Java のときは、道具は、ユースケースの表と権限の表を、もう読んでいる（中立の形のため）。
   - [x] 続けて決まったこと（ユーザー。2026-12-17）: 置き場と名前は、決まり（設定の欄を足さない）。引数の無い作り手は、道具が、今のコードの引数の数を読んで書き分ける（雛形は、いつも引数を 1 つ受ける。人が消したあと、流し直すと合う）。バックエンドが Java のときの振る舞いの表（`BehaviorDelegates`）も作る（decisions/033 の 2 を改めた）。
   - [x] 仕様を書いた（SPEC 8.8 節、`specifications/registration-tables.md`、decisions/036）。prototype-boilerplate の返事（置き場、lint、整形、権限の表の書き方、気づき方が変わること）を入れた。案で決めた所: ファイルと関数の名前、見出し `# Registry`、権限の表のファイルが無ければ作らない、`check` は生成の表をファイルがあるときだけ見る、読み手の既定のファイル
-  - [ ] 実装 1: TypeScript の生成の表 3 つ、標準出力、`check`、前の「登録が要る」をやめる、見本のアプリを読み込む形に直す
-  - [ ] 実装 2: 権限の表への差し込み
-  - [ ] 実装 3: Java の振る舞いの表、読み手の既定のファイル、規約の文（`rules/java.md`）
-  - [ ] README（両方）、試作と prototype-boilerplate への知らせ
+  - [x] 実装（3 つの段: TypeScript の生成の表、権限の表への差し込み、Java の振る舞いの表と読み手の既定）。`src/core/registry.ts`、`src/read/registry.ts`、`test/registry.test.ts`（24 件）。`yarn test` は 655 件。見本（`examples/app-java`）は、生成の表を読み込む形に直し、Java の並びが名前の順に変わった。README（両方）と `rules/java.md`（決まり 8）も直した
+  - [x] ゼロからと、途中からの確かめ（ユーザーの頼み。見本の写しで、自分で流した）: 何も変えずに流す（全部 `[exists]`）、同じドメインに足す（権限の表は、カンマと、足した 2 行だけ）、新しいドメインを足す、作り手の引数を消す（`check` が古いと言い、流し直すと合う）、ゼロから 1 つめ（空の権限の表 `{}` から。1 度で揃い、TypeScript の型の検査と `check` が通る）
+  - 気づき: バックエンドが Java で、ユースケースを消すと、権限の表に残った行を、中立の形の読み手が誤りにする（`requirements に無いユースケース … が、表にある`。前からの決まり）。道具は行を消さないので、人が消すまで、`scaffold` は 1。`[INFO]` と誤りの、両方が出る
+  - [ ] 残り: 定義が 1 つも無いとき（今は、設定の誤り 2 で止まり、表を作らない。見本のユースケースを全部消した直後のプロダクトで、`index.ts` が読み込む表が無くなる）。フロントとバックエンドの choreography のフォルダの親が同じとき（2 つの表が、同じファイルになる）
+  - [ ] 試作と prototype-boilerplate への知らせ（push のあと）
 - [ ] T-8.9 試作（robustive-java-poc）が、雛形に置き換える途中で知らせてきた、食い違い（2026-12-17。指示書の 7 節）
   - [x] 点 1（ユーザー。2026-12-17）: フロントの中だけのユースケースも、`R` に載せる（`FrontendOnlyDelegate`）。SPEC の 8.7 節、`specifications/scaffold-java.md`、decisions/033 の追記に書いた。
   - [x] 点 1 の実装（2026-12-17）: `R` が登録し、`usecaseFrom` が `FrontendOnlyDelegate`（道具が持つ層）を渡す。`yarn test` は 600 件。見本を、robustive-java（`819981d`）のソースと合わせて、JDK 25 の `javac -Xlint:all` でコンパイルし（誤り 0）、試験 6 件が通り、見本の `catalog.searchBooks` で、権限の無いアクターは `NotAuthorized`、権限があれば `NoSuchScene`、`Scenario#complete` は、どちらでも 1 回、を確かめた。robustive-java が、`DelegateProvider` と型の無い口を消した（`819981d`）ので、仕様と生成物の文を合わせた。

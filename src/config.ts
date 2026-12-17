@@ -48,11 +48,17 @@ export interface RobustiveCodeTests {
 
 /** バックエンドが Java のときに読む、定義の置き場（SPEC 8.7 節）。省いた欄は、既定の道 */
 export interface RobustiveCodeDefinitions {
-  /** ユースケースの一覧（`requirements`）のファイル。既定は `src/domain/usecases/index.ts` */
+  /**
+   * ユースケースの一覧（`requirements`）のファイル。既定は、道具が作る表（設定の `usecases` のフォルダの直下の
+   * `requirements.generated.ts`。SPEC 8.8 節）
+   */
   readonly requirements?: string
   /** 指示の型のファイル。既定は `src/domain/usecases/directive.ts` */
   readonly directive?: string
-  /** アクターの種別（`ActorKind`）と権限の表（`USECASE_AUTHORIZATION`）のファイル。既定は `src/domain/actors/usecaseAuthorization.ts` */
+  /**
+   * アクターの種別（`ActorKind`）と権限の表（`USECASE_AUTHORIZATION`）のファイル。既定は
+   * `src/domain/actors/usecaseAuthorization.ts`。`scaffold` が、足りない行を差し込む（バックエンドが TypeScript でも。SPEC 8.8 節）
+   */
   readonly authorization?: string
 }
 

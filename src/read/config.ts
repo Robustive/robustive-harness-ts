@@ -492,10 +492,18 @@ function hasDefinition(file: string): boolean {
   }
 }
 
-/** フォルダの直下の `.ts`（`.d.ts` を除く）のうち、定義のあるもの。名前の符号の順 */
+/**
+ * フォルダの直下の `.ts`（`.d.ts` と、道具が作る `*.generated.ts` を除く。SPEC 8.8 節）のうち、定義のあるもの。名前の符号の順
+ */
 function definitionFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true })
-    .filter((e) => e.isFile() && e.name.endsWith(".ts") && !e.name.endsWith(".d.ts"))
+    .filter(
+      (e) =>
+        e.isFile() &&
+        e.name.endsWith(".ts") &&
+        !e.name.endsWith(".d.ts") &&
+        !e.name.endsWith(".generated.ts")
+    )
     .map((e) => e.name)
     .sort(byCode)
     .map((name) => join(dir, name))

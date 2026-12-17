@@ -456,7 +456,7 @@ export const typescriptHeading = (javaBackend: boolean): string =>
 
 /**
  * 標準出力の文（scaffold-typescript.md の 5 節）。見出し、空行、ドメインごとの木（ファイルは SCAFFOLD_KINDS の順）。
- * ユースケースの下に、作ったファイル、もうあったファイル、足りないガワ、登録が要るもの。木のあとに空行と、数の行
+ * ユースケースの下に、作ったファイル、もうあったファイル、足りないガワ。木のあとに空行と、数の行
  * （整形の案内は、出力の終わりに、formatNotice で出す）
  */
 export function formatScaffold(
@@ -597,22 +597,7 @@ function usecaseLines(r: ScaffoldUsecaseResult, style: ScaffoldStyle): string[] 
       lines.push(...shellLines(r.target, scenes, `${SUB_INDENT}  `))
     }
   }
-  // 「登録が要る」は、behavior を作ったとき（表と、作った choreography）か、choreography だけを作ったとき（その関数）。
-  // 試験の骨組みだけを作ったときは、言わない（SPEC 8.6 節）
-  const names = r.files.flatMap((f) =>
-    f.state !== "created"
-      ? []
-      : f.kind === "backendChoreography"
-        ? [backendChoreographyName(r.target.usecase)]
-        : f.kind === "frontendChoreography"
-          ? [frontendChoreographyName(r.target.usecase)]
-          : []
-  )
-  const behaviorCreated = r.files.some((f) => f.state === "created" && f.kind === "behavior")
-  const registered = behaviorCreated ? ["ユースケースの表", "権限の表", ...names] : names
-  if (registered.length > 0) {
-    lines.push(`${scaffoldLabel("config required", style)}: ${registered.join("、")}`)
-  }
+  // 登録は、道具が作る（`# Registry` の節。SPEC 8.8 節）。前の「登録が要る」の行は、やめた
   return lines
 }
 

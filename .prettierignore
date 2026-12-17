@@ -6,3 +6,5 @@ yarn.lock
 *.svg
 # 道具が決まった形で出す、中立の形（robustive scaffold の出力）
 examples/app-java/contract/
+# 道具が決まった形で出す、登録の表（robustive scaffold の出力。SPEC 8.8 節）
+*.generated.ts

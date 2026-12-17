@@ -18,6 +18,7 @@
 | 5 | シーンを作るのは、次へ進むためだけ | 文だけ |
 | 6 | 手伝いは、メソッドで書く。ラムダを、フィールドに入れない | 読めなかった式 |
 | 7 | 雛形のガワ（`throw new NotImplementedYet("…")`）は、次のシーンへの return に書き換える。分岐の元は、その return で書く。印の文字は、書き換えるまで、形を変えない | `check` が数える印 |
+| 8 | 手で書く振る舞いは、入れ子の型 `Deps` と、`Deps` を 1 つ受ける public のコンストラクタを持つ（骨組みの形のまま） | Java のコンパイル（生成の `BehaviorDelegates` が、この形で作る） |
 
 「読めなかった式」は、`visualize`、`update`、`check` の終わりに出る、「読めなかった、シーンを作る式」の一覧。1 件に、ファイルと行、作っているシーン、理由、直し方が出る。Java の理由は、次の 4 つ。
 
@@ -514,3 +515,30 @@ public final class BookRoomBehavior extends BookRoomBehaviorBase {
 ### 見る検査
 
 `check` が数える印。`check` は、残っている印を、ユースケースごとに、一覧で言う（`まだ書いていない: <コース>/<シーン>（<ファイル>）`。入口の印は `まだ書いていない: <コース>/<シーン> の入口（<ファイル>）`）。落とすのは、`check --strict` のときだけ。数えるのは、上の形のまま、ドメイン、ユースケース、コース、シーンが、定義に合うもの（そのコースに、そのシーンがある）だけ。
+
+## 8. 手で書く振る舞いは、`Deps` を 1 つ受けて作る
+
+### 理由
+
+`robustive scaffold` は、振る舞いの表（`BehaviorDelegates`。生成のフォルダの `<basePackage>.application.behaviors` の中）を作る。ユースケースごとの依存（`<Usecase>Behavior.Deps`）を並べた record から、`new <Usecase>Behavior(deps)` で振る舞いを作り、`R.Delegates` を組み立てる。組み立ての所は、`BehaviorDelegates.of(new BehaviorDelegates.Deps(…))` を呼ぶ。
+
+そのため、手で書く振る舞い（`<Usecase>Behavior`）は、骨組みの形のまま、入れ子の型 `Deps` と、`Deps` を 1 つ受ける public のコンストラクタを持つ。使う口は、`Deps` の部品に足す。依存が無ければ、`Deps` は空の record（`public record Deps() {}`）のまま残す。コンストラクタの引数を足したり、`Deps` の名前を変えたりしない（生成の `BehaviorDelegates` が、コンパイルで落ちる）。
+
+### よい例
+
+決まり 1 の例（`public record Deps(Rooms rooms) {}` と、`public BookRoomBehavior(Deps deps)`）。
+
+### 悪い例
+
+口を、コンストラクタの引数に、直に並べる（`BehaviorDelegates` の `new BookRoomBehavior(deps.facility().bookRoom())` が、コンパイルで落ちる）。
+
+```java
+  public BookRoomBehavior(Rooms rooms, Clock clock) {
+    this.rooms = rooms;
+    this.clock = clock;
+  }
+```
+
+### 見る検査
+
+Java のコンパイル（生成の `BehaviorDelegates`）。

@@ -1976,6 +1976,148 @@ function writeFrontendOnlyDelegate(
   }
 }
 
+/** 入れ子の呼び出し（`new 型(子, …)`）。子は、文字か、入れ子の呼び出し */
+interface Call {
+  readonly head: string
+  readonly items: readonly (string | Call | Lambda)[]
+}
+
+/** 引数の無いラムダ（`() -> 呼び出し`） */
+interface Lambda {
+  readonly lambda: Call
+}
+
+const flatCall = (c: string | Call | Lambda): string =>
+  typeof c === "string"
+    ? c
+    : "lambda" in c
+      ? `() -> ${flatCall(c.lambda)}`
+      : `${c.head}(${c.items.map(flatCall).join(", ")})`
+
+/** 並びの 1 つ（収まらなければ、ラムダは `() ->` のあとで折る。呼び出しは、nestedCall で折る） */
+function itemLines(indent: string, item: string | Call | Lambda, tail: string): string[] {
+  const one = `${indent}${flatCall(item)}${tail}`
+  if (typeof item === "string" || one.length <= MAX_WIDTH) return [one]
+  if ("lambda" in item)
+    return [`${indent}() ->`, ...nestedCall(`${indent}    `, "", item.lambda, tail)]
+  return nestedCall(indent, "", item, tail)
+}
+
+/**
+ * 入れ子の呼び出しを、google-java-format の形に寄せて折る: 1 行に収まれば 1 行。収まらなければ、`頭(` のあとで折り、
+ * 子が全部 1 行に収まれば、字下げを 4 足した 1 行。それでも収まらなければ、子を 1 つずつの行にする（子も、同じ決まりで折る）
+ */
+function nestedCall(indent: string, lead: string, call: Call, tail: string): string[] {
+  const one = `${indent}${lead}${flatCall(call)}${tail}`
+  if (one.length <= MAX_WIDTH || call.items.length === 0) return [one]
+  const inner = `${indent}    `
+  const flat = `${inner}${call.items.map(flatCall).join(", ")})${tail}`
+  if (flat.length <= MAX_WIDTH) return [`${indent}${lead}${call.head}(`, flat]
+  return [
+    `${indent}${lead}${call.head}(`,
+    ...call.items.flatMap((item, i) =>
+      itemLines(inner, item, i === call.items.length - 1 ? `)${tail}` : ",")
+    )
+  ]
+}
+
+/**
+ * `BehaviorDelegates`（道具が持つ層。registration-tables.md の 6 節）。ユースケースごとの依存（`<Usecase>Behavior.Deps`）を
+ * 並べた record から、`R.Delegates` を組み立てる。載せるのは、`R.Delegates` に欄のあるユースケース（並びも同じ）。
+ * 手で書く振る舞いは、入れ子の型 `Deps` と、`Deps` を 1 つ受ける public のコンストラクタを持つ（決まり）
+ */
+function writeBehaviorDelegates(
+  rDomains: readonly RDomain[],
+  pkgs: Packages,
+  contractFile: string
+): FileBody {
+  const pkg = pkgs.behaviors
+  const self = "BehaviorDelegates"
+  const crossing = rDomains.filter((d) => d.usecases.length > 0)
+  const imports = new Imports(
+    pkg,
+    new Set([self, "Deps", ...crossing.map((d) => d.className)]),
+    `${pkg}.${self}`
+  )
+  const r = imports.use(`${pkgs.usecases}.R`)
+  const objects = crossing.length === 0 ? "" : imports.use("java.util.Objects")
+  const behaviorOf = (info: UsecaseInfo): string =>
+    imports.use(`${pkg}.${info.domain}.${info.className}Behavior`)
+  const requireAll = (indent: string, names: readonly string[]): string[] =>
+    names.map((name) => `${indent}${objects}.requireNonNull(${name}, ${javaString(name)});`)
+
+  const lines: string[] = [
+    ...javadoc("", [
+      "ユースケースごとの依存から、振る舞いの表（{@code R.Delegates}）を組み立てる。robustive scaffold が作る（手で直さない）"
+    ]),
+    `public final class ${self} {`,
+    `  private ${self}() {}`,
+    "",
+    "  /** ユースケースごとの、振る舞いに渡す依存（ドメインごとに入れ子） */"
+  ]
+  const domainNames = crossing.map((d) => d.name)
+  const body: string[][] = []
+  if (crossing.length > 0) {
+    body.push(["    public Deps {", ...requireAll("      ", domainNames), "    }"])
+  }
+  for (const d of crossing) {
+    body.push([
+      ...javadoc("    ", [`ドメイン ${d.name} の、ユースケースごとの依存`]),
+      ...recordHeader(
+        "    ",
+        `public record ${d.className}`,
+        d.usecases.map((info) => `${behaviorOf(info)}.Deps ${info.usecase.name}`),
+        "",
+        "{"
+      ),
+      `      public ${d.className} {`,
+      ...requireAll(
+        "        ",
+        d.usecases.map((info) => info.usecase.name)
+      ),
+      "      }",
+      "    }"
+    ])
+  }
+  lines.push(
+    ...recordHeader(
+      "  ",
+      "public record Deps",
+      crossing.map((d) => `${d.className} ${d.name}`),
+      "",
+      body.length === 0 ? "{}" : "{"
+    )
+  )
+  body.forEach((block, i) => {
+    lines.push(...(i === 0 ? block : ["", ...block]))
+  })
+  if (body.length > 0) lines.push("  }")
+  const call: Call = {
+    head: `new ${r}.Delegates`,
+    items: crossing.map((d) => ({
+      head: `new ${r}.Delegates.${d.className}`,
+      items: d.usecases.map((info) => ({
+        lambda: {
+          head: `new ${behaviorOf(info)}`,
+          items: [`deps.${d.name}().${info.usecase.name}()`]
+        }
+      }))
+    }))
+  }
+  lines.push(
+    "",
+    `  public static ${r}.Delegates of(Deps deps) {`,
+    ...nestedCall("    ", "return ", call, ";"),
+    "  }",
+    "}"
+  )
+  return {
+    path: `${asPath(pkg)}/${self}.java`,
+    content: javaFile(generatedHead(contractFile), pkg, imports.lines(), lines),
+    kind: "type"
+  }
+}
+
 // ---- 手で書く層（骨組み） ----
 
 function writeBehaviorSkeleton(info: UsecaseInfo, directiveName: string, pkgs: Packages): string {
@@ -2236,6 +2378,7 @@ export function writeJava(contract: SceneContract, target: JavaTarget): WriteRes
       )
     }
   }
+  let behaviorDelegates: FileBody | null = null
   if (directiveName !== undefined) {
     const rDomains = rDomainsOf(infos, contract.domains)
     checkRNames(rDomains, directiveName, problems)
@@ -2243,6 +2386,7 @@ export function writeJava(contract: SceneContract, target: JavaTarget): WriteRes
     if (hasFrontendOnly(rDomains)) {
       add(layout.domainGenerated, writeFrontendOnlyDelegate(directiveName, pkgs, contractFile))
     }
+    behaviorDelegates = writeBehaviorDelegates(rDomains, pkgs, contractFile)
   }
   const directive = writeDirective(contract, builder, problems, pkgs)
   if (directive) add(layout.domainGenerated, directive)
@@ -2279,6 +2423,8 @@ export function writeJava(contract: SceneContract, target: JavaTarget): WriteRes
       )
     }
   }
+  // 振る舞いの表（registration-tables.md の 6 節。道具が持つ層）
+  if (behaviorDelegates !== null) add(layout.applicationGenerated, behaviorDelegates)
 
   // 大文字と小文字だけが違うファイルは、macOS では重なる
   const seen = new Map<string, string>()

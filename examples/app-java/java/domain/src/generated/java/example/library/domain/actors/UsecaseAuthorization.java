@@ -22,9 +22,9 @@ public final class UsecaseAuthorization {
               Set.of(ActorKind.nobody, ActorKind.member, ActorKind.librarian)),
           Map.entry(
               new Key("lending", "borrowBook"), Set.of(ActorKind.member, ActorKind.librarian)),
+          Map.entry(new Key("lending", "remindOverdueLoans"), Set.of(ActorKind.scheduler)),
           Map.entry(
-              new Key("lending", "returnBook"), Set.of(ActorKind.member, ActorKind.librarian)),
-          Map.entry(new Key("lending", "remindOverdueLoans"), Set.of(ActorKind.scheduler)));
+              new Key("lending", "returnBook"), Set.of(ActorKind.member, ActorKind.librarian)));
 
   private UsecaseAuthorization() {}
 

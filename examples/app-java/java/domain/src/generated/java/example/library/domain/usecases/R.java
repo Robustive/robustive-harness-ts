@@ -70,12 +70,12 @@ public final class R extends Robustive {
     /** ドメイン lending の、ユースケースごとの {@code Scenario} の作り方 */
     public record Lending(
         ScenarioFactory<BorrowBook, ResponseDirective> borrowBook,
-        ScenarioFactory<ReturnBook, ResponseDirective> returnBook,
-        ScenarioFactory<RemindOverdueLoans, ResponseDirective> remindOverdueLoans) {
+        ScenarioFactory<RemindOverdueLoans, ResponseDirective> remindOverdueLoans,
+        ScenarioFactory<ReturnBook, ResponseDirective> returnBook) {
       public Lending {
         Objects.requireNonNull(borrowBook, "borrowBook");
-        Objects.requireNonNull(returnBook, "returnBook");
         Objects.requireNonNull(remindOverdueLoans, "remindOverdueLoans");
+        Objects.requireNonNull(returnBook, "returnBook");
       }
 
       /** どのユースケースも、素の {@code Scenario} */
@@ -85,17 +85,17 @@ public final class R extends Robustive {
 
       public Lending withBorrowBook(
           ScenarioFactory<BorrowBook, ResponseDirective> scenarioFactory) {
-        return new Lending(scenarioFactory, this.returnBook, this.remindOverdueLoans);
-      }
-
-      public Lending withReturnBook(
-          ScenarioFactory<ReturnBook, ResponseDirective> scenarioFactory) {
-        return new Lending(this.borrowBook, scenarioFactory, this.remindOverdueLoans);
+        return new Lending(scenarioFactory, this.remindOverdueLoans, this.returnBook);
       }
 
       public Lending withRemindOverdueLoans(
           ScenarioFactory<RemindOverdueLoans, ResponseDirective> scenarioFactory) {
-        return new Lending(this.borrowBook, this.returnBook, scenarioFactory);
+        return new Lending(this.borrowBook, scenarioFactory, this.returnBook);
+      }
+
+      public Lending withReturnBook(
+          ScenarioFactory<ReturnBook, ResponseDirective> scenarioFactory) {
+        return new Lending(this.borrowBook, this.remindOverdueLoans, scenarioFactory);
       }
     }
   }
@@ -113,12 +113,12 @@ public final class R extends Robustive {
     /** ドメイン lending の、ユースケースごとの振る舞いの作り方 */
     public record Lending(
         Supplier<ScenarioDelegate<BorrowBook, ResponseDirective>> borrowBook,
-        Supplier<ScenarioDelegate<ReturnBook, ResponseDirective>> returnBook,
-        Supplier<ScenarioDelegate<RemindOverdueLoans, ResponseDirective>> remindOverdueLoans) {
+        Supplier<ScenarioDelegate<RemindOverdueLoans, ResponseDirective>> remindOverdueLoans,
+        Supplier<ScenarioDelegate<ReturnBook, ResponseDirective>> returnBook) {
       public Lending {
         Objects.requireNonNull(borrowBook, "borrowBook");
-        Objects.requireNonNull(returnBook, "returnBook");
         Objects.requireNonNull(remindOverdueLoans, "remindOverdueLoans");
+        Objects.requireNonNull(returnBook, "returnBook");
       }
     }
   }
@@ -153,16 +153,16 @@ public final class R extends Robustive {
                     this.lending.borrowBookFactory
                         .usecaseFrom(course, sceneName, raw)
                         .set(delegates.lending().borrowBook().get()));
-            case "returnBook" ->
-                Optional.of(
-                    this.lending.returnBookFactory
-                        .usecaseFrom(course, sceneName, raw)
-                        .set(delegates.lending().returnBook().get()));
             case "remindOverdueLoans" ->
                 Optional.of(
                     this.lending.remindOverdueLoansFactory
                         .usecaseFrom(course, sceneName, raw)
                         .set(delegates.lending().remindOverdueLoans().get()));
+            case "returnBook" ->
+                Optional.of(
+                    this.lending.returnBookFactory
+                        .usecaseFrom(course, sceneName, raw)
+                        .set(delegates.lending().returnBook().get()));
             case null, default -> Optional.empty();
           };
       case null, default -> Optional.empty();
@@ -186,29 +186,29 @@ public final class R extends Robustive {
     /** 本を借りる（lending.borrowBook） */
     public final BorrowBookCourses borrowBook;
 
-    /** 本を返す（lending.returnBook） */
-    public final ReturnBookCourses returnBook;
-
     /** 延滞を知らせる（lending.remindOverdueLoans） */
     public final RemindOverdueLoansCourses remindOverdueLoans;
+
+    /** 本を返す（lending.returnBook） */
+    public final ReturnBookCourses returnBook;
 
     /** lending.borrowBook の {@code register} の結果（コースの型と、{@code usecaseFrom} が使う） */
     private final UsecaseFactory<BorrowBook, ResponseDirective> borrowBookFactory;
 
-    /** lending.returnBook の {@code register} の結果（コースの型と、{@code usecaseFrom} が使う） */
-    private final UsecaseFactory<ReturnBook, ResponseDirective> returnBookFactory;
-
     /** lending.remindOverdueLoans の {@code register} の結果（コースの型と、{@code usecaseFrom} が使う） */
     private final UsecaseFactory<RemindOverdueLoans, ResponseDirective> remindOverdueLoansFactory;
+
+    /** lending.returnBook の {@code register} の結果（コースの型と、{@code usecaseFrom} が使う） */
+    private final UsecaseFactory<ReturnBook, ResponseDirective> returnBookFactory;
 
     private Lending(Requirements.Lending requirements) {
       this.borrowBookFactory = register("lending", "borrowBook", requirements.borrowBook());
       this.borrowBook = new BorrowBookCourses(this.borrowBookFactory);
-      this.returnBookFactory = register("lending", "returnBook", requirements.returnBook());
-      this.returnBook = new ReturnBookCourses(this.returnBookFactory);
       this.remindOverdueLoansFactory =
           register("lending", "remindOverdueLoans", requirements.remindOverdueLoans());
       this.remindOverdueLoans = new RemindOverdueLoansCourses(this.remindOverdueLoansFactory);
+      this.returnBookFactory = register("lending", "returnBook", requirements.returnBook());
+      this.returnBook = new ReturnBookCourses(this.returnBookFactory);
     }
   }
 }

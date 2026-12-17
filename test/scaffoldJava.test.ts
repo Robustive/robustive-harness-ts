@@ -139,6 +139,41 @@ const GEN_APP = "java/application/src/generated/java/example/library/application
 const GEN_DOMAIN = "java/domain/src/generated/java/example/library/domain"
 const MAIN = "java/application/src/main/java/example/library/application/behaviors"
 
+/**
+ * ユースケースの一覧を、手で書いたファイル（src/domain/usecases/index.ts。生成の表の前の形）にする（設定の
+ * code.definitions.requirements を書く。SPEC 8.8 節: 書けば、そのファイルを読む）
+ */
+function useHandRequirements(d: string): void {
+  write(
+    join(d, USECASES, "index.ts"),
+    `import { robustive } from "@lib/robustive"
+import { SearchBooksScenario } from "./catalog/searchBooks"
+import { BorrowBookScenario } from "./lending/borrowBook"
+import { RemindOverdueLoansScenario } from "./lending/remindOverdueLoans"
+import { ReturnBookScenario } from "./lending/returnBook"
+
+/** ドメインごとのユースケースの一覧（項目の値は、Scenario を継ぐクラス） */
+export const requirements = {
+  catalog: {
+    searchBooks: SearchBooksScenario
+  },
+  lending: {
+    borrowBook: BorrowBookScenario,
+    returnBook: ReturnBookScenario,
+    remindOverdueLoans: RemindOverdueLoansScenario
+  }
+}
+
+export const R = robustive(requirements)
+`
+  )
+  edit(
+    join(d, "robustive.config.ts"),
+    `backend: "java",`,
+    `backend: "java",\n    definitions: { requirements: "src/domain/usecases/index.ts" },`
+  )
+}
+
 /** scaffold を流す（終わりの符号と、出力） */
 function scaffold(d: string, args: readonly string[] = []) {
   const r = ioOf(d)
@@ -195,6 +230,8 @@ describe("robustive scaffold（バックエンドが Java。SPEC 8.7 節）", ()
       "frontend-shared/choreographies/lending/borrowBook.choreography.ts",
       "frontend-shared/choreographies/lending/remindOverdueLoans.choreography.ts",
       "frontend-shared/choreographies/lending/returnBook.choreography.ts",
+      // 登録の表（フロントの choreography の表だけ。バックエンドの表は、TypeScript のときだけ）
+      "frontend-shared/choreographies.generated.ts",
       "shared/behaviors/catalog/searchBooks.behavior.ts",
       "shared/behaviors/lending/borrowBook.behavior.ts",
       "shared/behaviors/lending/remindOverdueLoans.behavior.ts",
@@ -259,9 +296,10 @@ describe("シーンが動く側（名前の主語。SPEC 8.7 節）", () => {
     )
     expect(flags).toEqual([
       ["catalog.searchBooks", true],
+      // 並びは、名前の順（ユースケースの表は、道具が作る。SPEC 8.8 節）
       ["lending.borrowBook", false],
-      ["lending.returnBook", false],
-      ["lending.remindOverdueLoans", false]
+      ["lending.remindOverdueLoans", false],
+      ["lending.returnBook", false]
     ])
     const borrow = contract.domains[1]!.usecases[0]!
     if (borrow.frontendOnly) throw new Error("言語をまたぐはず")
@@ -316,7 +354,7 @@ describe("シーンが動く側（名前の主語。SPEC 8.7 節）", () => {
 
   it("アクター（ユーザ のほか）のシーンに入口があれば、バックエンドで動く（抽象メソッドと、入口の値の読み手が出る）", () => {
     const contract = parseContract(readFileSync(join(EXAMPLE, "contract/scenes.json"), "utf8"))
-    const remind = contract.domains[1]!.usecases[2]!
+    const remind = contract.domains[1]!.usecases[1]!
     if (remind.frontendOnly) throw new Error("言語をまたぐはず")
     expect(remind.courses.basics.map((s) => [s.name, s.side])).toEqual([
       ["サービスは延滞を確かめる", "backend"],
@@ -346,7 +384,7 @@ describe("シーンが動く側（名前の主語。SPEC 8.7 節）", () => {
     )
     expect(scaffold(d).code).toBe(0)
     const contract = parseContract(readFileSync(join(d, "contract/scenes.json"), "utf8"))
-    const returnBook = contract.domains[1]!.usecases[1]!
+    const returnBook = contract.domains[1]!.usecases[2]!
     if (returnBook.frontendOnly) throw new Error("言語をまたぐはず")
     expect(returnBook.courses.basics.map((s) => [s.name, s.side])).toEqual([
       ["サービスは本を返す", "frontend"],
@@ -867,6 +905,7 @@ describe("止まる条件（線の外の型、名前。全部を集めて言う�
 
   it("requirements の前の形（Scenario<…> を直に書く。1.2.0 まで）は、読まない。直し方を言って 1（何も書かない）", () => {
     const d = setup()
+    useHandRequirements(d)
     edit(
       join(d, USECASES, "index.ts"),
       "    returnBook: ReturnBookScenario,",
@@ -882,6 +921,7 @@ describe("止まる条件（線の外の型、名前。全部を集めて言う�
 
   it("requirements の項目の値が、Scenario を継ぐクラスでなければ、1", () => {
     const d = setup()
+    useHandRequirements(d)
     edit(
       join(d, USECASES, "lending/returnBook.ts"),
       "export class ReturnBookScenario extends Scenario<ReturnBookScenes, ResponseDirective> {",
@@ -1009,6 +1049,13 @@ describe("上書きは持ち主で分ける（道具が持つ層は毎回、手�
     expect(r.out.slice(r.out.indexOf(tsTail))).toBe(
       [
         tsTail,
+        // 登録の表（registration-tables.md の 7 節）。バックエンドが Java なら、バックエンドの choreography の表は無い
+        "# Registry",
+        "",
+        `[exists]: ${shown(d, `${USECASES}/requirements.generated.ts`)}`,
+        `[exists]: ${shown(d, "src/implementation/frontend-shared/choreographies.generated.ts")}`,
+        `[exists]: ${shown(d, "src/domain/actors/usecaseAuthorization.ts")}`,
+        "",
         "# Usecase API Contract",
         "",
         `[rewrite]: ${shown(d, "contract/scenes.json")}`,
@@ -1032,6 +1079,8 @@ describe("上書きは持ち主で分ける（道具が持つ層は毎回、手�
         shared("actors/ActorKind.java"),
         shared("actors/UsecaseAuthorization.java"),
         shared("usecases/UsecaseCatalog.java"),
+        // 振る舞いの表（道具が持つ層。registration-tables.md の 6 節）
+        `      [exists]: ${shown(d, `${GEN_APP}/BehaviorDelegates.java`)}`,
         "",
         // フロントの中だけのユースケース（catalog.searchBooks）は、Java のファイルが無いので、木に出ない
         "lending",
@@ -1046,7 +1095,7 @@ describe("上書きは持ち主で分ける（道具が持つ層は毎回、手�
         `      [delete]: ${shown(d, `${GEN_DOMAIN}/usecases/old/Old.java`)}`,
         "",
         // 数えるのは Java のファイルだけ（中立の形は数えない）。[exists] は、出した [exists] の行の数
-        "[gen] 1、[exists] 23、[delete] 1、[scaffold] 1",
+        "[gen] 1、[exists] 24、[delete] 1、[scaffold] 1",
         // 骨組みを作ったので、出力の終わりに、空行を 1 つ置いて、整形の案内（2 行めは、[INFO]: のあとに揃える）
         "",
         "[INFO]: You may reformat the generated code with your project's formatter (e.g. Prettier). This is optional.",
@@ -1080,7 +1129,7 @@ describe("上書きは持ち主で分ける（道具が持つ層は毎回、手�
     )
     // 数の行のラベルにも、同じ色
     expect(out).toContain(
-      `\n${paint("32", "[gen]")} 1、${paint("90", "[exists]")} 23、${paint("33", "[delete]")} 1、${paint("36", "[scaffold]")} 1\n`
+      `\n${paint("32", "[gen]")} 1、${paint("90", "[exists]")} 24、${paint("33", "[delete]")} 1、${paint("36", "[scaffold]")} 1\n`
     )
     expect(link(shown(d, "contract/scenes.json"))).toContain(
       `file://${resolve(d, "contract/scenes.json")}`
@@ -1273,9 +1322,9 @@ describe("中立の形（書式の版 5）", () => {
     )
     // 言語をまたぐのに、バックエンドのシーンが無い
     const sides = structuredClone(value)
-    for (const s of sides.domains[1].usecases[1].courses.basics) s.side = "frontend"
+    for (const s of sides.domains[1].usecases[2].courses.basics) s.side = "frontend"
     expect(validateContract(sides)).toContain(
-      "domains[1].usecases[1]: 言語をまたぐユースケースに、バックエンドのシーン（side が backend）が無い"
+      "domains[1].usecases[2]: 言語をまたぐユースケースに、バックエンドのシーン（side が backend）が無い"
     )
     expect(() => parseContract("{")).toThrow(ContractFormatError)
   })
@@ -1304,7 +1353,7 @@ describe("中立の形（書式の版 5）", () => {
   })
 
   it("入口がまだ無いユースケースは、endpoints が null", () => {
-    const returnBook = example().domains[1]!.usecases[1]!
+    const returnBook = example().domains[1]!.usecases[2]!
     expect(returnBook.frontendOnly).toBe(false)
     expect(!returnBook.frontendOnly && returnBook.endpoints).toBe(null)
   })

@@ -38,14 +38,14 @@ public final class UsecaseCatalog {
               "borrowBook",
               false,
               List.of(new Entry(Course.basics, "バックエンドは貸し出しを記録する"))),
-          // lending.returnBook
-          new Item("lending", "returnBook", false, List.of()),
           // lending.remindOverdueLoans
           new Item(
               "lending",
               "remindOverdueLoans",
               false,
-              List.of(new Entry(Course.basics, "サービスは延滞を確かめる"))));
+              List.of(new Entry(Course.basics, "サービスは延滞を確かめる"))),
+          // lending.returnBook
+          new Item("lending", "returnBook", false, List.of()));
 
   private UsecaseCatalog() {}
 
