@@ -183,7 +183,9 @@ const CODE_FIELDS = [
   "definitions",
   "java"
 ] as const
-const CODE_TESTS_FIELDS = ["backend", "frontend"] as const
+const CODE_TESTS_FIELDS = ["backend", "frontend", "behavior", "scenarioSupport"] as const
+/** 試験の骨組みのフォルダの欄（文字か false） */
+const CODE_TESTS_FOLDERS = ["backend", "frontend", "behavior"] as const
 /** バックエンドの言語（SPEC 8.7 節） */
 const CODE_BACKENDS = ["typescript", "java"] as const
 const CODE_DEFINITIONS_FIELDS = ["requirements", "directive", "authorization"] as const
@@ -297,7 +299,9 @@ export function validateConfig(value: unknown, path: string): RobustiveConfig {
     }
     if (code.tests !== undefined && code.tests !== "beside") {
       if (!isObject(code.tests)) {
-        throw fail('code.tests は、{ backend, frontend } のオブジェクトか、"beside"')
+        throw fail(
+          'code.tests は、{ backend, frontend, behavior, scenarioSupport } のオブジェクトか、"beside"'
+        )
       }
       const tests = code.tests
       for (const key of Object.keys(tests).sort()) {
@@ -305,10 +309,13 @@ export function validateConfig(value: unknown, path: string): RobustiveConfig {
           throw fail(`知らない欄: code.tests.${key}`)
         }
       }
-      for (const key of CODE_TESTS_FIELDS) {
+      for (const key of CODE_TESTS_FOLDERS) {
         if (tests[key] !== undefined && tests[key] !== false && !isText(tests[key])) {
           throw fail(`code.tests.${key} は、フォルダ（文字）か、false（試験の骨組みを作らない）`)
         }
+      }
+      if (tests.scenarioSupport !== undefined && !isText(tests.scenarioSupport)) {
+        throw fail("code.tests.scenarioSupport は、ファイル（文字）")
       }
     }
     if (

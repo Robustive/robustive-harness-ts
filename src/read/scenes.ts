@@ -269,7 +269,8 @@ function readScene(
     actor: firstTag(tags, "actor"),
     boundary: firstTag(tags, "boundary"),
     from: tags.filter((t) => t.name === "from" && t.text !== "").map((t) => t.text),
-    entities: value.kind === "withValues" ? entitiesOf(value.params) : []
+    entities: value.kind === "withValues" ? entitiesOf(value.params) : [],
+    ...(value.kind === "withValues" ? { takesValues: true } : {})
   }
 }
 

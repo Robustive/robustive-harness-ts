@@ -44,6 +44,13 @@ export interface RobustiveCodeTests {
   readonly backend?: string | false
   /** フロントの試験のフォルダ。既定は `src/implementation/test/frontend-shared`。`false` なら、フロントの試験の骨組みを作らない */
   readonly frontend?: string | false
+  /**
+   * 振る舞いの試験の骨組み（`<ドメイン>/<ユースケース>.behavior.spec.ts`。SPEC 8.9 節）のフォルダ。既定は
+   * `src/implementation/test/behavior`。`false` なら、作らない。バックエンドが TypeScript のときだけ
+   */
+  readonly behavior?: string | false
+  /** 振る舞いの試験の支え（`useScenarioRunner` と `todo` を書き出す）のファイル。既定は `src/implementation/test/support/scenario.ts` */
+  readonly scenarioSupport?: string
 }
 
 /** バックエンドが Java のときに読む、定義の置き場（SPEC 8.7 節）。省いた欄は、既定の道 */

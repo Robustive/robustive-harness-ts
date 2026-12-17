@@ -1,3 +1,4 @@
+import { behaviorSpecText, missingPathLines, type MissingPath } from "./behaviorSpec.js"
 import { COURSES, compareStrings, type Course, type UsecaseDef } from "./model.js"
 import { isEnglishName } from "./sceneName.js"
 
@@ -270,21 +271,34 @@ export const backendTestText = (target: ScaffoldTarget): string =>
 export const frontendTestText = (target: ScaffoldTarget): string =>
   testText(target, { ja: "フロントのサービス", en: "Frontend service" })
 
-/** 雛形のファイルの種類（SPEC 8.6 節の表の順） */
+/**
+ * 雛形のファイルの種類（SPEC 8.6 節の表の順。終わりに、振る舞いの試験の骨組み。SPEC 8.9 節）。
+ * バックエンドが TypeScript なら、backendTest と frontendTest の代わりに behaviorSpec
+ */
 export type ScaffoldKind =
-  "behavior" | "backendChoreography" | "frontendChoreography" | "backendTest" | "frontendTest"
+  | "behavior"
+  | "backendChoreography"
+  | "frontendChoreography"
+  | "backendTest"
+  | "frontendTest"
+  | "behaviorSpec"
 
 export const SCAFFOLD_KINDS: readonly ScaffoldKind[] = [
   "behavior",
   "backendChoreography",
   "frontendChoreography",
   "backendTest",
-  "frontendTest"
+  "frontendTest",
+  "behaviorSpec"
 ]
 
-/** 種類ごとの、雛形の文 */
-export function scaffoldText(kind: ScaffoldKind, target: ScaffoldTarget): string {
+/**
+ * 種類ごとの、雛形の文。support は、振る舞いの試験の骨組みから見た、支えの読み込みの道（behaviorSpec のときだけ使う）
+ */
+export function scaffoldText(kind: ScaffoldKind, target: ScaffoldTarget, support = ""): string {
   switch (kind) {
+    case "behaviorSpec":
+      return behaviorSpecText(target, support)
     case "behavior":
       return behaviorText(target)
     case "backendChoreography":
@@ -335,6 +349,8 @@ export type ScaffoldFileResult =
       readonly missing: readonly MissingShells[]
       /** 鍵が読めず、足りないガワを言えない */
       readonly unreadable: boolean
+      /** 試験の無い道筋（振る舞いの試験の骨組みだけ。SPEC 8.9 節） */
+      readonly missingPaths?: readonly MissingPath[]
     }
 
 /** 1 つのユースケースの結果 */
@@ -368,6 +384,7 @@ export function scaffoldCounts(results: readonly ScaffoldUsecaseResult[]): Scaff
       else {
         existing++
         for (const m of f.missing) missing += m.keys.length
+        missing += f.missingPaths?.length ?? 0
       }
     }
   }
@@ -462,7 +479,9 @@ export const typescriptHeading = (javaBackend: boolean): string =>
 export function formatScaffold(
   results: readonly ScaffoldUsecaseResult[],
   style: ScaffoldStyle = { color: false },
-  javaBackend = false
+  javaBackend = false,
+  /** 振る舞いの試験の支えのファイルが無ければ、その道（数の行の前に言う。behavior-spec.md の 2 節） */
+  missingSupport: string | null = null
 ): string {
   const tree = treeLines(
     results.map((r) => ({
@@ -473,6 +492,11 @@ export function formatScaffold(
   )
   const counts = scaffoldCounts(results)
   const lines = [typescriptHeading(javaBackend), "", ...(tree.length > 0 ? [...tree, ""] : [])]
+  if (missingSupport !== null) {
+    lines.push(
+      `${scaffoldLabel("config required", style)}: 振る舞いの試験の支えが無い: ${scaffoldPath(missingSupport, style)}（useScenarioRunner と todo を書き出す。形は README）`
+    )
+  }
   lines.push(
     `${scaffoldLabel("gen", style)} ${counts.created}、${scaffoldLabel("exists", style)} ${counts.existing}、${scaffoldLabel("missing", style)} ${counts.missing}`
   )
@@ -595,6 +619,15 @@ function usecaseLines(r: ScaffoldUsecaseResult, style: ScaffoldStyle): string[] 
       )
       const scenes = m.keys.map((key) => ({ course: m.course, key }))
       lines.push(...shellLines(r.target, scenes, `${SUB_INDENT}  `))
+    }
+    const paths = f.missingPaths ?? []
+    if (paths.length > 0) {
+      lines.push(
+        `${SUB_INDENT}${scaffoldLabel("missing", style)}: 試験の無い道筋（describe に足す）:`
+      )
+      for (const p of paths) {
+        lines.push(...missingPathLines(r.target.usecase, p).map((l) => `${SUB_INDENT}  ${l}`))
+      }
     }
   }
   // 登録は、道具が作る（`# Registry` の節。SPEC 8.8 節）。前の「登録が要る」の行は、やめた

@@ -47,6 +47,8 @@ export interface SceneDef {
   readonly from: readonly string[]
   /** 引数の `@entity`（書かれた順） */
   readonly entities: readonly EntityRef[]
+  /** 値を受けるシーン（`withValues<T>()`）か。省けば、受けない */
+  readonly takesValues?: boolean
 }
 
 export interface UsecaseDef {

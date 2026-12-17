@@ -60,6 +60,7 @@ import {
   type RulesSource,
   NOT_IMPLEMENTED,
   SCAFFOLD_KINDS,
+  missingPaths,
   SHELL_COURSES,
   isFrontendLess,
   contractNoticeLines,
@@ -102,6 +103,7 @@ import { readTypeEntities } from "./read/entities.js"
 import { loadProject, type Project } from "./read/project.js"
 import { packageRules } from "./read/rules.js"
 import { readHandlerKeys, readNotImplementedMarks } from "./read/scaffold.js"
+import { readSpecArrays } from "./read/behaviorSpec.js"
 import { readAuthorizationTable, readExportedArity, readScenarioClasses } from "./read/registry.js"
 import {
   addedRowNote,
@@ -2045,7 +2047,9 @@ const CODE_DEFAULTS = {
   backendChoreographies: "src/implementation/backend/choreographies",
   frontendChoreographies: "src/implementation/frontend-shared/choreographies",
   testsBackend: "src/implementation/test/backend",
-  testsFrontend: "src/implementation/test/frontend-shared"
+  testsFrontend: "src/implementation/test/frontend-shared",
+  testsBehavior: "src/implementation/test/behavior",
+  scenarioSupport: "src/implementation/test/support/scenario.ts"
 } as const
 
 /** 雛形を作る、1 つのユースケースと、5 つのファイルの道（流したフォルダから見たもの） */
@@ -2061,6 +2065,7 @@ function skippedTestKinds(config: RobustiveConfig): ReadonlySet<ScaffoldKind> {
   if (tests === undefined || tests === "beside") return skipped
   if (tests.backend === false) skipped.add("backendTest")
   if (tests.frontend === false) skipped.add("frontendTest")
+  if (tests.behavior === false) skipped.add("behaviorSpec")
   return skipped
 }
 
@@ -2085,8 +2090,35 @@ function scaffoldPathsOf(
     frontendTest:
       tests === "beside"
         ? join(frontend, domain, `${usecase}.choreography.spec.ts`)
-        : join(pathOf(testsDir(tests?.frontend, CODE_DEFAULTS.testsFrontend)), `${usecase}.spec.ts`)
+        : join(
+            pathOf(testsDir(tests?.frontend, CODE_DEFAULTS.testsFrontend)),
+            `${usecase}.spec.ts`
+          ),
+    behaviorSpec:
+      tests === "beside"
+        ? join(behaviors, domain, `${usecase}.behavior.spec.ts`)
+        : join(
+            pathOf(testsDir(tests?.behavior, CODE_DEFAULTS.testsBehavior)),
+            domain,
+            `${usecase}.behavior.spec.ts`
+          )
   })
+}
+
+/** 振る舞いの試験の支えのファイル（SPEC 8.9 節。`"beside"` のときは既定。道は、流したフォルダから見たもの） */
+function scenarioSupportOf(config: RobustiveConfig, pathOf: (p: string) => string): string {
+  const tests = config.code?.tests
+  const given = tests === undefined || tests === "beside" ? undefined : tests.scenarioSupport
+  return pathOf(given ?? CODE_DEFAULTS.scenarioSupport)
+}
+
+/** 骨組みから見た、支えの読み込みの道（拡張子を除き、`/` でつなぎ、`.` で始める） */
+function supportImportOf(specPath: string, support: string): string {
+  const rel = relative(dirname(resolve(specPath)), resolve(support))
+    .split(sep)
+    .join("/")
+    .replace(/\.(ts|tsx|mts|cts|js|mjs)$/, "")
+  return rel.startsWith(".") ? rel : `./${rel}`
 }
 
 /** 試験のフォルダ（書かなければ既定。`false` の側は作らないので、道は使われない） */
@@ -2111,6 +2143,7 @@ function runScaffold(args: readonly string[], io: Io): number {
   let java: JavaSetting | null
   let allFiles: { file: string; domain: string | null }[]
   let registry: RegistrySetting | null
+  let support: string
   try {
     const { configPath, rest } = findConfig(args, io)
     if (configPath === null) {
@@ -2139,6 +2172,7 @@ function runScaffold(args: readonly string[], io: Io): number {
     const base = relative(process.cwd(), dirname(resolve(configPath)))
     const pathOf = (p: string): string => (isAbsolute(p) ? p : join(base, p))
     pathsOf = scaffoldPathsOf(config, pathOf)
+    support = scenarioSupportOf(config, pathOf)
     const usecases =
       typeof config.usecases === "string" ? pathOf(config.usecases) : config.usecases.map(pathOf)
     // ドメインは、usecases のフォルダの直下のフォルダ（configGroups の、根のある組）
@@ -2211,13 +2245,16 @@ function runScaffold(args: readonly string[], io: Io): number {
     }
   }
 
-  // バックエンドが Java なら、TypeScript の側は、behavior、フロントの choreography、フロントの試験だけ（SPEC 8.7 節）
+  // バックエンドが Java なら、TypeScript の側は、behavior、フロントの choreography、フロントの試験だけ（SPEC 8.7 節）。
+  // バックエンドが TypeScript なら、試験の骨組みは、振る舞いの試験（SPEC 8.9 節）。前の it.todo の骨組みは、作らない
   // 設定の code.tests で false を書いた側の試験の骨組みは、作らない（行も、数も、もうあるファイルも見ない）
   const skipped = skippedTestKinds(config)
   const kinds = (
     java === null
-      ? SCAFFOLD_KINDS
-      : SCAFFOLD_KINDS.filter((k) => k !== "backendChoreography" && k !== "backendTest")
+      ? SCAFFOLD_KINDS.filter((k) => k !== "backendTest" && k !== "frontendTest")
+      : SCAFFOLD_KINDS.filter(
+          (k) => k !== "backendChoreography" && k !== "backendTest" && k !== "behaviorSpec"
+        )
   ).filter((k) => !skipped.has(k))
   const results: ScaffoldUsecaseResult[] = []
   for (const { target, paths } of items) {
@@ -2228,6 +2265,26 @@ function runScaffold(args: readonly string[], io: Io): number {
     for (const kind of kinds) {
       if (frontendLess && kind === "frontendTest") continue
       const path = paths[kind]
+      if (kind === "behaviorSpec" && existsSync(path)) {
+        // もうある骨組みは、書き換えない。図と同じ読みで道筋を数え、試験の無い道筋を言う（behavior-spec.md の 4 節）
+        let found: ReturnType<typeof missingPaths>
+        try {
+          found = untestedPaths(target, paths.behavior, path)
+        } catch (e) {
+          io.stderr(`誤り: ${path}: 読めない（${errorCode(e)}）\n`)
+          code = 1
+          continue
+        }
+        fileResults.push({
+          kind,
+          path,
+          state: "exists",
+          missing: [],
+          unreadable: false,
+          missingPaths: found
+        })
+        continue
+      }
       if (existsSync(path)) {
         // もうあるファイルは、書き換えない。behavior とフロントの choreography は、足りないガワを探す
         const courses =
@@ -2258,7 +2315,7 @@ function runScaffold(args: readonly string[], io: Io): number {
       }
       try {
         mkdirSync(dirname(path), { recursive: true })
-        writeFileSync(path, scaffoldText(kind, target), "utf8")
+        writeFileSync(path, scaffoldText(kind, target, supportImportOf(path, support)), "utf8")
       } catch (e) {
         io.stderr(`誤り: ${path}: 書けない（${errorCode(e)}）\n`)
         code = 1
@@ -2273,7 +2330,10 @@ function runScaffold(args: readonly string[], io: Io): number {
     color: io.color === true,
     url: (p) => pathToFileURL(resolve(p)).href
   }
-  io.stdout(formatScaffold(results, style, java !== null))
+  // 振る舞いの試験の骨組みを作る（見る）のに、支えのファイルが無ければ、数の行の前に言う（behavior-spec.md の 2 節）
+  const specs = kinds.includes("behaviorSpec") && items.length > 0
+  const missingSupport = specs && !existsSync(support) ? support : null
+  io.stdout(formatScaffold(results, style, java !== null, missingSupport))
   let scaffolded = scaffoldCounts(results).created
   // 登録の表（SPEC 8.8 節）。Java の側は、表を書き、権限の表に差し込んでから、定義を読む
   if (registry !== null) code = Math.max(code, writeRegistry(registry, definitions, style, io))
@@ -2285,6 +2345,27 @@ function runScaffold(args: readonly string[], io: Io): number {
   // 雛形（TypeScript の側の [gen] か、Java の [scaffold]）を 1 つでも作ったら、出力の終わりに、整形の案内
   if (scaffolded > 0) io.stdout(formatNotice(java !== null, style))
   return code
+}
+
+/**
+ * もうある振る舞いの試験の骨組みについて、試験の無い道筋（behavior-spec.md の 4 節）。線は、図と同じ読み（SPEC 4.3 節。
+ * behavior のファイルを、図の読み手で読む）。behavior のファイルが無ければ、線が無いので、空
+ */
+function untestedPaths(
+  target: ScaffoldTarget,
+  behaviorPath: string,
+  specPath: string
+): ReturnType<typeof missingPaths> {
+  if (!existsSync(behaviorPath)) return []
+  const read = readCode([behaviorPath], [target.usecase], {
+    trigger: "trigger",
+    navigate: "navigateTo",
+    views: "Views",
+    project: null
+  })
+  const transitions = read.facts.get(target.usecase.name)?.transitions ?? []
+  if (transitions.length === 0) return []
+  return missingPaths(target.usecase, transitions, readSpecArrays(specPath))
 }
 
 /** 登録の表を作る、1 つの定義のファイル（ドメインのあるもの） */

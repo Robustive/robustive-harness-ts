@@ -234,3 +234,14 @@ export {
   type ScaffoldTarget,
   type ScaffoldUsecaseResult
 } from "./scaffold.js"
+export {
+  behaviorSpecText,
+  missingPathLines,
+  missingPaths,
+  namePaths,
+  scenarioPaths,
+  type ArrayElement,
+  type BehaviorSpecTarget,
+  type MissingPath,
+  type PathStep
+} from "./behaviorSpec.js"

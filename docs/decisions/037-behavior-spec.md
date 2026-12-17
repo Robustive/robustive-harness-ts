@@ -17,6 +17,7 @@
 7. バックエンドが Java のプロダクトには、今回は作らない。
 8. 確かめるのは、シナリオ全体の 1 本の並び（`path`）。
 9. 名前の文字を、じかに書かない。Robustive-ts の `keys` を使う（`R.application.keys.hello`、`U.keys.basics.ユーザはHelloを送る`）。
+10. 基本コースは `describe("Basics", …)` の中の `it`（流すのは、`it` の中。`describe` の中で流す Hello の形は、採らない: 失敗が、読み込みの誤りになり、支えを、ファイルごとに 1 度だけ起こせない）。ほかの道筋は `describe("Alternatives", …)` にまとめる（道筋ごとに `describe` を並べる案は、採らない）。
 
 ## 比べた案
 
