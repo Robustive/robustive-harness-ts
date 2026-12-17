@@ -20,6 +20,8 @@
 - 載せるのは、ドメインのあるユースケースの全部（設定の `usecases` のフォルダの、直下のフォルダの中の定義）。`scaffold` に Scenes のファイルを渡しても、表は、全部のユースケースで作り直す。
 - 並びは、ドメインも、ユースケースも、名前の順（ユーザーの決定。符号の順。D-5）。
 - 設定の `usecases` がフォルダでなければ、表は作らない（ドメインが無いので）。
+- **定義が 1 つも無いとき**（ユーザーの決定。2026-12-17）: `scaffold` は、設定の誤りにせず、空の表（`export const requirements = {}`、引数なしの作り手の表）を作って、0 で終わる（見本のユースケースを全部消した直後のプロダクトが、コンパイルできるように）。TypeScript の節は、見出しと、数の行（全部 0）だけ。権限の表には、何も足さない。バックエンドが Java なら、Java の側も、ユースケースが 0 のまま流す。`visualize`、`update`、`check` の、定義が無いときの誤り（2）は、変えない。
+- **2 つの choreography の表が、同じファイルになる設定**（`code.frontendChoreographies` と `code.backendChoreographies` の親が同じ。バックエンドが TypeScript のとき）は、設定の誤り（ユーザーの決定。2026-12-17）: `誤り: フロントとバックエンドの choreography の表が、同じファイルになる（<道>）。code.frontendChoreographies と code.backendChoreographies を、別の親のフォルダに置く` と言って、何も書かずに 2。`scaffold` と `check`。
 - 定義の読み手は、`*.generated.ts` を、定義として読まない。
 
 ## 2. ユースケースの表
