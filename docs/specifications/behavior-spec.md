@@ -1,0 +1,123 @@
+# 振る舞いの試験の骨組み（`<ユースケース>.behavior.spec.ts`）
+
+最終更新: 2026-12-17（初めて書いた）
+
+正は [`docs/SPEC.md`](../SPEC.md) の 8.9 節。ここは、骨組みの文の形、支えの約束、道筋の数え方、言う文。根拠は [decisions/037](../decisions/037-behavior-spec.md)。見本にしたのは、Inspector の `hello.spec.ts`（ユースケースを初めのシーンから流し、通ったシーンの並びを確かめる試験）。
+
+振る舞いの試験は、ユースケースを、初めのシーンから、フロントとバックエンドをつないで 1 本で流し、**シナリオの順に通ったか**を確かめる。道具が作るのは、枠と、道筋と、通るシーンの並びの期待。人が書くのは、アクター、初めのシーンの値、前の準備、並びのほかの期待（終わりの値など）。機能の試験（権限、上限、応答の形）は、人が、別のファイルに書く。
+
+## 1. いつ、どこに作るか
+
+- **バックエンドが TypeScript のプロダクトだけ**（`code.backend` が `"typescript"`）。バックエンドが Java のプロダクトには、作らない（ユーザーの決定。vitest の中で、Java の振る舞いを流せない）。Java のプロダクトの試験の骨組みは、今までどおり（フロントの `it.todo` と、Java の `<Usecase>BehaviorTest`）。
+- **置き場**: `code.tests.behavior`（既定は `src/implementation/test/behavior`）`/<ドメイン>/<ユースケース>.behavior.spec.ts`。`false` なら、作らない（標準出力にも言わず、もうあるファイルも見ない）。`code.tests` が `"beside"` なら、behavior の隣（`<behaviors>/<ドメイン>/<ユースケース>.behavior.spec.ts`）。
+- **無いときだけ作る**（1.2 節）。ドメインのあるユースケースの全部に（behavior がもうあるユースケースにも。画面の操作で始まらないユースケースにも。ユーザーの決定）。
+- **前の骨組みは、作らない**: バックエンドが TypeScript のとき、`<ユースケース>.spec.ts`（バックエンドとフロントの、`it.todo` だけのファイル）は、もう作らない。`code.tests.backend`、`code.tests.frontend` は、バックエンドが Java のときの、フロントの骨組みにだけ使う。もうあるファイル（人が書いた同じ名前の試験を含む）には、触らず、言わない。
+
+## 2. 支えの約束
+
+つなぎ方は、プロダクトごとに違う（choreography どうしを偽の受け渡しでつなぐ、HTTP の入口を通す、など）ので、**支えは、プロダクトが持つ**。道具は、形だけを決める。
+
+- 置き場: `code.tests.scenarioSupport`（既定は `src/implementation/test/support/scenario.ts`）。骨組みは、自分の場所からの相対の道で読み込む。
+- 書き出すもの:
+
+```ts
+/** ファイルごとに 1 度だけ起こす（describe の頭で呼ぶ。起こすのと閉じるのは、支えが beforeAll／afterAll で行う） */
+export function useScenarioRunner(): {
+  run(
+    usecase: /* R.<ドメイン>.<ユースケース>.<コース>.<シーン>(…) が返すもの */,
+    actor: /* プロダクトのアクター */,
+    options?: /* プロダクトが決める（前の準備など） */
+  ): Promise<{
+    /** シナリオ全体の、通ったシーンの並び（フロントとバックエンドを、1 本につないだもの） */
+    readonly path: readonly string[]
+    /** フロントで通ったシーンの並び */
+    readonly frontend: readonly string[]
+    /** バックエンドで通ったシーンの並び（要求ごと） */
+    readonly backend: readonly (readonly string[])[]
+  }>
+}
+
+/** まだ書いていない値の置き物。呼ぶと、`Error("NotImplementedYet: <what>")` を投げる */
+export function todo(what: string): never
+```
+
+- **並びの文字**は、`<コース>.<シーンの名前>`（`basics.ユーザは会話の一覧を開く`、`goals.システムは会話の一覧を表示する`）。`path` は、シナリオの順: フロントで通ったシーンに、バックエンドで通ったシーンを、渡した所に差し込み、渡す前後で重なるシーン（渡した先の初めと、戻ってきた終わり）は、1 つにする。入口の印（`endpoints.<名前>`）は、`path` に入れない（`backend` には、入れてよい）。
+- 道具が確かめるのは `path` だけ（ユーザーの決定。フロントとバックエンドの分け目は、定義からは分からず、受け渡しの作りで変わる）。`frontend` と `backend` は、人が、側ごとに確かめたいときに使う。
+- 支えのファイルが無ければ、骨組みは作り、`# Registry` の節のあとでなく、TypeScript の節の終わり（数の行の前）に `[config required]: 振る舞いの試験の支えが無い: <道>（useScenarioRunner と todo を書き出す。形は README）` と言う。
+
+## 3. 骨組みの文
+
+```ts
+import { describe, expect, it } from "vitest"
+import { R } from "@domain/usecases"
+import { todo, useScenarioRunner } from "../../support/scenario"
+
+describe("振る舞い: lending.returnBook", () => {
+  const scenario = useScenarioRunner()
+
+  it("基本コース", async () => {
+    const result = await scenario.run(
+      R.lending.returnBook.basics.ユーザは返却する(todo("初めのシーンの値")),
+      todo("アクター")
+    )
+    expect(result.path).toEqual([
+      "basics.ユーザは返却する",
+      "basics.システムは貸出を確かめる",
+      "basics.システムは返却を記録する",
+      todo("基本コースのゴール")
+    ])
+  })
+})
+```
+
+- 流すのは、基本コースの初めのシーン。そのシーンが値を受けなければ、引数なしで呼ぶ（置き物を渡すと、型の誤りになる）。
+- 期待の並びは、定義の basics の全部を、書いた順に。終わりは、ゴールが 1 つだけなら、そのゴール（`"goals.<名前>"`）。2 つ以上か、無ければ、置き物 `todo("基本コースのゴール")`（どのゴールかは、定義からは決まらない）。
+- 代替コースとゴールの道筋は、雛形のときには書かない（どこから分かれるかは、定義に無い）。実装のあと、4 節が言う。
+- `R` の読み込みの道と、識別子でないシーンの名前の書き方は、behavior の雛形と同じ決まり。
+- `describe` と `it` の文は、シナリオの全部のシーンの名前が英語（SPEC 4.10 節）なら、英語（`Behavior: lending.returnBook`、`basics`）。
+- 作った直後は、**赤**（ユーザーの決定）: 置き物が投げ、behavior のガワも投げる。値を埋め、実装すると、通る。
+- 決まった 1 つの形で出す（D-5）。使わない読み込みを、書かない。`any` を、書かない。
+
+## 4. 試験の無い道筋を言う
+
+骨組みのファイルがもうあるとき、`scaffold` は、**図と同じ読み**（behavior の、次のシーンへの return。SPEC 4.3 節）で道筋を数え、試験の無い道筋を、標準出力に言う（足りないガワと、同じ扱い。ファイルは、書き換えない）。
+
+- **道筋**: 基本コースの初めのシーンから、線をたどって、出る線の無いシーン（ふつうは、ゴール）に着くまでの、シーンの並び。同じシーンを 2 度通らないものだけ（輪は、1 周めで止める）。数える線は、読めた線だけ（読めなかった式の先は、数えない）。並びは、深さ優先で、線の並び（図と同じ順）。
+- **試験があるか**: その道筋の並び（`<コース>.<名前>` の文字の配列）と、要素が全部同じ、文字の配列の書き方（文字だけを並べた `[…]`）が、骨組みのファイルのどこかにあれば、ある。置き物（`todo(…)`）の入った配列は、数えない。
+- **名前**: 基本コース（basics の全部を順に通り、ゴールに着く、初めの道筋）は `基本コース`。ほかは、基本コースから初めて外れたシーンの名前と、外れる前のシーンの名前で `<外れたシーン>（<前のシーン> から）`。同じ名前が重なれば、2 つめから ` (2)`、` (3)`。
+- **言う文**（ファイルの `[exists]` の行の下。足りないガワと同じ字下げ）:
+
+```
+        [exists]: src/implementation/test/behavior/application/hello.behavior.spec.ts
+              [missing]: 試験の無い道筋（describe に足す）:
+                it("Nobodyの場合_システムは返事をする（システムはユーザ情報を取得する から）", async () => {
+                  const result = await scenario.run(
+                    R.application.hello.basics.ユーザはHelloを送る(todo("初めのシーンの値")),
+                    todo("アクター")
+                  )
+                  expect(result.path).toEqual([
+                    "basics.ユーザはHelloを送る",
+                    "basics.システムはActorを確認する",
+                    "basics.AuthenticatedUserの場合_システムはトランザクションを開始する",
+                    "basics.システムはユーザ情報を取得する",
+                    "goals.Nobodyの場合_システムは返事をする"
+                  ])
+                })
+```
+
+- 道筋が 1 つも読めない（behavior が、まだガワだけ）なら、何も言わない。
+- 数の行の `[missing]` に、道筋 1 つを 1 と数える。
+- `check` は、試験の無い道筋を、見ない（案。`scaffold` が言う）。
+
+## 5. 設定
+
+```ts
+code: {
+  tests: {
+    behavior: "src/implementation/test/behavior",              // false で、作らない
+    scenarioSupport: "src/implementation/test/support/scenario.ts"
+  }
+}
+```
+
+`"beside"` のときの支えの置き場は、既定（`src/implementation/test/support/scenario.ts`）。変えるなら、フォルダの組で書く。

@@ -16,3 +16,4 @@
 | [scaffold-typescript.md](scaffold-typescript.md) | TypeScript の雛形の文の形、言う文、足りないガワの見つけ方、`check` が数える印 | 1.2 節、8.6 節、8.4 節 |
 | [scaffold-java.md](scaffold-java.md) | バックエンドが Java の雛形の流れ、読むもの（動く側の決め方）、中立の形の書式、止まる条件、言う文、`check` が見るもの、Java に作るもの、試作から変えた所 | 8.7 節、1.2 節、8.4 節 |
 | [registration-tables.md](registration-tables.md) | 登録の表（ユースケースの表、choreography の表、権限の表、Java の振る舞いの表）の形、権限の表への差し込みの手順、言う文、`check` が見るもの | 8.8 節 |
+| [behavior-spec.md](behavior-spec.md) | 振る舞いの試験の骨組み（`<ユースケース>.behavior.spec.ts`）の文の形、支えの約束、道筋の数え方、試験の無い道筋を言う文 | 8.9 節 |
