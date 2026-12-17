@@ -16,7 +16,10 @@ import {
   FORMAT_VERSION,
   checkDiagram,
   checkDiagramFile,
+  compareStrings,
   definitionErrors,
+  nextSceneMismatches,
+  nextSceneMismatchText,
   overlapErrorsOf,
   compareBaseline,
   comparisonCounts,
@@ -171,7 +174,8 @@ export const USAGE = `使い方: robustive visualize <Scenes のファイル…>
                                  シナリオも作る）。regressed のシナリオは書き換えず、1。端末では、書き換える前に訊く
   check                          基準（今の図と目次）と、今の定義とコードを比べ、違いを resolved、deviated、
                                  regressed、unchanged に分けて言う（ファイルは書き換えない。訊かない）。落とすのは
-                                 regressed、重なり、読めない図、定義の @next の誤り（図に違いが無くても）。
+                                 regressed、重なり、読めない図、定義の @next の誤り（図に違いが無くても）、
+                                 定義（basics の並びと @next）とコードの、次のシーンの食い違い。
                                  規約の写しがあるか、設定に rules があれば、写しが
                                  古くないかも見る。--source のコードの「まだ書いていない」の印（NotImplementedYet）を
                                  数えて言う。設定の code.backend が "java" なら、中立の形と Java の生成物が古くないかも
@@ -555,7 +559,13 @@ function runDiagrams(command: DiagramsCommand, args: readonly string[], io: Io):
 
   // 設定のファイルで、ドメインごとに分けたときは、組ごとに流す（引数で、ドメインごとに流すのと同じ）。全部を流してから、符号を決める
   const { rules } = parsed
-  const total: CheckTotal = { code: 0, labels: new Set(), tocDiffers: false, pending: 0 }
+  const total: CheckTotal = {
+    code: 0,
+    labels: new Set(),
+    tocDiffers: false,
+    pending: 0,
+    nextScenes: new Map()
+  }
   if (envs === null) {
     checkRuns(parsed.runs, total, io, reported)
   } else {
@@ -571,6 +581,19 @@ function runDiagrams(command: DiagramsCommand, args: readonly string[], io: Io):
   if (reported.size > 0) {
     io.stderr(`誤り: 定義の @next の誤り（${reported.size}）がある（上の警告）\n`)
     io.stderr(`直し方: 定義の注記を直す（@next は、元のシーンに、行き先のシーンの名前を書く）\n`)
+    code = Math.max(code, 1)
+  }
+  // 定義とコードの、次のシーンの食い違いも、--strict でなくても、落とす（SPEC 4.7 節、8.4 節。regressed には数えない）。
+  // 組と environment をまたいで、コードから読んだつながりを足し合わせてから比べる（同じ食い違いは 1 度だけ）
+  const mismatches = [...total.nextScenes.entries()]
+    .sort(([a], [b]) => compareStrings(a, b))
+    .flatMap(([, input]) => nextSceneMismatches(input))
+  if (mismatches.length > 0) {
+    for (const m of mismatches) io.stderr(`誤り: ${nextSceneMismatchText(m)}\n`)
+    io.stderr(`誤り: 定義とコードの、次のシーンの食い違い（${mismatches.length}）がある\n`)
+    io.stderr(
+      `直し方: コードを、定義に合わせる。シナリオを変えるなら、定義の @next を直して、図を確かめ直す\n`
+    )
     code = Math.max(code, 1)
   }
   // check は、規約の写しも見る（SPEC 8.3 節）。設定に rules があるか、既定の写し先に写しがあるときだけ。言語ごとに
@@ -616,6 +639,16 @@ interface CheckTotal {
   readonly labels: Set<DiffLabel>
   tocDiffers: boolean
   pending: number
+  /** 次のシーンの食い違いを比べる材料（鍵は `<ユースケース>\0<定義のファイル>`。SPEC 4.7 節） */
+  readonly nextScenes: Map<string, NextScenesAccumulator>
+}
+
+/** 1 つのユースケースの、次のシーンの食い違いを比べる材料（組と environment をまたいで、足す） */
+interface NextScenesAccumulator {
+  readonly usecase: UsecaseDef
+  readonly facts: UsecaseFacts[]
+  readonly pending: Set<string>
+  unread: boolean
 }
 
 /** check を、組ごとに流し、結果を total に足す */
@@ -626,7 +659,7 @@ function checkRuns(
   reported: Set<string>
 ): void {
   for (const options of runs) {
-    const r = check(options, io, reported)
+    const r = check(options, io, reported, total.nextScenes)
     for (const l of r.labels) total.labels.add(l)
     if (r.tocDiffers) total.tocDiffers = true
     total.pending += r.pending
@@ -1997,9 +2030,15 @@ interface CheckOutcome {
  * 基準（今ある図のファイルと目次）と、今の定義とコードから作った図の中身を、ユースケースごとに比べ、違いを、種類に分けて
  * 言う（SPEC 8.4 節）。ファイルは書き換えない。全部を見てから、符号を決める。
  * 1 にするのは: regressed、記号と名前と線の文字の重なり（R2。基準の図の、今の位置で）、読めない図のファイル。
- * 定義の @next の誤り（SPEC 4.7 節）は、組をまたいで、呼ぶ側（runDiagrams）が落とす
+ * 定義の @next の誤り（SPEC 4.7 節）は、組をまたいで、呼ぶ側（runDiagrams）が落とす。定義とコードの、次のシーンの
+ * 食い違い（SPEC 4.7 節）は、材料を nextScenes に足すだけ（組と environment をまたいで足し合わせ、呼ぶ側が言い、落とす）
  */
-function check(options: GenerateOptions, io: Io, reported: Set<string>): CheckOutcome {
+function check(
+  options: GenerateOptions,
+  io: Io,
+  reported: Set<string>,
+  nextScenes: Map<string, NextScenesAccumulator>
+): CheckOutcome {
   const read = load(options, io, reported)
   if (read === null) return { code: 1, labels: new Set(), tocDiffers: false, pending: 0 }
   const { out, maxWidth } = options
@@ -2081,6 +2120,16 @@ function check(options: GenerateOptions, io: Io, reported: Set<string>): CheckOu
     read.items.map((i) => ({ domain: basename(dirname(i.file)), usecase: i.usecase }))
   )
   io.stdout(formatComparison(compared, io.color === true, pendingLines(pending)))
+  // 次のシーンの食い違い（SPEC 4.7 節）の材料を足す。言うのは、全部の組と environment を見たあと（runDiagrams）
+  for (const { file, usecase, facts } of read.items) {
+    const key = `${usecase.name}\0${file}`
+    const acc = nextScenes.get(key) ?? { usecase, facts: [], pending: new Set(), unread: false }
+    acc.facts.push(facts)
+    for (const m of pending)
+      if (m.usecase === usecase.name) acc.pending.add(`${m.course}/${m.scene}`)
+    if ((read.code?.unread ?? []).some((u) => u.usecase === usecase.name)) acc.unread = true
+    nextScenes.set(key, acc)
+  }
   const counts = comparisonCounts(compared)
   if (counts.resolved > 0 || counts.deviated > 0) {
     io.stdout(`直し方: 図を作り直すには、robustive update を、同じ引数で流す\n`)

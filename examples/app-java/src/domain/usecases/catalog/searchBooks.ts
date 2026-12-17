@@ -6,6 +6,7 @@ import type { ResponseDirective } from "@domain/usecases/directive"
 export const SearchBooksScenes = {
   basics: {
     ユーザは本を探す: withValues<{ keyword: string }>(),
+    /** @next フロントエンドは見つかった本を並べる */
     フロントエンドは手元の目録を絞り込む: withValues<{ keyword: string }>()
   },
   alternatives: empty,

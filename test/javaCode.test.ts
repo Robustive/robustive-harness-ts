@@ -76,9 +76,19 @@ function filesOf(root: string, sub = ""): Map<string, string> {
 const RECORD_TO_SHOW =
   "control:basics/バックエンドは貸し出しを記録する-&gt;control:goals/フロントエンドは貸し出しを表示する"
 
+/** 見本の定義から、記録する → 表示する の @next を消す（その線を、コードだけから来るものにする） */
+function withoutRecordToShowNext(d: string): void {
+  edit(
+    join(d, "src/domain/usecases/lending/borrowBook.ts"),
+    "     * @next フロントエンドは貸し出しを表示する\n",
+    ""
+  )
+}
+
 describe("TypeScript の線と、Java の線を、足し合わせる（SPEC 4.11 節）", () => {
   it("TypeScript から読んだ線（フロントのシーン）と、Java から読んだ線（バックエンドのシーン）が、1 つの図に入る", () => {
     const d = setup()
+    withoutRecordToShowNext(d)
     expect(run(["visualize"], ioOf(d).io)).toBe(0)
     const svg = readFileSync(join(d, "diagrams/lending/borrowBook.robustive.svg"), "utf8")
     const edges = edgesOf(svg)
@@ -91,6 +101,7 @@ describe("TypeScript の線と、Java の線を、足し合わせる（SPEC 4.11
 
   it("同じ線を、TypeScript と Java の両方が読んでも、線は 1 本", () => {
     const d = setup()
+    withoutRecordToShowNext(d)
     // TypeScript の behavior にも、同じ線（記録する → 表示する）を書く
     edit(
       join(d, BEHAVIORS, "lending/borrowBook.behavior.ts"),
@@ -107,6 +118,7 @@ describe("TypeScript の線と、Java の線を、足し合わせる（SPEC 4.11
     expect(edgesOf(both).filter((e) => e === RECORD_TO_SHOW)).toHaveLength(1)
     // Java の側を消しても、線は残る（TypeScript から読む）
     const e = setup()
+    withoutRecordToShowNext(e)
     edit(
       join(e, BEHAVIORS, "lending/borrowBook.behavior.ts"),
       "    [B.バックエンドは貸し出しを記録する]: onBackend,",
@@ -134,8 +146,10 @@ describe("TypeScript の線と、Java の線を、足し合わせる（SPEC 4.11
         `  code: { backend: "typescript" }`
       )
     const a = setup()
+    withoutRecordToShowNext(a)
     asTypescript(a)
     const b = setup()
+    withoutRecordToShowNext(b)
     asTypescript(b)
     rmSync(join(b, "java"), { recursive: true })
     // Java の、読めない書き方も、言わない
@@ -225,6 +239,28 @@ final class LoanReplies {
     expect(run(["visualize"], r.io)).toBe(0)
     expect(r.err()).toContain(
       "remindOverdueLoans: goals/バックエンドは送った督促の数を返す — ユースケースの名前を付けずに、シーンを作っている（new RemindOverdueLoans.<シーン>(…) と書いていない）\n    直し方: new RemindOverdueLoans.バックエンドは送った督促の数を返す(…) と、ユースケースの名前を付けて作る\n"
+    )
+  })
+})
+
+describe("Java の振る舞いの線も、定義の次のシーンと比べる（SPEC 4.7 節、4.11 節）", () => {
+  it("定義に合えば言わない。Java が定義と違う所へ進めば、2 種類を言って 1", () => {
+    const d = setup(true)
+    // 見本の定義の @next は、Java の分岐と合っている
+    const ok = ioOf(d)
+    expect(run(["check"], ok.io)).toBe(0)
+    expect(ok.err()).not.toContain("次のシーン")
+    // Java の振る舞いを、定義と違う所へ進める
+    edit(
+      join(d, MAIN, "lending/RemindOverdueLoansBehavior.java"),
+      "return just(new RemindOverdueLoans.バックエンドは送った督促の数を返す(sent));",
+      'return just(new RemindOverdueLoans.延滞が無い場合_バックエンドは確かめた日を返す(""));'
+    )
+    const r = ioOf(d)
+    expect(run(["check"], r.io)).toBe(1)
+    expect(r.err()).toContain(
+      "誤り: remindOverdueLoans: basics/バックエンドは督促を送る: 定義の次のシーン「バックエンドは送った督促の数を返す」へ、コードが進まない\n" +
+        "誤り: remindOverdueLoans: basics/バックエンドは督促を送る: コードが、定義に無い次のシーン「延滞が無い場合_バックエンドは確かめた日を返す」へ進む（定義に @next を書くか、コードを直す）\n"
     )
   })
 })

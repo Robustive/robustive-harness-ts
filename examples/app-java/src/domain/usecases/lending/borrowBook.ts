@@ -7,9 +7,14 @@ export const BorrowBookScenes = {
   basics: {
     /** 会員が、本の画面で「借りる」を押す */
     ユーザは本を借りる: withValues<{ bookId: BookId }>(),
+    /**
+     * @next 貸し出し中の場合_バックエンドは予約を受け付ける
+     * @next フロントエンドは貸し出しを表示する
+     */
     バックエンドは貸し出しを記録する: withValues<{ bookId: BookId; memberId: MemberId }>()
   },
   alternatives: {
+    /** @next 貸し出し中の場合_フロントエンドは予約の順番を表示する */
     貸し出し中の場合_バックエンドは予約を受け付ける: withValues<{
       bookId: BookId
       memberId: MemberId

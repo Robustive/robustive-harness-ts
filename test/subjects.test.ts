@@ -591,11 +591,20 @@ describe("道具が図に書く、決まった文字（SPEC 4.10 節）", () => 
 })
 
 describe("英語のシナリオの check（SPEC 8.4 節。日本語のときと同じに分かれる）", () => {
+  // 定義の @next は、behavior の分岐と合わせる（次のシーンの食い違いを、check が落とすので。SPEC 4.7 節）
   const ORDER = `import { empty, withValues, type Scenes } from "@robustive/robustive-ts"
 export const OrderScenes = {
-  basics: { userClicksOrder: empty, backendChecksStock: empty },
+  basics: {
+    userClicksOrder: empty,
+    /**
+     * @next frontendShowsDone
+     * @next outOfStock_backendRejects
+     */
+    backendChecksStock: empty
+  },
   alternatives: {
     outOfStock_backendRejects: empty,
+    /** @next backendCancels */
     userCancels: empty,
     backendCancels: empty
   },
@@ -622,7 +631,12 @@ export const behavior = {
     write(join(d, "src", "Order.tsx"), "trigger(R.shop.order.basics.userClicksOrder())\n")
     const args = [join(d, "order.ts"), "--source", join(d, "src"), "--out", join(d, "diagrams")]
     expect(cli(["visualize", ...args]).code).toBe(0)
-    return { d, args, write: (f: string, t: string) => write(join(d, "src", f), t) }
+    return {
+      d,
+      args,
+      write: (f: string, t: string) => write(join(d, "src", f), t),
+      writeScenes: (t: string) => write(join(d, "order.ts"), t)
+    }
   }
 
   it("作ったばかりなら unchanged。図には、英語の No call site", () => {
@@ -644,12 +658,12 @@ export const behavior = {
       "resolved   order\n  resolved   呼び出し箇所の無い操作: alternatives/userCancels\n"
     )
 
+    // 線は、定義の @next で足す（断るシーンには、処理が無いので、コードとの食い違いにはならない。SPEC 4.7 節）
     const deviated = product()
-    deviated.write(
-      "order.behavior.ts",
-      BEHAVIOR.replace(
-        "\n}\n",
-        ",\n  [A.outOfStock_backendRejects]: () => scenario.just(scenario.goals.frontendShowsDone())\n}\n"
+    deviated.writeScenes(
+      ORDER.replace(
+        "    outOfStock_backendRejects: empty,",
+        "    /** @next frontendShowsDone */\n    outOfStock_backendRejects: empty,"
       )
     )
     const r2 = cli(["check", ...deviated.args])

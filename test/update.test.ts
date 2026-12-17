@@ -27,9 +27,17 @@ const root = mkdtempSync(join(tmpdir(), "robustive-update-"))
 afterAll(() => rmSync(root, { recursive: true, force: true }))
 let n = 0
 
+// 定義の @next は、behavior の分岐と合わせる（次のシーンの食い違いを、check が落とすので。SPEC 4.7 節）
 const ORDER = `import { empty, withValues, type Scenes } from "@robustive/robustive-ts"
 export const OrderScenes = {
-  basics: { ユーザは押す: empty, システムは確かめる: empty },
+  basics: {
+    ユーザは押す: empty,
+    /**
+     * @next システムは出す
+     * @next 在庫が無い場合_システムは断る
+     */
+    システムは確かめる: empty
+  },
   alternatives: { 在庫が無い場合_システムは断る: empty },
   goals: { システムは出す: empty }
 } satisfies Scenes
@@ -46,7 +54,11 @@ export const behavior = {
 `
 const CART = `import { empty, withValues, type Scenes } from "@robustive/robustive-ts"
 export const CartScenes = {
-  basics: { ユーザは入れる: empty, システムは入れる: empty },
+  basics: {
+    ユーザは入れる: empty,
+    /** @next システムは数を出す */
+    システムは入れる: empty
+  },
   alternatives: empty,
   goals: { システムは数を出す: empty }
 } satisfies Scenes
@@ -317,7 +329,9 @@ describe("update: 比べてから、作り直す（SPEC 8.5 節）", () => {
     expect(cli(["check", ...p.args, "--strict"]).code).toBe(0)
     // 設定のファイルと一緒にも渡せる
     p.write("Order.tsx", ORDER_SCREEN)
+    // 定義とコードの両方から、断るへの分岐を消す（断るが、入る線の無いシーンになる）
     p.remove("order.behavior.ts")
+    writeFileSync(p.order, ORDER.replace("     * @next 在庫が無い場合_システムは断る\n", ""))
     expect(cli(["update", ...p.config]).code).toBe(1)
     expect(cli(["update", "--accept-regressed", ...p.config]).code).toBe(0)
   })

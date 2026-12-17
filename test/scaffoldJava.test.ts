@@ -440,7 +440,7 @@ describe("シーンが動く側（名前の主語。SPEC 8.7 節）", () => {
     const d = setup()
     edit(
       join(d, USECASES, "lending/borrowBook.ts"),
-      "フロントエンドは貸し出しを表示する",
+      /フロントエンドは貸し出しを表示する/g,
       "システムは貸し出しを表示する"
     )
     edit(
@@ -453,7 +453,7 @@ describe("シーンが動く側（名前の主語。SPEC 8.7 節）", () => {
     )
     edit(
       join(d, USECASES, "catalog/searchBooks.ts"),
-      "フロントエンドは見つかった本を並べる",
+      /フロントエンドは見つかった本を並べる/g,
       "システムは見つかった本を並べる"
     )
     edit(

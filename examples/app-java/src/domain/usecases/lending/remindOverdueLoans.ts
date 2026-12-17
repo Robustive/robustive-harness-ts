@@ -7,8 +7,12 @@ import type { ResponseDirective } from "@domain/usecases/directive"
  */
 export const RemindOverdueLoansScenes = {
   basics: {
-    /** 毎朝のタイマーが、サービスを起こす（入口があるので、バックエンドで動く） */
+    /**
+     * 毎朝のタイマーが、サービスを起こす（入口があるので、バックエンドで動く）
+     * @next 延滞が無い場合_バックエンドは確かめた日を記録する
+     */
     サービスは延滞を確かめる: withValues<{ checkedOn: string }>(),
+    /** @next バックエンドは送った督促の数を返す */
     バックエンドは督促を送る: withValues<{
       overdue: {
         bookId: BookId
@@ -19,6 +23,7 @@ export const RemindOverdueLoansScenes = {
     }>()
   },
   alternatives: {
+    /** @next 延滞が無い場合_バックエンドは確かめた日を返す */
     延滞が無い場合_バックエンドは確かめた日を記録する: withValues<{ checkedOn: string }>()
   },
   goals: {

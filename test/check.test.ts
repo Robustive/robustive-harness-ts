@@ -371,11 +371,20 @@ describe("check のコマンド（基準との違い。SPEC 8.4 節）", () => {
   afterAll(() => rmSync(root, { recursive: true, force: true }))
   let n = 0
 
+  // 定義の @next は、behavior の分岐と合わせる（次のシーンの食い違いを、check が落とすので。SPEC 4.7 節）
   const ORDER = `import { empty, withValues, type Scenes } from "@robustive/robustive-ts"
 export const OrderScenes = {
-  basics: { ユーザは押す: empty, システムは確かめる: empty },
+  basics: {
+    ユーザは押す: empty,
+    /**
+     * @next システムは出す
+     * @next 在庫が無い場合_システムは断る
+     */
+    システムは確かめる: empty
+  },
   alternatives: {
     在庫が無い場合_システムは断る: empty,
+    /** @next システムは取り消す */
     ユーザは取り消す: empty,
     システムは取り消す: empty
   },
@@ -407,6 +416,7 @@ export const behavior = {
       args,
       out: join(d, "diagrams"),
       write: (f: string, text: string) => writeFileSync(join(d, "src", f), text),
+      writeScenes: (text: string) => writeFileSync(join(d, "order.ts"), text),
       remove: (f: string) => rmSync(join(d, "src", f))
     }
   }
@@ -422,13 +432,15 @@ export const behavior = {
     })
     return { code, stdout: stdout.join(""), stderr: stderr.join("") }
   }
-  /** 断ったあとに、出す（線が 1 本増える。図は分かれない） */
-  const deviate = (p: { write: (f: string, text: string) => void }) =>
-    p.write(
-      "order.behavior.ts",
-      BEHAVIOR.replace(
-        "\n}\n",
-        ",\n  [A.在庫が無い場合_システムは断る]: () => scenario.just(scenario.goals.システムは出す())\n}\n"
+  /**
+   * 断ったあとに、出す（線が 1 本増える。図は分かれない）。定義の @next で足す（断るシーンには、処理が無いので、コードとの
+   * 食い違いにはならない。SPEC 4.7 節）
+   */
+  const deviate = (p: { writeScenes: (text: string) => void }) =>
+    p.writeScenes(
+      ORDER.replace(
+        "    在庫が無い場合_システムは断る: empty,",
+        "    /** @next システムは出す */\n    在庫が無い場合_システムは断る: empty,"
       )
     )
   const SUMMARY = (r: number, d: number, g: number, u: number) =>
@@ -474,7 +486,7 @@ export const behavior = {
     )
     // 線が減っても
     expect(cli(["update", ...p.args]).code).toBe(0)
-    p.write("order.behavior.ts", BEHAVIOR)
+    p.writeScenes(ORDER)
     expect(cli(["check", ...p.args]).stdout).toContain(
       "  deviated   線が減った: 在庫が無い場合_システムは断る → システムは出す\n"
     )
@@ -493,6 +505,8 @@ export const behavior = {
       ].join("\n")
     )
     p.write("Order.tsx", "trigger(R.shop.order.basics.ユーザは押す())\n")
+    // 定義とコードの両方から、断るへの分岐を消す
+    p.writeScenes(ORDER.replace("     * @next 在庫が無い場合_システムは断る\n", ""))
     p.write(
       "order.behavior.ts",
       BEHAVIOR.replace(

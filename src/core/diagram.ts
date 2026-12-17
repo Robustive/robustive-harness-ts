@@ -146,7 +146,7 @@ export function subjectActorOf(scene: SceneDef, facts: UsecaseFacts): string | n
 }
 
 /** シーンの鍵から、シーンを引く表。同じ鍵が 2 つのコースにあれば、basics、alternatives、goals の順で先のもの */
-function scenesByKey(usecase: UsecaseDef): Map<string, SceneDef> {
+export function scenesByKey(usecase: UsecaseDef): Map<string, SceneDef> {
   const byKey = new Map<string, SceneDef>()
   for (const scene of usecase.scenes) if (!byKey.has(scene.key)) byKey.set(scene.key, scene)
   return byKey

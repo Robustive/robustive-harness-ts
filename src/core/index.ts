@@ -16,6 +16,12 @@ export {
 } from "./layout.js"
 export { renderSvg, edgeRoute, edgeLabelIn, edgeJumps, FORMAT_VERSION } from "./svg.js"
 export { edgeLabelId } from "./geometry.js"
+export {
+  nextSceneMismatches,
+  nextSceneMismatchText,
+  type NextSceneMismatch,
+  type NextScenesInput
+} from "./nextScenes.js"
 export { splitSceneName, usecaseNameOf } from "./sceneName.js"
 export {
   planDiagrams,
