@@ -25,6 +25,8 @@ import {
   pendingMarks,
   type ScaffoldTarget
 } from "../src/core/index.js"
+import { readCode } from "../src/read/code.js"
+import { readNotImplementedMarks } from "../src/read/scaffold.js"
 import { parseScenesSource } from "../src/read/scenes.js"
 import { ROOT } from "./helpers.js"
 
@@ -75,12 +77,24 @@ function filesOf(root: string): Map<string, string> {
 
 // ---- 雛形の文（docs/specifications/scaffold-typescript.md の例と、1 バイトも違わない） ----
 
-/** 仕様の文書の ```ts の塊（書いた順）: 定義、behavior、バックエンドとフロントの choreography、2 つの試験 */
-const SPEC_BLOCKS = [
-  ...readFileSync(join(ROOT, "docs", "specifications", "scaffold-typescript.md"), "utf8").matchAll(
-    /```ts\n([\s\S]*?)```/g
-  )
-].map((m) => m[1] ?? "")
+const SPEC_TEXT = readFileSync(
+  join(ROOT, "docs", "specifications", "scaffold-typescript.md"),
+  "utf8"
+)
+
+/**
+ * 仕様の文書の、行の頭から始まる ```ts の塊（書いた順）: 定義、behavior、バックエンドとフロントの choreography、2 つの試験。
+ * 箇条の中の（字下げした）塊は、含めない
+ */
+const SPEC_BLOCKS = [...SPEC_TEXT.matchAll(/^```ts\n([\s\S]*?)^```/gm)].map((m) => m[1] ?? "")
+
+/** 箇条の中の（字下げした）```ts の塊の、字下げを外したもの（書いた順） */
+const SPEC_ITEM_BLOCKS = [...SPEC_TEXT.matchAll(/^( +)```ts\n([\s\S]*?)^\1```/gm)].map((m) =>
+  (m[2] ?? "")
+    .split("\n")
+    .map((l) => l.slice((m[1] ?? "").length))
+    .join("\n")
+)
 
 const targetOf = (
   text: string,
@@ -96,14 +110,132 @@ const SPEC_SCENES = SPEC_BLOCKS[0] ?? ""
 
 describe("雛形の文（SPEC 8.6 節。scaffold-typescript.md の 1〜4 節）", () => {
   it("仕様の文書の例と、空白・改行まで同じ", () => {
-    // 7 つめは、フロントが関わらないユースケースの形の目安（引数は、ふつうの形に揃えるので、比べない。下の試験で見る）
-    expect(SPEC_BLOCKS).toHaveLength(7)
+    // 箇条の中の塊（次のシーンの注釈の例と、フロントが関わらないユースケースの形の目安）は、別に見る
+    expect(SPEC_BLOCKS).toHaveLength(6)
+    expect(SPEC_ITEM_BLOCKS).toHaveLength(2)
     const t = targetOf(SPEC_SCENES)
-    expect(behaviorText(t)).toBe(SPEC_BLOCKS[1])
+    // 1 節の例は、次のシーンの注釈（1 節の箇条）を、まだ書いていない。書いてあれば、そのまま比べる
+    const shell = `    [B.ユーザは公開のプロフィールを開く]: () => {\n`
+    const behaviorBlock = (SPEC_BLOCKS[1] ?? "").includes("// 次のシーン")
+      ? SPEC_BLOCKS[1]
+      : (SPEC_BLOCKS[1] ?? "").replace(
+          shell,
+          `${shell}      // 次のシーン:\n      //   return scenario.just(scenario.basics.システムは公開のプロフィールを取得する({ … }))\n`
+        )
+    expect(behaviorText(t)).toBe(behaviorBlock)
     expect(backendChoreographyText(t)).toBe(SPEC_BLOCKS[2])
     expect(frontendChoreographyText(t)).toBe(SPEC_BLOCKS[3])
     expect(backendTestText(t)).toBe(SPEC_BLOCKS[4])
     expect(frontendTestText(t)).toBe(SPEC_BLOCKS[5])
+  })
+
+  it("次のシーンを、注釈で書いておく（1 節の箇条の例と、空白・改行まで同じ）", () => {
+    const t = targetOf(
+      `export const HelloScenes = {
+  basics: {
+    システムはActorを確認する: empty,
+    AuthenticatedUserの場合_システムはトランザクションを開始する: empty
+  },
+  alternatives: empty,
+  goals: {
+    システムは返事をする: withValues<{ message: string }>(),
+    Nobodyの場合_システムは返事をする: withValues<{ message: string }>()
+  }
+} satisfies Scenes
+export type HelloScenes = typeof HelloScenes
+`,
+      "application",
+      "hello"
+    )
+    // 例の行き先を作るため、@next を、確認のシーンに書いた定義（goals の @next は、読まない）
+    const withNext = {
+      ...t,
+      usecase: {
+        ...t.usecase,
+        scenes: t.usecase.scenes.map((s) =>
+          s.key === "システムはActorを確認する"
+            ? { ...s, next: ["Nobodyの場合_システムは返事をする"] }
+            : s
+        )
+      }
+    }
+    expect(behaviorText(withNext)).toContain(SPEC_ITEM_BLOCKS[0])
+  })
+
+  it("次のシーンの注釈: 1 つなら見出しが短く、行き先が値を受けなければ引数なし。ゴールと、アクターの主語へ入る並びには書かない", () => {
+    const t = targetOf(
+      `export const OrderScenes = {
+  basics: {
+    システムは受け付ける: empty,
+    ユーザは確かめる: empty,
+    システムは記録する: withValues<{ id: string }>()
+  },
+  alternatives: {
+    "在庫が無い場合_システムは断る": empty
+  },
+  goals: {
+    システムは見せる: empty
+  }
+} satisfies Scenes
+export type OrderScenes = typeof OrderScenes
+`,
+      "shop",
+      "order"
+    )
+    const text = behaviorText(t)
+    // システムは受け付ける → ユーザは確かめる（アクターの主語へ入る並び）は書かない
+    expect(text).toContain(
+      `    [B.システムは受け付ける]: () => {\n      throw new Error("NotImplementedYet: shop.order.basics.システムは受け付ける")`
+    )
+    expect(text).toContain(
+      `    [B.ユーザは確かめる]: () => {\n      // 次のシーン:\n      //   return scenario.just(scenario.basics.システムは記録する({ … }))\n      throw`
+    )
+    // 次の決まらないシーンは、今までのガワ
+    expect(text).toContain(
+      `    [B.システムは記録する]: () => {\n      throw new Error("NotImplementedYet: shop.order.basics.システムは記録する")`
+    )
+    expect(text).not.toContain("scenario.goals")
+  })
+
+  it("注釈の中の return は、線として読まない。印の数も変わらない", () => {
+    const t = targetOf(
+      `export const OrderScenes = {
+  basics: {
+    ユーザは注文する: empty,
+    /**
+     * @next システムは注文を見せる
+     * @next 在庫が無い場合_システムは断る
+     */
+    システムは在庫を確かめる: empty
+  },
+  alternatives: {
+    在庫が無い場合_システムは断る: empty
+  },
+  goals: {
+    システムは注文を見せる: empty
+  }
+} satisfies Scenes
+export type OrderScenes = typeof OrderScenes
+`,
+      "shop",
+      "order"
+    )
+    const text = behaviorText(t)
+    expect(text).toContain("// 次のシーン（条件を書いて、どれかへ進む）:")
+    const file = write(join(freshDir(), "order.behavior.ts"), text)
+    const read = readCode([file], [t.usecase], {
+      trigger: "trigger",
+      navigate: "navigateTo",
+      views: "Views",
+      project: null
+    })
+    expect(read.facts.get("order")?.transitions ?? []).toEqual([])
+    expect(read.unread).toEqual([])
+    expect(readNotImplementedMarks([file]).map((m) => m.text)).toEqual([
+      "NotImplementedYet: shop.order.basics.ユーザは注文する",
+      "NotImplementedYet: shop.order.basics.システムは在庫を確かめる",
+      "NotImplementedYet: shop.order.alternatives.在庫が無い場合_システムは断る"
+    ])
   })
 
   it("代替コースがあれば、behavior は A も取り出し、試験は、代替コースのシーンごとに it.todo を足す", () => {
@@ -138,6 +270,8 @@ export function createPlaceOrderBehavior(
 
   return (_actor: Actor, _scenario: Scenario<PlaceOrderScenes>) => ({
     [B.ユーザは注文する]: () => {
+      // 次のシーン:
+      //   return scenario.just(scenario.basics.システムは在庫を確かめる())
       throw new Error("NotImplementedYet: shop.placeOrder.basics.ユーザは注文する")
     },
     [B.システムは在庫を確かめる]: () => {
@@ -568,6 +702,8 @@ export function createOrderBehavior() {
         `        [exists]: ${shown(d, behavior)}`,
         `              [missing]: 足りない basics（behavior に足す）:`,
         `                [B.ユーザは押す]: () => {`,
+        `                  // 次のシーン:`,
+        `                  //   return scenario.just(scenario.basics.システムは確かめる())`,
         `                  throw new Error("NotImplementedYet: shop.order.basics.ユーザは押す")`,
         `                }`,
         `              [missing]: 足りない alternatives（behavior に足す）:`,

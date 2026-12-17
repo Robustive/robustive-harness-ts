@@ -22,6 +22,8 @@ import {
   type SceneContract
 } from "../src/core/contract/format.js"
 import { javaNotImplementedMarks } from "../src/core/contract/javaMarks.js"
+import { readJavaBehaviors } from "../src/core/javaBehavior.js"
+import { readScenesFile } from "../src/read/scenes.js"
 import { writeJava } from "../src/core/contract/javaWrite.js"
 import { packageNameProblem } from "../src/core/contract/names.js"
 import { ROOT } from "./helpers.js"
@@ -288,6 +290,81 @@ describe("robustive scaffold（バックエンドが Java。SPEC 8.7 節）", ()
     expect(typescript).not.toMatch(/[├└]─ borrowBook\n/)
     expect(r.out.slice(r.out.indexOf("# backend: Java"))).toMatch(/[├└]─ borrowBook\n/)
     expect(outputsBesidesWritten(d, true)).toEqual(outputsBesidesWritten(EXAMPLE, false))
+  })
+})
+
+describe("骨組みに、次のシーンを、注釈で書いておく（scaffold-java.md の 6 節）", () => {
+  const fresh = (): { d: string; borrow: string; remind: string } => {
+    const d = setup()
+    expect(scaffold(d).code).toBe(0)
+    return {
+      d,
+      borrow: readFileSync(join(d, MAIN, "lending/BorrowBookBehavior.java"), "utf8"),
+      remind: readFileSync(join(d, MAIN, "lending/RemindOverdueLoansBehavior.java"), "utf8")
+    }
+  }
+
+  it("入口は入口のシーンへ 1 行。シーンは、定義の線の順（basics の次、@next）。行き先がフロントのシーンでも、同じ形", () => {
+    const { borrow, remind } = fresh()
+    expect(borrow).toContain(
+      [
+        "      入口の値_バックエンドは貸し出しを記録する raw, Actor actor) throws Exception {",
+        "    // 次のシーン:",
+        "    //   return just(new BorrowBook.バックエンドは貸し出しを記録する(…));",
+        '    throw new NotImplementedYet("lending.borrowBook.endpoints.basics.バックエンドは貸し出しを記録する");'
+      ].join("\n")
+    )
+    expect(borrow).toContain(
+      [
+        "      BorrowBook.バックエンドは貸し出しを記録する scene, Actor actor) throws Exception {",
+        "    // 次のシーン（条件を書いて、どれかへ進む）:",
+        "    //   return just(new BorrowBook.貸し出し中の場合_バックエンドは予約を受け付ける(…));",
+        "    //   return just(new BorrowBook.フロントエンドは貸し出しを表示する(…));",
+        '    throw new NotImplementedYet("lending.borrowBook.basics.バックエンドは貸し出しを記録する");'
+      ].join("\n")
+    )
+    // アクターのシーン（入口がある）から出る、basics の並びの線も書く
+    expect(remind).toContain(
+      [
+        "      RemindOverdueLoans.サービスは延滞を確かめる scene, Actor actor) throws Exception {",
+        "    // 次のシーン（条件を書いて、どれかへ進む）:",
+        "    //   return just(new RemindOverdueLoans.バックエンドは督促を送る(…));",
+        "    //   return just(new RemindOverdueLoans.延滞が無い場合_バックエンドは確かめた日を記録する(…));",
+        '    throw new NotImplementedYet("lending.remindOverdueLoans.basics.サービスは延滞を確かめる");'
+      ].join("\n")
+    )
+  })
+
+  it("進む先の無いシーンは、今までの骨組み", () => {
+    const { d } = fresh()
+    const text = readFileSync(join(d, MAIN, "lending/ReturnBookBehavior.java"), "utf8")
+    expect(text).not.toContain("次のシーン")
+    expect(text).toBe(readFileSync(join(EXAMPLE, MAIN, "lending/ReturnBookBehavior.java"), "utf8"))
+  })
+
+  it("注釈の中の return は、線として読まない。印の数も変わらない", () => {
+    const { d, borrow, remind } = fresh()
+    // 印: 入口とシーンのメソッドの数だけ（注釈の中の文字は、数えない）
+    expect(javaNotImplementedMarks("b.java", borrow)).toHaveLength(3)
+    expect(javaNotImplementedMarks("r.java", remind)).toHaveLength(4)
+    const usecases = ["borrowBook", "remindOverdueLoans"].flatMap(
+      (name) => readScenesFile(join(d, "src/domain/usecases/lending", `${name}.ts`)).usecases
+    )
+    const read = readJavaBehaviors(
+      [
+        { file: "BorrowBookBehavior.java", text: borrow },
+        { file: "RemindOverdueLoansBehavior.java", text: remind }
+      ],
+      usecases
+    )
+    expect(read.transitions.size).toBe(0)
+    expect(read.unread).toEqual([])
+  })
+
+  it("check は、骨組みの注釈で変わらない（0）", () => {
+    const { d } = fresh()
+    const r = ioOf(d)
+    expect(run(["check"], r.io), r.err()).toBe(0)
   })
 })
 

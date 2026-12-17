@@ -34,7 +34,7 @@ import {
   MAX_WIDTH,
   wrapCall
 } from "./javaText.js"
-import { ENDPOINTS_SEGMENT } from "../scaffold.js"
+import { ENDPOINTS_SEGMENT, nextSceneHeading } from "../scaffold.js"
 import { fieldNameProblem } from "./names.js"
 
 // ---- 置き場と、名前 ----
@@ -2130,7 +2130,30 @@ function writeBehaviorDelegates(
 
 // ---- 手で書く層（骨組み） ----
 
-function writeBehaviorSkeleton(info: UsecaseInfo, directiveName: string, pkgs: Packages): string {
+/**
+ * 骨組みの、印の行の前に置く、進む先の注釈（scaffold-java.md の 6 節。TypeScript の雛形と同じ決まり）。字下げは、
+ * メソッドの本文の分。行き先は、シーンの名前。値を受けるか（record に部品があるか）は、hasFields で引く。進む先が
+ * 無ければ、空。注釈は、100 桁を超えても折らない
+ */
+function nextSceneCommentLines(
+  scenes: string,
+  nexts: readonly string[],
+  hasFields: (scene: string) => boolean
+): string[] {
+  if (nexts.length === 0) return []
+  return [
+    `    ${nextSceneHeading(nexts.length)}`,
+    ...nexts.map((to) => `    //   return just(new ${scenes}.${to}(${hasFields(to) ? "…" : ""}));`)
+  ]
+}
+
+function writeBehaviorSkeleton(
+  info: UsecaseInfo,
+  directiveName: string,
+  pkgs: Packages,
+  sceneDecls: readonly SceneDecl[],
+  nexts: SkeletonNexts | undefined
+): string {
   const { usecase, className } = info
   const pkg = `${pkgs.behaviors}.${info.domain}`
   const name = `${className}Behavior`
@@ -2160,6 +2183,11 @@ function writeBehaviorSkeleton(info: UsecaseInfo, directiveName: string, pkgs: P
   ]
   const notImplementedLines = (text: string): string[] =>
     wrapCall("    ", `throw new ${notImplemented}`, [javaString(text)], ";")
+  // 行き先のシーンが値を受けるか（record に部品があるか。中立の形に無いシーンは、受けるとして書く）
+  const hasFields = (scene: string): boolean => {
+    const found = sceneDecls.find((d) => d.decl.name === scene)
+    return found === undefined || found.decl.fields.length > 0
+  }
   for (const entry of info.entries) {
     lines.push(
       "",
@@ -2170,6 +2198,8 @@ function writeBehaviorSkeleton(info: UsecaseInfo, directiveName: string, pkgs: P
         `${readerClass(entry.scene)} raw, ${actor} actor`,
         "throws Exception"
       ),
+      // 入口は、入口のシーンそのものへ進む
+      ...nextSceneCommentLines(scenes, [entry.scene], hasFields),
       ...notImplementedLines(entryMarkText(info.domain, usecase.name, entry.course, entry.scene)),
       "  }"
     )
@@ -2185,6 +2215,11 @@ function writeBehaviorSkeleton(info: UsecaseInfo, directiveName: string, pkgs: P
           `protected ${ctx} ${scene.name}`,
           `${scenes}.${scene.name} scene, ${actor} actor`,
           "throws Exception"
+        ),
+        ...nextSceneCommentLines(
+          scenes,
+          nexts?.(info.domain, usecase.name, scene.name) ?? [],
+          hasFields
         ),
         ...notImplementedLines(markText(info.domain, usecase.name, course, scene.name)),
         "  }"
@@ -2286,8 +2321,22 @@ const BASE_METHODS: readonly string[] = [
   "withStatus"
 ]
 
-/** 中立の形から、Java の型と骨組みの中身を作る。書けない所があれば、全部を集めて返す */
-export function writeJava(contract: SceneContract, target: JavaTarget): WriteResult {
+/**
+ * 骨組みのシーンのメソッドに注釈で書く、進む先（scaffold-java.md の 6 節）。ドメイン、ユースケース、シーンの名前から、
+ * 行き先のシーンの名前（線の順）。中立の形は、進む先を持たないので、定義を読んだ所が渡す（nextScenes.ts の
+ * scaffoldNextScenes）
+ */
+export type SkeletonNexts = (domain: string, usecase: string, scene: string) => readonly string[]
+
+/**
+ * 中立の形から、Java の型と骨組みの中身を作る。書けない所があれば、全部を集めて返す。nexts を渡さなければ、骨組みの
+ * シーンのメソッドに、進む先の注釈を書かない（道具が持つ層は、nexts で変わらない）
+ */
+export function writeJava(
+  contract: SceneContract,
+  target: JavaTarget,
+  nexts?: SkeletonNexts
+): WriteResult {
   const pkgs = packagesOf(target)
   const { layout, contractFile } = target
   const problems = new Problems()
@@ -2417,7 +2466,13 @@ export function writeJava(contract: SceneContract, target: JavaTarget): WriteRes
         layout.applicationMain,
         {
           path: `${dir}/${info.className}Behavior.java`,
-          content: writeBehaviorSkeleton(info, directiveName, pkgs),
+          content: writeBehaviorSkeleton(
+            info,
+            directiveName,
+            pkgs,
+            scenesByInfo.get(info) ?? [],
+            nexts
+          ),
           kind: "skeleton"
         },
         info

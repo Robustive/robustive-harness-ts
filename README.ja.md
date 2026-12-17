@@ -334,6 +334,16 @@ code: {
 - `behavior`（バックエンドが Java なら `frontend`）に `false` を書くと、その試験の骨組みを作りません。作らないものは、行にも数にも出ず、もうあるファイルも見ません。`true` や、文字と `false` のほかの値は、設定の誤り（2）です。
 - 道は、設定のファイルのあるフォルダから見たものです。雛形の文（読み込む別名、型の名前）は、prototype-boilerplate の作りを前提にしています。
 - シーンごとのガワは、`throw new Error("NotImplementedYet: <d>.<u>.<コース>.<シーン>")` を投げます（場所の文字は、Java の実行の仕組みが作る道と同じ形）。素の `Error` なので、プロダクトは、実行時に、この道具へ依存しません。残っている印は、`check` が数えます。
+- **ガワには、そのシーンから進む先を、コードの形の注釈で書いておきます**（印の行の前）。進む先は、定義だけから取ります（基本コースの並びの次と、`@next`。並びは、その線の順: 基本コースの次が先、あとは、行き先の定義の順）。見出しは、1 つなら `// 次のシーン:`、2 つ以上なら `// 次のシーン（条件を書いて、どれかへ進む）:` です。行き先が値を受ければ、引数は `{ … }`、受けなければ、引数なしです。アクターの主語のシーン（`ユーザは…`。操作は、画面が始める）へ入る、基本コースの並びの次は、書きません（次のシーンの検査と同じ見分け）。進む先が無いガワ（ゴール、次の決まらないシーン）は、今までどおりです。注釈は、100 桁を超えても折りません。書くときは、注釈を外し、条件と値を書いて、印の行を消します。それまで印は残るので、`check` は、まだ書いていないシーンとして数えます。もうある behavior に足りないガワを言う文にも、同じ注釈が付きます。
+
+  ```ts
+      [B.システムはActorを確認する]: () => {
+        // 次のシーン（条件を書いて、どれかへ進む）:
+        //   return scenario.just(scenario.basics.AuthenticatedUserの場合_システムはトランザクションを開始する())
+        //   return scenario.just(scenario.goals.Nobodyの場合_システムは返事をする({ … }))
+        throw new Error("NotImplementedYet: application.hello.basics.システムはActorを確認する")
+      },
+  ```
 - 入口と、読むだけの入口（GET）、画面の呼び出し（`trigger(…)`）は、作りません。
 - **登録の表は、道具が作ります**（下の[登録の表](#登録の表)）。ユースケースの表と、choreography の表は、毎回作り直し、権限の表には、足りない行を足します。
 - **フロントが関わらないユースケース**（主語が `バックエンド` と、`ユーザ` のほかのアクター（`サービス` など。設定の `subjects` で足したものも）のシーンだけのもの）は、フロントの choreography を、behavior を返すだけの形で作り（`mutation` と `keys` の取り出しが無い）、フロントの試験の骨組みは作りません。もうあるフロントの choreography は、「もうある」と言うだけです。`システムは…` のシーンがあれば、見分けられないので、ふつうの形です。
@@ -581,6 +591,18 @@ export function todo(what: string): never {
 - バックエンドのシーンが 1 つでもあるユースケースが、言語をまたぐユースケースです。無ければ、フロントの中だけです（Java のシーンの型と振る舞いは作りません。`R` には載ります）。入口は、バックエンドのシーンか、`ユーザ`／`user` のほかのアクターのシーンにだけ書けます（フロントエンドのシーンと、`ユーザは…` のシーンの入口は、誤りです）。
 - **入口がまだ無い**、言語をまたぐユースケースは、誤りにしません。`# Usecase API Contract` の木の、`[INFO]: Endpoint Not Defined: …` の 2 行で言い、バックエンドのシーンの抽象メソッドと骨組みは作ります（入口の値の読み手と、入口のメソッドは、まだ作りません）。雛形を流した直後の、ふつうの状態です。入口を書いてから、もう一度 `scaffold` を流します。
 - 骨組みのシーンのメソッドは `throw new NotImplementedYet("<ドメイン>.<ユースケース>.<コース>.<シーン>")` を、入口のメソッドは `throw new NotImplementedYet("<ドメイン>.<ユースケース>.endpoints.<コース>.<シーン>")` を投げます（実行の仕組みの `Usecase.pathOf`／`entryPathOf` が作る文字と同じ）。Java の実行の仕組み（robustive-java。エンジン、`NotImplementedYet`、JSON の印）は、別のリポジトリが配ります。そのパッケージの名前は `code.java.runtimePackage` です（既定は `io.github.robustive`）。
+- 骨組みは、印の行の前に、そのメソッドから進む先を、TypeScript のガワと同じ決まりで、注釈で書いておきます: `//   return just(new <Usecase>.<シーン>(…));`（シーンの record に部品が無ければ、引数なし）。フロントのシーン（Java では動かないシーン。ゴールなど）へ進むときも、同じ形です（`examples/app-java` の手書きの振る舞いと同じ書き方）。入口のメソッドは、入口のシーンそのものへ進むので、1 行です。注釈は、定義だけから作ります。中立の形（`scenes.json`）は変わりません。
+
+  ```java
+    @Override
+    protected Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する(
+        BorrowBook.バックエンドは貸し出しを記録する scene, Actor actor) throws Exception {
+      // 次のシーン（条件を書いて、どれかへ進む）:
+      //   return just(new BorrowBook.貸し出し中の場合_バックエンドは予約を受け付ける(…));
+      //   return just(new BorrowBook.フロントエンドは貸し出しを表示する(…));
+      throw new NotImplementedYet("lending.borrowBook.basics.バックエンドは貸し出しを記録する");
+    }
+  ```
 - 作る Java は、実行の仕組みの形に合わせます。`R`（実行の仕組みの `Robustive` を継ぐ）が、`R.<ドメイン>.<ユースケース>.<コース>.<シーン>(値)` で、流せるユースケースを作ります。名前と生の値からは `usecaseFrom(…, delegates)` です（`R.Delegates` を渡すと、指示の型が付いた `Usecase<?, ResponseDirective>` が返ります）。`R.Requirements`（ユースケースごとの、`Scenario` の作り方）と `R.Delegates`（ユースケースごとの、振る舞いの作り方。`usecaseFrom` に渡す）は、ドメインごとに入れ子です: `new R.Delegates(new R.Delegates.Lending(() -> new BorrowBookBehavior(deps), …))`、`R.Requirements.plain().withLending(l -> l.withBorrowBook(…))`。`R.Requirements` と `R.Delegates` に載せるのは、言語をまたぐユースケースだけです。フロントの中だけのユースケースも `R` に載りますが、使えるのは `usecaseFrom` だけです（道具が作る `FrontendOnlyDelegate` を渡します。権限の表だけを確かめ、入口を持たないので、権限があれば、どのシーンも無いシーンです）。道具は、`BehaviorDelegates`（`<basePackage>.application.behaviors`）も作ります。`BehaviorDelegates.of(new BehaviorDelegates.Deps(…))` が、ユースケースごとの `<Usecase>Behavior.Deps` から、`R.Delegates` を組み立てます。そのため、手で書く振る舞いは、入れ子の型 `Deps` と、`Deps` を 1 つ受ける public のコンストラクタを持ちます（骨組みの形のまま）。`R.Delegates` を手で組み立ててもかまいません（どちらでも、書き忘れは、コンパイルで落ちます）。
 - 振る舞いの抽象クラス（`<Usecase>BehaviorBase`）は、実行の仕組みの `ScenarioDelegate` を実装します。アクターは持たず、`next` と `entry` の引数で受けて、シーンごとのメソッド（`(<Usecase>.<シーン> scene, Actor actor)`、`入口_<シーン>(入口の値_<シーン> raw, Actor actor)`）に渡します。`authorize` は final で、`actor.isAuthorizedTo(domain, usecase)` に問います（手で書く側は、上書きできません）。骨組みのコンストラクタは、口の束（`Deps`）だけを受けます。
 - 設定の `code.java.actorType`（プロダクトのアクターの型の、パッケージつきの名前。既定は、無し）を書くと、シーンのメソッドと入口のメソッドのアクターの引数が、その型になります。枠の `next` と `entry` は、実行の仕組みの `Actor` で受け、その型に狭めてから渡します（違う型のアクターなら `IllegalStateException`）。試験の骨組みは、初めの入口のメソッドを、アクターを null にして直に呼びます。名前がパッケージつきの型の名前の形でなければ、設定の誤り（2）です。書き足しても、もうある骨組みは書き換えないので、引数の型は手で直します（コンパイルの誤りで分かります）。

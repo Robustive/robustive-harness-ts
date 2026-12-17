@@ -140,7 +140,14 @@ describe("Java の規約の文の印（rules/java.md）", () => {
   })
 
   it("印のあるコードは、略さない（… を含まない）。common の定義は、1 つのユースケース", () => {
-    for (const b of blocks) expect(b.code.includes("…"), `${RULES}:${b.line}`).toBe(false)
+    for (const b of blocks) {
+      // 雛形が、次のシーンの注釈に書く `…`（`//` の行）は、略したコードでない
+      const code = b.code
+        .split("\n")
+        .filter((l) => !l.trimStart().startsWith("//"))
+        .join("\n")
+      expect(code.includes("…"), `${RULES}:${b.line}`).toBe(false)
+    }
     expect(usecases.map((u) => u.name)).toEqual(["bookRoom"])
   })
 })

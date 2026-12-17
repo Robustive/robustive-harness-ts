@@ -52,6 +52,8 @@ export function createViewPublicProfileBehavior(
 
   return (_actor: Actor, _scenario: Scenario<ViewPublicProfileScenes>) => ({
     [B.ユーザは公開のプロフィールを開く]: () => {
+      // 次のシーン:
+      //   return scenario.just(scenario.basics.システムは公開のプロフィールを取得する({ … }))
       throw new Error("NotImplementedYet: account.viewPublicProfile.basics.ユーザは公開のプロフィールを開く")
     },
     [B.システムは公開のプロフィールを取得する]: () => {

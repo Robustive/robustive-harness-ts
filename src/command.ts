@@ -20,6 +20,7 @@ import {
   definitionErrors,
   nextSceneMismatches,
   nextSceneMismatchText,
+  scaffoldNextScenes,
   overlapErrorsOf,
   compareBaseline,
   comparisonCounts,
@@ -55,6 +56,7 @@ import {
   type RedKind,
   type RedScene,
   type EntityRef,
+  type SceneDef,
   type UsecaseDef,
   type UsecaseFacts,
   DEFAULT_RULES_OUT,
@@ -137,7 +139,7 @@ import {
   usecasesWithoutEntries
 } from "./core/contract/format.js"
 import { describeContractDifference, describeDifference } from "./core/contract/diff.js"
-import { writeJava, type JavaTarget } from "./core/contract/javaWrite.js"
+import { writeJava, type JavaTarget, type SkeletonNexts } from "./core/contract/javaWrite.js"
 import { applyJavaFiles, checkJavaFiles, isClean, readJavaMarks } from "./read/contract/files.js"
 import {
   ContractReadError,
@@ -2503,7 +2505,7 @@ function runScaffold(args: readonly string[], io: Io): number {
   // 登録の表（SPEC 8.8 節）。Java の側は、表を書き、権限の表に差し込んでから、定義を読む
   if (registry !== null) code = Math.max(code, writeRegistry(registry, definitions, style, io))
   if (java !== null) {
-    const done = scaffoldJava(java, named, style, io)
+    const done = scaffoldJava(java, named, style, io, skeletonNextsOf(definitions))
     code = Math.max(code, done.code)
     scaffolded += done.scaffolded
   }
@@ -2947,7 +2949,7 @@ function contractTextOf(java: JavaSetting, io: Io): string | null {
 }
 
 /** 中立の形の文字を読み、Java の中身を作る。書けない所があれば、標準エラーに全部を言って、null */
-function javaFilesOf(java: JavaSetting, text: string, io: Io) {
+function javaFilesOf(java: JavaSetting, text: string, io: Io, nexts?: SkeletonNexts) {
   let contract
   try {
     contract = parseContract(text)
@@ -2960,13 +2962,29 @@ function javaFilesOf(java: JavaSetting, text: string, io: Io) {
     }
     throw e
   }
-  const written = writeJava(contract, java.target)
+  const written = writeJava(contract, java.target, nexts)
   if (!written.ok) {
     io.stderr(`誤り: Java に書けない所がある（${written.problems.length} 件）:\n`)
     for (const problem of written.problems) io.stderr(`  ${problem}\n`)
     return null
   }
   return { contract, files: written.files }
+}
+
+/**
+ * Java の骨組みに注釈で書く、進む先（scaffold-java.md の 6 節）。定義（読めたファイルの全部）から、ドメインと
+ * ユースケースとシーンの名前で引く。中立の形には載せない（定義の線を、そのまま渡す）
+ */
+function skeletonNextsOf(definitions: readonly RegistryDefinition[]): SkeletonNexts {
+  const byUsecase = new Map<string, Map<string, SceneDef[]>>()
+  for (const d of definitions) {
+    for (const u of d.usecases) {
+      const key = `${d.domain}\0${u.name}`
+      if (!byUsecase.has(key)) byUsecase.set(key, scaffoldNextScenes(u))
+    }
+  }
+  return (domain, usecase, scene) =>
+    (byUsecase.get(`${domain}\0${usecase}`)?.get(scene) ?? []).map((s) => s.key)
 }
 
 /** 生成物と同じ名前の手書きのファイルと、余りの骨組みを、標準エラーに言う。あれば true */
@@ -2997,7 +3015,8 @@ function scaffoldJava(
   java: JavaSetting,
   named: boolean,
   style: ScaffoldStyle,
-  io: Io
+  io: Io,
+  nexts: SkeletonNexts
 ): { readonly code: number; readonly scaffolded: number } {
   // TypeScript の側の出力との間に、空行を 1 つ。見出しのあとに、空行を 1 つ（scaffold-java.md の 4.3）
   io.stdout("\n# Usecase API Contract\n\n")
@@ -3024,7 +3043,7 @@ function scaffoldJava(
     io.stdout(`${scaffoldFileLine(before === null ? "gen" : "rewrite", shown, style)}\n`)
   }
   // Java は、書いた中立の形を、ファイルから読み直したものだけから作る（SPEC 8.7 節）
-  const built = javaFilesOf(java, readFileSync(contractPath, "utf8"), io)
+  const built = javaFilesOf(java, readFileSync(contractPath, "utf8"), io, nexts)
   if (built === null) return { code: 1, scaffolded: 0 }
   // ユースケースが 0 件で、指示の型のファイルが書き出す型が 1 つでなければ、R を作らない（registration-tables.md の 1 節）
   if (

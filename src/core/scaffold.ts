@@ -5,7 +5,8 @@ import {
   placeholderLines,
   type MissingPath
 } from "./behaviorSpec.js"
-import { COURSES, compareStrings, type Course, type UsecaseDef } from "./model.js"
+import { COURSES, compareStrings, type Course, type SceneDef, type UsecaseDef } from "./model.js"
+import { scaffoldNextScenes } from "./nextScenes.js"
 import { isEnglishName } from "./sceneName.js"
 
 /**
@@ -76,11 +77,32 @@ function shellLines(
   scenes: readonly { readonly course: Course; readonly key: string }[],
   indent: string
 ): string[] {
+  const nexts = scaffoldNextScenes(target.usecase)
   return scenes.flatMap(({ course, key }, i) => [
     `${indent}[${member(ALIAS[course], key)}]: () => {`,
+    ...nextSceneComment(nexts.get(key) ?? []).map((l) => `${indent}  ${l}`),
     `${indent}  throw new Error(${JSON.stringify(notImplementedText(target.domain, target.usecase.name, course, key))})`,
     `${indent}}${i < scenes.length - 1 ? "," : ""}`
   ])
+}
+
+/** 進む先の注釈の見出し（1 つなら `次のシーン:`、2 つ以上なら、条件を書いてどれかへ進む。Java の骨組みと同じ） */
+export const nextSceneHeading = (count: number): string =>
+  count === 1 ? "// 次のシーン:" : "// 次のシーン（条件を書いて、どれかへ進む）:"
+
+/**
+ * ガワの、印の行の前に置く、進む先の注釈（scaffold-typescript.md の 1 節）。字下げなし。進む先が無ければ、空。
+ * 式は、本物の書き方と同じ（`scenario.just(scenario.<コース>.<シーン>(…))`）。注釈は、100 桁を超えても折らない
+ */
+function nextSceneComment(nexts: readonly SceneDef[]): string[] {
+  if (nexts.length === 0) return []
+  return [
+    nextSceneHeading(nexts.length),
+    ...nexts.map(
+      (s) =>
+        `//   return scenario.just(${member(`scenario.${s.course}`, s.key)}(${s.takesValues === true ? "{ … }" : ""}))`
+    )
+  ]
 }
 
 /** コースの並びの、全部のシーン（定義の順） */

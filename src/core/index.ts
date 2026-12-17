@@ -19,6 +19,7 @@ export { edgeLabelId } from "./geometry.js"
 export {
   nextSceneMismatches,
   nextSceneMismatchText,
+  scaffoldNextScenes,
   type NextSceneMismatch,
   type NextScenesInput
 } from "./nextScenes.js"

@@ -4,6 +4,7 @@ import {
   NO_FACTS,
   compareStrings,
   type Course,
+  type SceneDef,
   type UsecaseDef,
   type UsecaseFacts
 } from "./model.js"
@@ -36,6 +37,66 @@ export interface NextSceneMismatch {
   readonly next: string
 }
 
+/** 定義の側の、1 つの行き先 */
+export interface DefinedNext {
+  /** 行き先のシーンの鍵 */
+  readonly to: string
+  /**
+   * 求める線か。アクターの主語のシーンへ入る、basics の並びの線（`@next` に無いもの）は、求めない（進んでもよい。
+   * 操作は、画面か入口が始める）
+   */
+  readonly required: boolean
+}
+
+/**
+ * 定義の側の、次のシーン（SPEC 4.7 節）: 道筋を数える線（basics の並びの次と `@next`。誤りの `@next` は除く。
+ * scenarioLines）を、元のシーンの鍵ごとに、線の順で。アクターの主語のシーンの見分けは、facts（どれか 1 つで、操作か、
+ * アクターの主語）で
+ */
+export function definedNextScenes(
+  usecase: UsecaseDef,
+  facts: readonly UsecaseFacts[]
+): Map<string, DefinedNext[]> {
+  const nextPairs = new Set<string>()
+  for (const [dst, srcs] of sceneSources(usecase, NO_FACTS)) {
+    for (const src of srcs) nextPairs.add(`${src.key}\0${dst.key}`)
+  }
+  const basics = usecase.scenes.filter((s) => s.course === "basics")
+  const optional = (from: string, to: string): boolean => {
+    if (nextPairs.has(`${from}\0${to}`)) return false
+    const i = basics.findIndex((s, n) => n > 0 && s.key === to && basics[n - 1]?.key === from)
+    const scene = basics[i]
+    if (scene === undefined) return false
+    return facts.some((f) => isOperation(scene, f) || subjectActorOf(scene, f) !== null)
+  }
+  const defined = new Map<string, DefinedNext[]>()
+  for (const { from, to } of scenarioLines(usecase)) {
+    const list = defined.get(from) ?? []
+    list.push({ to, required: !optional(from, to) })
+    defined.set(from, list)
+  }
+  return defined
+}
+
+/**
+ * 雛形のガワに注釈で書く、進む先（scaffold-typescript.md の 1 節、scaffold-java.md の 6 節）: 定義だけから（コードを
+ * 読まない）、食い違いの検査が求める線（definedNextScenes の required）の行き先を、元のシーンの鍵ごとに、線の順で。
+ * アクターの主語のシーンへ入る、basics の並びの線は、書かない（食い違いの検査と同じ見分け。コードの事実は無いので、
+ * 入口のデータの無い見分け）。行き先は、定義のシーン（同じ鍵が 2 つのコースにあれば、先のもの）
+ */
+export function scaffoldNextScenes(usecase: UsecaseDef): Map<string, SceneDef[]> {
+  const byKey = scenesByKey(usecase)
+  const out = new Map<string, SceneDef[]>()
+  for (const [from, list] of definedNextScenes(usecase, [NO_FACTS])) {
+    const scenes = list
+      .filter((d) => d.required)
+      .map((d) => byKey.get(d.to))
+      .filter((s): s is SceneDef => s !== undefined)
+    if (scenes.length > 0) out.set(from, scenes)
+  }
+  return out
+}
+
 /**
  * 1 つのユースケースの、次のシーンの食い違い（シーンの定義の順。1 つのシーンの中は、missing、extra の順に、行き先の
  * シーンの定義の順）。言わない場合（SPEC 4.7 節）:
@@ -56,25 +117,7 @@ export function nextSceneMismatches(input: NextScenesInput): NextSceneMismatch[]
   const byOrder = (a: string, b: string): number => order(a) - order(b) || compareStrings(a, b)
 
   // 定義の側: 道筋を数える線（basics の並びと `@next`。誤りの `@next` は除く）
-  const nextPairs = new Set<string>()
-  for (const [dst, srcs] of sceneSources(usecase, NO_FACTS)) {
-    for (const src of srcs) nextPairs.add(`${src.key}\0${dst.key}`)
-  }
-  const basics = usecase.scenes.filter((s) => s.course === "basics")
-  /** アクターの主語のシーンへ入る、basics の並びの線（`@next` に無いもの）。求めないが、進んでもよい */
-  const optional = (from: string, to: string): boolean => {
-    if (nextPairs.has(`${from}\0${to}`)) return false
-    const i = basics.findIndex((s, n) => n > 0 && s.key === to && basics[n - 1]?.key === from)
-    const scene = basics[i]
-    if (scene === undefined) return false
-    return facts.some((f) => isOperation(scene, f) || subjectActorOf(scene, f) !== null)
-  }
-  const defined = new Map<string, { to: string; required: boolean }[]>()
-  for (const { from, to } of scenarioLines(usecase)) {
-    const list = defined.get(from) ?? []
-    list.push({ to, required: !optional(from, to) })
-    defined.set(from, list)
-  }
+  const defined = definedNextScenes(usecase, facts)
 
   // コードの側: 読めた線の足し合わせ
   const coded = new Map<string, string[]>()

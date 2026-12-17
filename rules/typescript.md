@@ -914,6 +914,25 @@ export type ExpireHoldScenes = typeof ExpireHoldScenes
 `robustive scaffold` が作る behavior は、シーンごとの関数の、ガワだけ。ガワは、決まった文字の `Error` を投げる: `throw new Error("NotImplementedYet: <ドメイン>.<ユースケース>.<コース>.<シーン>")`（コースは `basics`／`alternatives`／`goals`）。フロントの choreography の、goals ごとの `mutation` のガワも、同じ印（`….goals.<シーン>`）。
 
 - ガワの `throw` を、次のシーンへの return（決まり 1 と 4 の形）に書き換える。
+- ガワには、`scaffold` が、印の行の前に、そのシーンから進む先を、コードの形の注釈で書いておく（定義の、基本コースの並びの次と `@next` から。アクターの主語のシーンへ入る、基本コースの並びの次は、書かない）。見出しは、進む先が 1 つなら `// 次のシーン:`、2 つ以上なら `// 次のシーン（条件を書いて、どれかへ進む）:`。その下に、`//   return scenario.just(scenario.<コース>.<シーン>(…))` の行。進む先の無いシーン（ゴール、次の決まらないシーン）には、注釈が無い。
+- 書き換え方: 注釈を外し、条件と値を書いて、印の行を消す。行き先は、注釈にある（定義から書き写さなくてよい）。注釈を残したまま、印の行だけを消さない。
+
+  ```ts
+  // scaffold が作ったガワ（定義に @next 上限に達している場合_システムは返却を促す を書いたとき）
+  [B.システムは貸出の上限を確かめる]: () => {
+    // 次のシーン（条件を書いて、どれかへ進む）:
+    //   return scenario.just(scenario.basics.上限に達していない場合_システムは貸出を記録する({ … }))
+    //   return scenario.just(scenario.alternatives.上限に達している場合_システムは返却を促す())
+    throw new Error("NotImplementedYet: library.lendBook.basics.システムは貸出の上限を確かめる")
+  },
+
+  // 書き換えたもの（注釈を外し、条件と値を書いて、印の行を消した）
+  [B.システムは貸出の上限を確かめる]: async ({ bookId }: { bookId: string }) =>
+    (await store.countLoans(bookId)) < 5
+      ? scenario.just(scenario.basics.上限に達していない場合_システムは貸出を記録する({ bookId }))
+      : scenario.just(scenario.alternatives.上限に達している場合_システムは返却を促す()),
+  ```
+
 - 分岐（代替コースへ行く所、goals へ行く所）は、定義の `@next` で書く（決まり 10）。return の行き先は、`@next` に合わせる。読み手は、return からも、線を引く（`@next` の線と、足し合わせる）。
 - 印の文字は、書き換えるまで、形を変えない。文を言い換えない。別の例外に包まない。関数に切り出さない。`check` は、この形のものだけを数える。形を変えると、書き忘れが、見えなくなる。
 - 書き終えたシーンには、印を残さない。
@@ -956,7 +975,7 @@ export const lendBookBehavior = (scenario: Scenario<LendBookScenes>, store: Loan
 
 ### 悪い例
 
-ガワのまま（印が残る。`check` が、まだ書いていない所として数える。シーンの間の線は、出ない）。
+ガワのまま（印が残る。`check` が、まだ書いていない所として数える。注釈の中の return は、読まないので、シーンの間の線は、出ない）。
 
 <!-- example: shell-left bad src/behaviors/lendBook.behavior.ts -->
 ```ts
@@ -968,9 +987,13 @@ export const lendBookBehavior = (_scenario: Scenario<LendBookScenes>) => {
   const { basics: B, alternatives: A } = R.library.lendBook.keys
   return {
     [B.ユーザは貸出ボタンを押す]: () => {
+      // 次のシーン:
+      //   return scenario.just(scenario.basics.システムは貸出の上限を確かめる({ … }))
       throw new Error("NotImplementedYet: library.lendBook.basics.ユーザは貸出ボタンを押す")
     },
     [B.システムは貸出の上限を確かめる]: () => {
+      // 次のシーン:
+      //   return scenario.just(scenario.basics.上限に達していない場合_システムは貸出を記録する({ … }))
       throw new Error("NotImplementedYet: library.lendBook.basics.システムは貸出の上限を確かめる")
     },
     [B.上限に達していない場合_システムは貸出を記録する]: () => {

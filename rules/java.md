@@ -430,6 +430,31 @@ public final class BookRoomBehavior extends BookRoomBehaviorBase {
 `robustive scaffold` が作る振る舞いの骨組み（`<Usecase>Behavior`）は、メソッドごとの、ガワだけ。ガワは、決まった形の例外を投げる: シーンのメソッドは `throw new NotImplementedYet("<ドメイン>.<ユースケース>.<コース>.<シーン>")`、入口のメソッドは `throw new NotImplementedYet("<ドメイン>.<ユースケース>.endpoints.<コース>.<シーン>")`（実行の仕組みが、流したときの失敗に付ける場所と、同じ形）。
 
 - ガワの `throw` を、次のシーンへの return（決まり 3 と 4 の形）に書き換える。
+- 骨組みには、`scaffold` が、印の行の前に、そのメソッドから進む先を、コードの形の注釈で書いておく（定義の、基本コースの並びの次と `@next` から。TypeScript のガワと同じ決まり）。見出しは、進む先が 1 つなら `// 次のシーン:`、2 つ以上なら `// 次のシーン（条件を書いて、どれかへ進む）:`。その下に、`//   return just(new <Usecase>.<シーン>(…));` の行（行き先が、フロントのシーンでも、同じ形）。入口のメソッドは、入口のシーンそのものへ進む 1 行。
+- 書き換え方: 注釈を外し、条件と値を書いて、印の行を消す。行き先は、注釈にある（定義から書き写さなくてよい）。注釈を残したまま、印の行だけを消さない。
+
+  ```java
+  // scaffold が作った骨組み（定義に @next 埋まっている場合_バックエンドは空いている部屋を探す を書いたとき）
+  @Override
+  protected Context<BookRoom, ResponseDirective> バックエンドは空きを確かめる(
+      BookRoom.バックエンドは空きを確かめる scene, Actor actor) throws Exception {
+    // 次のシーン（条件を書いて、どれかへ進む）:
+    //   return just(new BookRoom.空いている場合_バックエンドは予約を記録する(…));
+    //   return just(new BookRoom.埋まっている場合_バックエンドは空いている部屋を探す(…));
+    throw new NotImplementedYet("facility.bookRoom.basics.バックエンドは空きを確かめる");
+  }
+
+  // 書き換えたもの（注釈を外し、条件と値を書いて、印の行を消した）
+  @Override
+  protected Context<BookRoom, ResponseDirective> バックエンドは空きを確かめる(
+      BookRoom.バックエンドは空きを確かめる scene, Actor actor) throws Exception {
+    if (deps.rooms().isFree(scene.roomId(), scene.slot())) {
+      return just(new BookRoom.空いている場合_バックエンドは予約を記録する(scene.roomId(), scene.slot()));
+    }
+    return just(new BookRoom.埋まっている場合_バックエンドは空いている部屋を探す(scene.slot()));
+  }
+  ```
+
 - 分岐（代替コースへ行く所、ゴールへ行く所）は、定義の `@next` で書く（`robustive-typescript.md` の決まり 10）。return の行き先は、`@next` に合わせる。読み手は、return からも、線を引く（`@next` の線と、足し合わせる）。
 - 印の文字は、書き換えるまで、形を変えない。文を言い換えない。別の例外に包まない。メソッドや定数に切り出さない。`check` は、この形のものだけを数える。形を変えると、書き忘れが、見えなくなる。
 - 書き終えたメソッドには、印を残さない。
@@ -442,7 +467,7 @@ public final class BookRoomBehavior extends BookRoomBehaviorBase {
 
 ### 悪い例
 
-ガワのまま（印が残る。`check` が、まだ書いていない所として数える。入口のメソッドの印と、そのシーンのメソッドの印は、別に数える。シーンの間の線は、出ない）。
+ガワのまま（印が残る。`check` が、まだ書いていない所として数える。入口のメソッドの印と、そのシーンのメソッドの印は、別に数える。注釈の中の return は、読まないので、シーンの間の線は、出ない）。
 
 <!-- example: shell-left bad behaviors/facility/BookRoomBehavior.java -->
 ```java
@@ -459,12 +484,16 @@ public final class BookRoomBehavior extends BookRoomBehaviorBase {
   @Override
   protected Context<BookRoom, ResponseDirective> 入口_バックエンドは空きを確かめる(
       入口の値_バックエンドは空きを確かめる raw, Actor actor) throws Exception {
+    // 次のシーン:
+    //   return just(new BookRoom.バックエンドは空きを確かめる(…));
     throw new NotImplementedYet("facility.bookRoom.endpoints.basics.バックエンドは空きを確かめる");
   }
 
   @Override
   protected Context<BookRoom, ResponseDirective> バックエンドは空きを確かめる(
       BookRoom.バックエンドは空きを確かめる scene, Actor actor) throws Exception {
+    // 次のシーン:
+    //   return just(new BookRoom.空いている場合_バックエンドは予約を記録する(…));
     throw new NotImplementedYet("facility.bookRoom.basics.バックエンドは空きを確かめる");
   }
 
