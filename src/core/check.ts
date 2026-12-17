@@ -211,11 +211,24 @@ export function checkDiagramFile(data: DiagramData, maxWidth: number): CheckResu
   const model = modelOfData(data)
   if (!model.ok) return { errors: [model.reason], warnings: [], differs: true }
   const { diagram, layout } = model.model
-  const issues = layoutIssues(diagram, layout)
-  const errors =
-    issues.overlaps.length > 0
-      ? [`重なる（${issues.overlaps.length}）: ${pairs(issues.overlaps, "と")}`]
-      : []
+  const errors = overlapErrorsOfModel(diagram, layout)
   const warnings = diagramWarnings(diagram, layout, maxWidth, moveTrier(model.model, maxWidth))
   return { errors, warnings, differs: false }
+}
+
+function overlapErrorsOfModel(diagram: Diagram, layout: Layout): string[] {
+  const issues = layoutIssues(diagram, layout)
+  return issues.overlaps.length > 0
+    ? [`重なる（${issues.overlaps.length}）: ${pairs(issues.overlaps, "と")}`]
+    : []
+}
+
+/**
+ * 図のファイルのデータだけから、記号、名前、線の文字の重なり（R2。check が誤りにするもの）を見る（警告は作らない）。
+ * update が、作り直した図を書く前に使う（SPEC 6.3 節）。データが読めなければ、その理由
+ */
+export function overlapErrorsOf(data: DiagramData): string[] {
+  const model = modelOfData(data)
+  if (!model.ok) return [model.reason]
+  return overlapErrorsOfModel(model.model.diagram, model.model.layout)
 }

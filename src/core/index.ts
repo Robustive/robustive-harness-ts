@@ -90,7 +90,7 @@ export {
   type DiagramData,
   type PreviousLayout
 } from "./data.js"
-export { checkDiagram, checkDiagramFile, type CheckResult } from "./check.js"
+export { checkDiagram, checkDiagramFile, overlapErrorsOf, type CheckResult } from "./check.js"
 export {
   compareBaseline,
   comparisonCounts,

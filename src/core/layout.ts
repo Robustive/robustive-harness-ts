@@ -890,6 +890,9 @@ function layoutWith(diagram: Diagram, options: LayoutOptions, seed: Seed | null)
   for (const id of improved.replaced) {
     notices.push(`引き継いだ線の文字の位置が重なるので、置き直した: label:${id}`)
   }
+  for (const id of improved.widened) {
+    notices.push(`線の文字の置き場が無いので、間をあけた: label:${id}`)
+  }
 
   const t = new Map<string, number>()
   for (const edge of [...edges].sort((x, y) => compareStrings(x.id, y.id))) {

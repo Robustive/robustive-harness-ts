@@ -103,6 +103,7 @@ robustive update examples/scenes/placeOrder.ts --out examples/diagrams
 `update` takes the same arguments as `visualize`, plus `--relayout` and `--accept-regressed`. It compares exactly like `check`, prints the same log to standard output, and then rewrites the diagrams and the index.
 
 - Positions carry over ([Fixing positions by hand](#fixing-positions-by-hand)). With `--relayout`, everything is laid out again.
+- A diagram that would still have overlaps after regeneration (what `check` reports as an error) is not written. `update` prints the error and how to fix it, and exits with 1 (the other diagrams are written).
 - It also creates diagrams for scenarios that have none (and reports them as `deviated` (no diagram)).
 - **It does not rewrite `regressed` scenarios.** It holds back only those scenarios and rewrites the rest. If it holds back any scenario, the exit code is 1. To let a regression through on purpose (for example, when you changed a scenario and want to send the diagram, red marks for unimplemented parts included, to human review), add `--accept-regressed`.
 - **In a terminal, it asks before writing** (`図を作り直しますか？ [Y/n]`, "Regenerate the diagrams? [Y/n]"). If you answer `n`, it exits with 0 without writing anything. When it is not running in a terminal (an agent, CI, a pipe), it writes without asking.
@@ -666,6 +667,8 @@ In the [editor](editor/README.md) (a VS Code extension), you can drag symbols, e
 
 - When regenerating, positions (`at`, `name`, `t`, and the entity grouping `for`) carry over for anything with the same id. They are never moved, even if they score badly.
 - Only scenes and edges newly added to the definitions are placed, in free space near the symbols they connect to, without moving existing symbols. A renamed symbol (for example, when a red `呼び出し箇所なし` boundary turns into a screen boundary) takes over the position of the old one.
+- The one exception: when placing a new symbol leaves an edge with a label too short for the label to fit anywhere along it, the two ends of that edge are moved apart by one column (or row) at a time. Every symbol from that point to the right (or below) shifts together, existing ones included. Their order relative to each other, the name sides, and the label positions are kept, and nothing shifts left or up. You get the notice `線の文字の置き場が無いので、間をあけた: label:<edge id>` ("no room for the edge label, so the gap was widened").
+- If overlaps (what `check` reports as an error) still remain, `update` does not write that diagram; it reports an error and exits with 1. Run `update` with `--relayout`, or move symbols with `robustive move`.
 - If nothing changed, the output doesn't change by a single byte.
 - If a position you fixed overlaps something else, only that item is laid out again, with a warning.
 - To lay everything out again, run `update` with `--relayout`.

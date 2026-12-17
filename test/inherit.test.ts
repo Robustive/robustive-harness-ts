@@ -128,6 +128,10 @@ describe("位置の引き継ぎ（SPEC 6.3 節）", () => {
     const c = cli(["check", file, "--out", out])
     expect(c.code).toBe(1)
     expect(c.stderr).toContain("重なる")
+    // 直し方は、効くもの（update。それでも残れば --relayout か move）
+    expect(c.stderr).toContain(
+      "直し方: robustive update を、同じ引数で流す（線の文字の置き場が無ければ、間をあける）。それでも重なりが残れば、--relayout を付けて置き直すか、robustive move で記号を動かす\n"
+    )
     const g = cli(["update", file, "--out", out])
     expect(g.stderr).toContain(`引き継いだ名前の側（横）が重なるので、下に戻した: ${SCREEN}`)
     expect(dataRows(readFileSync(svg, "utf8")).get(SCREEN)).not.toContain(`"name"`)
@@ -394,6 +398,77 @@ export type MemoScenes = typeof MemoScenes
     expect(cols2).toBeLessThanOrEqual(cols + 4)
     expect(rows2).toBeLessThanOrEqual(rows + 4)
     expect(Math.abs(added[0] - save[0]) + Math.abs(added[1] - save[1])).toBeLessThanOrEqual(8)
+  })
+
+  it("文字のある線の間にバウンダリが増え、文字の置き場が無くなると、間をあける。今ある記号の並びは保ち、知らせる", () => {
+    const text = `import { empty, type Scenes } from "@robustive/robustive-ts"
+
+export const MemoScenes = {
+  basics: {
+    ユーザは保存ボタンを押す: empty,
+    システムはメモを保存する: empty
+  },
+  alternatives: {},
+  goals: {
+    /** @from システムはメモを保存する */
+    システムは保存したことを知らせる: empty
+  }
+} satisfies Scenes
+export type MemoScenes = typeof MemoScenes
+`
+    const a = memoSetup(text)
+    const args = [a.file, "--source", a.src, "--out", a.out]
+    // 画面でないファイルから始める: アクターから、コントロールへ、直に線（文字は、シーンの名前）
+    const trigger = `void helpers.trigger(R.memo.memo.basics.ユーザは保存ボタンを押す())\n`
+    writeFileSync(join(a.src, "start.ts"), trigger, "utf8")
+    expect(cli(["visualize", ...args]).code).toBe(0)
+    const ACTOR = "actor:ユーザ"
+    const SAVE = "control:basics/システムはメモを保存する"
+    const DONE = "control:goals/システムは保存したことを知らせる"
+    const BACK = "boundary:goals/システムは保存したことを知らせる"
+    // 人が直した位置: 1 行に並べ、アクターとコントロールの間に、バウンダリ 1 つ分だけの空きを残す
+    const placed: [string, [number, number]][] = [
+      [ACTOR, [0, 0]],
+      [SAVE, [4, 0]],
+      [DONE, [7, 0]],
+      [BACK, [9, 0]]
+    ]
+    for (const [id, at] of placed) edit(a.svg, id, (r) => (r.at = at))
+    expect(rowOf(a.svg, `label:${ACTOR}->${SAVE}`)).toBeDefined()
+    expect(cli(["check", ...args]).code).toBe(0)
+
+    // 始める所を、画面のファイルに移す: アクター → 画面のバウンダリ → コントロール
+    rmSync(join(a.src, "start.ts"))
+    writeFileSync(join(a.src, "Memo.tsx"), trigger, "utf8")
+    const g = cli(["update", ...args])
+    expect(g.code).toBe(0)
+    expect(g.stderr).toContain(
+      `線の文字の置き場が無いので、間をあけた: label:${ACTOR}->boundary:Memo\n`
+    )
+    const at = (id: string): [number, number] => rowOf(a.svg, id).at as [number, number]
+    // 左と上へは、ずらさない。今ある記号は、互いの並び（左から右、同じ行）を保つ
+    expect(at(ACTOR)).toEqual([0, 0])
+    const order = [ACTOR, "boundary:Memo", SAVE, DONE, BACK]
+    for (let i = 1; i < order.length; i++) {
+      expect(at(order[i] ?? "")[0]).toBeGreaterThan(at(order[i - 1] ?? "")[0])
+    }
+    for (const id of [SAVE, DONE, BACK]) expect(at(id)[1]).toBe(0)
+    // あけた所から右の記号は、まとめて同じだけずれる
+    const d = at(SAVE)[0] - 4
+    expect(d).toBeGreaterThan(0)
+    expect(at(DONE)[0]).toBe(7 + d)
+    expect(at(BACK)[0]).toBe(9 + d)
+    // 重なりは 0（check は、重なりを落とす）
+    const c = cli(["check", ...args])
+    expect(c.code).toBe(0)
+    expect(c.stderr).not.toContain("重なる")
+
+    // もう 1 度流しても、1 バイトも違わない（あけるのは、置き場が無いときだけ）
+    const first = readFileSync(a.svg, "utf8")
+    const again = cli(["update", ...args])
+    expect(again.code).toBe(0)
+    expect(again.stderr).not.toContain("間をあけた")
+    expect(readFileSync(a.svg, "utf8")).toBe(first)
   })
 
   it("入れ替わりが 1 つに決まらなければ、継がない", async () => {

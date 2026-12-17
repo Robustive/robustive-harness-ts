@@ -113,6 +113,8 @@ export interface Improved {
   readonly replaced: readonly string[]
   /** 引き継いだ横の名前が重なったので、下に戻した記号 */
   readonly namesReset: readonly string[]
+  /** 引き継ぐとき、線の文字の置き場が無いので、両端の間をあけた線（線の id。id の順。SPEC 6.3 節） */
+  readonly widened: readonly string[]
 }
 
 export interface ImproveInput {
@@ -652,7 +654,7 @@ export function improveLayout(input: ImproveInput): Improved {
    * 線の文字の置き場が無い（どの t でも重なる）ときは、両端の記号の間を、1 列か 1 行ずつあける
    * （SPEC 7.1 節。文字のある線でつながる記号は、隣に詰めない）
    */
-  const widen = (): void => {
+  const widen = (onWiden?: (edgeId: string, axis: 0 | 1) => void): void => {
     for (let n = 0; n < MAX_WIDENS; n++) {
       repairLabels()
       const bad = labelled.find((e) => conflicts(e))
@@ -664,6 +666,7 @@ export function improveLayout(input: ImproveInput): Improved {
       const dy = Math.abs(b[1] - a[1]) * unitHeight
       const axis: 0 | 1 = dx >= dy ? 0 : 1
       shiftNodes(axis, Math.max(a[axis], b[axis]), 1)
+      onWiden?.(bad.id, axis)
     }
     repairLabels()
   }
@@ -1085,6 +1088,7 @@ export function improveLayout(input: ImproveInput): Improved {
   load({ items: new Map(input.items), t: new Map(input.t) })
   const replaced: string[] = []
   const namesReset: string[] = []
+  const widened: string[] = []
   if (inherit) {
     // 引き継いだ横の名前が、ほかの記号の絵か名前、線の文字に重なるか、図の左へはみ出すなら、下に戻す
     for (const id of [...sides.keys()].sort(compareStrings)) {
@@ -1109,11 +1113,21 @@ export function improveLayout(input: ImproveInput): Improved {
       }
     }
     // 引き継いだ t が重なるものは、選び直す（SPEC 6.3 節）。記号は動かさない
+    for (const e of labelled) if (conflicts(e)) relabelBest(e)
+    // それでも、どの t でも重なる線の文字が残れば、両端の記号の間をあける（SPEC 6.3 節、layout.md 2.4）。
+    // あける所から右（下）の記号は、今あるものも、まとめてずれる（互いの並びは保つ）。詰めない。
+    // 新しい記号を動かしてよい範囲も、あけた分だけ広げる
+    if (labelled.some((e) => conflicts(e))) {
+      const opened = new Set<string>()
+      widen((edgeId, axis) => {
+        opened.add(edgeId)
+        if (axis === 0) extentC++
+        else extentR++
+      })
+      widened.push(...[...opened].sort(compareStrings))
+    }
     for (const e of labelled) {
-      if (!conflicts(e)) continue
-      const before = tOf.get(e.id)
-      relabelBest(e)
-      if (keptLabels.has(e.id) && tOf.get(e.id) !== before) replaced.push(e.id)
+      if (keptLabels.has(e.id) && tOf.get(e.id) !== input.t.get(e.id)) replaced.push(e.id)
     }
   } else {
     compactAll()
@@ -1177,6 +1191,7 @@ export function improveLayout(input: ImproveInput): Improved {
     above: new Set([...above].sort(compareStrings)),
     sides: new Map([...sides].sort(([a], [b]) => compareStrings(a, b))),
     replaced,
-    namesReset
+    namesReset,
+    widened
   }
 }

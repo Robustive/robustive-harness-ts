@@ -1,8 +1,25 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { afterAll, describe, expect, it } from "vitest"
+import { afterAll, describe, expect, it, vi } from "vitest"
 import { REGENERATE_QUESTION, run, type Io } from "../src/command.js"
+import type { DiagramData } from "../src/core/index.js"
+
+/**
+ * 作り直した図に、重なりが残る（update が書かない）ことにするユースケース（null なら、本物の見方のまま）。
+ * 位置の引き継ぎは、重なりを残さないように置くので、本物の入力では、この場合を作れない
+ */
+const forced = vi.hoisted(() => ({ overlap: null as string | null }))
+vi.mock("../src/core/index.js", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../src/core/index.js")>()
+  return {
+    ...real,
+    overlapErrorsOf: (data: DiagramData): string[] =>
+      data.usecase === forced.overlap
+        ? ["重なる（1）: actor:ユーザ と label:actor:ユーザ->boundary:Order"]
+        : real.overlapErrorsOf(data)
+  }
+})
 
 // visualize、update、check の役目（SPEC 8.5 節）
 
@@ -386,6 +403,41 @@ describe("update: 比べてから、作り直す（SPEC 8.5 節）", () => {
       `消した: ${staleOrder}\n`
     )
     expect(existsSync(staleOrder)).toBe(false)
+  })
+})
+
+describe("update: 重なりが残る図は、書かない（SPEC 6.3 節）", () => {
+  it("作り直した結果に重なりが残る図は、書かずに、誤りと直し方を言って 1。ほかの図は書く", () => {
+    const p = product()
+    const order = p.read("order")
+    const cart = p.read("cart")
+    p.write("Cart.tsx", CART_SCREEN) // cart: 赤が消えて、書き換わる
+    writeFileSync(p.svg("order"), order.replace("<svg ", '<svg data-old="1" ')) // order も、書き換えるはず
+    forced.overlap = "order"
+    try {
+      const r = cli(["update", ...p.args])
+      expect(r.code).toBe(1)
+      expect(r.stderr).toContain(
+        `誤り: ${p.svg("order")}: 作り直した図に、重なりが残るので、書かなかった: 重なる（1）: actor:ユーザ と label:actor:ユーザ->boundary:Order\n` +
+          "直し方: --relayout を付けて置き直す（人が直した位置は消える）か、robustive move で記号を動かしてから、robustive update を流し直す\n"
+      )
+      expect(r.stdout).not.toContain(`作った: ${p.svg("order")}`)
+      expect(p.read("order")).toBe(order.replace("<svg ", '<svg data-old="1" '))
+      expect(r.stdout).toContain(`作った: ${p.svg("cart")}\n`)
+      expect(p.read("cart")).not.toBe(cart)
+      // 書くものが、重なりの残る図だけなら、訊かずに 1
+      const a = asker("y")
+      const only = cli(["update", ...p.args], { ask: a.ask })
+      expect(only.code).toBe(1)
+      expect(a.asked).toEqual([])
+      expect(only.stdout).not.toContain("作った:")
+    } finally {
+      forced.overlap = null
+    }
+    // 重なりが無ければ、書く
+    const r = cli(["update", ...p.args])
+    expect(r.code).toBe(0)
+    expect(r.stdout).toContain(`作った: ${p.svg("order")}\n`)
   })
 })
 

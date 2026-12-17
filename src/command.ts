@@ -14,6 +14,7 @@ import {
   FORMAT_VERSION,
   checkDiagram,
   checkDiagramFile,
+  overlapErrorsOf,
   compareBaseline,
   comparisonCounts,
   formatComparison,
@@ -1422,10 +1423,13 @@ function writeBuilt(
   b: Built,
   changed: Map<string, TocRowStamp>,
   stampOf: (scenesFile: string) => TocRowStamp,
-  io: Io
+  io: Io,
+  skip: ReadonlySet<string> = new Set()
 ): void {
   mkdirSync(out, { recursive: true })
   for (const f of b.files) {
+    // 書かない図（重なりが残る。SPEC 6.3 節）は、今のファイルのまま（消しもしない）
+    if (skip.has(f.fileName)) continue
     const path = join(out, f.fileName)
     const old = existsSync(path) ? readFileSync(path, "utf8") : null
     if (old === f.svg) continue
@@ -1443,10 +1447,11 @@ function writeBuilt(
 }
 
 /** 書き換えるものがあるか（中身の違う図、無い図、もう作らない図） */
-function builtChanges(out: string, b: Built): boolean {
+function builtChanges(out: string, b: Built, skip: ReadonlySet<string> = new Set()): boolean {
   const made = new Set(b.files.map((f) => f.fileName))
   if (b.before.some((f) => !made.has(f))) return true
   return b.files.some((f) => {
+    if (skip.has(f.fileName)) return false
     const path = join(out, f.fileName)
     return !existsSync(path) || readFileSync(path, "utf8") !== f.svg
   })
@@ -1550,6 +1555,8 @@ interface UpdatePlan {
   readonly writes: readonly Built[]
   /** 書き換えなかった regressed のシナリオ（ユースケースの名前） */
   readonly stopped: readonly string[]
+  /** 作り直した結果に、重なりが残るので、書かない図（ファイルの名前。SPEC 6.3 節） */
+  readonly blocked: ReadonlySet<string>
   /** 目次の警告の節（書き換えるシナリオの分） */
   readonly warnings: TocWarnings
 }
@@ -1593,11 +1600,30 @@ function update(runs: readonly GenerateOptions[], accept: boolean, io: Io): numb
           .map((c) => c.usecase)
     const writes = built.filter((b) => !stopped.includes(b.usecase.name))
     const written = new Set(writes.map((b) => b.usecase.name))
+    // 作り直した結果に、重なり（R2。check が誤りにするもの）が残る図は、書かない（SPEC 6.3 節）。ほかの図は書く
+    const blocked = new Set<string>()
+    for (const b of writes) {
+      for (const f of b.files) {
+        const data = readDiagramData(f.svg)
+        const errors = data === null ? [] : overlapErrorsOf(data)
+        if (errors.length === 0) continue
+        blocked.add(f.fileName)
+        const path = join(options.out, f.fileName)
+        for (const e of errors) {
+          io.stderr(`誤り: ${path}: 作り直した図に、重なりが残るので、書かなかった: ${e}\n`)
+        }
+        io.stderr(
+          `直し方: --relayout を付けて置き直す（人が直した位置は消える）か、robustive move で記号を動かしてから、robustive update を流し直す\n`
+        )
+        code = 1
+      }
+    }
     plans.push({
       options,
       read,
       writes,
       stopped,
+      blocked,
       warnings: {
         regenerated: written,
         lines: nowWarnings.filter((w) => written.has(w.usecase))
@@ -1606,7 +1632,9 @@ function update(runs: readonly GenerateOptions[], accept: boolean, io: Io): numb
   }
 
   // 書き換えるものがあるか（図か、目次）。図を書き換えないなら、目次は、今のファイルから決まる
-  const diagramChanges = plans.some((p) => p.writes.some((b) => builtChanges(p.options.out, b)))
+  const diagramChanges = plans.some((p) =>
+    p.writes.some((b) => builtChanges(p.options.out, b, p.blocked))
+  )
   const changes =
     diagramChanges ||
     plans.some(
@@ -1618,9 +1646,9 @@ function update(runs: readonly GenerateOptions[], accept: boolean, io: Io): numb
   if (changes && io.ask !== undefined && !yes(io.ask(REGENERATE_QUESTION))) return code
 
   const stampOf = stamper(io)
-  for (const { options, writes, warnings } of plans) {
+  for (const { options, writes, warnings, blocked } of plans) {
     const changed = new Map<string, TocRowStamp>()
-    for (const b of writes) writeBuilt(options.out, b, changed, stampOf, io)
+    for (const b of writes) writeBuilt(options.out, b, changed, stampOf, io, blocked)
     if (writes.length > 0) writeToc(options.out, changed, warnings, io)
     if (options.root !== null && existsSync(options.root)) writeRootToc(options.root, io)
   }
@@ -1700,7 +1728,9 @@ function check(options: GenerateOptions, io: Io): CheckOutcome {
       if (r.errors.length > 0) {
         failed = true
         for (const e of r.errors) io.stderr(`誤り: ${path}: ${e}\n`)
-        io.stderr(`直し方: robustive update を、同じ引数で流す\n`)
+        io.stderr(
+          `直し方: robustive update を、同じ引数で流す（線の文字の置き場が無ければ、間をあける）。それでも重なりが残れば、--relayout を付けて置き直すか、robustive move で記号を動かす\n`
+        )
       }
     }
 
