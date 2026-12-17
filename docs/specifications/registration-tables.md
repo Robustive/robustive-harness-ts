@@ -1,0 +1,206 @@
+# 登録の表を、道具が作る
+
+最終更新: 2026-12-17（初めて書いた）
+
+正は [`docs/SPEC.md`](../SPEC.md) の 8.8 節。ここは、作るファイルの形、差し込みの手順、言う文、止まる条件。根拠は [decisions/036](../decisions/036-registration-tables.md)。
+
+登録の表とは、雛形を、プロダクトが使えるようにするための一覧。ユースケースの表（`requirements`）、choreography の表（フロント、バックエンド）、権限の表（`USECASE_AUTHORIZATION`）、Java の振る舞いの表（`R.Delegates` の組み立て）。`scaffold` が作り、`check` が古さを見る。
+
+## 1. 作るもの
+
+| 表 | ファイル | 扱い | いつ |
+| --- | --- | --- | --- |
+| ユースケースの表 | `<usecases>/requirements.generated.ts` | 毎回、作り直す | いつも |
+| フロントの choreography の表 | `<code.frontendChoreographies の親>/choreographies.generated.ts` | 毎回、作り直す | いつも |
+| バックエンドの choreography の表 | `<code.backendChoreographies の親>/choreographies.generated.ts` | 毎回、作り直す | `code.backend` が `"typescript"` |
+| 権限の表 | `code.definitions.authorization`（既定は `src/domain/actors/usecaseAuthorization.ts`） | 足りない行だけを、差し込む | ファイルがあるとき |
+| Java の振る舞いの表 | `<code.java.applicationGenerated>/<basePackage>/application/behaviors/BehaviorDelegates.java` | 毎回、作り直す（道具が持つ層） | `code.backend` が `"java"` |
+
+- 置き場と名前は、決まり（ユーザーの決定）。設定の欄は、足さない。
+- 載せるのは、ドメインのあるユースケースの全部（設定の `usecases` のフォルダの、直下のフォルダの中の定義）。`scaffold` に Scenes のファイルを渡しても、表は、全部のユースケースで作り直す。
+- 並びは、ドメインも、ユースケースも、名前の順（ユーザーの決定。符号の順。D-5）。
+- 設定の `usecases` がフォルダでなければ、表は作らない（ドメインが無いので）。
+- 定義の読み手は、`*.generated.ts` を、定義として読まない。
+
+## 2. ユースケースの表
+
+```ts
+// robustive scaffold が作る。手で直さない（作り直すと、消える）
+import { SearchBooksScenario } from "./catalog/searchBooks"
+import { BorrowBookScenario } from "./lending/borrowBook"
+import { ReturnBookScenario } from "./lending/returnBook"
+
+/** ドメインごとのユースケースの一覧（項目の値は、Scenario を継ぐクラス） */
+export const requirements = {
+  catalog: {
+    searchBooks: SearchBooksScenario
+  },
+  lending: {
+    borrowBook: BorrowBookScenario,
+    returnBook: ReturnBookScenario
+  }
+}
+```
+
+- クラスの名前は、定義のファイルが書き出す、`Scenario` を継ぐクラスの名前（1 つ）。無いか、2 つ以上なら、`誤り: <道>: Scenario を継ぐクラスが 1 つでない` と言って、そのユースケースを載せず、終わりの符号を 1 にする。
+- import は、ユースケース 1 つに 1 行（長くても、折らない）。並びは、表と同じ。
+- プロダクトは、これを読み込む: `import { requirements } from "./requirements.generated"`。`new Robustive(requirements)` と、型の書き出しは、プロダクトのファイル（`index.ts`）に残る。
+- バックエンドが Java のとき、中立の形の読み手が読む、ユースケースの一覧のファイル（`code.definitions.requirements`）の既定を、このファイルにする（前は `src/domain/usecases/index.ts`）。`scaffold` は、表を書いてから、読む。欄を書けば、そのファイルを読む（今までどおり）。Java の `R`、`UsecaseCatalog` の並びも、名前の順になる。
+
+## 3. choreography の表
+
+フロント（`createFrontendChoreographies`）:
+
+```ts
+// robustive scaffold が作る。手で直さない（作り直すと、消える）
+import { createFrontendSearchBooksChoreography } from "./choreographies/catalog/searchBooks.choreography"
+import { createFrontendBorrowBookChoreography } from "./choreographies/lending/borrowBook.choreography"
+import { createFrontendRemindOverdueLoansChoreography } from "./choreographies/lending/remindOverdueLoans.choreography"
+
+/** choreography の作り手に渡す値（作り手の引数の型） */
+export type FrontendChoreographyContext = Parameters<typeof createFrontendSearchBooksChoreography>[0]
+
+/** ドメインごとの、ユースケースの choreography の表（呼ぶたびに、新しく作る） */
+export function createFrontendChoreographies(context: FrontendChoreographyContext) {
+  return {
+    catalog: {
+      searchBooks: createFrontendSearchBooksChoreography(context)
+    },
+    lending: {
+      borrowBook: createFrontendBorrowBookChoreography(context),
+      remindOverdueLoans: createFrontendRemindOverdueLoansChoreography()
+    }
+  }
+}
+```
+
+バックエンド（`createBackendChoreographies`。`code.backend` が `"typescript"` のときだけ）:
+
+```ts
+// robustive scaffold が作る。手で直さない（作り直すと、消える）
+import { createBackendBorrowBookChoreography } from "./choreographies/lending/borrowBook.choreography"
+import { createBackendReceiveMessageChoreography } from "./choreographies/messaging/receiveMessage.choreography"
+
+/** ユースケースごとの、choreography の作り手に渡す依存（作り手の引数の型） */
+export type BackendChoreographyDependencies = {
+  lending: {
+    borrowBook: Parameters<typeof createBackendBorrowBookChoreography>[0]
+  }
+}
+
+/** ドメインごとの、ユースケースの choreography の表（呼ぶたびに、新しく作る） */
+export function createBackendChoreographies(deps: BackendChoreographyDependencies) {
+  return {
+    lending: {
+      borrowBook: createBackendBorrowBookChoreography(deps.lending.borrowBook)
+    },
+    messaging: {
+      receiveMessage: createBackendReceiveMessageChoreography()
+    }
+  }
+}
+```
+
+- 載せるのは、choreography のファイルが（`scaffold` が雛形を作ったあとに）あるユースケース。無いものは、載せない（プロダクトの表の型で、抜けが分かる）。
+- 作り手の関数の名前は、雛形と同じ決まり（`createFrontend<Usecase>Choreography`、`createBackend<Usecase>Choreography`）。import の道は、表のファイルから choreography のフォルダへの `./<フォルダの名前>/<ドメイン>/<ユースケース>.choreography`（親へ上がらない）。
+- **引数の数を、道具が読んで、書き分ける**（ユーザーの決定）: 雛形の作り手は、いつも引数を 1 つ受ける（依存があるかは、雛形を作るときには分からない）。人が、あとから引数を消したら、表は古くなる（コンパイルの誤りと、`check` で分かる）。`scaffold` を流し直すと、今のコードに合わせて作り直す。読むのは、Scenes の定義でなく、今ある choreography のファイル。choreography のファイルの、その名前の、書き出した関数（`export function` か、`export const` に入れた矢印の関数・関数の式）の、引数の数を読む。0 なら、引数なしで呼ぶ。1 なら、フロントは `context`、バックエンドは `deps.<ドメイン>.<ユースケース>` を渡す。関数が見つからないか、引数が 2 つ以上なら、`誤り: <道>: <関数の名前> が読めない（書き出した関数で、引数は 0 か 1）` と言って、そのユースケースを載せず、終わりの符号を 1 にする。
+- フロントの `FrontendChoreographyContext` は、引数を取る作り手のうち、並びの初めのものの、引数の型。引数を取る作り手が 1 つも無ければ、型を出さず、`createFrontendChoreographies()` は引数なし。
+- バックエンドの `BackendChoreographyDependencies` に載るのは、引数を取る作り手だけ。1 つも無いドメインは、型に出さない。全部に無ければ、型を出さず、`createBackendChoreographies()` は引数なし。
+- 返り値の型は、書かない。プロダクトが、自分の表の型で受ける（`const map: FrontendChoreographiesMap = createFrontendChoreographies(context)`）。プロダクトの型を、道具は読み込まない。
+- 表は、ふつうの物の書き方（プロトタイプを持たない作りや、`Map` にしない）。
+
+## 4. 生成のファイルの形
+
+- 決まった 1 つの形で出す（字下げは空白 2 つ、ダブルクォート、セミコロン無し、末尾カンマ無し。行は、長くても折らない）。同じ定義からは、1 バイトも違わない（D-5）。
+- プロダクトは、`*.generated.ts` を、整形の検査から外す（道具は、プロダクトの整形の決まりを真似ない）。
+- 1 行めは、`// robustive scaffold が作る。手で直さない（作り直すと、消える）`。
+
+## 5. 権限の表
+
+人が中身を書く表（だれが始められるかは、人の判断）。道具は、**足りないユースケースの行だけ**を、全部 `false` で差し込む（ユーザーの決定）。「もうあるファイルは書き換えない」（SPEC 1.2 節）の、ただ 1 つの例外。
+
+```ts
+export const USECASE_AUTHORIZATION: UsecaseAuthorization = {
+  lending: {
+    // 会員と司書
+    borrowBook: { nobody: false, member: true, librarian: true },
+    // TODO: だれが始められるかを決める（robustive scaffold が足した行。初めは、だれにも許さない）
+    returnBook: { nobody: false, member: false, librarian: false }
+  }
+}
+```
+
+- **読むもの**: 同じファイルの `ActorKind`（物の書き方。鍵の並びが、行の鍵の並び）と、`USECASE_AUTHORIZATION`（物の書き方。型の注釈、`as const`、`satisfies` は、付いていてよい）。
+- **差し込む場所**: そのドメインの項目の、終わりの行のあと（閉じる括弧の前）。前の行の終わりに、カンマを足す。前の行と、その上の注釈の間には、割り込まない。ドメインが表に無ければ、表の終わりに、ドメインの項目を足す。足すユースケースが 2 つ以上なら、名前の順。
+- **足す行**: 上に、決まった注釈 `// TODO: だれが始められるかを決める（robustive scaffold が足した行。初めは、だれにも許さない）`。行は `<ユースケース>: { <種別>: false, … }` を 1 行で。100 桁を超えるなら、種別ごとに 1 行に折る（このファイルは、プロダクトの整形の検査の対象なので、Prettier の既定の形に寄せる。字下げは、空白 2 つずつ。末尾カンマ無し）。
+- **触らないもの**: 今ある行、注釈、並び、import、表のほかの文。足す所のほかは、1 バイトも変えない。
+- **定義に無いユースケースの行**は、消さない。`[INFO]: 定義に無いユースケースの行がある: <ドメイン>.<ユースケース>` と言う。
+- **差し込めないとき**（`ActorKind` か `USECASE_AUTHORIZATION` が、物の書き方で無い。広げる書き方 `...` や、計算した鍵がある。ドメインの値が、物の書き方で無い）: 書き換えず、`誤り: <道>: 権限の表に差し込めない（<理由>）。足りない行: <ドメイン>.<ユースケース>、…` と言って、終わりの符号を 1 にする。足りない行が無ければ、言わない。
+- **ファイルが無いとき**は、作らない（アクターの種別を、道具は知らない。案）。`[config required]: 権限の表のファイルが無い: <道>` と言う。
+- バックエンドが Java のとき、中立の形の読み手は、差し込んだあとの表を読む（Java の `UsecaseAuthorization` は、今までどおり、この表の写し）。
+
+## 6. Java の振る舞いの表
+
+`code.backend` が `"java"` のとき、道具が持つ層に作る（毎回、上書き）。前の決定（decisions/033 の 2: 登録の生成物は、作らない）を、改めた。
+
+```java
+package example.library.application.behaviors;
+
+/** ユースケースごとの依存から、振る舞いの表（R.Delegates）を組み立てる。robustive scaffold が作る（手で直さない） */
+public final class BehaviorDelegates {
+  private BehaviorDelegates() {}
+
+  /** ユースケースごとの、振る舞いに渡す依存（ドメインごとに入れ子） */
+  public record Deps(Lending lending) {
+    public record Lending(BorrowBookBehavior.Deps borrowBook, ReturnBookBehavior.Deps returnBook) {}
+  }
+
+  public static R.Delegates of(Deps deps) {
+    return new R.Delegates(
+        new R.Delegates.Lending(
+            () -> new BorrowBookBehavior(deps.lending().borrowBook()),
+            () -> new ReturnBookBehavior(deps.lending().returnBook())));
+  }
+}
+```
+
+- 載せるのは、`R.Delegates` に欄のあるユースケース（言語をまたぐユースケース）。並びは、`R.Delegates` と同じ。
+- 中立の形だけから作る（Java のソースを、読まない）。
+- **決まり**: 手で書く振る舞い `<Usecase>Behavior` は、入れ子の型 `Deps` と、`Deps` を 1 つ受ける public のコンストラクタを持つ（骨組みの形のまま）。依存が無ければ、`Deps` は空の record。規約の文（`rules/java.md`）に書く。
+- record の null の確かめ、import、整形は、`R.Delegates` の書き方に揃える。
+- プロダクトの組み立ての所は、`BehaviorDelegates.of(new BehaviorDelegates.Deps(…))` を呼ぶ。`R.Delegates` を手で組み立てても、よい（表を使うかは、プロダクトが選ぶ）。
+
+## 7. 標準出力
+
+TypeScript の節（`# frontend: TypeScript` か `# TypeScript`）のあとに、見出し `# Registry` の節を置く。
+
+```
+# Registry
+
+[rewrite]: src/domain/usecases/requirements.generated.ts
+[exists]: src/implementation/frontend-shared/choreographies.generated.ts
+[gen]: src/implementation/backend/choreographies.generated.ts
+[rewrite]: src/domain/actors/usecaseAuthorization.ts
+      [config required]: lending.returnBook: 全部 false で足した。だれが始められるかを決めること
+```
+
+- ファイルの並びは、1 節の表の順。ラベルは、無かったファイルを作れば `[gen]`、中身が変われば `[rewrite]`、変わらなければ `[exists]`。
+- 権限の表に足した行は、ファイルの行の下に、空白 6 つで字下げして、足した行ごとに `[config required]`（名前の順）。定義に無い行の `[INFO]` も、同じ字下げ。
+- Java の振る舞いの表は、`# backend: Java` の `(shared)` に、ほかの生成物と同じに出す。
+- 数の行（`[gen] N、…`）には、数えない。
+- **前の「登録が要る」の行（`[config required]: ユースケースの表、権限の表、<関数の名前…>`）は、やめる**（道具が登録するので）。
+- 誤りは、標準エラー。
+
+## 8. `check`
+
+- **生成の表**（`requirements.generated.ts`、2 つの `choreographies.generated.ts`）は、**ファイルがあれば**、今の定義とコードから作り直したものと比べる（規約の写しと、同じ考え。`scaffold` を使わないプロダクトを、落とさない）。違えば、`誤り: <道>: 登録の表が古い（robustive scaffold で作り直す）` で 1。
+- **権限の表**は、`requirements.generated.ts` があるときに、見る。行の足りないユースケースがあれば、`誤り: <道>: 権限の表に行が無い: <ドメイン>.<ユースケース>、…（robustive scaffold が足す）` で 1。
+- **Java の振る舞いの表**は、道具が持つ層として、今までの比べ（scaffold-java.md の 5 節）に入る。バックエンドが Java で、`code.definitions.requirements` を書かず、`requirements.generated.ts` が無ければ、`誤り: <道>: ユースケースの表が無い（robustive scaffold で作る）` で 1。
+- 書き換えない。
+
+## 9. プロダクトの側の直し（1 度だけ）
+
+1. `src/domain/usecases/index.ts` の `requirements` の定義を消し、`import { requirements } from "./requirements.generated"` に替える。
+2. フロントの表（`service.ts` の `createChoreographies`）を、`createFrontendChoreographies(context)` を呼ぶ形に替える。
+3. バックエンドの表（TypeScript なら `domainChoreographiesMap.ts`、Java なら `R.Delegates` の組み立て）を、`createBackendChoreographies(deps)`／`BehaviorDelegates.of(deps)` を呼ぶ形に替える。
+4. `*.generated.ts` を、整形の検査（`.prettierignore`）から外す。

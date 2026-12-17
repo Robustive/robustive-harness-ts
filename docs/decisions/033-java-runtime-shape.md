@@ -10,7 +10,7 @@ Java の実行の仕組みを、別のリポジトリ（robustive-java）が配�
 ## 決めたこと（ユーザー）
 
 1. **`R.Requirements` と `R.Delegates` は、ドメインごとに入れ子にする。**
-2. **入口の登録（`BehaviorRegistry`）と、口の束（`BehaviorDependencies`）は、作らない。**
+2. **入口の登録（`BehaviorRegistry`）と、口の束（`BehaviorDependencies`）は、作らない。** → 2026-12-17 に改めた（[036](036-registration-tables.md)。形を変えて、`BehaviorDelegates` を作る）。
 3. **印の場所の文字は、実行の仕組みが作る道の形にする。TypeScript の印も、同じ形に揃える。** `<ドメイン>.<ユースケース>.<コース>.<シーン>`。Java の入口は `<ドメイン>.<ユースケース>.endpoints.<コース>.<シーン>`。
 
 ## 比べた案

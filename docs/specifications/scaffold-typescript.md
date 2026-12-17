@@ -175,7 +175,6 @@ account
                 [G.アカウントが無い場合_システムはアカウントが無いことを伝える]: () => {
                   throw new Error("NotImplementedYet: …")
                 }
-        [config required]: ユースケースの表、権限の表、createBackendViewPublicProfileChoreography
 
 authentication
   ├─ refreshMobileTokens
@@ -185,7 +184,6 @@ authentication
   └─ signOut
         [gen]: src/implementation/shared/behaviors/authentication/signOut.behavior.ts
         [gen]: src/implementation/frontend-shared/choreographies/authentication/signOut.choreography.ts
-        [config required]: ユースケースの表、権限の表、createFrontendSignOutChoreography
 
 [gen] 4、[exists] 3、[missing] 1
 
@@ -211,7 +209,7 @@ authentication
 - 標準エラーの行（誤り、警告）は、変えない。
 
 - 道は、流したフォルダから見たもの。
-- 「登録が要る」の行（SPEC 8.6 節）: behavior を作ったユースケースには、`[config required]: ユースケースの表、権限の表、<作った choreography の関数の名前…>`。behavior がもうあって、choreography を作ったユースケースには、`[config required]: <作った choreography の関数の名前…>`。どちらも作らなければ（試験の骨組みだけを作ったときも）、出さない。並べる関数は、作った choreography のものだけ（上の例では、フロントの choreography は、もうあったので、並べない）。
+- 「登録が要る」の行は、やめた（2026-12-17。登録は、道具が作る。SPEC 8.8 節）。TypeScript の節のあとに、登録の表の節（`# Registry`）が続く（[registration-tables.md](registration-tables.md) の 7 節）。`[config required]` は、権限の表に足した行にだけ使う。
 - **フロントが関わらないユースケース**（SPEC 8.6 節の見分け方。主語は、設定の `subjects` を足した一覧で引く）のフロントの choreography は、次の形（`keys` の取り出しと `mutation` が無い。ほかは、ふつうの形と同じ）。フロントの試験の骨組みは、作らず、行も出さない。もうあるフロントの choreography は、`[exists]:` と言うだけ（足りないガワと「鍵が読めない」は、言わない）。
 
   ```ts

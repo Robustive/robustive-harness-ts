@@ -259,7 +259,7 @@ lending
 | 試験の骨組み（`<Usecase>BehaviorTest`） | `applicationTest/<base>/application/behaviors/<ドメイン>/` | 同上 |
 
 - 道具が持つ層は、頭に `// 生成物。手で直さない（robustive scaffold で作り直す）。定義: <定義のファイル>` を書く。整形の検査（Spotless など）の対象から外す前提で、道具が決まった形で出す。骨組みは、google-java-format の形に寄せて出す（行の幅 100。UTF-16 の単位で数える）。
-- 生成のフォルダの中の、道具が作らないファイルは、`scaffold` が消す。生成のフォルダの外は、消さない。前の版の入口の登録（`BehaviorRegistry`）と口の束（`BehaviorDependencies`）は、作らないので、生成のフォルダに残っていれば消える。
+- 生成のフォルダの中の、道具が作らないファイルは、`scaffold` が消す。生成のフォルダの外は、消さない。前の版の入口の登録（`BehaviorRegistry`）と口の束（`BehaviorDependencies`）は、作らないので、生成のフォルダに残っていれば消える。振る舞いの表（`BehaviorDelegates`。[registration-tables.md](registration-tables.md) の 6 節）は、道具が持つ層に作る（2026-12-17）。
 - **シーンの型**: ユースケースの sealed interface（実行の仕組みの `Scene` を継ぐ）の中に、コースの sealed interface（`Basics`、`Alternatives`、`Goals`。シーンの無いコースは出さない）と、シーンの record を並べる。名前は、定義の日本語のまま。
 - **コースの型**: `R.<ドメイン>.<ユースケース>.<コース>.<シーン>(値)` の、コースから先。`Robustive.UsecaseFactory<シーンの型, 指示>` を受けて持ち、シーンのあるコースごとに、フィールド（`basics` など）と、内側のクラス（`Basics` など）を置く。全部のシーン（フロントのシーンも、goals も）に、メソッドを置く（引数は record の部品、返り値は `Usecase<シーンの型, 指示>`、中身は `usecaseFactory.startingWith(new <Usecase>.<シーン>(…))`）。部品の名前が `usecaseFactory` のときは、`<Usecase>Courses.this.usecaseFactory` と書く。
 - **`R`**: 実行の仕組みの `Robustive` を継ぐ。言語をまたぐユースケースのあるドメインごとに、public final のフィールド（名前はドメインの名前、型は内側のクラス。名前はドメインの名前の頭を大文字に）。その中に、ユースケースごとの、コースの型のフィールド（public final）と、`register("<ドメイン>", "<ユースケース>", <Scenario の作り方>)` の結果のフィールド（private final の `UsecaseFactory<シーンの型, 指示> <ユースケース>Factory`。コースの型にも、同じものを渡す。コースの型のフィールドを全部並べたあとに、並べる。`UsecaseFactory` は、`Robustive` から継ぐ入れ子の型なので、読み込まずに書く）。並びは、定義の順。コンストラクタは、`R()`（`Requirements.plain()`）と `R(Requirements)`。

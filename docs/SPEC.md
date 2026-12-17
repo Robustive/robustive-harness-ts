@@ -1,6 +1,6 @@
 # robustive-harness-ts の仕様
 
-最終更新: 2026-12-17（scaffold の標準出力を、ドメインごとの木と、色の付いたラベルにした。8.6 節）
+最終更新: 2026-12-17（登録の表を、道具が作る（8.8 節）を足した）
 
 Robustive-ts の Scenes の定義から、ロバストネス図を作る CLI の、仕様と決定。「案」は、まだユーザーに確かめていない設計。「未確定」は、確かめるまで作らない所（10 節）。
 
@@ -803,8 +803,8 @@ robustive scaffold [<Scenes のファイル…>] [--config <ファイル>]
   - もうあるフロントの choreography には、足りないガワを言わず、「鍵が読めない」も言わない。
   - `システムは` で書いた定義では、見分けられないので、今までどおり（goals のガワつき）。
 - **フロントの choreography の、goals の鍵の読み方は、変えない**（ユーザーの決定）: 読むのは、`keys` の別名（`[G.X]`）だけ。素の名前の鍵（`X: () => …`）があるファイルは、「鍵が読めないので、足りないガワを言えない」と言って、見ない。鍵の書き方の決まり（4.9 節の決まり 2）を、behavior と choreography で、1 つに保つ。
-- **「登録が要る」は、behavior を作ったときに言う**（ユーザーの決定）: behavior を新しく作ったユースケースに、ユースケースの表、権限の表、作った choreography の関数の名前を言う。behavior がもうあって、choreography だけを作ったときは、その関数の名前だけ。試験の骨組みだけを作ったときは、言わない（道具は、登録の一覧を読まない。behavior が初めて作られることを、初めての雛形、と見る）。
-- **標準出力**（形は、ユーザーの決定。2026-12-17）: ドメインごとの木に、ユースケースごとの、作ったファイル（`[gen]`）、もうあったファイル（`[exists]`）、足りないガワ（`[missing]`）、登録が要るもの（`[config required]`）。ラベルには色を付け、ファイルの道は、端末のハイパーリンクにする（どちらも、標準出力が端末のときだけ）。並びは、ドメインとユースケースの名前の順、ファイルは上の表の順（D-5）。細かい形は [specifications/scaffold-typescript.md](specifications/scaffold-typescript.md) の 5 節。
+- **登録は、道具が作る**（ユーザーの決定。2026-12-17。8.8 節）。前の「登録が要る」の行（behavior を作ったときに、表と関数の名前を言う）は、やめた。
+- **標準出力**（形は、ユーザーの決定。2026-12-17）: ドメインごとの木に、ユースケースごとの、作ったファイル（`[gen]`）、もうあったファイル（`[exists]`）、足りないガワ（`[missing]`）。そのあとに、登録の表の節（`# Registry`。8.8 節）。ラベルには色を付け、ファイルの道は、端末のハイパーリンクにする（どちらも、標準出力が端末のときだけ）。並びは、ドメインとユースケースの名前の順、ファイルは上の表の順（D-5）。細かい形は [specifications/scaffold-typescript.md](specifications/scaffold-typescript.md) の 5 節。
 - **終わりの符号**: 0。使い方の誤りは 2。読めない定義は 1。
 - 同じ定義からは、1 バイトも違わない雛形を作る（D-5）。雛形の文は、決まった 1 つの形で出す（名前の長さで、折り方を変えない）。プロダクトの整形の決まりは、真似ない: 作ったあとに、プロダクトの整形の命令を流す（標準出力に、1 行で言う）。
 - 読むのは、今ある Scenes の読み手（4.1 節）。シーンの引数の型は、雛形に書かない（型は、`Behavior<Z>` から付く）。
@@ -830,7 +830,7 @@ robustive scaffold [<Scenes のファイル…>] [--config <ファイル>]
   - **`R.Requirements`**（ユースケースごとの、`Scenario` の作り方）と **`R.Delegates`**（ユースケースごとの、振る舞いの作り方。`usecaseFrom` に渡す）は、**ドメインごとに入れ子**にする（ユーザーの決定。`new R.Delegates(new R.Delegates.Lending(…), …)`。`R` の呼び方、Robustive-ts の `requirements` と、同じ並び。組み立てを、ドメインごとに分けられる）。
   - **`R` に、型の付いた `usecaseFrom` を作る**（ユーザーの決定。robustive-java の頼み）。`usecaseFrom(domain, usecase, course, sceneName, raw, R.Delegates)` が、`Optional<Usecase<?, ResponseDirective>>` を返す。名前で振り分け、そのユースケースの `Supplier` だけを呼び、型の付いたまま `set` する（実行の仕組みの `UsecaseFactory#usecaseFrom(course, sceneName, raw)` を使う）。HTTP の層は、指示の型を、実行時に確かめなくてよい。名前から `Usecase` を作る口は、これだけ（実行の仕組みの、型の無い口と `DelegateProvider` は、robustive-java の `819981d` で消えた）。
   - **`R.Delegates` は、ただの record**（`delegateFor` を作らない。ユーザーの決定）。`R` の `usecaseFrom` にだけ渡す。振り分けの表は、`usecaseFrom` の 1 つ。
-  - **入口の登録（`BehaviorRegistry`）と、口の束（`BehaviorDependencies`）は、作らない**（ユーザーの決定。`R.Delegates` が、名前から振る舞いを作る役を持つ。プロダクトの組み立ての所が、`R.Delegates` を手で書く。書き忘れは、コンパイルで落ちる）。
+  - **振る舞いの表（`BehaviorDelegates`）を、道具が持つ層に作る**（ユーザーの決定。2026-12-17。8.8 節。前の決定「登録の生成物は、作らない」を、改めた。[decisions/036](decisions/036-registration-tables.md)）。ユースケースごとの依存（`<Usecase>Behavior.Deps`）を並べた record から、`R.Delegates` を組み立てる。手で書く振る舞いは、入れ子の型 `Deps` と、`Deps` を 1 つ受けるコンストラクタを持つ（骨組みの形。規約）。前の版の `BehaviorRegistry` と `BehaviorDependencies` は、作らない。
   - **振る舞いの枠**は、実行の仕組みの `ScenarioDelegate` を実装する。アクターは、コンストラクタで持たず、`next` と `entry` の引数で受けて、シーンごとのメソッドに渡す。**設定の `code.java.actorType`（プロダクトのアクターの型の、パッケージつきの名前）を書けば、枠が、その型に狭めてから渡す**（ユーザーの決定。robustive-java-poc の頼み。違う型のアクターなら `IllegalStateException`）。書かなければ、実行の仕組みの `Actor` のまま渡す（手で書く側が、見分ける）。**`authorize` は final**（ユーザーの決定）で、`actor.isAuthorizedTo(domain, usecase)`。権限の確かめを、手で書く側が、上書きで外せない。入口の値の読み手（`入口の値_<シーン>`）は、今までどおり、枠が持つ（案）。
   - ユースケースの一覧（`UsecaseCatalog`）と権限の表（`UsecaseAuthorization`）は、ドメインとユースケースの名前の文字で引く（案。試作の、名前の組の型は、実行の仕組みに無い）。
 - **設定の欄**（案）:
@@ -839,7 +839,7 @@ robustive scaffold [<Scenes のファイル…>] [--config <ファイル>]
 code: {
   backend: "java",
   definitions: {
-    requirements: "src/domain/usecases/index.ts",
+    requirements: "src/domain/usecases/requirements.generated.ts", // 既定は、道具が作る表（8.8 節）
     directive: "src/domain/usecases/directive.ts",
     authorization: "src/domain/actors/usecaseAuthorization.ts"
   },
@@ -857,6 +857,26 @@ code: {
 ```
 
 - 図は、TypeScript の線と、Java の線（4.11 節）を、足し合わせて作る。
+
+### 8.8 登録の表を、道具が作る（ユーザーの決定。細かい所は、案）
+
+雛形を、プロダクトが使えるようにするための一覧（登録の表）を、`scaffold` が作る。人が、行を写さない。形、差し込みの手順、言う文は [specifications/registration-tables.md](specifications/registration-tables.md)。根拠は [decisions/036](decisions/036-registration-tables.md)。
+
+| 表 | ファイル | 扱い |
+| --- | --- | --- |
+| ユースケースの表（`requirements`） | 設定の `usecases` のフォルダの直下の `requirements.generated.ts` | 毎回、作り直す |
+| フロントの choreography の表 | `code.frontendChoreographies` の親のフォルダの `choreographies.generated.ts` | 毎回、作り直す |
+| バックエンドの choreography の表（バックエンドが TypeScript） | `code.backendChoreographies` の親のフォルダの `choreographies.generated.ts` | 毎回、作り直す |
+| 権限の表（`USECASE_AUTHORIZATION`） | `code.definitions.authorization`（既定は `src/domain/actors/usecaseAuthorization.ts`） | 足りない行だけを、全部 `false` で差し込む |
+| 振る舞いの表（バックエンドが Java） | 生成のフォルダの `BehaviorDelegates.java`（8.7 節） | 毎回、作り直す |
+
+- **置き場と名前は、決まり**。設定の欄は、足さない。プロダクトは、生成のファイルを読み込む形に、1 度だけ直す。
+- **並びは、ドメインも、ユースケースも、名前の順**。載せるのは、ドメインのあるユースケースの全部（`scaffold` に Scenes のファイルを渡しても、表は全部で作り直す）。
+- **choreography の作り手の引数の数を、道具が読んで、書き分ける**（0 なら、引数なしで呼ぶ）。
+- **権限の表は、「もうあるファイルは書き換えない」（1.2 節）の、ただ 1 つの例外**。道具がするのは、表に無いユースケースの行を、全部 `false` で足すことだけ。今ある行、注釈、並びには、触らない。足した行には、決まった注釈（`// TODO: …`）を付け、標準出力に `[config required]` で言う（中身は、人が決める）。定義に無い行は、消さずに言う。差し込めない書き方なら、書き換えずに、足りない行を言って 1。ファイルが無ければ、作らない（案）。
+- **生成のファイルは、決まった 1 つの形**で出す。プロダクトは、`*.generated.ts` を、整形の検査から外す。
+- **`check`**: 生成の表は、ファイルがあれば、作り直したものと比べ、違えば 1（`scaffold` を使わないプロダクトを、落とさない。規約の写しと同じ）。権限の表は、ユースケースの表の生成のファイルがあるときに見て、行が足りなければ 1。Java の振る舞いの表は、道具が持つ層の比べ（8.7 節）に入る。
+- バックエンドが Java のとき、中立の形の読み手が読むユースケースの一覧（`code.definitions.requirements`）の既定は、生成の `requirements.generated.ts`。Java の `R` と `UsecaseCatalog` の並びも、名前の順になる。
 
 ## 9. エディタ（あとの段）
 

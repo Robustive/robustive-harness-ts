@@ -41,3 +41,4 @@
 | [033](033-java-runtime-shape.md) | Java の雛形を、実行の仕組み（robustive-java）の形に合わせる。印の文字を、言語で揃える | 1.2 節、8.4 節、8.7 節 |
 | [034](034-scenes-as-values.md) | 定義は、値で書く形（Robustive-ts 1.3.0 から）だけを読む | 4.1 節 |
 | [035](035-environments.md) | 画面のまとまりごとの図は、1 つの設定のファイルの environment で作る | 8.2.1 節 |
+| [036](036-registration-tables.md) | 画面のまとまりごとの図は、1 つの設定のファイルの environment で作る | 8.2.1 節 |
