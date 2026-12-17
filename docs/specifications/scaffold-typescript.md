@@ -209,6 +209,31 @@ authentication
 - **整形の案内**: ファイルを 1 つでも作ったときだけ、数の行の次に、`[INFO]: 作ったファイルに、プロダクトの整形の命令（Prettier など）を流してください（雛形は、決まった 1 つの形で出すため）`（前の `STEP2:` の行。見出しの形にしたので、`STEP1:`、`STEP2:` は、やめた）。
 - 標準エラーの行（誤り、警告）は、変えない。
 
+- 道は、流したフォルダから見たもの。
+- 「登録が要る」の行（SPEC 8.6 節）: behavior を作ったユースケースには、`登録が要る: ユースケースの表、権限の表、<作った choreography の関数の名前…>`。behavior がもうあって、choreography を作ったユースケースには、`登録が要る: <作った choreography の関数の名前…>`。どちらも作らなければ（試験の骨組みだけを作ったときも）、出さない。並べる関数は、作った choreography のものだけ（上の例では、フロントの choreography は、もうあったので、並べない）。
+- **フロントが関わらないユースケース**（SPEC 8.6 節の見分け方。主語は、設定の `subjects` を足した一覧で引く）のフロントの choreography は、次の形（`keys` の取り出しと `mutation` が無い。ほかは、ふつうの形と同じ）。フロントの試験の骨組みは、作らず、行も出さない。もうあるフロントの choreography は、`もうある:` と言うだけ（足りないガワと「鍵が読めない」は、言わない）。
+
+  ```ts
+  export function createFrontendReplyAsChatMasterChoreography(
+    _context: FrontendChoreographyContext
+  ): () => Choreography<
+    "messaging",
+    "replyAsChatMaster",
+    ReplyAsChatMasterScenes,
+    ResponseDirective
+  > {
+    return () => ({
+      behavior: createReplyAsChatMasterBehavior({
+        frontend: {},
+        backend: notImplemented<ReplyAsChatMasterDependencies["backend"]>()
+      })
+    })
+  }
+  ```
+
+  読み込みと、引数の形は、ふつうのフロントの choreography の雛形（3 節）から、`mutation` と `keys` に要るもの（`R`、`Mutation` の読み込み、`keys` の取り出しの行、`mutation`）を除いたもの。上は、関数の所だけ（読み込みは、省いた）。シーンが 1 つも無いユースケースは、フロントが関わらない、とは見ない（ふつうの形）。どのファイルに足すかは、プロダクトの規約の文に任せる（道具は、登録の一覧の場所を知らない）。
+- 終わりに、数のまとめを 1 行（作ったファイルの数、もうあったファイルの数、足りないガワの数）。
+
 ## 6. 足りないガワの見つけ方
 
 - behavior: そのファイルの中の、そのユースケースの鍵（`R.<d>.<u>.keys` から取り出した別名の `[B.X]`、`[A.X]`。図の読み手と同じ読み方。4.3 節）に無い、basics と alternatives のシーン。
