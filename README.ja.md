@@ -318,7 +318,7 @@ code: {
 - **フロントが関わらないユースケース**（主語が `バックエンド` と、`ユーザ` のほかのアクター（`サービス` など。設定の `subjects` で足したものも）のシーンだけのもの）は、フロントの choreography を、behavior を返すだけの形で作り（`mutation` と `keys` の取り出しが無い）、フロントの試験の骨組みは作りません。もうあるフロントの choreography は、「もうある」と言うだけです。`システムは…` のシーンがあれば、見分けられないので、ふつうの形です。
 - **もうあるファイルは、書き換えません。** behavior がもうあれば、鍵（`[B.X]`、`[A.X]`）の無いシーンのガワを、フロントの choreography がもうあれば、鍵（`[G.X]`）の無い goals の `mutation` のガワを、標準出力に言います。鍵が読めない書き方のファイルは、言えないことを 1 行で言います。
 - 試験の `describe` と `it.todo` の文は、シナリオの全部のシーンの名前が英語なら、英語です。
-- 雛形は、決まった 1 つの形で出します（同じ定義からは、1 バイトも違いません）。プロダクトの整形の決まりは真似ないので、作ったあとに、プロダクトの整形の命令（Prettier など）を流してください。
+- 雛形は、決まった 1 つの形で出します（同じ定義からは、1 バイトも違いません）。プロダクトの整形の決まりは真似ないので、作ったあとに、プロダクトの整形の命令（Prettier など）を流してもかまいません（任意です。生成のフォルダの中の Java と、中立の形は、整形しません）。
 
 ```text
 # TypeScript
@@ -337,10 +337,11 @@ account
         [config required]: ユースケースの表、権限の表、createBackendViewPublicProfileChoreography
 
 [gen] 4、[exists] 1、[missing] 1
-[INFO]: 作ったファイルに、プロダクトの整形の命令（Prettier など）を流してください（雛形は、決まった 1 つの形で出すため）
+
+[INFO]: You may reformat the generated code with your project's formatter (e.g. Prettier). This is optional.
 ```
 
-標準出力は、見出し（`# TypeScript`。バックエンドが Java なら `# frontend: TypeScript`）のあとの、ドメインごとの木です（ドメインとユースケースは、名前の順。ファイルは、上の表の順）。もうあるファイルも、全部出します。行の頭のラベルは、`[gen]`（作った。緑）、`[exists]`（もうある。グレー）、`[missing]`（足りないガワ。赤）、`[config required]`（登録が要る。赤）、`[INFO]`（知らせ。鍵が読めないときなど。グレー）です。色は、標準出力が端末で、`NO_COLOR` が無いときだけ付けます（`check` と同じ）。そのときは、ラベルのあとのファイルの道を、端末のハイパーリンク（OSC 8。押すと `file://` の絶対の道を開く）にします。ファイルやパイプに流すときは、色もリンクも無い、ただの文字です。終わりに、数のまとめ（`[gen]` 作った、`[exists]` もうあった、`[missing]` 足りないガワ。ラベルの色は同じ）と、作ったファイルがあれば、整形の案内（`[INFO]: 作ったファイルに、プロダクトの整形の命令（Prettier など）を流してください…`）を、1 行ずつ言います。
+標準出力は、見出し（`# TypeScript`。バックエンドが Java なら `# frontend: TypeScript`）のあとの、ドメインごとの木です（ドメインとユースケースは、名前の順。ファイルは、上の表の順）。もうあるファイルも、全部出します。行の頭のラベルは、`[gen]`（作った。緑）、`[exists]`（もうある。グレー）、`[missing]`（足りないガワ。赤）、`[config required]`（登録が要る。赤）、`[INFO]`（知らせ。鍵が読めないときなど。グレー）です。色は、標準出力が端末で、`NO_COLOR` が無いときだけ付けます（`check` と同じ）。そのときは、ラベルのあとのファイルの道を、端末のハイパーリンク（OSC 8。押すと `file://` の絶対の道を開く）にします。ファイルやパイプに流すときは、色もリンクも無い、ただの文字です。終わりに、数のまとめ（`[gen]` 作った、`[exists]` もうあった、`[missing]` 足りないガワ。ラベルの色は同じ）を 1 行で言います。雛形（TypeScript のファイルか、Java の骨組み）を 1 つでも作ったときは、出力のいちばん終わりに、空行を 1 つ置いて、整形の案内（`[INFO]: You may reformat the generated code …`。整形は任意）を出します。バックエンドが Java なら、生成のフォルダの中のファイルと `contract/scenes.json` は整形しないように（`check` が 1 バイトずつ比べるので）、という 2 行めが続きます。
 
 | 終わりの符号 | 意味 |
 | --- | --- |
@@ -403,6 +404,9 @@ lending
       [delete]: java/domain/src/generated/java/…/Old.java
 
 [gen] 2、[exists] 4、[delete] 1、[scaffold] 1
+
+[INFO]: You may reformat the generated code with your project's formatter (e.g. Prettier). This is optional.
+        Do not reformat files under the generated folders or contract/scenes.json: `robustive check` compares them byte for byte.
 ```
 
 ```ts

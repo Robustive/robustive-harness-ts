@@ -63,7 +63,9 @@ import {
   isFrontendLess,
   contractNoticeLines,
   formatJavaBackend,
+  formatNotice,
   formatScaffold,
+  scaffoldCounts,
   missingShells,
   type JavaFileReport,
   scaffoldFileLine,
@@ -2221,7 +2223,14 @@ function runScaffold(args: readonly string[], io: Io): number {
     url: (p) => pathToFileURL(resolve(p)).href
   }
   io.stdout(formatScaffold(results, style, java !== null))
-  if (java !== null) code = Math.max(code, scaffoldJava(java, named, style, io))
+  let scaffolded = scaffoldCounts(results).created
+  if (java !== null) {
+    const done = scaffoldJava(java, named, style, io)
+    code = Math.max(code, done.code)
+    scaffolded += done.scaffolded
+  }
+  // 雛形（TypeScript の側の [gen] か、Java の [scaffold]）を 1 つでも作ったら、出力の終わりに、整形の案内
+  if (scaffolded > 0) io.stdout(formatNotice(java !== null, style))
   return code
 }
 
@@ -2359,7 +2368,12 @@ function reportStrayJava(
  * 上書き（生成のフォルダの要らないファイルは消す）→ 無い骨組みだけ作る。中立の形は 1 つなので、名指ししても、全部の
  * ユースケースで作る
  */
-function scaffoldJava(java: JavaSetting, named: boolean, style: ScaffoldStyle, io: Io): number {
+function scaffoldJava(
+  java: JavaSetting,
+  named: boolean,
+  style: ScaffoldStyle,
+  io: Io
+): { readonly code: number; readonly scaffolded: number } {
   // TypeScript の側の出力との間に、空行を 1 つ。見出しのあとに、空行を 1 つ（scaffold-java.md の 4.3）
   io.stdout("\n# Usecase API Contract\n\n")
   if (named) {
@@ -2368,7 +2382,7 @@ function scaffoldJava(java: JavaSetting, named: boolean, style: ScaffoldStyle, i
     )
   }
   const text = contractTextOf(java, io)
-  if (text === null) return 1
+  if (text === null) return { code: 1, scaffolded: 0 }
   const contractPath = join(java.root, java.target.contractFile)
   const shown = java.pathOf(java.target.contractFile)
   const before = existsSync(contractPath) ? readFileSync(contractPath, "utf8") : null
@@ -2380,13 +2394,13 @@ function scaffoldJava(java: JavaSetting, named: boolean, style: ScaffoldStyle, i
       writeFileSync(contractPath, text, "utf8")
     } catch (e) {
       io.stderr(`誤り: ${shown}: 書けない（${errorCode(e)}）\n`)
-      return 1
+      return { code: 1, scaffolded: 0 }
     }
     io.stdout(`${scaffoldFileLine(before === null ? "gen" : "rewrite", shown, style)}\n`)
   }
   // Java は、書いた中立の形を、ファイルから読み直したものだけから作る（SPEC 8.7 節）
   const built = javaFilesOf(java, readFileSync(contractPath, "utf8"), io)
-  if (built === null) return 1
+  if (built === null) return { code: 1, scaffolded: 0 }
   // 知らせのあるユースケースだけの木（入口がまだ無い）。無ければ、木は出さない
   const notices = contractNoticeLines(
     usecasesWithoutEntries(built.contract).map((label) => ({
@@ -2401,7 +2415,7 @@ function scaffoldJava(java: JavaSetting, named: boolean, style: ScaffoldStyle, i
     applied = applyJavaFiles(java.root, java.target.layout, java.target.basePackage, built.files)
   } catch (e) {
     io.stderr(`誤り: Java のファイルを書けない（${errorCode(e)}）\n`)
-    return 1
+    return { code: 1, scaffolded: 0 }
   }
   // `# backend: Java`（scaffold-java.md の 4.3）: 変わらなかったファイルも、[exists] で全部出す。どのユースケースの
   // ファイルかは、書き手が付けたもの（道の文字から当てない）
@@ -2414,7 +2428,7 @@ function scaffoldJava(java: JavaSetting, named: boolean, style: ScaffoldStyle, i
   }))
   const backend = formatJavaBackend(reports, applied.removed.map(java.pathOf), style)
   io.stdout(`\n# backend: Java\n\n${backend.join("\n")}\n`)
-  return reportStrayJava(java, applied, io) ? 1 : 0
+  return { code: reportStrayJava(java, applied, io) ? 1 : 0, scaffolded: applied.created.length }
 }
 
 /**

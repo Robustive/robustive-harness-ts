@@ -164,7 +164,7 @@ describe("フロントのサービス: account.viewPublicProfile", () => {
 形は、ユーザーの決定（2026-12-17）。見出しで分け、ドメインごとの木に、色の付いたラベルを置く。
 
 ```
-# frontend: TypeScript
+# TypeScript
 
 account
   └─ viewPublicProfile

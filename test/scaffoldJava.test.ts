@@ -1047,6 +1047,10 @@ describe("上書きは持ち主で分ける（道具が持つ層は毎回、手�
         "",
         // 数えるのは Java のファイルだけ（中立の形は数えない）。[exists] は、出した [exists] の行の数
         "[gen] 1、[exists] 23、[delete] 1、[scaffold] 1",
+        // 骨組みを作ったので、出力の終わりに、空行を 1 つ置いて、整形の案内（2 行めは、[INFO]: のあとに揃える）
+        "",
+        "[INFO]: You may reformat the generated code with your project's formatter (e.g. Prettier). This is optional.",
+        "        Do not reformat files under the generated folders or contract/scenes.json: `robustive check` compares them byte for byte.",
         ""
       ].join("\n")
     )
@@ -1081,9 +1085,11 @@ describe("上書きは持ち主で分ける（道具が持つ層は毎回、手�
     expect(link(shown(d, "contract/scenes.json"))).toContain(
       `file://${resolve(d, "contract/scenes.json")}`
     )
-    // 変わっていない中立の形は [exists]（グレー）
+    expect(out).toContain(`\n\n${paint("90", "[INFO]")}: You may reformat the generated code`)
+    // 変わっていない中立の形は [exists]（グレー）。雛形を作らなければ、整形の案内は出さない
     const again = ioOf(d)
     expect(run(["scaffold"], { ...again.io, color: true })).toBe(0)
+    expect(again.out()).not.toContain("You may reformat")
     expect(again.out()).toContain(
       `\n${paint("90", "[exists]")}: ${link(shown(d, "contract/scenes.json"))}\n`
     )

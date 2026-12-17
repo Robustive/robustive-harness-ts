@@ -456,8 +456,8 @@ export const typescriptHeading = (javaBackend: boolean): string =>
 
 /**
  * 標準出力の文（scaffold-typescript.md の 5 節）。見出し、空行、ドメインごとの木（ファイルは SCAFFOLD_KINDS の順）。
- * ユースケースの下に、作ったファイル、もうあったファイル、足りないガワ、登録が要るもの。木のあとに空行、数の行と、
- * （作ったファイルがあれば）整形の案内
+ * ユースケースの下に、作ったファイル、もうあったファイル、足りないガワ、登録が要るもの。木のあとに空行と、数の行
+ * （整形の案内は、出力の終わりに、formatNotice で出す）
  */
 export function formatScaffold(
   results: readonly ScaffoldUsecaseResult[],
@@ -476,12 +476,23 @@ export function formatScaffold(
   lines.push(
     `${scaffoldLabel("gen", style)} ${counts.created}、${scaffoldLabel("exists", style)} ${counts.existing}、${scaffoldLabel("missing", style)} ${counts.missing}`
   )
-  if (counts.created > 0) {
+  return `${lines.join("\n")}\n`
+}
+
+/**
+ * 整形の案内（scaffold-typescript.md の 5 節）。雛形を 1 つでも作ったときに、出力のいちばん終わりに、空行を 1 つ置いて出す
+ * （空行を含む）。バックエンドが Java なら、生成物と中立の形を整形しないことを、2 行めに足す（`[INFO]: ` のあとに揃える）
+ */
+export function formatNotice(javaBackend: boolean, style: ScaffoldStyle): string {
+  const lines = [
+    `${scaffoldLabel("INFO", style)}: You may reformat the generated code with your project's formatter (e.g. Prettier). This is optional.`
+  ]
+  if (javaBackend) {
     lines.push(
-      `${scaffoldLabel("INFO", style)}: 作ったファイルに、プロダクトの整形の命令（Prettier など）を流してください（雛形は、決まった 1 つの形で出すため）`
+      `${" ".repeat("[INFO]: ".length)}Do not reformat files under the generated folders or contract/scenes.json: \`robustive check\` compares them byte for byte.`
     )
   }
-  return `${lines.join("\n")}\n`
+  return `\n${lines.join("\n")}\n`
 }
 
 /** 入口がまだ無いユースケース（scaffold-java.md の 4.2、4.3） */

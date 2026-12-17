@@ -324,7 +324,7 @@ code: {
 - **A use case the frontend doesn't take part in** (only scenes whose subject is `バックエンド`/backend or an actor other than `ユーザ`/user, such as `サービス` or actors added in `subjects`) gets a frontend choreography that only returns the behavior (no `mutation`, no `keys`), and no frontend test skeleton. An existing frontend choreography for it is only reported as existing. If any scene says `システムは…`, the tool can't tell, so it uses the usual form.
 - **Existing files are never rewritten.** If the behavior already exists, the tool prints the shells for scenes that have no key (`[B.X]`, `[A.X]`) in it; if the frontend choreography exists, it prints the `mutation` shells for goals that have no key (`[G.X]`). For a file whose keys it can't read, it says so in one line.
 - The `describe` and `it.todo` text in the tests is English when every scene name in the scenario is English.
-- Skeletons are written in one fixed form (the same definitions always give byte-for-byte identical output). The tool doesn't imitate your formatter's rules, so run your product's formatter (Prettier and so on) afterwards.
+- Skeletons are written in one fixed form (the same definitions always give byte-for-byte identical output). The tool doesn't imitate your formatter's rules; you may run your product's formatter (Prettier and so on) afterwards (optional; don't reformat the generated Java folders or the contract).
 
 ```text
 # TypeScript
@@ -343,10 +343,11 @@ account
         [config required]: ユースケースの表、権限の表、createBackendViewPublicProfileChoreography
 
 [gen] 4、[exists] 1、[missing] 1
-[INFO]: 作ったファイルに、プロダクトの整形の命令（Prettier など）を流してください（雛形は、決まった 1 つの形で出すため）
+
+[INFO]: You may reformat the generated code with your project's formatter (e.g. Prettier). This is optional.
 ```
 
-Standard output is a heading (`# TypeScript`, or `# frontend: TypeScript` when the backend is Java) followed by a tree per domain (domains and use cases in name order; files in the order of the table above). Existing files are listed too. The label at the head of each line is `[gen]` (created; green), `[exists]` (already there; gray), `[missing]` (missing shells; red; `足りない goals（mutation に足す）` means "missing goals (add to mutation)"), `[config required]` (needs registering: the use case table, the permission table, and the created functions; red), or `[INFO]` (a notice, such as keys that can't be read; gray). Colors are used only when standard output is a terminal and `NO_COLOR` is not set (the same rule as `check`); then the file path after each label is also a terminal hyperlink (OSC 8) to its absolute `file://` path. Written to a file or a pipe, the output is plain text with no colors or links. The summary line counts created files (`[gen]`), files already there (`[exists]`), and missing shells (`[missing]`), with the same colors, and, when files were created, an `[INFO]: 作ったファイルに、プロダクトの整形の命令（Prettier など）を流してください…` line asks you to run your product's formatter.
+Standard output is a heading (`# TypeScript`, or `# frontend: TypeScript` when the backend is Java) followed by a tree per domain (domains and use cases in name order; files in the order of the table above). Existing files are listed too. The label at the head of each line is `[gen]` (created; green), `[exists]` (already there; gray), `[missing]` (missing shells; red; `足りない goals（mutation に足す）` means "missing goals (add to mutation)"), `[config required]` (needs registering: the use case table, the permission table, and the created functions; red), or `[INFO]` (a notice, such as keys that can't be read; gray). Colors are used only when standard output is a terminal and `NO_COLOR` is not set (the same rule as `check`); then the file path after each label is also a terminal hyperlink (OSC 8) to its absolute `file://` path. Written to a file or a pipe, the output is plain text with no colors or links. The summary line counts created files (`[gen]`), files already there (`[exists]`), and missing shells (`[missing]`), with the same colors. When any skeleton was created (a TypeScript file or a Java skeleton), the very end of the output has a blank line and an `[INFO]: You may reformat the generated code …` line (formatting is optional). With a Java backend, a second line follows: don't reformat files under the generated folders or `contract/scenes.json`, because `check` compares them byte for byte.
 
 | Exit code | Meaning                                                                                                        |
 | --------- | -------------------------------------------------------------------------------------------------------------- |
@@ -409,6 +410,9 @@ lending
       [delete]: java/domain/src/generated/java/…/Old.java
 
 [gen] 2、[exists] 4、[delete] 1、[scaffold] 1
+
+[INFO]: You may reformat the generated code with your project's formatter (e.g. Prettier). This is optional.
+        Do not reformat files under the generated folders or contract/scenes.json: `robustive check` compares them byte for byte.
 ```
 
 ```ts

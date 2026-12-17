@@ -319,8 +319,9 @@ describe("robustive scaffold（SPEC 8.6 節）", () => {
         register("order", last),
         "",
         "[gen] 15、[exists] 0、[missing] 0",
-        // 作ったファイルがあれば、数の行の次に、整形の案内
-        "[INFO]: 作ったファイルに、プロダクトの整形の命令（Prettier など）を流してください（雛形は、決まった 1 つの形で出すため）",
+        // 雛形を作ったら、出力の終わりに、空行を 1 つ置いて、整形の案内（バックエンドが TypeScript なら 1 行）
+        "",
+        "[INFO]: You may reformat the generated code with your project's formatter (e.g. Prettier). This is optional.",
         ""
       ].join("\n")
     )
@@ -548,7 +549,8 @@ export function createOrderBehavior() {
         // 試験の骨組みだけを作ったときは、「登録が要る」を言わない
         ``,
         `[gen] 1、[exists] 4、[missing] 3`,
-        `[INFO]: 作ったファイルに、プロダクトの整形の命令（Prettier など）を流してください（雛形は、決まった 1 つの形で出すため）`,
+        ``,
+        `[INFO]: You may reformat the generated code with your project's formatter (e.g. Prettier). This is optional.`,
         ``
       ].join("\n")
     )

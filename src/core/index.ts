@@ -205,6 +205,7 @@ export {
   behaviorText,
   contractNoticeLines,
   formatJavaBackend,
+  formatNotice,
   formatScaffold,
   frontendChoreographyName,
   frontendChoreographyText,
