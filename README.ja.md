@@ -162,6 +162,7 @@ resolved 0、deviated 0、regressed 0、unchanged 1、まだ書いていない 1
 - 1 行めは、印（`<!-- robustive: この目次は、visualize と update が作る。手で直さない -->`）です。印の無い `README.md` がもうあれば、人の文書として、書き換えずに警告します。
 - 頭に、誤り（赤）のまとめ、次に、読めなかった式の節「警告（数）」、そのあと、ユースケースごとの表（`| 図 | 誤り | 作成 | ブランチ | コミット |`）です。作成、ブランチ、コミットは、その図を作った日時と、元になったブランチとハッシュです（中身が変わった図の行だけを書き換えます）。
 - `check` は、目次の「警告」の節を、読めなかった式の基準にします。
+- 目次の警告のファイルの道は、目次のフォルダから見た道（`../../src/…`。機械によらず、同じ文）です。`check`、`visualize`、`update` が端末に出す違いの行では、流したフォルダから見た道（`src/…`）で言います。
 - 図が多いときは、ドメインなどのフォルダに分けて流し（`--out <根>/<フォルダ>`）、`--root <根>` を付けると、根に、全体の目次も作ります（`robustive visualize <Scenes のファイル…> --source src --out docs/robustness-diagrams/arrangement --root docs/robustness-diagrams`）。
 
 細かい決まりは [docs/specifications/toc.md](docs/specifications/toc.md) にあります。

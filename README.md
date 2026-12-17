@@ -168,6 +168,7 @@ Besides the diagrams, `visualize` and `update` write an index (`README.md`) to t
 - The first line is a marker (`<!-- robustive: この目次は、visualize と update が作る。手で直さない -->`, "this index is written by visualize and update; do not edit by hand"). If a `README.md` without the marker already exists, the tool treats it as a person's document, leaves it alone, and warns.
 - The index starts with a summary of errors (red marks), then a section `警告（N）` ("warnings (N)") for unread scene expressions, then a table per use case (`| 図 | 誤り | 作成 | ブランチ | コミット |`: diagram, errors, created, branch, commit). Created, branch, and commit are when the diagram was made and the branch and hash it was made from (only rows for diagrams whose contents changed are rewritten).
 - `check` uses the index's warnings section as the baseline for unread scene expressions.
+- In the index, the file paths of the warnings are relative to the index's folder (`../../src/…`), so the text is the same on every machine. The difference lines that `check`, `visualize`, and `update` print show the paths relative to the folder you ran the command from (`src/…`).
 - When you have many diagrams, run the tool per folder (such as per domain) with `--out <root>/<folder>`, and add `--root <root>` to also write an overall index at the root (`robustive visualize <scenes-file…> --source src --out docs/robustness-diagrams/arrangement --root docs/robustness-diagrams`).
 
 The detailed rules are in [docs/specifications/toc.md](docs/specifications/toc.md) (Japanese).

@@ -9,7 +9,7 @@ import {
   writeFileSync
 } from "node:fs"
 import { tmpdir } from "node:os"
-import { join, relative } from "node:path"
+import { join, relative, sep } from "node:path"
 import { afterAll, describe, expect, it } from "vitest"
 import { run, type Io } from "../src/command.js"
 import { ROOT } from "./helpers.js"
@@ -189,7 +189,12 @@ final class LoanReplies {
     const r = ioOf(d)
     expect(run(["check"], r.io)).toBe(1)
     expect(r.out()).toContain(
-      "regressed  borrowBook\n  regressed  読めなかった式: goals/フロントエンドは貸し出しを表示する — ../../java/application/src/main/java/example/library/application/behaviors/lending/LoanReplies.java（振る舞いのクラスの外）"
+      `regressed  borrowBook\n  regressed  読めなかった式: goals/フロントエンドは貸し出しを表示する — ${relative(
+        process.cwd(),
+        join(d, MAIN, "lending/LoanReplies.java")
+      )
+        .split(sep)
+        .join("/")}（振る舞いのクラスの外）`
     )
     expect(r.err()).toContain(
       `読めなかった、シーンを作る式（1）:\n  ${relative(process.cwd(), join(d, MAIN, "lending/LoanReplies.java"))}:8: borrowBook: goals/フロントエンドは貸し出しを表示する — 振る舞いのクラス（BorrowBookBehavior extends BorrowBookBehaviorBase）の外\n    直し方: BorrowBookBehavior の、シーンのメソッドの中か、そこから呼ぶ、同じクラスのメソッドの中に移す\n`

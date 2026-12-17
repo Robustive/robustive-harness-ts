@@ -381,8 +381,12 @@ function contentLines(base: Content, cur: Content): Line[] {
   return lines
 }
 
-/** 警告の増減（同じ文は、数で比べる） */
-function warningLines(base: readonly string[], cur: readonly string[]): Line[] {
+/** 警告の増減（同じ文は、数で比べる）。比べるのと並べるのは、目次の文で。出す文だけを、shown で変える */
+function warningLines(
+  base: readonly string[],
+  cur: readonly string[],
+  shown: (warning: string) => string
+): Line[] {
   const count = (list: readonly string[]): Map<string, number> => {
     const m = new Map<string, number>()
     for (const w of list) m.set(w, (m.get(w) ?? 0) + 1)
@@ -398,7 +402,7 @@ function warningLines(base: readonly string[], cur: readonly string[]): Line[] {
         label: diff > 0 ? "regressed" : "resolved",
         kind: 6,
         id: text,
-        text: `読めなかった式: ${text}`
+        text: `読めなかった式: ${shown(text)}`
       })
     }
   }
@@ -406,7 +410,10 @@ function warningLines(base: readonly string[], cur: readonly string[]): Line[] {
 }
 
 /** 1 つのユースケースを比べる */
-function compareUsecase(input: BaselineInput): UsecaseComparison {
+function compareUsecase(
+  input: BaselineInput,
+  shown: (warning: string) => string
+): UsecaseComparison {
   const lines: Line[] = []
   if (input.current === null) {
     const files = input.files ?? []
@@ -421,7 +428,7 @@ function compareUsecase(input: BaselineInput): UsecaseComparison {
   } else if (input.unreadable !== true) {
     lines.push(...contentLines(contentOf(input.baseline), contentOf(input.current)))
   }
-  lines.push(...warningLines(input.baselineWarnings, input.currentWarnings))
+  lines.push(...warningLines(input.baselineWarnings, input.currentWarnings, shown))
   lines.sort(
     (a, b) =>
       LINE_ORDER.indexOf(a.label) - LINE_ORDER.indexOf(b.label) ||
@@ -437,9 +444,17 @@ function compareUsecase(input: BaselineInput): UsecaseComparison {
   }
 }
 
-/** ユースケースごとに比べる（ユースケースの名前の順。D-5） */
-export function compareBaseline(inputs: readonly BaselineInput[]): UsecaseComparison[] {
-  return inputs.map(compareUsecase).sort((a, b) => compareStrings(a.usecase, b.usecase))
+/**
+ * ユースケースごとに比べる（ユースケースの名前の順。D-5）。shown は、警告の違いの行に出す文（目次の文から）。比べる中身と
+ * ラベルは変えない。既定は、目次の文のまま
+ */
+export function compareBaseline(
+  inputs: readonly BaselineInput[],
+  shown: (warning: string) => string = (warning) => warning
+): UsecaseComparison[] {
+  return inputs
+    .map((input) => compareUsecase(input, shown))
+    .sort((a, b) => compareStrings(a.usecase, b.usecase))
 }
 
 /** ラベルごとの、ユースケースの数 */

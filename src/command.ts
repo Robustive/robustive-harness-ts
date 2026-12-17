@@ -1077,6 +1077,23 @@ function unreadWarningsOf(read: LoadResult, out: string): TocWarning[] {
 }
 
 /**
+ * 端末に出す違いの行の、読めなかった式の文（docs/specifications/check.md の 7 節）。目次の文（ファイルの道は、目次の
+ * フォルダ out から見た道）の道だけを、流したフォルダから見た相対の道（区切りは `/`）に変える。形が読めなければ、そのまま
+ */
+function terminalWarningOf(out: string): (warning: string) => string {
+  return (warning) => {
+    const reason = Object.values(UNREAD_SHORT).find((r) => warning.endsWith(`（${r}）`))
+    const at = warning.indexOf(" — ")
+    if (reason === undefined || at < 0) return warning
+    const end = warning.length - reason.length - 2
+    if (end <= at + 3) return warning
+    const file = warning.slice(at + 3, end)
+    const shown = relative(process.cwd(), resolve(out, file)).split(sep).join("/")
+    return `${warning.slice(0, at + 3)}${shown}${warning.slice(end)}`
+  }
+}
+
+/**
  * 読めなかった、シーンを作る式の一覧（SPEC 4.8 節）。警告で、終わりの符号は変えない。
  * 1 件に、ファイルと行、作っているシーン、理由、直し方。並びは、ファイルを読む順、行の順。
  * 作るシーンに `@from` があっても、言う。コードを読まなかったときと、1 件も無いときは、何も出さない
@@ -1531,7 +1548,8 @@ function visualize(runs: readonly GenerateOptions[], named: boolean, io: Io): nu
             built.map((b) => ({
               ...b.input,
               currentWarnings: warningTextsOf(nowWarnings, b.usecase.name)
-            }))
+            })),
+            terminalWarningOf(options.out)
           ),
           io.color === true
         )
@@ -1580,13 +1598,16 @@ function update(runs: readonly GenerateOptions[], accept: boolean, io: Io): numb
     const built = read.items.map((item) => build(options, item, baseWarnings, io))
     const ownFiles = new Set(built.flatMap((b) => b.before))
     const names = new Set(read.items.map((i) => i.usecase.name))
-    const compared = compareBaseline([
-      ...built.map((b) => ({
-        ...b.input,
-        currentWarnings: warningTextsOf(nowWarnings, b.usecase.name)
-      })),
-      ...orphanInputs(options, ownFiles, names)
-    ])
+    const compared = compareBaseline(
+      [
+        ...built.map((b) => ({
+          ...b.input,
+          currentWarnings: warningTextsOf(nowWarnings, b.usecase.name)
+        })),
+        ...orphanInputs(options, ownFiles, names)
+      ],
+      terminalWarningOf(options.out)
+    )
     io.stdout(formatComparison(compared, io.color === true))
     printRedList(
       built.flatMap((b) => b.red.map((r) => ({ usecase: b.usecase.name, red: r }))),
@@ -1747,7 +1768,7 @@ function check(options: GenerateOptions, io: Io): CheckOutcome {
   // 定義の無くなったユースケースの図（SPEC 8.4 節。deviated。消さない）
   inputs.push(...orphanInputs(options, ownFiles, new Set(read.items.map((i) => i.usecase.name))))
 
-  const compared = compareBaseline(inputs)
+  const compared = compareBaseline(inputs, terminalWarningOf(out))
   // まだ書いていない印（SPEC 8.4 節）。ドメインは、定義のファイルのあるフォルダの名前。ラベルは変えない
   // バックエンドが Java なら、Java の手で書く層の印も、同じ一覧に入れる（SPEC 8.7 節）
   const pending = pendingMarks(

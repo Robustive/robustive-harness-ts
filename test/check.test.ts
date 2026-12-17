@@ -8,7 +8,7 @@ import {
   writeFileSync
 } from "node:fs"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { join, relative, sep } from "node:path"
 import { afterAll, describe, expect, it } from "vitest"
 import { colorOf, run, type Io } from "../src/command.js"
 import {
@@ -215,6 +215,17 @@ describe("compareBaseline（基準との違いを、種類に分ける。SPEC 8.
     expect(one(input([BASE], [BASE], { base: [w], now: [w, w] })).differences).toEqual([
       { label: "regressed", text: `読めなかった式: ${w}` }
     ])
+    // 出す文だけを変えられる（比べるのは、目次の文のまま）
+    const shown = (t: string) => t.replace("../src/", "src/")
+    const w2 = "goals/システムは出す — ../src/other.ts（処理の表が無い）"
+    expect(
+      compareBaseline([input([BASE], [BASE], { base: [w, w2], now: [w] })], shown)[0]?.differences
+    ).toEqual([
+      {
+        label: "resolved",
+        text: "読めなかった式: goals/システムは出す — src/other.ts（処理の表が無い）"
+      }
+    ])
   })
 
   it("図の無いユースケース、定義の無くなったユースケースの図は deviated。並びは、ユースケースの名前の順", () => {
@@ -392,6 +403,8 @@ export const behavior = {
   const SUMMARY = (r: number, d: number, g: number, u: number) =>
     `resolved ${r}、deviated ${d}、regressed ${g}、unchanged ${u}\n`
   const HINT = "直し方: 図を作り直すには、robustive update を、同じ引数で流す\n"
+  /** 端末の違いの行の、ファイルの道（流したフォルダから見た相対の道。区切りは `/`） */
+  const shownPath = (abs: string) => relative(process.cwd(), abs).split(sep).join("/")
 
   it("作ったばかりなら unchanged（赤があっても、基準にあれば、落とさない）", () => {
     const p = product()
@@ -469,7 +482,8 @@ export const behavior = {
     p.write("helpers.ts", helper)
     const added = cli(["check", ...p.args])
     expect(added.code).toBe(1)
-    const line = "読めなかった式: goals/システムは出す — ../src/helpers.ts（処理の表が無い）"
+    // 端末の行の道は、流したフォルダ（process.cwd()）から見た道。目次の文は、目次のフォルダから見た道
+    const line = `読めなかった式: goals/システムは出す — ${shownPath(join(p.d, "src", "helpers.ts"))}（処理の表が無い）`
     expect(added.stdout).toBe(`regressed  order\n  regressed  ${line}\n${SUMMARY(0, 0, 1, 0)}`)
     // 一覧は、今までどおり、標準エラーにも（行の番号つき）
     expect(added.stderr).toContain(
@@ -495,6 +509,42 @@ export const behavior = {
     // 作り直すと、節は消える
     expect(cli(["update", ...p.args]).code).toBe(0)
     expect(readFileSync(join(p.out, "README.md"), "utf8")).not.toContain("## 警告")
+  })
+
+  it("読めなかった式の、端末の行の道は、流したフォルダから見た道。目次の文（目次のフォルダから見た道）は変えない", () => {
+    const p = product()
+    // 目次を、流したフォルダより 2 つ深い所に置く
+    const out = join(p.d, "diagrams", "shop")
+    const args = ["order.ts", "--source", "src", "--out", join("diagrams", "shop")]
+    const before = process.cwd()
+    process.chdir(p.d)
+    try {
+      expect(cli(["visualize", ...args]).code).toBe(0)
+      p.write("helpers.ts", "export const toGoal = () => R.shop.order.goals.システムは出す()\n")
+      const line = "読めなかった式: goals/システムは出す — src/helpers.ts（処理の表が無い）"
+      const added = cli(["check", ...args])
+      expect(added.code).toBe(1)
+      expect(added.stdout).toBe(`regressed  order\n  regressed  ${line}\n${SUMMARY(0, 0, 1, 0)}`)
+      // 終わりの一覧と、同じ形の道
+      expect(added.stderr).toContain("  src/helpers.ts:1: order: goals/システムは出す")
+      const updated = cli(["update", ...args, "--accept-regressed"])
+      expect(updated.code).toBe(0)
+      expect(updated.stdout).toContain(`regressed  order\n  regressed  ${line}\n`)
+      // 目次の文と、比べる鍵は、目次のフォルダから見た道のまま
+      expect(readFileSync(join(out, "README.md"), "utf8")).toContain(
+        "- **読めなかった式**: order: goals/システムは出す — ../../src/helpers.ts（処理の表が無い）\n"
+      )
+      expect(cli(["check", ...args]).stdout).toBe(`unchanged  order\n${SUMMARY(0, 0, 0, 1)}`)
+      // 目次にだけある（消えた）ものも、流したフォルダから見た道で言う
+      p.remove("helpers.ts")
+      const gone = cli(["check", ...args])
+      expect(gone.code).toBe(0)
+      expect(gone.stdout).toBe(
+        `resolved   order\n  resolved   ${line}\n${SUMMARY(1, 0, 0, 0)}${HINT}`
+      )
+    } finally {
+      process.chdir(before)
+    }
   })
 
   it("図の無いユースケースは deviated で 0", () => {
@@ -682,7 +732,7 @@ export const behavior = {
       const r = cli(["update", ...p.args, "--accept-regressed"])
       expect(r.code).toBe(0)
       expect(r.stdout).toContain(
-        "regressed  order\n  regressed  読めなかった式: goals/システムは出す — ../src/helpers.ts（処理の表が無い）\n"
+        `regressed  order\n  regressed  読めなかった式: goals/システムは出す — ${shownPath(join(p.d, "src", "helpers.ts"))}（処理の表が無い）\n`
       )
       expect(cli(["check", ...p.args]).stdout).toBe(`unchanged  order\n${SUMMARY(0, 0, 0, 1)}`)
     })
