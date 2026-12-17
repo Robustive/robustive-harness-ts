@@ -317,7 +317,7 @@ describe("robustive scaffold（SPEC 8.6 節）", () => {
         ...files5("order", "shop", last),
         register("order", last),
         "",
-        "[gen] 15、もうあった 0、足りないガワ 0",
+        "[gen] 15、[exists] 0、[missing] 0",
         "",
         "STEP2: プロダクトの整形の命令（Prettier など）を流す（雛形は、決まった 1 つの形で出す）",
         ""
@@ -347,8 +347,10 @@ describe("robustive scaffold（SPEC 8.6 節）", () => {
     expect(out1).toContain(
       `        ${paint("31", "[config required]")}: ユースケースの表、権限の表、createBackendOrderChoreography、createFrontendOrderChoreography\n`
     )
-    // 数の行の頭の [gen] も緑
-    expect(out1).toContain(`\n${paint("32", "[gen]")} 5、もうあった 0、足りないガワ 0\n`)
+    // 数の行の 3 つのラベルも、表の色（[gen] 緑、[exists] グレー、[missing] 赤）
+    expect(out1).toContain(
+      `\n${paint("32", "[gen]")} 5、${paint("90", "[exists]")} 0、${paint("31", "[missing]")} 0\n`
+    )
     // リンクの先は、file:// の絶対の道
     expect(link(shown(d, behavior))).toContain(`file://${resolve(d, behavior)}`)
 
@@ -450,7 +452,7 @@ describe("robustive scaffold（SPEC 8.6 節）", () => {
       "implementation/test/frontend-shared/order.spec.ts"
     ])
     expect(a.out()).not.toContain("frontend-shared/order.spec.ts")
-    expect(a.out()).toContain("[gen] 4、もうあった 0、")
+    expect(a.out()).toContain("[gen] 4、[exists] 0、")
 
     const backOff = setup(
       `{ usecases: "uc", out: "docs", code: { tests: { backend: false, frontend: "spec/front" } } }`
@@ -543,7 +545,7 @@ export function createOrderBehavior() {
         `        [gen]: ${shown(d, "src/implementation/test/frontend-shared/order.spec.ts")}`,
         // 試験の骨組みだけを作ったときは、「登録が要る」を言わない
         ``,
-        `[gen] 1、もうあった 4、足りないガワ 3`,
+        `[gen] 1、[exists] 4、[missing] 3`,
         ``,
         `STEP2: プロダクトの整形の命令（Prettier など）を流す（雛形は、決まった 1 つの形で出す）`,
         ``
@@ -593,7 +595,7 @@ export function createFrontendRemindChoreography(
     )
     expect(existsSync(join(d, "src/implementation/test/backend/remind.spec.ts"))).toBe(true)
     expect(r.out()).not.toContain("frontend-shared/remind.spec.ts")
-    expect(r.out()).toContain("[gen] 4、もうあった 0、")
+    expect(r.out()).toContain("[gen] 4、[exists] 0、")
     expect(r.out()).toContain(
       "        [config required]: ユースケースの表、権限の表、createBackendRemindChoreography、createFrontendRemindChoreography\n"
     )
@@ -616,7 +618,7 @@ export function createFrontendRemindChoreography(
         `        [exists]: ${shown(d, "src/implementation/test/backend/remind.spec.ts")}`,
         "",
         // 作ったファイルが無ければ、STEP2: は出さない
-        "[gen] 0、もうあった 4、足りないガワ 0",
+        "[gen] 0、[exists] 4、[missing] 0",
         ""
       ].join("\n")
     )
@@ -673,7 +675,7 @@ export type CountScenes = typeof CountScenes
     expect(r.out()).toContain(
       `        [exists]: ${shown(d, behavior)}\n              [INFO]: 鍵が読めないので、足りないガワを言えない（鍵は、keys から取り出した別名で書く）\n`
     )
-    expect(r.out()).toContain("[gen] 4、もうあった 1、足りないガワ 0\n")
+    expect(r.out()).toContain("[gen] 4、[exists] 1、[missing] 0\n")
   })
 
   it("ドメインの無い定義は、1 行で言って飛ばす。名指しなら、使い方の誤り（2）", () => {
@@ -689,7 +691,7 @@ export type CountScenes = typeof CountScenes
     expect(r.out()).toBe(
       `飛ばした: ${shown(d, "a.ts")}: ドメインが無い（usecases のフォルダの直下のフォルダに無い）\n` +
         `飛ばした: ${shown(d, "uc/account/signIn.ts")}: ドメインが無い（usecases のフォルダの直下のフォルダに無い）\n` +
-        `STEP1:\n\n[gen] 0、もうあった 0、足りないガワ 0\n`
+        `STEP1:\n\n[gen] 0、[exists] 0、[missing] 0\n`
     )
     expect(existsSync(join(d, "src"))).toBe(false)
     const named = ioOf(d)

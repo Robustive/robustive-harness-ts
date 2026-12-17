@@ -341,12 +341,12 @@ account
         [gen]: src/implementation/test/frontend-shared/viewPublicProfile.spec.ts
         [config required]: ユースケースの表、権限の表、createBackendViewPublicProfileChoreography
 
-[gen] 4、もうあった 1、足りないガワ 1
+[gen] 4、[exists] 1、[missing] 1
 
 STEP2: プロダクトの整形の命令（Prettier など）を流す（雛形は、決まった 1 つの形で出す）
 ```
 
-Standard output is a tree per domain (domains and use cases in name order; files in the order of the table above). Existing files are listed too. The label at the head of each line is `[gen]` (created; green), `[exists]` (already there; gray), `[missing]` (missing shells; red; `足りない goals（mutation に足す）` means "missing goals (add to mutation)"), `[config required]` (needs registering: the use case table, the permission table, and the created functions; red), or `[INFO]` (a notice, such as keys that can't be read; gray). Colors are used only when standard output is a terminal and `NO_COLOR` is not set (the same rule as `check`); then the file path after each label is also a terminal hyperlink (OSC 8) to its absolute `file://` path. Written to a file or a pipe, the output is plain text with no colors or links. The summary line counts created files (`[gen]`), files already there (`もうあった`), and missing shells (`足りないガワ`), and, when files were created, the `STEP2:` line says to run your product's formatter.
+Standard output is a tree per domain (domains and use cases in name order; files in the order of the table above). Existing files are listed too. The label at the head of each line is `[gen]` (created; green), `[exists]` (already there; gray), `[missing]` (missing shells; red; `足りない goals（mutation に足す）` means "missing goals (add to mutation)"), `[config required]` (needs registering: the use case table, the permission table, and the created functions; red), or `[INFO]` (a notice, such as keys that can't be read; gray). Colors are used only when standard output is a terminal and `NO_COLOR` is not set (the same rule as `check`); then the file path after each label is also a terminal hyperlink (OSC 8) to its absolute `file://` path. Written to a file or a pipe, the output is plain text with no colors or links. The summary line counts created files (`[gen]`), files already there (`[exists]`), and missing shells (`[missing]`), with the same colors, and, when files were created, the `STEP2:` line says to run your product's formatter.
 
 | Exit code | Meaning                                                                                                        |
 | --------- | -------------------------------------------------------------------------------------------------------------- |

@@ -446,7 +446,7 @@ export function formatScaffold(
   const counts = scaffoldCounts(results)
   lines.push(
     "",
-    `${scaffoldLabel("gen", style)} ${counts.created}、もうあった ${counts.existing}、足りないガワ ${counts.missing}`
+    `${scaffoldLabel("gen", style)} ${counts.created}、${scaffoldLabel("exists", style)} ${counts.existing}、${scaffoldLabel("missing", style)} ${counts.missing}`
   )
   if (counts.created > 0) {
     lines.push(

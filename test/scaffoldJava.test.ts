@@ -224,7 +224,7 @@ describe("robustive scaffold（バックエンドが Java。SPEC 8.7 節）", ()
     expect(r.code).toBe(0)
     expect(existsSync(join(d, "src/implementation/test"))).toBe(false)
     expect(r.out).not.toContain(".spec.ts")
-    expect(r.out).toContain("[gen] 8、もうあった 0、")
+    expect(r.out).toContain("[gen] 8、[exists] 0、")
   })
 
   it("Scenes のファイルを名指ししても、Java は、全部のユースケースで作る（その旨を 1 行で言う）", () => {
@@ -977,7 +977,7 @@ describe("上書きは持ち主で分ける（道具が持つ層は毎回、手�
     const r = scaffold(d)
     expect(r.code).toBe(0)
     // TypeScript の側（作ったものが無いので、STEP2: は無い）のあと、空行。Java の道具が持つ層の行の前にも、空行
-    const tail = "[gen] 0、もうあった 11、足りないガワ 0\n"
+    const tail = "[gen] 0、[exists] 11、[missing] 0\n"
     expect(r.out.slice(r.out.indexOf(tail))).toBe(
       [
         tail,
