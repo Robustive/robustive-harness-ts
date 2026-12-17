@@ -516,7 +516,12 @@ function definitionFiles(dir: string): string[] {
  * - フォルダ: 直下の、定義のあるファイルを out へ。直下のフォルダ（ドメイン）ごとに、定義のあるファイルを out/<ドメイン> へ。
  *   ドメインがあれば、out に全体の目次。定義のあるファイルが 1 つも無いドメインは、飛ばす。並びは、名前の符号の順
  */
-export function configGroups(usecases: string | readonly string[], out: string): ConfigGroup[] {
+export function configGroups(
+  usecases: string | readonly string[],
+  out: string,
+  /** 定義が 1 つも無いフォルダを、誤りにせず、空で返すか（scaffold。SPEC 8.8 節） */
+  allowEmpty = false
+): ConfigGroup[] {
   if (typeof usecases !== "string") return [{ files: [...usecases], out, root: null }]
   let isDir: boolean
   try {
@@ -545,7 +550,7 @@ export function configGroups(usecases: string | readonly string[], out: string):
   for (const { domain, files } of domains) {
     groups.push({ files, out: join(out, domain), root: out })
   }
-  if (groups.length === 0) {
+  if (groups.length === 0 && !allowEmpty) {
     throw new ConfigError(`usecases（${usecases}）に、定義のあるファイルが無い`)
   }
   return groups

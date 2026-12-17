@@ -427,8 +427,8 @@ describe("robustive scaffold（SPEC 8.6 節）", () => {
   out: "docs",
   code: {
     behaviors: "app/behaviors",
-    backendChoreographies: "app/back",
-    frontendChoreographies: "app/front",
+    backendChoreographies: "app/back/choreographies",
+    frontendChoreographies: "app/front/choreographies",
     tests: { backend: "spec/back" }
   }
 }`)
@@ -441,9 +441,9 @@ describe("robustive scaffold（SPEC 8.6 節）", () => {
       )
     ).toBe(0)
     expect([...filesOf(d).keys()].filter(handWritten)).toEqual([
-      "app/back/shop/order.choreography.ts",
+      "app/back/choreographies/shop/order.choreography.ts",
       "app/behaviors/shop/order.behavior.ts",
-      "app/front/shop/order.choreography.ts",
+      "app/front/choreographies/shop/order.choreography.ts",
       "spec/back/order.spec.ts",
       // 省いた欄は、既定の道
       "src/implementation/test/frontend-shared/order.spec.ts"

@@ -454,12 +454,70 @@ const registryOf = (out: string): string => {
 }
 
 describe("ゼロから作る", () => {
-  it("usecases のフォルダに定義が 1 つも無ければ、今までどおり、設定の誤り（2）。表は作らない", () => {
+  it("定義が 1 つも無ければ、空の表を作って 0。TypeScript の節は、見出しと数の行だけ。型の検査を通る。ほかの命令は、今までどおり 2", () => {
     const d = app()
+    const before = read(join(d, AUTHORIZATION))
     const r = scaffold(d)
-    expect(r.code).toBe(2)
-    expect(r.err).toContain("定義のあるファイルが無い")
-    expect(existsSync(join(d, REQUIREMENTS))).toBe(false)
+    expect(r.err).toBe("")
+    expect(r.code).toBe(0)
+    expect(r.out).toBe(
+      [
+        "# TypeScript",
+        "",
+        "[gen] 0、[exists] 0、[missing] 0",
+        "",
+        "# Registry",
+        "",
+        `[gen]: ${shown(d, REQUIREMENTS)}`,
+        `[gen]: ${shown(d, FRONT_TABLE)}`,
+        `[gen]: ${shown(d, BACK_TABLE)}`,
+        `[exists]: ${shown(d, AUTHORIZATION)}`,
+        ""
+      ].join("\n")
+    )
+    expect(read(join(d, REQUIREMENTS))).toContain("export const requirements = {}\n")
+    expect(read(join(d, FRONT_TABLE))).toContain(
+      "export function createFrontendChoreographies() {\n  return {}\n}\n"
+    )
+    expect(read(join(d, BACK_TABLE))).toContain(
+      "export function createBackendChoreographies() {\n  return {}\n}\n"
+    )
+    expect(read(join(d, AUTHORIZATION))).toBe(before)
+    expect(typeErrors(d)).toEqual([])
+    // visualize、update、check の、定義が無いときの誤りは、変えない
+    for (const command of ["visualize", "update", "check"]) {
+      const c = ioOf()
+      expect(run([command, "--config", join(d, "robustive.config.ts")], c.io), command).toBe(2)
+      expect(c.err()).toContain("定義のあるファイルが無い")
+    }
+  })
+
+  it("見本のユースケースを全部消すと、前にあった表は、空の表に作り直される", () => {
+    const d = app()
+    const order = define(d, "shop", "order")
+    expect(scaffold(d).code).toBe(0)
+    expect(read(join(d, REQUIREMENTS))).toContain("OrderScenario")
+    rmSync(order)
+    // 雛形も消す（消したユースケースの behavior が残ると、R の鍵が無く、型の検査が落ちる）
+    rmSync(join(d, "src/implementation"), { recursive: true, force: true })
+    for (const p of [
+      "src/implementation/shared/handOverToBackend.ts",
+      "src/implementation/shared/scenarioDelegate.ts",
+      "src/implementation/frontend-shared/choreographies/context.ts"
+    ]) {
+      mkdirSync(join(d, p, ".."), { recursive: true })
+      cpSync(join(EXAMPLE, p), join(d, p))
+    }
+    const r = scaffold(d)
+    expect(r.code).toBe(0)
+    expect(read(join(d, REQUIREMENTS))).toContain("export const requirements = {}\n")
+    expect(read(join(d, REQUIREMENTS))).not.toContain("Order")
+    expect(registryOf(r.out)).toContain(`[rewrite]: ${shown(d, REQUIREMENTS)}\n`)
+    expect(typeErrors(d)).toEqual([])
+    // 権限の表の行は残り、知らせる
+    expect(registryOf(r.out)).toContain(
+      "      [INFO]: 定義に無いユースケースの行がある: shop.order\n"
+    )
   })
 
   it("ドメインのフォルダが無い（直下の定義だけ）なら、空の表を作る。空の権限の表には、何も足さない。型の検査を通る", () => {
@@ -772,7 +830,97 @@ export const USECASE_AUTHORIZATION = {
   })
 })
 
+describe("2 つの choreography の表が、同じファイルになる設定（registration-tables.md の 1 節）", () => {
+  const conflicting = (): string => {
+    const d = app()
+    define(d, "shop", "order")
+    write(
+      join(d, "robustive.config.ts"),
+      `export default { usecases: "src/domain/usecases", out: "diagrams", source: ["src/implementation"], code: { frontendChoreographies: "app/front", backendChoreographies: "app/back" } }\n`
+    )
+    return d
+  }
+  const message = (d: string): string =>
+    `誤り: フロントとバックエンドの choreography の表が、同じファイルになる（${shown(d, "app/choreographies.generated.ts")}）。code.frontendChoreographies と code.backendChoreographies を、別の親のフォルダに置く\n`
+
+  it("scaffold は、何も書かずに 2", () => {
+    const d = conflicting()
+    const r = scaffold(d)
+    expect(r.code).toBe(2)
+    expect(r.err.startsWith(message(d))).toBe(true)
+    expect(r.out).toBe("")
+    expect(existsSync(join(d, "app"))).toBe(false)
+    expect(existsSync(join(d, REQUIREMENTS))).toBe(false)
+  })
+
+  it("check も 2。visualize は、今までどおり", () => {
+    const d = conflicting()
+    const v = ioOf()
+    expect(run(["visualize", "--config", join(d, "robustive.config.ts")], v.io)).toBe(0)
+    const r = check(d)
+    expect(r.code).toBe(2)
+    expect(r.err.startsWith(message(d))).toBe(true)
+  })
+
+  it("バックエンドが Java なら、バックエンドの表は作らないので、誤りにしない", () => {
+    const d = conflicting()
+    write(
+      join(d, "robustive.config.ts"),
+      `export default { usecases: "src/domain/usecases", out: "diagrams", code: { backend: "java", frontendChoreographies: "app/front", backendChoreographies: "app/back" } }\n`
+    )
+    expect(scaffold(d).err).not.toContain("同じファイルになる")
+  })
+})
+
 describe("バックエンドが Java（registration-tables.md の 6、8 節）", () => {
+  it("定義が 1 つも無くても、Java の側も、ユースケースが 0 のまま流す（中立の形と、アクターの表とユースケースの一覧）", () => {
+    const d = freshDir()
+    cpSync(EXAMPLE, d, {
+      recursive: true,
+      filter: (src) => {
+        const rel = relative(EXAMPLE, src)
+        return ![
+          "contract",
+          "java",
+          "diagrams",
+          "src/domain/usecases/catalog",
+          "src/domain/usecases/lending",
+          "src/implementation/shared/behaviors",
+          "src/implementation/frontend-shared/choreographies/catalog",
+          "src/implementation/frontend-shared/choreographies/lending",
+          "src/implementation/test"
+        ].some((x) => rel === x || rel.startsWith(`${x}/`))
+      }
+    })
+    const auth = join(d, AUTHORIZATION)
+    write(
+      auth,
+      `${read(auth).slice(0, read(auth).indexOf("/** ユースケースごとに"))}export const USECASE_AUTHORIZATION = {}\n`
+    )
+    const r = scaffold(d)
+    expect(r.err).toBe("")
+    expect(r.code).toBe(0)
+    expect(read(join(d, REQUIREMENTS))).toContain("export const requirements = {}\n")
+    expect(read(join(d, FRONT_TABLE))).toContain(
+      "export function createFrontendChoreographies() {\n"
+    )
+    expect(existsSync(join(d, BACK_TABLE))).toBe(false)
+    expect(existsSync(join(d, "contract/scenes.json"))).toBe(true)
+    // 指示の型は、ユースケースの Scenario の型の引数から読むので、ユースケースが 0 なら、R と指示と BehaviorDelegates は作らない
+    const gen = join(d, "java/domain/src/generated/java/example/library/domain")
+    expect(existsSync(join(gen, "usecases/UsecaseCatalog.java"))).toBe(true)
+    expect(existsSync(join(gen, "usecases/R.java"))).toBe(false)
+    // 型の検査（TypeScript の側。空の表を読み込む index.ts）
+    const parsed = ts.getParsedCommandLineOfConfigFile(join(d, "tsconfig.json"), undefined, {
+      ...ts.sys,
+      onUnRecoverableConfigFileDiagnostic: () => undefined
+    })
+    if (parsed === undefined) throw new Error("tsconfig が読めない")
+    const files = parsed.fileNames.filter((f) => !f.endsWith("robustive.config.ts"))
+    const errors = ts.getPreEmitDiagnostics(ts.createProgram(files, parsed.options))
+    expect(errors.map((x) => ts.flattenDiagnosticMessageText(x.messageText, "\n"))).toEqual([])
+  })
+
   it("check: code.definitions.requirements を書かず、ユースケースの表が無ければ 1", () => {
     const d = freshDir()
     cpSync(EXAMPLE, d, { recursive: true })

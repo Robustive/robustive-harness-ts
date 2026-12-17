@@ -508,6 +508,10 @@ function runDiagrams(command: DiagramsCommand, args: readonly string[], io: Io):
       )
     }
     parsed = optionsOf(rest, io)
+    // 2 つの choreography の表が、同じファイルになる設定は、check も誤り（registration-tables.md の 1 節）
+    const conflict =
+      command === "check" && parsed.registry !== null ? registryConflictOf(parsed.registry) : null
+    if (conflict !== null) throw new UsageError(conflict)
   } catch (e) {
     if (e instanceof UsageError || e instanceof ConfigError) {
       io.stderr(`誤り: ${e.message}\n\n${USAGE}`)
@@ -2130,13 +2134,16 @@ function runScaffold(args: readonly string[], io: Io): number {
     config = loadConfig(configPath)
     java = javaSettingOf(configPath, config)
     registry = registrySettingOf(configPath, config)
+    const conflict = registry === null ? null : registryConflictOf(registry)
+    if (conflict !== null) throw new UsageError(conflict)
     const base = relative(process.cwd(), dirname(resolve(configPath)))
     const pathOf = (p: string): string => (isAbsolute(p) ? p : join(base, p))
     pathsOf = scaffoldPathsOf(config, pathOf)
     const usecases =
       typeof config.usecases === "string" ? pathOf(config.usecases) : config.usecases.map(pathOf)
     // ドメインは、usecases のフォルダの直下のフォルダ（configGroups の、根のある組）
-    const groups = configGroups(usecases, pathOf(config.out))
+    // 定義が 1 つも無くても、誤りにせず、空の表を作る（registration-tables.md の 1 節）
+    const groups = configGroups(usecases, pathOf(config.out), true)
     files = groups.flatMap((g) =>
       g.files.map((file) => ({ file, domain: g.root === null ? null : basename(g.out) }))
     )
@@ -2327,6 +2334,18 @@ function registrySettingOf(configPath: string, config: RobustiveConfig): Registr
     authorization: pathOf(code.definitions?.authorization ?? JAVA_DEFAULTS.authorization),
     subjects: subjectListOf(config.subjects)
   }
+}
+
+/**
+ * フロントとバックエンドの choreography の表が、同じファイルになる設定か（registration-tables.md の 1 節）。なれば、誤りの文。
+ * バックエンドが Java なら、バックエンドの表は作らないので、重ならない
+ */
+function registryConflictOf(setting: RegistrySetting): string | null {
+  if (setting.backendChoreographies === null) return null
+  const front = choreographiesTableOf(setting.frontendChoreographies)
+  const back = choreographiesTableOf(setting.backendChoreographies)
+  if (resolve(front) !== resolve(back)) return null
+  return `フロントとバックエンドの choreography の表が、同じファイルになる（${front}）。code.frontendChoreographies と code.backendChoreographies を、別の親のフォルダに置く`
 }
 
 /** choreography の表のファイル（choreography のフォルダの親の、choreographies.generated.ts） */
