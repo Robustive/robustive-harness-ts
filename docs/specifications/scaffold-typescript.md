@@ -186,7 +186,7 @@ authentication
         [gen]: src/implementation/frontend-shared/choreographies/authentication/signOut.choreography.ts
         [config required]: ユースケースの表、権限の表、createFrontendSignOutChoreography
 
-[gen] 4、もうあった 3、足りないガワ 1
+[gen] 4、[exists] 3、[missing] 1
 
 STEP2: プロダクトの整形の命令（Prettier など）を流す（雛形は、決まった 1 つの形で出す）
 ```
@@ -204,7 +204,7 @@ STEP2: プロダクトの整形の命令（Prettier など）を流す（雛形�
 
 - **もうあるファイルも、全部出す**（ユーザーの決定）。
 - **ファイルの道は、端末のハイパーリンクにする**（ユーザーの決定。OSC 8）: 見える文字は、流したフォルダから見た道（今までと同じ）。押した先は、`file://` の絶対の道（道の文字は、URL の形に直す）。付けるのは、色と同じく、標準出力が端末で、`NO_COLOR` が無いときだけ。そうでないとき（ファイルに流す、パイプ、試験）は、ただの文字で、今までと同じ。対応しない端末では、文字がそのまま読める。リンクにするのは、ラベルのあとのファイルの道（`[gen]`、`[exists]`、Java の側の `[gen]`、`[rewrite]`、`[delete]`、`[scaffold]`）。
-- 数の行は `[gen] <作った数>、もうあった <数>、足りないガワ <数>`（`[gen]` は緑）。
+- 数の行は `[gen] <作った数>、[exists] <もうあった数>、[missing] <足りないガワの数>`（ユーザーの決定。3 つのラベルに、上の表の色を付ける）。
 - `STEP2:` の行は、今までの「次に:」の行と同じ条件で出す（中身も同じ）。
 - 標準エラーの行（誤り、警告）は、変えない。
 
