@@ -211,12 +211,13 @@
   - [ ] prototype-boilerplate に、骨組みの形が変わったことを知らせる（push のあと。ユーザーに伺う）
 - [x] T-8.12b 定義が 0 件のときの Java の生成物 2 つ（`UsecaseCatalog.java`、`UsecaseAuthorization.java`）が、閉じ（`);`）を欠いて、構文の誤りになっていた（2026-12-17。robustive-java-poc が、JDK 25 でコンパイルして見つけた。ほかの 5 つは通る）
   - [x] 直した（0 件のときは `List.of();`、`Map.ofEntries();`。1 件以上の出力は変えない）。0 件・1 件・見本の全部の生成物で、括弧の数が合うことを確かめる試験を足した。メインで確かめた: `yarn test` 693 件、lint、typecheck、build が 0、見本に差分なし。0 件の写しで、2 つのファイルが閉じているのを見た
-  - [ ] こちらに JDK が無いので、コンパイルは確かめていない。push のあと、robustive-java-poc に、もう 1 度コンパイルしてもらう（ユーザーに伺う）
+  - [ ] こちらに JDK が無いので、コンパイルは確かめていない。push して（`4d1eff8`）、robustive-java-poc に、もう 1 度のコンパイルを頼んだ（返事待ち）
 - [ ] T-8.15 シナリオの段で、人が図を確かめる形にする（2026-12-17。ユーザーの相談と決定。decisions/038。**decisions/023 を改めた**）
   - [x] 決まったこと（ユーザー。2026-12-17）: 分岐の正を、定義の注記に移す（023 を改める）。向きは、頭から。名前は `@next`。`@from` は、やめる。basics の中は、書いた順に進み、`@next` は、足す行き先と、決まった次の無いシーンの行き先だけ
   - 調べたこと: prototype-boilerplate、試作、Inspector の定義に、`@from` は 1 つも無い。使っているのは、このリポジトリの見本（`examples/scenes` の 5 ファイル）、試験、規約の文、README
   - [x] 仕様を書いた（SPEC 1.5 節の流れ、4.2 節、4.7 節、4.8 節、4.9 節。decisions/038）
   - [x] 段 1: `@next` を読み、定義だけで、図が描ける。`@from` は、やめた（見つけたら、書き直すよう言う）。見本、試験、規約の文、README を直した。見本の図は、1 バイトも変わらない。メインで確かめた: `yarn test` 685 件（1 回めは 3 件が時間切れで落ち、流し直すと全部通過。図を作る重い試験で、5 秒を少し超えた。中身の誤りではない）、lint、typecheck、build、examples、editor:build、`check`（app、app-java）が 0。Inspector の Hello の形の定義（`@next` つき、behavior なし）から、分岐 2 本とゴール 2 つの図ができるのを見た
+  - [ ] 段 1b: 定義の `@next` の誤り（見つからないシーン、goals の `@next`、`@from`）を、どの命令でも言い、`check` を 1 にする（2026-12-17。robustive-java-poc の気づきを、こちらで再現した: `visualize` は言うが、`check` は unchanged で 0。ユーザーの決定: A。仕様は SPEC 4.7 節、8.4 節。実装は、サブエージェント）
   - [ ] 段 2: `check` が、定義の `@next` と、behavior の return の食い違いを言う（形は、これから。ユーザーに伺う）
   - [x] 段 3a: `scaffold` が、定義の `@next` から、全部の道筋の試験（`describe("Alternatives")` まで）を、骨組みに書く（ユーザーの決定。2026-12-17。試験だけ先に。仕様は behavior-spec.md の 3 節、4 節。実装した）
     - メインで確かめた: `yarn test` 691 件、lint、typecheck、build が 0、見本に差分なし。写しで、`searchBooks` の定義に `@next` を 2 つ書いて骨組みを作り直し、基本コースのゴールが置き物でなくなること、`Alternatives` が書かれること、流し直しても `[missing]` が出ないこと、Prettier の形であることを見た
