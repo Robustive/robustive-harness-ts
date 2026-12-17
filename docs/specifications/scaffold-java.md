@@ -59,12 +59,12 @@ basics と alternatives のシーンの動く側を、**名前の主語**で決�
 
 ## 3. 中立の形の書式
 
-根の鍵（この順）: `formatVersion`（今は **4**）、`domains`、`directive`、`actors`、`$defs`。
+根の鍵（この順）: `formatVersion`（今は **5**）、`domains`、`directive`、`actors`、`$defs`。
 
 - 試作の版 3 との違い: アクターの種別の `sceneName`（呼び名）を外した。言語をまたぐユースケースの `endpoints` に、null（入口の型が無い）を許した。`frontendOnly` は、「入口の型が無い」でなく「バックエンドのシーンが無い」の意味になった。
-- 同じ定義からは、いつも、1 バイトも違わない中身になる。生成した時刻、手元の道、道具の版は、載せない。場所（`definedAt`）は、**設定のファイルのあるフォルダからの道**と、行（1 から）。説明（`description`。JSDoc）が無いものは、鍵ごと出さない。字下げは空白 2 つ、終わりに改行 1 つ。
+- 同じ定義からは、いつも、1 バイトも違わない中身になる。生成した時刻、手元の道、道具の版は、載せない。場所（`definedAt`）は、**設定のファイルのあるフォルダからの道**（`file`）だけ。**行の番号は、持たない**（版 5 から。ユーザーの決定。2026-12-17。定義のファイルの、関わりの無い所を直すだけで、行がずれて、`check` が落ち、中身の変わらない差分が出ていた。行を読むものは、無かった）。シーンは、`definedAt` を持たない（ユースケースと同じファイルにあるので）。説明（`description`。JSDoc）が無いものは、鍵ごと出さない。字下げは空白 2 つ、終わりに改行 1 つ。
 - ドメイン、ユースケース、シーンは、定義の順。`$defs` は、名前の順。
-- ユースケースの鍵の順は `name`、`frontendOnly`、`definedAt`、`description`、`courses`、`endpoints`（言語をまたぐものだけ）。シーンの鍵の順は `name`、`side`（言語をまたぐユースケースの basics と alternatives だけ）、`definedAt`、`description`、`params`。フロントの中だけのユースケースのシーンは、`name` だけ。
+- ユースケースの鍵の順は `name`、`frontendOnly`、`definedAt`、`description`、`courses`、`endpoints`（言語をまたぐものだけ）。シーンの鍵の順は `name`、`side`（言語をまたぐユースケースの basics と alternatives だけ）、`description`、`params`。フロントの中だけのユースケースのシーンは、`name` だけ。
 - `params`（シーンの引数）と `request`（入口の値）は、物か、物を指す `$ref`。
 - 権限の表は、フロントの中だけのユースケースの分も載せる。鍵は、種別の一覧と、ユースケースの一覧に、ちょうど合う。
 - 中立の形を読む所（`parseContract`）は、知らない鍵、知らない版、入口が `side` の `backend` でないシーンにあること、言語をまたぐのに `backend` のシーンが無いことなどを、問題の一覧にして止まる（道具の誤り。1）。
@@ -73,7 +73,7 @@ basics と alternatives のシーンの動く側を、**名前の主語**で決�
 
 ```json
 {
-  "formatVersion": 4,
+  "formatVersion": 5,
   "domains": [
     {
       "name": "lending",
@@ -81,27 +81,27 @@ basics と alternatives のシーンの動く側を、**名前の主語**で決�
         {
           "name": "borrowBook",
           "frontendOnly": false,
-          "definedAt": { "file": "src/domain/usecases/lending/borrowBook.ts", "line": 4 },
+          "definedAt": { "file": "src/domain/usecases/lending/borrowBook.ts" },
           "description": "usecase: 本を借りる（…）",
           "courses": {
             "basics": [
-              { "name": "ユーザは本を借りる", "side": "frontend", "definedAt": { "…": 7 }, "params": { "…": "…" } },
-              { "name": "バックエンドは貸し出しを記録する", "side": "backend", "definedAt": { "…": 8 }, "params": { "…": "…" } }
+              { "name": "ユーザは本を借りる", "side": "frontend", "params": { "…": "…" } },
+              { "name": "バックエンドは貸し出しを記録する", "side": "backend", "params": { "…": "…" } }
             ],
             "alternatives": ["…"],
             "goals": ["…"]
           },
-          "endpoints": { "typeName": "BorrowBookEndpoints", "definedAt": { "…": 10 }, "entries": ["…"] }
+          "endpoints": { "typeName": "BorrowBookEndpoints", "definedAt": { "file": "…" }, "entries": ["…"] }
         },
         { "name": "returnBook", "frontendOnly": false, "…": "…", "endpoints": null }
       ]
     }
   ],
-  "directive": { "name": "ResponseDirective", "definedAt": { "…": 12 }, "schema": { "oneOf": ["…"], "x-discriminator": "case" } },
+  "directive": { "name": "ResponseDirective", "definedAt": { "file": "…" }, "schema": { "oneOf": ["…"], "x-discriminator": "case" } },
   "actors": {
-    "definedAt": { "file": "src/domain/actors/usecaseAuthorization.ts", "line": 2 },
+    "definedAt": { "file": "src/domain/actors/usecaseAuthorization.ts" },
     "kinds": [{ "name": "nobody" }, { "name": "member", "description": "図書館の会員" }, { "name": "librarian", "description": "司書" }],
-    "authorization": { "definedAt": { "…": 13 }, "usecases": [{ "domain": "catalog", "usecase": "searchBooks", "allowed": { "nobody": true, "member": true, "librarian": true } }] }
+    "authorization": { "definedAt": { "file": "…" }, "usecases": [{ "domain": "catalog", "usecase": "searchBooks", "allowed": { "nobody": true, "member": true, "librarian": true } }] }
   },
   "$defs": { "BookId": { "type": "string", "description": "本の id" } }
 }
