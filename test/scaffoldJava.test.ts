@@ -1103,7 +1103,7 @@ describe("robustive check（バックエンドが Java）", () => {
   })
 })
 
-describe("中立の形（書式の版 4）", () => {
+describe("中立の形（書式の版 5）", () => {
   const example = (): SceneContract =>
     parseContract(readFileSync(join(EXAMPLE, "contract/scenes.json"), "utf8"))
 
@@ -1115,8 +1115,19 @@ describe("中立の形（書式の版 4）", () => {
 
   it("読めない形は、問題の一覧を持って止まる", () => {
     const value = JSON.parse(readFileSync(join(EXAMPLE, "contract/scenes.json"), "utf8"))
-    expect(validateContract({ ...value, formatVersion: 3 })).toContain(
-      "formatVersion: 4 でない（この道具が読める版は 4）"
+    expect(validateContract({ ...value, formatVersion: 4 })).toContain(
+      "formatVersion: 5 でない（この道具が読める版は 5）"
+    )
+    // 版 4 の形（場所に行の番号、シーンに場所）は、読まない
+    const lined = structuredClone(value)
+    lined.domains[1].usecases[0].definedAt.line = 6
+    expect(validateContract(lined)).toContain('domains[1].usecases[0].definedAt: 知らない鍵 "line"')
+    const placed = structuredClone(value)
+    placed.domains[1].usecases[0].courses.basics[0].definedAt = {
+      file: "src/domain/usecases/lending/borrowBook.ts"
+    }
+    expect(validateContract(placed)).toContain(
+      'domains[1].usecases[0].courses.basics[0]: 知らない鍵 "definedAt"'
     )
     expect(validateContract({ ...value, extra: 1 })).toContain('根: 知らない鍵 "extra"')
     const kinds = structuredClone(value)
@@ -1135,6 +1146,29 @@ describe("中立の形（書式の版 4）", () => {
       "domains[1].usecases[1]: 言語をまたぐユースケースに、バックエンドのシーン（side が backend）が無い"
     )
     expect(() => parseContract("{")).toThrow(ContractFormatError)
+  })
+
+  it("定義のファイルの頭に、関わりの無い行（注釈と import）を足しても、1 バイトも変わらない（行の番号を持たない）", () => {
+    const d = setup()
+    for (const file of [
+      "src/domain/usecases/lending/borrowBook.ts",
+      "src/domain/usecases/directive.ts",
+      "src/domain/actors/usecaseAuthorization.ts",
+      "src/implementation/shared/behaviors/lending/borrowBook.behavior.ts"
+    ]) {
+      const path = join(d, file)
+      writeFileSync(
+        path,
+        `// 関わりの無い注釈\nimport "node:path"\n\n${readFileSync(path, "utf8")}`
+      )
+    }
+    const r = scaffold(d)
+    expect(r.err).toBe("")
+    expect(r.code).toBe(0)
+    expect(readFileSync(join(d, "contract/scenes.json"), "utf8")).toBe(
+      readFileSync(join(EXAMPLE, "contract/scenes.json"), "utf8")
+    )
+    expect(readFileSync(join(d, "contract/scenes.json"), "utf8")).not.toContain('"line"')
   })
 
   it("入口がまだ無いユースケースは、endpoints が null", () => {

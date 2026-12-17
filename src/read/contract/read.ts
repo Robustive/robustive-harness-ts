@@ -91,9 +91,15 @@ export type ViolationScope =
   | { readonly kind: "definition"; readonly name: string }
   | { readonly kind: "authorization"; readonly path: string }
 
+/** 違反の場所（行は 1 から）。中立の形の場所（`Location`）と違い、行の番号を持つ */
+export interface SourceLocation {
+  readonly file: string
+  readonly line: number
+}
+
 export interface Violation {
   readonly reason: string
-  readonly location: Location
+  readonly location: SourceLocation
   readonly scope: ViolationScope
   /** シーンの引数（入口の値、名前つきの型）の中の、項目の道（`message.senderKind`、`tags[]`）。空なら、全体 */
   readonly field: string
@@ -207,10 +213,20 @@ class Reader {
 
   // ---- 小さな道具 ----
 
-  locate(node: ts.Node): Location {
+  /** 違反を言うための場所（行つき） */
+  locate(node: ts.Node): SourceLocation {
     const sourceFile = node.getSourceFile()
     const { line } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile))
-    return { file: relative(this.root, sourceFile.fileName).split(sep).join("/"), line: line + 1 }
+    return { file: this.fileOf(node), line: line + 1 }
+  }
+
+  /** 中立の形の場所（`definedAt`。ファイルだけ） */
+  place(node: ts.Node): Location {
+    return { file: this.fileOf(node) }
+  }
+
+  fileOf(node: ts.Node): string {
+    return relative(this.root, node.getSourceFile().fileName).split(sep).join("/")
   }
 
   violate(reason: string, node: ts.Node, ctx: At): Schema {
@@ -1064,7 +1080,7 @@ class Reader {
     const description = this.description(scenesDeclaration)
     const head = {
       name: usecase,
-      definedAt: this.locate(scenesDeclaration),
+      definedAt: this.place(scenesDeclaration),
       ...(description ? { description } : {})
     }
 
@@ -1198,7 +1214,6 @@ class Reader {
     return {
       name,
       ...(side ? { side } : {}),
-      definedAt: this.locate(declaration),
       ...(description ? { description } : {}),
       params
     }
@@ -1358,11 +1373,11 @@ class Reader {
           ? this.fromNode(declaration.type, ctx)
           : this.fromType(this.checker.getTypeOfSymbol(property), ctx, declaration)
       if (!this.objectOf(request)) this.violate("入口の値が、物でない", declaration, ctx)
-      entries.push({ scene, course, definedAt: this.locate(declaration), request })
+      entries.push({ scene, course, definedAt: this.place(declaration), request })
     }
     return {
       typeName: found.declaration.name.text,
-      definedAt: this.locate(found.declaration),
+      definedAt: this.place(found.declaration),
       entries
     }
   }
@@ -1408,7 +1423,7 @@ class Reader {
     }
     return {
       name,
-      definedAt: this.locate(declaration),
+      definedAt: this.place(declaration),
       ...(description ? { description } : {}),
       schema
     }
@@ -1588,9 +1603,9 @@ class Reader {
       }
     }
     return {
-      definedAt: this.locate(kindsFound?.declaration ?? file),
+      definedAt: this.place(kindsFound?.declaration ?? file),
       kinds,
-      authorization: { definedAt: this.locate(tableNode), usecases }
+      authorization: { definedAt: this.place(tableNode), usecases }
     }
   }
 

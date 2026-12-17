@@ -10,9 +10,10 @@
 
 /**
  * 書式の版。形を変えたら、上げる（Java を書く所は、知らない版を読まない）。robustive-java-poc の試作の版 3 から、
- * アクターの種別の `sceneName` を外し、言語をまたぐユースケースの `endpoints` に null（入口がまだ無い）を許した
+ * アクターの種別の `sceneName` を外し、言語をまたぐユースケースの `endpoints` に null（入口がまだ無い）を許した（版 4）。
+ * 版 5 で、場所（`definedAt`）から行の番号を外し、シーンの `definedAt` を無くした
  */
-export const FORMAT_VERSION = 4
+export const FORMAT_VERSION = 5
 
 export const COURSES = ["basics", "alternatives", "goals"] as const
 export type Course = (typeof COURSES)[number]
@@ -123,17 +124,18 @@ export function refName(schema: RefSchema): string {
   return schema.$ref.slice(DEFS_REF_PREFIX.length)
 }
 
-/** 定義の場所（設定のファイルのあるフォルダからの道。区切りは `/`。行は 1 から） */
+/**
+ * 定義の場所（設定のファイルのあるフォルダからの道。区切りは `/`）。行の番号は、持たない（版 5 から。定義のファイルの、
+ * 関わりの無い所を直すだけで、中身の変わらない差分が出るので）
+ */
 export interface Location {
   readonly file: string
-  readonly line: number
 }
 
 export interface SceneEntry {
   readonly name: string
   /** どちらの側のシーンか。basics と alternatives だけが持つ（goals は持たない） */
   readonly side?: SceneSide
-  readonly definedAt: Location
   readonly description?: string
   /** シーンの引数。物か、物を指す `$ref` */
   readonly params: Schema
@@ -269,7 +271,7 @@ function canonicalSchema(schema: Schema): Schema {
 }
 
 function canonicalLocation(location: Location): Location {
-  return { file: location.file, line: location.line }
+  return { file: location.file }
 }
 
 function canonicalUsecase(usecase: UsecaseEntry): UsecaseEntry {
@@ -293,10 +295,7 @@ function canonicalUsecase(usecase: UsecaseEntry): UsecaseEntry {
       course,
       usecase.courses[course].map((scene) => ({
         ...withOptional(
-          {
-            ...withOptional({ name: scene.name }, "side", scene.side),
-            definedAt: canonicalLocation(scene.definedAt)
-          },
+          withOptional({ name: scene.name }, "side", scene.side),
           "description",
           scene.description
         ),
@@ -401,12 +400,9 @@ function checkLocation(value: unknown, at: string, problems: string[]): void {
     problems.push(`${at}: 場所が物でない`)
     return
   }
-  checkKeys(value, ["file", "line"], ["file", "line"], at, problems)
+  checkKeys(value, ["file"], ["file"], at, problems)
   if (!isString(value.file) || value.file.startsWith("/") || value.file.includes("\\")) {
     problems.push(`${at}.file: 設定のファイルのあるフォルダからの道（区切りは /）でない`)
-  }
-  if (!Number.isInteger(value.line) || (value.line as number) < 1) {
-    problems.push(`${at}.line: 1 以上の整数でない`)
   }
 }
 
@@ -629,15 +625,14 @@ function checkScenes(
     } else {
       checkKeys(
         scene,
-        ["name", ...(hasSide ? ["side"] : []), "definedAt", "description", "params"],
-        ["name", ...(hasSide ? ["side"] : []), "definedAt", "params"],
+        ["name", ...(hasSide ? ["side"] : []), "description", "params"],
+        ["name", ...(hasSide ? ["side"] : []), "params"],
         where,
         problems
       )
       if (hasSide && "side" in scene && !(SCENE_SIDES as readonly unknown[]).includes(scene.side)) {
         problems.push(`${where}.side: ${SCENE_SIDES.join(" か ")} でない`)
       }
-      checkLocation(scene.definedAt, `${where}.definedAt`, problems)
       checkDescription(scene, where, problems)
       checkSchema(scene.params, `${where}.params`, check)
       checkObjectLike(scene.params, `${where}.params`, check)
