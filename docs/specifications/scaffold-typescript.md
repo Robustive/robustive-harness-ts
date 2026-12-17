@@ -210,8 +210,8 @@ authentication
 - 標準エラーの行（誤り、警告）は、変えない。
 
 - 道は、流したフォルダから見たもの。
-- 「登録が要る」の行（SPEC 8.6 節）: behavior を作ったユースケースには、`登録が要る: ユースケースの表、権限の表、<作った choreography の関数の名前…>`。behavior がもうあって、choreography を作ったユースケースには、`登録が要る: <作った choreography の関数の名前…>`。どちらも作らなければ（試験の骨組みだけを作ったときも）、出さない。並べる関数は、作った choreography のものだけ（上の例では、フロントの choreography は、もうあったので、並べない）。
-- **フロントが関わらないユースケース**（SPEC 8.6 節の見分け方。主語は、設定の `subjects` を足した一覧で引く）のフロントの choreography は、次の形（`keys` の取り出しと `mutation` が無い。ほかは、ふつうの形と同じ）。フロントの試験の骨組みは、作らず、行も出さない。もうあるフロントの choreography は、`もうある:` と言うだけ（足りないガワと「鍵が読めない」は、言わない）。
+- 「登録が要る」の行（SPEC 8.6 節）: behavior を作ったユースケースには、`[config required]: ユースケースの表、権限の表、<作った choreography の関数の名前…>`。behavior がもうあって、choreography を作ったユースケースには、`[config required]: <作った choreography の関数の名前…>`。どちらも作らなければ（試験の骨組みだけを作ったときも）、出さない。並べる関数は、作った choreography のものだけ（上の例では、フロントの choreography は、もうあったので、並べない）。
+- **フロントが関わらないユースケース**（SPEC 8.6 節の見分け方。主語は、設定の `subjects` を足した一覧で引く）のフロントの choreography は、次の形（`keys` の取り出しと `mutation` が無い。ほかは、ふつうの形と同じ）。フロントの試験の骨組みは、作らず、行も出さない。もうあるフロントの choreography は、`[exists]:` と言うだけ（足りないガワと「鍵が読めない」は、言わない）。
 
   ```ts
   export function createFrontendReplyAsChatMasterChoreography(
@@ -249,5 +249,5 @@ authentication
 
 ## 8. 分かっている限り
 
-- 設定の `code.tests` の `backend` か `frontend` が `false` なら、その側の試験の骨組みは、作らない（SPEC 8.6 節）。その側の行（`作った:`、`もうある:`）は、出ない。数の行（作った、もうあった）にも、入らない。`true` や、文字と `false` のほかの値は、設定の誤り（2）。
+- 設定の `code.tests` の `backend` か `frontend` が `false` なら、その側の試験の骨組みは、作らない（SPEC 8.6 節）。その側の行（`[gen]:`、`[exists]:`）は、出ない。数の行（作った、もうあった）にも、入らない。`true` や、文字と `false` のほかの値は、設定の誤り（2）。
 - 試験の置き場（`tests.backend/<u>.spec.ts`）には、ドメインのフォルダが無い（prototype-boilerplate の作り）。ドメインが違って、名前が同じユースケースは、同じ道になり、後のほうが「もうある」になる。

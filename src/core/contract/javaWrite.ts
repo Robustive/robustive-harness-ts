@@ -112,7 +112,16 @@ export interface GeneratedFile {
   readonly content: string
   /** type: 道具が持つ層（毎回、上書き）。skeleton: 手で書く層（無いときだけ作る） */
   readonly kind: "type" | "skeleton"
+  /**
+   * どのユースケースのために作ったか（シーンの型、コースの型、振る舞いの枠、骨組み、試験の骨組み）。ユースケースに
+   * 属さないもの（R、UsecaseCatalog、FrontendOnlyDelegate、モデル、アクター、指示）は null（scaffold の標準出力の
+   * `(shared)`。scaffold-java.md の 4.3）
+   */
+  readonly usecase: { readonly domain: string; readonly name: string } | null
 }
+
+/** 書き手の中の、1 つのファイル（どのユースケースのものかは、writeJava が付ける） */
+type FileBody = Omit<GeneratedFile, "usecase">
 
 export type WriteResult =
   | { readonly ok: true; readonly files: readonly GeneratedFile[] }
@@ -608,11 +617,7 @@ function sceneDeclsOf(
 const coursesWithScenes = (usecase: CrossingUsecase): Course[] =>
   COURSES.filter((course) => usecase.courses[course].length > 0)
 
-function writeUsecase(
-  info: UsecaseInfo,
-  scenes: readonly SceneDecl[],
-  pkgs: Packages
-): GeneratedFile {
+function writeUsecase(info: UsecaseInfo, scenes: readonly SceneDecl[], pkgs: Packages): FileBody {
   const { usecase, className } = info
   const pkg = `${pkgs.usecases}.${info.domain}`
   const courses = coursesWithScenes(usecase)
@@ -652,7 +657,7 @@ function writeCourses(
   scenes: readonly SceneDecl[],
   directiveName: string,
   pkgs: Packages
-): GeneratedFile {
+): FileBody {
   const { usecase, className } = info
   const pkg = `${pkgs.usecases}.${info.domain}`
   const name = info.coursesClass
@@ -734,7 +739,7 @@ function writeDirective(
   builder: TypeBuilder,
   problems: Problems,
   pkgs: Packages
-): GeneratedFile | undefined {
+): FileBody | undefined {
   const directive = contract.directive
   if (directive === null) return undefined
   const shape = schemaKind(directive.schema)
@@ -773,8 +778,8 @@ function writeModels(
   problems: Problems,
   pkgs: Packages,
   contractFile: string
-): GeneratedFile[] {
-  const files: GeneratedFile[] = []
+): FileBody[] {
+  const files: FileBody[] = []
   for (const [name, schema] of Object.entries(contract.$defs)) {
     const where = `$defs.${name}`
     const shape = defShape(schema)
@@ -816,7 +821,7 @@ function writeModels(
   return files
 }
 
-function writeActors(contract: SceneContract, pkgs: Packages): GeneratedFile[] {
+function writeActors(contract: SceneContract, pkgs: Packages): FileBody[] {
   const actors = contract.actors
   if (actors === null) return []
   const source = generatedHead(actors.definedAt.file)
@@ -900,11 +905,7 @@ function writeActors(contract: SceneContract, pkgs: Packages): GeneratedFile[] {
   ]
 }
 
-function writeCatalog(
-  contract: SceneContract,
-  pkgs: Packages,
-  contractFile: string
-): GeneratedFile {
+function writeCatalog(contract: SceneContract, pkgs: Packages, contractFile: string): FileBody {
   const imports = new Imports(pkgs.usecases, new Set(["UsecaseCatalog", "Entry", "Item"]))
   const list = imports.use("java.util.List")
   const objects = imports.use("java.util.Objects")
@@ -1227,7 +1228,7 @@ function writeBehaviorBase(
   contract: SceneContract,
   problems: Problems,
   pkgs: Packages
-): GeneratedFile {
+): FileBody {
   const { usecase, className } = info
   const pkg = `${pkgs.behaviors}.${info.domain}`
   const baseName = `${className}BehaviorBase`
@@ -1581,7 +1582,7 @@ function writeR(
   directiveName: string,
   pkgs: Packages,
   contractFile: string
-): GeneratedFile {
+): FileBody {
   const pkg = pkgs.usecases
   // UsecaseFactory は、Robustive から継ぐ入れ子の型（読み込まずに書く。同じ名前の型は、完全な名前で書く）
   const imports = new Imports(
@@ -1925,7 +1926,7 @@ function writeFrontendOnlyDelegate(
   directiveName: string,
   pkgs: Packages,
   contractFile: string
-): GeneratedFile {
+): FileBody {
   const pkg = pkgs.usecases
   const self = `${pkg}.${FRONTEND_ONLY_DELEGATE}`
   const imports = new Imports(pkg, new Set([FRONTEND_ONLY_DELEGATE]), self)
@@ -2140,8 +2141,9 @@ export function writeJava(contract: SceneContract, target: JavaTarget): WriteRes
   const problems = new Problems()
   const builder = new TypeBuilder(contract, problems)
   const files: { base: string; file: GeneratedFile }[] = []
-  const add = (base: string, file: GeneratedFile): void => {
-    files.push({ base, file })
+  const add = (base: string, file: FileBody, info: UsecaseInfo | null = null): void => {
+    const usecase = info === null ? null : { domain: info.domain, name: info.usecase.name }
+    files.push({ base, file: { ...file, usecase } })
   }
 
   if (contract.actors === null) problems.add("actors", "アクターの種別と、権限の表が無い")
@@ -2225,11 +2227,12 @@ export function writeJava(contract: SceneContract, target: JavaTarget): WriteRes
 
   const scenesByInfo = new Map(infos.map((info) => [info, sceneDeclsOf(info, builder, contract)]))
   for (const info of infos) {
-    add(layout.domainGenerated, writeUsecase(info, scenesByInfo.get(info) ?? [], pkgs))
+    add(layout.domainGenerated, writeUsecase(info, scenesByInfo.get(info) ?? [], pkgs), info)
     if (directiveName !== undefined) {
       add(
         layout.domainGenerated,
-        writeCourses(info, scenesByInfo.get(info) ?? [], directiveName, pkgs)
+        writeCourses(info, scenesByInfo.get(info) ?? [], directiveName, pkgs),
+        info
       )
     }
   }
@@ -2252,19 +2255,28 @@ export function writeJava(contract: SceneContract, target: JavaTarget): WriteRes
     for (const info of infos) {
       add(
         layout.applicationGenerated,
-        writeBehaviorBase(info, directiveName, hasResponseWith, contract, problems, pkgs)
+        writeBehaviorBase(info, directiveName, hasResponseWith, contract, problems, pkgs),
+        info
       )
       const dir = `${asPath(pkgs.behaviors)}/${info.domain}`
-      add(layout.applicationMain, {
-        path: `${dir}/${info.className}Behavior.java`,
-        content: writeBehaviorSkeleton(info, directiveName, pkgs),
-        kind: "skeleton"
-      })
-      add(layout.applicationTest, {
-        path: `${dir}/${info.className}BehaviorTest.java`,
-        content: writeTestSkeleton(info, directiveName, pkgs),
-        kind: "skeleton"
-      })
+      add(
+        layout.applicationMain,
+        {
+          path: `${dir}/${info.className}Behavior.java`,
+          content: writeBehaviorSkeleton(info, directiveName, pkgs),
+          kind: "skeleton"
+        },
+        info
+      )
+      add(
+        layout.applicationTest,
+        {
+          path: `${dir}/${info.className}BehaviorTest.java`,
+          content: writeTestSkeleton(info, directiveName, pkgs),
+          kind: "skeleton"
+        },
+        info
+      )
     }
   }
 

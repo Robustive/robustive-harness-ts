@@ -171,7 +171,8 @@ Java を書く所でも、書けない所を集めて、`誤り: Java に書け�
 入口がまだ無い、言語をまたぐユースケースごとに、標準出力に 1 行:
 
 ```
-知らせ: lending.returnBook: 入口がまだ無い（behavior に、入口の型 ReturnBookEndpoints と、create…Behavior の返り値の WithEndpoints を書いてから、もう一度 robustive scaffold を流す。それまで、Java の入口の値の読み手と、入口のメソッドは作らない）
+[INFO]: Endpoint Not Defined: behaviorにエンドポイント定義（ReturnBookEndpoints）と、create…Behaviorの返り値のWithEndpointsを書いてもう一度 `robustive scaffold` を実行してください。
+        それまでエントリポイントでの引数の型を確かめるクラスとエントリポイントのメソッドは作られません。
 ```
 
 雛形を流した直後は、どの言語をまたぐユースケースも、この状態（TypeScript の雛形は、入口を出さない。SPEC 1.2 節）。エージェントが、入口と return を書いてから、もう一度流す。
@@ -220,6 +221,7 @@ lending
   - ユースケースに属さないファイル（`R`、`UsecaseCatalog`、`FrontendOnlyDelegate`、モデル、アクター、directive など）は、初めの `(shared)` に、字下げ 6 つで出す。
   - 消したファイルは、終わりの `(deleted)` に出す（無ければ、この見出しも出さない）。
   - **変わらなかったファイルも、`[exists]` で、全部出す**（ユーザーの決定）。生成物の変わらなかったものと、もうあった骨組みの、両方。
+  - Java のファイルが 1 つも無いユースケース（フロントの中だけのもの）は、木に出さない。`(shared)` も、空なら出さない。`(shared)` の中は、作る順。
   - **数の行**: `[gen] <書いた数>、[exists] <[exists] の行の数>、[delete] <消した数>、[scaffold] <作った骨組みの数>`。数えるのは、Java のファイルだけ（中立の形は、数えない）。出した行の数と、合う。
 - ラベルと色（色の決まりは、[scaffold-typescript.md](scaffold-typescript.md) の 5 節）: `[gen]`（緑）、`[rewrite]`（黄色。中立の形を書き直した）、`[exists]`（グレー）、`[INFO]`（グレー）、`[delete]`（黄色）、`[scaffold]`（シアン。骨組みを作った）。数の行のラベルにも、同じ色を付ける。
 - 見出しの前と後ろ、木と数の行の間に、空行を 1 つ。

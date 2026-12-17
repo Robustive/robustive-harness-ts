@@ -420,41 +420,147 @@ export const scaffoldFileLine = (
 /** ユースケースの下に付く行（足りないガワ、鍵の知らせ）の、ファイルの行からの字下げ */
 const SUB_INDENT = "      "
 
+/** 木の 1 つのユースケース（名前と、その下の行。行は、木の字下げを除いたもの） */
+interface TreeUsecase {
+  readonly domain: string
+  readonly name: string
+  readonly lines: readonly string[]
+}
+
 /**
- * 標準出力の文（scaffold-typescript.md の 5 節）。`STEP1:` のあと、ドメインごとの木（ドメインは名前の順、ユースケースは
- * 名前の順、ファイルは SCAFFOLD_KINDS の順）。ユースケースの下に、作ったファイル、もうあったファイル、足りないガワ、
- * 登録が要るもの。終わりに、数のまとめと、（作ったファイルがあれば）`STEP2:` の行
+ * ドメインごとの木（scaffold-typescript.md の 5 節）。ドメインは名前の順、ドメインの中のユースケースは名前の順。
+ * ドメインとドメインの間に、空行を 1 つ。終わりでないユースケースは `  ├─ `、終わりは `  └─ `。ユースケースの下の行は、
+ * `  │     `（終わりは、空白 8 つ）のあと
  */
-export function formatScaffold(
-  results: readonly ScaffoldUsecaseResult[],
-  style: ScaffoldStyle = { color: false }
-): string {
-  const domains = [...new Set(results.map((r) => r.target.domain))].sort(compareStrings)
-  const lines: string[] = ["STEP1:"]
+function treeLines(usecases: readonly TreeUsecase[]): string[] {
+  const domains = [...new Set(usecases.map((u) => u.domain))].sort(compareStrings)
+  const lines: string[] = []
   domains.forEach((domain, d) => {
     if (d > 0) lines.push("")
     lines.push(domain)
-    const usecases = results
-      .filter((r) => r.target.domain === domain)
-      .sort((a, b) => compareStrings(a.target.usecase.name, b.target.usecase.name))
-    usecases.forEach((r, i) => {
-      const last = i === usecases.length - 1
-      lines.push(`  ${last ? "└─" : "├─"} ${r.target.usecase.name}`)
-      lines.push(...usecaseLines(r, style).map((l) => `${last ? "        " : "  │     "}${l}`))
+    const inDomain = usecases
+      .filter((u) => u.domain === domain)
+      .sort((a, b) => compareStrings(a.name, b.name))
+    inDomain.forEach((u, i) => {
+      const last = i === inDomain.length - 1
+      lines.push(`  ${last ? "└─" : "├─"} ${u.name}`)
+      lines.push(...u.lines.map((l) => `${last ? "        " : "  │     "}${l}`))
     })
   })
+  return lines
+}
+
+/** TypeScript の側の見出し（scaffold-typescript.md の 5 節）。バックエンドが Java なら `# frontend: TypeScript` */
+export const typescriptHeading = (javaBackend: boolean): string =>
+  javaBackend ? "# frontend: TypeScript" : "# TypeScript"
+
+/**
+ * 標準出力の文（scaffold-typescript.md の 5 節）。見出し、空行、ドメインごとの木（ファイルは SCAFFOLD_KINDS の順）。
+ * ユースケースの下に、作ったファイル、もうあったファイル、足りないガワ、登録が要るもの。木のあとに空行、数の行と、
+ * （作ったファイルがあれば）整形の案内
+ */
+export function formatScaffold(
+  results: readonly ScaffoldUsecaseResult[],
+  style: ScaffoldStyle = { color: false },
+  javaBackend = false
+): string {
+  const tree = treeLines(
+    results.map((r) => ({
+      domain: r.target.domain,
+      name: r.target.usecase.name,
+      lines: usecaseLines(r, style)
+    }))
+  )
   const counts = scaffoldCounts(results)
+  const lines = [typescriptHeading(javaBackend), "", ...(tree.length > 0 ? [...tree, ""] : [])]
   lines.push(
-    "",
     `${scaffoldLabel("gen", style)} ${counts.created}、${scaffoldLabel("exists", style)} ${counts.existing}、${scaffoldLabel("missing", style)} ${counts.missing}`
   )
   if (counts.created > 0) {
     lines.push(
-      "",
-      `STEP2: プロダクトの整形の命令（Prettier など）を流す（雛形は、決まった 1 つの形で出す）`
+      `${scaffoldLabel("INFO", style)}: 作ったファイルに、プロダクトの整形の命令（Prettier など）を流してください（雛形は、決まった 1 つの形で出すため）`
     )
   }
   return `${lines.join("\n")}\n`
+}
+
+/** 入口がまだ無いユースケース（scaffold-java.md の 4.2、4.3） */
+export interface EndpointNotice {
+  readonly domain: string
+  readonly usecase: string
+}
+
+/**
+ * `# Usecase API Contract` の、知らせの木（scaffold-java.md の 4.3）。知らせのあるユースケースだけ。入口がまだ無い、の
+ * 知らせは 2 行で、2 行めは、1 行めの `[INFO]: ` のあとの位置に揃える。知らせが無ければ、空
+ */
+export function contractNoticeLines(
+  notices: readonly EndpointNotice[],
+  style: ScaffoldStyle
+): string[] {
+  return treeLines(
+    notices.map(({ domain, usecase }) => ({
+      domain,
+      name: usecase,
+      lines: [
+        `${scaffoldLabel("INFO", style)}: Endpoint Not Defined: behaviorにエンドポイント定義（${usecase.charAt(0).toUpperCase()}${usecase.slice(1)}Endpoints）と、create…Behaviorの返り値のWithEndpointsを書いてもう一度 \`robustive scaffold\` を実行してください。`,
+        `${" ".repeat("[INFO]: ".length)}それまでエントリポイントでの引数の型を確かめるクラスとエントリポイントのメソッドは作られません。`
+      ]
+    }))
+  )
+}
+
+/** Java の 1 つのファイルの結果（scaffold-java.md の 4.3） */
+export interface JavaFileReport {
+  /** 流したフォルダから見た道 */
+  readonly path: string
+  /** gen: 生成物を書いた。exists: 変わらなかった（生成物か、もうあった骨組み）。scaffold: 骨組みを作った */
+  readonly label: "gen" | "exists" | "scaffold"
+  /** どのユースケースのものか。ユースケースに属さないものは null（`(shared)`） */
+  readonly usecase: { readonly domain: string; readonly name: string } | null
+}
+
+/** ユースケースに属さないファイルと、消したファイルの、字下げ */
+const GROUP_INDENT = "      "
+
+/**
+ * `# backend: Java` の、見出しより下（scaffold-java.md の 4.3）: `(shared)`、ドメインとユースケースの木（ユースケースの
+ * 中は、files の順）、`(deleted)`、数の行。間に空行を 1 つ。空の `(shared)` と `(deleted)` は、出さない
+ */
+export function formatJavaBackend(
+  files: readonly JavaFileReport[],
+  deleted: readonly string[],
+  style: ScaffoldStyle
+): string[] {
+  const line = (f: JavaFileReport): string => scaffoldFileLine(f.label, f.path, style)
+  const blocks: string[][] = []
+  const shared = files.filter((f) => f.usecase === null)
+  if (shared.length > 0) {
+    blocks.push(["(shared)", ...shared.map((f) => `${GROUP_INDENT}${line(f)}`)])
+  }
+  const usecases = new Map<string, { domain: string; name: string; lines: string[] }>()
+  for (const f of files) {
+    if (f.usecase === null) continue
+    const { domain, name } = f.usecase
+    const key = `${domain}.${name}`
+    const found = usecases.get(key) ?? { domain, name, lines: [] }
+    found.lines.push(line(f))
+    usecases.set(key, found)
+  }
+  const tree = treeLines([...usecases.values()])
+  if (tree.length > 0) blocks.push(tree)
+  if (deleted.length > 0) {
+    blocks.push([
+      "(deleted)",
+      ...deleted.map((p) => `${GROUP_INDENT}${scaffoldFileLine("delete", p, style)}`)
+    ])
+  }
+  const count = (label: JavaFileReport["label"]): number =>
+    files.filter((f) => f.label === label).length
+  blocks.push([
+    `${scaffoldLabel("gen", style)} ${count("gen")}、${scaffoldLabel("exists", style)} ${count("exists")}、${scaffoldLabel("delete", style)} ${deleted.length}、${scaffoldLabel("scaffold", style)} ${count("scaffold")}`
+  ])
+  return blocks.flatMap((b, i) => (i === 0 ? b : ["", ...b]))
 }
 
 /** 1 つのユースケースの下の行（木の字下げを除く） */

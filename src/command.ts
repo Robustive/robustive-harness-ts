@@ -61,8 +61,11 @@ import {
   SCAFFOLD_KINDS,
   SHELL_COURSES,
   isFrontendLess,
+  contractNoticeLines,
+  formatJavaBackend,
   formatScaffold,
   missingShells,
+  type JavaFileReport,
   scaffoldFileLine,
   scaffoldLabel,
   type ScaffoldStyle,
@@ -2217,7 +2220,7 @@ function runScaffold(args: readonly string[], io: Io): number {
     color: io.color === true,
     url: (p) => pathToFileURL(resolve(p)).href
   }
-  io.stdout(formatScaffold(results, style))
+  io.stdout(formatScaffold(results, style, java !== null))
   if (java !== null) code = Math.max(code, scaffoldJava(java, named, style, io))
   return code
 }
@@ -2357,8 +2360,8 @@ function reportStrayJava(
  * ユースケースで作る
  */
 function scaffoldJava(java: JavaSetting, named: boolean, style: ScaffoldStyle, io: Io): number {
-  // TypeScript の側の出力との間に、空行を 1 つ（scaffold-java.md の 4.3）
-  io.stdout("\n")
+  // TypeScript の側の出力との間に、空行を 1 つ。見出しのあとに、空行を 1 つ（scaffold-java.md の 4.3）
+  io.stdout("\n# Usecase API Contract\n\n")
   if (named) {
     io.stdout(
       `${scaffoldLabel("INFO", style)}: Java は、全部のユースケースで作る（中立の形は 1 つなので、名指ししたユースケースに絞らない）\n`
@@ -2384,12 +2387,15 @@ function scaffoldJava(java: JavaSetting, named: boolean, style: ScaffoldStyle, i
   // Java は、書いた中立の形を、ファイルから読み直したものだけから作る（SPEC 8.7 節）
   const built = javaFilesOf(java, readFileSync(contractPath, "utf8"), io)
   if (built === null) return 1
-  for (const label of usecasesWithoutEntries(built.contract)) {
-    const usecase = label.slice(label.indexOf(".") + 1)
-    io.stdout(
-      `${scaffoldLabel("INFO", style)}: ${label}: 入口がまだ無い（behavior に、入口の型 ${usecase.charAt(0).toUpperCase()}${usecase.slice(1)}Endpoints と、create…Behavior の返り値の WithEndpoints を書いてから、もう一度 robustive scaffold を流す。それまで、Java の入口の値の読み手と、入口のメソッドは作らない）\n`
-    )
-  }
+  // 知らせのあるユースケースだけの木（入口がまだ無い）。無ければ、木は出さない
+  const notices = contractNoticeLines(
+    usecasesWithoutEntries(built.contract).map((label) => ({
+      domain: label.slice(0, label.indexOf(".")),
+      usecase: label.slice(label.indexOf(".") + 1)
+    })),
+    style
+  )
+  if (notices.length > 0) io.stdout(`\n${notices.join("\n")}\n`)
   let applied
   try {
     applied = applyJavaFiles(java.root, java.target.layout, java.target.basePackage, built.files)
@@ -2397,18 +2403,17 @@ function scaffoldJava(java: JavaSetting, named: boolean, style: ScaffoldStyle, i
     io.stderr(`誤り: Java のファイルを書けない（${errorCode(e)}）\n`)
     return 1
   }
-  // 見出し、一覧（字下げ 2 つ）、数の行（scaffold-java.md の 4.3）。数えるのは、Java のファイルだけ。変わらなかった
-  // 生成物は、数だけ（書いたものは、生成物の一部）
-  const generated = built.files.filter((f) => f.kind === "type").length
-  io.stdout("\nJava:\n")
-  const fileLine = (label: "gen" | "delete" | "scaffold", path: string): void =>
-    io.stdout(`  ${scaffoldFileLine(label, java.pathOf(path), style)}\n`)
-  for (const path of applied.written) fileLine("gen", path)
-  for (const path of applied.removed) fileLine("delete", path)
-  for (const path of applied.created) fileLine("scaffold", path)
-  io.stdout(
-    `${scaffoldLabel("gen", style)} ${applied.written.length}、${scaffoldLabel("exists", style)} ${generated - applied.written.length}、${scaffoldLabel("delete", style)} ${applied.removed.length}、${scaffoldLabel("scaffold", style)} ${applied.created.length}\n`
-  )
+  // `# backend: Java`（scaffold-java.md の 4.3）: 変わらなかったファイルも、[exists] で全部出す。どのユースケースの
+  // ファイルかは、書き手が付けたもの（道の文字から当てない）
+  const written = new Set(applied.written)
+  const created = new Set(applied.created)
+  const reports: JavaFileReport[] = built.files.map((f) => ({
+    path: java.pathOf(f.path),
+    label: written.has(f.path) ? "gen" : created.has(f.path) ? "scaffold" : "exists",
+    usecase: f.usecase
+  }))
+  const backend = formatJavaBackend(reports, applied.removed.map(java.pathOf), style)
+  io.stdout(`\n# backend: Java\n\n${backend.join("\n")}\n`)
   return reportStrayJava(java, applied, io) ? 1 : 0
 }
 

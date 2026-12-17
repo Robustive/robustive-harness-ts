@@ -321,7 +321,8 @@ code: {
 - 雛形は、決まった 1 つの形で出します（同じ定義からは、1 バイトも違いません）。プロダクトの整形の決まりは真似ないので、作ったあとに、プロダクトの整形の命令（Prettier など）を流してください。
 
 ```text
-STEP1:
+# TypeScript
+
 account
   └─ viewPublicProfile
         [gen]: src/implementation/shared/behaviors/account/viewPublicProfile.behavior.ts
@@ -336,11 +337,10 @@ account
         [config required]: ユースケースの表、権限の表、createBackendViewPublicProfileChoreography
 
 [gen] 4、[exists] 1、[missing] 1
-
-STEP2: プロダクトの整形の命令（Prettier など）を流す（雛形は、決まった 1 つの形で出す）
+[INFO]: 作ったファイルに、プロダクトの整形の命令（Prettier など）を流してください（雛形は、決まった 1 つの形で出すため）
 ```
 
-標準出力は、ドメインごとの木です（ドメインとユースケースは、名前の順。ファイルは、上の表の順）。もうあるファイルも、全部出します。行の頭のラベルは、`[gen]`（作った。緑）、`[exists]`（もうある。グレー）、`[missing]`（足りないガワ。赤）、`[config required]`（登録が要る。赤）、`[INFO]`（知らせ。鍵が読めないときなど。グレー）です。色は、標準出力が端末で、`NO_COLOR` が無いときだけ付けます（`check` と同じ）。そのときは、ラベルのあとのファイルの道を、端末のハイパーリンク（OSC 8。押すと `file://` の絶対の道を開く）にします。ファイルやパイプに流すときは、色もリンクも無い、ただの文字です。終わりに、数のまとめ（`[gen]` 作った、`[exists]` もうあった、`[missing]` 足りないガワ。ラベルの色は同じ）と、作ったファイルがあれば、整形の命令を流すことを（`STEP2:`）、1 行ずつ言います。
+標準出力は、見出し（`# TypeScript`。バックエンドが Java なら `# frontend: TypeScript`）のあとの、ドメインごとの木です（ドメインとユースケースは、名前の順。ファイルは、上の表の順）。もうあるファイルも、全部出します。行の頭のラベルは、`[gen]`（作った。緑）、`[exists]`（もうある。グレー）、`[missing]`（足りないガワ。赤）、`[config required]`（登録が要る。赤）、`[INFO]`（知らせ。鍵が読めないときなど。グレー）です。色は、標準出力が端末で、`NO_COLOR` が無いときだけ付けます（`check` と同じ）。そのときは、ラベルのあとのファイルの道を、端末のハイパーリンク（OSC 8。押すと `file://` の絶対の道を開く）にします。ファイルやパイプに流すときは、色もリンクも無い、ただの文字です。終わりに、数のまとめ（`[gen]` 作った、`[exists]` もうあった、`[missing]` 足りないガワ。ラベルの色は同じ）と、作ったファイルがあれば、整形の案内（`[INFO]: 作ったファイルに、プロダクトの整形の命令（Prettier など）を流してください…`）を、1 行ずつ言います。
 
 | 終わりの符号 | 意味 |
 | --- | --- |
@@ -360,7 +360,7 @@ STEP2: プロダクトの整形の命令（Prettier など）を流す（雛形�
 
 - **シーンが動く側は、名前で決めます。** 主語を、主語の一覧（[シーンの名前の書き方](#シーンの名前の書き方)）で引きます。バックエンドの主語（`バックエンドは…`、`backend…`）はバックエンド（Java）、フロントエンドの主語と、画面から操作するアクター（`ユーザは…`、`user…`）はフロントです。ほかのアクター（`サービスは…` など）のシーンは、入口があればバックエンド（タイマーなどから始まり、そのシーン自身が入口になる形）、無ければフロントです。`システムは…`（`system…`）のシーンと、一覧に無い主語は、goals を含めて、どのコースでも誤りです。注記 `@frontend` は読みません。
 - バックエンドのシーンが 1 つでもあるユースケースが、言語をまたぐユースケースです。無ければ、フロントの中だけです（Java のシーンの型と振る舞いは作りません。`R` には載ります）。入口は、バックエンドのシーンか、`ユーザ`／`user` のほかのアクターのシーンにだけ書けます（フロントエンドのシーンと、`ユーザは…` のシーンの入口は、誤りです）。
-- **入口がまだ無い**、言語をまたぐユースケースは、誤りにしません。`[INFO]:` の行で言い、バックエンドのシーンの抽象メソッドと骨組みは作ります（入口の値の読み手と、入口のメソッドは、まだ作りません）。雛形を流した直後の、ふつうの状態です。入口を書いてから、もう一度 `scaffold` を流します。
+- **入口がまだ無い**、言語をまたぐユースケースは、誤りにしません。`# Usecase API Contract` の木の、`[INFO]: Endpoint Not Defined: …` の 2 行で言い、バックエンドのシーンの抽象メソッドと骨組みは作ります（入口の値の読み手と、入口のメソッドは、まだ作りません）。雛形を流した直後の、ふつうの状態です。入口を書いてから、もう一度 `scaffold` を流します。
 - 骨組みのシーンのメソッドは `throw new NotImplementedYet("<ドメイン>.<ユースケース>.<コース>.<シーン>")` を、入口のメソッドは `throw new NotImplementedYet("<ドメイン>.<ユースケース>.endpoints.<コース>.<シーン>")` を投げます（実行の仕組みの `Usecase.pathOf`／`entryPathOf` が作る文字と同じ）。Java の実行の仕組み（robustive-java。エンジン、`NotImplementedYet`、JSON の印）は、別のリポジトリが配ります。そのパッケージの名前は `code.java.runtimePackage` です（既定は `io.github.robustive`）。
 - 作る Java は、実行の仕組みの形に合わせます。`R`（実行の仕組みの `Robustive` を継ぐ）が、`R.<ドメイン>.<ユースケース>.<コース>.<シーン>(値)` で、流せるユースケースを作ります。名前と生の値からは `usecaseFrom(…, delegates)` です（`R.Delegates` を渡すと、指示の型が付いた `Usecase<?, ResponseDirective>` が返ります）。`R.Requirements`（ユースケースごとの、`Scenario` の作り方）と `R.Delegates`（ユースケースごとの、振る舞いの作り方。`usecaseFrom` に渡す）は、ドメインごとに入れ子です: `new R.Delegates(new R.Delegates.Lending(() -> new BorrowBookBehavior(deps), …))`、`R.Requirements.plain().withLending(l -> l.withBorrowBook(…))`。`R.Requirements` と `R.Delegates` に載せるのは、言語をまたぐユースケースだけです。フロントの中だけのユースケースも `R` に載りますが、使えるのは `usecaseFrom` だけです（道具が作る `FrontendOnlyDelegate` を渡します。権限の表だけを確かめ、入口を持たないので、権限があれば、どのシーンも無いシーンです）。`R.Delegates` は、プロダクトの組み立ての所で、手で書きます（書き忘れは、コンパイルで落ちます）。
 - 振る舞いの抽象クラス（`<Usecase>BehaviorBase`）は、実行の仕組みの `ScenarioDelegate` を実装します。アクターは持たず、`next` と `entry` の引数で受けて、シーンごとのメソッド（`(<Usecase>.<シーン> scene, Actor actor)`、`入口_<シーン>(入口の値_<シーン> raw, Actor actor)`）に渡します。`authorize` は final で、`actor.isAuthorizedTo(domain, usecase)` に問います（手で書く側は、上書きできません）。骨組みのコンストラクタは、口の束（`Deps`）だけを受けます。
@@ -368,7 +368,42 @@ STEP2: プロダクトの整形の命令（Prettier など）を流す（雛形�
 - Java に直せない型（`Date`、タプル、`unknown`、`T | undefined` など）と、Java の名前にならない名前は、全部を集めて、ファイルと行を言い、1 で終わります（Java は書きません）。
 - 定義に無いユースケースの骨組み（余り）と、生成物と同じ道の手書きのファイルは、言って 1 で終わります（消しません）。
 - Scenes のファイルを名指ししても、Java の側は、全部のユースケースで作ります（中立の形は 1 つなので）。その旨を 1 行で言います。
-- 標準出力は、TypeScript の側の出力のあと、空行を 1 つ置いて、（名指ししたときは `[INFO]: Java は、全部のユースケースで作る…` の行と）中立の形の行（`[gen]` 初めて作った、`[rewrite]` 書き直した、`[exists]` 変わっていない）と、入口がまだ無いことの知らせ（`[INFO]`）。空行のあと、見出し `Java:`、ファイルごとの行（`[gen]` 書いた、`[delete]` 消した、`[scaffold]` 骨組みを作った）、数の行 `[gen] <書いた数>、[exists] <変わらなかった数>、[delete] <消した数>、[scaffold] <作った骨組みの数>` です（数えるのは Java のファイルだけ。変わらなかったファイルは、数だけを言います。一覧が空でも、見出しと数の行は出します）。色（`[rewrite]` と `[delete]` は黄色、`[scaffold]` はシアン。数の行のラベルにも）とリンクの決まりは、TypeScript の側と同じです。
+- 標準出力は、見出しで分けます。`# frontend: TypeScript`（TypeScript の側。上と同じ形）、`# Usecase API Contract`（名指ししたときは `[INFO]: Java は、全部のユースケースで作る…` の行。中立の形の行は `[gen]` 初めて作った、`[rewrite]` 書き直した、`[exists]` 変わっていない。そのあとに、入口がまだ無いユースケースだけの木と、2 行の知らせ）、`# backend: Java`（ユースケースに属さないファイルの `(shared)`、ドメインとユースケースの木、消したファイルの `(deleted)`、数の行）です。Java の側も、変わらなかったファイル（生成物と、もうあった骨組み）を、`[exists]` で全部出します。ラベルは `[gen]` 書いた、`[exists]` 変わらなかった、`[delete]` 消した、`[scaffold]` 骨組みを作った、で、数の行 `[gen] <数>、[exists] <数>、[delete] <数>、[scaffold] <数>` は、出した行の数と合います（中立の形は数えません）。色（`[rewrite]` と `[delete]` は黄色、`[scaffold]` はシアン。数の行のラベルにも）とリンクの決まりは、TypeScript の側と同じです。
+
+```text
+# frontend: TypeScript
+
+…（TypeScript の側。上と同じ形）
+
+# Usecase API Contract
+
+[gen]: contract/scenes.json
+
+lending
+  └─ returnBook
+        [INFO]: Endpoint Not Defined: behaviorにエンドポイント定義（ReturnBookEndpoints）と、create…Behaviorの返り値のWithEndpointsを書いてもう一度 `robustive scaffold` を実行してください。
+                それまでエントリポイントでの引数の型を確かめるクラスとエントリポイントのメソッドは作られません。
+
+# backend: Java
+
+(shared)
+      [gen]: java/domain/src/generated/java/…/R.java
+      [exists]: java/domain/src/generated/java/…/UsecaseCatalog.java
+
+lending
+  ├─ borrowBook
+  │     [exists]: java/domain/src/generated/java/…/BorrowBook.java
+  │     [exists]: java/application/src/generated/java/…/BorrowBookBehaviorBase.java
+  │     [exists]: java/application/src/main/java/…/BorrowBookBehavior.java
+  └─ returnBook
+        [gen]: java/application/src/generated/java/…/ReturnBookBehaviorBase.java
+        [scaffold]: java/application/src/main/java/…/ReturnBookBehavior.java
+
+(deleted)
+      [delete]: java/domain/src/generated/java/…/Old.java
+
+[gen] 2、[exists] 4、[delete] 1、[scaffold] 1
+```
 
 ```ts
 code: {

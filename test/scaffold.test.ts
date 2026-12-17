@@ -303,7 +303,8 @@ describe("robustive scaffold（SPEC 8.6 節）", () => {
     const mid = "  │     "
     expect(r.out()).toBe(
       [
-        "STEP1:",
+        "# TypeScript",
+        "",
         "account",
         "  └─ signIn",
         ...files5("signIn", "account", last),
@@ -318,8 +319,8 @@ describe("robustive scaffold（SPEC 8.6 節）", () => {
         register("order", last),
         "",
         "[gen] 15、[exists] 0、[missing] 0",
-        "",
-        "STEP2: プロダクトの整形の命令（Prettier など）を流す（雛形は、決まった 1 つの形で出す）",
+        // 作ったファイルがあれば、数の行の次に、整形の案内
+        "[INFO]: 作ったファイルに、プロダクトの整形の命令（Prettier など）を流してください（雛形は、決まった 1 つの形で出すため）",
         ""
       ].join("\n")
     )
@@ -523,7 +524,8 @@ export function createOrderBehavior() {
     expect(after.size).toBe(before.size + 1)
     expect(r.out()).toBe(
       [
-        `STEP1:`,
+        `# TypeScript`,
+        ``,
         `shop`,
         `  └─ order`,
         `        [exists]: ${shown(d, behavior)}`,
@@ -546,8 +548,7 @@ export function createOrderBehavior() {
         // 試験の骨組みだけを作ったときは、「登録が要る」を言わない
         ``,
         `[gen] 1、[exists] 4、[missing] 3`,
-        ``,
-        `STEP2: プロダクトの整形の命令（Prettier など）を流す（雛形は、決まった 1 つの形で出す）`,
+        `[INFO]: 作ったファイルに、プロダクトの整形の命令（Prettier など）を流してください（雛形は、決まった 1 つの形で出すため）`,
         ``
       ].join("\n")
     )
@@ -609,7 +610,8 @@ export function createFrontendRemindChoreography(
     expect(run(["scaffold", remind], again.io)).toBe(0)
     expect(again.out()).toBe(
       [
-        "STEP1:",
+        "# TypeScript",
+        "",
         "shop",
         "  └─ remind",
         `        [exists]: ${shown(d, "src/implementation/shared/behaviors/shop/remind.behavior.ts")}`,
@@ -617,7 +619,7 @@ export function createFrontendRemindChoreography(
         `        [exists]: ${shown(d, front)}`,
         `        [exists]: ${shown(d, "src/implementation/test/backend/remind.spec.ts")}`,
         "",
-        // 作ったファイルが無ければ、STEP2: は出さない
+        // 作ったファイルが無ければ、整形の案内は出さない
         "[gen] 0、[exists] 4、[missing] 0",
         ""
       ].join("\n")
@@ -691,7 +693,7 @@ export type CountScenes = typeof CountScenes
     expect(r.out()).toBe(
       `飛ばした: ${shown(d, "a.ts")}: ドメインが無い（usecases のフォルダの直下のフォルダに無い）\n` +
         `飛ばした: ${shown(d, "uc/account/signIn.ts")}: ドメインが無い（usecases のフォルダの直下のフォルダに無い）\n` +
-        `STEP1:\n\n[gen] 0、[exists] 0、[missing] 0\n`
+        `# TypeScript\n\n[gen] 0、[exists] 0、[missing] 0\n`
     )
     expect(existsSync(join(d, "src"))).toBe(false)
     const named = ioOf(d)

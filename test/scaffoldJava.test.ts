@@ -169,8 +169,13 @@ describe("robustive scaffold（バックエンドが Java。SPEC 8.7 節）", ()
     const again = scaffold(a)
     expect(again.code).toBe(0)
     expect(again.out).toContain(`\n[exists]: ${shown(a, "contract/scenes.json")}\n`)
-    // 一覧が空でも、見出しと数の行は出す
-    expect(again.out).toContain("\n\nJava:\n[gen] 0、[exists] 19、[delete] 0、[scaffold] 0\n")
+    // 変わらなかったファイルも、[exists] で全部出す（何も書かない）
+    expect(again.out).toContain("\n\n# backend: Java\n\n(shared)\n")
+    expect(again.out).not.toContain("(deleted)")
+    expect(again.out).toMatch(/\n\n\[gen\] 0、\[exists\] \d+、\[delete\] 0、\[scaffold\] 0\n$/)
+    expect(again.out.match(/^ +(│ +)?\[exists\]: .*\.java$/gm)?.length).toBe(
+      Number(/\[exists\] (\d+)、\[delete\]/.exec(again.out)?.[1])
+    )
   })
 
   it("TypeScript の側は、behavior、フロントの choreography、フロントの試験だけ（バックエンドの分は作らない）", () => {
@@ -202,8 +207,13 @@ describe("robustive scaffold（バックエンドが Java。SPEC 8.7 節）", ()
     ])
     expect(r.out).not.toContain("createBackend")
     // 雛形を流した直後は、入口がまだ無い（誤りにせず、知らせる）
-    expect(r.out).toContain("\n[INFO]: lending.borrowBook: 入口がまだ無い（")
-    expect(r.out).toContain("\n[INFO]: lending.returnBook: 入口がまだ無い（")
+    expect(r.out.startsWith("# frontend: TypeScript\n\n")).toBe(true)
+    expect(r.out).toContain(
+      "\n  ├─ borrowBook\n  │     [INFO]: Endpoint Not Defined: behaviorにエンドポイント定義（BorrowBookEndpoints）"
+    )
+    expect(r.out).toContain(
+      "\n  └─ returnBook\n        [INFO]: Endpoint Not Defined: behaviorにエンドポイント定義（ReturnBookEndpoints）"
+    )
   })
 
   it("tests の frontend が false なら、TypeScript の側のフロントの試験の骨組みも作らない", () => {
@@ -231,9 +241,12 @@ describe("robustive scaffold（バックエンドが Java。SPEC 8.7 節）", ()
     const r = scaffold(d, [join(d, USECASES, "catalog/searchBooks.ts")])
     expect(r.code).toBe(0)
     expect(r.out).toContain(
-      "\n\n[INFO]: Java は、全部のユースケースで作る（中立の形は 1 つなので、名指ししたユースケースに絞らない）\n[gen]: "
+      "\n\n# Usecase API Contract\n\n[INFO]: Java は、全部のユースケースで作る（中立の形は 1 つなので、名指ししたユースケースに絞らない）\n[gen]: "
     )
-    expect(r.out).not.toMatch(/[├└]─ borrowBook\n/)
+    // TypeScript の側は、名指ししたユースケースだけ（Java の側の木には、全部が出る）
+    const typescript = r.out.slice(0, r.out.indexOf("# Usecase API Contract"))
+    expect(typescript).not.toMatch(/[├└]─ borrowBook\n/)
+    expect(r.out.slice(r.out.indexOf("# backend: Java"))).toMatch(/[├└]─ borrowBook\n/)
     expect(outputsBesidesWritten(d, true)).toEqual(outputsBesidesWritten(EXAMPLE, false))
   })
 })
@@ -975,20 +988,65 @@ describe("上書きは持ち主で分ける（道具が持つ層は毎回、手�
     prepare()
     const r = scaffold(d)
     expect(r.code).toBe(0)
-    // TypeScript の側（作ったものが無いので、STEP2: は無い）のあと、空行。Java: の行の前にも、空行
-    const tail = "[gen] 0、[exists] 11、[missing] 0\n"
-    expect(r.out.slice(r.out.indexOf(tail))).toBe(
+    // 見出しで分ける。見出しの前と後ろ、木と数の行の間に、空行を 1 つ（scaffold-java.md の 4.3）
+    const head = (c: string): string => `${shown(d, `${GEN_DOMAIN}/usecases/lending/${c}.java`)}`
+    const app = (dir: string, c: string): string =>
+      shown(
+        d,
+        `java/application/src/${dir}/java/example/library/application/behaviors/lending/${c}.java`
+      )
+    const usecaseLines = (name: string, bar: string, skeleton = "exists"): string[] => [
+      `${bar}[exists]: ${head(name)}`,
+      `${bar}[exists]: ${head(`${name}Courses`)}`,
+      `${bar}[exists]: ${app("generated", `${name}BehaviorBase`)}`,
+      `${bar}[${skeleton}]: ${app("main", `${name}Behavior`)}`,
+      `${bar}[exists]: ${app("test", `${name}BehaviorTest`)}`
+    ]
+    const shared = (p: string, label = "exists"): string =>
+      `      [${label}]: ${shown(d, `${GEN_DOMAIN}/${p}`)}`
+    const tsTail = "[gen] 0、[exists] 11、[missing] 0\n"
+    expect(r.out.startsWith("# frontend: TypeScript\n\ncatalog\n")).toBe(true)
+    expect(r.out.slice(r.out.indexOf(tsTail))).toBe(
       [
-        tail,
-        `[rewrite]: ${shown(d, "contract/scenes.json")}`,
-        "[INFO]: lending.returnBook: 入口がまだ無い（behavior に、入口の型 ReturnBookEndpoints と、create…Behavior の返り値の WithEndpoints を書いてから、もう一度 robustive scaffold を流す。それまで、Java の入口の値の読み手と、入口のメソッドは作らない）",
+        tsTail,
+        "# Usecase API Contract",
         "",
-        "Java:",
-        `  [gen]: ${shown(d, `${GEN_DOMAIN}/usecases/R.java`)}`,
-        `  [delete]: ${shown(d, `${GEN_DOMAIN}/usecases/old/Old.java`)}`,
-        `  [scaffold]: ${shown(d, `${MAIN}/lending/ReturnBookBehavior.java`)}`,
-        // 数えるのは Java のファイルだけ（中立の形は数えない）。[gen] と [exists] を足すと、生成物の総数
-        "[gen] 1、[exists] 18、[delete] 1、[scaffold] 1",
+        `[rewrite]: ${shown(d, "contract/scenes.json")}`,
+        "",
+        // 知らせのあるユースケースだけの木。2 行めは、[INFO]: のあとの位置に揃える
+        "lending",
+        "  └─ returnBook",
+        "        [INFO]: Endpoint Not Defined: behaviorにエンドポイント定義（ReturnBookEndpoints）と、create…Behaviorの返り値のWithEndpointsを書いてもう一度 `robustive scaffold` を実行してください。",
+        "                それまでエントリポイントでの引数の型を確かめるクラスとエントリポイントのメソッドは作られません。",
+        "",
+        "# backend: Java",
+        "",
+        "(shared)",
+        shared("usecases/R.java", "gen"),
+        shared("usecases/FrontendOnlyDelegate.java"),
+        shared("usecases/ResponseDirective.java"),
+        shared("models/Availability.java"),
+        shared("models/BookId.java"),
+        shared("models/Loan.java"),
+        shared("models/MemberId.java"),
+        shared("actors/ActorKind.java"),
+        shared("actors/UsecaseAuthorization.java"),
+        shared("usecases/UsecaseCatalog.java"),
+        "",
+        // フロントの中だけのユースケース（catalog.searchBooks）は、Java のファイルが無いので、木に出ない
+        "lending",
+        "  ├─ borrowBook",
+        ...usecaseLines("BorrowBook", "  │     "),
+        "  ├─ remindOverdueLoans",
+        ...usecaseLines("RemindOverdueLoans", "  │     "),
+        "  └─ returnBook",
+        ...usecaseLines("ReturnBook", "        ", "scaffold"),
+        "",
+        "(deleted)",
+        `      [delete]: ${shown(d, `${GEN_DOMAIN}/usecases/old/Old.java`)}`,
+        "",
+        // 数えるのは Java のファイルだけ（中立の形は数えない）。[exists] は、出した [exists] の行の数
+        "[gen] 1、[exists] 23、[delete] 1、[scaffold] 1",
         ""
       ].join("\n")
     )
@@ -1006,19 +1064,19 @@ describe("上書きは持ち主で分ける（道具が持つ層は毎回、手�
     expect(out).toContain(
       `\n${paint("33", "[rewrite]")}: ${link(shown(d, "contract/scenes.json"))}\n`
     )
-    expect(out).toContain(`\n${paint("90", "[INFO]")}: lending.returnBook: `)
+    expect(out).toContain(`\n        ${paint("90", "[INFO]")}: Endpoint Not Defined: `)
     expect(out).toContain(
-      `\n  ${paint("32", "[gen]")}: ${link(shown(d, `${GEN_DOMAIN}/usecases/R.java`))}\n`
+      `\n      ${paint("32", "[gen]")}: ${link(shown(d, `${GEN_DOMAIN}/usecases/R.java`))}\n`
     )
     expect(out).toContain(
-      `\n  ${paint("33", "[delete]")}: ${link(shown(d, `${GEN_DOMAIN}/usecases/old/Old.java`))}\n`
+      `\n      ${paint("33", "[delete]")}: ${link(shown(d, `${GEN_DOMAIN}/usecases/old/Old.java`))}\n`
     )
     expect(out).toContain(
-      `\n  ${paint("36", "[scaffold]")}: ${link(shown(d, `${MAIN}/lending/ReturnBookBehavior.java`))}\n`
+      `\n        ${paint("36", "[scaffold]")}: ${link(shown(d, `${MAIN}/lending/ReturnBookBehavior.java`))}\n`
     )
     // 数の行のラベルにも、同じ色
     expect(out).toContain(
-      `\n${paint("32", "[gen]")} 1、${paint("90", "[exists]")} 18、${paint("33", "[delete]")} 1、${paint("36", "[scaffold]")} 1\n`
+      `\n${paint("32", "[gen]")} 1、${paint("90", "[exists]")} 23、${paint("33", "[delete]")} 1、${paint("36", "[scaffold]")} 1\n`
     )
     expect(link(shown(d, "contract/scenes.json"))).toContain(
       `file://${resolve(d, "contract/scenes.json")}`
