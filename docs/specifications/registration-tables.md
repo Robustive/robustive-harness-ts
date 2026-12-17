@@ -106,6 +106,7 @@ export function createBackendChoreographies(deps: BackendChoreographyDependencie
 - **引数の数を、道具が読んで、書き分ける**（ユーザーの決定）: 雛形の作り手は、いつも引数を 1 つ受ける（依存があるかは、雛形を作るときには分からない）。人が、あとから引数を消したら、表は古くなる（コンパイルの誤りと、`check` で分かる）。`scaffold` を流し直すと、今のコードに合わせて作り直す。読むのは、Scenes の定義でなく、今ある choreography のファイル。choreography のファイルの、その名前の、書き出した関数（`export function` か、`export const` に入れた矢印の関数・関数の式）の、引数の数を読む。0 なら、引数なしで呼ぶ。1 なら、フロントは `context`、バックエンドは `deps.<ドメイン>.<ユースケース>` を渡す。関数が見つからないか、引数が 2 つ以上なら、`誤り: <道>: <関数の名前> が読めない（書き出した関数で、引数は 0 か 1）` と言って、そのユースケースを載せず、終わりの符号を 1 にする。
 - フロントの `FrontendChoreographyContext` は、引数を取る作り手のうち、並びの初めのものの、引数の型。引数を取る作り手が 1 つも無ければ、型を出さず、`createFrontendChoreographies()` は引数なし。
 - バックエンドの `BackendChoreographyDependencies` に載るのは、引数を取る作り手だけ。1 つも無いドメインは、型に出さない。全部に無ければ、型を出さず、`createBackendChoreographies()` は引数なし。
+- **依存の中身は、表に持たない**（ユーザーの確かめ。2026-12-17）。表が持つのは、作り手の引数の型への参照（`Parameters<typeof …>[0]`）だけ。依存の値は、人が書く組み立ての所（`dependencies.ts` など）が渡す。実装で依存が増えたり減ったりしても、表は変わらない（変わるのは、ユースケースの増減と、引数が 0 と 1 の間で変わったときだけ）。だから、無ければ作る、でなく、毎回作り直す。
 - 返り値の型は、書かない。プロダクトが、自分の表の型で受ける（`const map: FrontendChoreographiesMap = createFrontendChoreographies(context)`）。プロダクトの型を、道具は読み込まない。
 - 表は、ふつうの物の書き方（プロトタイプを持たない作りや、`Map` にしない）。
 
