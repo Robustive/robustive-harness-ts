@@ -1,6 +1,6 @@
 # TASK-TREE
 
-最終更新: 2026-12-17（定義が 0 件のときの Java の生成物 2 つの、閉じの欠けを直した（T-8.12b））
+最終更新: 2026-12-17（定義の @next の誤りを、どの命令でも言い、check を 1 にした（T-8.15 の段 1b））
 
 状態: `[ ]` 未着手、`[~]` 進行中、`[x]` 完了、`[?]` ユーザーの確かめ待ち。節の番号は、`docs/SPEC.md` の節。作業の仕方の学びは `docs/LESSONS.md`、直ったが説明できていないことは `docs/UNRESOLVED.md` に書く（ここには溜めない）。
 
@@ -217,7 +217,9 @@
   - 調べたこと: prototype-boilerplate、試作、Inspector の定義に、`@from` は 1 つも無い。使っているのは、このリポジトリの見本（`examples/scenes` の 5 ファイル）、試験、規約の文、README
   - [x] 仕様を書いた（SPEC 1.5 節の流れ、4.2 節、4.7 節、4.8 節、4.9 節。decisions/038）
   - [x] 段 1: `@next` を読み、定義だけで、図が描ける。`@from` は、やめた（見つけたら、書き直すよう言う）。見本、試験、規約の文、README を直した。見本の図は、1 バイトも変わらない。メインで確かめた: `yarn test` 685 件（1 回めは 3 件が時間切れで落ち、流し直すと全部通過。図を作る重い試験で、5 秒を少し超えた。中身の誤りではない）、lint、typecheck、build、examples、editor:build、`check`（app、app-java）が 0。Inspector の Hello の形の定義（`@next` つき、behavior なし）から、分岐 2 本とゴール 2 つの図ができるのを見た
-  - [ ] 段 1b: 定義の `@next` の誤り（見つからないシーン、goals の `@next`、`@from`）を、どの命令でも言い、`check` を 1 にする（2026-12-17。robustive-java-poc の気づきを、こちらで再現した: `visualize` は言うが、`check` は unchanged で 0。ユーザーの決定: A。仕様は SPEC 4.7 節、8.4 節。実装は、サブエージェント）
+  - [x] 段 1b: 定義の `@next` の誤り（見つからないシーン、goals の `@next`、`@from`）を、どの命令でも言い、`check` を 1 にする（2026-12-17。robustive-java-poc の気づきを、こちらで再現した: `visualize` は言うが、`check` は unchanged で 0。ユーザーの決定: A。仕様は SPEC 4.7 節、8.4 節。実装した）
+    - メインで確かめた: `yarn test` 696 件、lint、typecheck、build が 0、見本に差分なし、`check`（app、app-java）は 0 のまま。Hello の定義に、無いシーンを指す `@next` を書くと、`check` が警告と `誤り:` を言って 1（書かなければ 0）
+    - 私の案で決めた所（サブエージェントの形を、そのまま取った。報告した）: `check` の終わりの 2 行（`誤り: 定義の @next の誤り（<数>）がある（上の警告）`、`直し方: …`）。警告は、定義を読んだ時に出す（ほかの図の警告より前）
   - [ ] 段 2: `check` が、定義の `@next` と、behavior の return の食い違いを言う（形は、これから。ユーザーに伺う）
   - [x] 段 3a: `scaffold` が、定義の `@next` から、全部の道筋の試験（`describe("Alternatives")` まで）を、骨組みに書く（ユーザーの決定。2026-12-17。試験だけ先に。仕様は behavior-spec.md の 3 節、4 節。実装した）
     - メインで確かめた: `yarn test` 691 件、lint、typecheck、build が 0、見本に差分なし。写しで、`searchBooks` の定義に `@next` を 2 つ書いて骨組みを作り直し、基本コースのゴールが置き物でなくなること、`Alternatives` が書かれること、流し直しても `[missing]` が出ないこと、Prettier の形であることを見た

@@ -145,39 +145,66 @@ export function subjectActorOf(scene: SceneDef, facts: UsecaseFacts): string | n
   return name === null ? null : actorNameOf(name)
 }
 
-/**
- * 各シーンへ入る元: `@next`（元のシーンの、定義の順）と、behavior から読んだつながり（読んだ順）。重なれば 1 つ。
- * シーンの鍵から、シーンを引く。同じ鍵が 2 つのコースにあれば、basics、alternatives、goals の順で先のもの。
- * goals のシーンの `@next` と、やめた `@from` は、警告して、読まない（SPEC 4.7 節）
- */
-export function sceneSources(
-  usecase: UsecaseDef,
-  facts: UsecaseFacts,
-  warnings: string[] | null = null
-): Map<SceneDef, SceneDef[]> {
+/** シーンの鍵から、シーンを引く表。同じ鍵が 2 つのコースにあれば、basics、alternatives、goals の順で先のもの */
+function scenesByKey(usecase: UsecaseDef): Map<string, SceneDef> {
   const byKey = new Map<string, SceneDef>()
   for (const scene of usecase.scenes) if (!byKey.has(scene.key)) byKey.set(scene.key, scene)
-  /** 元のシーンごとの、`@next` の行き先（見つかったもの。書いた順） */
+  return byKey
+}
+
+/**
+ * 定義の `@next` を読む（SPEC 4.7 節）。元のシーンごとの行き先（見つかったもの。書いた順）と、定義の誤り（シーンの順）。
+ * 誤りは 3 つ: 見つからないシーンを指す `@next`、goals のシーンに書いた `@next`、やめた `@from`。誤りの所は、読まない
+ */
+function readNexts(
+  usecase: UsecaseDef,
+  byKey: ReadonlyMap<string, SceneDef>
+): { nexts: Map<SceneDef, SceneDef[]>; errors: string[] } {
+  const errors: string[] = []
   const nexts = new Map<SceneDef, SceneDef[]>()
   for (const scene of usecase.scenes) {
     for (const key of scene.from ?? []) {
-      warnings?.push(
+      errors.push(
         `${sceneLabel(scene)}: @from は、やめた（元のシーン「${key}」に、@next ${scene.key} と書く）`
       )
     }
     if (scene.next.length === 0) continue
     if (scene.course === "goals") {
-      warnings?.push(`${sceneLabel(scene)}: goals のシーンに、@next は書けない`)
+      errors.push(`${sceneLabel(scene)}: goals のシーンに、@next は書けない`)
       continue
     }
     const found: SceneDef[] = []
     for (const key of scene.next) {
       const dst = byKey.get(key)
       if (dst) found.push(dst)
-      else warnings?.push(`${sceneLabel(scene)}: @next のシーン「${key}」が見つからない`)
+      else errors.push(`${sceneLabel(scene)}: @next のシーン「${key}」が見つからない`)
     }
     nexts.set(scene, found)
   }
+  return { nexts, errors }
+}
+
+/**
+ * 定義の `@next` の誤り（SPEC 4.7 節。`<コース>/<シーン>: <文>`。シーンの順）。どの命令も、定義を読んだら言い、
+ * check は落とす。図の組み立て（sceneSources）と、同じ見分け
+ */
+export function definitionErrors(usecase: UsecaseDef): string[] {
+  return readNexts(usecase, scenesByKey(usecase)).errors
+}
+
+/**
+ * 各シーンへ入る元: `@next`（元のシーンの、定義の順）と、behavior から読んだつながり（読んだ順）。重なれば 1 つ。
+ * シーンの鍵から、シーンを引く。同じ鍵が 2 つのコースにあれば、basics、alternatives、goals の順で先のもの。
+ * 定義の誤り（definitionErrors）は、warnings に入れて、読まない（SPEC 4.7 節）
+ */
+export function sceneSources(
+  usecase: UsecaseDef,
+  facts: UsecaseFacts,
+  warnings: string[] | null = null
+): Map<SceneDef, SceneDef[]> {
+  const byKey = scenesByKey(usecase)
+  const { nexts, errors } = readNexts(usecase, byKey)
+  warnings?.push(...errors)
   const sources = new Map<SceneDef, SceneDef[]>()
   for (const scene of usecase.scenes) {
     const found: SceneDef[] = []

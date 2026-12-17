@@ -16,6 +16,7 @@ import {
   FORMAT_VERSION,
   checkDiagram,
   checkDiagramFile,
+  definitionErrors,
   overlapErrorsOf,
   compareBaseline,
   comparisonCounts,
@@ -170,7 +171,8 @@ export const USAGE = `使い方: robustive visualize <Scenes のファイル…>
                                  シナリオも作る）。regressed のシナリオは書き換えず、1。端末では、書き換える前に訊く
   check                          基準（今の図と目次）と、今の定義とコードを比べ、違いを resolved、deviated、
                                  regressed、unchanged に分けて言う（ファイルは書き換えない。訊かない）。落とすのは
-                                 regressed、重なり、読めない図。規約の写しがあるか、設定に rules があれば、写しが
+                                 regressed、重なり、読めない図、定義の @next の誤り（図に違いが無くても）。
+                                 規約の写しがあるか、設定に rules があれば、写しが
                                  古くないかも見る。--source のコードの「まだ書いていない」の印（NotImplementedYet）を
                                  数えて言う。設定の code.backend が "java" なら、中立の形と Java の生成物が古くないかも
                                  見て、Java の印も数える
@@ -524,11 +526,13 @@ function runDiagrams(command: DiagramsCommand, args: readonly string[], io: Io):
     throw e
   }
   const envs = parsed.environments
+  // 定義の @next の誤り（SPEC 4.7 節）は、組と environment をまたいで、同じ行を 1 度だけ言う
+  const reported = new Set<string>()
   if (command === "visualize" || command === "update") {
     if (envs === null) {
       return command === "visualize"
-        ? visualize(parsed.runs, parsed.named, io)
-        : update(parsed.runs, accept, io).code
+        ? visualize(parsed.runs, parsed.named, io, reported)
+        : update(parsed.runs, accept, io, reported).code
     }
     // environment ごとに、見出しの 1 行を出してから、今までどおりに流す（SPEC 8.2.1 節）。終わりの符号は、いちばん大きいもの
     let code = 0
@@ -536,9 +540,9 @@ function runDiagrams(command: DiagramsCommand, args: readonly string[], io: Io):
     for (const env of envs.runs) {
       io.stdout(`environment: ${env.name}\n`)
       if (command === "visualize") {
-        code = Math.max(code, visualize(env.runs, parsed.named, io))
+        code = Math.max(code, visualize(env.runs, parsed.named, io, reported))
       } else {
-        const r = update(env.runs, accept, io)
+        const r = update(env.runs, accept, io, reported)
         code = Math.max(code, r.code)
         if (r.declined) declined++
       }
@@ -553,16 +557,22 @@ function runDiagrams(command: DiagramsCommand, args: readonly string[], io: Io):
   const { rules } = parsed
   const total: CheckTotal = { code: 0, labels: new Set(), tocDiffers: false, pending: 0 }
   if (envs === null) {
-    checkRuns(parsed.runs, total, io)
+    checkRuns(parsed.runs, total, io, reported)
   } else {
     for (const env of envs.runs) {
       io.stdout(`environment: ${env.name}\n`)
-      checkRuns(env.runs, total, io)
+      checkRuns(env.runs, total, io, reported)
     }
     if (checkEnvironmentsToc(envs.out, envs.names, io)) total.tocDiffers = true
   }
   let code = total.code
   const { labels, tocDiffers, pending } = total
+  // 定義の @next の誤りは、図に違いが無くても、--strict でなくても、落とす（SPEC 4.7 節、8.4 節。regressed には数えない）
+  if (reported.size > 0) {
+    io.stderr(`誤り: 定義の @next の誤り（${reported.size}）がある（上の警告）\n`)
+    io.stderr(`直し方: 定義の注記を直す（@next は、元のシーンに、行き先のシーンの名前を書く）\n`)
+    code = Math.max(code, 1)
+  }
   // check は、規約の写しも見る（SPEC 8.3 節）。設定に rules があるか、既定の写し先に写しがあるときだけ。言語ごとに
   // （Java の写しは、code.backend が "java" のときだけ）
   for (const target of rules) {
@@ -609,9 +619,14 @@ interface CheckTotal {
 }
 
 /** check を、組ごとに流し、結果を total に足す */
-function checkRuns(runs: readonly GenerateOptions[], total: CheckTotal, io: Io): void {
+function checkRuns(
+  runs: readonly GenerateOptions[],
+  total: CheckTotal,
+  io: Io,
+  reported: Set<string>
+): void {
   for (const options of runs) {
-    const r = check(options, io)
+    const r = check(options, io, reported)
     for (const l of r.labels) total.labels.add(l)
     if (r.tocDiffers) total.tocDiffers = true
     total.pending += r.pending
@@ -1010,8 +1025,29 @@ interface LoadResult {
   readonly sourceFiles: readonly string[]
 }
 
-/** 定義とコードを読む。読めなければ null（誤りは、標準エラーに出してある） */
-function load(options: GenerateOptions, io: Io): LoadResult | null {
+/**
+ * 定義の @next の誤り（SPEC 4.7 節）を、シーンの順に、標準エラーに言う。reported にある行（ほかの組や environment で、
+ * もう言ったもの）は、言わない
+ */
+function reportDefinitionErrors(
+  file: string,
+  usecase: UsecaseDef,
+  reported: Set<string>,
+  io: Io
+): void {
+  for (const e of definitionErrors(usecase)) {
+    const line = `警告: ${file}: ${usecase.typeName}: ${e}\n`
+    if (reported.has(line)) continue
+    reported.add(line)
+    io.stderr(line)
+  }
+}
+
+/**
+ * 定義とコードを読む。読めなければ null（誤りは、標準エラーに出してある）。定義の @next の誤りは、読んだ定義ごとに言う
+ * （図を作らなくても。SPEC 4.7 節）
+ */
+function load(options: GenerateOptions, io: Io, reported: Set<string>): LoadResult | null {
   const all: { file: string; usecase: UsecaseDef }[] = []
   let failed = false
   for (const file of options.files) {
@@ -1040,6 +1076,7 @@ function load(options: GenerateOptions, io: Io): LoadResult | null {
         continue
       }
       all.push({ file, usecase })
+      reportDefinitionErrors(file, usecase, reported, io)
     }
   }
 
@@ -1630,7 +1667,11 @@ function build(
     )
     return undefined
   })
-  for (const w of result.warnings) io.stderr(`警告: ${file}: ${usecase.typeName}: ${w}\n`)
+  // 定義の @next の誤りは、定義を読んだときに言ってある（load）
+  const said = new Set(definitionErrors(usecase))
+  for (const w of result.warnings) {
+    if (!said.has(w)) io.stderr(`警告: ${file}: ${usecase.typeName}: ${w}\n`)
+  }
   for (const f of result.files) {
     const path = join(options.out, f.fileName)
     for (const w of f.warnings) io.stderr(`警告: ${file}: ${usecase.typeName}: ${w}\n`)
@@ -1730,11 +1771,16 @@ const onlyUsecases = (read: LoadResult, names: ReadonlySet<string>): LoadResult 
  * 図のファイルが 1 つでもある）は、作らない。名指し（named）なら、断る（1。何も書かない）。名指しでなければ、1 行で
  * 言って飛ばす。作ったシナリオは、check と同じ形のログに、deviated（図が無い）と出る（符号は変えない）
  */
-function visualize(runs: readonly GenerateOptions[], named: boolean, io: Io): number {
+function visualize(
+  runs: readonly GenerateOptions[],
+  named: boolean,
+  io: Io,
+  reported: Set<string>
+): number {
   let code = 0
   const loaded: { options: GenerateOptions; read: LoadResult }[] = []
   for (const options of runs) {
-    const read = load(options, io)
+    const read = load(options, io, reported)
     if (read === null) code = 1
     else loaded.push({ options, read })
   }
@@ -1826,11 +1872,16 @@ interface UpdatePlan {
  * （accept なら、書き換える）。1 つでも止めたら 1。端末（io.ask）では、書き換える前に訊く（書き換えるものが無ければ、
  * 訊かない）。図の無いシナリオも作る。もう作らない図を消すのは、書き換えたシナリオの分だけ
  */
-function update(runs: readonly GenerateOptions[], accept: boolean, io: Io): UpdateOutcome {
+function update(
+  runs: readonly GenerateOptions[],
+  accept: boolean,
+  io: Io,
+  reported: Set<string>
+): UpdateOutcome {
   let code = 0
   const plans: UpdatePlan[] = []
   for (const options of runs) {
-    const read = load(options, io)
+    const read = load(options, io, reported)
     if (read === null) {
       code = 1
       continue
@@ -1945,10 +1996,11 @@ interface CheckOutcome {
 /**
  * 基準（今ある図のファイルと目次）と、今の定義とコードから作った図の中身を、ユースケースごとに比べ、違いを、種類に分けて
  * 言う（SPEC 8.4 節）。ファイルは書き換えない。全部を見てから、符号を決める。
- * 1 にするのは: regressed、記号と名前と線の文字の重なり（R2。基準の図の、今の位置で）、読めない図のファイル
+ * 1 にするのは: regressed、記号と名前と線の文字の重なり（R2。基準の図の、今の位置で）、読めない図のファイル。
+ * 定義の @next の誤り（SPEC 4.7 節）は、組をまたいで、呼ぶ側（runDiagrams）が落とす
  */
-function check(options: GenerateOptions, io: Io): CheckOutcome {
-  const read = load(options, io)
+function check(options: GenerateOptions, io: Io, reported: Set<string>): CheckOutcome {
+  const read = load(options, io, reported)
   if (read === null) return { code: 1, labels: new Set(), tocDiffers: false, pending: 0 }
   const { out, maxWidth } = options
   let failed = false
@@ -2209,6 +2261,7 @@ function runScaffold(args: readonly string[], io: Io): number {
 
   let code = 0
   const items: ScaffoldItem[] = []
+  const reported = new Set<string>()
   const subjects = subjectListOf(config.subjects)
   // 登録の表は、名指ししても、ドメインのある全部のユースケースで作る（SPEC 8.8 節）。定義は、1 度だけ読む
   const definitions: RegistryDefinition[] = []
@@ -2232,6 +2285,8 @@ function runScaffold(args: readonly string[], io: Io): number {
       continue
     }
     if (target) for (const w of result.warnings) io.stderr(`警告: ${file}: ${w}\n`)
+    // 定義の @next の誤り（SPEC 4.7 節）も言う。終わりの符号は変えない
+    if (target) for (const u of result.usecases) reportDefinitionErrors(file, u, reported, io)
     if (result.usecases.length === 0) {
       io.stderr(
         `誤り: ${file}: ${result.typeForms.length > 0 ? typeFormProblem(result.typeForms) : NO_DEFINITION_PROBLEM}\n`

@@ -1,8 +1,8 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { join, relative } from "node:path"
 import { afterAll, describe, expect, it } from "vitest"
-import { run } from "../src/command.js"
+import { run, type Io } from "../src/command.js"
 
 function runCapture(argv: string[]) {
   const stdout: string[] = []
@@ -166,5 +166,136 @@ export const behavior = {
     const r = runCapture(["visualize", scenes, "--out", join(dir, "plain")])
     expect(r.code).toBe(0)
     expect(r.stderr).not.toContain("読めなかった、シーンを作る式")
+  })
+})
+
+describe("定義の @next の誤り（SPEC 4.7 節、8.4 節）は、どの命令でも言い、check を 1 にする", () => {
+  const dir = mkdtempSync(join(tmpdir(), "robustive-next-errors-"))
+  afterAll(() => rmSync(dir, { recursive: true, force: true }))
+  /** 誤り 3 つ（見つからない @next、やめた @from、goals の @next）。操作が 2 つなので、図は 2 枚以上に分かれる */
+  const scenesText = `export const HelloScenes = {
+  basics: {
+    ユーザはHelloを送る: empty,
+    /** @next 無いシーン */
+    システムは確かめる: empty,
+    ユーザは別の操作をする: empty,
+    システムは返事をする: empty
+  },
+  alternatives: {
+    /** @from システムは確かめる */
+    NGの場合_システムは断る: empty
+  },
+  goals: {
+    /** @next NGの場合_システムは断る */
+    システムは終える: empty
+  }
+} satisfies Scenes
+export type HelloScenes = typeof HelloScenes
+export class HelloScenario extends Scenario<HelloScenes, ResponseDirective> {}
+`
+  const errorsOf = (file: string): string[] => [
+    `警告: ${file}: HelloScenes: basics/システムは確かめる: @next のシーン「無いシーン」が見つからない\n`,
+    `警告: ${file}: HelloScenes: alternatives/NGの場合_システムは断る: @from は、やめた（元のシーン「システムは確かめる」に、@next NGの場合_システムは断る と書く）\n`,
+    `警告: ${file}: HelloScenes: goals/システムは終える: goals のシーンに、@next は書けない\n`
+  ]
+  const FAILED = "誤り: 定義の @next の誤り（3）がある（上の警告）\n"
+  /** 誤りの行が、それぞれ 1 度だけ、この順に出ているか */
+  const expectOnce = (stderr: string, lines: readonly string[], label: string): void => {
+    let at = -1
+    for (const line of lines) {
+      expect(stderr.split(line).length - 1, `${label}: ${line}`).toBe(1)
+      const i = stderr.indexOf(line)
+      expect(i, `${label}: 並び`).toBeGreaterThan(at)
+      at = i
+    }
+  }
+
+  function ioOf() {
+    const stdout: string[] = []
+    const stderr: string[] = []
+    const io: Io = {
+      stdout: (t) => stdout.push(t),
+      stderr: (t) => stderr.push(t),
+      now: () => "2026-12-17 00:00 +09:00",
+      git: () => null
+    }
+    return { io, out: () => stdout.join(""), err: () => stderr.join("") }
+  }
+
+  it("引数で流す: visualize、update、check とも言う（図が 2 枚以上でも 1 度）。check だけが 1。ほかの出力は変えない", () => {
+    const d = join(dir, "args")
+    mkdirSync(d)
+    const scenes = join(d, "hello.ts")
+    writeFileSync(scenes, scenesText)
+    const out = join(d, "diagrams")
+    const args = [scenes, "--out", out]
+
+    const v = ioOf()
+    expect(run(["visualize", ...args], v.io)).toBe(0)
+    expectOnce(v.err(), errorsOf(scenes), "visualize")
+    expect(v.err()).not.toContain(FAILED)
+    expect(readdirSync(out).filter((f) => f.endsWith(".svg")).length).toBeGreaterThan(1)
+
+    const u = ioOf()
+    expect(run(["update", ...args], u.io)).toBe(0)
+    expectOnce(u.err(), errorsOf(scenes), "update")
+    expect(u.err()).not.toContain(FAILED)
+
+    const c = ioOf()
+    expect(run(["check", ...args], c.io)).toBe(1)
+    expectOnce(c.err(), [...errorsOf(scenes), FAILED], "check")
+    // 違いの種類と数の行は、変えない（この誤りを、regressed に数えない）
+    expect(c.out()).toBe("unchanged  hello\nresolved 0、deviated 0、regressed 0、unchanged 1\n")
+
+    const strict = ioOf()
+    expect(run(["check", ...args, "--strict"], strict.io)).toBe(1)
+    expectOnce(strict.err(), [...errorsOf(scenes), FAILED], "check --strict")
+    expect(strict.err()).not.toContain("誤り: --strict")
+  })
+
+  it("誤りが無ければ、check は 0 で、誤りの行を出さない", () => {
+    const d = join(dir, "clean")
+    mkdirSync(d)
+    const scenes = join(d, "hello.ts")
+    writeFileSync(
+      scenes,
+      scenesText
+        .replace("/** @next 無いシーン */", "/** @next NGの場合_システムは断る */")
+        .replace("/** @from システムは確かめる */\n", "")
+        .replace("/** @next NGの場合_システムは断る */\n    システムは終える", "システムは終える")
+    )
+    const args = [scenes, "--out", join(d, "diagrams")]
+    expect(run(["visualize", ...args], ioOf().io)).toBe(0)
+    const c = ioOf()
+    expect(run(["check", ...args], c.io)).toBe(0)
+    expect(c.err()).not.toContain("@next")
+    expect(c.err()).not.toContain("@from")
+  })
+
+  it("設定で流す（environment が 2 つ）: どの命令も、同じ誤りを 1 度だけ言う。check は 1、scaffold の符号は変えない", () => {
+    const d = join(dir, "config")
+    mkdirSync(join(d, "uc", "shop"), { recursive: true })
+    const scenes = join(d, "uc", "shop", "hello.ts")
+    writeFileSync(scenes, scenesText)
+    const config = join(d, "robustive.config.ts")
+    writeFileSync(
+      config,
+      `import { defineConfig } from "robustive-harness-ts"
+export default defineConfig({
+  usecases: "uc",
+  out: "diagrams",
+  environments: { web: {}, mobile: {} }
+})
+`
+    )
+    const shown = join(relative(process.cwd(), d), "uc", "shop", "hello.ts")
+    for (const command of ["visualize", "update", "check", "scaffold"]) {
+      const r = ioOf()
+      const code = run([command, "--config", config], r.io)
+      expect(code, command).toBe(command === "check" ? 1 : 0)
+      const errors = errorsOf(shown)
+      expectOnce(r.err(), command === "check" ? [...errors, FAILED] : errors, command)
+      if (command !== "check") expect(r.err(), command).not.toContain(FAILED)
+    }
   })
 })

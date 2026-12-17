@@ -160,7 +160,7 @@ resolved 0、deviated 1、regressed 0、unchanged 2
 | Exit code | Meaning                                                                                                                                                                                                                                                           |
 | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 0         | No `regressed` (only `resolved` and `deviated` still give 0, so it passes even when the committed diagrams are out of date)                                                                                                                                       |
-| 1         | Something is `regressed`. Symbols, names, or edge labels overlap. Diagram data can't be read, or the diagram format version differs. The copy of the coding rules is missing or out of date ([rules sync, rules check](#rules-sync-rules-check-copy-the-coding-rules-into-your-product)). A registration table is stale, or the permission table is missing rows ([Registration tables](#registration-tables)) |
+| 1         | Something is `regressed`. Symbols, names, or edge labels overlap. Diagram data can't be read, or the diagram format version differs. The copy of the coding rules is missing or out of date ([rules sync, rules check](#rules-sync-rules-check-copy-the-coding-rules-into-your-product)). A registration table is stale, or the permission table is missing rows ([Registration tables](#registration-tables)). The definitions have a `@next` error ([Annotations](#annotations); even when the diagrams don't differ) |
 | 2         | Argument error                                                                                                                                                                                                                                                    |
 
 Extra diagrams, a missing or outdated index, and warnings about appearance such as crossing edges don't cause a failure. `check` never writes files and never asks questions.
@@ -937,6 +937,7 @@ export type PlaceOrderScenes = typeof PlaceOrderScenes
 - The edges in the diagram are the basic-course order, `@next`, and the edges read from the behaviors, added together (overlapping edges become one).
 - `@next` can't be written on goal scenes (the tool warns and ignores it).
 - `@from` (the annotation that named the source on the destination scene) has been retired. If you write it, the tool warns and draws no edge. Write `@next` on the source scene instead.
+- Three things are errors in the definitions: `@next` pointing to a scene that doesn't exist, `@next` on a goal scene, and `@from`. `visualize`, `update`, `check`, and `scaffold` all warn about them on standard error whenever they read the definitions (even when the diagrams don't change or aren't regenerated; each warning is printed once). If there is even one, `check` exits with 1, even without `--strict` (it isn't counted as `regressed`; a separate line says `誤り: 定義の @next の誤り（<count>）がある（上の警告）` ("error: the definitions have <count> @next errors (see the warnings above)")). The exit codes of the other commands don't change.
 
 To read `@entity` on a type declaration (`/** @entity アカウント */ export type AccountRecord = { … }`), you need `--project`. If a parameter's type is an array, `| null`, or a nested container, the mark on the inner type is still picked up.
 
@@ -980,7 +981,7 @@ Messages go to standard error, sorted by the word at the start of each line.
 
 | Prefix    | Meaning                                                                                                                                               |
 | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `誤り:` ("error:")    | A diagram can't be made, or the reason `check` fails (overlaps, an unreadable diagram). The exit code is 1 (2 for argument errors)              |
+| `誤り:` ("error:")    | A diagram can't be made, or the reason `check` fails (overlaps, an unreadable diagram, a `@next` error in the definitions). The exit code is 1 (2 for argument errors)              |
 | `警告:` ("warning:")  | The diagram was made, but something needs your attention                                                                                     |
 | `知らせ:` ("notice:") | Something was laid out again. The index is missing or differs from the current diagrams (`check`)                                           |
 | `直し方:` ("how to fix:") | How to fix things when `check` fails (`check` also prints how to regenerate the diagrams at the end of its standard output)              |
@@ -990,9 +991,9 @@ Common warnings:
 | Warning | What is happening | What to do |
 | --- | --- | --- |
 | `入る線が（コードにも @next にも）無いので、線なしで置く` ("no incoming edge (in the code or @next), so placed without one") | The tool can't tell where an alternative-course or goal `ユーザは` scene comes from (these are not marked red) | Write `@next` on the source scene, or write a handler in the behavior |
-| `@next のシーン「…」が見つからない` ("scene '…' in @next not found") | No scene with the name written in `@next` exists in the definitions | Fix the name |
-| `goals のシーンに、@next は書けない` ("@next can't be written on a goal scene") | `@next` was written on a goal scene (it is ignored) | Remove it |
-| `@from は、やめた（元のシーン「…」に、@next … と書く）` ("@from has been retired (write @next … on the source scene '…')") | The retired `@from` annotation was written (no edge is drawn) | Write `@next` on the source scene and remove `@from` |
+| `@next のシーン「…」が見つからない` ("scene '…' in @next not found") | No scene with the name written in `@next` exists in the definitions. Every command prints it, and `check` fails | Fix the name |
+| `goals のシーンに、@next は書けない` ("@next can't be written on a goal scene") | `@next` was written on a goal scene (it is ignored). Every command prints it, and `check` fails | Remove it |
+| `@from は、やめた（元のシーン「…」に、@next … と書く）` ("@from has been retired (write @next … on the source scene '…')") | The retired `@from` annotation was written (no edge is drawn). Every command prints it, and `check` fails | Write `@next` on the source scene and remove `@from` |
 | `… に、シーン「…」が無い` ("… has no scene '…'") | A call or handler key in the code refers to a scene that is not in the definitions | Fix the definitions or the code |
 | `trigger の引数から、ユースケースのシーンが読めない` ("can't read a use case scene from the trigger argument") | The argument of the starting call is not of the form `R.<domain>.<usecase>.<course>.<scene>(…)`, not a function in the same file that returns a scene, and not a pass-through of a function parameter | Match the form, or add `@boundary` |
 | `trigger の引数から、ユースケースが分からない` ("can't tell the use case from the trigger argument") | The argument creates a scene (`….<course>.<scene>(…)`), but the use case can't be read (`G[kind].…`, a property missing from an object alias, and so on) | Use `R.<domain>.<usecase>` or an alias of it |
