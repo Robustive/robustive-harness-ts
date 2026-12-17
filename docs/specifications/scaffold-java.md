@@ -1,6 +1,6 @@
 # `scaffold`（バックエンドが Java の雛形）の細かい所
 
-最終更新: 2026-12-17（枠の `authorize` を final にした。設定の `code.java.actorType` で、枠が、アクターをプロダクトの型に狭める）
+最終更新: 2026-12-17（振る舞いの骨組みに、次のシーンを、コードの形の注釈で書いておく）
 
 正は [`docs/SPEC.md`](../SPEC.md) の 8.7 節（と 1.2 節、8.4 節）。ここは、流れ、読むもの、中立の形の書式、止まる条件、Java に作るもの、言う文。根拠は [decisions/031](../decisions/031-scaffold-java.md) と [decisions/033](../decisions/033-java-runtime-shape.md)。見本は [examples/app-java](../../examples/app-java/)（設定、中立の形、作った Java をコミットしてある。試験が、作り直した結果と 1 バイトずつ比べる）。
 
@@ -295,6 +295,7 @@ lending
   - `just`、`withDirective`、（指示に `responseWith { statusCode }` があれば）`withStatus`。
 - **ユースケースの一覧**（`UsecaseCatalog`）: `Item(String domain, String usecase, boolean frontendOnly, List<Entry> entries)`、`Entry(Course course, String scene)`、`ALL`（定義の順）、`find(domain, usecase)`。**権限の表**（`UsecaseAuthorization`）: `isAllowed(ActorKind kind, String domain, String usecase)`。どちらも、ドメインとユースケースの名前の文字で引く（試作の、名前の組の型は、実行の仕組みに無い。案）。
 - **骨組み**: 空の口の束（`public record Deps() {}`）と、コンストラクタ `(Deps deps)`。どのメソッドも `@Override` と、印（5 節）: シーンのメソッドは `throw new NotImplementedYet("<ドメイン>.<ユースケース>.<コース>.<シーン>")`、入口のメソッドは `throw new NotImplementedYet("<ドメイン>.<ユースケース>.endpoints.<コース>.<シーン>")`。
+- **次のシーンを、注釈で書いておく**（ユーザーの決定。2026-12-17。TypeScript の雛形と同じ決まり。`scaffold-typescript.md` の 1 節）: 骨組みの、シーンのメソッドの、印の行の前に、進む先を、コードの形の注釈で並べる（`// 次のシーン:` か `// 次のシーン（条件を書いて、どれかへ進む）:` のあとに、`//   return just(new <Usecase>.<シーン>(…));`。行き先が値を受けなければ `()`）。進む先は、定義だけから。**行き先が、フロントのシーン（Java では動かないシーン。ゴールなど）のときの式は、今の手書きの見本（`examples/app-java`）の書き方に合わせる。** 入口のメソッドは、入口のシーンそのものへ進むので、`//   return just(new <Usecase>.<入口のシーン>(…));` の 1 行。印は、残す。
 - **試験の骨組み**: 初めの入口から流すと `NotImplementedYet` になることを確かめる試験 1 つ（振る舞いを書くと落ちるので、そのときに本物の試験に書き換える）。実行の仕組みで流すと、投げずに失敗の結果（`InteractResult.Failure`）で返るので、骨組みの `entry(course, scene, RawValues.empty(), actor, scenario)` を直に呼んで、投げるのを見る（アクターは `new Actor() {}`、シナリオは `new Scenario<シーンの型, 指示>("<ドメイン>", "<ユースケース>", "test")`。案）。入口がまだ無ければ、流せる所が無いことを注釈で言う。
 
 ## 7. 試作（robustive-java-poc）から変えた所

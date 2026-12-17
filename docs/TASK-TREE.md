@@ -235,7 +235,7 @@
   - [x] 段 3a: `scaffold` が、定義の `@next` から、全部の道筋の試験（`describe("Alternatives")` まで）を、骨組みに書く（ユーザーの決定。2026-12-17。試験だけ先に。仕様は behavior-spec.md の 3 節、4 節。実装した）
     - メインで確かめた: `yarn test` 691 件、lint、typecheck、build が 0、見本に差分なし。写しで、`searchBooks` の定義に `@next` を 2 つ書いて骨組みを作り直し、基本コースのゴールが置き物でなくなること、`Alternatives` が書かれること、流し直しても `[missing]` が出ないこと、Prettier の形であることを見た
     - 変わったこと: 試験の無い道筋を数える線が、basics の並びと `@next` も含む（behavior がガワだけでも、基本コースを言う）
-  - [ ] 段 3b: `scaffold` が、`@next` から、behavior の return の骨を作る（形は、これから。ユーザーに伺う）
+  - [ ] 段 3b: `scaffold` が、behavior のガワに、次のシーンを、コードの形の注釈で書いておく（ユーザーの決定。2026-12-17: A。印は残す。Java の骨組みも同じ。仕様は scaffold-typescript.md の 1 節、scaffold-java.md の 6 節。実装は、サブエージェント）
   - [x] 段 4（済み。README の両方と、規約の文 2 つの頭に書いた）: すすめる流れ（ユーザーが書いた 11 の手順。SPEC 1.5 節に写した。人が欲しい機能を言う → シナリオ → Scenes と `@next` → `visualize` → ドラフトの PR に図を貼り、人が確かめる → `scaffold` → 実装 → 試験 → PR をひらく → 人が図とコードを見る → マージ）を、README（使い方。両方）と、規約の文（`rules/typescript.md`、`rules/java.md`）に書く（ユーザーの決定。2026-12-17。段 1 のサブエージェントに、合わせて頼んだ）
 - [x] T-8.14 バックエンドが TypeScript のプロダクトでも、`システムは…` を誤りにして、`フロントエンドは`／`バックエンドは` の書き分けを求める（ユーザー。2026-12-17: 道筋の試験（T-8.13）のあとで進める。今は、Java のプロダクトだけが誤り（SPEC 8.7 節）。prototype-boilerplate と Inspector の定義、規約の文（`rules/typescript.md`）、見本が `システムは…` のまま。書き分ければ、道筋の試験で、側ごとの期待を出す道が開ける）
   - ユーザー（2026-12-17）: 分けたほうが分かりやすいので、やる。ただし、サーバーの出てこないプロダクト（Mac のネイティブアプリなど）では、`システムは…`（や `アプリは…`）で済ませられるようにする。設定の名前は `architecture: "standalone"`／`"client-server"`（ユーザーの案）

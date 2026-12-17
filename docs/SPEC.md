@@ -1,6 +1,6 @@
 # robustive-harness-ts の仕様
 
-最終更新: 2026-12-17（設定の architecture（client-server／standalone）で、システムの主語の書き方を決める（4.10 節、8.2 節））
+最終更新: 2026-12-17（雛形の behavior のガワに、次のシーンを、注釈で書いておく（1.5 節。細かい所は specifications））
 
 Robustive-ts の Scenes の定義から、ロバストネス図を作る CLI の、仕様と決定。「案」は、まだユーザーに確かめていない設計。「未確定」は、確かめるまで作らない所（10 節）。
 
@@ -72,7 +72,7 @@ robustive-harness-ts は、**npm に登録し、プロダクトが、依存と�
 10. 人が、PR で、ロバストネス図とコードを見る。
 11. 人が、マージする。
 
-**これから作る所**（段。[decisions/038](decisions/038-next-in-scenes.md)）: `scaffold` が、`@next` から、behavior の return の骨を作ること。
+雛形の behavior のガワには、進む先（basics の並びの次と `@next`）を、コードの形の注釈で書いておく（8.6 節。`specifications/scaffold-typescript.md` の 1 節、`scaffold-java.md` の 6 節）。
 
 ゴール: これを、フロント／バックエンドが、TypeScript／TypeScript と、TypeScript／Java で、できるようにする。`gen:code` は、言語ごとに作る。
 
