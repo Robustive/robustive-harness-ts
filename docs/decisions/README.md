@@ -43,3 +43,4 @@
 | [035](035-environments.md) | 画面のまとまりごとの図は、1 つの設定のファイルの environment で作る | 8.2.1 節 |
 | [036](036-registration-tables.md) | 登録の表（ユースケースの表、choreography の表、権限の表、Java の振る舞いの表）を、道具が作る | 8.8 節 |
 | [037](037-behavior-spec.md) | 振る舞いの試験の骨組み（`<ユースケース>.behavior.spec.ts`）を、道具が作る | 8.9 節 |
+| [038](038-next-in-scenes.md) | 分岐の正を、定義の注記 `@next` に移す（023 を改める）。`@from` は、やめる | 1.5 節、4.2 節、4.7 節 |
