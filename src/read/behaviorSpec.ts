@@ -45,13 +45,19 @@ function keysElement(e: ts.Expression): ArrayElement | null {
 
 /**
  * 骨組みのファイルの中の、配列の書き方（`[…]`。behavior-spec.md の 4 節）。要素が全部、`keys` からの取り出しか、
- * シーンの名前の文字（埋め込みの無いテンプレートの文字も）のものだけ。ほかの式の入った配列と、空の配列は、含めない。
- * 並びは、ファイルの順
+ * シーンの名前の文字（埋め込みの無いテンプレートの文字も）のもの。ほかの式の入った配列と、空の配列は、含めない。
+ * 別に、終わりの要素だけが置き物の配列（骨組みの基本コースのまま）の、置き物の前までを返す。並びは、ファイルの順
  */
-export function readSpecArrays(path: string): ArrayElement[][] {
+export function readSpecArrays(path: string): {
+  /** 要素が全部、keys の取り出しかシーンの名前の文字の配列 */
+  readonly arrays: ArrayElement[][]
+  /** 終わりの要素だけが置き物（`todo(…)` の呼び出し）の配列の、置き物の前までの要素 */
+  readonly placeholders: ArrayElement[][]
+} {
   const { text, kind } = readSourceText(path)
   const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, kind)
   const arrays: ArrayElement[][] = []
+  const placeholders: ArrayElement[][] = []
   const walk = (node: ts.Node): void => {
     if (ts.isArrayLiteralExpression(node) && node.elements.length > 0) {
       const elements: ArrayElement[] = []
@@ -67,9 +73,21 @@ export function readSpecArrays(path: string): ArrayElement[][] {
         elements.push(element)
       }
       if (elements.length === node.elements.length) arrays.push(elements)
+      else if (
+        elements.length === node.elements.length - 1 &&
+        isPlaceholder(node.elements[elements.length] as ts.Expression)
+      ) {
+        placeholders.push(elements)
+      }
     }
     ts.forEachChild(node, walk)
   }
   walk(source)
-  return arrays
+  return { arrays, placeholders }
+}
+
+/** 置き物（`todo(…)` の呼び出し） */
+function isPlaceholder(node: ts.Expression): boolean {
+  const e = unwrap(node)
+  return ts.isCallExpression(e) && ts.isIdentifier(e.expression) && e.expression.text === "todo"
 }

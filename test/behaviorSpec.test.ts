@@ -425,14 +425,48 @@ const e = [
 ]
 `
     )
-    const arrays = readSpecArrays(file)
+    const { arrays, placeholders } = readSpecArrays(file)
     expect(arrays).toHaveLength(3)
+    // 終わりだけが置き物の配列（c）は、置き物の前までを別に返す
+    expect(placeholders.map((a) => a.length)).toEqual([4])
     const u = targetOf(HELLO).usecase
     expect(missingPaths(u, HELLO_LINES, arrays).map((p) => p.name)).toEqual([
       "`${U.keys.basics.システムはユーザ情報を取得する} → ${U.keys.goals.Nobodyの場合_システムは返事をする}`"
     ])
     // 置き物の入った配列だけなら、3 本とも無い
     expect(missingPaths(u, HELLO_LINES, [])).toHaveLength(3)
+  })
+
+  it("基本コースの試験が無く、終わりだけが置き物で、その前がゴールの前までと同じ配列があれば、置き物のまま（基本コースだけ）", () => {
+    const d = freshDir()
+    const file = write(
+      join(d, "hello.behavior.spec.ts"),
+      `const a = [
+  U.keys.basics.ユーザはHelloを送る,
+  U.keys.basics.システムはActorを確認する,
+  U.keys.basics.AuthenticatedUserの場合_システムはトランザクションを開始する,
+  U.keys.basics.システムはユーザ情報を取得する,
+  todo("基本コースのゴール")
+]
+// 置き物が終わりでない（数えない）
+const b = [U.keys.basics.ユーザはHelloを送る, todo("x"), U.keys.goals.Nobodyの場合_システムは返事をする]
+// 置き物でない呼び出し（数えない）
+const c = [U.keys.basics.ユーザはHelloを送る, U.keys.basics.システムはActorを確認する, other()]
+`
+    )
+    const { arrays, placeholders } = readSpecArrays(file)
+    expect(arrays).toEqual([])
+    expect(placeholders).toHaveLength(1)
+    const u = targetOf(HELLO).usecase
+    const found = missingPaths(u, HELLO_LINES, arrays, placeholders)
+    expect(found.map((p) => [p.group, p.placeholder === true])).toEqual([
+      ["Basics", true],
+      ["Alternatives", false],
+      ["Alternatives", false]
+    ])
+    // 置き物の前が、道筋と合わなければ、今までどおり（it を足す）
+    const short = [placeholders[0]!.slice(0, 3)]
+    expect(missingPaths(u, HELLO_LINES, arrays, short)[0]!.placeholder).toBeUndefined()
   })
 })
 
@@ -698,6 +732,18 @@ describe("scaffold の、振る舞いの試験の骨組み（SPEC 8.9 節）", (
       ].join("\n")
     )
     expect(r.out).toContain("[gen] 0、[exists] 8、[missing] 2\n")
+
+    // 骨組みのまま（ゴールが置き物）なら、it を足さず、置き物を書き換えると言う。[missing] には 1 と数える
+    write(
+      join(d, HELLO_SPEC),
+      spec.replace("U.keys.goals.システムは返事をする", `todo("基本コースのゴール")`)
+    )
+    const pending = scaffold(d)
+    expect(pending.out).toContain(
+      `        [exists]: ${shown(d, HELLO_SPEC)}\n              [missing]: 基本コースのゴールが、置き物のまま（todo("基本コースのゴール") を、次に書き換える）:\n                U.keys.goals.システムは返事をする\n              [missing]: 試験の無い道筋（describe("Alternatives") に足す）:\n`
+    )
+    expect(pending.out).not.toContain(`試験の無い道筋（describe("Basics") に足す）`)
+    expect(pending.out).toContain("[missing] 3\n")
 
     // 基本コースの試験も無ければ、Basics の見出しが先
     write(join(d, HELLO_SPEC), "// まだ書いていない\n")

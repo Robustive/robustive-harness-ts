@@ -240,6 +240,7 @@ export {
   missingPathPlace,
   missingPaths,
   namePaths,
+  placeholderLines,
   scenarioPaths,
   type ArrayElement,
   type BehaviorSpecTarget,

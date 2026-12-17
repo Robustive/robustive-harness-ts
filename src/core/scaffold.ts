@@ -2,6 +2,7 @@ import {
   behaviorSpecText,
   missingPathLines,
   missingPathPlace,
+  placeholderLines,
   type MissingPath
 } from "./behaviorSpec.js"
 import { COURSES, compareStrings, type Course, type UsecaseDef } from "./model.js"
@@ -626,8 +627,18 @@ function usecaseLines(r: ScaffoldUsecaseResult, style: ScaffoldStyle): string[] 
       lines.push(...shellLines(r.target, scenes, `${SUB_INDENT}  `))
     }
     // 試験の無い道筋は、足す所（Basics、Alternatives の順）ごとに、見出しと it（behavior-spec.md の 4 節）
+    // 基本コースのゴールが置き物のままなら、it を足さず、置き物を書き換えると言う（behavior-spec.md の 4 節）
+    for (const p of (f.missingPaths ?? []).filter((m) => m.placeholder === true)) {
+      const { head, goal } = placeholderLines(p)
+      lines.push(
+        `${SUB_INDENT}${scaffoldLabel("missing", style)}: ${head}`,
+        `${SUB_INDENT}  ${goal}`
+      )
+    }
     for (const group of ["Basics", "Alternatives"] as const) {
-      const paths = (f.missingPaths ?? []).filter((p) => p.group === group)
+      const paths = (f.missingPaths ?? []).filter(
+        (p) => p.group === group && p.placeholder !== true
+      )
       if (paths.length === 0) continue
       lines.push(
         `${SUB_INDENT}${scaffoldLabel("missing", style)}: 試験の無い道筋（${missingPathPlace(group)} に足す）:`

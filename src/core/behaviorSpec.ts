@@ -27,6 +27,11 @@ export interface MissingPath {
   /** `it` の名前の式（`U.keys.basics.<初めのシーン>` か、`` `${U.keys.…} → ${U.keys.…}` ``） */
   readonly name: string
   readonly steps: readonly PathStep[]
+  /**
+   * 基本コースの試験は、骨組みの置き物（終わりのゴールが `todo(…)`）のまま、ファイルにある（`it` を足さず、置き物を
+   * 書き換えると言う。behavior-spec.md の 4 節）
+   */
+  readonly placeholder?: boolean
 }
 
 /** JavaScript の名前として書けるか（書けなければ、`X["…"]` で引く。behavior の雛形と同じ決まり） */
@@ -203,11 +208,26 @@ const covers = (array: readonly ArrayElement[], steps: readonly PathStep[]): boo
 export function missingPaths(
   usecase: UsecaseDef,
   transitions: readonly { readonly from: string; readonly to: string }[],
-  arrays: readonly (readonly ArrayElement[])[]
+  arrays: readonly (readonly ArrayElement[])[],
+  /** 終わりの要素だけが置き物の配列の、置き物の前までの要素（readSpecArrays の placeholders） */
+  placeholders: readonly (readonly ArrayElement[])[] = []
 ): MissingPath[] {
-  return namePaths(usecase, scenarioPaths(usecase, transitions)).filter(
-    (p) => !arrays.some((a) => covers(a, p.steps))
-  )
+  return namePaths(usecase, scenarioPaths(usecase, transitions))
+    .filter((p) => !arrays.some((a) => covers(a, p.steps)))
+    .map((p) =>
+      p.group === "Basics" && placeholders.some((a) => covers(a, p.steps.slice(0, -1)))
+        ? { ...p, placeholder: true }
+        : p
+    )
+}
+
+/** 基本コースのゴールが置き物のままのときの、見出しと、書き換える先（字下げなし） */
+export function placeholderLines(path: MissingPath): { head: string; goal: string } {
+  const goal = path.steps[path.steps.length - 1] as PathStep
+  return {
+    head: `基本コースのゴールが、置き物のまま（todo("基本コースのゴール") を、次に書き換える）:`,
+    goal: keyExpression(goal)
+  }
 }
 
 /** `[missing]` の見出しの、足す所 */

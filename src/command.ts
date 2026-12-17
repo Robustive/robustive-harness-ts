@@ -2365,7 +2365,8 @@ function untestedPaths(
   })
   const transitions = read.facts.get(target.usecase.name)?.transitions ?? []
   if (transitions.length === 0) return []
-  return missingPaths(target.usecase, transitions, readSpecArrays(specPath))
+  const { arrays, placeholders } = readSpecArrays(specPath)
+  return missingPaths(target.usecase, transitions, arrays, placeholders)
 }
 
 /** 登録の表を作る、1 つの定義のファイル（ドメインのあるもの） */
