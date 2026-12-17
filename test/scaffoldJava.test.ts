@@ -169,9 +169,8 @@ describe("robustive scaffold（バックエンドが Java。SPEC 8.7 節）", ()
     const again = scaffold(a)
     expect(again.code).toBe(0)
     expect(again.out).toContain(`\n[exists]: ${shown(a, "contract/scenes.json")}\n`)
-    expect(again.out).toContain(
-      "\n\nJava の道具が持つ層: 19 ファイル（書いた 0、消した 0）、骨組みを作った 0\n"
-    )
+    // 一覧が空でも、見出しと数の行は出す
+    expect(again.out).toContain("\n\nJava:\n[gen] 0、[exists] 19、[delete] 0、[scaffold] 0\n")
   })
 
   it("TypeScript の側は、behavior、フロントの choreography、フロントの試験だけ（バックエンドの分は作らない）", () => {
@@ -232,7 +231,7 @@ describe("robustive scaffold（バックエンドが Java。SPEC 8.7 節）", ()
     const r = scaffold(d, [join(d, USECASES, "catalog/searchBooks.ts")])
     expect(r.code).toBe(0)
     expect(r.out).toContain(
-      "\n\nJava: 全部のユースケースで作る（中立の形は 1 つなので、名指ししたユースケースに絞らない）\n\n[gen]: "
+      "\n\n[INFO]: Java は、全部のユースケースで作る（中立の形は 1 つなので、名指ししたユースケースに絞らない）\n[gen]: "
     )
     expect(r.out).not.toMatch(/[├└]─ borrowBook\n/)
     expect(outputsBesidesWritten(d, true)).toEqual(outputsBesidesWritten(EXAMPLE, false))
@@ -976,7 +975,7 @@ describe("上書きは持ち主で分ける（道具が持つ層は毎回、手�
     prepare()
     const r = scaffold(d)
     expect(r.code).toBe(0)
-    // TypeScript の側（作ったものが無いので、STEP2: は無い）のあと、空行。Java の道具が持つ層の行の前にも、空行
+    // TypeScript の側（作ったものが無いので、STEP2: は無い）のあと、空行。Java: の行の前にも、空行
     const tail = "[gen] 0、[exists] 11、[missing] 0\n"
     expect(r.out.slice(r.out.indexOf(tail))).toBe(
       [
@@ -984,10 +983,12 @@ describe("上書きは持ち主で分ける（道具が持つ層は毎回、手�
         `[rewrite]: ${shown(d, "contract/scenes.json")}`,
         "[INFO]: lending.returnBook: 入口がまだ無い（behavior に、入口の型 ReturnBookEndpoints と、create…Behavior の返り値の WithEndpoints を書いてから、もう一度 robustive scaffold を流す。それまで、Java の入口の値の読み手と、入口のメソッドは作らない）",
         "",
-        "Java の道具が持つ層: 19 ファイル（書いた 1、消した 1）、骨組みを作った 1",
+        "Java:",
         `  [gen]: ${shown(d, `${GEN_DOMAIN}/usecases/R.java`)}`,
         `  [delete]: ${shown(d, `${GEN_DOMAIN}/usecases/old/Old.java`)}`,
         `  [scaffold]: ${shown(d, `${MAIN}/lending/ReturnBookBehavior.java`)}`,
+        // 数えるのは Java のファイルだけ（中立の形は数えない）。[gen] と [exists] を足すと、生成物の総数
+        "[gen] 1、[exists] 18、[delete] 1、[scaffold] 1",
         ""
       ].join("\n")
     )
@@ -1014,6 +1015,10 @@ describe("上書きは持ち主で分ける（道具が持つ層は毎回、手�
     )
     expect(out).toContain(
       `\n  ${paint("36", "[scaffold]")}: ${link(shown(d, `${MAIN}/lending/ReturnBookBehavior.java`))}\n`
+    )
+    // 数の行のラベルにも、同じ色
+    expect(out).toContain(
+      `\n${paint("32", "[gen]")} 1、${paint("90", "[exists]")} 18、${paint("33", "[delete]")} 1、${paint("36", "[scaffold]")} 1\n`
     )
     expect(link(shown(d, "contract/scenes.json"))).toContain(
       `file://${resolve(d, "contract/scenes.json")}`

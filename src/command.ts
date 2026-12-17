@@ -2361,7 +2361,7 @@ function scaffoldJava(java: JavaSetting, named: boolean, style: ScaffoldStyle, i
   io.stdout("\n")
   if (named) {
     io.stdout(
-      `Java: 全部のユースケースで作る（中立の形は 1 つなので、名指ししたユースケースに絞らない）\n\n`
+      `${scaffoldLabel("INFO", style)}: Java は、全部のユースケースで作る（中立の形は 1 つなので、名指ししたユースケースに絞らない）\n`
     )
   }
   const text = contractTextOf(java, io)
@@ -2397,15 +2397,18 @@ function scaffoldJava(java: JavaSetting, named: boolean, style: ScaffoldStyle, i
     io.stderr(`誤り: Java のファイルを書けない（${errorCode(e)}）\n`)
     return 1
   }
-  const types = built.files.filter((f) => f.kind === "type").length
-  io.stdout(
-    `\nJava の道具が持つ層: ${types} ファイル（書いた ${applied.written.length}、消した ${applied.removed.length}）、骨組みを作った ${applied.created.length}\n`
-  )
+  // 見出し、一覧（字下げ 2 つ）、数の行（scaffold-java.md の 4.3）。数えるのは、Java のファイルだけ。変わらなかった
+  // 生成物は、数だけ（書いたものは、生成物の一部）
+  const generated = built.files.filter((f) => f.kind === "type").length
+  io.stdout("\nJava:\n")
   const fileLine = (label: "gen" | "delete" | "scaffold", path: string): void =>
     io.stdout(`  ${scaffoldFileLine(label, java.pathOf(path), style)}\n`)
   for (const path of applied.written) fileLine("gen", path)
   for (const path of applied.removed) fileLine("delete", path)
   for (const path of applied.created) fileLine("scaffold", path)
+  io.stdout(
+    `${scaffoldLabel("gen", style)} ${applied.written.length}、${scaffoldLabel("exists", style)} ${generated - applied.written.length}、${scaffoldLabel("delete", style)} ${applied.removed.length}、${scaffoldLabel("scaffold", style)} ${applied.created.length}\n`
+  )
   return reportStrayJava(java, applied, io) ? 1 : 0
 }
 
