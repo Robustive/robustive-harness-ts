@@ -106,10 +106,10 @@ export function behaviorSpecText(target: BehaviorSpecTarget, support: string): s
 }
 
 /**
- * 道筋（behavior-spec.md の 4 節）: 基本コースの初めのシーンから、読めた線（transitions。鍵で指す）をたどり、出る線の無い
- * シーンに着くまでの並び。深さ優先で、線の並びの順。同じシーンを 2 度通らない（通ったシーンへ戻る線は、たどらない。戻る線
- * しか無いシーンで終わる枝は、道筋にしない）。線が 1 本も無い（behavior が、まだガワだけ）か、初めのシーンから出る線が
- * 無ければ、空
+ * 道筋（behavior-spec.md の 4 節）: 基本コースの初めのシーンから、読めた線（transitions。鍵で指す）をたどり、ゴール（goals の
+ * シーン）に着くまでの並び。深さ優先で、線の並びの順。ゴールでないシーンで止まる枝（ガワだけのシーン、読めなかった式の先、
+ * 出る線の無い basics／alternatives のシーン）は、道筋にしない。同じシーンを 2 度通らない（通ったシーンへ戻る線は、
+ * たどらない）。線が 1 本も無い（behavior が、まだガワだけ）なら、空
  */
 export function scenarioPaths(
   usecase: UsecaseDef,
@@ -129,14 +129,12 @@ export function scenarioPaths(
   const paths: PathStep[][] = []
   const walk = (trail: string[]): void => {
     const here = trail[trail.length - 1] as string
-    const outs = next.get(here) ?? []
-    if (outs.length === 0) {
-      if (trail.length > 1) {
-        paths.push(trail.map((key) => ({ course: courseOf.get(key) as Course, key })))
-      }
+    // ゴールに着いたら、道筋（ゴールでないシーンで止まる枝は、道筋にしない。書きかけの behavior の途中までを言わない）
+    if (courseOf.get(here) === "goals") {
+      paths.push(trail.map((key) => ({ course: courseOf.get(key) as Course, key })))
       return
     }
-    for (const to of outs) {
+    for (const to of next.get(here) ?? []) {
       if (trail.includes(to)) continue
       walk([...trail, to])
     }

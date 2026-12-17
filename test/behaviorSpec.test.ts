@@ -352,6 +352,29 @@ describe("道筋の数え方と名前（behavior-spec.md の 4 節）", () => {
     ).toEqual([])
   })
 
+  it("ゴールでないシーンで止まる枝は、道筋にしない。ゴールに着く枝と混ざっていれば、着くほうだけ", () => {
+    const u = targetOf(RETURN_BOOK).usecase
+    // 書きかけ: 2 つめのシーンがガワだけ（出る線が無い）
+    expect(
+      scenarioPaths(u, [{ from: "ユーザは返却する", to: "システムは貸出を確かめる" }])
+    ).toEqual([])
+    // 基本コースは、記録するシーンで止まる（ガワだけ）。代替コースは、ゴールに着く
+    const paths = scenarioPaths(u, [
+      { from: "ユーザは返却する", to: "システムは貸出を確かめる" },
+      { from: "システムは貸出を確かめる", to: "システムは返却を記録する" },
+      { from: "システムは貸出を確かめる", to: "貸出が無い場合_システムは断る" },
+      { from: "貸出が無い場合_システムは断る", to: "貸出が無い場合_システムは伝える" }
+    ])
+    expect(paths.map(keysOf)).toEqual([
+      [
+        "basics.ユーザは返却する",
+        "basics.システムは貸出を確かめる",
+        "alternatives.貸出が無い場合_システムは断る",
+        "goals.貸出が無い場合_システムは伝える"
+      ]
+    ])
+  })
+
   it("同じ名前が重なれば、2 つめから ` (2)`", () => {
     const u = targetOf(RETURN_BOOK).usecase
     const named = namePaths(
@@ -683,6 +706,31 @@ describe("scaffold の、振る舞いの試験の骨組み（SPEC 8.9 節）", (
       `        [exists]: ${shown(d, HELLO_SPEC)}\n              [missing]: 試験の無い道筋（describe("Basics") に足す）:\n                it(U.keys.basics.ユーザはHelloを送る, async () => {\n`
     )
     expect(none.out).toContain("[missing] 3\n")
+  })
+
+  it("書きかけの behavior（途中のシーンがガワだけ）では、途中で終わる並びを、足す試験として言わない", () => {
+    const d = app()
+    expect(scaffold(d).code).toBe(0)
+    write(
+      join(d, HELLO_BEHAVIOR),
+      `import { R } from "@domain/usecases"
+
+export function createHelloBehavior() {
+  const { basics: B } = R.application.hello.keys
+  return (_actor: unknown, scenario: any) => ({
+    [B.ユーザはHelloを送る]: () => scenario.just(scenario.basics.システムはActorを確認する()),
+    [B.システムはActorを確認する]: () => {
+      throw new Error("NotImplementedYet: application.hello.basics.システムはActorを確認する")
+    }
+  })
+}
+`
+    )
+    const r = scaffold(d)
+    expect(r.code).toBe(0)
+    expect(r.out).not.toContain("試験の無い道筋")
+    // [missing] は、behavior の足りないガワ（2 つ）だけ
+    expect(r.out).toContain("[gen] 0、[exists] 8、[missing] 2\n")
   })
 
   it("何も変えずにもう 1 度流すと、何も変わらない（ファイルも、出力も）", () => {
