@@ -1,6 +1,6 @@
 # robustive-harness-ts の仕様
 
-最終更新: 2026-12-18（Robustive-ts 1.5.0: 権限の表への差し込みをやめ、static authorizations の無い Scenario を、定義の誤りとして言う（4.12 節、8.8 節））
+最終更新: 2026-12-19（static authorizations の中身を読み、behavior の雛形に、権限で断られたときの行き先を、注釈で書く（4.12 節））
 
 Robustive-ts の Scenes の定義から、ロバストネス図を作る CLI の、仕様と決定。「案」は、まだユーザーに確かめていない設計。「未確定」は、確かめるまで作らない所（10 節）。
 
@@ -462,7 +462,8 @@ export class BorrowBookScenario extends Scenario<BorrowBookScenes, ResponseDirec
   - 文: `警告: <定義のファイル>: <クラスの名前>: static authorizations が無い（だれが始められるかを、Scenario のクラスに書く。Robustive-ts 1.5.0）`
   - `check` の終わりの行: `誤り: static authorizations の無い Scenario（<数>）がある（上の警告）`
 - 細かい所（案）: `static` の get で書いたものも、ある、と見る。`static` でないもの、メソッドは、無い、と見る。`export` していないクラスも見る。`extends Scenario` かどうかは、見ない。`check` の終わりは、`誤り:` の 1 行だけ（`直し方:` の行は、足さない）。
-- **中身は、まだ読まない**（種別、始められるシーンの名前。図に、だれが始めるかを出すこと、道筋を数えることは、決めてから。T-8.18）。値の書き方も、見ない（規約は、物の書き方を、じかに書く。4.9 節）。
+- **中身を読む**（ユーザーの決定。2026-12-19: 読んで使う向き）: 値が、物の書き方（`as const`、`satisfies …`、括弧は、剥がす）なら、種別の鍵（識別子か、文字）ごとに、`basics` と `alternatives` の並びの、シーンの名前（文字のリテラルか、`<識別子>.<名前>`、`<識別子>["<名前>"]`）を読む。広げる書き方（`...`）、計算した鍵、識別子で渡した値、関数の呼び出しなど、読めない形なら、`警告: <定義のファイル>: <クラスの名前>: static authorizations を読めない（物の書き方で、じかに書く）` と言い、中身は、無いものとして扱う（案。`check` は、落とさない）。その Scenes に無いシーンの名前は、型の検査が止めるので、道具は言わない（読み飛ばす）。
+- **今、中身を使う所**: behavior の雛形の、権限で断られたときの行き先の注釈（ユーザーの決定。2026-12-19。[specifications/scaffold-typescript.md](specifications/scaffold-typescript.md) の 1 節）。図に、だれが始めるかを出すこと、試験の道筋に使うことは、決めてから（T-8.18）。
 
 ## 5. 図のファイルの形
 
