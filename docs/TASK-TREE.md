@@ -1,6 +1,6 @@
 # TASK-TREE
 
-最終更新: 2026-12-18（robustive-ts の 1.5.0 の proposal（authorize、unauthorized、static authorizations）に返事をした（T-8.17））
+最終更新: 2026-12-18（robustive-ts 1.5.0 の配布物を、プロダクトの写しで試した（T-8.18。1 回め。道具の作る形は、直さずに型の検査を通る））
 
 状態: `[ ]` 未着手、`[~]` 進行中、`[x]` 完了、`[?]` ユーザーの確かめ待ち。節の番号は、`docs/SPEC.md` の節。作業の仕方の学びは `docs/LESSONS.md`、直ったが説明できていないことは `docs/UNRESOLVED.md` に書く（ここには溜めない）。
 
@@ -229,6 +229,10 @@
     - 返した中身: `static authorizations` は、今は読んでいない（定義の読み手は、Scenes の表だけを読む）。物の書き方なら、構文で読める（見立て。作っていない）。kind が鍵でも、シーンが鍵でも、道具には差が無い。権限の行き先は、定義の `@next` と behavior の表の組で足り、static の行き先の表は、図のためには要らない。Java へは、終わり方がシナリオの上で同じに言えること（ゴールで終える）と、行き先を書く所がシーンごとに決まっていることを望んだ
     - 道具に効いてくる所: 権限の表の差し込み（`USECASE_AUTHORIZATION`。SPEC 8.8 節）と、Java の `UsecaseAuthorization` は、表の正が `static authorizations` に移れば、作り直す
   - [ ] 決めること（ユーザー。1.5.0 の形が決まってから）: kind と図のアクターの名前の対応（設定）。システムの主語の入口を、だれが始めるかの描き方（アクターからコントロールへの線は、図の決まりから外れる）。kind の全部を、道具がどこから読むか。入口 × kind の道筋を、骨組みにどこまで出すか
+- [ ] T-8.18 robustive-ts 1.5.0（アクターの `kind`、全部の Scenario に `static authorizations`、`authorize` の 5 引数、`unauthorized` の hook、`isAuthorizedTo` を消す）に、道具を合わせる（ユーザー。2026-12-18: 1.5.0 で Step 2 までやる。リリースの前に、robustive-ts の手元の `feature/authorizations` で試す）
+  - [x] 試し（1 回め。配布物 `robustive-ts-1.5.0-local.tgz`、コミット `4544185`。道具は `10c613f` のまま）: 確かめ用のプロダクト（robustive-java-poc-scaffold-preview-ts。ユースケース 17）の写しを、tsconfig の `paths` で 1.5.0 の型に向けて検査した。何もしないと、1.5.0 だけの誤りは、登録の表の 1 件（`authorizations` が無い）と、その波及。17 個の Scenario に `authorizations` を機械的に足すと、残りは、プロダクトの委譲が `isAuthorizedTo` を呼ぶ 2 件だけ。**道具の作る形（behavior、choreography、試験の骨組み、登録の表）に、直す所は出なかった**。`authorizations` を足した定義で、`check` は 0、`scaffold` は 0。結果を robustive-ts に返した。実行（vitest）は、試していない
+  - [ ] 決めること（ユーザー）: 権限の表（`USECASE_AUTHORIZATION`）への行の差し込み（SPEC 8.8 節）を、やめるか、何に替えるか。Java の `UsecaseAuthorization` を `static authorizations` から作ること。規約の文に、`authorizations` の書き方を足すこと。`authorizations` を読んで、図と、試験の道筋に使うこと（T-8.17 の「決めること」）。見本（`examples/`）に `authorizations` を足すこと
+  - [ ] 試し（2 回め）: 道具の形が決まってから、実行（`usecaseFrom` が入口だけを作る、hook がゴールで終える）まで、写しで流す
 - [ ] T-8.16 prototype-boilerplate が、道具を取り入れた結果と、気づき（2026-12-17。そちらの知らせ。template の `b0feba4`。push していない）
   - 結果: 主語の書き分け（52 のシーン）と `architecture: "client-server"`、`@next` 59 行（18 のユースケース）。`07b6b9d` の dist で、`check --strict` が 0（web と mobile。図 32 枚が unchanged）。定義と return の、次のシーンの食い違いは 0。振る舞いの試験の支えは、今、作っている（そちらの D-51。支えと、18 の骨組みを埋める所まで）
   - [ ] 気づき 1: **シーンの名前を変えると、記号の id が変わり、`update` が位置を引き継げない**（全部が置き直され、配置の警告が 0 件から 26 件に。`--relayout` でも 2 件が残った）。そちらは、古い図の中の名前を対応表で置き換えたものを種にして `update` を流し、引き継がせた。望み: 名前の対応を渡して、位置を引き継ぐ手段（`update --rename <対応の表>` など）。「人が直した位置を、消さない」に関わる。形は、ユーザーに伺う
