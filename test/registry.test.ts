@@ -489,7 +489,7 @@ export const USECASE_AUTHORIZATION = {
       "  shop: {\n    cart: CartScenario,\n    order: OrderScenario\n  }\n"
     )
     expect(registryOf(r.out)).not.toContain(AUTHORIZATION)
-    expect(registryOf(r.out)).not.toContain("[config required]")
+    expect(registryOf(r.out)).not.toContain("[required]")
     expect(typeErrors(d)).toEqual([])
   })
 

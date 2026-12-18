@@ -429,14 +429,14 @@ export interface ScaffoldStyle {
 
 /** 標準出力のラベル（scaffold-typescript.md の 5 節、scaffold-java.md の 4.3） */
 export type ScaffoldLabel =
-  "gen" | "exists" | "missing" | "config required" | "INFO" | "scaffold" | "rewrite" | "delete"
+  "gen" | "exists" | "missing" | "required" | "INFO" | "scaffold" | "rewrite" | "delete"
 
 /** ラベルの色（ANSI）: 緑、グレー（明るい黒）、赤、シアン、黄色 */
 const LABEL_COLOR: Readonly<Record<ScaffoldLabel, string>> = {
   gen: "32",
   exists: "90",
   missing: "31",
-  "config required": "31",
+  required: "31",
   INFO: "90",
   scaffold: "36",
   rewrite: "33",
@@ -522,7 +522,7 @@ export function formatScaffold(
   const lines = [typescriptHeading(javaBackend), "", ...(tree.length > 0 ? [...tree, ""] : [])]
   if (missingSupport !== null) {
     lines.push(
-      `${scaffoldLabel("config required", style)}: 振る舞いの試験の支えが無い: ${scaffoldPath(missingSupport, style)}（useScenarioRunner と todo を書き出す。形は README）`
+      `${scaffoldLabel("required", style)}: 振る舞いの試験の支えが無い: ${scaffoldPath(missingSupport, style)}（useScenarioRunner と todo を書き出す。形は README）`
     )
   }
   lines.push(

@@ -923,13 +923,13 @@ describe("scaffold の、振る舞いの試験の骨組み（SPEC 8.9 節）", (
     expect(typeErrors(d).length).toBeGreaterThan(0)
   })
 
-  it("支えのファイルが無ければ、骨組みは作り、TypeScript の節の数の行の前に [config required] と言う", () => {
+  it("支えのファイルが無ければ、骨組みは作り、TypeScript の節の数の行の前に [required] と言う", () => {
     const d = app({ support: false })
     const r = scaffold(d)
     expect(r.code).toBe(0)
     expect(existsSync(join(d, HELLO_SPEC))).toBe(true)
     expect(r.out).toContain(
-      `\n\n[config required]: 振る舞いの試験の支えが無い: ${shown(d, SUPPORT_PATH)}（useScenarioRunner と todo を書き出す。形は README）\n[gen] 8、[exists] 0、[missing] 0\n\n# Registry\n`
+      `\n\n[required]: 振る舞いの試験の支えが無い: ${shown(d, SUPPORT_PATH)}（useScenarioRunner と todo を書き出す。形は README）\n[gen] 8、[exists] 0、[missing] 0\n\n# Registry\n`
     )
   })
 

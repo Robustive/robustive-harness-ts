@@ -218,7 +218,7 @@ authentication
   | `[gen]` | 作った | 緑 |
   | `[exists]` | もうある | グレー |
   | `[missing]` | 足りないガワ | 赤 |
-  | `[config required]` | 登録が要る | 赤 |
+  | `[required]` | 人が用意するもの（振る舞いの試験の支えが無い。[behavior-spec.md](behavior-spec.md) の 2 節）。前の `[config required]` は、やめた（付く先が無くなった。2026-12-18） | 赤 |
   | `[INFO]` | 知らせ | グレー |
 
 - **もうあるファイルも、全部出す**（ユーザーの決定）。

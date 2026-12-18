@@ -454,7 +454,7 @@ describe("robustive scaffold（SPEC 8.6 節）", () => {
         ...files5("order", "shop", last),
         "",
         // 支えのファイルが無ければ、数の行の前に言う（behavior-spec.md の 2 節）
-        `[config required]: 振る舞いの試験の支えが無い: ${shown(d, "src/implementation/test/support/scenario.ts")}（useScenarioRunner と todo を書き出す。形は README）`,
+        `[required]: 振る舞いの試験の支えが無い: ${shown(d, "src/implementation/test/support/scenario.ts")}（useScenarioRunner と todo を書き出す。形は README）`,
         "[gen] 12、[exists] 0、[missing] 0",
         // 登録の表の節（registration-tables.md の 7 節）。権限の表は、見ない（5 節）
         "",
@@ -490,7 +490,7 @@ describe("robustive scaffold（SPEC 8.6 節）", () => {
     expect(run(["scaffold", order], { ...first.io, color: true })).toBe(0)
     const out1 = first.out()
     expect(out1).toContain(`        ${paint("32", "[gen]")}: ${link(shown(d, behavior))}\n`)
-    expect(out1).toContain(`\n${paint("31", "[config required]")}: 振る舞いの試験の支えが無い: `)
+    expect(out1).toContain(`\n${paint("31", "[required]")}: 振る舞いの試験の支えが無い: `)
     // 数の行の 3 つのラベルも、表の色（[gen] 緑、[exists] グレー、[missing] 赤）
     expect(out1).toContain(
       `\n${paint("32", "[gen]")} 4、${paint("90", "[exists]")} 0、${paint("31", "[missing]")} 0\n`
@@ -598,7 +598,7 @@ describe("robustive scaffold（SPEC 8.6 節）", () => {
       )
     ).toContain(`import { todo, useScenarioRunner } from "../../../test/support/scenario"\n`)
     expect(r.out()).toContain(
-      `[config required]: 振る舞いの試験の支えが無い: ${shown(d, "src/implementation/test/support/scenario.ts")}`
+      `[required]: 振る舞いの試験の支えが無い: ${shown(d, "src/implementation/test/support/scenario.ts")}`
     )
   })
 
@@ -641,14 +641,14 @@ describe("robustive scaffold（SPEC 8.6 節）", () => {
     expect(r.out()).toContain("[gen] 4、[exists] 0、")
   })
 
-  it("支えのファイルがあれば、[config required] の行は出ない（設定の scenarioSupport で置き場を変えられる）", () => {
+  it("支えのファイルがあれば、[required] の行は出ない（設定の scenarioSupport で置き場を変えられる）", () => {
     const d = setup(
       `{ usecases: "uc", out: "docs", code: { tests: { scenarioSupport: "spec/support.ts" } } }`
     )
     write(join(d, "spec/support.ts"), "// 支え\n")
     const r = ioOf(d)
     expect(run(["scaffold", join(d, "uc/shop/order.ts")], r.io)).toBe(0)
-    expect(r.out()).not.toContain("[config required]: 振る舞いの試験の支え")
+    expect(r.out()).not.toContain("[required]: 振る舞いの試験の支え")
     expect(
       readFileSync(join(d, "src/implementation/test/behavior/shop/order.behavior.spec.ts"), "utf8")
     ).toContain(`from "../../../../../spec/support"\n`)
@@ -731,7 +731,7 @@ export function createOrderBehavior() {
         `                  })`,
         `                })`,
         ``,
-        `[config required]: 振る舞いの試験の支えが無い: ${shown(d, "src/implementation/test/support/scenario.ts")}（useScenarioRunner と todo を書き出す。形は README）`,
+        `[required]: 振る舞いの試験の支えが無い: ${shown(d, "src/implementation/test/support/scenario.ts")}（useScenarioRunner と todo を書き出す。形は README）`,
         `[gen] 1、[exists] 3、[missing] 4`,
         ``,
         `# Registry`,
@@ -819,7 +819,7 @@ export function createFrontendRemindChoreography(
         `        [exists]: ${shown(d, front)}`,
         `        [exists]: ${shown(d, "src/implementation/test/behavior/shop/remind.behavior.spec.ts")}`,
         "",
-        `[config required]: 振る舞いの試験の支えが無い: ${shown(d, "src/implementation/test/support/scenario.ts")}（useScenarioRunner と todo を書き出す。形は README）`,
+        `[required]: 振る舞いの試験の支えが無い: ${shown(d, "src/implementation/test/support/scenario.ts")}（useScenarioRunner と todo を書き出す。形は README）`,
         "[gen] 0、[exists] 4、[missing] 0",
         "",
         "# Registry",
@@ -862,7 +862,7 @@ export class CountScenario extends Scenario<CountScenes, ResponseDirective> {}
     rmSync(join(d, "src/implementation/frontend-shared/choreographies/shop/order.choreography.ts"))
     const r = ioOf(d)
     expect(run(["scaffold", order], r.io)).toBe(0)
-    expect(r.out()).not.toMatch(/\[config required\]: (ユースケースの表|create)/)
+    expect(r.out()).not.toMatch(/\[required\]: (ユースケースの表|create)/)
     expect(r.out()).toContain(
       `\n[exists]: ${shown(d, "src/implementation/frontend-shared/choreographies.generated.ts")}\n`
     )

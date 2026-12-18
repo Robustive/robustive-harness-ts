@@ -43,7 +43,7 @@ export function todo(what: string): never
 
 - **並びの要素**は、シーンの名前（`R.<ドメイン>.<ユースケース>.keys.<コース>.<シーン>` の値。Robustive-ts の `keys`）。コースの名前は、付けない。`path` は、シナリオの順: フロントで通ったシーンに、バックエンドで通ったシーンを、渡した所に差し込み、渡す前後で重なるシーン（渡した先の初めと、戻ってきた終わり）は、1 つにする。入口の印（`endpoints.<名前>`）は、`path` に入れない（`backend` の形は、プロダクトが決めてよい）。
 - 道具が確かめるのは `path` だけ（ユーザーの決定。フロントとバックエンドの分け目は、定義からは分からず、受け渡しの作りで変わる）。`frontend` と `backend` は、人が、側ごとに確かめたいときに使う。
-- 支えのファイルが無ければ、骨組みは作り、`# Registry` の節のあとでなく、TypeScript の節の終わり（数の行の前）に `[config required]: 振る舞いの試験の支えが無い: <道>（useScenarioRunner と todo を書き出す。形は README）` と言う。
+- 支えのファイルが無ければ、骨組みは作り、`# Registry` の節のあとでなく、TypeScript の節の終わり（数の行の前）に `[required]: 振る舞いの試験の支えが無い: <道>（useScenarioRunner と todo を書き出す。形は README）` と言う（ラベルは、ユーザーの決定。2026-12-18。前は `[config required]`。設定の話でないので、替えた）。骨組みを作らない設定（`code.tests.behavior: false`）なら、支えは見ず、言わない。
 
 ## 3. 骨組みの文
 

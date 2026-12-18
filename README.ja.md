@@ -365,7 +365,7 @@ account
                 }
         [gen]: src/implementation/test/behavior/account/viewPublicProfile.behavior.spec.ts
 
-[config required]: 振る舞いの試験の支えが無い: src/implementation/test/support/scenario.ts（useScenarioRunner と todo を書き出す。形は README）
+[required]: 振る舞いの試験の支えが無い: src/implementation/test/support/scenario.ts（useScenarioRunner と todo を書き出す。形は README）
 [gen] 3、[exists] 1、[missing] 1
 
 # Registry
@@ -373,13 +373,11 @@ account
 [rewrite]: src/domain/usecases/requirements.generated.ts
 [exists]: src/implementation/frontend-shared/choreographies.generated.ts
 [rewrite]: src/implementation/backend/choreographies.generated.ts
-[rewrite]: src/domain/actors/usecaseAuthorization.ts
-      [config required]: account.viewPublicProfile: 全部 false で足した。だれが始められるかを決めること
 
 [INFO]: You may reformat the generated code with your project's formatter (e.g. Prettier). This is optional.
 ```
 
-標準出力は、見出し（`# TypeScript`。バックエンドが Java なら `# frontend: TypeScript`）のあとの、ドメインごとの木です（ドメインとユースケースは、名前の順。ファイルは、上の表の順）。もうあるファイルも、全部出します。行の頭のラベルは、`[gen]`（作った。緑）、`[exists]`（もうある。グレー）、`[missing]`（足りないガワ。赤）、`[config required]`（人が用意するもの。振る舞いの試験の支えが無いときなど。赤）、`[INFO]`（知らせ。鍵が読めないときなど。グレー）です。色は、標準出力が端末で、`NO_COLOR` が無いときだけ付けます（`check` と同じ）。そのときは、ラベルのあとのファイルの道を、端末のハイパーリンク（OSC 8。押すと `file://` の絶対の道を開く）にします。ファイルやパイプに流すときは、色もリンクも無い、ただの文字です。終わりに、数のまとめ（`[gen]` 作った、`[exists]` もうあった、`[missing]` 足りないガワと、試験の無い道筋。ラベルの色は同じ）を 1 行で言います。雛形（TypeScript のファイルか、Java の骨組み）を 1 つでも作ったときは、出力のいちばん終わりに、空行を 1 つ置いて、整形の案内（`[INFO]: You may reformat the generated code …`。整形は任意）を出します。バックエンドが Java なら、生成のフォルダの中のファイルと `contract/scenes.json` は整形しないように（`check` が 1 バイトずつ比べるので）、という 2 行めが続きます。
+標準出力は、見出し（`# TypeScript`。バックエンドが Java なら `# frontend: TypeScript`）のあとの、ドメインごとの木です（ドメインとユースケースは、名前の順。ファイルは、上の表の順）。もうあるファイルも、全部出します。行の頭のラベルは、`[gen]`（作った。緑）、`[exists]`（もうある。グレー）、`[missing]`（足りないガワ。赤）、`[required]`（人が用意するもの。振る舞いの試験の支えが無いとき。赤）、`[INFO]`（知らせ。鍵が読めないときなど。グレー）です。色は、標準出力が端末で、`NO_COLOR` が無いときだけ付けます（`check` と同じ）。そのときは、ラベルのあとのファイルの道を、端末のハイパーリンク（OSC 8。押すと `file://` の絶対の道を開く）にします。ファイルやパイプに流すときは、色もリンクも無い、ただの文字です。終わりに、数のまとめ（`[gen]` 作った、`[exists]` もうあった、`[missing]` 足りないガワと、試験の無い道筋。ラベルの色は同じ）を 1 行で言います。雛形（TypeScript のファイルか、Java の骨組み）を 1 つでも作ったときは、出力のいちばん終わりに、空行を 1 つ置いて、整形の案内（`[INFO]: You may reformat the generated code …`。整形は任意）を出します。バックエンドが Java なら、生成のフォルダの中のファイルと `contract/scenes.json` は整形しないように（`check` が 1 バイトずつ比べるので）、という 2 行めが続きます。
 
 | 終わりの符号 | 意味 |
 | --- | --- |
@@ -487,7 +485,7 @@ export const HelloScenes = {
 
 作った骨組みは、すぐあとに `scaffold` を流し直しても、試験の無い道筋として言いません（書いた並びを、自分で「ある」と見分けます）。
 
-**支えは、プロダクトが持ちます。** フロントとバックエンドのつなぎ方は、プロダクトごとに違うので、支えのファイル（`code.tests.scenarioSupport`。既定は `src/implementation/test/support/scenario.ts`）は、プロダクトが書きます。道具が決めるのは、形だけです。支えのファイルが無ければ、試験は作り、数の行の前に `[config required]` の行で言います。
+**支えは、プロダクトが持ちます。** フロントとバックエンドのつなぎ方は、プロダクトごとに違うので、支えのファイル（`code.tests.scenarioSupport`。既定は `src/implementation/test/support/scenario.ts`）は、プロダクトが書きます。道具が決めるのは、形だけです。支えのファイルが無ければ、試験は作り、数の行の前に `[required]` の行で言います。
 
 ```ts
 /** ファイルごとに 1 度だけ起こす（describe の頭で呼ぶ。起こすのと閉じるのは、支えが beforeAll／afterAll で行う） */

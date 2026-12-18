@@ -371,7 +371,7 @@ account
                 }
         [gen]: src/implementation/test/behavior/account/viewPublicProfile.behavior.spec.ts
 
-[config required]: 振る舞いの試験の支えが無い: src/implementation/test/support/scenario.ts（useScenarioRunner と todo を書き出す。形は README）
+[required]: 振る舞いの試験の支えが無い: src/implementation/test/support/scenario.ts（useScenarioRunner と todo を書き出す。形は README）
 [gen] 3、[exists] 1、[missing] 1
 
 # Registry
@@ -379,13 +379,11 @@ account
 [rewrite]: src/domain/usecases/requirements.generated.ts
 [exists]: src/implementation/frontend-shared/choreographies.generated.ts
 [rewrite]: src/implementation/backend/choreographies.generated.ts
-[rewrite]: src/domain/actors/usecaseAuthorization.ts
-      [config required]: account.viewPublicProfile: 全部 false で足した。だれが始められるかを決めること
 
 [INFO]: You may reformat the generated code with your project's formatter (e.g. Prettier). This is optional.
 ```
 
-Standard output is a heading (`# TypeScript`, or `# frontend: TypeScript` when the backend is Java) followed by a tree per domain (domains and use cases in name order; files in the order of the table above). Existing files are listed too. The label at the head of each line is `[gen]` (created; green), `[exists]` (already there; gray), `[missing]` (missing shells; red; `足りない goals（mutation に足す）` means "missing goals (add to mutation)"), `[config required]` (something you must provide, such as the missing behavior test support file — `振る舞いの試験の支えが無い` means "the behavior test support is missing"; red), or `[INFO]` (a notice, such as keys that can't be read; gray). Colors are used only when standard output is a terminal and `NO_COLOR` is not set (the same rule as `check`); then the file path after each label is also a terminal hyperlink (OSC 8) to its absolute `file://` path. Written to a file or a pipe, the output is plain text with no colors or links. The summary line counts created files (`[gen]`), files already there (`[exists]`), and missing shells and untested paths (`[missing]`), with the same colors. When any skeleton was created (a TypeScript file or a Java skeleton), the very end of the output has a blank line and an `[INFO]: You may reformat the generated code …` line (formatting is optional). With a Java backend, a second line follows: don't reformat files under the generated folders or `contract/scenes.json`, because `check` compares them byte for byte.
+Standard output is a heading (`# TypeScript`, or `# frontend: TypeScript` when the backend is Java) followed by a tree per domain (domains and use cases in name order; files in the order of the table above). Existing files are listed too. The label at the head of each line is `[gen]` (created; green), `[exists]` (already there; gray), `[missing]` (missing shells; red; `足りない goals（mutation に足す）` means "missing goals (add to mutation)"), `[required]` (something you must provide: the missing behavior test support file — `振る舞いの試験の支えが無い` means "the behavior test support is missing"; red), or `[INFO]` (a notice, such as keys that can't be read; gray). Colors are used only when standard output is a terminal and `NO_COLOR` is not set (the same rule as `check`); then the file path after each label is also a terminal hyperlink (OSC 8) to its absolute `file://` path. Written to a file or a pipe, the output is plain text with no colors or links. The summary line counts created files (`[gen]`), files already there (`[exists]`), and missing shells and untested paths (`[missing]`), with the same colors. When any skeleton was created (a TypeScript file or a Java skeleton), the very end of the output has a blank line and an `[INFO]: You may reformat the generated code …` line (formatting is optional). With a Java backend, a second line follows: don't reformat files under the generated folders or `contract/scenes.json`, because `check` compares them byte for byte.
 
 | Exit code | Meaning                                                                                                        |
 | --------- | -------------------------------------------------------------------------------------------------------------- |
@@ -493,7 +491,7 @@ export const HelloScenes = {
 
 Running `scaffold` again right after does not report these paths as untested (it recognizes the sequences it wrote).
 
-**The support is yours.** How the frontend and the backend are connected differs per product, so the product provides the support file (`code.tests.scenarioSupport`, default `src/implementation/test/support/scenario.ts`); the tool only fixes its shape. If the file is missing, `scaffold` still creates the tests and prints a `[config required]` line before the summary line.
+**The support is yours.** How the frontend and the backend are connected differs per product, so the product provides the support file (`code.tests.scenarioSupport`, default `src/implementation/test/support/scenario.ts`); the tool only fixes its shape. If the file is missing, `scaffold` still creates the tests and prints a `[required]` line before the summary line.
 
 ```ts
 /** Start once per file (call at the top of describe; set up and tear down in beforeAll/afterAll) */

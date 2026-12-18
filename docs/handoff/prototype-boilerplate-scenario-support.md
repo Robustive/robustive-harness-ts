@@ -22,7 +22,7 @@
 支えが無いと、`scaffold` は、骨組みは作るが、次を言う。骨組みは、型の検査も、試験も、通らない。
 
 ```
-[config required]: 振る舞いの試験の支えが無い: src/implementation/test/support/scenario.ts（useScenarioRunner と todo を書き出す。形は README）
+[required]: 振る舞いの試験の支えが無い: src/implementation/test/support/scenario.ts（useScenarioRunner と todo を書き出す。形は README）
 ```
 
 ## 2. 約束（形）
@@ -135,7 +135,7 @@ describe(R.catalog.keys.searchBooks, () => {
 3. 分岐のある道筋を 1 つ、前の用意で分岐に落として、`path` が合って、通る。
 4. `todo("x")` を残した試験は、`NotImplementedYet: x` で落ちる。
 5. 同じファイルの中で `run` を 2 度呼んでも、前の回の記録が混ざらない（`path` は、その回の分だけ）。
-6. 道具を入れたあと: `robustive scaffold` を流して、`[config required]: 振る舞いの試験の支えが無い` が出ない。作られた骨組みが、型の検査を通る（試験は、赤でよい）。
+6. 道具を入れたあと: `robustive scaffold` を流して、`[required]: 振る舞いの試験の支えが無い` が出ない。作られた骨組みが、型の検査を通る（試験は、赤でよい）。
 
 ## 6. この道具の側で、確かめてあること・いないこと
 
