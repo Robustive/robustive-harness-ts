@@ -18,6 +18,7 @@ import {
   checkDiagramFile,
   compareStrings,
   authorizationErrors,
+  authorizationWarnings,
   definitionErrors,
   nextSceneMismatches,
   nextSceneMismatchText,
@@ -537,7 +538,12 @@ function runDiagrams(command: DiagramsCommand, args: readonly string[], io: Io):
   const envs = parsed.environments
   // 定義の @next の誤り（SPEC 4.7 節）、static authorizations の無い Scenario（SPEC 4.12 節）と、主語が architecture と
   // 合わないシーン（SPEC 4.10 節）は、組と environment をまたいで、同じ行を 1 度だけ言う
-  const reported: Reported = { next: new Set(), authorizations: new Set(), architecture: new Set() }
+  const reported: Reported = {
+    next: new Set(),
+    authorizations: new Set(),
+    unreadableAuthorizations: new Set(),
+    architecture: new Set()
+  }
   if (command === "visualize" || command === "update") {
     if (envs === null) {
       return command === "visualize"
@@ -1099,8 +1105,8 @@ function reportDefinitionErrors(
 }
 
 /**
- * static authorizations の無い Scenario のクラス（SPEC 4.12 節）を、ファイルの順に、標準エラーに言う。reported にある行は、
- * 言わない
+ * static authorizations の無い Scenario のクラスと、中身を読めないクラス（SPEC 4.12 節）を、ファイルの順に、標準エラーに
+ * 言う（無いクラスが先）。reported にある行は、言わない。読めないクラスは、check の数に入れない
  */
 function reportAuthorizationErrors(
   file: string,
@@ -1114,6 +1120,12 @@ function reportAuthorizationErrors(
     reported.authorizations.add(line)
     io.stderr(line)
   }
+  for (const w of authorizationWarnings(usecase)) {
+    const line = `警告: ${file}: ${w}\n`
+    if (reported.unreadableAuthorizations.has(line)) continue
+    reported.unreadableAuthorizations.add(line)
+    io.stderr(line)
+  }
 }
 
 /** 言った誤りの行（組と environment をまたいで、同じ行を 1 度だけ言い、check が数える） */
@@ -1122,6 +1134,8 @@ interface Reported {
   readonly next: Set<string>
   /** static authorizations の無い Scenario のクラス（SPEC 4.12 節） */
   readonly authorizations: Set<string>
+  /** static authorizations の中身を読めない Scenario のクラス（SPEC 4.12 節。check は、落とさない） */
+  readonly unreadableAuthorizations: Set<string>
   /** 主語が、設定の architecture と合わないシーン（SPEC 4.10 節） */
   readonly architecture: Set<string>
 }
@@ -2387,7 +2401,12 @@ function runScaffold(args: readonly string[], io: Io): number {
 
   let code = 0
   const items: ScaffoldItem[] = []
-  const reported: Reported = { next: new Set(), authorizations: new Set(), architecture: new Set() }
+  const reported: Reported = {
+    next: new Set(),
+    authorizations: new Set(),
+    unreadableAuthorizations: new Set(),
+    architecture: new Set()
+  }
   const subjects = subjectListOf(config.subjects)
   const architecture = config.architecture ?? "standalone"
   // 登録の表は、名指ししても、ドメインのある全部のユースケースで作る（SPEC 8.8 節）。定義は、1 度だけ読む

@@ -57,8 +57,25 @@ export interface SceneDef {
 export interface ScenarioClassDef {
   /** クラスの名前 */
   readonly name: string
-  /** `static` の `authorizations` があるか（中身と、値の書き方は、見ない） */
+  /** `static` の `authorizations` があるか（値の書き方は、見ない。get で書いたものも、ある） */
   readonly authorizations: boolean
+  /**
+   * `static authorizations` の中身（SPEC 4.12 節）: 種別ごと（書かれた順）の、始められるシーンの鍵。物の書き方で、じかに
+   * 書いてあって、読めたときだけ。無いか、読めなければ、省く。その Scenes のそのコースに無い名前は、含めない
+   */
+  readonly grants?: readonly AuthorizationGrant[]
+  /** `static authorizations` があるが、中身を読めない（物の書き方で、じかに書いていない）。省けば、読めたか、無い */
+  readonly unreadable?: boolean
+}
+
+/** `static authorizations` の、1 つの種別の行（SPEC 4.12 節） */
+export interface AuthorizationGrant {
+  /** アクターの種別（鍵） */
+  readonly kind: string
+  /** basics の並びの、シーンの鍵（書かれた順） */
+  readonly basics: readonly string[]
+  /** alternatives の並びの、シーンの鍵（書かれた順） */
+  readonly alternatives: readonly string[]
 }
 
 export interface UsecaseDef {

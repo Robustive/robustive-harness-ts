@@ -8,6 +8,7 @@ import { planDiagrams, redScenesOf, type DiagramPart, type RedScene } from "./sp
 export * from "./model.js"
 export {
   authorizationErrors,
+  authorizationWarnings,
   buildDiagram,
   definitionErrors,
   DEFAULT_ACTOR,

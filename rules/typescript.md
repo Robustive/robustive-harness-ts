@@ -1048,7 +1048,7 @@ export const lendBookBehavior = (_scenario: Scenario<LendBookScenes>) => {
 
 Robustive-ts 1.5.0 から、だれが、どのシーンから始められるかの正は、`Scenario` を継ぐクラスの `static authorizations`。鍵がアクターの種別、値が、コースごとの、その種別が始められるシーンの名前の並び。全部の Scenario に要る（無ければ、ライブラリが、型と実行の両方で断る）。始められる種別を鍵に書き、その種別が始められるシーンを、全部書く: 画面が始めるシーン（`ユーザは…`）、バックエンドが外から受けるシーン（入口のシーン）、サーバーの中から始めるシーン。並びに無いシーンからは、その種別は、始められない（鍵だけの `{}` は、何も始められない）。流れの途中で着くだけのシーンは、書かない。
 
-- 物の書き方で、クラスに、じかに書く（`{ member: { basics: [ … ] } }`）。関数や、広げる書き方（`...`）で組み立てない。道具が、コードを実行せずに読むため（今は、あるかないかだけを見る）。
+- 物の書き方で、クラスに、じかに書く（`{ member: { basics: [ … ] } }`）。関数や、広げる書き方（`...`）で組み立てない。道具が、コードを実行せずに読むため（種別ごとの、`basics` と `alternatives` の並びのシーンの名前を読む。名前は、文字か、`<識別子>.<名前>`、`<識別子>["<名前>"]`。`behavior` の雛形の、権限で断られたときの行き先の注釈に使う）。
 - 型は、`satisfies Authorizations<<シーンの型>, <アクターの種別>>` で付ける（シーンの名前の書き間違いを、型の検査が止める）。
 - 道具は、定義を書き換えない。`scaffold` も、足さない。書くのは、人とエージェント。
 - 前の、権限の表（`USECASE_AUTHORIZATION`）に、道具が行を足す仕組みは、やめた。
@@ -1118,4 +1118,4 @@ export class HoldBookScenario extends Scenario<HoldBookScenes, ResponseDirective
 
 ### 見る検査
 
-定義の誤り。定義のファイルの中の、`static scenes = <その Scenes の名前>`（`readonly` は、あっても無くても）を持つクラスに、`static` の `authorizations` が無ければ、`visualize`、`update`、`check`、`scaffold` のどれも、`警告: <定義のファイル>: <クラスの名前>: static authorizations が無い（だれが始められるかを、Scenario のクラスに書く。Robustive-ts 1.5.0）` と言う。`check` は、`--strict` でなくても落とす（`誤り: static authorizations の無い Scenario（<数>）がある（上の警告）`）。中身（種別、シーンの名前）と、値の書き方は、まだ見ない。
+定義の誤り。定義のファイルの中の、`static scenes = <その Scenes の名前>`（`readonly` は、あっても無くても）を持つクラスに、`static` の `authorizations` が無ければ、`visualize`、`update`、`check`、`scaffold` のどれも、`警告: <定義のファイル>: <クラスの名前>: static authorizations が無い（だれが始められるかを、Scenario のクラスに書く。Robustive-ts 1.5.0）` と言う。`check` は、`--strict` でなくても落とす（`誤り: static authorizations の無い Scenario（<数>）がある（上の警告）`）。中身は、物の書き方（`as const`、`satisfies …`、括弧は、剥がす）なら、種別ごとに、`basics` と `alternatives` の並びのシーンの名前を読む（その Scenes に無い名前は、言わずに読み飛ばす）。読めない形（広げる書き方、計算した鍵、識別子で渡した値、関数の呼び出し、get で書いたものなど）なら、`警告: <定義のファイル>: <クラスの名前>: static authorizations を読めない（物の書き方で、じかに書く）` と言い、中身は無いものとして扱う（`check` は、これでは落とさない）。

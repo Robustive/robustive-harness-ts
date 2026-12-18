@@ -350,6 +350,25 @@ code: {
         throw new Error("NotImplementedYet: application.hello.basics.システムはActorを確認する")
       },
   ```
+- **After the last shell in the object the behavior returns, the skeleton lists where a refused start goes, as comments** (Robustive-ts 1.5.0's `unauthorized`; the `unauthorized:` line is a comment too, because your product's types allow this field only for use cases given the type of the Scenario declaration, so a real field would keep the skeleton from compiling). It lists the scenes some actor kind may start (in some list of the `Scenario` class's `static authorizations`) that go on to a goal along the same edges as the next-scene comments (courses in the order basics, alternatives; scenes in the order they are defined). The candidates are all the goals that scene goes to (in the order they are defined). The tool can't tell which goal is meant for a refusal, so two or more are listed after `// 行き先のゴール（どれか）:` ("goal to go to (one of these)"). Nothing is written when no scene qualifies, there is no `Scenario` class, or its `static authorizations` is missing or can't be read. Nothing is said about an existing behavior. When implementing, uncomment it, pick one goal, and pass the type of the Scenario declaration to the return type.
+
+  ```ts
+      [B.バックエンドは貸し出しを記録する]: () => {
+        // 次のシーン（条件を書いて、どれかへ進む）:
+        //   return scenario.just(scenario.goals.フロントエンドは貸し出しを表示する({ … }))
+        //   return scenario.just(scenario.goals.サインインしていない場合_フロントエンドはサインインを求める())
+        throw new Error("NotImplementedYet: lending.borrowBook.basics.バックエンドは貸し出しを記録する")
+      }
+      // 権限で断られたときの行き先（書くときは、注釈を外し、返りの型に、Scenario の宣言の型を渡す）:
+      // unauthorized: {
+      //   basics: {
+      //     [B.バックエンドは貸し出しを記録する]: (actor: Actor) =>
+      //       // 行き先のゴール（どれか）:
+      //       scenario.just(scenario.goals.フロントエンドは貸し出しを表示する({ … }))
+      //       scenario.just(scenario.goals.サインインしていない場合_フロントエンドはサインインを求める())
+      //   }
+      // }
+  ```
 - Entry points, read-only entry points (GET), and screen calls (`trigger(…)`) are not generated.
 - **The tool writes the registries** (see [Registration tables](#registration-tables) below): the use case table and the choreography tables are regenerated every time. The permission table (`USECASE_AUTHORIZATION`) is not touched (since Robustive-ts 1.5.0, who may start a use case is written in the `Scenario` class: see [Who may start a use case](#who-may-start-a-use-case-static-authorizations)).
 - **A use case the frontend doesn't take part in** (only scenes whose subject is `バックエンド`/backend or an actor other than `ユーザ`/user, such as `サービス` or actors added in `subjects`) gets a frontend choreography that only returns the behavior (no `mutation`, no `keys`), and no frontend test skeleton. An existing frontend choreography for it is only reported as existing. If any scene says `システムは…`, the tool can't tell, so it uses the usual form.
@@ -980,7 +999,8 @@ export class BorrowBookScenario extends Scenario<BorrowBookScenes, ResponseDirec
 
 (`ユーザは本を借りる`: "the user borrows a book"; `バックエンドは貸し出しを記録する`: "the backend records the loan".)
 
-- The tool looks at each class in a definition file that has `static scenes = <that Scenes name>` (with or without `readonly`). If that class has no `static authorizations`, it is an error in the definitions. Definitions without such a class (a file with only the Scenes table) are not checked. The contents and the way the value is written are not checked yet.
+- The tool looks at each class in a definition file that has `static scenes = <that Scenes name>` (with or without `readonly`). If that class has no `static authorizations`, it is an error in the definitions. Definitions without such a class (a file with only the Scenes table) are not checked.
+- The tool also reads the contents. When the value is an object literal (`as const`, `satisfies …`, and parentheses are stripped), it reads, for each actor-kind key (an identifier or a string), the scene names in the `basics` and `alternatives` lists (string literals, `<identifier>.<name>`, `<identifier>["<name>"]`). Names that aren't in that Scenes are skipped silently (the type check catches them). For a form it can't read (spread `...`, computed keys, a value passed by identifier, a function call, a getter, and so on), it warns `警告: <definition file>: <class name>: static authorizations を読めない（物の書き方で、じかに書く）` ("warning: … can't read static authorizations (write it directly as an object literal)"; each warning is printed once) and treats the contents as empty. `check` doesn't fail on this warning. For now, the contents are used only for the comments on where a refused start goes in the `scaffold` behavior skeleton ([scaffold](#scaffold-create-code-skeletons)).
 - It is handled like the `@next` errors: `visualize`, `update`, `check`, and `scaffold` all warn on standard error whenever they read the definitions, one line per class (each warning is printed once): `警告: <definition file>: <class name>: static authorizations が無い（だれが始められるかを、Scenario のクラスに書く。Robustive-ts 1.5.0）` ("warning: … has no static authorizations (write who may start it in the Scenario class)"). If there is even one, `check` exits with 1, even without `--strict`, and says `誤り: static authorizations の無い Scenario（<count>）がある（上の警告）` ("error: <count> Scenario classes have no static authorizations (see the warnings above)") on its own line, separate from the `@next` errors. The exit codes of the other commands (including `scaffold`) don't change.
 - The tool never edits the definitions to add it.
 ## Fixing positions by hand

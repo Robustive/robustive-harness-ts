@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs"
 import ts from "typescript"
 import {
   COURSES,
+  type AuthorizationGrant,
   type Course,
   type EntityRef,
   type ScenarioClassDef,
@@ -216,7 +217,7 @@ export function parseScenesSource(
     }
     const scenarioClasses = classes
       .filter((c) => c.scenes === typeName)
-      .map((c): ScenarioClassDef => ({ name: c.name, authorizations: c.authorizations }))
+      .map((c): ScenarioClassDef => scenarioClassDef(c, scenes))
     usecases.push(
       scenarioClasses.length > 0
         ? { name, typeName, scenes, scenarioClasses }
@@ -234,18 +235,31 @@ const isStatic = (member: ts.ClassElement): boolean =>
     (m) => m.kind === ts.SyntaxKind.StaticKeyword
   )
 
+/** 読んだ `static authorizations` の中身（SPEC 4.12 節）。null は、読めない形 */
+type RawGrants = readonly AuthorizationGrant[] | null
+
+/** ファイルの、Scenario のクラス（定義に結び付ける前） */
+interface ScenarioClassNode {
+  readonly name: string
+  /** `static scenes` の値の名前 */
+  readonly scenes: string
+  /** `static authorizations` があるか */
+  readonly authorizations: boolean
+  /** その中身。無ければ undefined、読めなければ null */
+  readonly grants?: RawGrants
+}
+
 /**
  * ファイルの、`static scenes = <名前>`（`readonly` は、あっても無くても）を持つクラス（ファイルの順）と、`static` の
- * `authorizations`（項目か、get）があるか（SPEC 4.12 節）。中身と、値の書き方は、見ない
+ * `authorizations`（項目か、get）があるか、その中身（SPEC 4.12 節）。中身は、物の書き方で、じかに書いたものだけを読む
  */
-function scenarioClassesOf(
-  source: ts.SourceFile
-): { name: string; scenes: string; authorizations: boolean }[] {
-  const out: { name: string; scenes: string; authorizations: boolean }[] = []
+function scenarioClassesOf(source: ts.SourceFile): ScenarioClassNode[] {
+  const out: ScenarioClassNode[] = []
   for (const statement of source.statements) {
     if (!ts.isClassDeclaration(statement) || !statement.name) continue
     let scenes: string | null = null
     let authorizations = false
+    let grants: RawGrants | undefined
     for (const member of statement.members) {
       if (!isStatic(member) || member.name === undefined) continue
       const key = propertyName(member.name)
@@ -254,14 +268,103 @@ function scenarioClassesOf(
         if (ts.isIdentifier(value)) scenes = value.text
       } else if (
         key === "authorizations" &&
+        !authorizations &&
         (ts.isPropertyDeclaration(member) || ts.isGetAccessorDeclaration(member))
       ) {
         authorizations = true
+        // get で書いたもの、値の無い宣言は、読めない
+        grants =
+          ts.isPropertyDeclaration(member) && member.initializer
+            ? grantsOf(member.initializer)
+            : null
       }
     }
-    if (scenes !== null) out.push({ name: statement.name.text, scenes, authorizations })
+    if (scenes !== null) {
+      out.push({
+        name: statement.name.text,
+        scenes,
+        authorizations,
+        ...(grants !== undefined ? { grants } : {})
+      })
+    }
   }
   return out
+}
+
+/**
+ * `static authorizations` の値を読む（SPEC 4.12 節）: 物の書き方（`as const`、`satisfies …`、括弧は剥がす）で、鍵が
+ * 識別子か文字の種別ごとに、`basics` と `alternatives` の並びのシーンの名前。ほかの鍵は、読み飛ばす。読めない形
+ * （広げる書き方、計算した鍵、識別子で渡した値、呼び出しなど）が 1 つでもあれば、null
+ */
+function grantsOf(initializer: ts.Expression): RawGrants {
+  const table = unwrapExpression(initializer)
+  if (!ts.isObjectLiteralExpression(table)) return null
+  const grants: AuthorizationGrant[] = []
+  for (const property of table.properties) {
+    const kind = grantKey(property)
+    if (kind === null || !ts.isPropertyAssignment(property)) return null
+    const value = unwrapExpression(property.initializer)
+    if (!ts.isObjectLiteralExpression(value)) return null
+    const courses: { basics: string[]; alternatives: string[] } = { basics: [], alternatives: [] }
+    for (const entry of value.properties) {
+      const course = grantKey(entry)
+      if (course === null || !ts.isPropertyAssignment(entry)) return null
+      if (course !== "basics" && course !== "alternatives") continue
+      const list = unwrapExpression(entry.initializer)
+      if (!ts.isArrayLiteralExpression(list)) return null
+      for (const element of list.elements) {
+        const name = grantSceneName(element)
+        if (name === null) return null
+        if (!courses[course].includes(name)) courses[course].push(name)
+      }
+    }
+    grants.push({ kind, ...courses })
+  }
+  return grants
+}
+
+/** 物の項目の鍵（識別子か文字の、`<鍵>: <値>` の形だけ）。ほかの形（広げる、計算した鍵、省いた書き方、メソッド）は null */
+function grantKey(property: ts.ObjectLiteralElementLike): string | null {
+  if (!ts.isPropertyAssignment(property)) return null
+  const name = property.name
+  return ts.isIdentifier(name) || ts.isStringLiteral(name) ? name.text : null
+}
+
+/** 並びの 1 つのシーンの名前（文字のリテラル、`<識別子>.<名前>`、`<識別子>["<名前>"]`）。ほかは null */
+function grantSceneName(element: ts.Expression): string | null {
+  const e = unwrapExpression(element)
+  if (ts.isStringLiteralLike(e)) return e.text
+  if (ts.isPropertyAccessExpression(e) && ts.isIdentifier(e.expression)) {
+    return ts.isIdentifier(e.name) ? e.name.text : null
+  }
+  if (
+    ts.isElementAccessExpression(e) &&
+    ts.isIdentifier(e.expression) &&
+    ts.isStringLiteralLike(e.argumentExpression)
+  ) {
+    return e.argumentExpression.text
+  }
+  return null
+}
+
+/**
+ * 定義に結び付けた、Scenario のクラス。中身の、その Scenes のそのコースに無い名前は、読み飛ばす（型の検査が止める。
+ * SPEC 4.12 節）
+ */
+function scenarioClassDef(c: ScenarioClassNode, scenes: readonly SceneDef[]): ScenarioClassDef {
+  const base = { name: c.name, authorizations: c.authorizations }
+  if (c.grants === undefined) return base
+  if (c.grants === null) return { ...base, unreadable: true }
+  const has = (course: Course, key: string): boolean =>
+    scenes.some((s) => s.course === course && s.key === key)
+  return {
+    ...base,
+    grants: c.grants.map((g) => ({
+      kind: g.kind,
+      basics: g.basics.filter((k) => has("basics", k)),
+      alternatives: g.alternatives.filter((k) => has("alternatives", k))
+    }))
+  }
 }
 
 function propertyName(name: ts.PropertyName): string | null {

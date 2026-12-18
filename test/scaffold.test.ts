@@ -11,6 +11,7 @@ import {
 import { tmpdir } from "node:os"
 import { join, relative, resolve } from "node:path"
 import { pathToFileURL } from "node:url"
+import { format, resolveConfig } from "prettier"
 import { afterAll, describe, expect, it } from "vitest"
 import { run, type Io } from "../src/command.js"
 import {
@@ -108,11 +109,37 @@ const targetOf = (
 
 const SPEC_SCENES = SPEC_BLOCKS[0] ?? ""
 
+/** 権限で断られたときの行き先の注釈の例（scaffold-typescript.md の 1 節の箇条）を作る定義 */
+const BORROW_BOOK = `export const BorrowBookScenes = {
+  basics: {
+    ユーザは本を借りる: empty,
+    /**
+     * @next フロントエンドは貸し出しを表示する
+     * @next サインインしていない場合_フロントエンドはサインインを求める
+     */
+    バックエンドは貸し出しを記録する: empty
+  },
+  alternatives: empty,
+  goals: {
+    フロントエンドは貸し出しを表示する: withValues<{ id: string }>(),
+    サインインしていない場合_フロントエンドはサインインを求める: empty
+  }
+} satisfies Scenes
+export type BorrowBookScenes = typeof BorrowBookScenes
+export class BorrowBookScenario extends Scenario<BorrowBookScenes, ResponseDirective> {
+  static readonly scenes = BorrowBookScenes
+  static readonly authorizations = {
+    member: { basics: ["ユーザは本を借りる", "バックエンドは貸し出しを記録する"] }
+  } satisfies Authorizations<BorrowBookScenes, ActorKind>
+}
+`
+
 describe("雛形の文（SPEC 8.6 節。scaffold-typescript.md の 1〜4 節）", () => {
   it("仕様の文書の例と、空白・改行まで同じ", () => {
-    // 箇条の中の塊（次のシーンの注釈の例と、フロントが関わらないユースケースの形の目安）は、別に見る
+    // 箇条の中の塊（次のシーンの注釈の例、権限で断られたときの行き先の注釈の例と、フロントが関わらないユースケースの
+    // 形の目安）は、別に見る
     expect(SPEC_BLOCKS).toHaveLength(6)
-    expect(SPEC_ITEM_BLOCKS).toHaveLength(2)
+    expect(SPEC_ITEM_BLOCKS).toHaveLength(3)
     const t = targetOf(SPEC_SCENES)
     // 1 節の例は、次のシーンの注釈（1 節の箇条）を、まだ書いていない。書いてあれば、そのまま比べる
     const shell = `    [B.ユーザは公開のプロフィールを開く]: () => {\n`
@@ -160,6 +187,181 @@ export type HelloScenes = typeof HelloScenes
       }
     }
     expect(behaviorText(withNext)).toContain(SPEC_ITEM_BLOCKS[0])
+  })
+
+  it("権限で断られたときの行き先を、注釈で書いておく（1 節の箇条の例と、空白・改行まで同じ）", () => {
+    const t = targetOf(BORROW_BOOK, "lending", "borrowBook")
+    const text = behaviorText(t)
+    expect(text).toContain(SPEC_ITEM_BLOCKS[1])
+    // 終わりのガワのあと、返す物の閉じの前。終わりのガワに、カンマは足さない
+    expect(text).toContain(
+      `      throw new Error("NotImplementedYet: lending.borrowBook.basics.バックエンドは貸し出しを記録する")\n    }\n    // 権限で断られたときの行き先`
+    )
+    expect(text.endsWith("    // }\n  })\n}\n")).toBe(true)
+  })
+
+  it("権限の注釈: 載せるシーンが 2 つ、候補が 1 つ、alternatives のシーン、値を受けるゴール", () => {
+    const t = targetOf(
+      `export const LendScenes = {
+  basics: {
+    /** @next システムは貸し出しを見せる */
+    ユーザは借りる: empty,
+    /** @next システムは返却を見せる */
+    ユーザは返す: empty,
+    /** @next システムは返却を見せる */
+    システムは記録する: empty
+  },
+  alternatives: {
+    /**
+     * @next システムは貸し出しを見せる
+     * @next 延滞の場合_システムは断る
+     */
+    延滞の場合_システムは確かめる: empty
+  },
+  goals: {
+    システムは貸し出しを見せる: withValues<{ id: string }>(),
+    システムは返却を見せる: empty,
+    延滞の場合_システムは断る: empty
+  }
+} satisfies Scenes
+export type LendScenes = typeof LendScenes
+export class LendScenario extends Scenario<LendScenes, ResponseDirective> {
+  static readonly scenes = LendScenes
+  static readonly authorizations = {
+    member: { basics: [B.ユーザは返す, "ユーザは借りる"] },
+    "staff": { alternatives: ["延滞の場合_システムは確かめる"], basics: ["無いシーン"] }
+  } as const
+}
+`,
+      "lending",
+      "lend"
+    )
+    const text = behaviorText(t)
+    // システムは記録する は、どの並びにも無いので載せない。並びは、定義の順（書いた順でない）
+    expect(text).toContain(`    }
+    // 権限で断られたときの行き先（書くときは、注釈を外し、返りの型に、Scenario の宣言の型を渡す）:
+    // unauthorized: {
+    //   basics: {
+    //     [B.ユーザは借りる]: (actor: Actor) =>
+    //       scenario.just(scenario.goals.システムは貸し出しを見せる({ … })),
+    //     [B.ユーザは返す]: (actor: Actor) =>
+    //       scenario.just(scenario.goals.システムは返却を見せる())
+    //   },
+    //   alternatives: {
+    //     [A.延滞の場合_システムは確かめる]: (actor: Actor) =>
+    //       // 行き先のゴール（どれか）:
+    //       scenario.just(scenario.goals.システムは貸し出しを見せる({ … }))
+    //       scenario.just(scenario.goals.延滞の場合_システムは断る())
+    //   }
+    // }
+  })
+}
+`)
+  })
+
+  it("権限の注釈を書かない: 載せるものが無い、クラスが無い、authorizations が無いか読めない、シーンが無い", () => {
+    const scenes = `export const HiScenes = {
+  basics: {
+    ユーザは押す: empty,
+    システムは確かめる: empty
+  },
+  alternatives: empty,
+  goals: { システムは出す: empty }
+} satisfies Scenes
+export type HiScenes = typeof HiScenes
+`
+    const cls = (member: string): string =>
+      `${scenes}export class HiScenario extends Scenario<HiScenes, D> {\n  static readonly scenes = HiScenes\n  ${member}\n}\n`
+    const base = behaviorText(targetOf(scenes, "misc", "hi"))
+    expect(base).not.toContain("unauthorized")
+    // ゴールへの線が無い（並びにあるのは、basics の並びの次がゴールでないシーン）
+    for (const member of [
+      `static readonly authorizations = { member: { basics: ["ユーザは押す", "システムは確かめる"] } }`,
+      `static readonly authorizations = { member: {} }`,
+      `static readonly authorizations = {}`,
+      `static get authorizations() { return { member: { basics: ["システムは確かめる"] } } }`,
+      `static readonly authorizations = TABLE`
+    ]) {
+      expect(behaviorText(targetOf(cls(member), "misc", "hi")), member).toBe(base)
+    }
+    // authorizations が無いクラス
+    expect(behaviorText(targetOf(cls(""), "misc", "hi"))).toBe(base)
+    // ゴールへの線があっても、並びに無ければ書かない
+    const withGoal = cls(
+      `static readonly authorizations = { member: { basics: ["ユーザは押す"] } }`
+    ).replace(
+      "システムは確かめる: empty",
+      "/** @next システムは出す */\n    システムは確かめる: empty"
+    )
+    expect(behaviorText(targetOf(withGoal, "misc", "hi"))).not.toContain("unauthorized")
+    // 並びにあれば書く
+    expect(
+      behaviorText(
+        targetOf(withGoal.replace(`["ユーザは押す"]`, `["システムは確かめる"]`), "misc", "hi")
+      )
+    ).toContain(
+      "    //     [B.システムは確かめる]: (actor: Actor) =>\n    //       scenario.just(scenario.goals.システムは出す())\n"
+    )
+    // basics と alternatives にシーンが無い（空の物を返す形）なら、書かない
+    const empty = `export const NoneScenes = {
+  basics: {},
+  alternatives: empty,
+  goals: { システムは出す: empty }
+} satisfies Scenes
+export type NoneScenes = typeof NoneScenes
+export class NoneScenario extends Scenario<NoneScenes, D> {
+  static readonly scenes = NoneScenes
+  static readonly authorizations = { member: { basics: [] } }
+}
+`
+    expect(behaviorText(targetOf(empty, "misc", "none"))).not.toContain("//")
+  })
+
+  it("権限の注釈を含めて、behavior の雛形は Prettier の検査を通る（注釈は、動かず、形も変わらない）", async () => {
+    const options = { ...(await resolveConfig(join(ROOT, "x.ts"))), parser: "typescript" }
+    // 名前の長さで折り方が変わる所（関数の型、長い印の行）が、Prettier の折り方と合う見本は、ファイルの全部が通る
+    const english = targetOf(
+      `export const BorrowBookFromCityLibraryScenes = {
+  basics: {
+    userBorrows: empty,
+    /**
+     * @next frontendShows
+     * @next noSession_frontendAsks
+     */
+    backendRecords: empty
+  },
+  alternatives: {
+    /** @next frontendShows */
+    late_seen: empty
+  },
+  goals: {
+    frontendShows: withValues<{ id: string }>(),
+    noSession_frontendAsks: empty
+  }
+} satisfies Scenes
+export type BorrowBookFromCityLibraryScenes = typeof BorrowBookFromCityLibraryScenes
+export class BorrowBookFromCityLibraryScenario extends Scenario<BorrowBookFromCityLibraryScenes, D> {
+  static readonly scenes = BorrowBookFromCityLibraryScenes
+  static readonly authorizations = {
+    member: { basics: ["userBorrows", "backendRecords"], alternatives: ["late_seen"] }
+  }
+}
+`,
+      "l",
+      "borrowBookFromCityLibrary"
+    )
+    const englishText = behaviorText(english)
+    expect(englishText).toContain("    // unauthorized: {")
+    expect(await format(englishText, options)).toBe(englishText)
+    // 日本語の名前の見本（関数の型、長い印の行は、Prettier が折り直す）も、注釈の行は、そのまま残る
+    const japanese = behaviorText(targetOf(BORROW_BOOK, "lending", "borrowBook"))
+    const comment = japanese.slice(
+      japanese.indexOf("    // 権限で断られた"),
+      japanese.indexOf("  })\n}")
+    )
+    expect(comment).toContain("    // }\n")
+    const formatted = await format(japanese, options)
+    expect(formatted).toContain(`    }\n${comment}  })\n}\n`)
   })
 
   it("次のシーンの注釈: 1 つなら見出しが短く、行き先が値を受けなければ引数なし。ゴールと、アクターの主語へ入る並びには書かない", () => {

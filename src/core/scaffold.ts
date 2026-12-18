@@ -105,6 +105,60 @@ function nextSceneComment(nexts: readonly SceneDef[]): string[] {
   ]
 }
 
+/** 権限で断られたときの行き先の、注釈の見出し（scaffold-typescript.md の 1 節） */
+const UNAUTHORIZED_HEADING =
+  "// 権限で断られたときの行き先（書くときは、注釈を外し、返りの型に、Scenario の宣言の型を渡す）:"
+
+/**
+ * behavior の、終わりのガワのあとに置く、権限で断られたときの行き先の注釈（scaffold-typescript.md の 1 節。字下げなし）。
+ * 載せるのは、Scenario のクラスの `static authorizations` で、どれかの種別の並びにあるシーンのうち、次のシーンの注釈と
+ * 同じ線で、ゴールへ進むもの（コースは basics、alternatives の順、中は定義の順）。行き先の候補は、そのシーンから進む
+ * ゴールの全部（定義の順）。載せるシーンが無い、クラスが無い、authorizations が無いか読めない、なら、空
+ */
+function unauthorizedComment(usecase: UsecaseDef): string[] {
+  const grants = (usecase.scenarioClasses ?? []).flatMap((c) => c.grants ?? [])
+  if (grants.length === 0) return []
+  const nexts = scaffoldNextScenes(usecase)
+  const order = (scene: SceneDef): number => usecase.scenes.indexOf(scene)
+  const blocks: string[][] = []
+  for (const course of ["basics", "alternatives"] as const) {
+    const granted = new Set(grants.flatMap((g) => g[course]))
+    const entries = usecase.scenes
+      .filter((s) => s.course === course && granted.has(s.key))
+      .map((s) => ({
+        key: s.key,
+        goals: (nexts.get(s.key) ?? [])
+          .filter((n) => n.course === "goals")
+          .sort((a, b) => order(a) - order(b))
+      }))
+      .filter((e) => e.goals.length > 0)
+    if (entries.length === 0) continue
+    const lines = [`//   ${course}: {`]
+    entries.forEach((e, i) => {
+      const calls = e.goals.map(
+        (g) =>
+          `//       scenario.just(${member("scenario.goals", g.key)}(${g.takesValues === true ? "{ … }" : ""}))`
+      )
+      const entry = [
+        `//     [${member(ALIAS[course], e.key)}]: (actor: Actor) =>`,
+        ...(calls.length > 1 ? ["//       // 行き先のゴール（どれか）:"] : []),
+        ...calls
+      ]
+      if (i < entries.length - 1) entry[entry.length - 1] += ","
+      lines.push(...entry)
+    })
+    lines.push("//   }")
+    blocks.push(lines)
+  }
+  if (blocks.length === 0) return []
+  return [
+    UNAUTHORIZED_HEADING,
+    "// unauthorized: {",
+    ...blocks.flatMap((b, i) => (i < blocks.length - 1 ? [...b.slice(0, -1), "//   },"] : b)),
+    "// }"
+  ]
+}
+
 /** コースの並びの、全部のシーン（定義の順） */
 const scenesOf = (usecase: UsecaseDef, courses: readonly Course[]) =>
   courses.flatMap((course) => keysOf(usecase, course).map((key) => ({ course, key })))
@@ -142,6 +196,7 @@ export function behaviorText(target: ScaffoldTarget): string {
   } else {
     lines.push(keysLine(target, courses), ``, head)
     lines.push(...shellLines(target, scenesOf(target.usecase, courses), "    "))
+    lines.push(...unauthorizedComment(target.usecase).map((l) => `    ${l}`))
     lines.push(`  })`)
   }
   lines.push(`}`)

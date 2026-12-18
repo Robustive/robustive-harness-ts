@@ -344,6 +344,25 @@ code: {
         throw new Error("NotImplementedYet: application.hello.basics.システムはActorを確認する")
       },
   ```
+- **behavior の返す物の、終わりのガワのあとに、権限で断られたときの行き先を、注釈で書いておきます**（Robustive-ts 1.5.0 の `unauthorized`。`unauthorized:` の行も注釈です。プロダクトの型は、Scenario の宣言の型を渡したユースケースにだけこの欄を許すので、本物の項目にすると、雛形がコンパイルできません）。載せるのは、Scenario のクラスの `static authorizations` のどれかの種別の並びにあるシーン（だれかが始められるシーン）のうち、次のシーンの注釈と同じ線で、ゴールへ進むものです（コースは basics、alternatives の順、中は定義の順）。行き先の候補は、そのシーンから進むゴールの全部（定義の順）です。道具には、どのゴールが権限の行き先かは分からないので、2 つ以上なら `// 行き先のゴール（どれか）:` のあとに並べます。載せるシーンが無い、Scenario のクラスが無い、`static authorizations` が無いか読めない、のどれかなら、書きません。もうある behavior には、何も言いません。書くときは、注釈を外し、行き先を 1 つ選び、返りの型に、Scenario の宣言の型を渡します。
+
+  ```ts
+      [B.バックエンドは貸し出しを記録する]: () => {
+        // 次のシーン（条件を書いて、どれかへ進む）:
+        //   return scenario.just(scenario.goals.フロントエンドは貸し出しを表示する({ … }))
+        //   return scenario.just(scenario.goals.サインインしていない場合_フロントエンドはサインインを求める())
+        throw new Error("NotImplementedYet: lending.borrowBook.basics.バックエンドは貸し出しを記録する")
+      }
+      // 権限で断られたときの行き先（書くときは、注釈を外し、返りの型に、Scenario の宣言の型を渡す）:
+      // unauthorized: {
+      //   basics: {
+      //     [B.バックエンドは貸し出しを記録する]: (actor: Actor) =>
+      //       // 行き先のゴール（どれか）:
+      //       scenario.just(scenario.goals.フロントエンドは貸し出しを表示する({ … }))
+      //       scenario.just(scenario.goals.サインインしていない場合_フロントエンドはサインインを求める())
+      //   }
+      // }
+  ```
 - 入口と、読むだけの入口（GET）、画面の呼び出し（`trigger(…)`）は、作りません。
 - **登録の表は、道具が作ります**（下の[登録の表](#登録の表)）。ユースケースの表と、choreography の表は、毎回作り直します。権限の表（`USECASE_AUTHORIZATION`）には、触りません（Robustive-ts 1.5.0 から、だれが始められるかは、Scenario のクラスに書きます。[だれが始められるか](#だれが始められるかstatic-authorizations)）。
 - **フロントが関わらないユースケース**（主語が `バックエンド` と、`ユーザ` のほかのアクター（`サービス` など。設定の `subjects` で足したものも）のシーンだけのもの）は、フロントの choreography を、behavior を返すだけの形で作り（`mutation` と `keys` の取り出しが無い）、フロントの試験の骨組みは作りません。もうあるフロントの choreography は、「もうある」と言うだけです。`システムは…` のシーンがあれば、見分けられないので、ふつうの形です。
@@ -964,7 +983,8 @@ export class BorrowBookScenario extends Scenario<BorrowBookScenes, ResponseDirec
 }
 ```
 
-- 道具が見るのは、定義のファイルの中の、`static scenes = <その Scenes の名前>`（`readonly` は、あっても無くても）を持つクラスです。そのクラスに、`static` の `authorizations` が無ければ、定義の誤りです。クラスの無い定義（Scenes の表だけのファイル）は、見ません。中身と、値の書き方は、まだ見ません。
+- 道具が見るのは、定義のファイルの中の、`static scenes = <その Scenes の名前>`（`readonly` は、あっても無くても）を持つクラスです。そのクラスに、`static` の `authorizations` が無ければ、定義の誤りです。クラスの無い定義（Scenes の表だけのファイル）は、見ません。
+- 中身も読みます。値が物の書き方（`as const`、`satisfies …`、括弧は、剥がします）なら、種別の鍵（識別子か文字）ごとに、`basics` と `alternatives` の並びのシーンの名前（文字、`<識別子>.<名前>`、`<識別子>["<名前>"]`）を読みます。その Scenes に無い名前は、型の検査が止めるので、言わずに読み飛ばします。読めない形（広げる書き方 `...`、計算した鍵、識別子で渡した値、関数の呼び出し、get で書いたものなど）なら、`警告: <定義のファイル>: <クラスの名前>: static authorizations を読めない（物の書き方で、じかに書く）` と言い（同じ警告は 1 度だけ）、中身は無いものとして扱います。`check` は、この警告では落としません。読んだ中身は、今は、`scaffold` の behavior の雛形の、権限で断られたときの行き先の注釈（[scaffold](#scaffold-コードの雛形を作る)）にだけ使います。
 - 扱いは、`@next` の誤りと同じです。`visualize`、`update`、`check`、`scaffold` のどれも、定義を読んだら、標準エラーに、無いクラスを 1 つずつ言います（同じ警告は 1 度だけ）: `警告: <定義のファイル>: <クラスの名前>: static authorizations が無い（だれが始められるかを、Scenario のクラスに書く。Robustive-ts 1.5.0）`。`check` は、1 つでもあれば、`--strict` でなくても、1 で終わり、`@next` の誤りとは別の行で、`誤り: static authorizations の無い Scenario（<数>）がある（上の警告）` と言います。ほかの命令（`scaffold` を含む）の終わりの符号は、変えません。
 - 道具は、定義を書き換えて、足すことはしません。
 ## 位置を手で直す
