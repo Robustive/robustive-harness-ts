@@ -118,29 +118,14 @@ export function createBackendChoreographies(deps: BackendChoreographyDependencie
 - プロダクトは、`*.generated.ts` を、整形の検査から外す（道具は、プロダクトの整形の決まりを真似ない）。
 - 1 行めは、`// robustive scaffold が作る。手で直さない（作り直すと、消える）`。
 
-## 5. 権限の表
+## 5. 権限の表（やめた）
 
-人が中身を書く表（だれが始められるかは、人の判断）。道具は、**足りないユースケースの行だけ**を、全部 `false` で差し込む（ユーザーの決定）。「もうあるファイルは書き換えない」（SPEC 1.2 節）の、ただ 1 つの例外。
+`scaffold` は、プロダクトの権限の表（`USECASE_AUTHORIZATION`）に、もう、行を足さない（ユーザーの決定。2026-12-18。SPEC 8.8 節、4.12 節。[decisions/040](../decisions/040-authorizations-in-scenario.md)）。Robustive-ts 1.5.0 で、だれが始められるかの正が、Scenario のクラスの `static authorizations` に移ったため。
 
-```ts
-export const USECASE_AUTHORIZATION: UsecaseAuthorization = {
-  lending: {
-    // 会員と司書
-    borrowBook: { nobody: false, member: true, librarian: true },
-    // TODO: だれが始められるかを決める（robustive scaffold が足した行。初めは、だれにも許さない）
-    returnBook: { nobody: false, member: false, librarian: false }
-  }
-}
-```
-
-- **読むもの**: 同じファイルの `ActorKind`（物の書き方。鍵の並びが、行の鍵の並び）と、`USECASE_AUTHORIZATION`（物の書き方。型の注釈、`as const`、`satisfies` は、付いていてよい）。
-- **差し込む場所**: そのドメインの項目の、終わりの行のあと（閉じる括弧の前）。前の行の終わりに、カンマを足す。前の行と、その上の注釈の間には、割り込まない。ドメインが表に無ければ、表の終わりに、ドメインの項目を足す。足すユースケースが 2 つ以上なら、名前の順。
-- **足す行**: 上に、決まった注釈 `// TODO: だれが始められるかを決める（robustive scaffold が足した行。初めは、だれにも許さない）`。行は `<ユースケース>: { <種別>: false, … }` を 1 行で。100 桁を超えるなら、種別ごとに 1 行に折る（このファイルは、プロダクトの整形の検査の対象なので、Prettier の既定の形に寄せる。字下げは、空白 2 つずつ。末尾カンマ無し）。
-- **触らないもの**: 今ある行、注釈、並び、import、表のほかの文。足す所のほかは、1 バイトも変えない。
-- **定義に無いユースケースの行**は、消さない。`[INFO]: 定義に無いユースケースの行がある: <ドメイン>.<ユースケース>` と言う。
-- **差し込めないとき**（`ActorKind` か `USECASE_AUTHORIZATION` が、物の書き方で無い。広げる書き方 `...` や、計算した鍵がある。ドメインの値が、物の書き方で無い）: 書き換えず、`誤り: <道>: 権限の表に差し込めない（<理由>）。足りない行: <ドメイン>.<ユースケース>、…` と言って、終わりの符号を 1 にする。足りない行が無ければ、言わない。
-- **ファイルが無いとき**は、作らない（アクターの種別を、道具は知らない。案）。`[config required]: 権限の表のファイルが無い: <道>` と言う。
-- バックエンドが Java のとき、中立の形の読み手は、差し込んだあとの表を読む（Java の `UsecaseAuthorization` は、今までどおり、この表の写し）。
+- 道具は、このファイルを、書き換えない。`# Registry` の節に、権限の表の行は、出さない（足した行の `[config required]`、定義に無い行の `[INFO]`、ファイルが無いときの `[config required]` も、やめる）。
+- `check` は、権限の表の行の足りなさを、見ない。
+- バックエンドが Java のとき、中立の形の読み手は、今までどおり、この表を読む（[scaffold-java.md](scaffold-java.md) の 2 節。Java の層を 1.5.0 に合わせるまで）。行は、人が足す。鍵がユースケースの一覧と合わなければ、今までどおり、止まる。
+- 代わりに、`static authorizations` の無い Scenario を、定義の誤りとして言う（SPEC 4.12 節）。
 
 ## 6. Java の振る舞いの表
 
