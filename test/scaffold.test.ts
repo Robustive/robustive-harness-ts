@@ -385,6 +385,7 @@ const scenesOf = (type: string): string => `export const ${type}Scenes = {
 export type ${type}Scenes = typeof ${type}Scenes
 export class ${type}Scenario extends Scenario<${type}Scenes, ResponseDirective> {
   static readonly scenes = ${type}Scenes
+  static readonly authorizations = { member: {} }
 }
 `
 
@@ -455,14 +456,13 @@ describe("robustive scaffold（SPEC 8.6 節）", () => {
         // 支えのファイルが無ければ、数の行の前に言う（behavior-spec.md の 2 節）
         `[config required]: 振る舞いの試験の支えが無い: ${shown(d, "src/implementation/test/support/scenario.ts")}（useScenarioRunner と todo を書き出す。形は README）`,
         "[gen] 12、[exists] 0、[missing] 0",
-        // 登録の表の節（registration-tables.md の 7 節）。権限の表のファイルが無ければ、作らずに言う
+        // 登録の表の節（registration-tables.md の 7 節）。権限の表は、見ない（5 節）
         "",
         "# Registry",
         "",
         `[gen]: ${shown(d, "uc/requirements.generated.ts")}`,
         `[gen]: ${shown(d, "src/implementation/frontend-shared/choreographies.generated.ts")}`,
         `[gen]: ${shown(d, "src/implementation/backend/choreographies.generated.ts")}`,
-        `[config required]: 権限の表のファイルが無い: ${shown(d, "src/domain/actors/usecaseAuthorization.ts")}`,
         // 雛形を作ったら、出力の終わりに、空行を 1 つ置いて、整形の案内（バックエンドが TypeScript なら 1 行）
         "",
         "[INFO]: You may reformat the generated code with your project's formatter (e.g. Prettier). This is optional.",
@@ -490,9 +490,7 @@ describe("robustive scaffold（SPEC 8.6 節）", () => {
     expect(run(["scaffold", order], { ...first.io, color: true })).toBe(0)
     const out1 = first.out()
     expect(out1).toContain(`        ${paint("32", "[gen]")}: ${link(shown(d, behavior))}\n`)
-    expect(out1).toContain(
-      `\n${paint("31", "[config required]")}: 権限の表のファイルが無い: ${shown(d, "src/domain/actors/usecaseAuthorization.ts")}\n`
-    )
+    expect(out1).toContain(`\n${paint("31", "[config required]")}: 振る舞いの試験の支えが無い: `)
     // 数の行の 3 つのラベルも、表の色（[gen] 緑、[exists] グレー、[missing] 赤）
     expect(out1).toContain(
       `\n${paint("32", "[gen]")} 4、${paint("90", "[exists]")} 0、${paint("31", "[missing]")} 0\n`
@@ -741,7 +739,6 @@ export function createOrderBehavior() {
         `[exists]: ${shown(d, "uc/requirements.generated.ts")}`,
         `[exists]: ${shown(d, "src/implementation/frontend-shared/choreographies.generated.ts")}`,
         `[exists]: ${shown(d, "src/implementation/backend/choreographies.generated.ts")}`,
-        `[config required]: 権限の表のファイルが無い: ${shown(d, "src/domain/actors/usecaseAuthorization.ts")}`,
         ``,
         `[INFO]: You may reformat the generated code with your project's formatter (e.g. Prettier). This is optional.`,
         ``
@@ -830,7 +827,6 @@ export function createFrontendRemindChoreography(
         `[exists]: ${shown(d, "uc/requirements.generated.ts")}`,
         `[rewrite]: ${shown(d, "src/implementation/frontend-shared/choreographies.generated.ts")}`,
         `[exists]: ${shown(d, "src/implementation/backend/choreographies.generated.ts")}`,
-        `[config required]: 権限の表のファイルが無い: ${shown(d, "src/domain/actors/usecaseAuthorization.ts")}`,
         // 作ったファイルが無ければ、整形の案内は出さない
         ""
       ].join("\n")

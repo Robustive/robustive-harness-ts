@@ -1,6 +1,6 @@
 # `scaffold`（バックエンドが Java の雛形）の細かい所
 
-最終更新: 2026-12-17（振る舞いの骨組みに、次のシーンを、コードの形の注釈で書いておく）
+最終更新: 2026-12-18（権限の表の行は、人が足す（scaffold は、もう差し込まない））
 
 正は [`docs/SPEC.md`](../SPEC.md) の 8.7 節（と 1.2 節、8.4 節）。ここは、流れ、読むもの、中立の形の書式、止まる条件、Java に作るもの、言う文。根拠は [decisions/031](../decisions/031-scaffold-java.md) と [decisions/033](../decisions/033-java-runtime-shape.md)。見本は [examples/app-java](../../examples/app-java/)（設定、中立の形、作った Java をコミットしてある。試験が、作り直した結果と 1 バイトずつ比べる）。
 
@@ -33,7 +33,7 @@ TypeScript の定義 ──(読む)──▶ contract/scenes.json ──(読み�
 | コース、シーンの名前、引数の型 | 各ユースケースの `…Scenes` | 型の検査器と、構文（別名の名前は、構文から取る） |
 | 入口（バックエンドへ渡る値の型） | `behaviors`（`src/implementation/shared/behaviors`）`/<ドメイン>/<ユースケース>.behavior.ts` の `<Usecase>Endpoints` | 名前の決まりと、`create…Behavior` の返り値の型（`WithEndpoints<B, Z, E>` の E）の、2 つで辿る。食い違えば、止まる |
 | 指示 | `requirements` の `Scenario` の 2 つめの型の引数（判別つきの共用体）。`definitions.directive`（`src/domain/usecases/directive.ts`）は、読むファイルに足す | 判別つきの共用体（`case`） |
-| アクターの種別と、権限の表 | `definitions.authorization`（`src/domain/actors/usecaseAuthorization.ts`）の `ActorKind`、`USECASE_AUTHORIZATION` | 真偽を、そのまま書いた形だけ |
+| アクターの種別と、権限の表 | `definitions.authorization`（`src/domain/actors/usecaseAuthorization.ts`）の `ActorKind`、`USECASE_AUTHORIZATION` | 真偽を、そのまま書いた形だけ。行は、人が足す（`scaffold` は、もう足さない。SPEC 8.8 節。Java の層を Robustive-ts 1.5.0 に合わせるまで、この表を読む） |
 | 名前つきの型 | どこでも（シーンの引数から辿れるもの） | 言語をまたぐ所と、指示から辿れるものだけ |
 
 - 定義のファイル（3 つ）が無い、`tsconfig.json` が読めないときは、1（何も書かない）。

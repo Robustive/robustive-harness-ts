@@ -17,6 +17,7 @@ import {
   checkDiagram,
   checkDiagramFile,
   compareStrings,
+  authorizationErrors,
   definitionErrors,
   nextSceneMismatches,
   nextSceneMismatchText,
@@ -112,25 +113,17 @@ import { loadProject, type Project } from "./read/project.js"
 import { packageRules } from "./read/rules.js"
 import { readHandlerKeys, readNotImplementedMarks } from "./read/scaffold.js"
 import { readSpecArrays } from "./read/behaviorSpec.js"
-import { readAuthorizationTable, readExportedArity, readScenarioClasses } from "./read/registry.js"
+import { readExportedArity, readScenarioClasses } from "./read/registry.js"
 import {
-  addedRowNote,
   backendChoreographiesText,
   CHOREOGRAPHIES_TABLE_FILE,
   formatRegistry,
   frontendChoreographiesText,
-  insertAuthorizationRows,
-  missingAuthorizationRows,
-  noAuthorizationNote,
   REQUIREMENTS_TABLE_FILE,
   requirementsTableText,
-  unknownAuthorizationRows,
-  unknownRowNote,
-  type AuthorizationTable,
   type ChoreographyEntry,
   type RegistryLine,
-  type RequirementsEntry,
-  type UsecaseName
+  type RequirementsEntry
 } from "./core/registry.js"
 import {
   ContractFormatError,
@@ -179,6 +172,7 @@ export const USAGE = `使い方: robustive visualize <Scenes のファイル…>
   check                          基準（今の図と目次）と、今の定義とコードを比べ、違いを resolved、deviated、
                                  regressed、unchanged に分けて言う（ファイルは書き換えない。訊かない）。落とすのは
                                  regressed、重なり、読めない図、定義の @next の誤り（図に違いが無くても）、
+                                 static authorizations の無い Scenario のクラス、
                                  定義（basics の並びと @next）とコードの、次のシーンの食い違い、
                                  主語が、設定の architecture と合わないシーン（設定のファイルを使うときだけ）。
                                  規約の写しがあるか、設定に rules があれば、写しが
@@ -541,9 +535,9 @@ function runDiagrams(command: DiagramsCommand, args: readonly string[], io: Io):
     throw e
   }
   const envs = parsed.environments
-  // 定義の @next の誤り（SPEC 4.7 節）と、主語が architecture と合わないシーン（SPEC 4.10 節）は、組と environment を
-  // またいで、同じ行を 1 度だけ言う
-  const reported: Reported = { next: new Set(), architecture: new Set() }
+  // 定義の @next の誤り（SPEC 4.7 節）、static authorizations の無い Scenario（SPEC 4.12 節）と、主語が architecture と
+  // 合わないシーン（SPEC 4.10 節）は、組と environment をまたいで、同じ行を 1 度だけ言う
+  const reported: Reported = { next: new Set(), authorizations: new Set(), architecture: new Set() }
   if (command === "visualize" || command === "update") {
     if (envs === null) {
       return command === "visualize"
@@ -593,6 +587,13 @@ function runDiagrams(command: DiagramsCommand, args: readonly string[], io: Io):
   if (reported.next.size > 0) {
     io.stderr(`誤り: 定義の @next の誤り（${reported.next.size}）がある（上の警告）\n`)
     io.stderr(`直し方: 定義の注記を直す（@next は、元のシーンに、行き先のシーンの名前を書く）\n`)
+    code = Math.max(code, 1)
+  }
+  // static authorizations の無い Scenario も、--strict でなくても、落とす（SPEC 4.12 節、8.4 節。@next の誤りとは別に数える）
+  if (reported.authorizations.size > 0) {
+    io.stderr(
+      `誤り: static authorizations の無い Scenario（${reported.authorizations.size}）がある（上の警告）\n`
+    )
     code = Math.max(code, 1)
   }
   // 主語が、設定の architecture と合わないシーンも、--strict でなくても、落とす（SPEC 4.10 節、8.4 節。違いの数には入れない）
@@ -1097,10 +1098,30 @@ function reportDefinitionErrors(
   }
 }
 
+/**
+ * static authorizations の無い Scenario のクラス（SPEC 4.12 節）を、ファイルの順に、標準エラーに言う。reported にある行は、
+ * 言わない
+ */
+function reportAuthorizationErrors(
+  file: string,
+  usecase: UsecaseDef,
+  reported: Reported,
+  io: Io
+): void {
+  for (const e of authorizationErrors(usecase)) {
+    const line = `警告: ${file}: ${e}\n`
+    if (reported.authorizations.has(line)) continue
+    reported.authorizations.add(line)
+    io.stderr(line)
+  }
+}
+
 /** 言った誤りの行（組と environment をまたいで、同じ行を 1 度だけ言い、check が数える） */
 interface Reported {
   /** 定義の @next の誤り（SPEC 4.7 節） */
   readonly next: Set<string>
+  /** static authorizations の無い Scenario のクラス（SPEC 4.12 節） */
+  readonly authorizations: Set<string>
   /** 主語が、設定の architecture と合わないシーン（SPEC 4.10 節） */
   readonly architecture: Set<string>
 }
@@ -1126,8 +1147,8 @@ function reportArchitectureErrors(
 }
 
 /**
- * 定義とコードを読む。読めなければ null（誤りは、標準エラーに出してある）。定義の @next の誤りは、読んだ定義ごとに言う
- * （図を作らなくても。SPEC 4.7 節）
+ * 定義とコードを読む。読めなければ null（誤りは、標準エラーに出してある）。定義の @next の誤りと、static authorizations
+ * の無い Scenario は、読んだ定義ごとに言う（図を作らなくても。SPEC 4.7 節、4.12 節）
  */
 function load(options: GenerateOptions, io: Io, reported: Reported): LoadResult | null {
   const all: { file: string; usecase: UsecaseDef }[] = []
@@ -1159,6 +1180,7 @@ function load(options: GenerateOptions, io: Io, reported: Reported): LoadResult 
       }
       all.push({ file, usecase })
       reportDefinitionErrors(file, usecase, reported, io)
+      reportAuthorizationErrors(file, usecase, reported, io)
       reportArchitectureErrors(file, usecase, options.architecture, reported, io)
     }
   }
@@ -2365,7 +2387,7 @@ function runScaffold(args: readonly string[], io: Io): number {
 
   let code = 0
   const items: ScaffoldItem[] = []
-  const reported: Reported = { next: new Set(), architecture: new Set() }
+  const reported: Reported = { next: new Set(), authorizations: new Set(), architecture: new Set() }
   const subjects = subjectListOf(config.subjects)
   const architecture = config.architecture ?? "standalone"
   // 登録の表は、名指ししても、ドメインのある全部のユースケースで作る（SPEC 8.8 節）。定義は、1 度だけ読む
@@ -2390,10 +2412,12 @@ function runScaffold(args: readonly string[], io: Io): number {
       continue
     }
     if (target) for (const w of result.warnings) io.stderr(`警告: ${file}: ${w}\n`)
-    // 定義の @next の誤り（SPEC 4.7 節）と、主語が architecture と合わないシーン（SPEC 4.10 節）も言う。終わりの符号は変えない
+    // 定義の @next の誤り（SPEC 4.7 節）、static authorizations の無い Scenario（SPEC 4.12 節）と、主語が architecture と
+    // 合わないシーン（SPEC 4.10 節）も言う。終わりの符号は変えない
     if (target) {
       for (const u of result.usecases) {
         reportDefinitionErrors(file, u, reported, io)
+        reportAuthorizationErrors(file, u, reported, io)
         reportArchitectureErrors(file, u, architecture, reported, io)
       }
     }
@@ -2502,7 +2526,7 @@ function runScaffold(args: readonly string[], io: Io): number {
   const missingSupport = specs && !existsSync(support) ? support : null
   io.stdout(formatScaffold(results, style, java !== null, missingSupport))
   let scaffolded = scaffoldCounts(results).created
-  // 登録の表（SPEC 8.8 節）。Java の側は、表を書き、権限の表に差し込んでから、定義を読む
+  // 登録の表（SPEC 8.8 節）。Java の側は、表を書いてから、定義を読む
   if (registry !== null) code = Math.max(code, writeRegistry(registry, definitions, style, io))
   if (java !== null) {
     const done = scaffoldJava(java, named, style, io, skeletonNextsOf(definitions))
@@ -2556,8 +2580,6 @@ interface RegistrySetting {
   readonly frontendChoreographies: string
   /** バックエンドの choreography のフォルダ（バックエンドが TypeScript のときだけ。Java なら null） */
   readonly backendChoreographies: string | null
-  /** 権限の表のファイル（code.definitions.authorization） */
-  readonly authorization: string
   /** 主語の一覧（定義を読むため） */
   readonly subjects: SubjectList
 }
@@ -2583,7 +2605,6 @@ function registrySettingOf(configPath: string, config: RobustiveConfig): Registr
       code.backend === "java"
         ? null
         : pathOf(code.backendChoreographies ?? CODE_DEFAULTS.backendChoreographies),
-    authorization: pathOf(code.definitions?.authorization ?? JAVA_DEFAULTS.authorization),
     subjects: subjectListOf(config.subjects)
   }
 }
@@ -2607,8 +2628,6 @@ const choreographiesTableOf = (folder: string): string =>
 /** 作り直した登録の表（文）と、表を作るときの誤り（標準エラーの行） */
 interface BuiltRegistry {
   readonly files: readonly { readonly path: string; readonly text: string }[]
-  /** ドメインのある、全部のユースケース */
-  readonly defined: readonly UsecaseName[]
   readonly errors: readonly string[]
 }
 
@@ -2619,9 +2638,7 @@ function buildRegistry(
 ): BuiltRegistry {
   const errors: string[] = []
   const requirements: RequirementsEntry[] = []
-  const defined: UsecaseName[] = []
   for (const def of definitions) {
-    for (const u of def.usecases) defined.push({ domain: def.domain, usecase: u.name })
     let classes: string[]
     try {
       classes = readScenarioClasses(def.file)
@@ -2690,7 +2707,7 @@ function buildRegistry(
       )
     })
   }
-  return { files, defined, errors }
+  return { files, errors }
 }
 
 /**
@@ -2708,7 +2725,8 @@ function dedupeImports(entries: readonly RequirementsEntry[]): RequirementsEntry
 }
 
 /**
- * scaffold の、登録の表（SPEC 8.8 節）: 生成の表を書き（中身が同じなら、書かない）、権限の表に、足りない行を差し込む。
+ * scaffold の、登録の表（SPEC 8.8 節）: 生成の表を書く（中身が同じなら、書かない）。権限の表（USECASE_AUTHORIZATION）は、
+ * 書き換えない（SPEC 8.8 節。Robustive-ts 1.5.0 から、だれが始められるかは Scenario の static authorizations）。
  * 標準出力に `# Registry` の節。終わりの符号（誤りがあれば 1）を返す
  */
 function writeRegistry(
@@ -2737,48 +2755,7 @@ function writeRegistry(
   }
   for (const f of built.files) {
     const label = put(f.path, f.text)
-    if (label !== null) lines.push({ kind: "file", label, path: f.path, notes: [] })
-  }
-  // 権限の表: 足りない行だけを、全部 false で差し込む。ファイルが無ければ、作らない
-  const path = setting.authorization
-  if (!existsSync(path)) {
-    lines.push({ kind: "note", label: "config required", text: noAuthorizationNote(path) })
-  } else {
-    let table: AuthorizationTable | null = null
-    try {
-      table = readAuthorizationTable(path)
-    } catch (e) {
-      io.stderr(`誤り: ${path}: 読めない（${errorCode(e)}）\n`)
-      code = 1
-    }
-    if (table !== null) {
-      const missing = missingAuthorizationRows(table, built.defined)
-      const unknown = unknownAuthorizationRows(table, built.defined)
-      const inserted = insertAuthorizationRows(table, missing)
-      let label: "rewrite" | "exists" | null = "exists"
-      let added: readonly UsecaseName[] = []
-      if (inserted === null) {
-        io.stderr(
-          `誤り: ${path}: 権限の表に差し込めない（${table.problem ?? "物の書き方で無い"}）。足りない行: ${missing.map((u) => `${u.domain}.${u.usecase}`).join("、")}\n`
-        )
-        code = 1
-      } else if (inserted !== table.text) {
-        const written = put(path, inserted)
-        label = written === null ? null : "rewrite"
-        if (written !== null) added = missing
-      }
-      if (label !== null) {
-        lines.push({
-          kind: "file",
-          label,
-          path,
-          notes: [
-            ...added.map((u) => ({ label: "config required" as const, text: addedRowNote(u) })),
-            ...unknown.map((u) => ({ label: "INFO" as const, text: unknownRowNote(u) }))
-          ]
-        })
-      }
-    }
+    if (label !== null) lines.push({ label, path: f.path })
   }
   io.stdout(formatRegistry(lines, style))
   return code
@@ -2805,7 +2782,7 @@ function registryDefinitionsOf(setting: RegistrySetting): RegistryDefinition[] {
 
 /**
  * check の、登録の表（registration-tables.md の 8 節）: 生成の表は、ファイルがあれば、作り直したものと比べる。権限の表は、
- * ユースケースの表の生成のファイルがあるときに、行の足りなさを見る。書き換えない。全部が合っていれば true
+ * 見ない（SPEC 8.8 節）。書き換えない。全部が合っていれば true
  */
 function checkRegistry(setting: RegistrySetting, io: Io): boolean {
   const tables = [
@@ -2825,23 +2802,6 @@ function checkRegistry(setting: RegistrySetting, io: Io): boolean {
     if (!existsSync(f.path)) continue
     if (readFileSync(f.path, "utf8") !== f.text) {
       io.stderr(`誤り: ${f.path}: 登録の表が古い（robustive scaffold で作り直す）\n`)
-      ok = false
-    }
-  }
-  const path = setting.authorization
-  if (existsSync(tables[0] as string) && existsSync(path)) {
-    let table: AuthorizationTable | null = null
-    try {
-      table = readAuthorizationTable(path)
-    } catch (e) {
-      io.stderr(`誤り: ${path}: 読めない（${errorCode(e)}）\n`)
-      ok = false
-    }
-    const missing = table === null ? [] : missingAuthorizationRows(table, built.defined)
-    if (missing.length > 0) {
-      io.stderr(
-        `誤り: ${path}: 権限の表に行が無い: ${missing.map((u) => `${u.domain}.${u.usecase}`).join("、")}（robustive scaffold が足す）\n`
-      )
       ok = false
     }
   }

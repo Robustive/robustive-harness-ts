@@ -1,6 +1,6 @@
 # `scaffold`（TypeScript の雛形）の細かい所
 
-最終更新: 2026-12-17（behavior のガワに、次のシーンを、コードの形の注釈で書いておく）
+最終更新: 2026-12-18（権限の表への差し込みを、やめた）
 
 正は [`docs/SPEC.md`](../SPEC.md) の 1.2 節と 8.6 節。ここは、雛形の文の形、言う文、場合分け。文の形は、案（prototype-boilerplate の作りで、型の検査と lint が通ることを、手元で確かめて、固める）。
 
@@ -228,7 +228,7 @@ authentication
 - 標準エラーの行（誤り、警告）は、変えない。
 
 - 道は、流したフォルダから見たもの。
-- 「登録が要る」の行は、やめた（2026-12-17。登録は、道具が作る。SPEC 8.8 節）。TypeScript の節のあとに、登録の表の節（`# Registry`）が続く（[registration-tables.md](registration-tables.md) の 7 節）。`[config required]` は、権限の表に足した行にだけ使う。
+- 「登録が要る」の行は、やめた（2026-12-17。登録は、道具が作る。SPEC 8.8 節）。TypeScript の節のあとに、登録の表の節（`# Registry`）が続く（[registration-tables.md](registration-tables.md) の 7 節）。権限の表には、もう行を足さない（SPEC 8.8 節）ので、`# Registry` の節に `[config required]` は出ない。
 - **フロントが関わらないユースケース**（SPEC 8.6 節の見分け方。主語は、設定の `subjects` を足した一覧で引く）のフロントの choreography は、次の形（`keys` の取り出しと `mutation` が無い。ほかは、ふつうの形と同じ）。フロントの試験の骨組みは、作らず、行も出さない。もうあるフロントの choreography は、`[exists]:` と言うだけ（足りないガワと「鍵が読めない」は、言わない）。
 
   ```ts

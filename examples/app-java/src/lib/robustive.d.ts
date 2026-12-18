@@ -27,6 +27,18 @@ export declare class Scenario<Z extends Scenes, D> {
   private readonly _directive: D
 }
 
+/**
+ * だれが、どの入口から始められるか（Robustive-ts 1.5.0 の形）。鍵がアクターの種別、値が、コースごとの、入口のシーンの名前の
+ * 並び。Scenario を継ぐクラスに `static readonly authorizations = { … } satisfies Authorizations<XxxScenes, ActorKind>`
+ * と、物の書き方で、じかに書く
+ */
+export type Authorizations<Z extends Scenes, Kind extends string = string> = {
+  readonly [K in Kind]?: {
+    readonly basics?: readonly Extract<keyof Z["basics"], string>[]
+    readonly alternatives?: readonly Extract<keyof Z["alternatives"], string>[]
+  }
+}
+
 /** シーンの鍵の表（`R.<domain>.<usecase>.keys.basics.X`） */
 export type Keys<Z extends Scenes> = {
   readonly [C in keyof Z]: { readonly [K in keyof Z[C]]: K }

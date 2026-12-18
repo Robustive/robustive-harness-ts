@@ -6,7 +6,13 @@ import { NO_END_SHAPE } from "./ends.js"
 import { planDiagrams, redScenesOf, type DiagramPart, type RedScene } from "./split.js"
 
 export * from "./model.js"
-export { buildDiagram, definitionErrors, DEFAULT_ACTOR, SAME_SCREEN } from "./diagram.js"
+export {
+  authorizationErrors,
+  buildDiagram,
+  definitionErrors,
+  DEFAULT_ACTOR,
+  SAME_SCREEN
+} from "./diagram.js"
 export {
   DEFAULT_MAX_WIDTH,
   layoutActors,

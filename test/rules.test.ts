@@ -225,7 +225,17 @@ const EXPECTED: Readonly<Record<string, Expected & { readonly usecases?: readonl
     ]
   },
   "shell-left": { kind: "bad", pending: 4 },
-  "shell-mark-changed": { kind: "bad", pending: 0 }
+  "shell-mark-changed": { kind: "bad", pending: 0 },
+  // 13. 全部の Scenario に、static authorizations を、物の書き方で、じかに書く
+  "authorizations-in-scenario": {
+    kind: "good",
+    usecases: ["src/domain/usecases/library/holdBook.ts"]
+  },
+  "authorizations-missing": {
+    kind: "bad",
+    usecases: ["src/domain/usecases/library/holdBook.ts"],
+    warning: "HoldBookScenario: static authorizations が無い"
+  }
 }
 
 /** 画面の一覧が見つからない警告 */

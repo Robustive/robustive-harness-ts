@@ -4,6 +4,7 @@ import {
   COURSES,
   type Course,
   type EntityRef,
+  type ScenarioClassDef,
   type SceneDef,
   type UsecaseDef
 } from "../core/model.js"
@@ -191,6 +192,7 @@ export function parseScenesSource(
   const usecases: UsecaseDef[] = []
   const warnings: string[] = []
   const { definitions, typeForms } = findDefinitions(source)
+  const classes = scenarioClassesOf(source)
 
   for (const definition of definitions) {
     const { typeName } = definition
@@ -212,11 +214,54 @@ export function parseScenesSource(
         scenes.push(readScene(course, node, typeName, warnings, subjects))
       }
     }
-    usecases.push({ name, typeName, scenes })
+    const scenarioClasses = classes
+      .filter((c) => c.scenes === typeName)
+      .map((c): ScenarioClassDef => ({ name: c.name, authorizations: c.authorizations }))
+    usecases.push(
+      scenarioClasses.length > 0
+        ? { name, typeName, scenes, scenarioClasses }
+        : { name, typeName, scenes }
+    )
   }
   // 値の定義と並んで、型で書く形の定義があれば、読まないことを言う（型で書く形しか無ければ、呼ぶ側が誤りにする）
   if (definitions.length > 0 && typeForms.length > 0) warnings.push(typeFormProblem(typeForms))
   return { usecases, warnings, typeForms }
+}
+
+/** クラスの、`static` の項目か */
+const isStatic = (member: ts.ClassElement): boolean =>
+  (ts.canHaveModifiers(member) ? (ts.getModifiers(member) ?? []) : []).some(
+    (m) => m.kind === ts.SyntaxKind.StaticKeyword
+  )
+
+/**
+ * ファイルの、`static scenes = <名前>`（`readonly` は、あっても無くても）を持つクラス（ファイルの順）と、`static` の
+ * `authorizations`（項目か、get）があるか（SPEC 4.12 節）。中身と、値の書き方は、見ない
+ */
+function scenarioClassesOf(
+  source: ts.SourceFile
+): { name: string; scenes: string; authorizations: boolean }[] {
+  const out: { name: string; scenes: string; authorizations: boolean }[] = []
+  for (const statement of source.statements) {
+    if (!ts.isClassDeclaration(statement) || !statement.name) continue
+    let scenes: string | null = null
+    let authorizations = false
+    for (const member of statement.members) {
+      if (!isStatic(member) || member.name === undefined) continue
+      const key = propertyName(member.name)
+      if (key === "scenes" && ts.isPropertyDeclaration(member) && member.initializer) {
+        const value = unwrapExpression(member.initializer)
+        if (ts.isIdentifier(value)) scenes = value.text
+      } else if (
+        key === "authorizations" &&
+        (ts.isPropertyDeclaration(member) || ts.isGetAccessorDeclaration(member))
+      ) {
+        authorizations = true
+      }
+    }
+    if (scenes !== null) out.push({ name: statement.name.text, scenes, authorizations })
+  }
+  return out
 }
 
 function propertyName(name: ts.PropertyName): string | null {

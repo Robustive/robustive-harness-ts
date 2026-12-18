@@ -1,10 +1,10 @@
 # 登録の表を、道具が作る
 
-最終更新: 2026-12-17（初めて書いた）
+最終更新: 2026-12-18（権限の表への差し込みを、やめた）
 
-正は [`docs/SPEC.md`](../SPEC.md) の 8.8 節。ここは、作るファイルの形、差し込みの手順、言う文、止まる条件。根拠は [decisions/036](../decisions/036-registration-tables.md)。
+正は [`docs/SPEC.md`](../SPEC.md) の 8.8 節。ここは、作るファイルの形、言う文、止まる条件。根拠は [decisions/036](../decisions/036-registration-tables.md)。
 
-登録の表とは、雛形を、プロダクトが使えるようにするための一覧。ユースケースの表（`requirements`）、choreography の表（フロント、バックエンド）、権限の表（`USECASE_AUTHORIZATION`）、Java の振る舞いの表（`R.Delegates` の組み立て）。`scaffold` が作り、`check` が古さを見る。
+登録の表とは、雛形を、プロダクトが使えるようにするための一覧。ユースケースの表（`requirements`）、choreography の表（フロント、バックエンド）、Java の振る舞いの表（`R.Delegates` の組み立て）。権限の表（`USECASE_AUTHORIZATION`）には、もう行を足さない（5 節）。`scaffold` が作り、`check` が古さを見る。
 
 ## 1. 作るもの
 
@@ -13,14 +13,13 @@
 | ユースケースの表 | `<usecases>/requirements.generated.ts` | 毎回、作り直す | いつも |
 | フロントの choreography の表 | `<code.frontendChoreographies の親>/choreographies.generated.ts` | 毎回、作り直す | いつも |
 | バックエンドの choreography の表 | `<code.backendChoreographies の親>/choreographies.generated.ts` | 毎回、作り直す | `code.backend` が `"typescript"` |
-| 権限の表 | `code.definitions.authorization`（既定は `src/domain/actors/usecaseAuthorization.ts`） | 足りない行だけを、差し込む | ファイルがあるとき |
 | Java の振る舞いの表 | `<code.java.applicationGenerated>/<basePackage>/application/behaviors/BehaviorDelegates.java` | 毎回、作り直す（道具が持つ層） | `code.backend` が `"java"` |
 
 - 置き場と名前は、決まり（ユーザーの決定）。設定の欄は、足さない。
 - 載せるのは、ドメインのあるユースケースの全部（設定の `usecases` のフォルダの、直下のフォルダの中の定義）。`scaffold` に Scenes のファイルを渡しても、表は、全部のユースケースで作り直す。
 - 並びは、ドメインも、ユースケースも、名前の順（ユーザーの決定。符号の順。D-5）。
 - 設定の `usecases` がフォルダでなければ、表は作らない（ドメインが無いので）。
-- **定義が 1 つも無いとき**（ユーザーの決定。2026-12-17）: `scaffold` は、設定の誤りにせず、空の表（`export const requirements = {}`、引数なしの作り手の表）を作って、0 で終わる（見本のユースケースを全部消した直後のプロダクトが、コンパイルできるように）。TypeScript の節は、見出しと、数の行（全部 0）だけ。権限の表には、何も足さない。バックエンドが Java なら、Java の側も、ユースケースが 0 のまま流す。**指示の型は、0 件のときだけ、指示の型のファイル（`code.definitions.directive`）が書き出す型から読む**（ユーザーの決定。2026-12-17。ふだんは、ユースケースの `Scenario<シーンの型, 指示の型>` から読むので、0 件だと手がかりが無い）。書き出す型が 1 つなら、それを指示の型として、`R.java`（ユースケースなし）、指示の型、`BehaviorDelegates.java`（空）を作る。1 つでなければ（無い、2 つ以上）、今までどおり、作らない（`[INFO]: 指示の型が決まらないので、R を作らない（<道> が書き出す型が、1 つでない）` と言う）。`visualize`、`update`、`check` の、定義が無いときの誤り（2）は、変えない。
+- **定義が 1 つも無いとき**（ユーザーの決定。2026-12-17）: `scaffold` は、設定の誤りにせず、空の表（`export const requirements = {}`、引数なしの作り手の表）を作って、0 で終わる（見本のユースケースを全部消した直後のプロダクトが、コンパイルできるように）。TypeScript の節は、見出しと、数の行（全部 0）だけ。バックエンドが Java なら、Java の側も、ユースケースが 0 のまま流す。**指示の型は、0 件のときだけ、指示の型のファイル（`code.definitions.directive`）が書き出す型から読む**（ユーザーの決定。2026-12-17。ふだんは、ユースケースの `Scenario<シーンの型, 指示の型>` から読むので、0 件だと手がかりが無い）。書き出す型が 1 つなら、それを指示の型として、`R.java`（ユースケースなし）、指示の型、`BehaviorDelegates.java`（空）を作る。1 つでなければ（無い、2 つ以上）、今までどおり、作らない（`[INFO]: 指示の型が決まらないので、R を作らない（<道> が書き出す型が、1 つでない）` と言う）。`visualize`、`update`、`check` の、定義が無いときの誤り（2）は、変えない。
 - **2 つの choreography の表が、同じファイルになる設定**（`code.frontendChoreographies` と `code.backendChoreographies` の親が同じ。バックエンドが TypeScript のとき）は、設定の誤り（ユーザーの決定。2026-12-17）: `誤り: フロントとバックエンドの choreography の表が、同じファイルになる（<道>）。code.frontendChoreographies と code.backendChoreographies を、別の親のフォルダに置く` と言って、何も書かずに 2。`scaffold` と `check`。
 - 定義の読み手は、`*.generated.ts` を、定義として読まない。
 
@@ -168,12 +167,10 @@ TypeScript の節（`# frontend: TypeScript` か `# TypeScript`）のあとに�
 [rewrite]: src/domain/usecases/requirements.generated.ts
 [exists]: src/implementation/frontend-shared/choreographies.generated.ts
 [gen]: src/implementation/backend/choreographies.generated.ts
-[rewrite]: src/domain/actors/usecaseAuthorization.ts
-      [config required]: lending.returnBook: 全部 false で足した。だれが始められるかを決めること
 ```
 
 - ファイルの並びは、1 節の表の順。ラベルは、無かったファイルを作れば `[gen]`、中身が変われば `[rewrite]`、変わらなければ `[exists]`。
-- 権限の表に足した行は、ファイルの行の下に、空白 6 つで字下げして、足した行ごとに `[config required]`（名前の順）。定義に無い行の `[INFO]` も、同じ字下げ。
+- 権限の表の行は、出さない（5 節）。
 - Java の振る舞いの表は、`# backend: Java` の `(shared)` に、ほかの生成物と同じに出す。
 - 数の行（`[gen] N、…`）には、数えない。
 - **前の「登録が要る」の行（`[config required]: ユースケースの表、権限の表、<関数の名前…>`）は、やめる**（道具が登録するので）。
@@ -182,7 +179,7 @@ TypeScript の節（`# frontend: TypeScript` か `# TypeScript`）のあとに�
 ## 8. `check`
 
 - **生成の表**（`requirements.generated.ts`、2 つの `choreographies.generated.ts`）は、**ファイルがあれば**、今の定義とコードから作り直したものと比べる（規約の写しと、同じ考え。`scaffold` を使わないプロダクトを、落とさない）。違えば、`誤り: <道>: 登録の表が古い（robustive scaffold で作り直す）` で 1。
-- **権限の表**は、`requirements.generated.ts` があるときに、見る。行の足りないユースケースがあれば、`誤り: <道>: 権限の表に行が無い: <ドメイン>.<ユースケース>、…（robustive scaffold が足す）` で 1。
+- **権限の表**は、見ない（5 節）。
 - **Java の振る舞いの表**は、道具が持つ層として、今までの比べ（scaffold-java.md の 5 節）に入る。バックエンドが Java で、`code.definitions.requirements` を書かず、`requirements.generated.ts` が無ければ、`誤り: <道>: ユースケースの表が無い（robustive scaffold で作る）` で 1。
 - 書き換えない。
 

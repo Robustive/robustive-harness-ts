@@ -193,6 +193,19 @@ export function definitionErrors(usecase: UsecaseDef): string[] {
 }
 
 /**
+ * 定義の、`static authorizations` の無い Scenario のクラス（SPEC 4.12 節。`<クラスの名前>: <文>`。ファイルの順）。どの命令も、
+ * 定義を読んだら言い、check は落とす。クラスの無い定義は、見ない
+ */
+export function authorizationErrors(usecase: UsecaseDef): string[] {
+  return (usecase.scenarioClasses ?? [])
+    .filter((c) => !c.authorizations)
+    .map(
+      (c) =>
+        `${c.name}: static authorizations が無い（だれが始められるかを、Scenario のクラスに書く。Robustive-ts 1.5.0）`
+    )
+}
+
+/**
  * 各シーンへ入る元: `@next`（元のシーンの、定義の順）と、behavior から読んだつながり（読んだ順）。重なれば 1 つ。
  * シーンの鍵から、シーンを引く。同じ鍵が 2 つのコースにあれば、basics、alternatives、goals の順で先のもの。
  * 定義の誤り（definitionErrors）は、warnings に入れて、読まない（SPEC 4.7 節）

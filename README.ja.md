@@ -154,7 +154,7 @@ resolved 0、deviated 1、regressed 0、unchanged 2
 | 終わりの符号 | 意味 |
 | --- | --- |
 | 0 | `regressed` が無い（`resolved` と `deviated` だけなら、0。コミットした図が古いままでも通します） |
-| 1 | `regressed` がある。記号、名前、線の文字が重なっている。図のデータが読めない、図の形の版が違う。規約の写しが無い、または、古い（[rules sync、rules check](#rules-syncrules-check-規約の文をプロダクトに写す)）。登録の表が古い、権限の表に行が無い（[登録の表](#登録の表)）。定義の `@next` の誤り（[注記](#注記)。図に違いが無くても）。定義とコードの、次のシーンの食い違い（[注記](#注記)）。主語が、設定の `architecture` と合わないシーン（[シーンの名前の書き方](#シーンの名前の書き方)。設定のファイルを使うときだけ） |
+| 1 | `regressed` がある。記号、名前、線の文字が重なっている。図のデータが読めない、図の形の版が違う。規約の写しが無い、または、古い（[rules sync、rules check](#rules-syncrules-check-規約の文をプロダクトに写す)）。登録の表が古い（[登録の表](#登録の表)）。定義の `@next` の誤り（[注記](#注記)。図に違いが無くても）。`static authorizations` の無い Scenario のクラス（[だれが始められるか](#だれが始められるかstatic-authorizations)）。定義とコードの、次のシーンの食い違い（[注記](#注記)）。主語が、設定の `architecture` と合わないシーン（[シーンの名前の書き方](#シーンの名前の書き方)。設定のファイルを使うときだけ） |
 | 2 | 引数の誤り |
 
 余る図、目次が無い・違うこと、線の交わりなどの見た目の警告は、落としません。`check` は、ファイルを書き換えませんし、訊きもしません。
@@ -345,7 +345,7 @@ code: {
       },
   ```
 - 入口と、読むだけの入口（GET）、画面の呼び出し（`trigger(…)`）は、作りません。
-- **登録の表は、道具が作ります**（下の[登録の表](#登録の表)）。ユースケースの表と、choreography の表は、毎回作り直し、権限の表には、足りない行を足します。
+- **登録の表は、道具が作ります**（下の[登録の表](#登録の表)）。ユースケースの表と、choreography の表は、毎回作り直します。権限の表（`USECASE_AUTHORIZATION`）には、触りません（Robustive-ts 1.5.0 から、だれが始められるかは、Scenario のクラスに書きます。[だれが始められるか](#だれが始められるかstatic-authorizations)）。
 - **フロントが関わらないユースケース**（主語が `バックエンド` と、`ユーザ` のほかのアクター（`サービス` など。設定の `subjects` で足したものも）のシーンだけのもの）は、フロントの choreography を、behavior を返すだけの形で作り（`mutation` と `keys` の取り出しが無い）、フロントの試験の骨組みは作りません。もうあるフロントの choreography は、「もうある」と言うだけです。`システムは…` のシーンがあれば、見分けられないので、ふつうの形です。
 - **もうあるファイルは、書き換えません。** behavior がもうあれば、鍵（`[B.X]`、`[A.X]`）の無いシーンのガワを、フロントの choreography がもうあれば、鍵（`[G.X]`）の無い goals の `mutation` のガワを、標準出力に言います。鍵が読めない書き方のファイルは、言えないことを 1 行で言います。
 - バックエンドが Java のときの、フロントの試験の骨組みの `describe` と `it.todo` の文は、シナリオの全部のシーンの名前が英語なら、英語です。
@@ -379,7 +379,7 @@ account
 [INFO]: You may reformat the generated code with your project's formatter (e.g. Prettier). This is optional.
 ```
 
-標準出力は、見出し（`# TypeScript`。バックエンドが Java なら `# frontend: TypeScript`）のあとの、ドメインごとの木です（ドメインとユースケースは、名前の順。ファイルは、上の表の順）。もうあるファイルも、全部出します。行の頭のラベルは、`[gen]`（作った。緑）、`[exists]`（もうある。グレー）、`[missing]`（足りないガワ。赤）、`[config required]`（道具が権限の表に足した行。中身を決める。振る舞いの試験の支えが無いときも。赤）、`[INFO]`（知らせ。鍵が読めないときなど。グレー）です。色は、標準出力が端末で、`NO_COLOR` が無いときだけ付けます（`check` と同じ）。そのときは、ラベルのあとのファイルの道を、端末のハイパーリンク（OSC 8。押すと `file://` の絶対の道を開く）にします。ファイルやパイプに流すときは、色もリンクも無い、ただの文字です。終わりに、数のまとめ（`[gen]` 作った、`[exists]` もうあった、`[missing]` 足りないガワと、試験の無い道筋。ラベルの色は同じ）を 1 行で言います。雛形（TypeScript のファイルか、Java の骨組み）を 1 つでも作ったときは、出力のいちばん終わりに、空行を 1 つ置いて、整形の案内（`[INFO]: You may reformat the generated code …`。整形は任意）を出します。バックエンドが Java なら、生成のフォルダの中のファイルと `contract/scenes.json` は整形しないように（`check` が 1 バイトずつ比べるので）、という 2 行めが続きます。
+標準出力は、見出し（`# TypeScript`。バックエンドが Java なら `# frontend: TypeScript`）のあとの、ドメインごとの木です（ドメインとユースケースは、名前の順。ファイルは、上の表の順）。もうあるファイルも、全部出します。行の頭のラベルは、`[gen]`（作った。緑）、`[exists]`（もうある。グレー）、`[missing]`（足りないガワ。赤）、`[config required]`（人が用意するもの。振る舞いの試験の支えが無いときなど。赤）、`[INFO]`（知らせ。鍵が読めないときなど。グレー）です。色は、標準出力が端末で、`NO_COLOR` が無いときだけ付けます（`check` と同じ）。そのときは、ラベルのあとのファイルの道を、端末のハイパーリンク（OSC 8。押すと `file://` の絶対の道を開く）にします。ファイルやパイプに流すときは、色もリンクも無い、ただの文字です。終わりに、数のまとめ（`[gen]` 作った、`[exists]` もうあった、`[missing]` 足りないガワと、試験の無い道筋。ラベルの色は同じ）を 1 行で言います。雛形（TypeScript のファイルか、Java の骨組み）を 1 つでも作ったときは、出力のいちばん終わりに、空行を 1 つ置いて、整形の案内（`[INFO]: You may reformat the generated code …`。整形は任意）を出します。バックエンドが Java なら、生成のフォルダの中のファイルと `contract/scenes.json` は整形しないように（`check` が 1 バイトずつ比べるので）、という 2 行めが続きます。
 
 | 終わりの符号 | 意味 |
 | --- | --- |
@@ -567,15 +567,14 @@ export function todo(what: string): never {
 | ユースケースの表（`requirements`） | 設定の `usecases` のフォルダの直下の `requirements.generated.ts` | 毎回、作り直す |
 | フロントの choreography の表（`createFrontendChoreographies`） | `code.frontendChoreographies` の親のフォルダの `choreographies.generated.ts` | 毎回、作り直す |
 | バックエンドの choreography の表（`createBackendChoreographies`。バックエンドが TypeScript のときだけ） | `code.backendChoreographies` の親のフォルダの `choreographies.generated.ts` | 毎回、作り直す |
-| 権限の表（`USECASE_AUTHORIZATION`） | `code.definitions.authorization`（既定は `src/domain/actors/usecaseAuthorization.ts`） | 足りない行だけを、全部 `false` で差し込む |
 | 振る舞いの表（`BehaviorDelegates`。バックエンドが Java のときだけ） | 生成のフォルダ（[バックエンドが Java](#scaffoldバックエンドが-java)） | 毎回、作り直す |
 
 - ユースケースの表は、定義のファイルごとに、書き出した、`Scenario` を継ぐクラス（1 つ）を読み込みます（無いか、2 つ以上なら、誤り。そのユースケースを載せず、終わりの符号は 1）。プロダクトの `index.ts` は、`import { requirements } from "./requirements.generated"` と読み込みます。
 - choreography の表に載せるのは、choreography のファイルがあるユースケースです。書き出した作り手の関数（`export function` か、`export const` に入れた矢印の関数・関数の式）の、引数の数を読みます。0 なら、引数なしで呼び、1 なら、フロントは `context`、バックエンドは `deps.<ドメイン>.<ユースケース>` を渡します。関数が無いか、引数が 2 つ以上なら、そのユースケースを載せません（1）。あとから引数を消したり足したりしたら、`scaffold` を流し直します。
-- 権限の表は、「もうあるファイルは書き換えない」の、ただ 1 つの例外です。道具は、足りない行だけを、全部 `false` で、決まった注釈（`// TODO: …`）を上に付けて、そのドメインの終わりの行のあとに（ドメインが無ければ、表の終わりに、ドメインごと）足します。100 桁を超える行は、種別ごとに折ります。ほかは、1 バイトも変えません。定義に無いユースケースの行は、消さずに `[INFO]` で言います。差し込めない書き方（広げる書き方、計算した鍵、物の書き方で無い）なら、書き換えずに、足りない行を言って 1 です。ファイルが無ければ、作りません（`[config required]: 権限の表のファイルが無い: <道>`）。
+- 権限の表（`USECASE_AUTHORIZATION`）は、もう、書き換えないし、見ません。Robustive-ts 1.5.0 から、だれが始められるかの正は、Scenario のクラスの `static authorizations` です（[だれが始められるか](#だれが始められるかstatic-authorizations)）。バックエンドが Java のときは、中立の形の読み手が、今までどおり、この表を読みます（Java の層を 1.5.0 に合わせるまで）。行は、人が足します。
 - 生成のファイルは、決まった 1 つの形です（字下げは空白 2 つ、ダブルクォート、セミコロン無し、末尾カンマ無し。長い行も折らない）。プロダクトは、`*.generated.ts` を、整形の検査から外します（`.prettierignore` など）。
-- 標準出力は、TypeScript の節のあとに、`# Registry` の節です。`[gen]` 作った、`[rewrite]` 変わった、`[exists]` 変わらない。権限の表の行の下に、足した行ごとの `[config required]`（定義に無い行は `[INFO]`）。
-- **`check`** は、生成の表を、**ファイルがあるときだけ**、作り直したものと比べます（`scaffold` を使わないプロダクトを、落としません）。違えば、`誤り: <道>: 登録の表が古い（robustive scaffold で作り直す）` で 1 です。ユースケースの表があるときは、権限の表の行の足りなさも見て、足りなければ 1 です。
+- 標準出力は、TypeScript の節のあとに、`# Registry` の節です。`[gen]` 作った、`[rewrite]` 変わった、`[exists]` 変わらない。
+- **`check`** は、生成の表を、**ファイルがあるときだけ**、作り直したものと比べます（`scaffold` を使わないプロダクトを、落としません）。違えば、`誤り: <道>: 登録の表が古い（robustive scaffold で作り直す）` で 1 です。
 
 細かい所は [docs/specifications/registration-tables.md](docs/specifications/registration-tables.md) にあります。
 
@@ -673,7 +672,7 @@ code: {
 
 どの欄も省けます（上の値が既定です。`actorType` だけは、既定が無く、省けば、実行の仕組みの `Actor` のまま渡します）。知らない欄、型の違う値は、引数の誤り（2）です。
 
-バックエンドが Java のとき、中立の形は、`scaffold` が書いたばかりのユースケースの表から読みます（権限の表に行を足したあとに。`code.definitions.requirements` を書けば、そのファイル）。書かずに、表が無ければ、`check` は `誤り: <道>: ユースケースの表が無い（robustive scaffold で作る）` で 1 です。**`check`** は、中立の形と、道具が持つ層も、今の定義から作り直して、ファイルと比べます。違えば（何が違うかを言います）、また、無い骨組み、余りの骨組み、同じ道の手書きのファイルがあれば、`--strict` でなくても 1 です。手で書く Java のフォルダの `throw new NotImplementedYet("…")` も数え、TypeScript の印と同じ一覧に入れます。入口のメソッドの印は、`まだ書いていない: <コース>/<シーン> の入口（<ファイル>）` と言います。落とすのは `--strict` だけです。
+バックエンドが Java のとき、中立の形は、`scaffold` が書いたばかりのユースケースの表から読みます（`code.definitions.requirements` を書けば、そのファイル）。書かずに、表が無ければ、`check` は `誤り: <道>: ユースケースの表が無い（robustive scaffold で作る）` で 1 です。**`check`** は、中立の形と、道具が持つ層も、今の定義から作り直して、ファイルと比べます。違えば（何が違うかを言います）、また、無い骨組み、余りの骨組み、同じ道の手書きのファイルがあれば、`--strict` でなくても 1 です。手で書く Java のフォルダの `throw new NotImplementedYet("…")` も数え、TypeScript の印と同じ一覧に入れます。入口のメソッドの印は、`まだ書いていない: <コース>/<シーン> の入口（<ファイル>）` と言います。落とすのは `--strict` だけです。
 
 バックエンドが Java のとき、**`visualize`、`update`、`check` は、Java の振る舞いも読みます**（`code.java.applicationMain` の下）。読んだ線を、TypeScript から読んだ線に足し合わせます（[Java の振る舞い](#java-の振る舞い-バックエンドのシーンのつながり)）。
 
@@ -953,6 +952,24 @@ export type PlaceOrderScenes = typeof PlaceOrderScenes
 
 型の宣言に付けた `@entity`（`/** @entity アカウント */ export type AccountRecord = { … }`）を読むには、`--project` が要ります。引数の型が配列、`| null`、入れ子の入れ物でも、中の型に印があれば拾います。
 
+
+### だれが始められるか（static authorizations）
+
+Robustive-ts 1.5.0 から、だれが、どの入口から始められるかは、`Scenario` を継ぐクラスの `static authorizations` に書きます（アクターの種別が鍵。値は、コースごとの、入口のシーンの名前の並び）。全部の Scenario に要ります（無ければ、ライブラリが、型と実行の両方で断ります）。物の書き方で、クラスに、じかに書きます。
+
+```ts
+export class BorrowBookScenario extends Scenario<BorrowBookScenes, ResponseDirective> {
+  static readonly scenes = BorrowBookScenes
+  static readonly authorizations = {
+    member: { basics: ["バックエンドは貸し出しを記録する"] },
+    librarian: {}
+  } satisfies Authorizations<BorrowBookScenes, ActorKind>
+}
+```
+
+- 道具が見るのは、定義のファイルの中の、`static scenes = <その Scenes の名前>`（`readonly` は、あっても無くても）を持つクラスです。そのクラスに、`static` の `authorizations` が無ければ、定義の誤りです。クラスの無い定義（Scenes の表だけのファイル）は、見ません。中身と、値の書き方は、まだ見ません。
+- 扱いは、`@next` の誤りと同じです。`visualize`、`update`、`check`、`scaffold` のどれも、定義を読んだら、標準エラーに、無いクラスを 1 つずつ言います（同じ警告は 1 度だけ）: `警告: <定義のファイル>: <クラスの名前>: static authorizations が無い（だれが始められるかを、Scenario のクラスに書く。Robustive-ts 1.5.0）`。`check` は、1 つでもあれば、`--strict` でなくても、1 で終わり、`@next` の誤りとは別の行で、`誤り: static authorizations の無い Scenario（<数>）がある（上の警告）` と言います。ほかの命令（`scaffold` を含む）の終わりの符号は、変えません。
+- 道具は、定義を書き換えて、足すことはしません。
 ## 位置を手で直す
 
 図のファイルの頭の `<metadata id="robustive-d">` に、データが 1 要素 1 行、id の順で並んでいます。
@@ -993,7 +1010,7 @@ export type PlaceOrderScenes = typeof PlaceOrderScenes
 
 | 頭 | 意味 |
 | --- | --- |
-| `誤り:` | 作れない、または `check` が落とす理由（重なり、読めない図、定義の `@next` の誤り、定義とコードの、次のシーンの食い違い、主語が `architecture` と合わないシーン）。終わりの符号は 1（引数の誤りは 2） |
+| `誤り:` | 作れない、または `check` が落とす理由（重なり、読めない図、定義の `@next` の誤り、`static authorizations` の無い Scenario のクラス、定義とコードの、次のシーンの食い違い、主語が `architecture` と合わないシーン）。終わりの符号は 1（引数の誤りは 2） |
 | `警告:` | 図は作れたが、見てほしい所 |
 | `知らせ:` | 置き直したこと。目次が無い、今の図と違うこと（`check`） |
 | `直し方:` | `check` が落ちたときの直し方（`check` の標準出力の終わりにも、図を作り直す直し方を出します） |
@@ -1006,6 +1023,7 @@ export type PlaceOrderScenes = typeof PlaceOrderScenes
 | `@next のシーン「…」が見つからない` | `@next` に書いた名前のシーンが、定義に無い。どの命令でも出し、`check` は落とす | 名前を直す |
 | `goals のシーンに、@next は書けない` | goals のシーンに `@next` を書いた（読まない）。どの命令でも出し、`check` は落とす | 消す |
 | `@from は、やめた（元のシーン「…」に、@next … と書く）` | やめた注記 `@from` を書いた（線を引かない）。どの命令でも出し、`check` は落とす | 元のシーンに `@next` を書き、`@from` を消す |
+| `…: static authorizations が無い（だれが始められるかを、Scenario のクラスに書く。Robustive-ts 1.5.0）` | Scenario のクラスに、だれが始められるか（`static authorizations`）が無い。どの命令でも出し、`check` は落とす | クラスに `static readonly authorizations = { … }` を書く（[だれが始められるか](#だれが始められるかstatic-authorizations)） |
 | `誤り: …: 定義の次のシーン「…」へ、コードが進まない` | 定義（基本コースの並びの次か `@next`）にある次のシーンへ、そのシーンの処理が return しない。`check` が言い、落とす | コードを、定義に合わせる。シナリオを変えるなら、定義の `@next` を直して、図を確かめ直す |
 | `誤り: …: コードが、定義に無い次のシーン「…」へ進む（定義に @next を書くか、コードを直す）` | そのシーンの処理が、定義に無い次のシーンへ return する。`check` が言い、落とす | コードを直すか、定義に `@next` を書いて、図を確かめ直す |
 | `… に、シーン「…」が無い` | コードの呼び出しや処理の鍵に、定義に無いシーンがある | 定義かコードを直す |

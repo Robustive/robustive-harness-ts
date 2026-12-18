@@ -53,6 +53,14 @@ export interface SceneDef {
   readonly takesValues?: boolean
 }
 
+/** 定義のファイルの、Scenario のクラス（`static scenes = <この定義の名前>` を持つクラス。SPEC 4.12 節） */
+export interface ScenarioClassDef {
+  /** クラスの名前 */
+  readonly name: string
+  /** `static` の `authorizations` があるか（中身と、値の書き方は、見ない） */
+  readonly authorizations: boolean
+}
+
 export interface UsecaseDef {
   /** 図の名前（`SignInScenes` → `signIn`） */
   readonly name: string
@@ -60,6 +68,11 @@ export interface UsecaseDef {
   readonly typeName: string
   /** basics、alternatives、goals の順。各コースの中は、書かれた順 */
   readonly scenes: readonly SceneDef[]
+  /**
+   * 同じファイルの、この定義を `static scenes` に持つクラス（ファイルの順。SPEC 4.12 節）。省けば、無い（クラスの無い
+   * 定義は、見ない）
+   */
+  readonly scenarioClasses?: readonly ScenarioClassDef[]
 }
 
 /**

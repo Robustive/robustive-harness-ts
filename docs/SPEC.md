@@ -462,6 +462,7 @@ export class BorrowBookScenario extends Scenario<BorrowBookScenes, ResponseDirec
 - **言い方と重さ**（ユーザーの決定: いつも誤り。1.4.0 のプロダクトは、気にしない）: `@next` の誤り（4.7 節）と同じ扱い。どの命令でも、定義を読んだら、標準エラーに、無いクラスを 1 つずつ、全部言う。`check` は、`--strict` でなくても 1。`scaffold` の終わりの符号は、変えない。
   - 文: `警告: <定義のファイル>: <クラスの名前>: static authorizations が無い（だれが始められるかを、Scenario のクラスに書く。Robustive-ts 1.5.0）`
   - `check` の終わりの行: `誤り: static authorizations の無い Scenario（<数>）がある（上の警告）`
+- 細かい所（案）: `static` の get で書いたものも、ある、と見る。`static` でないもの、メソッドは、無い、と見る。`export` していないクラスも見る。`extends Scenario` かどうかは、見ない。`check` の終わりは、`誤り:` の 1 行だけ（`直し方:` の行は、足さない）。
 - **中身は、まだ読まない**（種別、入口のシーンの名前。図に、だれが始めるかを出すこと、道筋を数えることは、決めてから。T-8.18）。値の書き方も、見ない（規約は、物の書き方を、じかに書く。4.9 節）。
 
 ## 5. 図のファイルの形

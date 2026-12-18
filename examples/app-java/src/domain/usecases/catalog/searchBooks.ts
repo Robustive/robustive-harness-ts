@@ -1,5 +1,6 @@
-import { empty, Scenario, type Scenes, withValues } from "@lib/robustive"
+import { type Authorizations, empty, Scenario, type Scenes, withValues } from "@lib/robustive"
 import type { BookSummary } from "@domain/models/book"
+import type { ActorKind } from "@domain/actors/usecaseAuthorization"
 import type { ResponseDirective } from "@domain/usecases/directive"
 
 /** usecase: 本を探す（手元の目録だけで絞る。バックエンドを呼ばない） */
@@ -19,4 +20,9 @@ export type SearchBooksScenes = typeof SearchBooksScenes
 
 export class SearchBooksScenario extends Scenario<SearchBooksScenes, ResponseDirective> {
   static readonly scenes = SearchBooksScenes
+  static readonly authorizations = {
+    nobody: {},
+    member: {},
+    librarian: {}
+  } satisfies Authorizations<SearchBooksScenes, ActorKind>
 }

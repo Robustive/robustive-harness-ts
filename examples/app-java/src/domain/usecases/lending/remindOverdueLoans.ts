@@ -1,5 +1,6 @@
-import { Scenario, type Scenes, withValues } from "@lib/robustive"
+import { type Authorizations, Scenario, type Scenes, withValues } from "@lib/robustive"
 import type { BookId, MemberId } from "@domain/models/book"
+import type { ActorKind } from "@domain/actors/usecaseAuthorization"
 import type { ResponseDirective } from "@domain/usecases/directive"
 
 /**
@@ -38,4 +39,7 @@ export class RemindOverdueLoansScenario extends Scenario<
   ResponseDirective
 > {
   static readonly scenes = RemindOverdueLoansScenes
+  static readonly authorizations = {
+    scheduler: { basics: ["サービスは延滞を確かめる"] }
+  } satisfies Authorizations<RemindOverdueLoansScenes, ActorKind>
 }

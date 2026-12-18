@@ -13,23 +13,16 @@ import ts from "typescript"
 import { afterAll, describe, expect, it } from "vitest"
 import { run, type Io } from "../src/command.js"
 import {
-  AUTHORIZATION_TODO,
   backendChoreographiesText,
   frontendChoreographiesText,
-  insertAuthorizationRows,
-  missingAuthorizationRows,
   requirementsTableText
 } from "../src/core/registry.js"
-import {
-  readAuthorizationTable,
-  readExportedArity,
-  readScenarioClasses
-} from "../src/read/registry.js"
+import { readExportedArity, readScenarioClasses } from "../src/read/registry.js"
 import { ROOT } from "./helpers.js"
 
 /**
- * 登録の表（SPEC 8.8 節。docs/specifications/registration-tables.md）。生成の表の文、権限の表への差し込み、scaffold と
- * check の流れ（ゼロから作るときと、途中から機能を足すとき）
+ * 登録の表（SPEC 8.8 節。docs/specifications/registration-tables.md）。生成の表の文、scaffold と check の流れ（ゼロから
+ * 作るときと、途中から機能を足すとき）。権限の表（USECASE_AUTHORIZATION）は、書き換えないし、見ない（5 節）
  */
 
 const dir = mkdtempSync(join(tmpdir(), "robustive-registry-"))
@@ -65,7 +58,7 @@ function ioOf() {
 /** 流したフォルダ（試験は、リポジトリの根）から見た道 */
 const shown = (d: string, p: string): string => relative(process.cwd(), join(d, p))
 
-// ---- 仕様の文書の例（registration-tables.md の 2、3、5 節） ----
+// ---- 仕様の文書の例（registration-tables.md の 2、3 節） ----
 
 const SPEC_BLOCKS = [
   ...read(join(ROOT, "docs", "specifications", "registration-tables.md")).matchAll(
@@ -75,7 +68,7 @@ const SPEC_BLOCKS = [
 
 describe("生成の表の文（registration-tables.md の 2〜4 節）", () => {
   it("仕様の文書の例と、空白・改行まで同じ", () => {
-    expect(SPEC_BLOCKS).toHaveLength(4)
+    expect(SPEC_BLOCKS).toHaveLength(3)
     expect(
       requirementsTableText([
         // 並びは、渡した順に寄らず、名前の順
@@ -161,142 +154,6 @@ describe("生成の表の文（registration-tables.md の 2〜4 節）", () => {
     const back = backendChoreographiesText("c", [entry])
     expect(back).not.toContain("BackendChoreographyDependencies")
     expect(back).toContain("export function createBackendChoreographies() {\n")
-  })
-})
-
-describe("権限の表への差し込み（registration-tables.md の 5 節）", () => {
-  const KINDS = `export const ActorKind = { nobody: "nobody", member: "member", librarian: "librarian" } as const\n\n`
-  const tableOf = (text: string) => readAuthorizationTable(write(join(freshDir(), "a.ts"), text))
-  const insert = (text: string, missing: { domain: string; usecase: string }[]) =>
-    insertAuthorizationRows(tableOf(text), missing)
-
-  it("仕様の文書の例: 前の行のあとにカンマを足し、注釈と行を足す（注釈には割り込まない）", () => {
-    const after = SPEC_BLOCKS[3] ?? ""
-    const before = after.replace(/,\n {4}\/\/ TODO: [^\n]*\n {4}returnBook: [^\n]*/, "")
-    expect(before).not.toContain("returnBook")
-    expect(insert(KINDS + before, [{ domain: "lending", usecase: "returnBook" }])).toBe(
-      KINDS + after
-    )
-  })
-
-  it("足す所のほかは、1 バイトも変えない（注釈、true、行の終わりの注釈、末尾のカンマ、as const）", () => {
-    const before = `${KINDS}/** 表 */
-export const USECASE_AUTHORIZATION = {
-  shop: {
-    /** 注文 */
-    order: { nobody: false, member: true, librarian: true }, // 会員と司書
-  },
-  // 在庫
-  stock: {
-    count: { nobody: false, member: false, librarian: true } /* 司書だけ */
-  }
-} as const satisfies Record<string, unknown>
-`
-    const after = insert(before, [
-      { domain: "stock", usecase: "audit" },
-      { domain: "shop", usecase: "cart" },
-      { domain: "shop", usecase: "bag" }
-    ])
-    expect(after).toBe(`${KINDS}/** 表 */
-export const USECASE_AUTHORIZATION = {
-  shop: {
-    /** 注文 */
-    order: { nobody: false, member: true, librarian: true }, // 会員と司書
-    ${AUTHORIZATION_TODO}
-    bag: { nobody: false, member: false, librarian: false },
-    ${AUTHORIZATION_TODO}
-    cart: { nobody: false, member: false, librarian: false }
-  },
-  // 在庫
-  stock: {
-    count: { nobody: false, member: false, librarian: true }, /* 司書だけ */
-    ${AUTHORIZATION_TODO}
-    audit: { nobody: false, member: false, librarian: false }
-  }
-} as const satisfies Record<string, unknown>
-`)
-  })
-
-  it("ドメインが表に無ければ、表の終わりに足す。空の表 {} にも足す。100 桁を超える行は、種別ごとに折る", () => {
-    const empty = `${KINDS}export const USECASE_AUTHORIZATION: Record<string, unknown> = {}\n`
-    expect(insert(empty, [{ domain: "shop", usecase: "order" }]))
-      .toBe(`${KINDS}export const USECASE_AUTHORIZATION: Record<string, unknown> = {
-  shop: {
-    ${AUTHORIZATION_TODO}
-    order: { nobody: false, member: false, librarian: false }
-  }
-}
-`)
-    const wide = `export const ActorKind = { aaaaaaaaaaaa: "a", bbbbbbbbbbbb: "b", cccccccccccc: "c", dddddddddddd: "d" }
-export const USECASE_AUTHORIZATION = {
-  shop: {
-    order: { aaaaaaaaaaaa: true, bbbbbbbbbbbb: true, cccccccccccc: true, dddddddddddd: true }
-  }
-}
-`
-    expect(insert(wide, [{ domain: "shop", usecase: "returnTheBorrowedBook" }])).toBe(
-      wide.replace(
-        "dddddddddddd: true }\n",
-        `dddddddddddd: true },
-    ${AUTHORIZATION_TODO}
-    returnTheBorrowedBook: {
-      aaaaaaaaaaaa: false,
-      bbbbbbbbbbbb: false,
-      cccccccccccc: false,
-      dddddddddddd: false
-    }
-`
-      )
-    )
-  })
-
-  it("差し込めない書き方（広げる書き方、計算した鍵、物の書き方で無い）は、null（書き換えない）", () => {
-    const rows = `{\n  shop: {\n    order: { nobody: true, member: true, librarian: true }\n  }\n}`
-    for (const [text, reason] of [
-      [
-        `${KINDS}const base = {}\nexport const USECASE_AUTHORIZATION = { ...base, shop: {} }\n`,
-        "USECASE_AUTHORIZATION に、広げる書き方（...）がある"
-      ],
-      [
-        `${KINDS}const k = "shop"\nexport const USECASE_AUTHORIZATION = { [k]: {} }\n`,
-        "USECASE_AUTHORIZATION に、計算した鍵がある"
-      ],
-      [
-        `${KINDS}export const USECASE_AUTHORIZATION = make()\n`,
-        "USECASE_AUTHORIZATION が、物の書き方で無い"
-      ],
-      [
-        `export const ActorKind = kinds\nexport const USECASE_AUTHORIZATION = ${rows}\n`,
-        "ActorKind が、物の書き方で無い"
-      ],
-      [
-        `${KINDS}const s = {}\nexport const USECASE_AUTHORIZATION = { shop: s }\n`,
-        "ドメイン shop の値が、物の書き方で無い"
-      ]
-    ] as const) {
-      const table = tableOf(text)
-      expect(table.problem, text).toBe(reason)
-      expect(insertAuthorizationRows(table, [{ domain: "shop", usecase: "cart" }]), text).toBe(null)
-    }
-    // 足りない行が無ければ、そのまま
-    const table = tableOf(
-      `${KINDS}const base = {}\nexport const USECASE_AUTHORIZATION = { ...base }\n`
-    )
-    expect(insertAuthorizationRows(table, [])).toBe(table.text)
-  })
-
-  it("行の足りなさは、表の鍵で見る（名前の順）", () => {
-    const table = tableOf(`${KINDS}export const USECASE_AUTHORIZATION = { shop: { order: {} } }\n`)
-    expect(
-      missingAuthorizationRows(table, [
-        { domain: "shop", usecase: "order" },
-        { domain: "shop", usecase: "cart" },
-        { domain: "account", usecase: "signIn" }
-      ])
-    ).toEqual([
-      { domain: "account", usecase: "signIn" },
-      { domain: "shop", usecase: "cart" }
-    ])
   })
 })
 
@@ -394,7 +251,7 @@ function define(d: string, domain: string, name: string): string {
   const type = cap(name)
   return write(
     join(d, "src/domain/usecases", domain, `${name}.ts`),
-    `import { Scenario, empty, type Scenes } from "@lib/robustive"
+    `import { Scenario, empty, type Authorizations, type Scenes } from "@lib/robustive"
 import type { ResponseDirective } from "@domain/usecases/directive"
 
 export const ${type}Scenes = {
@@ -406,6 +263,9 @@ export type ${type}Scenes = typeof ${type}Scenes
 
 export class ${type}Scenario extends Scenario<${type}Scenes, ResponseDirective> {
   static readonly scenes = ${type}Scenes
+  static readonly authorizations = {
+    member: { basics: ["バックエンドは確かめる"] }
+  } satisfies Authorizations<${type}Scenes>
 }
 `
   )
@@ -471,7 +331,6 @@ describe("ゼロから作る", () => {
         `[gen]: ${shown(d, REQUIREMENTS)}`,
         `[gen]: ${shown(d, FRONT_TABLE)}`,
         `[gen]: ${shown(d, BACK_TABLE)}`,
-        `[exists]: ${shown(d, AUTHORIZATION)}`,
         ""
       ].join("\n")
     )
@@ -514,13 +373,11 @@ describe("ゼロから作る", () => {
     expect(read(join(d, REQUIREMENTS))).not.toContain("Order")
     expect(registryOf(r.out)).toContain(`[rewrite]: ${shown(d, REQUIREMENTS)}\n`)
     expect(typeErrors(d)).toEqual([])
-    // 権限の表の行は残り、知らせる
-    expect(registryOf(r.out)).toContain(
-      "      [INFO]: 定義に無いユースケースの行がある: shop.order\n"
-    )
+    // 権限の表は、見ない（registration-tables.md の 5 節）
+    expect(r.out).not.toContain(AUTHORIZATION)
   })
 
-  it("ドメインのフォルダが無い（直下の定義だけ）なら、空の表を作る。空の権限の表には、何も足さない。型の検査を通る", () => {
+  it("ドメインのフォルダが無い（直下の定義だけ）なら、空の表を作る。権限の表は、書き換えない。型の検査を通る", () => {
     const d = app()
     define(d, ".", "lonely")
     const before = read(join(d, AUTHORIZATION))
@@ -542,16 +399,16 @@ describe("ゼロから作る", () => {
         `[gen]: ${shown(d, REQUIREMENTS)}`,
         `[gen]: ${shown(d, FRONT_TABLE)}`,
         `[gen]: ${shown(d, BACK_TABLE)}`,
-        `[exists]: ${shown(d, AUTHORIZATION)}`,
         ""
       ].join("\n")
     )
     expect(typeErrors(d)).toEqual([])
   })
 
-  it("初めの 1 つ: 1 度流すだけで、雛形、生成の表 3 つ、権限の表の行（空の表への、初めのドメイン）が揃う。型の検査を通る", () => {
+  it("初めの 1 つ: 1 度流すだけで、雛形と、生成の表 3 つが揃う。権限の表は、書き換えない。型の検査を通る", () => {
     const d = app()
     define(d, "shop", "order")
+    const before = read(join(d, AUTHORIZATION))
     const r = scaffold(d)
     expect(r.err).toBe("")
     expect(r.code).toBe(0)
@@ -565,13 +422,7 @@ describe("ゼロから作る", () => {
     ]) {
       expect(existsSync(join(d, p)), p).toBe(true)
     }
-    expect(read(join(d, AUTHORIZATION))).toContain(`export const USECASE_AUTHORIZATION = {
-  shop: {
-    ${AUTHORIZATION_TODO}
-    order: { nobody: false, member: false }
-  }
-}
-`)
+    expect(read(join(d, AUTHORIZATION))).toBe(before)
     expect(read(join(d, BACK_TABLE))).toContain(
       "      order: createBackendOrderChoreography(deps.shop.order)\n"
     )
@@ -582,8 +433,6 @@ describe("ゼロから作る", () => {
         `[gen]: ${shown(d, REQUIREMENTS)}`,
         `[gen]: ${shown(d, FRONT_TABLE)}`,
         `[gen]: ${shown(d, BACK_TABLE)}`,
-        `[rewrite]: ${shown(d, AUTHORIZATION)}`,
-        "      [config required]: shop.order: 全部 false で足した。だれが始められるかを決めること",
         ""
       ].join("\n")
     )
@@ -592,15 +441,14 @@ describe("ゼロから作る", () => {
     expect(check(d).err).not.toMatch(/登録の表|権限の表/)
   })
 
-  it("権限の表のファイルが無いときは、作らずに言う", () => {
+  it("権限の表のファイルが無くても、作らず、何も言わない", () => {
     const d = app({ authorization: null })
     define(d, "shop", "order")
     const r = scaffold(d)
     expect(r.code).toBe(0)
     expect(existsSync(join(d, AUTHORIZATION))).toBe(false)
-    expect(r.out).toContain(
-      `\n[config required]: 権限の表のファイルが無い: ${shown(d, AUTHORIZATION)}\n`
-    )
+    expect(r.out).not.toContain("権限の表")
+    expect(r.out).not.toContain(AUTHORIZATION)
   })
 })
 
@@ -631,43 +479,32 @@ export const USECASE_AUTHORIZATION = {
     return d
   }
 
-  it("同じドメインにユースケースを足す: 人が書いた行、注釈、true は 1 バイトも変わらず、足した行だけが増える。型の検査を通る", () => {
+  it("同じドメインにユースケースを足す: 権限の表は、行が足りなくても、1 バイトも変わらない。型の検査を通る", () => {
     const d = built()
     define(d, "shop", "cart")
     const r = scaffold(d)
     expect(r.code).toBe(0)
-    expect(read(join(d, AUTHORIZATION))).toBe(
-      HAND.replace(
-        "    order: { nobody: false, member: true }\n",
-        `    order: { nobody: false, member: true },\n    ${AUTHORIZATION_TODO}\n    cart: { nobody: false, member: false }\n`
-      )
-    )
+    expect(read(join(d, AUTHORIZATION))).toBe(HAND)
     expect(read(join(d, REQUIREMENTS))).toContain(
       "  shop: {\n    cart: CartScenario,\n    order: OrderScenario\n  }\n"
     )
-    expect(registryOf(r.out)).toContain(
-      `[rewrite]: ${shown(d, AUTHORIZATION)}\n      [config required]: shop.cart: 全部 false で足した。だれが始められるかを決めること\n`
-    )
+    expect(registryOf(r.out)).not.toContain(AUTHORIZATION)
+    expect(registryOf(r.out)).not.toContain("[config required]")
     expect(typeErrors(d)).toEqual([])
   })
 
-  it("新しいドメインを足す: 表の終わりに、ドメインの項目を足す。型の検査を通る", () => {
+  it("新しいドメインを足す: 生成の表に、ドメインが増える。権限の表は、変わらない。型の検査を通る", () => {
     const d = built()
     define(d, "account", "signIn")
     expect(scaffold(d).code).toBe(0)
-    expect(read(join(d, AUTHORIZATION))).toBe(
-      HAND.replace(
-        "    order: { nobody: false, member: true }\n  }\n",
-        `    order: { nobody: false, member: true }\n  },\n  account: {\n    ${AUTHORIZATION_TODO}\n    signIn: { nobody: false, member: false }\n  }\n`
-      )
-    )
+    expect(read(join(d, AUTHORIZATION))).toBe(HAND)
     expect(read(join(d, FRONT_TABLE))).toContain(
       "    account: {\n      signIn: createFrontendSignInChoreography(context)\n    },\n    shop: {\n"
     )
     expect(typeErrors(d)).toEqual([])
   })
 
-  it("ユースケースを消す: 生成の表から消える。権限の表の行は残り、知らせる", () => {
+  it("ユースケースを消す: 生成の表から消える。権限の表は、変わらず、何も言わない", () => {
     const d = built()
     const cart = define(d, "shop", "cart")
     expect(scaffold(d).code).toBe(0)
@@ -680,8 +517,8 @@ export const USECASE_AUTHORIZATION = {
     expect(existsSync(join(d, FRONT, "shop/cart.choreography.ts"))).toBe(true)
     expect(read(join(d, FRONT_TABLE))).not.toContain("Cart")
     expect(read(join(d, AUTHORIZATION))).toBe(authorization)
-    expect(registryOf(r.out)).toContain(
-      `[rewrite]: ${shown(d, REQUIREMENTS)}\n[rewrite]: ${shown(d, FRONT_TABLE)}\n[rewrite]: ${shown(d, BACK_TABLE)}\n[exists]: ${shown(d, AUTHORIZATION)}\n      [INFO]: 定義に無いユースケースの行がある: shop.cart\n`
+    expect(registryOf(r.out)).toBe(
+      `# Registry\n\n[rewrite]: ${shown(d, REQUIREMENTS)}\n[rewrite]: ${shown(d, FRONT_TABLE)}\n[rewrite]: ${shown(d, BACK_TABLE)}\n`
     )
   })
 
@@ -759,7 +596,6 @@ export const USECASE_AUTHORIZATION = {
         `[exists]: ${shown(d, REQUIREMENTS)}`,
         `[exists]: ${shown(d, FRONT_TABLE)}`,
         `[exists]: ${shown(d, BACK_TABLE)}`,
-        `[exists]: ${shown(d, AUTHORIZATION)}`,
         ""
       ].join("\n")
     )
@@ -778,9 +614,8 @@ export const USECASE_AUTHORIZATION = {
     expect(read(join(d, FRONT_TABLE))).toContain(
       "signIn: createFrontendSignInChoreography(context)"
     )
-    // 権限の表は、全部のユースケースの行を足す
-    expect(read(join(d, AUTHORIZATION))).toContain("    cart: { nobody: false, member: false }\n")
-    expect(read(join(d, AUTHORIZATION))).toContain("    signIn: { nobody: false, member: false }\n")
+    // 権限の表は、書き換えない
+    expect(read(join(d, AUTHORIZATION))).toBe(HAND)
   })
 
   it("Scenario を継ぐクラスが 1 つでない定義は、表に載せず、1", () => {
@@ -795,7 +630,7 @@ export const USECASE_AUTHORIZATION = {
     expect(read(join(d, REQUIREMENTS))).not.toContain("Cart")
   })
 
-  it("権限の表に差し込めない書き方なら、書き換えず、足りない行を言って 1", () => {
+  it("権限の表が、物の書き方で無くても（前は差し込めなかった書き方）、書き換えず、0", () => {
     const hand = HAND.replace(
       "export const USECASE_AUTHORIZATION = {\n",
       "const base = {}\nexport const USECASE_AUTHORIZATION = {\n  ...base,\n"
@@ -804,26 +639,26 @@ export const USECASE_AUTHORIZATION = {
     define(d, "shop", "order")
     define(d, "shop", "cart")
     const r = scaffold(d)
-    expect(r.code).toBe(1)
+    expect(r.code).toBe(0)
     expect(read(join(d, AUTHORIZATION))).toBe(hand)
-    expect(r.err).toContain(
-      `誤り: ${shown(d, AUTHORIZATION)}: 権限の表に差し込めない（USECASE_AUTHORIZATION に、広げる書き方（...）がある）。足りない行: shop.cart\n`
-    )
+    expect(r.err).not.toContain("権限の表")
   })
 
-  it("check: ユースケースの表があれば、権限の表の足りない行を言って 1。生成の表が無いプロダクトは、見ない", () => {
+  it("check: 生成の表が古ければ 1。権限の表の行の足りなさは、見ない。生成の表が無いプロダクトは、見ない", () => {
     const d = built()
     expect(run(["visualize", "--config", join(d, "robustive.config.ts")], ioOf().io)).toBe(0)
     define(d, "shop", "cart")
     expect(run(["update", "--config", join(d, "robustive.config.ts")], ioOf().io)).toBe(0)
     const r = check(d)
     expect(r.code).toBe(1)
-    expect(r.err).toContain(
-      `誤り: ${shown(d, AUTHORIZATION)}: 権限の表に行が無い: shop.cart（robustive scaffold が足す）\n`
-    )
+    expect(r.err).not.toContain("権限の表")
     expect(r.err).toContain(
       `誤り: ${shown(d, REQUIREMENTS)}: 登録の表が古い（robustive scaffold で作り直す）\n`
     )
+    // scaffold で作り直すと、通る（権限の表に、cart の行は無いまま）
+    expect(scaffold(d).code).toBe(0)
+    expect(read(join(d, AUTHORIZATION))).toBe(HAND)
+    expect(check(d).code).toBe(0)
     // 生成の表を消すと（scaffold を使わないプロダクト）、登録の表について、何も言わない
     for (const p of [REQUIREMENTS, FRONT_TABLE, BACK_TABLE]) rmSync(join(d, p))
     expect(check(d).err).not.toMatch(/登録の表|権限の表/)

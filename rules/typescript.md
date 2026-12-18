@@ -12,7 +12,7 @@
 
 1. 人が、こんな機能が欲しい、と言う。
 2. エージェントが、シナリオ（基本コース、代替コース）を書く。
-3. エージェントが、シナリオを Scenes に落とす。分岐（あるシーンの次が、どのシーンか）は、定義の注記 `@next` で補う（決まり 10）。分岐の正は、この注記。
+3. エージェントが、シナリオを Scenes に落とす。分岐（あるシーンの次が、どのシーンか）は、定義の注記 `@next` で補う（決まり 10）。分岐の正は、この注記。だれが始められるかは、Scenario のクラスの `static authorizations` に書く（決まり 13）。
 4. エージェントが `visualize` する。図（SVG）ができる。画面がまだ無いことによる赤（呼び出し箇所なし）は、許す（未実装なので）。
 5. エージェントが、ドラフトで PR を書く（ロバストネス図を貼って、人が確かめられるようにする）。人が、ロバストネス図を確かめる（コードは、まだ 1 行も無い）。
 6. エージェントが `scaffold` する。behavior、choreography、試験（spec）ができる。
@@ -38,6 +38,7 @@
 | 10 | 注記（`@next`、`@boundary`、`@actor`、`@entity`）の使い方。分岐は、定義の `@next` で書く。`@next` は、読めない書き方の逃げ道にしない | 一部 |
 | 11 | シーンの名前の主語は、主語の一覧（既定と、設定の `subjects`）にあるものを書く。システムのシーンは、フロントエンドとバックエンドに分かれたプロダクト（設定の `architecture: "client-server"`）では、`フロントエンドは…`／`バックエンドは…` と書き分け、分かれていないプロダクト（`"standalone"`。書かなければ、これ）では、`システムは…` と書く。goals の主語は、システムの側。英語の名前は、キャメルケースと `_` で書く | 一覧に無い主語の警告、goals の主語の警告、`check` が落とす、`architecture` と合わない主語 |
 | 12 | 雛形のガワ（`throw new Error("NotImplementedYet: …")`）は、次のシーンへの return に書き換える。return の行き先は、定義の `@next` に合わせる。印の文字は、書き換えるまで、形を変えない | `check` が数える印、`check` が落とす、次のシーンの食い違い |
+| 13 | 全部の Scenario（`Scenario` を継ぐクラス）に、だれが始められるか（`static authorizations`）を、物の書き方で、じかに書く（Robustive-ts 1.5.0） | 定義の誤り（`check` が落とす） |
 
 「読めなかった式」は、`visualize`、`update`、`check` の終わりに出る、「読めなかった、シーンを作る式」の一覧。1 件に、ファイルと行、作っているシーン、理由、直し方が出る。理由は、次の 3 つ。
 
@@ -1040,3 +1041,81 @@ export const lendBookBehavior = (_scenario: Scenario<LendBookScenes>) => {
 ### 見る検査
 
 `check` が数える印。`check` は、残っている印を、ユースケースごとに、一覧で言う（`まだ書いていない: <コース>/<シーン>（<ファイル>）`）。落とすのは、`check --strict` のときだけ。数えるのは、上の形のまま、ドメイン、ユースケース、コース、シーンが、定義に合うもの（そのコースに、そのシーンがある）だけ。 return の行き先と、定義の次のシーン（basics の並びの次と `@next`）の食い違いは、`check` が、`--strict` でなくても落とす（`誤り: <ユースケース>: <コース>/<シーン>: 定義の次のシーン「<名前>」へ、コードが進まない` と、`誤り: <ユースケース>: <コース>/<シーン>: コードが、定義に無い次のシーン「<名前>」へ進む（定義に @next を書くか、コードを直す）`）。比べないのは、処理の無いシーン、まだガワのシーン（印が 1 つでもあれば）、読めなかった式のあるユースケースの「コードが進まない」のほう、`ユーザは` のシーン（アクターの主語のシーン）へ入る basics の並びの次。
+
+## 13. 全部の Scenario に、`static authorizations` を、物の書き方で、じかに書く
+
+### 理由
+
+Robustive-ts 1.5.0 から、だれが、どの入口から始められるかの正は、`Scenario` を継ぐクラスの `static authorizations`。鍵がアクターの種別、値が、コースごとの、入口のシーン（外から始められるシーン）の名前の並び。全部の Scenario に要る（無ければ、ライブラリが、型と実行の両方で断る）。始められる種別を鍵に書く（鍵に無い種別は、断られる）。入口のシーンとは、外から、名前と生の値で始められるシーン（バックエンドの入口のシーン。`usecaseFrom` が作る）。画面が始めるシーン（`ユーザは…`）は、入口に書かない。入口を持たない種別は `{}` と書く。
+
+- 物の書き方で、クラスに、じかに書く（`{ member: { basics: [ … ] } }`）。関数や、広げる書き方（`...`）で組み立てない。道具が、コードを実行せずに読むため（今は、あるかないかだけを見る）。
+- 型は、`satisfies Authorizations<<シーンの型>, <アクターの種別>>` で付ける（シーンの名前の書き間違いを、型の検査が止める）。
+- 道具は、定義を書き換えない。`scaffold` も、足さない。書くのは、人とエージェント。
+- 前の、権限の表（`USECASE_AUTHORIZATION`）に、道具が行を足す仕組みは、やめた。
+
+### よい例
+
+<!-- example: authorizations-in-scenario good src/domain/usecases/library/holdBook.ts -->
+```ts
+import {
+  empty,
+  Scenario,
+  withValues,
+  type Authorizations,
+  type Scenes
+} from "@robustive/robustive-ts"
+import type { ActorKind } from "../../actors"
+import type { ResponseDirective } from "../directive"
+
+/** 本を取り置く */
+export const HoldBookScenes = {
+  basics: {
+    ユーザは取り置きボタンを押す: withValues<{ bookId: string }>(),
+    システムは取り置きを記録する: withValues<{ bookId: string }>()
+  },
+  alternatives: empty,
+  goals: {
+    システムは取り置きの完了を表示する: empty
+  }
+} satisfies Scenes
+export type HoldBookScenes = typeof HoldBookScenes
+
+export class HoldBookScenario extends Scenario<HoldBookScenes, ResponseDirective> {
+  static readonly scenes = HoldBookScenes
+  // 利用者だけが、始められる（鍵に無い種別は、断られる）。外から始められる入口のシーンは、無い
+  static readonly authorizations = {
+    member: {}
+  } satisfies Authorizations<HoldBookScenes, ActorKind>
+}
+```
+
+### 悪い例
+
+`static authorizations` が無い（ライブラリが断る。道具も、定義の誤りとして言う）。
+
+<!-- example: authorizations-missing bad src/domain/usecases/library/holdBook.ts -->
+```ts
+import { empty, Scenario, withValues, type Scenes } from "@robustive/robustive-ts"
+import type { ResponseDirective } from "../directive"
+
+/** 本を取り置く */
+export const HoldBookScenes = {
+  basics: {
+    ユーザは取り置きボタンを押す: withValues<{ bookId: string }>(),
+    システムは取り置きを記録する: withValues<{ bookId: string }>()
+  },
+  alternatives: empty,
+  goals: {
+    システムは取り置きの完了を表示する: empty
+  }
+} satisfies Scenes
+export type HoldBookScenes = typeof HoldBookScenes
+
+export class HoldBookScenario extends Scenario<HoldBookScenes, ResponseDirective> {
+  static readonly scenes = HoldBookScenes
+}
+```
+
+### 見る検査
+
+定義の誤り。定義のファイルの中の、`static scenes = <その Scenes の名前>`（`readonly` は、あっても無くても）を持つクラスに、`static` の `authorizations` が無ければ、`visualize`、`update`、`check`、`scaffold` のどれも、`警告: <定義のファイル>: <クラスの名前>: static authorizations が無い（だれが始められるかを、Scenario のクラスに書く。Robustive-ts 1.5.0）` と言う。`check` は、`--strict` でなくても落とす（`誤り: static authorizations の無い Scenario（<数>）がある（上の警告）`）。中身（種別、入口のシーンの名前）と、値の書き方は、まだ見ない。

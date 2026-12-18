@@ -406,7 +406,7 @@ describe("シーンが動く側（名前の主語。SPEC 8.7 節）", () => {
     expect(r.code).toBe(1)
     expect(r.err).toContain("誤り: Java に直せない型か、名前の問題がある（1 件）:\n")
     expect(r.err).toContain(
-      `  src/domain/usecases/lending/returnBook.ts:9: 主語が「システム」（動く側を言わない、システム）。`
+      `  src/domain/usecases/lending/returnBook.ts:10: 主語が「システム」（動く側を言わない、システム）。`
     )
     expect(r.err).toContain("— lending.returnBook.basics.システムは返却を記録する")
     expect(existsSync(join(d, "contract"))).toBe(false)
@@ -979,7 +979,7 @@ describe("止まる条件（線の外の型、名前。全部を集めて言う�
       expect(r.err).toContain(reason)
     }
     expect(r.err).toContain(
-      "src/domain/usecases/lending/returnBook.ts:9: タプル — lending.returnBook.basics.バックエンドは返却を記録する（項目 pair）"
+      "src/domain/usecases/lending/returnBook.ts:10: タプル — lending.returnBook.basics.バックエンドは返却を記録する（項目 pair）"
     )
   })
 
@@ -1134,7 +1134,6 @@ describe("上書きは持ち主で分ける（道具が持つ層は毎回、手�
         "",
         `[exists]: ${shown(d, `${USECASES}/requirements.generated.ts`)}`,
         `[exists]: ${shown(d, "src/implementation/frontend-shared/choreographies.generated.ts")}`,
-        `[exists]: ${shown(d, "src/domain/actors/usecaseAuthorization.ts")}`,
         "",
         "# Usecase API Contract",
         "",
