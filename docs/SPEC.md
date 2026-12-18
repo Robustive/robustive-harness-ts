@@ -446,14 +446,13 @@ Scenes の定義の JSDoc に書く（シーンの項目の上。`@entity` は�
 
 ### 4.12 だれが始められるか（`static authorizations`。ユーザーの決定。細かい所は、案）
 
-Robustive-ts 1.5.0 から、だれが、どの入口から始められるかは、Scenario を継ぐクラスの `static authorizations` に書く（アクターの種別が鍵。値は、コースごとの、入口のシーンの名前の並び）。全部の Scenario に要る（無ければ、ライブラリが、型と実行の両方で断る）。根拠は [decisions/040](decisions/040-authorizations-in-scenario.md)。
+Robustive-ts 1.5.0 から、だれが、どのシーンから始められるかは、Scenario を継ぐクラスの `static authorizations` に書く（アクターの種別が鍵。値は、コースごとの、その種別が始められるシーンの名前の並び。画面が始めるシーンも、バックエンドが外から受けるシーンも、全部書く。並びに無いシーンからは、始められない）。全部の Scenario に要る（無ければ、ライブラリが、型と実行の両方で断る）。根拠は [decisions/040](decisions/040-authorizations-in-scenario.md)。
 
 ```ts
 export class BorrowBookScenario extends Scenario<BorrowBookScenes, ResponseDirective> {
   static readonly scenes = BorrowBookScenes
   static readonly authorizations = {
-    member: { basics: ["バックエンドは貸し出しを記録する"] },
-    librarian: {}
+    member: { basics: ["ユーザは本を借りる", "バックエンドは貸し出しを記録する"] }
   } satisfies Authorizations<BorrowBookScenes, ActorKind>
 }
 ```
@@ -463,7 +462,7 @@ export class BorrowBookScenario extends Scenario<BorrowBookScenes, ResponseDirec
   - 文: `警告: <定義のファイル>: <クラスの名前>: static authorizations が無い（だれが始められるかを、Scenario のクラスに書く。Robustive-ts 1.5.0）`
   - `check` の終わりの行: `誤り: static authorizations の無い Scenario（<数>）がある（上の警告）`
 - 細かい所（案）: `static` の get で書いたものも、ある、と見る。`static` でないもの、メソッドは、無い、と見る。`export` していないクラスも見る。`extends Scenario` かどうかは、見ない。`check` の終わりは、`誤り:` の 1 行だけ（`直し方:` の行は、足さない）。
-- **中身は、まだ読まない**（種別、入口のシーンの名前。図に、だれが始めるかを出すこと、道筋を数えることは、決めてから。T-8.18）。値の書き方も、見ない（規約は、物の書き方を、じかに書く。4.9 節）。
+- **中身は、まだ読まない**（種別、始められるシーンの名前。図に、だれが始めるかを出すこと、道筋を数えることは、決めてから。T-8.18）。値の書き方も、見ない（規約は、物の書き方を、じかに書く。4.9 節）。
 
 ## 5. 図のファイルの形
 

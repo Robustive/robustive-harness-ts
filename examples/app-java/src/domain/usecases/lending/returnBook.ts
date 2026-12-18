@@ -19,7 +19,7 @@ export type ReturnBookScenes = typeof ReturnBookScenes
 export class ReturnBookScenario extends Scenario<ReturnBookScenes, ResponseDirective> {
   static readonly scenes = ReturnBookScenes
   static readonly authorizations = {
-    member: {},
-    librarian: {}
+    member: { basics: ["ユーザは本を返す"] },
+    librarian: { basics: ["ユーザは本を返す"] }
   } satisfies Authorizations<ReturnBookScenes, ActorKind>
 }

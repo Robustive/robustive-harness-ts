@@ -955,14 +955,13 @@ export type PlaceOrderScenes = typeof PlaceOrderScenes
 
 ### だれが始められるか（static authorizations）
 
-Robustive-ts 1.5.0 から、だれが、どの入口から始められるかは、`Scenario` を継ぐクラスの `static authorizations` に書きます（アクターの種別が鍵。値は、コースごとの、入口のシーンの名前の並び）。全部の Scenario に要ります（無ければ、ライブラリが、型と実行の両方で断ります）。物の書き方で、クラスに、じかに書きます。
+Robustive-ts 1.5.0 から、だれが、どのシーンから始められるかは、`Scenario` を継ぐクラスの `static authorizations` に書きます（アクターの種別が鍵。値は、コースごとの、その種別が始められるシーンの名前の並び。画面が始めるシーンも、バックエンドが外から受けるシーンも、全部書きます。並びに無いシーンからは、始められません）。全部の Scenario に要ります（無ければ、ライブラリが、型と実行の両方で断ります）。物の書き方で、クラスに、じかに書きます。
 
 ```ts
 export class BorrowBookScenario extends Scenario<BorrowBookScenes, ResponseDirective> {
   static readonly scenes = BorrowBookScenes
   static readonly authorizations = {
-    member: { basics: ["バックエンドは貸し出しを記録する"] },
-    librarian: {}
+    member: { basics: ["ユーザは本を借りる", "バックエンドは貸し出しを記録する"] }
   } satisfies Authorizations<BorrowBookScenes, ActorKind>
 }
 ```

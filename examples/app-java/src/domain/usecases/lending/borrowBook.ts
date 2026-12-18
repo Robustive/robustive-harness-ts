@@ -39,7 +39,7 @@ export type BorrowBookScenes = typeof BorrowBookScenes
 export class BorrowBookScenario extends Scenario<BorrowBookScenes, ResponseDirective> {
   static readonly scenes = BorrowBookScenes
   static readonly authorizations = {
-    member: { basics: ["バックエンドは貸し出しを記録する"] },
-    librarian: { basics: ["バックエンドは貸し出しを記録する"] }
+    member: { basics: ["ユーザは本を借りる", "バックエンドは貸し出しを記録する"] },
+    librarian: { basics: ["ユーザは本を借りる", "バックエンドは貸し出しを記録する"] }
   } satisfies Authorizations<BorrowBookScenes, ActorKind>
 }

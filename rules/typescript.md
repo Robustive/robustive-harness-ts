@@ -1046,7 +1046,7 @@ export const lendBookBehavior = (_scenario: Scenario<LendBookScenes>) => {
 
 ### 理由
 
-Robustive-ts 1.5.0 から、だれが、どの入口から始められるかの正は、`Scenario` を継ぐクラスの `static authorizations`。鍵がアクターの種別、値が、コースごとの、入口のシーン（外から始められるシーン）の名前の並び。全部の Scenario に要る（無ければ、ライブラリが、型と実行の両方で断る）。始められる種別を鍵に書く（鍵に無い種別は、断られる）。入口のシーンとは、外から、名前と生の値で始められるシーン（バックエンドの入口のシーン。`usecaseFrom` が作る）。画面が始めるシーン（`ユーザは…`）は、入口に書かない。入口を持たない種別は `{}` と書く。
+Robustive-ts 1.5.0 から、だれが、どのシーンから始められるかの正は、`Scenario` を継ぐクラスの `static authorizations`。鍵がアクターの種別、値が、コースごとの、その種別が始められるシーンの名前の並び。全部の Scenario に要る（無ければ、ライブラリが、型と実行の両方で断る）。始められる種別を鍵に書き、その種別が始められるシーンを、全部書く: 画面が始めるシーン（`ユーザは…`）、バックエンドが外から受けるシーン（入口のシーン）、サーバーの中から始めるシーン。並びに無いシーンからは、その種別は、始められない（鍵だけの `{}` は、何も始められない）。流れの途中で着くだけのシーンは、書かない。
 
 - 物の書き方で、クラスに、じかに書く（`{ member: { basics: [ … ] } }`）。関数や、広げる書き方（`...`）で組み立てない。道具が、コードを実行せずに読むため（今は、あるかないかだけを見る）。
 - 型は、`satisfies Authorizations<<シーンの型>, <アクターの種別>>` で付ける（シーンの名前の書き間違いを、型の検査が止める）。
@@ -1082,9 +1082,9 @@ export type HoldBookScenes = typeof HoldBookScenes
 
 export class HoldBookScenario extends Scenario<HoldBookScenes, ResponseDirective> {
   static readonly scenes = HoldBookScenes
-  // 利用者だけが、始められる（鍵に無い種別は、断られる）。外から始められる入口のシーンは、無い
+  // 利用者だけが、画面から始められる（鍵に無い種別と、並びに無いシーンからは、始められない）
   static readonly authorizations = {
-    member: {}
+    member: { basics: ["ユーザは取り置きボタンを押す"] }
   } satisfies Authorizations<HoldBookScenes, ActorKind>
 }
 ```
@@ -1118,4 +1118,4 @@ export class HoldBookScenario extends Scenario<HoldBookScenes, ResponseDirective
 
 ### 見る検査
 
-定義の誤り。定義のファイルの中の、`static scenes = <その Scenes の名前>`（`readonly` は、あっても無くても）を持つクラスに、`static` の `authorizations` が無ければ、`visualize`、`update`、`check`、`scaffold` のどれも、`警告: <定義のファイル>: <クラスの名前>: static authorizations が無い（だれが始められるかを、Scenario のクラスに書く。Robustive-ts 1.5.0）` と言う。`check` は、`--strict` でなくても落とす（`誤り: static authorizations の無い Scenario（<数>）がある（上の警告）`）。中身（種別、入口のシーンの名前）と、値の書き方は、まだ見ない。
+定義の誤り。定義のファイルの中の、`static scenes = <その Scenes の名前>`（`readonly` は、あっても無くても）を持つクラスに、`static` の `authorizations` が無ければ、`visualize`、`update`、`check`、`scaffold` のどれも、`警告: <定義のファイル>: <クラスの名前>: static authorizations が無い（だれが始められるかを、Scenario のクラスに書く。Robustive-ts 1.5.0）` と言う。`check` は、`--strict` でなくても落とす（`誤り: static authorizations の無い Scenario（<数>）がある（上の警告）`）。中身（種別、シーンの名前）と、値の書き方は、まだ見ない。

@@ -21,8 +21,8 @@ export type SearchBooksScenes = typeof SearchBooksScenes
 export class SearchBooksScenario extends Scenario<SearchBooksScenes, ResponseDirective> {
   static readonly scenes = SearchBooksScenes
   static readonly authorizations = {
-    nobody: {},
-    member: {},
-    librarian: {}
+    nobody: { basics: ["ユーザは本を探す"] },
+    member: { basics: ["ユーザは本を探す"] },
+    librarian: { basics: ["ユーザは本を探す"] }
   } satisfies Authorizations<SearchBooksScenes, ActorKind>
 }

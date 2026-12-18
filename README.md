@@ -969,19 +969,18 @@ To read `@entity` on a type declaration (`/** @entity アカウント */ export 
 
 ### Who may start a use case (static authorizations)
 
-Since Robustive-ts 1.5.0, who may start a use case, and from which entry, is written in the `static authorizations` of the class that extends `Scenario` (keys are actor kinds; values list the entry scenes by course). Every `Scenario` needs it (without it, the library refuses at both type-check time and run time). Write it as an object literal, directly in the class.
+Since Robustive-ts 1.5.0, who may start a use case, and from which scene, is written in the `static authorizations` of the class that extends `Scenario` (keys are actor kinds; values list, by course, the scenes that kind may start from — the scenes a screen starts as well as the scenes the backend receives from outside; a kind can't start from a scene it doesn't list). Every `Scenario` needs it (without it, the library refuses at both type-check time and run time). Write it as an object literal, directly in the class.
 
 ```ts
 export class BorrowBookScenario extends Scenario<BorrowBookScenes, ResponseDirective> {
   static readonly scenes = BorrowBookScenes
   static readonly authorizations = {
-    member: { basics: ["バックエンドは貸し出しを記録する"] },
-    librarian: {}
+    member: { basics: ["ユーザは本を借りる", "バックエンドは貸し出しを記録する"] }
   } satisfies Authorizations<BorrowBookScenes, ActorKind>
 }
 ```
 
-(`バックエンドは貸し出しを記録する`: "the backend records the loan".)
+(`ユーザは本を借りる`: "the user borrows a book"; `バックエンドは貸し出しを記録する`: "the backend records the loan".)
 
 - The tool looks at each class in a definition file that has `static scenes = <that Scenes name>` (with or without `readonly`). If that class has no `static authorizations`, it is an error in the definitions. Definitions without such a class (a file with only the Scenes table) are not checked. The contents and the way the value is written are not checked yet.
 - It is handled like the `@next` errors: `visualize`, `update`, `check`, and `scaffold` all warn on standard error whenever they read the definitions, one line per class (each warning is printed once): `警告: <definition file>: <class name>: static authorizations が無い（だれが始められるかを、Scenario のクラスに書く。Robustive-ts 1.5.0）` ("warning: … has no static authorizations (write who may start it in the Scenario class)"). If there is even one, `check` exits with 1, even without `--strict`, and says `誤り: static authorizations の無い Scenario（<count>）がある（上の警告）` ("error: <count> Scenario classes have no static authorizations (see the warnings above)") on its own line, separate from the `@next` errors. The exit codes of the other commands (including `scaffold`) don't change.
