@@ -1,6 +1,6 @@
 # TASK-TREE
 
-最終更新: 2026-12-18（Inspector の提案（入口ごとのアクターを authorize に寄せる）に返事をした（T-8.17）。Inspector の check が、@next が無いために 1 になっている）
+最終更新: 2026-12-18（robustive-ts の 1.5.0 の proposal（authorize、unauthorized、static authorizations）に返事をした（T-8.17））
 
 状態: `[ ]` 未着手、`[~]` 進行中、`[x]` 完了、`[?]` ユーザーの確かめ待ち。節の番号は、`docs/SPEC.md` の節。作業の仕方の学びは `docs/LESSONS.md`、直ったが説明できていないことは `docs/UNRESOLVED.md` に書く（ここには溜めない）。
 
@@ -225,6 +225,10 @@
     - **Inspector の `check` が、今、ほぼ全部のユースケースで 1 になっている**（定義に `@next` が 1 つも無いため。食い違いの検査 `a2e1f8a` から）。`@next` を書く向きで揃える、と返した（決定 038）。コードから `@next` を書き出す移し替えの手段は、道具に無い
   - [ ] 決めること（ユーザー）: `allowedOnly` を読んで、図に、入口ごとのアクターを出すか（Step 2 の前に）。Step 2 の書き方が決まったら、定義の読み手、図、食い違いの検査、道筋の数え方を合わせる
   - [x] コードから `@next` を書き出す、移し替え用の命令は、作らない（ユーザー。2026-12-18: 不要）。Inspector は、`check` の誤りの行を見て、定義に `@next` を書く
+  - [x] robustive-ts の proposal（2026-12-18。`robustive-ts` の `docs/proposal/v1_5_0_entry-actors-in-authorize.md`。ブランチ `docs/entry-actors-proposal`。1.5.0 の予定。案）: `authorize` にコースとシーンを渡す、`unauthorized` の hook、アクターの `kind`、Scenario のクラスの `static authorizations`（kind が鍵、コースごとにシーンの名前の並び）。道具への 5 問に、返事を送った（robustive-ts のセッションの頼み）
+    - 返した中身: `static authorizations` は、今は読んでいない（定義の読み手は、Scenes の表だけを読む）。物の書き方なら、構文で読める（見立て。作っていない）。kind が鍵でも、シーンが鍵でも、道具には差が無い。権限の行き先は、定義の `@next` と behavior の表の組で足り、static の行き先の表は、図のためには要らない。Java へは、終わり方がシナリオの上で同じに言えること（ゴールで終える）と、行き先を書く所がシーンごとに決まっていることを望んだ
+    - 道具に効いてくる所: 権限の表の差し込み（`USECASE_AUTHORIZATION`。SPEC 8.8 節）と、Java の `UsecaseAuthorization` は、表の正が `static authorizations` に移れば、作り直す
+  - [ ] 決めること（ユーザー。1.5.0 の形が決まってから）: kind と図のアクターの名前の対応（設定）。システムの主語の入口を、だれが始めるかの描き方（アクターからコントロールへの線は、図の決まりから外れる）。kind の全部を、道具がどこから読むか。入口 × kind の道筋を、骨組みにどこまで出すか
 - [ ] T-8.16 prototype-boilerplate が、道具を取り入れた結果と、気づき（2026-12-17。そちらの知らせ。template の `b0feba4`。push していない）
   - 結果: 主語の書き分け（52 のシーン）と `architecture: "client-server"`、`@next` 59 行（18 のユースケース）。`07b6b9d` の dist で、`check --strict` が 0（web と mobile。図 32 枚が unchanged）。定義と return の、次のシーンの食い違いは 0。振る舞いの試験の支えは、今、作っている（そちらの D-51。支えと、18 の骨組みを埋める所まで）
   - [ ] 気づき 1: **シーンの名前を変えると、記号の id が変わり、`update` が位置を引き継げない**（全部が置き直され、配置の警告が 0 件から 26 件に。`--relayout` でも 2 件が残った）。そちらは、古い図の中の名前を対応表で置き換えたものを種にして `update` を流し、引き継がせた。望み: 名前の対応を渡して、位置を引き継ぐ手段（`update --rename <対応の表>` など）。「人が直した位置を、消さない」に関わる。形は、ユーザーに伺う
