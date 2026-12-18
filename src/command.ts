@@ -1747,6 +1747,30 @@ function orphanInputs(
   }))
 }
 
+/**
+ * 図のファイルの名前が変わる図（specifications/layout.md の 2.1 節）: 同じユースケースで、無くなる図（今のフォルダに
+ * あって、今回は作らないもの）が、ちょうど 1 つ、初めて作る図が、ちょうど 1 つなら、名前を変えたものと見る。
+ * 新しい図のファイルの名前と、前の図のファイルの名前と、そのデータ。数が合わなければ、null（継がない）
+ */
+function renamedFileOf(
+  before: readonly string[],
+  baseline: readonly BaselineFile[],
+  usecase: UsecaseDef,
+  facts: UsecaseFacts
+): { fileName: string; from: string; data: DiagramData } | null {
+  if (before.length === 0) return null
+  const planned = planDiagrams(usecase, facts).parts.map((p) => p.fileName)
+  const fresh = planned.filter((f) => !before.includes(f))
+  const gone = before.filter((f) => !planned.includes(f))
+  const [fileName] = fresh
+  // 読めない図（データが無い、形の版が違う）は、種にしない
+  const old = baseline.find((b) => b.fileName === gone[0])
+  if (fresh.length !== 1 || gone.length !== 1 || fileName === undefined || old === undefined) {
+    return null
+  }
+  return { fileName, from: old.fileName, data: old.data }
+}
+
 /** 1 つのユースケースの、作った図（まだ書いていない） */
 interface Built {
   /** 定義のファイル */
@@ -1759,6 +1783,19 @@ interface Built {
   /** 作った図 */
   readonly files: readonly { readonly fileName: string; readonly svg: string }[]
   readonly red: readonly RedScene[]
+  /** 図のファイルの名前を継いだとき、新しい図のファイルの名前と、前の図のファイルの名前 */
+  readonly renamedFile: { readonly fileName: string; readonly from: string } | null
+}
+
+/**
+ * もう作らない図のうち、消すもの。図のファイルの名前を継いだ前の図は、継いだ先の新しい図を書かない（skip）なら、
+ * 消さない（人が直した位置を、消さない）
+ */
+function removedFiles(b: Built, skip: ReadonlySet<string>): string[] {
+  const made = new Set(b.files.map((f) => f.fileName))
+  const kept =
+    b.renamedFile !== null && skip.has(b.renamedFile.fileName) ? b.renamedFile.from : null
+  return b.before.filter((f) => !made.has(f) && f !== kept)
 }
 
 /**
@@ -1776,8 +1813,14 @@ function build(
   // 基準の図（書き換える前）。読めない図は、中身を比べない（知らせは、位置の引き継ぎで出す）
   const base = readBaseline(options.out, before)
   const inherited = new Set<string>()
+  // 図のファイルの名前が変わる（始まりのシーンの名前を変えた）ときは、無くなる図の位置を種にする
+  const renamedFile = options.relayout ? null : renamedFileOf(before, base.baseline, usecase, facts)
   const result = generateDiagrams(usecase, facts, options.maxWidth, (part) => {
     const path = join(options.out, part.fileName)
+    if (renamedFile !== null && part.fileName === renamedFile.fileName) {
+      inherited.add(part.fileName)
+      return previousLayoutOf(renamedFile.data)
+    }
     if (options.relayout || !existsSync(path)) return undefined
     const data = readDiagramData(readFileSync(path, "utf8"))
     if (data !== null && data.format === FORMAT_VERSION && data.start === part.start) {
@@ -1798,6 +1841,10 @@ function build(
   }
   for (const f of result.files) {
     const path = join(options.out, f.fileName)
+    if (renamedFile !== null && f.fileName === renamedFile.fileName) {
+      io.stderr(`名前の変更と見た: ${join(options.out, renamedFile.from)} → ${path}\n`)
+    }
+    for (const [from, to] of f.renames) io.stderr(`名前の変更と見た: ${path}: ${from} → ${to}\n`)
     for (const w of f.warnings) io.stderr(`警告: ${file}: ${usecase.typeName}: ${w}\n`)
     if (!inherited.has(f.fileName)) continue
     const read = readDiagramFile(f.svg)
@@ -1822,7 +1869,9 @@ function build(
       currentWarnings: [] // 呼ぶ側が入れる
     },
     files: result.files,
-    red: result.red
+    red: result.red,
+    renamedFile:
+      renamedFile === null ? null : { fileName: renamedFile.fileName, from: renamedFile.from }
   }
 }
 
@@ -1861,9 +1910,7 @@ function writeBuilt(
     writeFileSync(path, f.svg, "utf8")
     io.stdout(`作った: ${path}\n`)
   }
-  const made = new Set(b.files.map((f) => f.fileName))
-  for (const f of b.before) {
-    if (made.has(f)) continue
+  for (const f of removedFiles(b, skip)) {
     const path = join(out, f)
     unlinkSync(path)
     io.stdout(`消した: ${path}\n`)
@@ -1872,8 +1919,7 @@ function writeBuilt(
 
 /** 書き換えるものがあるか（中身の違う図、無い図、もう作らない図） */
 function builtChanges(out: string, b: Built, skip: ReadonlySet<string> = new Set()): boolean {
-  const made = new Set(b.files.map((f) => f.fileName))
-  if (b.before.some((f) => !made.has(f))) return true
+  if (removedFiles(b, skip).length > 0) return true
   return b.files.some((f) => {
     if (skip.has(f.fileName)) return false
     const path = join(out, f.fileName)
@@ -2158,8 +2204,13 @@ function check(
     const dataOf = (fileName: string): DiagramData | null =>
       baseline.find((b) => b.fileName === fileName)?.data ?? null
 
-    // 今の図の中身（visualize と同じ作り方。記号の形とエンティティの組は、今のファイルから引き継ぐ）
+    // 今の図の中身（visualize と同じ作り方。記号の形とエンティティの組は、今のファイルから引き継ぐ。図のファイルの
+    // 名前が変わるときも、update と同じに継ぐ。check は、言わない）
+    const renamedFile = renamedFileOf(files, baseline, usecase, facts)
     const result = generateDiagrams(usecase, facts, maxWidth, (part) => {
+      if (renamedFile !== null && part.fileName === renamedFile.fileName) {
+        return previousLayoutOf(renamedFile.data)
+      }
       const data = dataOf(part.fileName)
       return data !== null && data.start === part.start ? previousLayoutOf(data) : undefined
     })

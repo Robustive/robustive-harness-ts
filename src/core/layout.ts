@@ -103,6 +103,11 @@ export interface LayoutResult {
   readonly layout: Layout
   /** 横幅の上限を超えたとき、引き継いだ位置を置き直したときの、知らせ */
   readonly warnings: readonly string[]
+  /**
+   * 引き継ぐときに、名前の変更と見た記号（前の id と、新しい id。新しい id の順。SPEC 6.3 節）。
+   * 図に残ったものだけ
+   */
+  readonly renames?: readonly (readonly [string, string])[]
 }
 
 /** エンティティの組（同じ名前を共有する記号 1 つ） */
@@ -267,8 +272,9 @@ function layoutWith(diagram: Diagram, options: LayoutOptions, seed: Seed | null)
       : Number.POSITIVE_INFINITY
   const nodeById = new Map<string, DiagramNode>(diagram.nodes.map((n) => [n.id, n]))
   // 入れ替わった記号は、前の記号の位置を継ぐ（SPEC 6.3 節）
-  const previous =
+  const renamed =
     options.previous === undefined ? undefined : withRenames(diagram, options.previous)
+  const previous = renamed?.previous
   const inherit = previous !== undefined
   const notices: string[] = []
   const edges: DiagramEdge[] = []
@@ -944,7 +950,8 @@ function layoutWith(diagram: Diagram, options: LayoutOptions, seed: Seed | null)
       placementOrder: diagram.placementOrder
     },
     layout,
-    warnings
+    warnings,
+    renames: (renamed?.renames ?? []).filter(([, n]) => nodeById.has(n))
   }
 }
 

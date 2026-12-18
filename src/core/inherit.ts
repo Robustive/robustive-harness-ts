@@ -1,12 +1,41 @@
 import type { PreviousLayout } from "./data.js"
 import { compareStrings, type Diagram } from "./model.js"
 
+/** 記号の id の、コース（`control:basics/…` の `basics`、`boundary:呼び出し箇所なし@alternatives/…` の `alternatives`） */
+function courseOf(id: string): string | null {
+  const m = /(?:^[a-z]+:|@)(basics|alternatives|goals)\//.exec(id)
+  return m ? (m[1] ?? null) : null
+}
+
+/** 記号から出る線と、入る線（向こうの記号の id と、基本コースの線か） */
+interface Link {
+  readonly dir: "out" | "in"
+  readonly other: string
+  readonly basics: boolean
+}
+
+function linksOf(edges: readonly (readonly [string, string, boolean?])[]): Map<string, Link[]> {
+  const out = new Map<string, Link[]>()
+  const add = (id: string, link: Link): void => {
+    const list = out.get(id) ?? []
+    list.push(link)
+    out.set(id, list)
+  }
+  for (const [from, to, basics] of edges) {
+    if (from === to) continue
+    add(from, { dir: "out", other: to, basics: basics === true })
+    add(to, { dir: "in", other: from, basics: basics === true })
+  }
+  return out
+}
+
 /**
  * 入れ替わった記号（SPEC 6.3 節）: 今のファイルから無くなった記号と、新しい記号が、同じ種類で、つながる相手
  * （線の向こうの記号の id の組）が同じなら、同じ記号が名前を変えたものと見る。新しい id から、前の id。
  * 当てはまる組が 1 つに決まらないものは、入れない。相手が入れ替わったもの（シーンの名前を変えたときの、
  * goals の先の「（元の画面）」など）も見分けられるよう、見つかった組で、前の相手の id を読み替えて、繰り返す。
- * エンティティは見ない（コントロールの近くに置き直す）
+ * それでも決まらないもの（いくつものシーンの名前を、まとめて変えた並び）は、決まった組から、つながりをたどって
+ * 広げる（specifications/layout.md の 2.1 節）。エンティティは見ない（withRenames が、持ち主のコントロールで継ぐ）
  */
 export function renamedNodes(diagram: Diagram, previous: PreviousLayout): Map<string, string> {
   const renames = new Map<string, string>()
@@ -16,12 +45,14 @@ export function renamedNodes(diagram: Diagram, previous: PreviousLayout): Map<st
   const added = diagram.nodes
     .filter((n) => n.kind !== "entity" && !previous.nodes.has(n.id))
     .map((n) => n.id)
+    .sort(compareStrings)
   const gone = [...previous.nodes]
     .filter(([id, p]) => p.kind !== "entity" && !now.has(id))
     .map(([id]) => id)
+    .sort(compareStrings)
   if (added.length === 0 || gone.length === 0) return renames
 
-  const neighbors = (edges: readonly (readonly [string, string])[]): Map<string, Set<string>> => {
+  const neighbors = (edges: readonly (readonly [string, string, boolean?])[]) => {
     const out = new Map<string, Set<string>>()
     const link = (a: string, b: string): void => {
       const set = out.get(a) ?? new Set<string>()
@@ -35,11 +66,15 @@ export function renamedNodes(diagram: Diagram, previous: PreviousLayout): Map<st
     }
     return out
   }
-  const newNeighbors = neighbors(diagram.edges.map((e) => [e.from, e.to] as const))
+  const newEdges = diagram.edges.map((e) => [e.from, e.to, e.basics] as const)
+  const newNeighbors = neighbors(newEdges)
   const oldNeighbors = neighbors(prevEdges)
+  const newLinks = linksOf(newEdges)
+  const oldLinks = linksOf(prevEdges)
 
   // 初めは、相手の組が同じものだけ。見つからなくなったら、まだ組の決まらない、入れ替わった相手どうし
-  // （シーンの名前を変えた goals と、その先の「（元の画面）」）を、数だけ合わせて見る
+  // （シーンの名前を変えた goals と、その先の「（元の画面）」）を、数だけ合わせて見る。それでも見つからなければ、
+  // 決まった組から、つながりをたどる（向き、基本コースの線か、コースまで見る）
   let loose = false
   for (;;) {
     /** 前の id を、見つかった組で、新しい id に読み替える */
@@ -48,6 +83,7 @@ export function renamedNodes(diagram: Diagram, previous: PreviousLayout): Map<st
     const matched = new Set(renames.values())
     const openNew = new Set(added.filter((id) => !renames.has(id)))
     const openOld = new Set(gone.filter((id) => !matched.has(id)))
+    if (openNew.size === 0 || openOld.size === 0) return renames
     const keyOf = (
       kind: string,
       set: ReadonlySet<string> | undefined,
@@ -86,25 +122,120 @@ export function renamedNodes(diagram: Diagram, previous: PreviousLayout): Map<st
       loose = false
       continue
     }
-    if (loose) return renames
-    loose = true
+    if (!loose) {
+      loose = true
+      continue
+    }
+    // つながりをたどる: 決まった相手から、1 組だけ当てて、初めの見方に戻る
+    const pair = traced(openNew, openOld, forward)
+    if (pair === null) return renames
+    renames.set(pair[0], pair[1])
+    loose = false
   }
+
+  /**
+   * まとめて名前を変えたときの当て方（specifications/layout.md の 2.1 節）: 同じ種類、同じコース、組の決まった相手
+   * （読み替えたあとの id）と、その線の向き、基本コースの線か、が同じ、組の決まっていない相手の数が、向きごとに同じ。
+   * 決まった相手が 1 つも無いものは、当てない。当てはまる組が、ちょうど 1 つに決まるもののうち、新しい id の順で初めの組
+   */
+  function traced(
+    openNew: ReadonlySet<string>,
+    openOld: ReadonlySet<string>,
+    forward: ReadonlyMap<string, string>
+  ): [string, string] | null {
+    const signature = (
+      kind: string,
+      id: string,
+      links: readonly Link[] | undefined,
+      open: ReadonlySet<string>,
+      map: boolean
+    ): string | null => {
+      const known: string[] = []
+      let unknownOut = 0
+      let unknownIn = 0
+      for (const link of links ?? []) {
+        if (open.has(link.other)) {
+          if (link.dir === "out") unknownOut++
+          else unknownIn++
+          continue
+        }
+        const other = map ? (forward.get(link.other) ?? link.other) : link.other
+        known.push(`${link.dir}\t${link.basics ? "1" : "0"}\t${other}`)
+      }
+      if (known.length === 0) return null
+      return [
+        kind,
+        courseOf(id) ?? "",
+        String(unknownOut),
+        String(unknownIn),
+        ...known.sort(compareStrings)
+      ].join("\n")
+    }
+    const byNew = new Map<string, string[]>()
+    const keyOfNew = new Map<string, string>()
+    for (const id of openNew) {
+      const key = signature(now.get(id) ?? "", id, newLinks.get(id), openNew, false)
+      if (key === null) continue
+      keyOfNew.set(id, key)
+      byNew.set(key, [...(byNew.get(key) ?? []), id])
+    }
+    const byOld = new Map<string, string[]>()
+    for (const id of openOld) {
+      const kind = previous.nodes.get(id)?.kind ?? ""
+      const key = signature(kind, id, oldLinks.get(id), openOld, true)
+      if (key !== null) byOld.set(key, [...(byOld.get(key) ?? []), id])
+    }
+    // 新しい id の順（openNew は、id の順に並べてある）
+    for (const id of openNew) {
+      const key = keyOfNew.get(id)
+      if (key === undefined) continue
+      const news = byNew.get(key) ?? []
+      const olds = byOld.get(key) ?? []
+      const o = olds[0]
+      if (news.length === 1 && olds.length === 1 && o !== undefined) return [id, o]
+    }
+    return null
+  }
+}
+
+/** エンティティの id（`entity:<名前>@<コース>/<シーンの鍵>`）の、名前と、持ち主のコントロールの id */
+function entityOwnerOf(id: string): { name: string; owner: string } | null {
+  const m = /^entity:(.*?)@((?:basics|alternatives|goals)\/.*)$/.exec(id)
+  if (!m || m[1] === undefined || m[2] === undefined) return null
+  return { name: m[1], owner: `control:${m[2]}` }
+}
+
+/** 入れ替わりを読み替えた、引き継ぐ位置と、当てた組（前の id と、新しい id。新しい id の順） */
+export interface RenamedLayout {
+  readonly previous: PreviousLayout
+  readonly renames: readonly (readonly [string, string])[]
 }
 
 /**
  * 入れ替わった記号の、前の位置（升、名前の側）と、その線の文字の t を、新しい id で引けるようにした、引き継ぐ位置
- * （SPEC 6.3 節）。入れ替わりが無ければ、そのまま
+ * （SPEC 6.3 節）。エンティティは、持ち主のコントロール（id の `@` の後ろ）の組が決まったものを、新しい持ち主の id
+ * に読み替える（名前が同じもの）。入れ替わりが無ければ、そのまま
  */
-export function withRenames(diagram: Diagram, previous: PreviousLayout): PreviousLayout {
+export function withRenames(diagram: Diagram, previous: PreviousLayout): RenamedLayout {
   const renames = renamedNodes(diagram, previous)
-  if (renames.size === 0) return previous
+  if (renames.size === 0) return { previous, renames: [] }
   const back = (id: string): string => renames.get(id) ?? id
   const forward = new Map<string, string>()
   for (const [n, o] of renames) forward.set(o, n)
+  // エンティティ: 持ち主のコントロールが入れ替わったもの（読み替えた id が、前のファイルに無いときだけ）
+  const all = new Map(renames)
+  for (const id of [...previous.entities.keys()].sort(compareStrings)) {
+    const e = entityOwnerOf(id)
+    const owner = e === null ? undefined : forward.get(e.owner)
+    if (e === null || owner === undefined || !previous.nodes.has(id)) continue
+    const next = `entity:${e.name}@${owner.replace(/^control:/, "")}`
+    if (previous.nodes.has(next) || all.has(next)) continue
+    all.set(next, id)
+  }
   const nodes = new Map(previous.nodes)
   const above = new Set(previous.above)
   const sides = new Map(previous.sides)
-  for (const [n, o] of renames) {
+  for (const [n, o] of all) {
     const p = previous.nodes.get(o)
     if (!p) continue
     nodes.delete(o)
@@ -125,12 +256,15 @@ export function withRenames(diagram: Diagram, previous: PreviousLayout): Previou
     const id = `label:${edge.id}`
     if (value !== undefined && !t.has(id)) t.set(id, value)
   }
+  const entityBack = new Map<string, string>()
+  for (const [n, o] of all) if (o.startsWith("entity:")) entityBack.set(o, n)
   const entities = new Map<string, readonly string[]>()
   for (const [id, controls] of previous.entities) {
     entities.set(
-      id,
+      entityBack.get(id) ?? id,
       controls.map((c) => forward.get(c) ?? c)
     )
   }
-  return { ...previous, nodes, above, sides, t, entities }
+  const pairs = [...all].map(([n, o]) => [o, n] as const).sort((a, b) => compareStrings(a[1], b[1]))
+  return { previous: { ...previous, nodes, above, sides, t, entities }, renames: pairs }
 }

@@ -50,6 +50,8 @@ export interface DiagramFile {
   readonly svg: string
   /** 置き方の警告 */
   readonly warnings: readonly string[]
+  /** 位置を引き継ぐときに、名前の変更と見た記号（前の id と、新しい id。新しい id の順。SPEC 6.3 節） */
+  readonly renames: readonly (readonly [string, string])[]
 }
 
 export interface GenerateResult {
@@ -85,12 +87,13 @@ export function generateDiagrams(
   const files = plan.parts.map((part) => {
     const before = previousFor(part.fileName, part.start)
     const options: LayoutOptions = before ? { maxWidth, previous: before } : { maxWidth }
-    const { diagram, layout, warnings } = layoutActors(part.diagram, part.split, options)
+    const { diagram, layout, warnings, renames } = layoutActors(part.diagram, part.split, options)
     return {
       fileName: part.fileName,
       start: part.start,
       svg: renderSvg(diagram, layout, part.start),
-      warnings
+      warnings,
+      renames: renames ?? []
     }
   })
   return { files, warnings: plan.warnings, red: redScenesOf(usecase, plan) }
