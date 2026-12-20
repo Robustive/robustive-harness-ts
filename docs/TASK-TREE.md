@@ -1,6 +1,6 @@
 # TASK-TREE
 
-最終更新: 2026-12-19（シーンの名前をまとめて変えても、update が位置を引き継ぐようにした（T-8.16））
+最終更新: 2026-12-20（robustive-java の組み直しの相談に見立てを返した。Java の層は、形が固まるまで合わせない（T-8.18））
 
 状態: `[ ]` 未着手、`[~]` 進行中、`[x]` 完了、`[?]` ユーザーの確かめ待ち。節の番号は、`docs/SPEC.md` の節。作業の仕方の学びは `docs/LESSONS.md`、直ったが説明できていないことは `docs/UNRESOLVED.md` に書く（ここには溜めない）。
 
@@ -248,6 +248,9 @@
   - robustive-java の未公開の版ができた（2026-12-19。そちらの知らせ。ブランチ `feature/authorization` の `7b52e82`、作業ツリー `/Users/yusuke/Workspaces/jibunstyle/robustive-java-authorization`。文書の 8 節が正）。前の形から変わった所: 入口は `validateEntry(course, sceneName, raw, scenario)`（アクターを渡さない。手で書く `入口_<シーン>(raw)` から `actor` を外す）。`validateEntry` が終わりのシーンを返したら、権限を確かめずに成功。`unauthorized` に `throws Exception`（`NotImplementedYet` を投げられる）。順は、そちらの版 → 道具が Java の層を入れる → 試作が確かめる → そちらが main に入れる。道具の側は、決めること（下）をユーザーに伺ってから
   - robustive-java の相談と、道具の見立て（2026-12-19。返した。決めるのは、ユーザー）: 入口にアクターを渡さない形（P）が、試作の定義（入口のシーンが名義を持つ。17 のうち 7 つ）と当たった。案は P（今のまま。定義から名義を外す）、Q（権限を先にし、`validateEntry(actor, …)`。拒否の並びは `[Y]`）、R（アクターを渡し、順は今のまま。仮のゴール）。道具の見立て: 入口のシーンが名義を持つのは、ふつうの書き方（prototype-boilerplate の TS も同じ）。P の決まりは、道具が確かめられない。雛形と読み手は、Q がいちばん作りやすい。`Actor` の `kind` は、`Enum<?>` を返し、プロダクトが狭める形が作りやすい（`ActorKind` は domain の生成物。ユーザーとは、`Actor<K>` と比べている所）。`code.java.actorType` は、狭めのために残す
   - ユーザーの考え（2026-12-19。robustive-java に伝えた）: **R。`validateEntry` にアクターを渡し、ゴールを返したら、権限を確かめずに、そのゴールで終える**（捨てない。訊き直さない）。行き先は、入口（X を作れないとき）と `unauthorized`（X は作れたが、表が許さないとき）に分かれる。道具は、手で書く入口の形（`入口_<シーン>(raw, actor)`）を変えない。Q を勧めた見立てと、読み手の食い違いの話は、取り下げた。規約（`rules/java.md`）に「入口に副作用を書かない」を書く（Java の層を合わせるとき）。まだ決まっていない: `kind` の型（`Enum<?>` を狭めるか、`Actor<K>` か）
+  - robustive-java の形が固まった（2026-12-19。そちらの知らせ。未公開の版 `3209632`。文書の 10 節、D-27、D-28）: `validateEntry(actor, course, sceneName, raw, scenario)`、ゴールを返したら、権限を確かめずに、そのゴールで終える。`Actor` は `Enum<?> kind()`
+  - ユーザーの決定（2026-12-19）: 生成の抽象クラスは `authorize` を書かない（ライブラリの既定。プロダクトが上書きすれば、表との AND）。`FrontendOnlyDelegate` は `validateEntry` を書かない（だれにも「そのシーンは無い」）。権限の行き先を、シーンごとのメソッド（`権限なし_<シーン>(actor)`。生成の抽象クラスが final の `unauthorized` から振り分け、既定は null、骨組みには注釈）にするかは、前後のコードを示して、お返事待ち
+  - **robustive-java が、生成物と公開の型を組み直す向き**（2026-12-20。そちらの相談。`docs/handoff/to-robustive-harness-ts-restructure.md`。D-30〜D-36。まだ実装していない）: `R` のインスタンス、`Requirements`、`Delegates`、`usecaseFrom` の `switch`、コースの型、`register` が無くなり、シーンの型がコースの interface の中に入る（`new <Usecase>.Basics.<シーン>(`）、`UsecaseFactory` の定数 `FACTORY`、`DelegateMap`。**道具の Java の層は、形が固まるまで、合わせない**（そちらの頼み）。13 点の見立てを返した: 作れる、読める（読み手は直す。規約は書き方を 1 つに）、検査は続けられる。決めが要る所: 同じ名前のシーンを、コースをまたいで置くことを支えるか（`@next` は、名前だけで引いている）、`DelegateMap` を道具の生成物が組むか、フロントの中だけのユースケースの載せ方。権限まわりと 1 回で直す
 - [x] T-8.19 `scaffold` のラベル `[config required]` を、`[required]` に替える（ユーザー。2026-12-18。残る付く先は「振る舞いの試験の支えが無い」の 1 つで、設定の話でないため）。README の `# Registry` の例に残る、権限の表の行（やめた）も直す
 - [x] T-8.16 prototype-boilerplate が、道具を取り入れた結果と、気づき（2026-12-17。そちらの知らせ。template の `b0feba4`。push していない）
   - 結果: 主語の書き分け（52 のシーン）と `architecture: "client-server"`、`@next` 59 行（18 のユースケース）。`07b6b9d` の dist で、`check --strict` が 0（web と mobile。図 32 枚が unchanged）。定義と return の、次のシーンの食い違いは 0。振る舞いの試験の支えは、今、作っている（そちらの D-51。支えと、18 の骨組みを埋める所まで）
