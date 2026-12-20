@@ -1,6 +1,6 @@
 # TASK-TREE
 
-最終更新: 2026-12-20（robustive-java の組み直しの相談に見立てを返した。Java の層は、形が固まるまで合わせない（T-8.18））
+最終更新: 2026-12-21（robustive-java の組み直しの形（D-37〜D-44）の知らせを控え、問いに返した（T-8.18））
 
 状態: `[ ]` 未着手、`[~]` 進行中、`[x]` 完了、`[?]` ユーザーの確かめ待ち。節の番号は、`docs/SPEC.md` の節。作業の仕方の学びは `docs/LESSONS.md`、直ったが説明できていないことは `docs/UNRESOLVED.md` に書く（ここには溜めない）。
 
@@ -251,6 +251,8 @@
   - robustive-java の形が固まった（2026-12-19。そちらの知らせ。未公開の版 `3209632`。文書の 10 節、D-27、D-28）: `validateEntry(actor, course, sceneName, raw, scenario)`、ゴールを返したら、権限を確かめずに、そのゴールで終える。`Actor` は `Enum<?> kind()`
   - ユーザーの決定（2026-12-19）: 生成の抽象クラスは `authorize` を書かない（ライブラリの既定。プロダクトが上書きすれば、表との AND）。`FrontendOnlyDelegate` は `validateEntry` を書かない（だれにも「そのシーンは無い」）。権限の行き先を、シーンごとのメソッド（`権限なし_<シーン>(actor)`。生成の抽象クラスが final の `unauthorized` から振り分け、既定は null、骨組みには注釈）にするかは、前後のコードを示して、お返事待ち
   - **robustive-java が、生成物と公開の型を組み直す向き**（2026-12-20。そちらの相談。`docs/handoff/to-robustive-harness-ts-restructure.md`。D-30〜D-36。まだ実装していない）: `R` のインスタンス、`Requirements`、`Delegates`、`usecaseFrom` の `switch`、コースの型、`register` が無くなり、シーンの型がコースの interface の中に入る（`new <Usecase>.Basics.<シーン>(`）、`UsecaseFactory` の定数 `FACTORY`、`DelegateMap`。**道具の Java の層は、形が固まるまで、合わせない**（そちらの頼み）。13 点の見立てを返した: 作れる、読める（読み手は直す。規約は書き方を 1 つに）、検査は続けられる。決めが要る所: 同じ名前のシーンを、コースをまたいで置くことを支えるか（`@next` は、名前だけで引いている）、`DelegateMap` を道具の生成物が組むか、フロントの中だけのユースケースの載せ方。権限まわりと 1 回で直す
+  - robustive-java の組み直しの形が決まった（2026-12-21。そちらの知らせ。文書の 7 節、`680d304`。D-37〜D-44。**実装は、まだ。道具は、まだ始めない**）: 同じ名前のシーンを、コースをまたいで置けるようにする（D-37。規約で禁じない）。`DelegateMap` は、手で組むのと、雛形が生成する口の、両方（D-36）。フロントの中だけのユースケースは、Java に載せない（D-38。`FrontendOnlyDelegate` は要らなくなる）。一覧は `R.FACTORIES = UsecaseFactoryMap.of(…)`（D-39）。上限は `Robustive.setStepLimit`、時計の差し替えは無し（D-40）。振る舞いのメソッドから `scenario` の引数を外す（D-44。`next(to, actor)`、`validateEntry(actor, course, sceneName, raw)`、`unauthorized(actor, course, sceneName)`）。仮のアクターは `() -> ActorKind.member`（D-43）
+  - 返した（見立て。D-37 の分は、案。ユーザーの確認の前）: 道具は、Java の一覧のフロントの中だけの分を、当てにしていない。見本に、100 回を超える流れは無い。D-44 は困らない（道の文字を `FACTORY` から作る）。**案**: `@next` の頭にコースを書ける（`@next alternatives.<名前>`。同じ名前が 2 つ以上のコースにあるのに、コースの無い `@next` は誤り）。手で書くメソッドは、名前が重なるシーンだけ、コースを頭に付ける（`basics_<シーン>`、`入口_basics_<シーン>`）。TypeScript の behavior の表（鍵が名前の文字）での書き分けは、まだ確かめていない
 - [x] T-8.19 `scaffold` のラベル `[config required]` を、`[required]` に替える（ユーザー。2026-12-18。残る付く先は「振る舞いの試験の支えが無い」の 1 つで、設定の話でないため）。README の `# Registry` の例に残る、権限の表の行（やめた）も直す
 - [x] T-8.16 prototype-boilerplate が、道具を取り入れた結果と、気づき（2026-12-17。そちらの知らせ。template の `b0feba4`。push していない）
   - 結果: 主語の書き分け（52 のシーン）と `architecture: "client-server"`、`@next` 59 行（18 のユースケース）。`07b6b9d` の dist で、`check --strict` が 0（web と mobile。図 32 枚が unchanged）。定義と return の、次のシーンの食い違いは 0。振る舞いの試験の支えは、今、作っている（そちらの D-51。支えと、18 の骨組みを埋める所まで）
