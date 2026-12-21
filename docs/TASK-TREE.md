@@ -1,6 +1,6 @@
 # TASK-TREE
 
-最終更新: 2026-12-21（robustive-java の組み直しの形（D-37〜D-44）の知らせを控え、問いに返した（T-8.18））
+最終更新: 2026-12-21（Java の手で書く振る舞いを、コースごとの入れ子にし、コンストラクタで渡す、と決まった（T-8.18。decisions/041））
 
 状態: `[ ]` 未着手、`[~]` 進行中、`[x]` 完了、`[?]` ユーザーの確かめ待ち。節の番号は、`docs/SPEC.md` の節。作業の仕方の学びは `docs/LESSONS.md`、直ったが説明できていないことは `docs/UNRESOLVED.md` に書く（ここには溜めない）。
 
@@ -254,6 +254,8 @@
   - robustive-java の組み直しの形が決まった（2026-12-21。そちらの知らせ。文書の 7 節、`680d304`。D-37〜D-44。**実装は、まだ。道具は、まだ始めない**）: 同じ名前のシーンを、コースをまたいで置けるようにする（D-37。規約で禁じない）。`DelegateMap` は、手で組むのと、雛形が生成する口の、両方（D-36）。フロントの中だけのユースケースは、Java に載せない（D-38。`FrontendOnlyDelegate` は要らなくなる）。一覧は `R.FACTORIES = UsecaseFactoryMap.of(…)`（D-39）。上限は `Robustive.setStepLimit`、時計の差し替えは無し（D-40）。振る舞いのメソッドから `scenario` の引数を外す（D-44。`next(to, actor)`、`validateEntry(actor, course, sceneName, raw)`、`unauthorized(actor, course, sceneName)`）。仮のアクターは `() -> ActorKind.member`（D-43）
   - 返した（見立て。D-37 の分は、案。ユーザーの確認の前）: 道具は、Java の一覧のフロントの中だけの分を、当てにしていない。見本に、100 回を超える流れは無い。D-44 は困らない（道の文字を `FACTORY` から作る）。**案**: `@next` の頭にコースを書ける（`@next alternatives.<名前>`。同じ名前が 2 つ以上のコースにあるのに、コースの無い `@next` は誤り）。手で書くメソッドは、名前が重なるシーンだけ、コースを頭に付ける（`basics_<シーン>`、`入口_basics_<シーン>`）。TypeScript の behavior の表（鍵が名前の文字）での書き分けは、まだ確かめていない
   - robustive-java の組み直しの実装が、手元のブランチに入った（2026-12-21。そちらの知らせ。作業ツリー `/Users/yusuke/Workspaces/jibunstyle/robustive-java-restructure`、ブランチ `feature/restructure`、`2c04a87`。push していない。形の正は、そこの `docs/specifications/robustive-flow.md` と `examples/consumer/`。同じ名前のシーンの例は `src/test/java/io/github/robustive/sample/RelayUsecase.java`）。手本（`R`、`Delegates`、シーンの型、振る舞いの抽象クラス）を読み、雛形の側で合わない所は、見当たらなかった。**雛形を直し始めるのは、ユーザーの指示を待つ**（そちらの頼み。まだ人の目を通していない）
+  - robustive-ts（`ebc0afc`。D-26、D-27）と robustive-java（D-46〜D-49）に、流すときの動きの変更が入った（2026-12-21。終わった Usecase をもう一度流すと誤り、包む口は `recursive` をちょうど 1 回）。道具の作るコード、規約の文、見本の試験（Java は 3 か所。どれも、その場で作って 1 回だけ流す）に、当たる所は無い（コードを読んで確かめ、両方に返した。流してはいない）
+  - **ユーザーの決定（2026-12-21。decisions/041）**: Java の手で書くメソッドは、コースごとの入れ子の interface（`Basics`、`Alternatives`）に入れ、生成の抽象クラスが、コンストラクタで受け取って `public final` の欄に持つ（`basics.<シーン>(s, actor)`。カッコ無し）。権限の行き先は、同じ入れ子の `default` メソッド（`権限なし_<シーン>(actor)`。既定は null）。前の案（重なるシーンだけ頭にコース）は、取り下げ。小さな写しを JDK 25 でコンパイルして流した（JDK は `/opt/homebrew/opt/openjdk@25/bin/`）。まだ決まっていない: 定義の `@next` にコースを書く書き方。実装は、ユーザーの指示を待つ
 - [x] T-8.19 `scaffold` のラベル `[config required]` を、`[required]` に替える（ユーザー。2026-12-18。残る付く先は「振る舞いの試験の支えが無い」の 1 つで、設定の話でないため）。README の `# Registry` の例に残る、権限の表の行（やめた）も直す
 - [x] T-8.16 prototype-boilerplate が、道具を取り入れた結果と、気づき（2026-12-17。そちらの知らせ。template の `b0feba4`。push していない）
   - 結果: 主語の書き分け（52 のシーン）と `architecture: "client-server"`、`@next` 59 行（18 のユースケース）。`07b6b9d` の dist で、`check --strict` が 0（web と mobile。図 32 枚が unchanged）。定義と return の、次のシーンの食い違いは 0。振る舞いの試験の支えは、今、作っている（そちらの D-51。支えと、18 の骨組みを埋める所まで）

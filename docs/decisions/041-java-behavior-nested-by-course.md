@@ -1,0 +1,77 @@
+# 041 Java の手で書く振る舞いを、コースごとの入れ子にし、コンストラクタで渡す
+
+- 日付: 2026-12-21
+- SPEC: 8.7 節（Java の層を、robustive-java の組み直しに合わせるときに、この決定で書き直す。今の SPEC と道具は、まだ前の形）
+
+## きっかけ
+
+robustive-java の組み直し（そちらの D-30〜D-45）で、シーンの型がコースの interface の中に入り（`BorrowBook.Basics.<シーン>`）、同じ名前のシーンを、コースをまたいで置けるようになった（D-37）。今の生成の抽象クラス（`<Usecase>BehaviorBase`）は、手で書くメソッドを、シーンの名前のまま平らに並べるので、同じ名前のシーンが 2 つのコースにあると、名前がぶつかる（入口のメソッドは、引数も同じ）。権限で断られたときの行き先を書く所も、要る。
+
+## 決めたこと（ユーザー）
+
+1. **手で書くメソッドは、コースごとの入れ子の interface（`Basics`、`Alternatives`）に入れる。** メソッドの名前は、シーンの名前そのまま。入口は `入口_<シーン>`。
+2. **生成の抽象クラスは、コースごとの中身を、コンストラクタで受け取り、`public final` の欄（`basics`、`alternatives`）に持つ。** 呼ぶ所にカッコが無い（`basics.<シーン>(s, actor)`）。
+3. **権限で断られたときの行き先は、同じ入れ子の `default` メソッド（`権限なし_<シーン>(actor)`。既定は null）。** 書きたいシーンだけ、上書きする。骨組みには、注釈で出す。
+
+```java
+// 道具が毎回作る
+public abstract class BorrowBookBehaviorBase implements ScenarioDelegate<BorrowBook, ResponseDirective> {
+  public interface Basics {
+    Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する(
+        BorrowBook.Basics.バックエンドは貸し出しを記録する scene, Actor actor);
+    BorrowBook 入口_バックエンドは貸し出しを記録する(Actor actor, RawValues raw);
+    default Context<BorrowBook, ResponseDirective> 権限なし_バックエンドは貸し出しを記録する(Actor actor) {
+      return null;
+    }
+  }
+
+  public interface Alternatives { … }
+
+  public final Basics basics;
+  public final Alternatives alternatives;
+
+  protected BorrowBookBehaviorBase(Basics basics, Alternatives alternatives) { … } // null は断る
+
+  @Override
+  public final Context<BorrowBook, ResponseDirective> next(BorrowBook to, Actor actor) {
+    return switch (to) {
+      case BorrowBook.Basics.バックエンドは貸し出しを記録する s -> basics.バックエンドは貸し出しを記録する(s, actor);
+      …
+    };
+  }
+}
+
+// 人が書く（道具は、無いときだけ骨組みを作る）
+public class BorrowBookBehavior extends BorrowBookBehaviorBase {
+  public BorrowBookBehavior(Deps deps) {
+    super(new Basics(deps), new Alternatives(deps));
+  }
+
+  static final class Basics implements BorrowBookBehaviorBase.Basics {
+    private final Deps deps;
+    Basics(Deps deps) { this.deps = deps; }
+    @Override public Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する(…) { … }
+    @Override public BorrowBook 入口_バックエンドは貸し出しを記録する(Actor actor, RawValues raw) { … }
+  }
+
+  static final class Alternatives implements BorrowBookBehaviorBase.Alternatives { … }
+}
+```
+
+## 比べた案
+
+- **名前のぶつかりの避け方**: (A) 重なるシーンだけ、メソッドの頭にコースを付ける（`basics_<シーン>`、`入口_basics_<シーン>`）。(B) コースごとの入れ子。(C) 同じ名前のまま、引数の型の違いで書き分ける（オーバーロード）。A は、手で書く量が今と同じだが、「重なるときだけ名前が変わる」例外が残る。C は、入口の引数が同じ `(Actor, RawValues)` なので、入口だけ頭が要る。B は、名前の決まりが要らず、シーンの型（`BorrowBook.Basics.…`）と、TypeScript の behavior の表（`basics: {…}`）と、同じ形になる。どのユースケースも入れ子が 1 段増えるが、組み直しで手書きはどのみち書き直す。B を選ぶ。
+- **中身の受け取り方**: (1) 抽象メソッド（`protected abstract Basics basics()`。呼ぶ所は `basics().…`）。(2) コンストラクタで受け取り、欄に持つ。(3) 欄に持つが、作る所だけ抽象メソッド（`newBasics()`。手書きの入れ子が、外の `deps` をじかに使える）。1 と 3 は、カッコの付いた決まり文句が手書きに残る。3 は、抽象クラスのコンストラクタが、子のメソッドを呼ぶ。2 は、`deps` をコースごとのクラスに渡す手間があるが、骨組みは道具が作る。渡し忘れは、コンパイルで止まる。2 を選ぶ（ユーザー: `basics()` のカッコを無くしたい。`R` が、型と static な口だけで `R.Messaging.AssignPredictions.Basics.確認する("x")` と書けるのと、同じ見た目に）。
+
+## 確かめたこと
+
+ライブラリを使わない小さな写し（型は仮のもの。1 ファイル）で、1、2、3 の受け取り方を、JDK 25 でコンパイルして流した（`-Xlint:all` で警告なし）。同じ名前のシーンが 2 つのコースにあっても、ぶつからない。`next` の `switch` が、シーンの型で分かれる。`default` の行き先は、書かなければ null。robustive-java の本物の型と合わせたコンパイルは、実装のときに行う。
+
+## 案として決めた所
+
+- シーンの無いコースの interface と、コンストラクタの引数は、作らない（alternatives にシーンが無ければ、`Alternatives` は無い）。goals は、次のシーンが無いので、入れ子を作らない。
+- 権限の行き先（`権限なし_<シーン>`）を作るのは、入口のあるシーン（バックエンドが外から受けるシーン）だけ。
+
+## まだ決まっていない所
+
+- 定義の `@next` に、コースを書く書き方（案: `@next alternatives.<名前>`。同じ名前が 2 つ以上のコースにあるのに、コースの無い `@next` は誤り）。
