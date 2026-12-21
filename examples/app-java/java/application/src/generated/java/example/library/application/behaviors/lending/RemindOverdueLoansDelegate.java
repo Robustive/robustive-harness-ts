@@ -43,7 +43,10 @@ public final class RemindOverdueLoansDelegate
         throws Exception;
   }
 
-  /** 入口（外から来た、まだ確かめていない値から、始めのシーンを作る）。コースごと */
+  /**
+   * 入口（外から来た、まだ確かめていない値から、始めのシーンを作る）。コースごと。
+   * 入口は、来た値の形のチェックだけ（アクターも口の束も使わない。規約の決まり 9）。
+   */
   public static final class Endpoints {
 
     /** basics の入口 */

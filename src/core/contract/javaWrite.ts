@@ -1411,7 +1411,10 @@ function writeDelegate(
     // 入口
     lines.push(
       "",
-      "  /** 入口（外から来た、まだ確かめていない値から、始めのシーンを作る）。コースごと */",
+      "  /**",
+      "   * 入口（外から来た、まだ確かめていない値から、始めのシーンを作る）。コースごと。",
+      "   * 入口は、来た値の形のチェックだけ（アクターも口の束も使わない。規約の決まり 9）。",
+      "   */",
       "  public static final class Endpoints {"
     )
     for (const course of entryCourses) {
@@ -2036,7 +2039,8 @@ function writeBehaviorSkeleton(
           body.push(
             "            @Override",
             ...methodHeader("            ", `public ${ctx} ${entry.scene}`, `${reader} raw`, ""),
-            // 入口は、入口のシーンそのものへ進む
+            // 入口は、入口のシーンそのものへ進む。その前に、入口の責務を 1 行（規約の決まり 9）
+            "              // 入口は、来た値の形のチェックだけ（アクターも deps も使わない。規約の決まり 9）",
             ...comment("              ", [refOf(entry.scene, course)]),
             ...notImplementedLines(
               "              ",

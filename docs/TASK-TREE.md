@@ -1,6 +1,6 @@
 # TASK-TREE
 
-最終更新: 2026-12-21（Java の層を、robustive-java の組み直しの形と、権限（static authorizations）に合わせた（T-8.18））
+最終更新: 2026-12-21（Java の入口の責務を、形のチェックだけにする、と決まった（T-8.18））
 
 状態: `[ ]` 未着手、`[~]` 進行中、`[x]` 完了、`[?]` ユーザーの確かめ待ち。節の番号は、`docs/SPEC.md` の節。作業の仕方の学びは `docs/LESSONS.md`、直ったが説明できていないことは `docs/UNRESOLVED.md` に書く（ここには溜めない）。
 
@@ -261,7 +261,8 @@
   - **ユーザーの決定（2026-12-21。decisions/041 の追記「改めた形」。前の「コンストラクタで渡す」「`権限なし_<シーン>`」「`入口_<シーン>`」を置き換える）**: Java の手で書く振る舞いを、Inspector の behavior の書き方に寄せる。手書きは、継がないクラスで、コンストラクタが `(Deps, Actor)`。欄は `endpoints`、`unauthorized`、`basics`、`alternatives`（中は、その場で書くクラス。外の助けを使える）。メソッドの名前は、シーンの名前そのまま。引数は、シーンの項目。道具の作るクラス（`<Usecase>Delegate`）が、手書きの欄を名前で読む。小さな写しを JDK 25 でコンパイルして流した。実装は、ユーザーの指示を待つ
   - ユーザーの指示（2026-12-21）: Java の層を、始めてよい。仕様を先に書いた（SPEC 4.11 節、8.7 節。`specifications/scaffold-java.md` の 2 節、6 節）。調べもの（サブエージェント 2 つ。読むだけ）: robustive-java の組み直しの版の公開の型（jar は `robustive-java-restructure/build/libs/robustive-java-0.1.0-SNAPSHOT.jar`。先方の手本は、まだ前の形）、道具の Java の層の地図（シーンを名前だけで見分けている所は、`diagram.ts`、`nextScenes.ts`、`behaviorSpec.ts`、`javaBehavior.ts`、中立の形）
   - [x] 実装（サブエージェント 2 段。メインが、差分を読み、試験 758 件・lint・型の検査・見本の作り直し（図に差分なし）・3 つの見本の `check`（0）を流し、見本の Java（生成物、手書き、試験 7 件）を、robustive-java の組み直しの jar と合わせて `javac -Xlint:all`（誤りと警告 0）でコンパイルして流した）: 中立の形（`authorizations`、版 6。`usecaseAuthorization.ts` は読まない）、生成物（`<Usecase>Usecase`、`<Usecase>Authorizer`、`R`、`<Usecase>Delegate`、`BehaviorDelegates`）、骨組み、読み手（4 つの欄の、その場で書くクラスの中のメソッド。`new <Usecase>.<コース>.<シーン>(`）、見本、規約の文（決まり 10 個）、README。サブエージェントが流したと言い、メインは流していないもの: 骨組みのまま、`actorType` を書いた設定、同じ名前のユースケースが 2 つのドメインにある形、権限の行き先を書いた形のコンパイルと実行。読めなかった式の文が変わった（「ユースケースとコースの名前が無い」など。前の文で基準を持つプロダクトでは、resolved と regressed が 1 件ずつ出る）
-  - [ ] 決めること（ユーザー）: 規約の決まり 9 の「入口が、データを引いてゴールを返さない」（Inspector の behavior は、入口で、組織のメンバーかを引いて 404 を返している。寄せるなら、外す）
+  - **ユーザーの決定（2026-12-21）**: 入口（`endpoints` の欄のメソッド）の責務は、来た値の形のチェックだけ。アクターを見ない、名義を足さない、データを引かない、副作用を書かない。名義と権限は、同じ名前のシーンの本体（Inspector の決定 838、839 の形。Inspector と prototype-boilerplate のセッションに訊いて確かめた。Inspector の main は前の決まりのままで、新しい形はブランチ `trial/robustive-1.5.0`。prototype-boilerplate も合わせた、とユーザー）。SPEC 8.7 節、規約の決まり 9
+  - [x] 実装（サブエージェント。メインが、試験 758 件・lint・型の検査・見本の作り直し（図に差分なし）・3 つの見本の `check`（0）と、見本の Java のコンパイル（誤りと警告 0）と試験 7 件を流した）: 規約の決まり 9 と例、見本（入口のシーン `バックエンドは貸し出しを記録する` から `memberId` を外し、シーンの本体でアクターから取る）、骨組みの入口の注釈。残り: 形が悪いときのゴールは、見本の定義に足していない（例外で止める）
   - [ ] 別の作業（Java の層のあと）: 同じ名前のシーンを、道具の全部（図、`check`、TypeScript の雛形、定義の `@next` にコースを書く書き方）で扱う。それまで、言語をまたぐユースケースでは、今までどおり誤り
 - [x] T-8.19 `scaffold` のラベル `[config required]` を、`[required]` に替える（ユーザー。2026-12-18。残る付く先は「振る舞いの試験の支えが無い」の 1 つで、設定の話でないため）。README の `# Registry` の例に残る、権限の表の行（やめた）も直す
 - [x] T-8.16 prototype-boilerplate が、道具を取り入れた結果と、気づき（2026-12-17。そちらの知らせ。template の `b0feba4`。push していない）

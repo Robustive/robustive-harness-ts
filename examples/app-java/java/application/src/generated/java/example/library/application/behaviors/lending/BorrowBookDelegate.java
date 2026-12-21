@@ -31,8 +31,7 @@ public final class BorrowBookDelegate implements ScenarioDelegate<BorrowBook, Re
   /** basics の、バックエンドのシーン（引数は、シーンの項目） */
   public interface Basics {
     /** basics: バックエンドは貸し出しを記録する */
-    Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する(BookId bookId, MemberId memberId)
-        throws Exception;
+    Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する(BookId bookId) throws Exception;
   }
 
   /** alternatives の、バックエンドのシーン（引数は、シーンの項目） */
@@ -42,7 +41,10 @@ public final class BorrowBookDelegate implements ScenarioDelegate<BorrowBook, Re
         BookId bookId, MemberId memberId, Availability availability) throws Exception;
   }
 
-  /** 入口（外から来た、まだ確かめていない値から、始めのシーンを作る）。コースごと */
+  /**
+   * 入口（外から来た、まだ確かめていない値から、始めのシーンを作る）。コースごと。
+   * 入口は、来た値の形のチェックだけ（アクターも口の束も使わない。規約の決まり 9）。
+   */
   public static final class Endpoints {
 
     /** basics の入口 */
@@ -166,8 +168,7 @@ public final class BorrowBookDelegate implements ScenarioDelegate<BorrowBook, Re
     return switch (to.scene()) {
       case BorrowBook.Basics.ユーザは本を借りる s ->
           throw new ShouldNotRunHere(Usecase.pathOf(DOMAIN, USECASE, s));
-      case BorrowBook.Basics.バックエンドは貸し出しを記録する s ->
-          of(actor).basics.バックエンドは貸し出しを記録する(s.bookId(), s.memberId());
+      case BorrowBook.Basics.バックエンドは貸し出しを記録する s -> of(actor).basics.バックエンドは貸し出しを記録する(s.bookId());
       case BorrowBook.Alternatives.貸し出し中の場合_バックエンドは予約を受け付ける s ->
           of(actor).alternatives.貸し出し中の場合_バックエンドは予約を受け付ける(
               s.bookId(), s.memberId(), s.availability());

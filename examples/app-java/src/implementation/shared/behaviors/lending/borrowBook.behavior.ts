@@ -40,7 +40,7 @@ export function createBorrowBookBehavior(
 
   return (_actor: Actor, scenario: Scenario<BorrowBookScenes>) => ({
     [B.ユーザは本を借りる]: () =>
-      scenario.just(scenario.basics.バックエンドは貸し出しを記録する({ bookId: "", memberId: "" })),
+      scenario.just(scenario.basics.バックエンドは貸し出しを記録する({ bookId: "" })),
     [B.バックエンドは貸し出しを記録する]: onBackend,
     [A.貸し出し中の場合_バックエンドは予約を受け付ける]: onBackend,
     endpoints: {

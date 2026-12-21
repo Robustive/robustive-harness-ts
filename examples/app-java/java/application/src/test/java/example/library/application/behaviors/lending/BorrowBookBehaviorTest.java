@@ -105,7 +105,7 @@ class BorrowBookBehaviorTest {
   void シーンから流しても_同じ() {
     var result =
         run(
-            R.Lending.BorrowBook.Basics.バックエンドは貸し出しを記録する(BOOK, MEMBER),
+            R.Lending.BorrowBook.Basics.バックエンドは貸し出しを記録する(BOOK),
             delegates(new Availability.onShelf("A-1")),
             MEMBER_ACTOR);
     assertThat(lastScene(result))

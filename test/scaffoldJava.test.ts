@@ -309,6 +309,7 @@ describe("骨組みに、次のシーンを、注釈で書いておく（scaffol
     expect(borrow).toContain(
       [
         "                入口の値_バックエンドは貸し出しを記録する raw) {",
+        "              // 入口は、来た値の形のチェックだけ（アクターも deps も使わない。規約の決まり 9）",
         "              // 次のシーン:",
         "              //   return just(new BorrowBook.Basics.バックエンドは貸し出しを記録する(…));",
         '              throw new NotImplementedYet("lending.borrowBook.endpoints.basics.バックエンドは貸し出しを記録する");'
@@ -316,7 +317,7 @@ describe("骨組みに、次のシーンを、注釈で書いておく（scaffol
     )
     expect(borrow).toContain(
       [
-        "            BookId bookId, MemberId memberId) {",
+        "        public Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する(BookId bookId) {",
         "          // 次のシーン（条件を書いて、どれかへ進む）:",
         "          //   return just(new BorrowBook.Alternatives.貸し出し中の場合_バックエンドは予約を受け付ける(…));",
         "          //   return just(new BorrowBook.Goals.フロントエンドは貸し出しを表示する(…));",
@@ -668,7 +669,7 @@ describe("シーンの型と FACTORY、R（scaffold-java.md の 6.1、6.3）", (
     )
     expect(text).toContain("    sealed interface Goals extends BorrowBook, Scenes.Goal {\n")
     expect(text).toContain(
-      "      record バックエンドは貸し出しを記録する(BookId bookId, MemberId memberId) implements Basics {}\n"
+      "      record バックエンドは貸し出しを記録する(BookId bookId) implements Basics {}\n"
     )
     // フロントのシーンにも、goals にも、口を置く
     expect(text).toContain(
@@ -798,12 +799,19 @@ describe("振る舞いをつなぐクラス <Usecase>Delegate（scaffold-java.md
       [
         "  public interface Basics {",
         "    /** basics: バックエンドは貸し出しを記録する */",
-        "    Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する(BookId bookId, MemberId memberId)",
-        "        throws Exception;",
+        "    Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する(BookId bookId) throws Exception;",
         "  }"
       ].join("\n")
     )
-    expect(text).toContain("  public static final class Endpoints {\n")
+    expect(text).toContain(
+      [
+        "  /**",
+        "   * 入口（外から来た、まだ確かめていない値から、始めのシーンを作る）。コースごと。",
+        "   * 入口は、来た値の形のチェックだけ（アクターも口の束も使わない。規約の決まり 9）。",
+        "   */",
+        "  public static final class Endpoints {"
+      ].join("\n")
+    )
     expect(text).toContain("  public static final class Unauthorized {\n")
     expect(text).toContain(
       [
@@ -829,8 +837,7 @@ describe("振る舞いをつなぐクラス <Usecase>Delegate（scaffold-java.md
       [
         "      case BorrowBook.Basics.ユーザは本を借りる s ->",
         "          throw new ShouldNotRunHere(Usecase.pathOf(DOMAIN, USECASE, s));",
-        "      case BorrowBook.Basics.バックエンドは貸し出しを記録する s ->",
-        "          of(actor).basics.バックエンドは貸し出しを記録する(s.bookId(), s.memberId());"
+        "      case BorrowBook.Basics.バックエンドは貸し出しを記録する s -> of(actor).basics.バックエンドは貸し出しを記録する(s.bookId());"
       ].join("\n")
     )
     expect(text).toContain(

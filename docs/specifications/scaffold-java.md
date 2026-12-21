@@ -481,6 +481,7 @@ public final class BorrowBookBehavior {
             @Override
             public Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する(
                 入口の値_バックエンドは貸し出しを記録する raw) {
+              // 入口は、来た値の形のチェックだけ（アクターも deps も使わない。規約の決まり 9）
               // 次のシーン:
               //   return just(new BorrowBook.Basics.バックエンドは貸し出しを記録する(…));
               throw new NotImplementedYet("lending.borrowBook.endpoints.basics.バックエンドは貸し出しを記録する");
@@ -497,8 +498,7 @@ public final class BorrowBookBehavior {
   public final Basics basics =
       new Basics() {
         @Override
-        public Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する(
-            BookId bookId, MemberId memberId) {
+        public Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する(BookId bookId) {
           // 次のシーン（条件を書いて、どれかへ進む）:
           //   return just(new BorrowBook.Goals.フロントエンドは貸し出しを表示する(…));
           //   return just(new BorrowBook.Alternatives.貸し出し中の場合_バックエンドは予約を受け付ける(…));
@@ -512,7 +512,7 @@ public final class BorrowBookBehavior {
 - クラスの javadoc に、注意を 1 つ書く: 欄の初期化は、コンストラクタの本体より先に走る。`deps` と `actor` は、メソッドの中で使う（欄の初期化の式の中で、じかに読むと null）。
 - 欄の並びは、`endpoints`、`unauthorized`、`basics`、`alternatives`（無いものは、書かない）。欄の型（`Endpoints`、`Unauthorized`、`Basics`、`Alternatives`）と、入口の値の読み手は、`<Usecase>Delegate` の入れ子の型を、読み込んで書く。`just` などは、static に読み込む。シーンの型は、いつも `<Usecase>.<コース>.<シーン>` と書く（コースの型を、読み込まない。欄の型の `Basics` と、名前が同じなので）。
 - どのメソッドも `@Override` と、印（5 節）: シーンのメソッドは `throw new NotImplementedYet("<ドメイン>.<ユースケース>.<コース>.<シーン>")`、入口のメソッドは `throw new NotImplementedYet("<ドメイン>.<ユースケース>.endpoints.<コース>.<シーン>")`。権限の行き先には、印を置かない（書かなくてよいので）。
-- **次のシーンを、注釈で書いておく**（ユーザーの決定。2026-12-17。TypeScript の雛形と同じ決まり。`scaffold-typescript.md` の 1 節）: シーンのメソッドの、印の行の前に、進む先を、コードの形の注釈で並べる（`// 次のシーン:` か `// 次のシーン（条件を書いて、どれかへ進む）:` のあとに、`//   return just(new <Usecase>.<コース>.<シーン>(…));`。行き先が値を受けなければ `()`）。進む先は、定義だけから。入口のメソッドは、入口のシーンそのものへ進むので、その 1 行。
+- **次のシーンを、注釈で書いておく**（ユーザーの決定。2026-12-17。TypeScript の雛形と同じ決まり。`scaffold-typescript.md` の 1 節）: シーンのメソッドの、印の行の前に、進む先を、コードの形の注釈で並べる（`// 次のシーン:` か `// 次のシーン（条件を書いて、どれかへ進む）:` のあとに、`//   return just(new <Usecase>.<コース>.<シーン>(…));`。行き先が値を受けなければ `()`）。進む先は、定義だけから。入口のメソッドは、入口のシーンそのものへ進むので、その 1 行。入口のメソッドには、その前に、入口の責務の注釈を 1 行書く: `// 入口は、来た値の形のチェックだけ（アクターも deps も使わない。規約の決まり 9）`（`rules/java.md` の決まり 9）。
 - **権限で断られたときの行き先の注釈**（TypeScript の雛形と同じ決まり。`scaffold-typescript.md` の 1 節）: `unauthorized` の欄の前に、入口のあるシーンのうち、定義の `static authorizations` の並びにあり、定義にゴールへの線があるものごとに、上書きの形を注釈で書く（候補は、そのシーンから進めるゴールの全部）。載せるものが無ければ、注釈は書かない（欄は、書く）。
 - **試験の骨組み**: 初めの入口のメソッドを直に呼ぶと `NotImplementedYet` になることを確かめる試験 1 つ（振る舞いを書くと落ちるので、そのときに本物の試験に書き換える）: `new <Usecase>Behavior(new <Usecase>Behavior.Deps(), null).endpoints.<コース>.<シーン>(new Endpoints.<コース>.入口の値_<シーン>(RawValues.empty()))`（アクターは null。骨組みは、アクターに触る前に投げる。`actorType` を書いても、同じ形）。入口がまだ無ければ、流せる所が無いことを注釈で言う。
 

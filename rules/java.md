@@ -35,7 +35,7 @@
 | 6 | 手伝いは、外のクラスのメソッドで書く（4 つの欄のほかのフィールドや、ラムダのフィールドに置かない） | 読めなかった式 |
 | 7 | 雛形のガワ（`throw new NotImplementedYet("…")`）は、次のシーンへの return に書き換える。return の行き先は、定義の `@next` に合わせる。印の文字は、書き換えるまで、形を変えない | `check` が数える印、`check` が落とす、次のシーンの食い違い |
 | 8 | 手で書く振る舞いは、`Deps` を 1 つと、アクターを受けて作る（コンストラクタは `(Deps deps, Actor actor)`） | Java のコンパイル（生成の `BehaviorDelegates` が、この形で作る） |
-| 9 | 入口の責務は、来た値の型の検査だけ。副作用を書かない。データを引かない | 文だけ |
+| 9 | 入口の責務は、来た値の形のチェックだけ（アクターも `deps` も使わない）。名義を取る、データを引く、権限を確かめるのは、同じ名前のシーンの本体 | 文だけ |
 | 10 | `deps` と `actor` は、メソッドの中で使う（欄の初期化の式の中で、じかに読まない） | 文だけ |
 
 「読めなかった式」は、`visualize`、`update`、`check` の終わりに出る、「読めなかった、シーンを作る式」の一覧。1 件に、ファイルと行、作っているシーン、理由、直し方が出る。Java の理由は、次の 4 つ。
@@ -789,23 +789,54 @@ public final class BookRoomBehavior {
 
 Java のコンパイル（生成の `BehaviorDelegates`）。
 
-## 9. 入口の責務は、来た値の型の検査だけ
+## 9. 入口の責務は、来た値の形のチェックだけ
 
 ### 理由
 
-入口のメソッド（`endpoints` の欄。実行の仕組みの `validateEntry` が呼ぶ）の責務は、来た値（`RawValues`）の型の検査だけ。値を読み、型が合えば、入るシーンを作る。実行の仕組みは、入口を、権限の確かめより先に、だれに対しても呼ぶ。入口がゴールを返すと、権限を確かめずに、そのゴールで終わる。
+入口のメソッド（`endpoints` の欄。実行の仕組みの `validateEntry` が呼ぶ）の責務は、来た値（`RawValues`）の形のチェックだけ。型、長さ、id の形、列挙の値など、送られた値だけで決まることを確かめ、通れば、同じ名前のシーン（入口のシーン）を作って進む。
 
-- 入口で、データを書かない、送らない（副作用を書かない）。データを引かない（口の束 `deps` を、使わない）。どちらも、シーンの処理の中に書く。
-- 入口が返してよいゴールは、来た値の型が合わないときのものだけ（値が無い、形が違う、など）。
-- 権限で断られたときの行き先は、入口でなく、`unauthorized` の欄に書く（決まり 1）。
+- 役割を 1 つにする（`validateEntry` の名前のとおり）。実行の仕組みは、入口を、権限の確かめより先に、だれに対しても呼ぶ。入口でデータを引くと、権限を確かめる前に、だれにでも、中身が漏れる。入口がゴールを返すと、権限を確かめずに、そのゴールで終わる。
+- サーバーの中から、シーンを直に始める道（`R.<ドメイン>.<ユースケース>.<コース>.<シーン>(…)`。入口を通らない）もある。名義を取る所と、権限を確かめる所を、シーンの本体に置けば、どちらの道でも、飛ばない。
+
+入口に書かないもの:
+
+- アクターを見ること（`actor` を使わない）。名義（会員の id など）を、シーンに足すこと。入口のシーンは、名義も、確かめた証拠も、項目に持たない（外から来た値だけを持つ）。
+- データを引くこと（口の束 `deps` を使わない）。データを書く、送るなどの副作用。
+
+入口がゴールを返すのは、来た値の形が悪いときだけ（入力エラーのゴールなど）。未サインインや、権限で断られたときの行き先は、入口が返さず、`unauthorized` の欄に書く（決まり 1）。形が悪いときのゴールが定義に無ければ、例外で止めてよい（`raw.bookId().orElseThrow()`）。
+
+同じ名前のシーンの本体（`basics`／`alternatives` の欄のメソッド）が、アクターから名義を取り、データを引いて権限を確かめ、読み書きする。
 
 ### よい例
 
 決まり 1 の例（入口は、値が読めなければ `noRoom` へ。読めれば、入るシーンを作るだけ。空きを確かめるのは、シーンのメソッド）。
 
+入口のシーンに、名義の項目を持たせず、シーンの本体で、アクターから取る（決まり 1 の例の口に、アクターから会員の id を引く口 `members` と、予約する人を受ける `reserve` を足したとして）。
+
+```java
+          new Endpoints.Basics() {
+            @Override
+            public Context<BookRoom, ResponseDirective> バックエンドは空きを確かめる(
+                入口の値_バックエンドは空きを確かめる raw) {
+              String roomId = raw.roomId().orElseThrow();
+              String slot = raw.slot().orElseThrow();
+              return just(new BookRoom.Basics.バックエンドは空きを確かめる(roomId, slot));
+            }
+          }
+
+  // シーンの本体（basics の欄）
+        @Override
+        public Context<BookRoom, ResponseDirective> 空いている場合_バックエンドは予約を記録する(
+            String roomId, String slot) {
+          String memberId = deps.members().memberIdOf(actor);
+          String reservationId = deps.rooms().reserve(roomId, slot, memberId);
+          return just(new BookRoom.Goals.フロントエンドは予約の完了を表示する(reservationId));
+        }
+```
+
 ### 悪い例
 
-入口で、データを引いて、ゴールを返す（権限を確かめる前に、だれにでも、部屋の空きが分かる）。
+(a) 入口で、データを引いて、ゴールを返す（権限を確かめる前に、だれにでも、部屋の空きが分かる）。
 
 ```java
           new Endpoints.Basics() {
@@ -818,6 +849,21 @@ Java のコンパイル（生成の `BehaviorDelegates`）。
                 return just(new BookRoom.Alternatives.埋まっている場合_バックエンドは空いている部屋を探す(slot));
               }
               return just(new BookRoom.Basics.バックエンドは空きを確かめる(roomId, slot));
+            }
+          }
+```
+
+(b) 入口で、アクターから名義を取って、入口のシーンに足す（入口のシーンに、外から来ない項目 `memberId` を足したとして。サーバーの中から、シーンを直に始めると、名義を、呼ぶ側が好きに渡せる。シーンの本体は、渡された名義を信じるしかない）。
+
+```java
+          new Endpoints.Basics() {
+            @Override
+            public Context<BookRoom, ResponseDirective> バックエンドは空きを確かめる(
+                入口の値_バックエンドは空きを確かめる raw) {
+              String roomId = raw.roomId().orElseThrow();
+              String slot = raw.slot().orElseThrow();
+              String memberId = deps.members().memberIdOf(actor);
+              return just(new BookRoom.Basics.バックエンドは空きを確かめる(roomId, slot, memberId));
             }
           }
 ```

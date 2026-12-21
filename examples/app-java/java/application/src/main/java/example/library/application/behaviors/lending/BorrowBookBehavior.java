@@ -25,7 +25,8 @@ import java.util.Objects;
  * <p>注意: 欄の初期化は、コンストラクタの本体より先に走る。{@code deps} と {@code actor} は、メソッドの中で使う
  * （欄の初期化の式の中で、じかに読むと null）。
  *
- * <p>棚にあれば、貸し出しを記録して、貸し出しを返す。貸し出し中なら、予約を受け付けて、予約の順番を返す。
+ * <p>入口は、来た値（本の id）の形を確かめて、入るシーンを作るだけ。会員の id は、シーンの本体で、アクターから取る。
+ * 棚にあれば、貸し出しを記録して、貸し出しを返す。貸し出し中なら、予約を受け付けて、予約の順番を返す。
  */
 public final class BorrowBookBehavior {
 
@@ -70,9 +71,9 @@ public final class BorrowBookBehavior {
             @Override
             public Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する(
                 入口の値_バックエンドは貸し出しを記録する raw) {
+              // 入口は、来た値の形のチェックだけ（アクターも deps も使わない。会員の id は、シーンの本体で取る）
               BookId bookId = new BookId(raw.bookId().orElseThrow());
-              MemberId memberId = deps.members().memberIdOf(actor);
-              return just(new BorrowBook.Basics.バックエンドは貸し出しを記録する(bookId, memberId));
+              return just(new BorrowBook.Basics.バックエンドは貸し出しを記録する(bookId));
             }
           });
 
@@ -81,8 +82,8 @@ public final class BorrowBookBehavior {
   public final Basics basics =
       new Basics() {
         @Override
-        public Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する(
-            BookId bookId, MemberId memberId) {
+        public Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する(BookId bookId) {
+          MemberId memberId = deps.members().memberIdOf(actor);
           Availability availability = deps.shelf().availabilityOf(bookId);
           if (availability instanceof Availability.onShelf) {
             Loan loan = deps.loans().lend(bookId, memberId);

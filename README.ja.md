@@ -607,14 +607,13 @@ export function todo(what: string): never {
 - バックエンドのシーンが 1 つでもあるユースケースが、言語をまたぐユースケースです。無ければ、フロントの中だけです（Java には何も作らず、`R` にも載せません。載るのは、ユースケースの一覧と、中立の形だけです）。入口は、バックエンドのシーンか、`ユーザ`／`user` のほかのアクターのシーンにだけ書けます（フロントエンドのシーンと、`ユーザは…` のシーンの入口は、誤りです）。
 - **入口がまだ無い**、言語をまたぐユースケースは、誤りにしません。`# Usecase API Contract` の木の、`[INFO]: Endpoint Not Defined: …` の 2 行で言い、バックエンドのシーンのメソッドと骨組みは作ります（入口の値の読み手、入口のメソッド、権限で断られたときの行き先は、まだ作りません）。雛形を流した直後の、ふつうの状態です。入口を書いてから、もう一度 `scaffold` を流します。
 - 骨組みのシーンのメソッドは `throw new NotImplementedYet("<ドメイン>.<ユースケース>.<コース>.<シーン>")` を、入口のメソッドは `throw new NotImplementedYet("<ドメイン>.<ユースケース>.endpoints.<コース>.<シーン>")` を投げます（実行の仕組みの `Usecase.pathOf`／`entryPathOf` が作る文字と同じ）。Java の実行の仕組み（robustive-java。エンジン、`NotImplementedYet`、JSON の印）は、別のリポジトリが配ります。そのパッケージの名前は `code.java.runtimePackage` です（既定は `io.github.robustive`）。
-- 骨組みは、印の行の前に、そのメソッドから進む先を、TypeScript のガワと同じ決まりで、注釈で書いておきます: `//   return just(new <Usecase>.<コース>.<シーン>(…));`（シーンの record に部品が無ければ、引数なし）。フロントのシーン（Java では動かないシーン。ゴールなど）へ進むときも、同じ形です（`examples/app-java` の手書きの振る舞いと同じ書き方）。入口のメソッドは、入口のシーンそのものへ進むので、1 行です。注釈は、定義だけから作ります。中立の形（`scenes.json`）は変わりません。
+- 骨組みは、印の行の前に、そのメソッドから進む先を、TypeScript のガワと同じ決まりで、注釈で書いておきます: `//   return just(new <Usecase>.<コース>.<シーン>(…));`（シーンの record に部品が無ければ、引数なし）。フロントのシーン（Java では動かないシーン。ゴールなど）へ進むときも、同じ形です（`examples/app-java` の手書きの振る舞いと同じ書き方）。入口のメソッドは、入口のシーンそのものへ進むので、1 行です。その前に、入口の責務の注釈を 1 行書きます: `// 入口は、来た値の形のチェックだけ（アクターも deps も使わない。規約の決まり 9）`。注釈は、定義だけから作ります。中立の形（`scenes.json`）は変わりません。
 
   ```java
     public final Basics basics =
         new Basics() {
           @Override
-          public Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する(
-              BookId bookId, MemberId memberId) {
+          public Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する(BookId bookId) {
             // 次のシーン（条件を書いて、どれかへ進む）:
             //   return just(new BorrowBook.Alternatives.貸し出し中の場合_バックエンドは予約を受け付ける(…));
             //   return just(new BorrowBook.Goals.フロントエンドは貸し出しを表示する(…));
@@ -627,7 +626,7 @@ export function todo(what: string): never {
 - 作る Java は、実行の仕組み（robustive-java の組み直しの版）の形に合わせます。言語をまたぐユースケースごとに、入れ物の interface `<Usecase>Usecase` を作り、その中に、シーンの sealed interface `<Usecase>`、コースの interface（`<Usecase>.Basics`／`Alternatives`／`Goals`。シーンごとの record）、シーンごとの、流せる `Usecase` を作る static な口、定数 `FACTORY`（名前と、始めてよいかを確かめる関数）を置きます。`R` は名前の入れ物です（インスタンスを作りません）。ドメインごとの interface が入れ物を継ぐので、`R.<ドメイン>.<ユースケース>.<コース>.<シーン>(値)` で、流せるユースケースを作れます（`new` を付けると、シーンの値）。外から来た名前で引くのは `R.FACTORIES`（実行の仕組みの `UsecaseFactoryMap`）です: `R.FACTORIES.usecaseFrom(domain, usecase, course, sceneName, raw)`。
 - **だれが始められるか**は、Scenario のクラスの `static authorizations` から作ります。`ActorKind`（enum）は、全部の鍵を、定義の順に、初めて出た順で並べたものです。`<Usecase>Authorizer.canAuthorize(actor, course, sceneName)` は、`actor.kind()`（`ActorKind` でなければ断る）の並びに、そのコースとシーンがあるかを答えます。`FACTORY` が、これを持ちます。`static authorizations` の無い Scenario のクラスと、読めない形のクラスは、クラスの名前で全部言って、1 で終わります（何も書きません）。設定の `code.definitions.authorization`（前の権限の表）は、もう読みません（書いてあれば、1 行で言います）。
 - 振る舞いをつなぐクラス `<Usecase>Delegate`（道具が作る）は、実行の仕組みの `ScenarioDelegate` を実装します。手で書くクラスが埋める 4 つの欄の型（バックエンドのシーンの interface `Basics`／`Alternatives`。メソッドの引数は、シーンの項目。入口のシーンの、コースごとの interface を持つクラス `Endpoints`／`Unauthorized`）と、入口の値の読み手、`just`／`withDirective`／`withStatus` を持ちます。`next`、`validateEntry`、`unauthorized` を、手書きの欄へ、名前で振り分けます。`authorize` と `complete` は、実行の仕組みの既定のままです。手書きのクラスの作り方（`Function<Actor, <Usecase>Behavior>`）を受け、アクターが同じあいだ、1 つを使い回します（違うアクターのインスタンスが来たら、作り直す）。
-- 手で書く `<Usecase>Behavior` は、何も継ぎません。コンストラクタは `(Deps deps, Actor actor)` で、`public final` の欄 `endpoints`、`unauthorized`、`basics`、`alternatives`（シーンのあるものだけ）は、その場で書くクラスなので、`deps`、`actor`、助けのメソッドを、じかに使えます。欄の初期化は、コンストラクタの本体より先に走るので、`deps` と `actor` は、メソッドの中で読みます。権限で断られたときの行き先のメソッドは、ゴールを返します（書かなければ null。行き先なし）。
+- 手で書く `<Usecase>Behavior` は、何も継ぎません。コンストラクタは `(Deps deps, Actor actor)` で、`public final` の欄 `endpoints`、`unauthorized`、`basics`、`alternatives`（シーンのあるものだけ）は、その場で書くクラスなので、`deps`、`actor`、助けのメソッドを、じかに使えます。欄の初期化は、コンストラクタの本体より先に走るので、`deps` と `actor` は、メソッドの中で読みます。入口のメソッド（`endpoints` の欄）は、来た値の形を確かめて、同じ名前のシーンを作るだけです（`deps` も `actor` も使いません。名義を取る、データを引く、権限を確かめるのは、そのシーンの本体です。`rules/java.md` の決まり 9）。権限で断られたときの行き先のメソッドは、ゴールを返します（書かなければ null。行き先なし）。
 - 道具は、`BehaviorDelegates`（`<basePackage>.application.behaviors`）も作ります。`BehaviorDelegates.of(new BehaviorDelegates.Deps(…))` が、ユースケースごとの `<Usecase>Behavior.Deps` から、実行の仕組みの `DelegateMap` を組み立てます。そのため、手で書く振る舞いは、入れ子の型 `Deps` と、`(Deps, アクター)` を受ける public のコンストラクタを持ちます（骨組みの形のまま）。使い方は `delegateMap.requireAll(R.FACTORIES)`、`usecase.set(delegateMap.get(usecase)).interactedBy(actor)` です。`DelegateMap.builder()` で、手で組み立ててもかまいません。
 - 設定の `code.java.actorType`（プロダクトのアクターの型の、パッケージつきの名前。既定は、無し）を書くと、手書きのクラスが受けるアクターが、その型になります。振る舞いをつなぐクラスが、実行の仕組みの `Actor` を、その型に狭めてから、手書きのクラスを作ります（違う型のアクターなら `IllegalStateException`）。試験の骨組みは、初めの入口のメソッドを、アクターを null にして直に呼びます。名前がパッケージつきの型の名前の形でなければ、設定の誤り（2）です。書き足しても、もうある骨組みは書き換えないので、型は手で直します（コンパイルの誤りで分かります）。
 - Java に直せない型（`Date`、タプル、`unknown`、`T | undefined` など）と、Java の名前にならない名前は、全部を集めて、ファイルと行を言い、1 で終わります（Java は書きません）。
@@ -908,8 +907,8 @@ robustive check <Scenes のファイル…> --source <フォルダ> --project <t
 public final Basics basics =
     new Basics() {
       @Override
-      public Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する(
-          BookId bookId, MemberId memberId) {
+      public Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する(BookId bookId) {
+        MemberId memberId = deps.members().memberIdOf(actor);
         Availability availability = deps.shelf().availabilityOf(bookId);
         if (availability instanceof Availability.onShelf) {
           Loan loan = deps.loans().lend(bookId, memberId);

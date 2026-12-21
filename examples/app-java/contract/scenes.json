@@ -87,14 +87,10 @@
                   "properties": {
                     "bookId": {
                       "$ref": "#/$defs/BookId"
-                    },
-                    "memberId": {
-                      "$ref": "#/$defs/MemberId"
                     }
                   },
                   "required": [
-                    "bookId",
-                    "memberId"
+                    "bookId"
                   ],
                   "additionalProperties": false
                 }

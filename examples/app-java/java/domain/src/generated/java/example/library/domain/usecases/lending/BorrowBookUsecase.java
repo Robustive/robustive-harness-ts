@@ -25,15 +25,14 @@ public interface BorrowBookUsecase {
       /** 会員が、本の画面で「借りる」を押す */
       record ユーザは本を借りる(BookId bookId) implements Basics {}
 
-      record バックエンドは貸し出しを記録する(BookId bookId, MemberId memberId) implements Basics {}
+      record バックエンドは貸し出しを記録する(BookId bookId) implements Basics {}
 
       static Usecase<BorrowBook, ResponseDirective> ユーザは本を借りる(BookId bookId) {
         return FACTORY.create(new ユーザは本を借りる(bookId));
       }
 
-      static Usecase<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する(
-          BookId bookId, MemberId memberId) {
-        return FACTORY.create(new バックエンドは貸し出しを記録する(bookId, memberId));
+      static Usecase<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する(BookId bookId) {
+        return FACTORY.create(new バックエンドは貸し出しを記録する(bookId));
       }
     }
 
