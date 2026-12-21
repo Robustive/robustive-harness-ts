@@ -1,6 +1,6 @@
 # TASK-TREE
 
-最終更新: 2026-12-21（Java の手で書く振る舞いを、Inspector の behavior の書き方に寄せる形に改めた（T-8.18。decisions/041 の追記））
+最終更新: 2026-12-21（Java の層を、組み直しの形と権限に合わせる仕様を書いた。実装を始める（T-8.18））
 
 状態: `[ ]` 未着手、`[~]` 進行中、`[x]` 完了、`[?]` ユーザーの確かめ待ち。節の番号は、`docs/SPEC.md` の節。作業の仕方の学びは `docs/LESSONS.md`、直ったが説明できていないことは `docs/UNRESOLVED.md` に書く（ここには溜めない）。
 
@@ -259,6 +259,9 @@
   - robustive-java が、手本を decisions/041 の形に合わせた（2026-12-21。そちらの知らせ。`feature/restructure` の `bf56017`。本物の型でコンパイルして流した、とのこと）。入口のメソッドの戻りは `Context<…>`（指示を添えたゴールを返せるように。decisions/041 を直した）
   - **ユーザーの決定（2026-12-21。decisions/041 の追記）**: `権限なし_<シーン>` は、入口のあるシーンだけ。定義の `@next` にコースを書ける（`@next alternatives.<名前>`。重なるのにコースの無い `@next` は誤り。全部に書いてもよい）。残り: 始めてよい、という指示。同じ名前のシーンを、道具の全部（図の id、`check`、TypeScript の雛形）で扱えるかの調べ
   - **ユーザーの決定（2026-12-21。decisions/041 の追記「改めた形」。前の「コンストラクタで渡す」「`権限なし_<シーン>`」「`入口_<シーン>`」を置き換える）**: Java の手で書く振る舞いを、Inspector の behavior の書き方に寄せる。手書きは、継がないクラスで、コンストラクタが `(Deps, Actor)`。欄は `endpoints`、`unauthorized`、`basics`、`alternatives`（中は、その場で書くクラス。外の助けを使える）。メソッドの名前は、シーンの名前そのまま。引数は、シーンの項目。道具の作るクラス（`<Usecase>Delegate`）が、手書きの欄を名前で読む。小さな写しを JDK 25 でコンパイルして流した。実装は、ユーザーの指示を待つ
+  - ユーザーの指示（2026-12-21）: Java の層を、始めてよい。仕様を先に書いた（SPEC 4.11 節、8.7 節。`specifications/scaffold-java.md` の 2 節、6 節）。調べもの（サブエージェント 2 つ。読むだけ）: robustive-java の組み直しの版の公開の型（jar は `robustive-java-restructure/build/libs/robustive-java-0.1.0-SNAPSHOT.jar`。先方の手本は、まだ前の形）、道具の Java の層の地図（シーンを名前だけで見分けている所は、`diagram.ts`、`nextScenes.ts`、`behaviorSpec.ts`、`javaBehavior.ts`、中立の形）
+  - [ ] 実装（サブエージェント）: 中立の形（`authorizations`、版 6）、生成物（`<Usecase>Usecase`、`<Usecase>Authorizer`、`R`、`<Usecase>Delegate`、`BehaviorDelegates`、骨組み、試験の骨組み）、読み手、見本、規約の文、README。メインが、見本の Java を、本物の jar と合わせてコンパイルして確かめる
+  - [ ] 別の作業（Java の層のあと）: 同じ名前のシーンを、道具の全部（図、`check`、TypeScript の雛形、定義の `@next` にコースを書く書き方）で扱う。それまで、言語をまたぐユースケースでは、今までどおり誤り
 - [x] T-8.19 `scaffold` のラベル `[config required]` を、`[required]` に替える（ユーザー。2026-12-18。残る付く先は「振る舞いの試験の支えが無い」の 1 つで、設定の話でないため）。README の `# Registry` の例に残る、権限の表の行（やめた）も直す
 - [x] T-8.16 prototype-boilerplate が、道具を取り入れた結果と、気づき（2026-12-17。そちらの知らせ。template の `b0feba4`。push していない）
   - 結果: 主語の書き分け（52 のシーン）と `architecture: "client-server"`、`@next` 59 行（18 のユースケース）。`07b6b9d` の dist で、`check --strict` が 0（web と mobile。図 32 枚が unchanged）。定義と return の、次のシーンの食い違いは 0。振る舞いの試験の支えは、今、作っている（そちらの D-51。支えと、18 の骨組みを埋める所まで）

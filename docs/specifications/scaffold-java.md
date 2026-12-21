@@ -1,6 +1,6 @@
 # `scaffold`（バックエンドが Java の雛形）の細かい所
 
-最終更新: 2026-12-18（権限の表の行は、人が足す（scaffold は、もう差し込まない））
+最終更新: 2026-12-21（Java に作るものを、robustive-java の組み直しの形と、権限（static authorizations）に合わせる（6 節））
 
 正は [`docs/SPEC.md`](../SPEC.md) の 8.7 節（と 1.2 節、8.4 節）。ここは、流れ、読むもの、中立の形の書式、止まる条件、Java に作るもの、言う文。根拠は [decisions/031](../decisions/031-scaffold-java.md) と [decisions/033](../decisions/033-java-runtime-shape.md)。見本は [examples/app-java](../../examples/app-java/)（設定、中立の形、作った Java をコミットしてある。試験が、作り直した結果と 1 バイトずつ比べる）。
 
@@ -33,7 +33,7 @@ TypeScript の定義 ──(読む)──▶ contract/scenes.json ──(読み�
 | コース、シーンの名前、引数の型 | 各ユースケースの `…Scenes` | 型の検査器と、構文（別名の名前は、構文から取る） |
 | 入口（バックエンドへ渡る値の型） | `behaviors`（`src/implementation/shared/behaviors`）`/<ドメイン>/<ユースケース>.behavior.ts` の `<Usecase>Endpoints` | 名前の決まりと、`create…Behavior` の返り値の型（`WithEndpoints<B, Z, E>` の E）の、2 つで辿る。食い違えば、止まる |
 | 指示 | `requirements` の `Scenario` の 2 つめの型の引数（判別つきの共用体）。`definitions.directive`（`src/domain/usecases/directive.ts`）は、読むファイルに足す | 判別つきの共用体（`case`） |
-| アクターの種別と、権限の表 | `definitions.authorization`（`src/domain/actors/usecaseAuthorization.ts`）の `ActorKind`、`USECASE_AUTHORIZATION` | 真偽を、そのまま書いた形だけ。行は、人が足す（`scaffold` は、もう足さない。SPEC 8.8 節。Java の層を Robustive-ts 1.5.0 に合わせるまで、この表を読む） |
+| アクターの種別と、だれが始められるか | 全部の Scenario のクラス（`requirements` から辿る）の `static authorizations`（SPEC 4.12 節） | 物の書き方で、じかに書いた形だけ（4.12 節の読める形）。種別は、鍵を、定義の順に、初めて出た順で集める。無いか、読めない Scenario が 1 つでもあれば、名指しで全部言って、止まる。権限の表のファイル（`definitions.authorization`）は、読まない（設定に書いてあれば、読まなくなったと 1 行で知らせる） |
 | 名前つきの型 | どこでも（シーンの引数から辿れるもの） | 言語をまたぐ所と、指示から辿れるものだけ |
 
 - 定義のファイル（3 つ）が無い、`tsconfig.json` が読めないときは、1（何も書かない）。
@@ -52,10 +52,10 @@ basics と alternatives のシーンの動く側を、**名前の主語**で決�
 | システム（`システム`、`system`） | **誤り**（`フロントエンドは`／`バックエンドは` に直す） |
 | 一覧に無い主語、主語の読めない名前 | **誤り** |
 
-- 側を決めるのは、入口の型（4 節の辿り方）を探したあと。**バックエンドのシーンが 1 つでもあるユースケースが、言語をまたぐユースケース**（アクターのシーンの側を決めたあとで見る）。無ければ、フロントの中だけ（Java に、シーンの型も、振る舞いの枠も作らない。`R` には載せる（6 節）。中立の形には、名前だけを載せる）。
+- 側を決めるのは、入口の型（4 節の辿り方）を探したあと。**バックエンドのシーンが 1 つでもあるユースケースが、言語をまたぐユースケース**（アクターのシーンの側を決めたあとで見る）。無ければ、フロントの中だけ（Java に、何も作らない。`R` にも載せない（6 節）。中立の形と `UsecaseCatalog` には、名前だけを載せる）。
 - goals は、側を持たない。**主語は見る**: 主語がシステムのシーンと、一覧に無い主語、主語の読めない名前は、goals でも誤り。フロントの中だけのユースケースのシーンも、同じに見る（Java のプロダクトの、全部の定義）。
 - **入口を書けるのは、主語がバックエンドのシーンと、`ユーザ`／`user` のほかのアクターのシーン**。フロントエンドのシーンと、`ユーザ`／`user` のシーンに入口があれば、誤り（フロントの中だけのユースケースでも）。
-- **入口がまだ無い**（入口の型が無いか、空の）言語をまたぐユースケースは、誤りにせず、知らせる（4 節）。中立の形の `endpoints` は null（型が無いとき）か、`entries` が空。そのときも、バックエンドのシーンの抽象メソッドと、骨組みと、`R` とコースの型の、そのユースケースの分は作る。入口の値の読み手と、入口のメソッドは、無い。
+- **入口がまだ無い**（入口の型が無いか、空の）言語をまたぐユースケースは、誤りにせず、知らせる（4 節）。中立の形の `endpoints` は null（型が無いとき）か、`entries` が空。そのときも、シーンの型、`FACTORY`、振る舞いをつなぐクラス、骨組みの、そのユースケースの分は作る。`Endpoints` と `Unauthorized`（入口の値の読み手、入口のメソッド、権限の行き先のメソッド）は、無い。
 
 ## 3. 中立の形の書式
 
@@ -244,59 +244,270 @@ lending
 
 ## 6. Java に作るもの
 
-道は、設定の `code.java`（既定は、robustive-java-poc の作り）。パッケージは、`<basePackage>.domain.…` と `<basePackage>.application.behaviors`。実行の仕組みの型（`Scene`、`Robustive`、`Usecase`、`Scenario`、`ScenarioFactory`、`ScenarioDelegate`、`Actor`、`Context`、`Course`、`RawValue`、`RawValues`、`ShouldNotRunHere`、`SceneNotFound`、`NotImplementedYet`、`Omittable`、`Discriminator`）は、`<runtimePackage>.…`（既定は `io.github.robustive`。robustive-java が配る。SPEC 8.7 節）。型の名前と形は、robustive-java の返事（`docs/handoff/to-robustive-harness-ts.md`）と手本（`examples/consumer/`）に合わせる。
+道は、設定の `code.java`（既定は、robustive-java-poc の作り）。パッケージは、`<basePackage>.domain.…` と `<basePackage>.application.behaviors`。実行の仕組みの型（`Scenes`、`Usecase`、`UsecaseFactory`、`UsecaseFactoryMap`、`DelegateMap`、`ScenarioDelegate`、`Authorizer`、`Actor`、`Context`、`Course`、`RawValue`、`RawValues`、`ShouldNotRunHere`、`SceneNotFound`、`NotImplementedYet`、`Omittable`、`Discriminator`）は、`<runtimePackage>.…`（既定は `io.github.robustive`。robustive-java が配る。SPEC 8.7 節）。型の名前と形は、robustive-java の、組み直しの版（そちらの `docs/handoff/to-robustive-harness-ts-restructure.md`、`docs/specifications/robustive-flow.md`）に合わせる。手で書く振る舞いの形の根拠は [decisions/041](../decisions/041-java-behavior-nested-by-course.md)。
 
 | 種類 | 置き場 | 作り直し |
 | --- | --- | --- |
-| シーンの型（`<Usecase>`。言語をまたぐユースケースごと） | `domainGenerated/<base>/domain/usecases/<ドメイン>/<Usecase>.java` | 毎回、上書き |
-| コースの型（`<Usecase>Courses`。同じ） | `domainGenerated/<base>/domain/usecases/<ドメイン>/<Usecase>Courses.java` | 同上 |
-| `R`（`Requirements` と `Delegates` を持つ） | `domainGenerated/<base>/domain/usecases/R.java` | 同上 |
+| シーンの型と `FACTORY`（入れ物 `<Usecase>Usecase`。言語をまたぐユースケースごと） | `domainGenerated/<base>/domain/usecases/<ドメイン>/<Usecase>Usecase.java` | 毎回、上書き |
+| 始めてよいかを確かめる関数（`<Usecase>Authorizer`。同じ） | `domainGenerated/<base>/domain/usecases/<ドメイン>/<Usecase>Authorizer.java` | 同上 |
+| `R`（名前の入れ物と、`FACTORIES`） | `domainGenerated/<base>/domain/usecases/R.java` | 同上 |
 | 指示、ユースケースの一覧（`UsecaseCatalog`） | `domainGenerated/<base>/domain/usecases/` | 同上 |
 | 名前つきの型 | `domainGenerated/<base>/domain/models/` | 同上 |
-| アクターの種別（`ActorKind`）、権限の表（`UsecaseAuthorization`） | `domainGenerated/<base>/domain/actors/` | 同上 |
-| 振る舞いの抽象クラス（`<Usecase>BehaviorBase`） | `applicationGenerated/<base>/application/behaviors/<ドメイン>/` | 同上 |
+| アクターの種別（`ActorKind`） | `domainGenerated/<base>/domain/actors/` | 同上 |
+| 振る舞いをつなぐクラス（`<Usecase>Delegate`） | `applicationGenerated/<base>/application/behaviors/<ドメイン>/` | 同上 |
+| 振る舞いの表（`BehaviorDelegates`） | `applicationGenerated/<base>/application/behaviors/` | 同上 |
 | 振る舞いを書く場所（`<Usecase>Behavior`） | `applicationMain/<base>/application/behaviors/<ドメイン>/` | **無いものだけを作る。あるものは、変えない** |
 | 試験の骨組み（`<Usecase>BehaviorTest`） | `applicationTest/<base>/application/behaviors/<ドメイン>/` | 同上 |
 
 - 道具が持つ層は、頭に `// 生成物。手で直さない（robustive scaffold で作り直す）。定義: <定義のファイル>` を書く。整形の検査（Spotless など）の対象から外す前提で、道具が決まった形で出す。骨組みは、google-java-format の形に寄せて出す（行の幅 100。UTF-16 の単位で数える）。
-- 生成のフォルダの中の、道具が作らないファイルは、`scaffold` が消す。生成のフォルダの外は、消さない。前の版の入口の登録（`BehaviorRegistry`）と口の束（`BehaviorDependencies`）は、作らないので、生成のフォルダに残っていれば消える。振る舞いの表（`BehaviorDelegates`。[registration-tables.md](registration-tables.md) の 6 節）は、道具が持つ層に作る（2026-12-17）。
-- **シーンの型**: ユースケースの sealed interface（実行の仕組みの `Scene` を継ぐ）の中に、コースの sealed interface（`Basics`、`Alternatives`、`Goals`。シーンの無いコースは出さない）と、シーンの record を並べる。名前は、定義の日本語のまま。
-- **コースの型**: `R.<ドメイン>.<ユースケース>.<コース>.<シーン>(値)` の、コースから先。`Robustive.UsecaseFactory<シーンの型, 指示>` を受けて持ち、シーンのあるコースごとに、フィールド（`basics` など）と、内側のクラス（`Basics` など）を置く。全部のシーン（フロントのシーンも、goals も）に、メソッドを置く（引数は record の部品、返り値は `Usecase<シーンの型, 指示>`、中身は `usecaseFactory.startingWith(new <Usecase>.<シーン>(…))`）。部品の名前が `usecaseFactory` のときは、`<Usecase>Courses.this.usecaseFactory` と書く。
-- **`R`**: 実行の仕組みの `Robustive` を継ぐ。言語をまたぐユースケースのあるドメインごとに、public final のフィールド（名前はドメインの名前、型は内側のクラス。名前はドメインの名前の頭を大文字に）。その中に、ユースケースごとの、コースの型のフィールド（public final）と、`register("<ドメイン>", "<ユースケース>", <Scenario の作り方>)` の結果のフィールド（private final の `UsecaseFactory<シーンの型, 指示> <ユースケース>Factory`。コースの型にも、同じものを渡す。コースの型のフィールドを全部並べたあとに、並べる。`UsecaseFactory` は、`Robustive` から継ぐ入れ子の型なので、読み込まずに書く）。並びは、定義の順。コンストラクタは、`R()`（`Requirements.plain()`）と `R(Requirements)`。
-  - **`R.Requirements`**（ユースケースごとの、`Scenario` の作り方）: ドメインごとの部品（`Requirements(Lending lending, …)`）と、ドメインごとの入れ子の record（`Requirements.Lending(ScenarioFactory<BorrowBook, ResponseDirective> borrowBook, …)`）。どれも null を断る。`plain()`（全部、`Scenario::new`）、ドメインごとの `with<ドメイン>(UnaryOperator<…> change)`、入れ子の record の、ユースケースごとの `with<Usecase>(ScenarioFactory<…> scenarioFactory)`。
-  - **`R.Delegates`**（ユースケースごとの、振る舞いの作り方。`R` の `usecaseFrom` に渡す）: ドメインごとの部品と、入れ子の record（`Delegates.Lending(Supplier<ScenarioDelegate<BorrowBook, ResponseDirective>> borrowBook, …)`）。どれも null を断る。ただの record（`delegateFor` は、作らない）。
-  - **`R` の `usecaseFrom`**（型の付いた口）: `public Optional<Usecase<?, ResponseDirective>> usecaseFrom(String domain, String usecase, String course, String sceneName, RawValues raw, Delegates delegates)`。名前から `Usecase` を作る口は、これだけ（実行の仕組みの、型の無い口と `DelegateProvider` は、robustive-java の `819981d` で消えた）。動きの決まり:
-    - 初めに `Objects.requireNonNull(delegates, "delegates")`（名前に関わらず）。
-    - ドメイン → ユースケースの、入れ子の `switch`。どちらの `switch` も、終わりは `case null, default -> Optional.empty()`（名前が null でも、登録に無くても、空。`Supplier` は 1 つも呼ばない）。
-    - 見つかったら、`Optional.of(this.<ドメイン>.<ユースケース>Factory.usecaseFrom(course, sceneName, raw).set(delegates.<ドメイン>().<ユースケース>().get()))`。その `Supplier` だけを、1 回呼ぶ。`Supplier` が null を返せば、`set` が断る（`NullPointerException`）。
-    - コースとシーンの名前は、作るときには確かめない（流すと `NoSuchScene` の失敗。実行の仕組みの動き）。
-    - 未検査のキャストと `@SuppressWarnings` は、書かない。
-    - ユースケースが 1 つも無ければ、`switch (domain)` の中は `case null, default -> Optional.empty()` だけ。
-  - **フロントの中だけのユースケース**（中立の形の `frontendOnly` が true）も、`R` に載せる。ドメインのクラスは、ユースケースが 1 つでもあるドメインごとに作る（フロントの中だけのユースケースしか無いドメインも）。
-    - ドメインのクラスに、`register` の結果のフィールドだけを置く: `private final UsecaseFactory<Scene, 指示> <ユースケース>Factory`（シーンの型は、実行の仕組みの `Scene`。Java に、シーンの型が無いので）。登録は `register("<ドメイン>", "<ユースケース>", Scenario::new)`。コースの型のフィールドは、置かない（`R.<ドメイン>.<ユースケース>.…` の呼び方は、無い）。並びは、言語をまたぐものと合わせて、定義の順。
-    - `usecaseFrom` の `switch` に、枝を置く: `Optional.of(this.<ドメイン>.<ユースケース>Factory.usecaseFrom(course, sceneName, raw).set(new FrontendOnlyDelegate()))`。`delegates` は、使わない。
-    - `R.Requirements` と `R.Delegates` に、欄は置かない（プロダクトが書くものが無い）。フロントの中だけのユースケースしか無いドメインは、`Requirements` と `Delegates` に、部品を持たず、ドメインのクラスのコンストラクタは、引数を取らない。
-  - **`FrontendOnlyDelegate`**（道具が持つ層。`R` と同じパッケージ。フロントの中だけのユースケースが 1 つでもあるときだけ作る）: `public final class FrontendOnlyDelegate implements ScenarioDelegate<Scene, 指示>`。`authorize(actor, domain, usecase)` は `actor.isAuthorizedTo(domain, usecase)`。`next` は `IllegalStateException`（文は `フロントの中だけのユースケースは、流さない: <Usecase.pathOf(…)>`）。`entry` は、書かない（実行の仕組みの既定が、無いシーンにする）。名前のぶつかりの一覧（`R` が読み込む型）に、`Scene` と `FrontendOnlyDelegate` を足す。
-  - 書く所の形: `new R.Delegates(new R.Delegates.Lending(() -> new BorrowBookBehavior(deps), …))`、`R.Requirements.plain().withLending(l -> l.withBorrowBook(…))`。組み立ての所（プロダクト）が、手で書く。ユースケースを足すと、渡していない部品が、コンパイルで落ちる。
-- **振る舞いの抽象クラス**: 実行の仕組みの `ScenarioDelegate<シーンの型, 指示>` を実装する。アクターは持たない。
-  - バックエンドのシーンごとの abstract のメソッド（`<シーン>(<Usecase>.<シーン> scene, Actor actor)`）。入口ごとの abstract のメソッド（`入口_<シーン>(入口の値_<シーン> raw, Actor actor)`）と、入口の値の読み手（`入口の値_<シーン>`。項目ごとに `<項目>()`、`has_<項目>()`、`isNull_<項目>()`。入口の型は、実行の仕組みが持たない、プロダクトと雛形の役目なので、枠が持つ。案）。`Actor` は、実行の仕組みの `Actor`（手で書く側が、プロダクトのアクターの型に見分ける）。
-  - `authorize(actor, domain, usecase)` は **final** で、`actor.isAuthorizedTo(domain, usecase)`。
-  - **設定の `code.java.actorType`**（プロダクトのアクターの型の、パッケージつきの名前。たとえば `prototype.domain.actors.Actor`。既定は、無し）を書いたとき:
-    - abstract のメソッド（シーンごと、入口ごと）と、骨組みのメソッドの、アクターの引数の型が、その型になる。
-    - final の `next` と `entry` は、実行の仕組みの `Actor` で受け（`ScenarioDelegate` の形）、`private static <型> productActor(<実行の仕組みの Actor> actor)` で狭めてから、手書きのメソッドへ渡す。違う型なら `IllegalStateException("このプロダクトのアクターでない: " + actor.getClass().getName())`。`authorize` は、狭めない。
-    - 型の、終わりの名前が、実行の仕組みの `Actor` と同じ（`Actor`）なら、プロダクトの型を読み込み、実行の仕組みのほうを、パッケージつきで書く。
-    - 狭めるのは、手書きのメソッドを呼ぶ所ごと（フロントのシーンと goals は、アクターが何でも、今までどおりの例外）。
-    - 試験の骨組みは、`entry(…)` でなく、初めの入口のメソッド（`入口_<シーン>(new <Behavior>.入口の値_<シーン>(RawValues.empty()), null)`。そのために、入口の値の読み手のコンストラクタを、private から、パッケージの中に見える形にする。`actorType` を書かないときは、private のまま）を直に呼んで、`NotImplementedYet` を見る（道具は、プロダクトのアクターの作り方を知らないので、アクターは null。骨組みは、アクターに触る前に投げる）。
-    - 書いた名前が、Java の、パッケージつきの型の名前の形（`.` で区切った識別子が 2 つ以上。予約の語でない）でなければ、設定の誤りで止まる（2）。型が本当にあるかは、道具は見ない（Java のコンパイルで分かる）。
-    - `FrontendOnlyDelegate` は、狭めない（アクターを、権限の確かめにだけ使う）。
-    - 設定を足したり変えたりしても、もうある骨組み（手で書くファイル）は、書き換えない。引数の型は、手で直す（Java のコンパイルの誤りで、分かる）。
-  - final の `next(to, actor, scenario)`: シーンの型への `switch`（`default` を書かない）。バックエンドのシーンは、手書きのメソッドへ。フロントのシーンは `ShouldNotRunHere`、goals は `IllegalStateException`（場所の文字は `Usecase.pathOf(scenario.domain(), scenario.usecase(), s)`）。
-  - final の `entry(course, sceneName, raw, actor, scenario)`: `course + "/" + sceneName` で引く（コースとシーンの名前の両方で引く）。無い組は `SceneNotFound(Usecase.entryPathOf(…))`。入口がまだ無いユースケースは、読み手と、入口の abstract のメソッドが無く、`entry` は、どの組も `SceneNotFound` を投げる。javadoc は「入口は、まだ無い」と言う。
-  - `just`、`withDirective`、（指示に `responseWith { statusCode }` があれば）`withStatus`。
-- **ユースケースの一覧**（`UsecaseCatalog`）: `Item(String domain, String usecase, boolean frontendOnly, List<Entry> entries)`、`Entry(Course course, String scene)`、`ALL`（定義の順）、`find(domain, usecase)`。**権限の表**（`UsecaseAuthorization`）: `isAllowed(ActorKind kind, String domain, String usecase)`。どちらも、ドメインとユースケースの名前の文字で引く（試作の、名前の組の型は、実行の仕組みに無い。案）。
-- **骨組み**: 空の口の束（`public record Deps() {}`）と、コンストラクタ `(Deps deps)`。どのメソッドも `@Override` と、印（5 節）: シーンのメソッドは `throw new NotImplementedYet("<ドメイン>.<ユースケース>.<コース>.<シーン>")`、入口のメソッドは `throw new NotImplementedYet("<ドメイン>.<ユースケース>.endpoints.<コース>.<シーン>")`。
-- **次のシーンを、注釈で書いておく**（ユーザーの決定。2026-12-17。TypeScript の雛形と同じ決まり。`scaffold-typescript.md` の 1 節）: 骨組みの、シーンのメソッドの、印の行の前に、進む先を、コードの形の注釈で並べる（`// 次のシーン:` か `// 次のシーン（条件を書いて、どれかへ進む）:` のあとに、`//   return just(new <Usecase>.<シーン>(…));`。行き先が値を受けなければ `()`）。進む先は、定義だけから。**行き先が、フロントのシーン（Java では動かないシーン。ゴールなど）のときの式は、今の手書きの見本（`examples/app-java`）の書き方に合わせる。** 入口のメソッドは、入口のシーンそのものへ進むので、`//   return just(new <Usecase>.<入口のシーン>(…));` の 1 行。印は、残す。
-- **試験の骨組み**: 初めの入口から流すと `NotImplementedYet` になることを確かめる試験 1 つ（振る舞いを書くと落ちるので、そのときに本物の試験に書き換える）。実行の仕組みで流すと、投げずに失敗の結果（`InteractResult.Failure`）で返るので、骨組みの `entry(course, scene, RawValues.empty(), actor, scenario)` を直に呼んで、投げるのを見る（アクターは `new Actor() {}`、シナリオは `new Scenario<シーンの型, 指示>("<ドメイン>", "<ユースケース>", "test")`。案）。入口がまだ無ければ、流せる所が無いことを注釈で言う。
+- 生成のフォルダの中の、道具が作らないファイルは、`scaffold` が消す（前の形の `<Usecase>.java`、`<Usecase>Courses.java`、`<Usecase>BehaviorBase.java`、`FrontendOnlyDelegate.java`、`UsecaseAuthorization.java` も、これで消える）。生成のフォルダの外は、消さない。
+- **作るのは、言語をまたぐユースケースの分だけ**。フロントの中だけのユースケースは、`UsecaseCatalog` に載るだけ（`R` にも、`FACTORIES` にも、載せない）。
+
+### 6.1 シーンの型と `FACTORY`（`<Usecase>Usecase`）
+
+```java
+public interface BorrowBookUsecase {
+  /** usecase: 本を借りる（lending.borrowBook） */
+  sealed interface BorrowBook extends Scenes {
+    UsecaseFactory<BorrowBook, ResponseDirective> FACTORY =
+        UsecaseFactory.of("lending", "borrowBook", BorrowBookAuthorizer::canAuthorize);
+
+    sealed interface Basics extends BorrowBook, Scenes.Basic {
+      record ユーザは本を借りる(BookId bookId) implements Basics {}
+      record バックエンドは貸し出しを記録する(BookId bookId, MemberId memberId) implements Basics {}
+
+      static Usecase<BorrowBook, ResponseDirective> ユーザは本を借りる(BookId bookId) {
+        return FACTORY.create(new ユーザは本を借りる(bookId));
+      }
+      …
+    }
+
+    sealed interface Alternatives extends BorrowBook, Scenes.Alternative { … }
+    sealed interface Goals extends BorrowBook, Scenes.Goal { … }
+  }
+}
+```
+
+- 外側の interface（`<Usecase>Usecase`）は、名前を運ぶだけの入れ物（`R` のドメインの interface が継ぐ）。中に、ユースケースの sealed interface（`<Usecase>`。実行の仕組みの `Scenes` を継ぐ）。
+- コースの sealed interface（`Basics`／`Alternatives`／`Goals`。印は `Scenes.Basic`／`Scenes.Alternative`／`Scenes.Goal`。シーンの無いコースは出さない）の中に、シーンの record（名前は、定義の日本語のまま。record の中身の作りは、今までどおり）を全部並べ、そのあとに、シーンと同じ名前の static な口（引数は record の部品、返り値は `Usecase<シーンの型, 指示>`、中身は `FACTORY.create(new <シーン>(…))`）を、同じ順で並べる。全部のシーン（フロントのシーンも、goals も）に、口を置く。
+- 名前のぶつかり（止まる。4.1 節）: シーンの名前が、`FACTORY`、`Basics`、`Alternatives`、`Goals`、ユースケースの型の名前、そのファイルが読み込む型の名前と同じ。
+
+### 6.2 始めてよいかを確かめる関数（`<Usecase>Authorizer`）と、アクターの種別（`ActorKind`）
+
+```java
+public final class BorrowBookAuthorizer {
+  private BorrowBookAuthorizer() {}
+
+  public static boolean canAuthorize(Actor actor, String course, String sceneName) {
+    if (!(actor.kind() instanceof ActorKind kind)) {
+      return false;
+    }
+    return switch (kind) {
+      case member ->
+          switch (course + "/" + sceneName) {
+            case "basics/ユーザは本を借りる", "basics/バックエンドは貸し出しを記録する" -> true;
+            default -> false;
+          };
+      case nobody -> false;
+    };
+  }
+}
+```
+
+- 元は、中立の形の、ユースケースの `authorizations`（定義の `static authorizations`。SPEC 4.12 節）。種別ごとに、並びに書いたコースとシーンの名前を、定義に書いた順で並べる。そのユースケースの並びに無い種別と、並びが空の種別は `false`。`switch (kind)` は、種別を全部並べ、`default` を書かない（種別が増えると、作り直しで枝が増える）。
+- `actor.kind()` が `ActorKind` でなければ（知らない enum、null）、断る。
+- **`ActorKind`**: enum。定数は、中立の形の `actors.kinds`（全部のユースケースの `static authorizations` の鍵を、定義の順に、初めて出た順で集めたもの）。名前は、定義の鍵のまま。プロダクトのアクターは、`kind()` で、この enum を返す。
+
+### 6.3 `R`
+
+```java
+public final class R {
+  private R() {}
+
+  /** ドメイン lending */
+  public interface Lending extends BorrowBookUsecase, ReturnBookUsecase, RemindOverdueLoansUsecase {}
+
+  public static final UsecaseFactoryMap<ResponseDirective> FACTORIES =
+      UsecaseFactoryMap.of(
+          Lending.BorrowBook.FACTORY, Lending.ReturnBook.FACTORY, Lending.RemindOverdueLoans.FACTORY);
+}
+```
+
+- 言語をまたぐユースケースのあるドメインごとに、interface（名前は、ドメインの名前の頭を大文字に）。並びは、定義の順。言語をまたぐユースケースが 1 つも無ければ、interface は無く、`FACTORIES` は `UsecaseFactoryMap.of()`。
+- 名前のぶつかり（止まる）: ドメインの interface の名前どうし、`FACTORIES`、`R` が読み込む型の名前。ドメインをまたいで、同じ名前のユースケースがあっても、`R.<ドメイン>.<Usecase>` でたどれる（ファイルは、ドメインのパッケージごと）。
+
+### 6.4 振る舞いをつなぐクラス（`<Usecase>Delegate`）
+
+```java
+public final class BorrowBookDelegate implements ScenarioDelegate<BorrowBook, ResponseDirective> {
+  private static final String DOMAIN = BorrowBook.FACTORY.domain();
+  private static final String USECASE = BorrowBook.FACTORY.usecase();
+
+  /** basics の、バックエンドのシーン */
+  public interface Basics {
+    Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する(BookId bookId, MemberId memberId)
+        throws Exception;
+  }
+
+  /** 入口 */
+  public static final class Endpoints {
+    public interface Basics {
+      Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する(入口の値_バックエンドは貸し出しを記録する raw)
+          throws Exception;
+
+      final class 入口の値_バックエンドは貸し出しを記録する { … } // 読み手（今までどおりの中身）
+    }
+
+    public final Basics basics;
+
+    public Endpoints(Basics basics) {
+      this.basics = Objects.requireNonNull(basics, "basics");
+    }
+  }
+
+  /** 権限で断られたときの行き先。書かなければ、行き先なし（null） */
+  public static final class Unauthorized {
+    public interface Basics {
+      default Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する() throws Exception {
+        return null;
+      }
+    }
+
+    public final Basics basics;
+
+    public Unauthorized(Basics basics) { … }
+  }
+
+  private record Held(Actor actor, BorrowBookBehavior behavior) {}
+
+  private final Function<Actor, BorrowBookBehavior> create;
+  private Held held;
+
+  public BorrowBookDelegate(Function<Actor, BorrowBookBehavior> create) {
+    this.create = Objects.requireNonNull(create, "create");
+  }
+
+  private BorrowBookBehavior of(Actor actor) {
+    Held current = held;
+    if (current == null || current.actor() != actor) {
+      current = new Held(actor, Objects.requireNonNull(create.apply(actor), "behavior"));
+      held = current;
+    }
+    return current.behavior();
+  }
+
+  @Override
+  public Context<BorrowBook, ResponseDirective> next(
+      Context<BorrowBook, ResponseDirective> to, Actor actor) throws Exception {
+    return switch (to.scene()) {
+      case BorrowBook.Basics.ユーザは本を借りる s ->
+          throw new ShouldNotRunHere(Usecase.pathOf(DOMAIN, USECASE, s));
+      case BorrowBook.Basics.バックエンドは貸し出しを記録する s ->
+          of(actor).basics.バックエンドは貸し出しを記録する(s.bookId(), s.memberId());
+      case BorrowBook.Goals g ->
+          throw new IllegalStateException("goals は流さない: " + Usecase.pathOf(DOMAIN, USECASE, g));
+    };
+  }
+
+  @Override
+  public Context<BorrowBook, ResponseDirective> validateEntry(
+      Actor actor, String course, String sceneName, RawValues raw) throws Exception {
+    return switch (course + "/" + sceneName) {
+      case "basics/バックエンドは貸し出しを記録する" ->
+          of(actor).endpoints.basics.バックエンドは貸し出しを記録する(
+              new Endpoints.Basics.入口の値_バックエンドは貸し出しを記録する(raw));
+      default -> throw new SceneNotFound(Usecase.entryPathOf(DOMAIN, USECASE, course, sceneName));
+    };
+  }
+
+  @Override
+  public Context<BorrowBook, ResponseDirective> unauthorized(Actor actor, String course, String sceneName)
+      throws Exception {
+    return switch (course + "/" + sceneName) {
+      case "basics/バックエンドは貸し出しを記録する" -> of(actor).unauthorized.basics.バックエンドは貸し出しを記録する();
+      default -> null;
+    };
+  }
+
+  public static Context<BorrowBook, ResponseDirective> just(BorrowBook scene) { … }
+  public static Context<BorrowBook, ResponseDirective> withDirective(BorrowBook scene, ResponseDirective directive) { … }
+  public static Context<BorrowBook, ResponseDirective> withStatus(BorrowBook scene, int statusCode) { … } // 指示に responseWith { statusCode } があれば
+}
+```
+
+- **4 つの欄の型**:
+  - `Basics`／`Alternatives`（interface）: そのコースの、バックエンドのシーンごとに、メソッド 1 つ。名前は、シーンの名前のまま。**引数は、シーンの record の部品**（型と名前と順は、record と同じ。部品が無ければ、引数なし）。返り値は `Context<シーンの型, 指示>`。`throws Exception`。バックエンドのシーンの無いコースの interface は、無い。
+  - `Endpoints`（final のクラス）: 中に、コースごとの interface（そのコースに入口のあるものだけ）と、public final の欄（`basics`、`alternatives`）、それを受けるコンストラクタ（null を断る）。interface のメソッドは、入口のシーンの名前のまま。引数は、入口の値の読み手 1 つ（`入口の値_<シーン>`。その interface の中の入れ子のクラス。中身は、今までどおり: 項目ごとに `<項目>()`、`has_<項目>()`、`isNull_<項目>()`。コンストラクタは、`RawValues` を受け、パッケージの中に見える）。返り値は `Context<…>`（入口が、指示を添えたゴールを返せる）。
+  - `Unauthorized`（final のクラス）: `Endpoints` と同じ並び（入口のあるシーンごと）。interface のメソッドは、引数なしの `default` で、`null` を返す。
+  - 入口が 1 つも無いユースケースには、`Endpoints` と `Unauthorized` が無い（`validateEntry` と `unauthorized` は、書かない。実行の仕組みの既定が、無いシーン、行き先なしにする）。
+- **手書きの持ち方**: コンストラクタが、手書きの作り方（`Function<Actor, <Usecase>Behavior>`）を受ける。`of(actor)` が、来たアクターが、持っているものと同じインスタンスでなければ、作り直す（持つのは、アクターと手書きの組 1 つ。欄は 1 回だけ読み、取り出したものを使う）。
+- **`next`**: `to.scene()` への `switch`（`default` を書かない）。バックエンドのシーンは、手書きの欄のメソッドへ（部品を、アクセサで取り出して渡す）。フロントのシーンは `ShouldNotRunHere`、goals は `IllegalStateException`（場所の文字は `Usecase.pathOf(DOMAIN, USECASE, s)`）。
+- **`validateEntry`** と **`unauthorized`**: `course + "/" + sceneName` で引く。`validateEntry` の無い組は `SceneNotFound(Usecase.entryPathOf(…))`、`unauthorized` の無い組は `null`。
+- **`authorize` と `complete` は、書かない**（実行の仕組みの既定）。
+- **設定の `code.java.actorType`** を書いたとき: 手書きの作り方の型が `Function<プロダクトのアクターの型, <Usecase>Behavior>` になり、持つ組のアクターも、その型。`of` が、`instanceof` で狭める。違う型なら `IllegalStateException("このプロダクトのアクターでない: " + actor.getClass().getName())`。フロントのシーンと goals の枝は、狭めない。型の、終わりの名前が、実行の仕組みの `Actor` と同じなら、プロダクトの型を読み込み、実行の仕組みのほうを、パッケージつきで書く。名前の形の検査と、もうある骨組みを書き換えないことは、今までどおり。
+- `just`、`withDirective`、（指示に `responseWith { statusCode }` があれば）`withStatus` は、public static（手書きが、static に読み込む）。
+- 名前のぶつかり（止まる）: シーンの名前（バックエンドのシーンと、入口のシーン）が、`Object` のメソッドの名前（`toString`、`equals`、`hashCode`、`getClass`、`notify`、`notifyAll`、`wait`、`clone`、`finalize`）と同じ（その場で書くクラスの中で、ぶつかる）。
+
+### 6.5 振る舞いを書く場所（骨組み。`<Usecase>Behavior`）
+
+```java
+public final class BorrowBookBehavior {
+  /** この振る舞いが使う口 */
+  public record Deps() {}
+
+  private final Deps deps;
+  private final Actor actor;
+
+  public BorrowBookBehavior(Deps deps, Actor actor) {
+    this.deps = deps;
+    this.actor = actor;
+  }
+
+  public final Endpoints endpoints =
+      new Endpoints(
+          new Endpoints.Basics() {
+            @Override
+            public Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する(
+                入口の値_バックエンドは貸し出しを記録する raw) {
+              // 次のシーン:
+              //   return just(new BorrowBook.Basics.バックエンドは貸し出しを記録する(…));
+              throw new NotImplementedYet("lending.borrowBook.endpoints.basics.バックエンドは貸し出しを記録する");
+            }
+          });
+
+  // 権限で断られたときの行き先（書くときは、メソッドを上書きして、ゴールを返す。書かなければ、行き先なし）:
+  //   @Override
+  //   public Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する() {
+  //     return just(new BorrowBook.Goals.フロントエンドは貸し出しを表示する(…));
+  //   }
+  public final Unauthorized unauthorized = new Unauthorized(new Unauthorized.Basics() {});
+
+  public final Basics basics =
+      new Basics() {
+        @Override
+        public Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する(
+            BookId bookId, MemberId memberId) {
+          // 次のシーン（条件を書いて、どれかへ進む）:
+          //   return just(new BorrowBook.Goals.フロントエンドは貸し出しを表示する(…));
+          //   return just(new BorrowBook.Alternatives.貸し出し中の場合_バックエンドは予約を受け付ける(…));
+          throw new NotImplementedYet("lending.borrowBook.basics.バックエンドは貸し出しを記録する");
+        }
+      };
+}
+```
+
+- 何も継がない、final のクラス。空の口の束（`public record Deps() {}`）と、コンストラクタ `(Deps deps, Actor actor)`（`actorType` を書けば、その型）。
+- 欄の並びは、`endpoints`、`unauthorized`、`basics`、`alternatives`（無いものは、書かない）。欄の型（`Endpoints`、`Unauthorized`、`Basics`、`Alternatives`）と、入口の値の読み手は、`<Usecase>Delegate` の入れ子の型を、読み込んで書く。`just` などは、static に読み込む。シーンの型は、いつも `<Usecase>.<コース>.<シーン>` と書く（コースの型を、読み込まない。欄の型の `Basics` と、名前が同じなので）。
+- どのメソッドも `@Override` と、印（5 節）: シーンのメソッドは `throw new NotImplementedYet("<ドメイン>.<ユースケース>.<コース>.<シーン>")`、入口のメソッドは `throw new NotImplementedYet("<ドメイン>.<ユースケース>.endpoints.<コース>.<シーン>")`。権限の行き先には、印を置かない（書かなくてよいので）。
+- **次のシーンを、注釈で書いておく**（ユーザーの決定。2026-12-17。TypeScript の雛形と同じ決まり。`scaffold-typescript.md` の 1 節）: シーンのメソッドの、印の行の前に、進む先を、コードの形の注釈で並べる（`// 次のシーン:` か `// 次のシーン（条件を書いて、どれかへ進む）:` のあとに、`//   return just(new <Usecase>.<コース>.<シーン>(…));`。行き先が値を受けなければ `()`）。進む先は、定義だけから。入口のメソッドは、入口のシーンそのものへ進むので、その 1 行。
+- **権限で断られたときの行き先の注釈**（TypeScript の雛形と同じ決まり。`scaffold-typescript.md` の 1 節）: `unauthorized` の欄の前に、入口のあるシーンのうち、定義の `static authorizations` の並びにあり、定義にゴールへの線があるものごとに、上書きの形を注釈で書く（候補は、そのシーンから進めるゴールの全部）。載せるものが無ければ、注釈は書かない（欄は、書く）。
+- **試験の骨組み**: 初めの入口のメソッドを直に呼ぶと `NotImplementedYet` になることを確かめる試験 1 つ（振る舞いを書くと落ちるので、そのときに本物の試験に書き換える）: `new <Usecase>Behavior(new <Usecase>Behavior.Deps(), null).endpoints.<コース>.<シーン>(new Endpoints.<コース>.入口の値_<シーン>(RawValues.empty()))`（アクターは null。骨組みは、アクターに触る前に投げる。`actorType` を書いても、同じ形）。入口がまだ無ければ、流せる所が無いことを注釈で言う。
+
+### 6.6 振る舞いの表（`BehaviorDelegates`）と、ユースケースの一覧
+
+- **`BehaviorDelegates`**（[registration-tables.md](registration-tables.md) の 6 節）: `Deps`（ドメインごとの入れ子の record。ユースケースごとに `<Usecase>Behavior.Deps`）は、今までどおり。`of(Deps deps)` が、実行の仕組みの `DelegateMap` を返す: `DelegateMap.builder().put(BorrowBook.FACTORY, () -> new BorrowBookDelegate(actor -> new BorrowBookBehavior(deps.lending().borrowBook(), actor))).….build()`。`Supplier` は、呼ばれるたびに、新しい `<Usecase>Delegate` を作る。
+- **ユースケースの一覧**（`UsecaseCatalog`）: 今までどおり（`Item(String domain, String usecase, boolean frontendOnly, List<Entry> entries)`、`Entry(Course course, String scene)`、`ALL`、`find(domain, usecase)`）。フロントの中だけのユースケースも載る。
+- 書く所の形（プロダクトが、手で書く）: `DelegateMap delegateMap = BehaviorDelegates.of(deps); delegateMap.requireAll(R.FACTORIES);`、`usecase.set(delegateMap.get(usecase)).interactedBy(actor)`、外から来た名前は `R.FACTORIES.usecaseFrom(domain, usecase, course, sceneName, raw)`。
 
 ## 7. 試作（robustive-java-poc）から変えた所
 

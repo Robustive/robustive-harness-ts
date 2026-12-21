@@ -1,6 +1,6 @@
 # robustive-harness-ts の仕様
 
-最終更新: 2026-12-19（static authorizations の中身を読み、behavior の雛形に、権限で断られたときの行き先を、注釈で書く（4.12 節））
+最終更新: 2026-12-21（Java の雛形と読み手を、robustive-java の組み直しの形と、権限（static authorizations）に合わせる（4.11 節、8.7 節））
 
 Robustive-ts の Scenes の定義から、ロバストネス図を作る CLI の、仕様と決定。「案」は、まだユーザーに確かめていない設計。「未確定」は、確かめるまで作らない所（10 節）。
 
@@ -434,15 +434,15 @@ Scenes の定義の JSDoc に書く（シーンの項目の上。`@entity` は�
 
   | TypeScript（4.3 節） | Java |
   | --- | --- |
-  | ユースケース | `class <Usecase>Behavior extends <Usecase>BehaviorBase` |
-  | 処理の鍵（`[B.X]`） | メソッドの名前が、シーンの名前のまま（入口は `入口_<シーン>`） |
-  | 次のシーン（`scenario.<コース>.Y(`） | `new <Usecase>.<シーン>(`。コースは、定義から引く |
+  | ユースケース | `class <Usecase>Behavior`（何も継がない。名前が、言語をまたぐユースケースの名前） |
+  | 処理の鍵（`[B.X]`） | 欄 `basics`／`alternatives` の、その場で書くクラス（`new Basics() {…}`）の中の、メソッドの名前が、シーンの名前のまま。入口は、欄 `endpoints` の `new Endpoints.Basics() {…}` の中。権限の行き先は、欄 `unauthorized` の中 |
+  | 次のシーン（`scenario.<コース>.Y(`） | `new <Usecase>.<コース>.<シーン>(`（コースは `Basics`／`Alternatives`／`Goals`） |
   | 同じファイルの関数 | 同じクラスのメソッド（呼び出し、メソッドの参照 `this::名前`。名前が出ていれば、たどる） |
 
-- シーンのメソッド X の中（と、そこからたどれる、同じクラスのメソッドの中）の `new <Usecase>.Y(` を、「X から Y へ」の線にする。流れは、見ない（条件つきの return も、全部、線になる。TypeScript と同じ）。
-- 入口のメソッド（`入口_X`）の扱いは、TypeScript の入口の関数（`endpoints` の中）の扱いに、合わせる。
-- **読めない書き方は、TypeScript と同じに、言う**（4.8 節。読めなかった式。目次の基準に入り、`check` が比べる）: ユースケースの名前を付けずに、シーンを作っている（入れ子の record を import している）。振る舞いのクラスの外で、シーンを作っている。フィールドのラムダの中で、作っている。振る舞いのクラスの中だが、どのシーンのメソッドからもたどれない所（コンストラクタ、使わないメソッドなど）で、作っている（案。4.8 節の「読めた式にならなかったものは、言う」に合わせた）。
-- **Java の規約の文**（ユーザーの決定: この道具に持ち、配る）: `rules/java.md`。決まりは、試作の 6 つが元（メソッドの名前はシーンの名前のまま。手書きのクラスは、生成の抽象クラスを直に継ぐ。シーンは、ユースケースの名前を付けて作る。シーンを作るのは、その振る舞いのクラスの中だけ。シーンを作るのは、次へ進むためだけ。手伝いは、メソッドで書く）と、雛形のガワ（`NotImplementedYet`）の書き換え。例と試験を 1 つの源にする決まり（4.9 節）は、同じ。`rules sync` と `check` が、`code.backend` が `"java"` のときに、`robustive-java.md` も、写し、見る（8.3 節。`paths:` は、設定の `rules.paths.java`）。
+- シーンのメソッド X の中（と、そこからたどれる、同じクラスのメソッドの中）の `new <Usecase>.<コース>.Y(` を、「X から Y へ」の線にする。流れは、見ない（条件つきの return も、全部、線になる。TypeScript と同じ）。
+- 入口のメソッド（`endpoints` の中の X）と、権限の行き先のメソッド（`unauthorized` の中の X）の扱いは、TypeScript の入口の関数（`endpoints` の中）と、権限の行き先の表（`unauthorized`）の扱いに、合わせる。
+- **読めない書き方は、TypeScript と同じに、言う**（4.8 節。読めなかった式。目次の基準に入り、`check` が比べる）: ユースケースとコースの名前を付けずに、シーンを作っている（入れ子の record や、コースの型を import している）。振る舞いのクラスの外で、シーンを作っている。4 つの欄（`endpoints`、`unauthorized`、`basics`、`alternatives`）のほかのフィールドの中で、作っている。振る舞いのクラスの中だが、どのシーンのメソッドからもたどれない所（コンストラクタ、使わないメソッドなど）で、作っている（案。4.8 節の「読めた式にならなかったものは、言う」に合わせた）。
+- **Java の規約の文**（ユーザーの決定: この道具に持ち、配る）: `rules/java.md`。決まりは、試作の 6 つが元（メソッドの名前はシーンの名前のまま。手書きのクラスは、何も継がず、4 つの欄に、シーンの処理を書く。シーンは、ユースケースとコースの名前を付けて作る。シーンを作るのは、その振る舞いのクラスの中だけ。シーンを作るのは、次へ進むためだけ。手伝いは、メソッドで書く）と、雛形のガワ（`NotImplementedYet`）の書き換え。例と試験を 1 つの源にする決まり（4.9 節）は、同じ。`rules sync` と `check` が、`code.backend` が `"java"` のときに、`robustive-java.md` も、写し、見る（8.3 節。`paths:` は、設定の `rules.paths.java`）。
 
 ### 4.12 だれが始められるか（`static authorizations`。ユーザーの決定。細かい所は、案）
 
@@ -872,24 +872,26 @@ robustive scaffold [<Scenes のファイル…>] [--config <ファイル>]
 
 - **切り替え**: 設定の `code.backend` が `"java"`（既定は `"typescript"`）。`project`（`tsconfig.json`）が要る（引数の型を、型の検査器で辿るため）。
 - **流れ**: 定義を読む → **中立の形**（JSON。既定は `contract/scenes.json`）を書く → 中立の形を、ファイルから読み直して、Java を作る。Java を作る所は、中立の形だけを見る（ほかの言語の書き手を、あとで足せるように）。**中立の形は、プロダクトのリポジトリに持つ**（ユーザーの決定。定義の変化が、PR の差分で読める）。
-- **読むもの**（ユーザーの決定: 試作と同じ範囲の全部）: ユースケースの一覧、Scenes と引数の型（名前つきの型まで）、入口の型（behavior の `Endpoints`）、指示の型、アクターの種別と権限の表。置き場は、設定の `code.definitions`（既定は、prototype-boilerplate の道）。Java に直せない型（線の外の型）、Java の名前にならない名前は、場所と理由を言って、止まる（1）。
-- **上書き**（1.2 節）: 道具が持つ層（シーンの型、`R` とコースの型、指示、ユースケースの一覧、名前つきの型、アクターの種別と権限の表、振る舞いの抽象クラス）は、毎回、上書きする。生成のフォルダの、要らないファイルは消す（生成のフォルダの外は、消さない）。手で書く層（振る舞いのクラス、その試験）は、無いときだけ作る。余りは、言うだけ。
+- **読むもの**（ユーザーの決定: 試作と同じ範囲の全部）: ユースケースの一覧、Scenes と引数の型（名前つきの型まで）、入口の型（behavior の `Endpoints`）、指示の型、アクターの種別と、だれが始められるか（全部の Scenario のクラスの `static authorizations`。4.12 節。種別は、その鍵を、定義の順に、初めて出た順で集めたもの。**権限の表のファイル（`usecaseAuthorization.ts`）は、読まない**。`static authorizations` が無いか、読めない Scenario が 1 つでもあれば、名指しで言って、止まる）。置き場は、設定の `code.definitions`（既定は、prototype-boilerplate の道）。Java に直せない型（線の外の型）、Java の名前にならない名前は、場所と理由を言って、止まる（1）。
+- **上書き**（1.2 節）: 道具が持つ層（シーンの型、`R`、始めてよいかを確かめる関数、指示、ユースケースの一覧、名前つきの型、アクターの種別、振る舞いをつなぐクラス、振る舞いの表）は、毎回、上書きする。生成のフォルダの、要らないファイルは消す（生成のフォルダの外は、消さない）。手で書く層（振る舞いのクラス、その試験）は、無いときだけ作る。余りは、言うだけ。
 - **TypeScript の側**: behavior、フロントの choreography、フロントの試験は、8.6 節のとおりに作る。バックエンドの choreography と、バックエンドの試験（TypeScript）は、作らない。
 - **シーンが動く側**（ユーザーの決定）: 名前を正にする。主語が、バックエンド（`バックエンドは`）のシーンは、バックエンド（Java の枠に出す）。フロントエンド（`フロントエンドは`）のシーンは、フロント（Java では、ここでは動かないシーンとして断る）。**アクターのシーンは、入口があればバックエンド、無ければフロント**（バックエンドの中にいるアクター — タイマーなどから始まる `サービスは…` など — のシーン自身が、入口になる形）。ただし、画面から操作するアクター（`ユーザ`／`user`。4.10 節）のシーンに入口があれば、誤り。**`システムは` のシーンは、どのコースでも（goals も）、誤り**（1。`フロントエンドは`／`バックエンドは` に直す）。一覧（4.10 節）に無い主語も、誤り。注記 `@frontend` は、読まない。goals は、側を持たない（主語は見る）。
-  - バックエンドのシーンが 1 つでもあるユースケースが、言語をまたぐユースケース。無ければ、フロントの中だけ（Java に、シーンの型も、振る舞いの枠も作らない。`R` には載せる。下の箇条）。
+  - バックエンドのシーンが 1 つでもあるユースケースが、言語をまたぐユースケース。無ければ、フロントの中だけ（Java に、何も作らない。`R` にも載せない。下の箇条）。
   - 入口を書けるのは、主語がバックエンドのシーンと、`ユーザ`／`user` のほかのアクターのシーン（フロントエンドのシーンと、`ユーザ`／`user` のシーンに入口があれば、誤り）。**入口がまだ無い、言語をまたぐユースケースは、誤りにせず、知らせる**（雛形を流した直後の、ふつうの状態。エージェントが、入口と return を書いてから、もう一度流す）。
 - **「まだ書いていない」の印**（ユーザーの決定: 場所の文字は、実行の仕組みが作る道の形。TypeScript の印も、同じ形に揃える）: 手で書く層のガワは、シーンのメソッドが `throw new NotImplementedYet("<ドメイン>.<ユースケース>.<コース>.<シーン>")`、入口のメソッドが `throw new NotImplementedYet("<ドメイン>.<ユースケース>.endpoints.<コース>.<シーン>")`（実行の仕組みの `Usecase.pathOf`／`entryPathOf` が作る文字と同じ。流したときの失敗の道と、同じ形で読める）。`check` が、Java のソースから、この 2 つの形を数え、入口の印は、入口と言う（8.4 節と同じ扱い: 一覧で言い、落とすのは `--strict` だけ）。前の形（`<ドメイン>.<ユースケース>/<シーン>`）は、読まない（案。まだ配っていないので）。
 - **`check`**: 中立の形か、道具が持つ層が、今の定義から作り直したものと違えば、どこが違うかを言って、1（規約の写しの古さと、同じ強さ）。無い骨組み、余りの骨組み、生成物と同じ名前の手書きのファイルも、言って 1。
-- **Java の実行の仕組み**（エンジン、`NotImplementedYet`、JSON の印）は、**別のリポジトリが配る**（ユーザーの決定。この道具も、プロダクトも、持たない）。robustive-java（座標 `io.github.robustive:robustive-java`。Java 25 以上）。雛形が読み込むパッケージの名前は、設定（`code.java.runtimePackage`。既定は `io.github.robustive`）。型の名前と形は、そのリポジトリの返事（`docs/handoff/to-robustive-harness-ts.md`）に合わせる。根拠は [decisions/033](decisions/033-java-runtime-shape.md)。
-- **雛形の形**（robustive-java の形。Robustive-ts 1.3.0 の流れに揃えたもの）:
-  - **`R`**（`Robustive` を継ぐ。`R.<ドメイン>.<ユースケース>.<コース>.<シーン>(値)` で、流せる `Usecase` を作る）と、ユースケースごとの**コースの型**（`<Usecase>Courses`）を、道具が持つ層に作る。コースの型を作るのは、言語をまたぐユースケース。
-  - **フロントの中だけのユースケースも、`R` に載せる**（ユーザーの決定。robustive-java-poc の頼み）。`R` が登録し、`usecaseFrom` は、道具が作る、権限だけを確かめる委譲（`FrontendOnlyDelegate`。入口を持たない）を渡して返す。HTTP の層は、何も書かずに、TypeScript の側と同じ答えの順になる（権限の無いアクターは断られ、権限があれば、無いシーン）。完了も、ほかのユースケースと同じ道を通る。`R.Delegates` と `R.Requirements` に、欄は置かない。コースの型も作らない（Java に、シーンの型が無い）。
-  - **`R.Requirements`**（ユースケースごとの、`Scenario` の作り方）と **`R.Delegates`**（ユースケースごとの、振る舞いの作り方。`usecaseFrom` に渡す）は、**ドメインごとに入れ子**にする（ユーザーの決定。`new R.Delegates(new R.Delegates.Lending(…), …)`。`R` の呼び方、Robustive-ts の `requirements` と、同じ並び。組み立てを、ドメインごとに分けられる）。
-  - **`R` に、型の付いた `usecaseFrom` を作る**（ユーザーの決定。robustive-java の頼み）。`usecaseFrom(domain, usecase, course, sceneName, raw, R.Delegates)` が、`Optional<Usecase<?, ResponseDirective>>` を返す。名前で振り分け、そのユースケースの `Supplier` だけを呼び、型の付いたまま `set` する（実行の仕組みの `UsecaseFactory#usecaseFrom(course, sceneName, raw)` を使う）。HTTP の層は、指示の型を、実行時に確かめなくてよい。名前から `Usecase` を作る口は、これだけ（実行の仕組みの、型の無い口と `DelegateProvider` は、robustive-java の `819981d` で消えた）。
-  - **`R.Delegates` は、ただの record**（`delegateFor` を作らない。ユーザーの決定）。`R` の `usecaseFrom` にだけ渡す。振り分けの表は、`usecaseFrom` の 1 つ。
-  - **振る舞いの表（`BehaviorDelegates`）を、道具が持つ層に作る**（ユーザーの決定。2026-12-17。8.8 節。前の決定「登録の生成物は、作らない」を、改めた。[decisions/036](decisions/036-registration-tables.md)）。ユースケースごとの依存（`<Usecase>Behavior.Deps`）を並べた record から、`R.Delegates` を組み立てる。手で書く振る舞いは、入れ子の型 `Deps` と、`Deps` を 1 つ受けるコンストラクタを持つ（骨組みの形。規約）。前の版の `BehaviorRegistry` と `BehaviorDependencies` は、作らない。
-  - **振る舞いの枠**は、実行の仕組みの `ScenarioDelegate` を実装する。アクターは、コンストラクタで持たず、`next` と `entry` の引数で受けて、シーンごとのメソッドに渡す。**設定の `code.java.actorType`（プロダクトのアクターの型の、パッケージつきの名前）を書けば、枠が、その型に狭めてから渡す**（ユーザーの決定。robustive-java-poc の頼み。違う型のアクターなら `IllegalStateException`）。書かなければ、実行の仕組みの `Actor` のまま渡す（手で書く側が、見分ける）。**`authorize` は final**（ユーザーの決定）で、`actor.isAuthorizedTo(domain, usecase)`。権限の確かめを、手で書く側が、上書きで外せない。入口の値の読み手（`入口の値_<シーン>`）は、今までどおり、枠が持つ（案）。
-  - ユースケースの一覧（`UsecaseCatalog`）と権限の表（`UsecaseAuthorization`）は、ドメインとユースケースの名前の文字で引く（案。試作の、名前の組の型は、実行の仕組みに無い）。
+- **Java の実行の仕組み**（エンジン、`NotImplementedYet`、JSON の印）は、**別のリポジトリが配る**（ユーザーの決定。この道具も、プロダクトも、持たない）。robustive-java（座標 `io.github.robustive:robustive-java`。Java 25 以上）。雛形が読み込むパッケージの名前は、設定（`code.java.runtimePackage`。既定は `io.github.robustive`）。型の名前と形は、そのリポジトリの、組み直しの版（そちらの決定 D-27〜D-49。`docs/handoff/to-robustive-harness-ts-restructure.md` と、`docs/specifications/robustive-flow.md`）に合わせる。根拠は [decisions/033](decisions/033-java-runtime-shape.md)、[decisions/041](decisions/041-java-behavior-nested-by-course.md)。
+- **雛形の形**（robustive-java の、組み直しの形。Robustive-ts 1.5.0 の流れに揃えたもの。2026-12-21）:
+  - **`R` は、名前の入れ物と、一覧**。インスタンスを作らない。ドメインごとの interface（`R.Lending`）が、ユースケースごとの入れ物（`<Usecase>Usecase`）を継ぐ。`R.<ドメイン>.<ユースケース>.<コース>.<シーン>(値)` で、流せる `Usecase` を作る（`new` を付けると、シーンの値）。外から来た名前で引くのは、`R.FACTORIES`（実行の仕組みの `UsecaseFactoryMap`）。前の形の `R.Requirements`、`R.Delegates`、`R#usecaseFrom`、コースの型（`<Usecase>Courses`）は、無い。
+  - **シーンの型は、コースの interface の中**（`<Usecase>.Basics.<シーン>`）。ユースケースごとの入れ物（`<Usecase>Usecase`）の中に、シーンの型、定数 `FACTORY`（名前と、始めてよいかを確かめる関数）、シーンと同じ名前の static な口を置く。
+  - **フロントの中だけのユースケースは、Java に載せない**（robustive-java の決定 D-38。前の決定「`R` に載せる」を、改めた）。`FrontendOnlyDelegate` は、作らない。叩かれたら、定義に無い名前と同じ（`R.FACTORIES` が、見つけない）。ユースケースの一覧（`UsecaseCatalog`）と、中立の形には、今までどおり載る。
+  - **だれが始められるか**（ユーザーの決定。2026-12-18、2026-12-19）: アクターの種別（`ActorKind`。enum）と、ユースケースごとの、始めてよいかを確かめる関数（`<Usecase>Authorizer`）を、定義の `static authorizations` から作る。関数は、`actor.kind()` が `ActorKind` でなければ（知らない enum、null）断り、その種別の並びに、コースとシーンの名前があるかを答える。`FACTORY` が、この関数を持つ。前の `UsecaseAuthorization` は、作らない。
+  - **手で書く振る舞いは、Inspector の behavior の書き方に寄せる**（ユーザーの決定。2026-12-21。[decisions/041](decisions/041-java-behavior-nested-by-course.md)）: 何も継がないクラス `<Usecase>Behavior`。コンストラクタが `(Deps deps, Actor actor)`。public final の欄が 4 つ（`endpoints`、`unauthorized`、`basics`、`alternatives`。シーンの無いものは、無い）で、中は、その場で書くクラス（外の `deps`、`actor`、助けのメソッドを使える）。メソッドの名前は、どこでも、シーンの名前のまま。シーンのメソッドの引数は、シーンの項目。入口のメソッドの引数は、入口の値の読み手 1 つ。権限の行き先のメソッドは、引数が無く、書かなければ null（行き先なし）。作るのは、入口のあるシーンだけ。
+  - **振る舞いをつなぐクラス（`<Usecase>Delegate`）を、道具が持つ層に作る**（前の `<Usecase>BehaviorBase` の代わり）。実行の仕組みの `ScenarioDelegate` を実装し、手書きのクラスの作り方（`Function<Actor, <Usecase>Behavior>`）を受け、アクターが同じあいだ、1 つを使い回す。`next`、`validateEntry`、`unauthorized` を、手書きの欄のメソッドへ振り分ける。4 つの欄の型（interface `Basics`／`Alternatives`、クラス `Endpoints`／`Unauthorized`）と、入口の値の読み手、`just`／`withDirective`／`withStatus` を持つ。**`authorize` は、書かない**（ユーザーの決定。実行の仕組みの既定。プロダクトが足したければ、`ScenarioDelegateWrapper` で包む）。**設定の `code.java.actorType` を書けば、その型に狭めてから、手書きの作り方に渡す**（違う型のアクターなら `IllegalStateException`）。
+  - **入口は、アクターを受けて、シーンか、ゴールを返す**（ユーザーの決定。2026-12-19）。入口が、終わりのシーン（ゴールか、指示つき）を返したら、実行の仕組みは、権限を確かめずに、そのシーンで終える。入口に、副作用は書かない（規約）。
+  - **振る舞いの表（`BehaviorDelegates`）を、道具が持つ層に作る**（ユーザーの決定。2026-12-17。8.8 節。[decisions/036](decisions/036-registration-tables.md)）。ユースケースごとの依存（`<Usecase>Behavior.Deps`）を並べた record を受けて、実行の仕組みの `DelegateMap` を返す（前は `R.Delegates`）。入れ忘れは、コンパイルで止まる。
+  - ユースケースの一覧（`UsecaseCatalog`）は、ドメインとユースケースの名前の文字で引く（案。今までどおり）。
+  - **コースをまたいで、同じ名前のシーン**は、Java の型と、手書きの欄では、ぶつからない形にしてある。道具の全部（図、`check`、TypeScript の雛形、定義の `@next` にコースを書く書き方）が扱えるようになるまで、言語をまたぐユースケースでは、今までどおり、誤り（別の作業）。
 - **設定の欄**（案）:
 
 ```ts
@@ -897,8 +899,7 @@ code: {
   backend: "java",
   definitions: {
     requirements: "src/domain/usecases/requirements.generated.ts", // 既定は、道具が作る表（8.8 節）
-    directive: "src/domain/usecases/directive.ts",
-    authorization: "src/domain/actors/usecaseAuthorization.ts"
+    directive: "src/domain/usecases/directive.ts"
   },
   java: {
     contract: "contract/scenes.json",
