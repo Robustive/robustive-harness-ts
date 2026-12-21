@@ -594,7 +594,7 @@ After the skeletons, `scaffold` writes the registration tables, so nobody copies
 
 - The use case table imports, for each definition file, the one exported class that extends `Scenario` (none or two or more is an error: that use case is left out and the exit code is 1). Your `index.ts` imports it: `import { requirements } from "./requirements.generated"`.
 - The choreography tables list use cases whose choreography file exists. The tool reads each exported creator function (`export function`, or an arrow function or function expression in `export const`) and counts its parameters: with none it is called with no argument; with one, the frontend passes `context` and the backend passes `deps.<domain>.<usecase>`. If the function is missing or takes two or more parameters, that use case is left out (exit 1). If you remove or add the parameter later, run `scaffold` again.
-- The permission table (`USECASE_AUTHORIZATION`) is no longer written or checked. Since Robustive-ts 1.5.0, who may start a use case is the `static authorizations` of the `Scenario` class ([Who may start a use case](#who-may-start-a-use-case-static-authorizations)). With a Java backend, the contract reader still reads this table (until the Java layer follows 1.5.0); add its rows by hand.
+- The permission table (`USECASE_AUTHORIZATION`) is no longer written or checked. Since Robustive-ts 1.5.0, who may start a use case is the `static authorizations` of the `Scenario` class ([Who may start a use case](#who-may-start-a-use-case-static-authorizations)). With a Java backend too, this table is no longer read (the contract reader reads the `static authorizations`); if `code.definitions.authorization` is still in your config, a one-line warning says it is ignored.
 - Generated files have a fixed form (two-space indent, double quotes, no semicolons, no trailing commas, long lines not wrapped). Exclude `*.generated.ts` from your formatter's check (for example in `.prettierignore`).
 - Standard output has a `# Registry` section after the TypeScript section: `[gen]` created, `[rewrite]` changed, `[exists]` unchanged.
 - **`check`** compares each generated table with a regenerated one **only when the file exists** (products that don't use `scaffold` aren't failed): a difference is `誤り: <path>: 登録の表が古い（robustive scaffold で作り直す）` ("the table is stale") and exit 1.
@@ -607,27 +607,35 @@ For products whose frontend is TypeScript and whose backend is Java, set `code.b
 
 1. Creates the TypeScript side as above, but only the behavior, the frontend choreography, and the frontend test (no backend choreography or backend test).
 2. Reads the definitions and writes a **neutral contract** (JSON, default `contract/scenes.json`). Keep it in your repository: changes to the definitions show up as diffs in pull requests.
-3. Reads the contract back **from the file** and writes Java from it alone. The **tool-owned layer** (scene types, course types `<Usecase>Courses`, `R`, the directive, named types, actor kinds and the permission table, the use case catalog, abstract behavior classes, and the behavior table `BehaviorDelegates`) is overwritten every time, and files in the generated folders that are no longer produced are deleted (nothing outside those folders is deleted). The **hand-written layer** (`<Usecase>Behavior` and `<Usecase>BehaviorTest`) is created only when missing.
+3. Reads the contract back **from the file** and writes Java from it alone. The **tool-owned layer** (scene types with their `FACTORY` in `<Usecase>Usecase`, the authorizer `<Usecase>Authorizer`, `R`, the directive, named types, actor kinds `ActorKind`, the use case catalog, the delegates `<Usecase>Delegate`, and the behavior table `BehaviorDelegates`) is overwritten every time, and files in the generated folders that are no longer produced are deleted (nothing outside those folders is deleted). The **hand-written layer** (`<Usecase>Behavior` and `<Usecase>BehaviorTest`) is created only when missing.
 
 - **Which side a scene runs on comes from its name.** The subject is looked up in the subject list ([Scene names](#scene-names)): a backend subject (`バックエンドは…`, `backend…`) runs on the backend (Java); a frontend subject, or the actor who operates from screens (`ユーザは…`, `user…`), runs on the frontend. A scene of any other actor (`サービスは…` and so on) runs on the backend if it has an entry point (it starts from a timer or the like, and the scene itself is the entry point), and on the frontend otherwise. A `システムは…` (`system…`) scene, or a subject that isn't in the list, is an error in every course, goals included. The `@frontend` annotation is not read.
-- A use case with at least one backend scene crosses languages; one without stays inside the frontend (no scene types or behaviors are generated for it in Java; `R` still registers it). Entry points may only be on backend scenes and on scenes of actors other than `ユーザ` / `user` (an entry point on a frontend scene or a `ユーザは…` scene is an error).
-- A crossing use case with **no entry point yet** is not an error: the tool prints a two-line `[INFO]: Endpoint Not Defined: …` notice under `# Usecase API Contract` and still writes the abstract methods and skeletons for the backend scenes (without the entry-value reader and the entry method). This is the normal state right after scaffolding; write the entry points and run `scaffold` again.
+- A use case with at least one backend scene crosses languages; one without stays inside the frontend (nothing is generated for it in Java, and `R` doesn't list it; only the use case catalog and the contract do). Entry points may only be on backend scenes and on scenes of actors other than `ユーザ` / `user` (an entry point on a frontend scene or a `ユーザは…` scene is an error).
+- A crossing use case with **no entry point yet** is not an error: the tool prints a two-line `[INFO]: Endpoint Not Defined: …` notice under `# Usecase API Contract` and still writes the scene methods and skeletons for the backend scenes (without the entry-value reader, the entry methods, and the unauthorized destinations). This is the normal state right after scaffolding; write the entry points and run `scaffold` again.
 - Each skeleton scene method throws `throw new NotImplementedYet("<domain>.<usecase>.<course>.<scene>")`, and each entry method throws `throw new NotImplementedYet("<domain>.<usecase>.endpoints.<course>.<scene>")` (the same strings as the runtime's `Usecase.pathOf` / `entryPathOf`). The Java runtime (robustive-java: the engine, `NotImplementedYet`, the JSON annotations) is distributed by a separate repository; its package name is `code.java.runtimePackage` (default `io.github.robustive`).
-- Before the marker, the skeleton lists where the method goes next as comments, by the same rules as the TypeScript shells: `//   return just(new <Usecase>.<scene>(…));` (no argument when the scene's record has no fields). A frontend scene (one that doesn't run in Java, such as a goal) is written the same way, as the hand-written behaviors in `examples/app-java` do. An entry method goes to its own entry scene, so it gets one line. The comments come from the definitions only; the contract (`scenes.json`) is unchanged.
+- Before the marker, the skeleton lists where the method goes next as comments, by the same rules as the TypeScript shells: `//   return just(new <Usecase>.<course>.<scene>(…));` (no argument when the scene's record has no fields). A frontend scene (one that doesn't run in Java, such as a goal) is written the same way, as the hand-written behaviors in `examples/app-java` do. An entry method goes to its own entry scene, so it gets one line. The comments come from the definitions only; the contract (`scenes.json`) is unchanged.
 
   ```java
-    @Override
-    protected Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する(
-        BorrowBook.バックエンドは貸し出しを記録する scene, Actor actor) throws Exception {
-      // 次のシーン（条件を書いて、どれかへ進む）:
-      //   return just(new BorrowBook.貸し出し中の場合_バックエンドは予約を受け付ける(…));
-      //   return just(new BorrowBook.フロントエンドは貸し出しを表示する(…));
-      throw new NotImplementedYet("lending.borrowBook.basics.バックエンドは貸し出しを記録する");
-    }
+    public final Basics basics =
+        new Basics() {
+          @Override
+          public Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する(
+              BookId bookId, MemberId memberId) {
+            // 次のシーン（条件を書いて、どれかへ進む）:
+            //   return just(new BorrowBook.Alternatives.貸し出し中の場合_バックエンドは予約を受け付ける(…));
+            //   return just(new BorrowBook.Goals.フロントエンドは貸し出しを表示する(…));
+            throw new NotImplementedYet("lending.borrowBook.basics.バックエンドは貸し出しを記録する");
+          }
+        };
   ```
-- The generated code follows the runtime's shape. `R` (extends the runtime's `Robustive`) builds runnable use cases with `R.<domain>.<usecase>.<course>.<scene>(values)`, and from names and raw values with `usecaseFrom(…, delegates)` (passing an `R.Delegates` returns a `Usecase<?, ResponseDirective>`, with the directive type kept). `R.Requirements` (how to make each use case's `Scenario`) and `R.Delegates` (how to make each use case's behavior, passed to `usecaseFrom`) are nested by domain: `new R.Delegates(new R.Delegates.Lending(() -> new BorrowBookBehavior(deps), …))`, `R.Requirements.plain().withLending(l -> l.withBorrowBook(…))`. `R.Requirements` and `R.Delegates` list only use cases that cross languages. Frontend-only use cases are registered in `R` too, but only for `usecaseFrom`, which hands them a generated `FrontendOnlyDelegate`. That delegate checks the actor's permission table and has no entry points, so after the permission check every scene is a missing scene. The tool also writes `BehaviorDelegates` (in `<basePackage>.application.behaviors`): `BehaviorDelegates.of(new BehaviorDelegates.Deps(…))` builds the `R.Delegates` from each use case's `<Usecase>Behavior.Deps`, so a hand-written behavior must keep a nested `Deps` type and a public constructor that takes one `Deps` (the skeleton's shape). You may still build `R.Delegates` by hand; a missing use case is a compile error either way.
-- The abstract behavior class (`<Usecase>BehaviorBase`) implements the runtime's `ScenarioDelegate`. It doesn't hold the actor: `next` and `entry` receive it and pass it to each scene method (`(<Usecase>.<scene> scene, Actor actor)`, `入口_<scene>(入口の値_<scene> raw, Actor actor)`), and `authorize` is final and asks `actor.isAuthorizedTo(domain, usecase)` (hand-written code can't override it). The skeleton's constructor takes only its dependency bundle (`Deps`).
-- If you set `code.java.actorType` (the fully qualified name of your product's actor type; no default), the actor parameter of the scene and entry methods has that type. The base class's `next` and `entry` receive the runtime's `Actor` and narrow it to that type before passing it on (an actor of another type throws `IllegalStateException`). The test skeleton calls the first entry method directly, with a null actor. A value that isn't a qualified Java type name is a configuration error (2). Existing skeletons are not rewritten when you add the setting, so fix their parameter types by hand (the Java compiler will point them out).
+
+  Above the `unauthorized` field, the skeleton also shows, as comments, how to write where a refused actor goes (for each entry scene that appears in `static authorizations` and has an edge to a goal in the definitions; the candidates are those goals).
+- The generated code follows the runtime's shape (robustive-java's restructured version). Each crossing use case gets a holder interface `<Usecase>Usecase` containing the sealed scene type `<Usecase>`, its course interfaces (`<Usecase>.Basics` / `Alternatives` / `Goals`) with one record per scene, a static method per scene that builds a runnable `Usecase`, and the constant `FACTORY` (the names and the authorizer). `R` is a name holder (never instantiated): one interface per domain that extends the holders, so `R.<Domain>.<Usecase>.<Course>.<scene>(values)` builds a runnable use case (`new …` gives the scene value), and `R.FACTORIES` (the runtime's `UsecaseFactoryMap`) looks a use case up by names from outside: `R.FACTORIES.usecaseFrom(domain, usecase, course, sceneName, raw)`.
+- **Who may start a use case** comes from each `Scenario` class's `static authorizations`. `ActorKind` (an enum) lists the keys of all of them, in definition order, first appearance first. `<Usecase>Authorizer.canAuthorize(actor, course, sceneName)` answers whether `actor.kind()` (refused unless it is an `ActorKind`) lists that course and scene; `FACTORY` holds it. A `Scenario` class without `static authorizations`, or with one the tool can't read, is reported by class name, and the run exits with 1 (nothing is written). `code.definitions.authorization` (the old permission table) is no longer read; if it is set, a one-line warning says so.
+- The delegate `<Usecase>Delegate` (generated) implements the runtime's `ScenarioDelegate`. It holds the types of the four fields the hand-written class fills in (interfaces `Basics` / `Alternatives` for backend scenes, whose methods take the scene's fields; classes `Endpoints` / `Unauthorized`, one interface per course, for entry scenes), the entry-value readers, and `just` / `withDirective` / `withStatus`. `next`, `validateEntry`, and `unauthorized` dispatch to the hand-written fields by name; `authorize` and `complete` are left to the runtime's defaults. It takes how to make the hand-written class (`Function<Actor, <Usecase>Behavior>`) and keeps one per actor (made again when another actor instance comes).
+- The hand-written `<Usecase>Behavior` extends nothing. Its constructor takes `(Deps deps, Actor actor)`, and its `public final` fields `endpoints`, `unauthorized`, `basics`, and `alternatives` (only those that have scenes) are anonymous classes, so they can use `deps`, `actor`, and helper methods directly. Field initializers run before the constructor body, so read `deps` and `actor` inside the methods. An unauthorized destination method returns a goal, or null (no destination) if not written.
+- The tool also writes `BehaviorDelegates` (in `<basePackage>.application.behaviors`): `BehaviorDelegates.of(new BehaviorDelegates.Deps(…))` returns the runtime's `DelegateMap` built from each use case's `<Usecase>Behavior.Deps`, so a hand-written behavior must keep a nested `Deps` type and a public constructor that takes `(Deps, actor)` (the skeleton's shape). Use it as `delegateMap.requireAll(R.FACTORIES)` and `usecase.set(delegateMap.get(usecase)).interactedBy(actor)`. You may still build a `DelegateMap` by hand with `DelegateMap.builder()`.
+- If you set `code.java.actorType` (the fully qualified name of your product's actor type; no default), the hand-written class receives that type: the delegate narrows the runtime's `Actor` to it before making the hand-written class (an actor of another type throws `IllegalStateException`). The test skeleton calls the first entry method directly, with a null actor. A value that isn't a qualified Java type name is a configuration error (2). Existing skeletons are not rewritten when you add the setting, so fix their types by hand (the Java compiler will point them out).
 - Types outside the supported range (such as `Date`, tuples, `unknown`, `T | undefined`) and names that can't be Java names are all collected and reported with file and line, and the run exits with 1 (nothing is written for Java).
 - Leftover skeletons for use cases that no longer exist, and hand-written files with the same path as a generated file, are reported with exit 1 (never deleted).
 - Even when you name Scenes files, the Java side is generated for every use case (there is one contract); a line says so.
@@ -655,17 +663,18 @@ lending
 
 lending
   ├─ borrowBook
-  │     [exists]: java/domain/src/generated/java/…/BorrowBook.java
-  │     [exists]: java/application/src/generated/java/…/BorrowBookBehaviorBase.java
+  │     [exists]: java/domain/src/generated/java/…/BorrowBookUsecase.java
+  │     [exists]: java/domain/src/generated/java/…/BorrowBookAuthorizer.java
+  │     [exists]: java/application/src/generated/java/…/BorrowBookDelegate.java
   │     [exists]: java/application/src/main/java/…/BorrowBookBehavior.java
   └─ returnBook
-        [gen]: java/application/src/generated/java/…/ReturnBookBehaviorBase.java
+        [gen]: java/application/src/generated/java/…/ReturnBookDelegate.java
         [scaffold]: java/application/src/main/java/…/ReturnBookBehavior.java
 
 (deleted)
       [delete]: java/domain/src/generated/java/…/Old.java
 
-[gen] 2、[exists] 4、[delete] 1、[scaffold] 1
+[gen] 2、[exists] 5、[delete] 1、[scaffold] 1
 
 [INFO]: You may reformat the generated code with your project's formatter (e.g. Prettier). This is optional.
         Do not reformat files under the generated folders or contract/scenes.json: `robustive check` compares them byte for byte.
@@ -677,8 +686,7 @@ code: {
   backend: "java",
   definitions: {
     requirements: "src/domain/usecases/requirements.generated.ts", // the use case list (requirements). Default: the table the tool writes, under the usecases folder
-    directive: "src/domain/usecases/directive.ts", // the directive type
-    authorization: "src/domain/actors/usecaseAuthorization.ts" // ActorKind and USECASE_AUTHORIZATION
+    directive: "src/domain/usecases/directive.ts" // the directive type
   },
   java: {
     contract: "contract/scenes.json",
@@ -688,7 +696,7 @@ code: {
     applicationGenerated: "java/application/src/generated/java",
     applicationMain: "java/application/src/main/java",
     applicationTest: "java/application/src/test/java",
-    actorType: "prototype.domain.actors.Actor" // your product's actor type (no default; if set, the base class narrows the actor to it)
+    actorType: "prototype.domain.actors.Actor" // your product's actor type (no default; if set, the delegate narrows the actor to it)
   }
 }
 ```
@@ -699,7 +707,7 @@ With a Java backend, the contract is read from the use case table that `scaffold
 
 With a Java backend, **`visualize`, `update`, and `check` also read the Java behaviors** under `code.java.applicationMain` and add their edges to the ones read from TypeScript ([Java behaviors](#java-behaviors-how-backend-scenes-connect)).
 
-A small example is in [examples/app-java](examples/app-java/) (its contract, Java, and diagrams are regenerated and compared byte for byte by the tests; two of its hand-written behaviors and their tests are filled in and compile against robustive-java, and `ReturnBookBehavior` is left as a skeleton). Details are in [docs/specifications/scaffold-java.md](docs/specifications/scaffold-java.md) (Japanese).
+A small example is in [examples/app-java](examples/app-java/) (its contract, Java, and diagrams are regenerated and compared byte for byte by the tests; two of its hand-written behaviors and their tests are filled in, compile against robustive-java, and run through the runtime (`R.FACTORIES.usecaseFrom`, a `DelegateMap`); `ReturnBookBehavior` is left as a skeleton). Details are in [docs/specifications/scaffold-java.md](docs/specifications/scaffold-java.md) (Japanese).
 
 ### show, move, label, name, split, merge: inspect and fix diagrams
 
@@ -901,25 +909,32 @@ When `code.backend` is `"java"`, the tool also reads the `.java` files under `co
 
 | What the tool reads | In Java |
 | --- | --- |
-| The use case | `class <Usecase>Behavior extends <Usecase>BehaviorBase` |
-| The handler key (`[B.X]`) | A method named after the scene (entry points: `入口_<scene>`, read as the handler of that scene) |
-| The next scene | `new <Usecase>.<scene>(` inside it; the course comes from the definition |
-| Functions in the same file | Methods of the same class, followed when their name appears (calls, `this::name`) |
+| The use case | `class <Usecase>Behavior` (it extends nothing; the parent class, if any, is not a clue) |
+| The handler key (`[B.X]`) | A method named after the scene, inside the inline class whose name ends in `Basics` or `Alternatives` (`new Basics() {…}`) in one of the four fields `endpoints`, `unauthorized`, `basics`, `alternatives`. The course comes from that class name. Methods in `endpoints` (entry points) and `unauthorized` (where a refused actor goes) are read as handlers of that scene too, as in TypeScript |
+| The next scene | `new <Usecase>.<course>.<scene>(` inside it (course: `Basics`, `Alternatives`, or `Goals`; a prefix such as `R.Lending.` or a package is fine) |
+| Functions in the same file | Methods of the behavior class and other methods of the same inline class, followed when their name appears (calls, `this::name`, `<Usecase>Behavior::name`) |
 
 ```java
-@Override
-protected Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する(
-    BorrowBook.バックエンドは貸し出しを記録する scene, Actor actor) throws Exception {
-  if (deps.shelf().availabilityOf(scene.bookId()) instanceof Availability.onShelf) {
-    return just(new BorrowBook.フロントエンドは貸し出しを表示する(deps.loans().lend(scene.bookId(), scene.memberId())));
-  }
-  return just(new BorrowBook.貸し出し中の場合_バックエンドは予約を受け付ける(scene.bookId(), scene.memberId(), null));
-}
+public final Basics basics =
+    new Basics() {
+      @Override
+      public Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する(
+          BookId bookId, MemberId memberId) {
+        Availability availability = deps.shelf().availabilityOf(bookId);
+        if (availability instanceof Availability.onShelf) {
+          Loan loan = deps.loans().lend(bookId, memberId);
+          return just(new BorrowBook.Goals.フロントエンドは貸し出しを表示する(loan));
+        }
+        return just(
+            new BorrowBook.Alternatives.貸し出し中の場合_バックエンドは予約を受け付ける(
+                bookId, memberId, availability));
+      }
+    };
 ```
 
 (`バックエンドは貸し出しを記録する`: "the backend records the loan". Both returns become edges; the tool doesn't follow the flow.)
 
-Java code it can't read is reported in the same list of unread scene expressions as TypeScript, and goes into the index's warning baseline that `check` compares against: a scene created without the use case name (`new <scene>(`, an imported nested record), a scene created outside the behavior class (a helper class, or a hand-written parent class in between), a scene created in a field (such as a lambda), and a scene created in a method of the behavior class that no scene method reaches (such as the constructor).
+Java code it can't read is reported in the same list of unread scene expressions as TypeScript, and goes into the index's warning baseline that `check` compares against: a scene created without the use case and course names (`new <scene>(`, `new Goals.<scene>(`, or the old `new <Usecase>.<scene>(`: an imported nested record or course type), a scene created outside the behavior class (a helper class, or a hand-written parent class), a scene created in a field other than a scene handler (another field, or a lambda in one of the four fields outside the inline classes), and a scene created somewhere in the behavior class that no scene handler reaches (such as the constructor or an unused method).
 
 ### Entry points outside the screens (--entry)
 

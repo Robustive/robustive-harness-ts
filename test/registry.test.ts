@@ -708,7 +708,7 @@ describe("2 つの choreography の表が、同じファイルになる設定（
 })
 
 describe("バックエンドが Java（registration-tables.md の 6、8 節）", () => {
-  /** 見本のアプリから、ユースケースと、その名残（behavior、choreography、試験、権限の表の行）を全部消したもの */
+  /** 見本のアプリから、ユースケースと、その名残（behavior、choreography、試験）を全部消したもの */
   const emptyJavaApp = (): string => {
     const d = freshDir()
     cpSync(EXAMPLE, d, {
@@ -728,11 +728,6 @@ describe("バックエンドが Java（registration-tables.md の 6、8 節）",
         ].some((x) => rel === x || rel.startsWith(`${x}/`))
       }
     })
-    const auth = join(d, AUTHORIZATION)
-    write(
-      auth,
-      `${read(auth).slice(0, read(auth).indexOf("/** ユースケースごとに"))}export const USECASE_AUTHORIZATION = {}\n`
-    )
     return d
   }
   const GEN = "java/domain/src/generated/java/example/library/domain"
@@ -753,17 +748,17 @@ describe("バックエンドが Java（registration-tables.md の 6、8 節）",
     expect(existsSync(join(d, "contract/scenes.json"))).toBe(true)
     expect(existsSync(join(d, GEN, "usecases/UsecaseCatalog.java"))).toBe(true)
     expect(existsSync(join(d, GEN, "usecases/ResponseDirective.java"))).toBe(true)
-    // ユースケースの無い R（record は部品なし。usecaseFrom は、どの名前でも空）
+    // ユースケースの無い R（ドメインの interface は無く、FACTORIES は空）
     const rJava = read(join(d, GEN, "usecases/R.java"))
-    expect(rJava).toContain("  public record Requirements() {\n")
-    expect(rJava).toContain("  public record Delegates() {\n  }\n")
     expect(rJava).toContain(
-      "    return switch (domain) {\n      case null, default -> Optional.empty();\n    };\n"
+      "public final class R {\n  private R() {}\n\n  /** {@code FACTORY} の一覧（外から来た名前で引く） */\n  public static final UsecaseFactoryMap<ResponseDirective> FACTORIES = UsecaseFactoryMap.of();\n}\n"
     )
-    expect(rJava).toContain("Optional<Usecase<?, ResponseDirective>> usecaseFrom(")
+    expect(rJava).not.toContain("interface")
+    // 種別の無いアクターの種別（定数の無い enum）
+    expect(read(join(d, GEN, "actors/ActorKind.java"))).toContain("public enum ActorKind {\n}\n")
     // 空の振る舞いの表
     expect(read(join(d, BEHAVIOR_DELEGATES))).toContain(
-      "  public record Deps() {}\n\n  public static R.Delegates of(Deps deps) {\n    return new R.Delegates();\n  }\n"
+      "  public record Deps() {}\n\n  /** 振る舞いの表（ユースケースごとに、呼ばれるたびに、新しい振る舞いをつなぐクラスを作る） */\n  public static DelegateMap of(Deps deps) {\n    return DelegateMap.builder().build();\n  }\n"
     )
     // 型の検査（TypeScript の側。空の表を読み込む index.ts）
     const parsed = ts.getParsedCommandLineOfConfigFile(join(d, "tsconfig.json"), undefined, {
@@ -824,7 +819,7 @@ describe("バックエンドが Java（registration-tables.md の 6、8 節）",
     )
   })
 
-  it("振る舞いの表（BehaviorDelegates）は、R.Delegates のユースケースを並べる（仕様の形）", () => {
+  it("振る舞いの表（BehaviorDelegates）は、R のユースケースを並べ、DelegateMap を返す（仕様の形）", () => {
     const text = read(
       join(
         EXAMPLE,
@@ -835,12 +830,25 @@ describe("バックエンドが Java（registration-tables.md の 6、8 節）",
       "public final class BehaviorDelegates {\n  private BehaviorDelegates() {}\n"
     )
     expect(text).toContain("  public record Deps(Lending lending) {\n")
-    expect(text).toContain(`  public static R.Delegates of(Deps deps) {
-    return new R.Delegates(
-        new R.Delegates.Lending(
-            () -> new BorrowBookBehavior(deps.lending().borrowBook()),
-            () -> new RemindOverdueLoansBehavior(deps.lending().remindOverdueLoans()),
-            () -> new ReturnBookBehavior(deps.lending().returnBook())));
+    expect(text).toContain(`  public static DelegateMap of(Deps deps) {
+    return DelegateMap.builder()
+        .put(
+            R.Lending.BorrowBook.FACTORY,
+            () ->
+                new BorrowBookDelegate(
+                    actor -> new BorrowBookBehavior(deps.lending().borrowBook(), actor)))
+        .put(
+            R.Lending.RemindOverdueLoans.FACTORY,
+            () ->
+                new RemindOverdueLoansDelegate(
+                    actor ->
+                        new RemindOverdueLoansBehavior(deps.lending().remindOverdueLoans(), actor)))
+        .put(
+            R.Lending.ReturnBook.FACTORY,
+            () ->
+                new ReturnBookDelegate(
+                    actor -> new ReturnBookBehavior(deps.lending().returnBook(), actor)))
+        .build();
   }
 `)
     // フロントの中だけのユースケース（catalog.searchBooks）は、載らない

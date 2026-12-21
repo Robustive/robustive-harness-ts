@@ -1,6 +1,6 @@
 # `scaffold`（バックエンドが Java の雛形）の細かい所
 
-最終更新: 2026-12-21（Java に作るものを、robustive-java の組み直しの形と、権限（static authorizations）に合わせる（6 節））
+最終更新: 2026-12-21（中立の形の版 6（authorizations）と、止まる条件・言う文を、組み直しの形の実装に合わせた（3 節、4 節））
 
 正は [`docs/SPEC.md`](../SPEC.md) の 8.7 節（と 1.2 節、8.4 節）。ここは、流れ、読むもの、中立の形の書式、止まる条件、Java に作るもの、言う文。根拠は [decisions/031](../decisions/031-scaffold-java.md) と [decisions/033](../decisions/033-java-runtime-shape.md)。見本は [examples/app-java](../../examples/app-java/)（設定、中立の形、作った Java をコミットしてある。試験が、作り直した結果と 1 バイトずつ比べる）。
 
@@ -59,21 +59,23 @@ basics と alternatives のシーンの動く側を、**名前の主語**で決�
 
 ## 3. 中立の形の書式
 
-根の鍵（この順）: `formatVersion`（今は **5**）、`domains`、`directive`、`actors`、`$defs`。
+根の鍵（この順）: `formatVersion`（今は **6**）、`domains`、`directive`、`actors`、`$defs`。
 
 - 試作の版 3 との違い: アクターの種別の `sceneName`（呼び名）を外した。言語をまたぐユースケースの `endpoints` に、null（入口の型が無い）を許した。`frontendOnly` は、「入口の型が無い」でなく「バックエンドのシーンが無い」の意味になった。
+- 版 5 との違い（版 6。2026-12-21）: だれが始められるかを、権限の表（`actors.authorization`。ユースケース × 種別の真偽）から、ユースケースごとの `authorizations`（定義の `static authorizations`。SPEC 4.12 節）に替えた。`actors` は `{ "kinds": [{ "name" }] }` だけ（`definedAt` と、種別の `description` を外した）。
 - 同じ定義からは、いつも、1 バイトも違わない中身になる。生成した時刻、手元の道、道具の版は、載せない。場所（`definedAt`）は、**設定のファイルのあるフォルダからの道**（`file`）だけ。**行の番号は、持たない**（版 5 から。ユーザーの決定。2026-12-17。定義のファイルの、関わりの無い所を直すだけで、行がずれて、`check` が落ち、中身の変わらない差分が出ていた。行を読むものは、無かった）。シーンは、`definedAt` を持たない（ユースケースと同じファイルにあるので）。入口の項目（`endpoints.entries[]`）の `definedAt` は、`file` だけで残る。説明（`description`。JSDoc）が無いものは、鍵ごと出さない。字下げは空白 2 つ、終わりに改行 1 つ。
 - ドメイン、ユースケース、シーンは、定義の順。`$defs` は、名前の順。
-- ユースケースの鍵の順は `name`、`frontendOnly`、`definedAt`、`description`、`courses`、`endpoints`（言語をまたぐものだけ）。シーンの鍵の順は `name`、`side`（言語をまたぐユースケースの basics と alternatives だけ）、`description`、`params`。フロントの中だけのユースケースのシーンは、`name` だけ。
+- ユースケースの鍵の順は `name`、`frontendOnly`、`definedAt`、`description`、`courses`、`authorizations`、`endpoints`（言語をまたぐものだけ）。シーンの鍵の順は `name`、`side`（言語をまたぐユースケースの basics と alternatives だけ）、`description`、`params`。フロントの中だけのユースケースのシーンは、`name` だけ。
 - `params`（シーンの引数）と `request`（入口の値）は、物か、物を指す `$ref`。
-- 権限の表は、フロントの中だけのユースケースの分も載せる。鍵は、種別の一覧と、ユースケースの一覧に、ちょうど合う。
-- 中立の形を読む所（`parseContract`）は、知らない鍵、知らない版、入口が `side` の `backend` でないシーンにあること、言語をまたぐのに `backend` のシーンが無いことなどを、問題の一覧にして止まる（道具の誤り。1）。
+- **`authorizations`**（ユースケースごと。フロントの中だけのユースケースにも載せる）: 種別の名前 → `{ "basics"?: [シーンの名前…], "alternatives"?: [シーンの名前…] }`。種別も、シーンの名前も、定義に書いた順。中身の無いコースは、鍵ごと出さない（並びが空の種別は `{}`）。その Scenes のそのコースに無い名前は、読み飛ばす（型の検査が止める。SPEC 4.12 節）。
+- **`actors.kinds`**: 全部のユースケースの `authorizations` の鍵を、定義の順（ドメイン → ユースケース → 鍵の書かれた順）に、初めて出た順で集めたもの。空でもよい。
+- 中立の形を読む所（`parseContract`）は、知らない鍵、知らない版、入口が `side` の `backend` でないシーンにあること、言語をまたぐのに `backend` のシーンが無いこと、`authorizations` の種別が `actors.kinds` に無いこと、シーンの名前がそのコースに無いことなどを、問題の一覧にして止まる（道具の誤り。1）。
 
 例（[examples/app-java/contract/scenes.json](../../examples/app-java/contract/scenes.json) の抜き書き）:
 
 ```json
 {
-  "formatVersion": 5,
+  "formatVersion": 6,
   "domains": [
     {
       "name": "lending",
@@ -91,6 +93,10 @@ basics と alternatives のシーンの動く側を、**名前の主語**で決�
             "alternatives": ["…"],
             "goals": ["…"]
           },
+          "authorizations": {
+            "member": { "basics": ["ユーザは本を借りる", "バックエンドは貸し出しを記録する"] },
+            "librarian": { "basics": ["ユーザは本を借りる", "バックエンドは貸し出しを記録する"] }
+          },
           "endpoints": { "typeName": "BorrowBookEndpoints", "definedAt": { "file": "…" }, "entries": ["…"] }
         },
         { "name": "returnBook", "frontendOnly": false, "…": "…", "endpoints": null }
@@ -98,11 +104,7 @@ basics と alternatives のシーンの動く側を、**名前の主語**で決�
     }
   ],
   "directive": { "name": "ResponseDirective", "definedAt": { "file": "…" }, "schema": { "oneOf": ["…"], "x-discriminator": "case" } },
-  "actors": {
-    "definedAt": { "file": "src/domain/actors/usecaseAuthorization.ts" },
-    "kinds": [{ "name": "nobody" }, { "name": "member", "description": "図書館の会員" }, { "name": "librarian", "description": "司書" }],
-    "authorization": { "definedAt": { "file": "…" }, "usecases": [{ "domain": "catalog", "usecase": "searchBooks", "allowed": { "nobody": true, "member": true, "librarian": true } }] }
-  },
+  "actors": { "kinds": [{ "name": "nobody" }, { "name": "member" }, { "name": "librarian" }, { "name": "scheduler" }] },
   "$defs": { "BookId": { "type": "string", "description": "本の id" } }
 }
 ```
@@ -153,20 +155,29 @@ basics と alternatives のシーンの動く側を、**名前の主語**で決�
 | 動く側 | 主語がシステム。一覧に無い主語。主語の読めない名前（どのコースも。goals も） |
 | 入口 | フロントエンドのシーンか、`ユーザ`／`user` のシーンにある。basics にも alternatives にも無い名前。2 つの辿り方が食い違う。`create…Behavior` が 2 つある。どのユースケースにも当たらない `*.behavior.ts` が、入口の型を持つ |
 | 線の外の型 | `Date`、タプル、中身のある `Record`、判別できない共用体、判別の値が重なる共用体、数や真偽の決まった値、ほどけないジェネリクス、`unknown`、`any`、`object`、`bigint`、`symbol`、`never`、`void`、関数、クラス、TypeScript の `enum`、`T \| undefined`、`null` だけの型、素の型と物の交差（ブランドの型） |
-| 名前 | NFC でない。Java の識別子にならない。Java の予約の語と重なる。ドメイン、ユースケース、名前つきの型、指示の名前が、ASCII でない（言語をまたぐものだけ）。1 つのユースケースの中で、コースをまたいで、同じ名前のシーン。項目の名前が、record の持つメソッド（`hashCode`、`toString`、`equals` など）と重なる |
+| 名前 | NFC でない。Java の識別子にならない。Java の予約の語と重なる。ドメイン、ユースケース、名前つきの型、指示の名前が、ASCII でない（言語をまたぐものだけ）。1 つのユースケースの中で、コースをまたいで、同じ名前のシーン（言語をまたぐユースケースだけ。Java の型ではぶつからないが、道具が、まだ、コースをまたいだ同じ名前のシーンを扱えない。SPEC 8.7 節）。項目の名前が、record の持つメソッド（`hashCode`、`toString`、`equals` など）と重なる。種別（`static authorizations` の鍵）が、Java の識別子にならない、予約の語と重なる |
+| だれが始められるか | `requirements` から辿る Scenario のクラスに、`static authorizations` が無い（`<クラス>: static authorizations が無い（だれが始められるかを、Scenario のクラスに書く。Robustive-ts 1.5.0）`）。あるが、読めない形（`<クラス>: static authorizations を読めない（物の書き方で、じかに書く）`。SPEC 4.12 節の読める形）。どちらも、全部のクラスを名指しで言う |
 | 応答の本文 | ゴールの、いちばん上の項目の名前が、`scene`、`course`、`directive`、`meta`、`deviceCredentials`、`error` と重なる |
-| 形 | シーンの引数か、入口の値が、物でない。指示の型が、ユースケースで違う。同じ名前の、別の型がある。権限の表が、計算した値を持つ、または、ユースケースの一覧と、鍵が合わない |
+| 形 | シーンの引数か、入口の値が、物でない。指示の型が、ユースケースで違う。同じ名前の、別の型がある |
 
-Java を書く所でも、書けない所を集めて、`誤り: Java に書けない所がある（<数> 件）:` と言って 1。
+Java を書く所でも、書けない所を集めて、`誤り: Java に書けない所がある（<数> 件）:` と言って 1（1 件 1 行。`<ドメイン>.<ユースケース>.<コース>.<シーン>: <理由>` など）。
 
-- シーンの名前が、振る舞いの枠のメソッド `next`、`entry`、`authorize`、`complete`、`just`、`withDirective`、`withStatus` と重なる。
-- 入れ子の型の名前が、囲む型と重なる。入口の値の読み手のメソッドの名前が重なる。
-- 違うドメインに同じ名前のユースケースがある（`R` が、どのシーンの型も読み込むので、型の名前が重なる）。
-- `R` の中のドメインのクラスの名前（ドメインの名前の頭を大文字に。`R.Lending`、`R.Requirements.Lending`、`R.Delegates.Lending`）が、`R`、`Requirements`、`Delegates`、`R` が読み込む型（実行の仕組みの `Robustive`、`Scenario`、`ScenarioFactory`、`ScenarioDelegate`、`RawValues`、`Usecase`、`UsecaseFactory`。`Objects`、`Optional`、`Supplier`、`UnaryOperator`。`String`、`Object`。指示の型。シーンの型。コースの型）、ほかのドメインのクラスと重なる。
-- ドメインかユースケースの名前が `plain`（`R.Requirements` と、その入れ子の record の作り方 `plain()` と、部品の読み手が重なる）。
+- シーンの名前が、シーンの型のファイル（`<Usecase>Usecase`）の名前と重なる: `FACTORY`、`Basics`、`Alternatives`、`Goals`、ユースケースの型、入れ物、そのファイルが読み込む型（`Scenes`、`Usecase`、`UsecaseFactory`、指示の型、始めてよいかを確かめる関数、名前つきの型、`List` など）（6.1）。
+- バックエンドのシーン（入口のシーンを含む）の名前が、`Object` のメソッドの名前（`toString`、`equals`、`hashCode`、`getClass`、`notify`、`notifyAll`、`wait`、`clone`、`finalize`）と重なる（振る舞いの欄のメソッドにできない。6.4）。
+- `R` のドメインの interface の名前（ドメインの名前の頭を大文字に）が、ほかのドメインの interface、`R`、`FACTORIES`、`R` が読み込む型（`UsecaseFactoryMap`、指示の型、入れ物 `<Usecase>Usecase`）、`String`、`Object`、そのドメインのユースケースの型と重なる（6.3）。
+- 入れ子の型の名前が、囲む型（入れ物、ユースケースの型、コースの型、シーンの record）と重なる。入口の値の読み手のメソッドの名前が重なる。
 - 大文字と小文字だけが違うファイル。名前つきの型が、配列、`null` を許す型、ほかの名前への別名。
+- 入口が、バックエンドのシーン（`side` が `backend`）でない（中立の形を手で直したとき）。
+
+ドメインをまたいで、同じ名前のユースケースがあっても、止めない（ファイルは、ドメインのパッケージごと。`R.<ドメイン>.<Usecase>` でたどれる。`R` は、2 つめの入れ物を、パッケージつきの名前で書く）。前の形の検査（`plain`、`Requirements`、`Delegates`、振る舞いの枠のメソッド `next`／`entry` などと重なるシーンの名前）は、無くした。手書きのクラスの中で、シーンのメソッドの引数（record の部品の名前）が、外の欄 `deps`／`actor` を隠すのは、Java では誤りでないので、止めない。
 
 ### 4.2 知らせる（止めない）
+
+設定に `code.definitions.authorization`（前の、権限の表のファイル）が書いてあれば、標準エラーに 1 行（止めない。`scaffold` と `check`）:
+
+```
+警告: 設定の code.definitions.authorization（権限の表のファイル）は、もう読まない（だれが始められるかは、Scenario のクラスの static authorizations から読む。欄を消す）
+```
 
 入口がまだ無い、言語をまたぐユースケースごとに、標準出力に 1 行:
 
@@ -201,24 +212,25 @@ lending
 
 lending
   ├─ borrowBook
-  │     [exists]: java/domain/src/generated/java/…/BorrowBook.java
-  │     [exists]: java/application/src/generated/java/…/BorrowBookBehaviorBase.java
+  │     [exists]: java/domain/src/generated/java/…/BorrowBookUsecase.java
+  │     [exists]: java/domain/src/generated/java/…/BorrowBookAuthorizer.java
+  │     [exists]: java/application/src/generated/java/…/BorrowBookDelegate.java
   │     [exists]: java/application/src/main/java/…/BorrowBookBehavior.java
   └─ returnBook
-        [gen]: java/application/src/generated/java/…/ReturnBookBehaviorBase.java
+        [gen]: java/application/src/generated/java/…/ReturnBookDelegate.java
         [scaffold]: java/application/src/main/java/…/ReturnBookBehavior.java
 
 (deleted)
       [delete]: java/domain/src/generated/java/…/Old.java
 
-[gen] 2、[exists] 4、[delete] 1、[scaffold] 1
+[gen] 2、[exists] 5、[delete] 1、[scaffold] 1
 ```
 
 - **`# Usecase API Contract`**: 見出し、空行、中立の形のファイルの行。そのあとに、知らせのあるユースケースだけの木（TypeScript の側と同じ字下げ）。知らせが無ければ、木は出さない。
   - **入口がまだ無い、の知らせ**（文は、ユーザーの決定）: 2 行。2 行めは、1 行めの `[INFO]: ` のあとの文字の位置に揃える（空白 8 つ）。型の名前は、`<ユースケース（頭を大文字）>Endpoints`。
 - **`# backend: Java`**: 見出し、空行、木、空行、数の行。
-  - ユースケースに属するファイル（コースの型、枠、骨組み、試験の骨組みなど。道具がそのユースケースのために作るもの）は、ドメインとユースケースの木に出す。並びは、TypeScript の側と同じ（名前の順）。ユースケースの中は、作る順。
-  - ユースケースに属さないファイル（`R`、`UsecaseCatalog`、`FrontendOnlyDelegate`、モデル、アクター、directive など）は、初めの `(shared)` に、字下げ 6 つで出す。
+  - ユースケースに属するファイル（シーンの型、始めてよいかを確かめる関数、振る舞いをつなぐクラス、骨組み、試験の骨組み。道具がそのユースケースのために作るもの）は、ドメインとユースケースの木に出す。並びは、TypeScript の側と同じ（名前の順）。ユースケースの中は、作る順。
+  - ユースケースに属さないファイル（`R`、`UsecaseCatalog`、`BehaviorDelegates`、モデル、アクターの種別、directive など）は、初めの `(shared)` に、字下げ 6 つで出す。
   - 消したファイルは、終わりの `(deleted)` に出す（無ければ、この見出しも出さない）。
   - **変わらなかったファイルも、`[exists]` で、全部出す**（ユーザーの決定）。生成物の変わらなかったものと、もうあった骨組みの、両方。
   - Java のファイルが 1 つも無いユースケース（フロントの中だけのもの）は、木に出さない。`(shared)` も、空なら出さない。`(shared)` の中は、作る順。
@@ -227,7 +239,7 @@ lending
 - 見出しの前と後ろ、木と数の行の間に、空行を 1 つ。
 
 - 道は、流したフォルダから見たもの。並びは、作る順（道具が持つ層、骨組み）。
-- 余りの骨組み（定義に無いユースケースの `<…>Behavior.java`、`<…>BehaviorTest.java`）と、生成物と同じ名前の手書きのファイル（application の生成物と、手で書くフォルダの同じ道）は、標準エラーに `  余り: …`、`  手書き: …` と言って、1（消さない）。
+- 余りの骨組み（定義に無いユースケースの `<…>Behavior.java`、`<…>BehaviorTest.java`）と、生成物と同じ名前の手書きのファイル（application の生成物 `<Usecase>Delegate.java` などと、手で書くフォルダの同じ道）は、標準エラーに `  余り: …`、`  手書き: …` と言って、1（消さない）。
 
 ## 5. `check`（SPEC 8.7 節、8.4 節）
 
@@ -431,7 +443,7 @@ public final class BorrowBookDelegate implements ScenarioDelegate<BorrowBook, Re
 
   public static Context<BorrowBook, ResponseDirective> just(BorrowBook scene) { … }
   public static Context<BorrowBook, ResponseDirective> withDirective(BorrowBook scene, ResponseDirective directive) { … }
-  public static Context<BorrowBook, ResponseDirective> withStatus(BorrowBook scene, int statusCode) { … } // 指示に responseWith { statusCode } があれば
+  public static Context<BorrowBook, ResponseDirective> withStatus(BorrowBook.Goals goal, long statusCode) { … } // 指示に responseWith { statusCode } があれば（今までどおり、ゴールに添える）
 }
 ```
 
@@ -514,7 +526,7 @@ public final class BorrowBookBehavior {
 
 [decisions/031](../decisions/031-scaffold-java.md) の「試作から変える所」のとおり。作りで決めた細かい所（案）:
 
-- 中立の形の版を 4 に上げた（3 節）。
+- 中立の形の版を 4 に上げた（3 節）。のちに、5（行の番号を外した）、6（`authorizations`）に上げた。
 - 印の文字は、試作と同じ `<ドメイン>.<ユースケース>.<コース>.<シーン>`、入口は `….endpoints.<コース>.<シーン>`（実行の仕組みの道の形。TypeScript の印も、この形に揃えた。decisions/033）。一度、TypeScript の印に揃えて `<ドメイン>.<ユースケース>/<シーン>` にしたが、入口のメソッドとシーンのメソッドが同じ文字になるので、戻した。
 - 実行の仕組みが、試作の `java/robustive` から robustive-java に変わった（decisions/033）。試作の `Choreography`、名前の組の `Usecase`、入口の登録（`BehaviorRegistry`）、口の束（`BehaviorDependencies`）、シーンの型の定数 `USECASE`、プロダクトのアクターの型（`<basePackage>.domain.actors.Actor`）は、使わない。`R`、コースの型を足した。
 - 生成物の頭の注釈と、javadoc の中の、試作の決定の番号（`D-36` など）を外した。

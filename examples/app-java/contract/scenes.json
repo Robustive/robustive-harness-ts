@@ -1,5 +1,5 @@
 {
-  "formatVersion": 5,
+  "formatVersion": 6,
   "domains": [
     {
       "name": "catalog",
@@ -29,6 +29,23 @@
                 "name": "見つからない場合_フロントエンドは何も無いことを伝える"
               }
             ]
+          },
+          "authorizations": {
+            "nobody": {
+              "basics": [
+                "ユーザは本を探す"
+              ]
+            },
+            "member": {
+              "basics": [
+                "ユーザは本を探す"
+              ]
+            },
+            "librarian": {
+              "basics": [
+                "ユーザは本を探す"
+              ]
+            }
           }
         }
       ]
@@ -163,6 +180,20 @@
                 }
               }
             ]
+          },
+          "authorizations": {
+            "member": {
+              "basics": [
+                "ユーザは本を借りる",
+                "バックエンドは貸し出しを記録する"
+              ]
+            },
+            "librarian": {
+              "basics": [
+                "ユーザは本を借りる",
+                "バックエンドは貸し出しを記録する"
+              ]
+            }
           },
           "endpoints": {
             "typeName": "BorrowBookEndpoints",
@@ -319,6 +350,13 @@
               }
             ]
           },
+          "authorizations": {
+            "scheduler": {
+              "basics": [
+                "サービスは延滞を確かめる"
+              ]
+            }
+          },
           "endpoints": {
             "typeName": "RemindOverdueLoansEndpoints",
             "definedAt": {
@@ -409,6 +447,18 @@
               }
             ]
           },
+          "authorizations": {
+            "member": {
+              "basics": [
+                "ユーザは本を返す"
+              ]
+            },
+            "librarian": {
+              "basics": [
+                "ユーザは本を返す"
+              ]
+            }
+          },
           "endpoints": null
         }
       ]
@@ -459,73 +509,20 @@
     }
   },
   "actors": {
-    "definedAt": {
-      "file": "src/domain/actors/usecaseAuthorization.ts"
-    },
     "kinds": [
       {
         "name": "nobody"
       },
       {
-        "name": "member",
-        "description": "図書館の会員"
+        "name": "member"
       },
       {
-        "name": "librarian",
-        "description": "司書"
+        "name": "librarian"
       },
       {
-        "name": "scheduler",
-        "description": "毎朝のタイマー（画面を持たない）"
+        "name": "scheduler"
       }
-    ],
-    "authorization": {
-      "definedAt": {
-        "file": "src/domain/actors/usecaseAuthorization.ts"
-      },
-      "usecases": [
-        {
-          "domain": "catalog",
-          "usecase": "searchBooks",
-          "allowed": {
-            "nobody": true,
-            "member": true,
-            "librarian": true,
-            "scheduler": false
-          }
-        },
-        {
-          "domain": "lending",
-          "usecase": "borrowBook",
-          "allowed": {
-            "nobody": false,
-            "member": true,
-            "librarian": true,
-            "scheduler": false
-          }
-        },
-        {
-          "domain": "lending",
-          "usecase": "remindOverdueLoans",
-          "allowed": {
-            "nobody": false,
-            "member": false,
-            "librarian": false,
-            "scheduler": true
-          }
-        },
-        {
-          "domain": "lending",
-          "usecase": "returnBook",
-          "allowed": {
-            "nobody": false,
-            "member": true,
-            "librarian": true,
-            "scheduler": false
-          }
-        }
-      ]
-    }
+    ]
   },
   "$defs": {
     "Availability": {

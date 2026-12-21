@@ -155,7 +155,7 @@ describe("TypeScript の線と、Java の線を、足し合わせる（SPEC 4.11
     // Java の、読めない書き方も、言わない
     writeFileSync(
       join(a, MAIN, "lending/LoanReplies.java"),
-      "class LoanReplies { Object x() { return new BorrowBook.フロントエンドは貸し出しを表示する(null); } }\n"
+      "class LoanReplies { Object x() { return new BorrowBook.Goals.フロントエンドは貸し出しを表示する(null); } }\n"
     )
     const ra = ioOf(a)
     const rb = ioOf(b)
@@ -190,12 +190,12 @@ describe("Java の、読めなかった式（SPEC 4.11 節、4.8 節）", () => 
       join(d, MAIN, "lending/LoanReplies.java"),
       `package example.library.application.behaviors.lending;
 
-import example.library.domain.usecases.lending.BorrowBook;
+import example.library.domain.usecases.lending.BorrowBookUsecase.BorrowBook;
 
 /** 共通の手伝い（決まりに反して、シーンを作る） */
 final class LoanReplies {
   static BorrowBook shown(example.library.domain.models.Loan loan) {
-    return new BorrowBook.フロントエンドは貸し出しを表示する(loan);
+    return new BorrowBook.Goals.フロントエンドは貸し出しを表示する(loan);
   }
 }
 `
@@ -211,7 +211,7 @@ final class LoanReplies {
         .join("/")}（振る舞いのクラスの外）`
     )
     expect(r.err()).toContain(
-      `読めなかった、シーンを作る式（1）:\n  ${relative(process.cwd(), join(d, MAIN, "lending/LoanReplies.java"))}:8: borrowBook: goals/フロントエンドは貸し出しを表示する — 振る舞いのクラス（BorrowBookBehavior extends BorrowBookBehaviorBase）の外\n    直し方: BorrowBookBehavior の、シーンのメソッドの中か、そこから呼ぶ、同じクラスのメソッドの中に移す\n`
+      `読めなかった、シーンを作る式（1）:\n  ${relative(process.cwd(), join(d, MAIN, "lending/LoanReplies.java"))}:8: borrowBook: goals/フロントエンドは貸し出しを表示する — 振る舞いのクラス（BorrowBookBehavior）の外\n    直し方: BorrowBookBehavior の、欄（basics など）のシーンのメソッドの中か、そこから呼ぶ、BorrowBookBehavior のメソッドの中に移す\n`
     )
     // update --accept-regressed で、基準（目次）に入れれば、check は 0。目次の道は、リンク
     expect(run(["update", "--accept-regressed"], ioOf(d).io)).toBe(0)
@@ -228,17 +228,17 @@ final class LoanReplies {
     expect(fixed.out()).toContain("resolved   borrowBook")
   })
 
-  it("名前を付けずに作るシーンの直し方は、ユースケースの名前を付けること", () => {
+  it("名前を付けずに作るシーン（コースの型だけ）の直し方は、ユースケースとコースの名前を付けること", () => {
     const d = setup()
     edit(
       join(d, MAIN, "lending/RemindOverdueLoansBehavior.java"),
-      "return just(new RemindOverdueLoans.バックエンドは送った督促の数を返す(sent));",
-      "return just(new バックエンドは送った督促の数を返す(sent));"
+      "return just(new RemindOverdueLoans.Goals.バックエンドは送った督促の数を返す(sent));",
+      "return just(new Goals.バックエンドは送った督促の数を返す(sent));"
     )
     const r = ioOf(d)
     expect(run(["visualize"], r.io)).toBe(0)
     expect(r.err()).toContain(
-      "remindOverdueLoans: goals/バックエンドは送った督促の数を返す — ユースケースの名前を付けずに、シーンを作っている（new RemindOverdueLoans.<シーン>(…) と書いていない）\n    直し方: new RemindOverdueLoans.バックエンドは送った督促の数を返す(…) と、ユースケースの名前を付けて作る\n"
+      "remindOverdueLoans: goals/バックエンドは送った督促の数を返す — ユースケースとコースの名前を付けずに、シーンを作っている（new RemindOverdueLoans.<コース>.<シーン>(…) と書いていない）\n    直し方: new RemindOverdueLoans.Goals.バックエンドは送った督促の数を返す(…) と、ユースケースとコースの名前を付けて作る\n"
     )
   })
 })
@@ -253,8 +253,8 @@ describe("Java の振る舞いの線も、定義の次のシーンと比べる�
     // Java の振る舞いを、定義と違う所へ進める
     edit(
       join(d, MAIN, "lending/RemindOverdueLoansBehavior.java"),
-      "return just(new RemindOverdueLoans.バックエンドは送った督促の数を返す(sent));",
-      'return just(new RemindOverdueLoans.延滞が無い場合_バックエンドは確かめた日を返す(""));'
+      "return just(new RemindOverdueLoans.Goals.バックエンドは送った督促の数を返す(sent));",
+      'return just(new RemindOverdueLoans.Goals.延滞が無い場合_バックエンドは確かめた日を返す(""));'
     )
     const r = ioOf(d)
     expect(run(["check"], r.io)).toBe(1)

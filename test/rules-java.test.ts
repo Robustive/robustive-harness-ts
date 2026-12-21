@@ -71,12 +71,14 @@ const RECORD = "空いている場合_バックエンドは予約を記録する
 const SEARCH = "埋まっている場合_バックエンドは空いている部屋を探す"
 
 const EXPECTED: Readonly<Record<string, Expected>> = {
-  // 1. メソッドの名前は、シーンの名前のまま（2、3、4、6、7 のよい例を兼ねる）
+  // 1. メソッドの名前は、シーンの名前のまま。4 つの欄の中に書く（2、3、4、6、8 のよい例を兼ねる）
   "scene-methods": {
     kind: "good",
     edges: [
       // 入口のメソッドは、そのシーンの処理。値が読めないときのゴールへの線（自分を作るのは、線にしない）
       [CHECK, "部屋が無い場合_フロントエンドは部屋が無いことを伝える"],
+      // 権限の行き先のメソッドも、そのシーンの処理
+      [CHECK, "予約できない場合_フロントエンドは予約できないことを伝える"],
       [CHECK, RECORD],
       [CHECK, SEARCH],
       [RECORD, "フロントエンドは予約の完了を表示する"],
@@ -84,14 +86,14 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       [SEARCH, "埋まっている場合_フロントエンドは空いている部屋を並べる"]
     ]
   },
-  // 2. 生成の抽象クラスを、直に継ぐ
+  // 2. 手で書くクラスは、何も継がない（親のクラスで作るシーンは、振る舞いのクラスの外）
   "parent-between": { kind: "bad", unread: ["outside-behavior"] },
-  // 3. シーンは、ユースケースの名前を付けて作る
-  "nested-record-import": { kind: "bad", unread: ["no-usecase-name"] },
+  // 3. シーンは、ユースケースとコースの名前を付けて作る（入れ子の record と、コースの型の import）
+  "nested-record-import": { kind: "bad", unread: ["no-usecase-name", "no-usecase-name"] },
   // 4. シーンを作るのは、その振る舞いのクラスの中だけ
   "helper-class": { kind: "bad", unread: ["outside-behavior"] },
   "scene-in-constructor": { kind: "bad", unread: ["unreached-method"] },
-  // 6. 手伝いは、メソッドで書く
+  // 6. 手伝いは、外のクラスのメソッドで書く
   "field-lambda": { kind: "bad", unread: ["field-lambda"] },
   // 7. 雛形のガワは、次のシーンへの return に書き換える
   "shell-left": { kind: "bad", pending: 4 },

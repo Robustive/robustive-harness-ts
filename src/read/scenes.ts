@@ -236,7 +236,7 @@ const isStatic = (member: ts.ClassElement): boolean =>
   )
 
 /** 読んだ `static authorizations` の中身（SPEC 4.12 節）。null は、読めない形 */
-type RawGrants = readonly AuthorizationGrant[] | null
+export type RawGrants = readonly AuthorizationGrant[] | null
 
 /** ファイルの、Scenario のクラス（定義に結び付ける前） */
 interface ScenarioClassNode {
@@ -258,37 +258,49 @@ function scenarioClassesOf(source: ts.SourceFile): ScenarioClassNode[] {
   for (const statement of source.statements) {
     if (!ts.isClassDeclaration(statement) || !statement.name) continue
     let scenes: string | null = null
-    let authorizations = false
-    let grants: RawGrants | undefined
     for (const member of statement.members) {
       if (!isStatic(member) || member.name === undefined) continue
-      const key = propertyName(member.name)
-      if (key === "scenes" && ts.isPropertyDeclaration(member) && member.initializer) {
+      if (
+        propertyName(member.name) === "scenes" &&
+        ts.isPropertyDeclaration(member) &&
+        member.initializer
+      ) {
         const value = unwrapExpression(member.initializer)
         if (ts.isIdentifier(value)) scenes = value.text
-      } else if (
-        key === "authorizations" &&
-        !authorizations &&
-        (ts.isPropertyDeclaration(member) || ts.isGetAccessorDeclaration(member))
-      ) {
-        authorizations = true
-        // get で書いたもの、値の無い宣言は、読めない
-        grants =
+      }
+    }
+    if (scenes !== null) {
+      out.push({ name: statement.name.text, scenes, ...scenarioAuthorizationsOf(statement) })
+    }
+  }
+  return out
+}
+
+/**
+ * クラスの `static` の `authorizations`（項目か、get）があるか、その中身（SPEC 4.12 節）。中身は、物の書き方で、じかに
+ * 書いたものだけを読む（get で書いたもの、値の無い宣言、読めない形は、null）。図の読み手と、中立の形の読み手
+ * （src/read/contract/read.ts）が、同じ決まりで読む
+ */
+export function scenarioAuthorizationsOf(declaration: ts.ClassDeclaration): {
+  readonly authorizations: boolean
+  readonly grants?: RawGrants
+} {
+  for (const member of declaration.members) {
+    if (!isStatic(member) || member.name === undefined) continue
+    if (
+      propertyName(member.name) === "authorizations" &&
+      (ts.isPropertyDeclaration(member) || ts.isGetAccessorDeclaration(member))
+    ) {
+      return {
+        authorizations: true,
+        grants:
           ts.isPropertyDeclaration(member) && member.initializer
             ? grantsOf(member.initializer)
             : null
       }
     }
-    if (scenes !== null) {
-      out.push({
-        name: statement.name.text,
-        scenes,
-        authorizations,
-        ...(grants !== undefined ? { grants } : {})
-      })
-    }
   }
-  return out
+  return { authorizations: false }
 }
 
 /**

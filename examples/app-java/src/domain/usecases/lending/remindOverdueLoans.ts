@@ -1,6 +1,6 @@
 import { type Authorizations, Scenario, type Scenes, withValues } from "@lib/robustive"
 import type { BookId, MemberId } from "@domain/models/book"
-import type { ActorKind } from "@domain/actors/usecaseAuthorization"
+import type { ActorKind } from "@domain/actors"
 import type { ResponseDirective } from "@domain/usecases/directive"
 
 /**

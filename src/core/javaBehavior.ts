@@ -8,10 +8,13 @@ import { COURSES, type Course, type UsecaseDef } from "./model.js"
 
 /**
  * 読めなかった、シーンを作る式の、Java の理由（SPEC 4.11 節、4.8 節）
- * - no-usecase-name: ユースケースの名前を付けずに、シーンを作っている（`new <シーン>(…)`。入れ子の record を import している）
- * - outside-behavior: 振る舞いのクラス（`<Usecase>Behavior extends <Usecase>BehaviorBase`）の外で、シーンを作っている
- * - field-lambda: 振る舞いのクラスの、フィールド（ラムダなど、フィールドの初めの値）の中で、シーンを作っている
- * - unreached-method: 振る舞いのクラスの中だが、どのシーンのメソッドからも、たどれないメソッドの中で、作っている
+ * - no-usecase-name: ユースケースとコースの名前を付けずに、シーンを作っている（`new <シーン>(…)`、`new Basics.<シーン>(…)`、
+ *   前の形の `new <Usecase>.<シーン>(…)`。入れ子の record や、コースの型を import している）
+ * - outside-behavior: 振る舞いのクラス（`class <Usecase>Behavior`）の外で、シーンを作っている
+ * - field-lambda: 振る舞いのクラスの、フィールドの初めの値の中の、シーンの処理でない所（4 つの欄のほかのフィールド、
+ *   4 つの欄の中でも、コースの入れ物の外のラムダなど）で、シーンを作っている
+ * - unreached-method: 振る舞いのクラスの中だが、どのシーンの処理からも、たどれない所（コンストラクタ、使わないメソッドなど）で、
+ *   作っている
  */
 export type JavaUnreadReason =
   "no-usecase-name" | "outside-behavior" | "field-lambda" | "unreached-method"
@@ -34,7 +37,7 @@ export interface JavaUnreadCall {
 }
 
 export interface JavaBehaviorResult {
-  /** ユースケースの名前から、読んだつながり（X のメソッドが、Y を作る）。読んだ順、重なり無し。読んだものだけ */
+  /** ユースケースの名前から、読んだつながり（X の処理が、Y を作る）。読んだ順、重なり無し。読んだものだけ */
   readonly transitions: ReadonlyMap<
     string,
     readonly { readonly from: string; readonly to: string }[]
@@ -44,17 +47,38 @@ export interface JavaBehaviorResult {
   readonly warnings: readonly string[]
 }
 
-/** 入口のメソッドの名前の頭（`入口_<シーン>`） */
-export const JAVA_ENTRY_PREFIX = "入口_"
-
 /** ユースケースの名前から、Java のクラスの名前（`borrowBook` → `BorrowBook`）。雛形（javaText.ts）と同じ */
 export function javaUsecaseClassName(usecase: string): string {
   return usecase.charAt(0).toUpperCase() + usecase.slice(1)
 }
 
+/** コースの、Java の型の名前（シーンの型の `<Usecase>.<コース>`、欄の型の `Basics`／`Alternatives`） */
+export function javaCourseTypeName(course: Course): string {
+  return course.charAt(0).toUpperCase() + course.slice(1)
+}
+
+/** コースの型の名前から、コース（`Basics` → basics） */
+const COURSE_OF_TYPE: ReadonlyMap<string, Course> = new Map(
+  COURSES.map((c) => [javaCourseTypeName(c), c])
+)
+
+/** シーンの処理を書く、4 つの欄の名前（SPEC 4.11 節） */
+const BEHAVIOR_FIELDS: ReadonlySet<string> = new Set([
+  "endpoints",
+  "unauthorized",
+  "basics",
+  "alternatives"
+])
+
 /** 振る舞いのクラス（本体の `{` と `}` の字句の位置） */
 interface BehaviorClass {
   readonly usecase: string
+  readonly open: number
+  readonly close: number
+}
+
+/** 本体（`{` と `}` の字句の位置） */
+interface Body {
   readonly open: number
   readonly close: number
 }
@@ -67,15 +91,32 @@ type Region =
       readonly open: number
       readonly close: number
     }
-  | { readonly kind: "field" | "other"; readonly start: number; readonly end: number }
+  | {
+      readonly kind: "field"
+      /** 初めの値の `=` の前の名前（読めなければ null） */
+      readonly name: string | null
+      readonly start: number
+      readonly end: number
+    }
+  | { readonly kind: "other"; readonly start: number; readonly end: number }
 
 /** `new` で作るもの（`new a.b.C(` の `a.b.C`） */
 interface Creation {
   /** `new` の字句の位置 */
   readonly at: number
   readonly line: number
-  /** 名前の並び（`BorrowBook.X` なら `["BorrowBook", "X"]`） */
+  /** 名前の並び（`BorrowBook.Basics.X` なら `["BorrowBook", "Basics", "X"]`） */
   readonly chain: readonly string[]
+  /** その場で書くクラス（`new X() { … }`）なら、その本体 */
+  readonly body: Body | null
+}
+
+/** コースの入れ物（4 つの欄の、`new <…>.Basics() { … }`、`new <…>.Alternatives() { … }`） */
+interface Container {
+  readonly course: Course
+  readonly body: Body
+  /** 入れ物の中のメソッド（名前から、本体） */
+  readonly methods: ReadonlyMap<string, readonly Body[]>
 }
 
 /**
@@ -87,15 +128,20 @@ export function readJavaBehaviors(
   usecases: readonly UsecaseDef[]
 ): JavaBehaviorResult {
   const byClass = new Map<string, UsecaseDef>()
-  const scenesOf = new Map<string, Map<string, Course>>()
+  /** ユースケースから、コースごとのシーンの名前 */
+  const scenesOf = new Map<string, Map<Course, Set<string>>>()
   for (const u of usecases) {
     byClass.set(javaUsecaseClassName(u.name), u)
-    const scenes = new Map<string, Course>()
-    for (const c of COURSES) {
-      for (const s of u.scenes) if (s.course === c && !scenes.has(s.key)) scenes.set(s.key, c)
-    }
-    scenesOf.set(u.name, scenes)
+    const courses = new Map<Course, Set<string>>(COURSES.map((c) => [c, new Set<string>()]))
+    for (const s of u.scenes) courses.get(s.course)?.add(s.key)
+    scenesOf.set(u.name, courses)
   }
+  const hasScene = (usecase: string, course: Course, scene: string): boolean =>
+    scenesOf.get(usecase)?.get(course)?.has(scene) ?? false
+  /** 名前だけから引く、シーンのコース（定義で、その名前を持つ初めのコース） */
+  const courseOf = (usecase: string, scene: string): Course | null =>
+    COURSES.find((c) => hasScene(usecase, c, scene)) ?? null
+
   const transitions = new Map<string, { from: string; to: string }[]>()
   const unread: JavaUnreadCall[] = []
   const warnings: string[] = []
@@ -103,113 +149,159 @@ export function readJavaBehaviors(
   for (const { file, text } of files) {
     const tokens = javaTokens(text)
     const pair = matchBrackets(tokens)
-    const creations = findCreations(tokens)
+    const creations = findCreations(tokens, pair)
     const classes = findBehaviorClasses(tokens, pair, byClass)
     /** 読めた（線になった、か、自分へ戻る）`new` の位置 */
     const read = new Set<number>()
     /** 名前の付いたシーンの、無いシーンを言った位置 */
     const warned = new Set<number>()
-    /** 字句の位置を含む、振る舞いのクラスと、その中のメンバーの所 */
-    const regionsOf = new Map<BehaviorClass, Region[]>()
+    /** 振る舞いのクラスごとの、メンバーの所と、コースの入れ物 */
+    const shapeOf = new Map<BehaviorClass, { regions: Region[]; containers: Container[] }>()
 
     for (const cls of classes) {
       const className = javaUsecaseClassName(cls.usecase)
-      const scenes = scenesOf.get(cls.usecase) ?? new Map<string, Course>()
-      const regions = memberRegions(tokens, pair, cls)
-      regionsOf.set(cls, regions)
-      const methods = new Map<string, { open: number; close: number }[]>()
-      for (const r of regions) {
-        if (r.kind !== "method") continue
-        methods.set(r.name, [...(methods.get(r.name) ?? []), { open: r.open, close: r.close }])
-      }
       const behaviorName = `${className}Behavior`
-      // シーンのメソッド（名前が、シーンの名前のまま）と、入口のメソッド（`入口_<シーン>`）。書かれた順
+      const regions = memberRegions(tokens, pair, cls)
+      const outer = methodsOf(regions)
+      // コースの入れ物: 4 つの欄の初めの値の中の、その場で書くクラスで、名前の並びの終わりが Basics か Alternatives
+      const containers: Container[] = []
       for (const r of regions) {
-        if (r.kind !== "method") continue
-        const scene = r.name.startsWith(JAVA_ENTRY_PREFIX)
-          ? r.name.slice(JAVA_ENTRY_PREFIX.length)
-          : r.name
-        if (!scenes.has(scene)) continue
-        const visited = new Set<number>([r.open])
-        const walk = (open: number, close: number): void => {
-          for (let i = open + 1; i < close; i++) {
-            const t = tokens[i]
-            if (t === undefined || t.kind !== "name") continue
-            if (t.text === "new") {
-              const c = creations.get(i)
-              if (c === undefined) continue
-              const [owner, to] = c.chain.slice(-2)
-              if (c.chain.length < 2 || owner !== className || to === undefined) continue
-              if (!scenes.has(to)) {
-                if (!warned.has(i)) {
-                  warned.add(i)
-                  warnings.push(
-                    `${file}:${c.line}: ${cls.usecase} の定義に、シーン「${to}」が無い（new ${className}.${to}(…)）`
-                  )
+        if (r.kind !== "field" || r.name === null || !BEHAVIOR_FIELDS.has(r.name)) continue
+        for (const c of creations.values()) {
+          if (c.at < r.start || c.at > r.end || c.body === null) continue
+          const course = COURSE_OF_TYPE.get(c.chain[c.chain.length - 1] as string)
+          if (course === undefined || course === "goals") continue
+          containers.push({
+            course,
+            body: c.body,
+            methods: methodsOf(memberRegions(tokens, pair, c.body))
+          })
+        }
+      }
+      containers.sort((a, b) => a.body.open - b.body.open)
+      shapeOf.set(cls, { regions, containers })
+
+      // シーンの処理: 入れ物の中の、名前が、そのコースのシーンの名前のメソッド。書かれた順
+      for (const box of containers) {
+        const handlers = [...box.methods]
+          .flatMap(([name, bodies]) => bodies.map((b) => ({ name, ...b })))
+          .filter((m) => hasScene(cls.usecase, box.course, m.name))
+          .sort((a, b) => a.open - b.open)
+        for (const handler of handlers) {
+          const scene = handler.name
+          const visited = new Set<number>([handler.open])
+          const walk = (open: number, close: number): void => {
+            for (let i = open + 1; i < close; i++) {
+              const t = tokens[i]
+              if (t === undefined || t.kind !== "name") continue
+              if (t.text === "new") {
+                const c = creations.get(i)
+                if (c === undefined) continue
+                const named = fullyNamed(c.chain)
+                if (named === null || named.usecaseClass !== className) continue
+                if (!hasScene(cls.usecase, named.course, named.scene)) {
+                  if (!warned.has(i)) {
+                    warned.add(i)
+                    warnings.push(
+                      `${file}:${c.line}: ${cls.usecase} の ${named.course} に、シーン「${named.scene}」が無い（new ${className}.${javaCourseTypeName(named.course)}.${named.scene}(…)）`
+                    )
+                  }
+                  continue
                 }
+                read.add(i)
+                addTransition(transitions, cls.usecase, scene, named.scene)
                 continue
               }
-              read.add(i)
-              addTransition(transitions, cls.usecase, scene, to)
-              continue
-            }
-            // 同じクラスのメソッドの名前が出ていれば、その中も、たどる: 呼び出し（`f(…)`、`this.f(…)`）と、
-            // メソッドの参照（`this::f`、`<クラス>::f`）。同じメソッドは、2 度たどらない（輪でも止まる）
-            const bodies = methods.get(t.text)
-            if (bodies === undefined || !refersToMethod(tokens, i, behaviorName)) continue
-            for (const b of bodies) {
-              if (visited.has(b.open)) continue
-              visited.add(b.open)
-              walk(b.open, b.close)
+              // 外のクラスのメソッドと、同じ入れ物の中のメソッドの名前が出ていれば、その中も、たどる: 呼び出し
+              // （`f(…)`、`this.f(…)`、`<クラス>.this.f(…)`）と、メソッドの参照（`this::f`、`<クラス>::f`）。
+              // 同じメソッドは、2 度たどらない（輪でも止まる）
+              const bodies = [...(outer.get(t.text) ?? []), ...(box.methods.get(t.text) ?? [])]
+              if (bodies.length === 0 || !refersToMethod(tokens, i, behaviorName)) continue
+              for (const b of bodies) {
+                if (visited.has(b.open)) continue
+                visited.add(b.open)
+                walk(b.open, b.close)
+              }
             }
           }
+          walk(handler.open, handler.close)
         }
-        walk(r.open, r.close)
       }
     }
 
     // 読めなかった、シーンを作る式（SPEC 4.8 節、4.11 節）
     for (const c of [...creations.values()].sort((a, b) => a.at - b.at)) {
       if (read.has(c.at) || warned.has(c.at)) continue
-      const qualified = c.chain.length >= 2
-      const scene = c.chain[c.chain.length - 1] as string
       const enclosing = classes.filter((k) => k.open < c.at && c.at < k.close)
+      /** 名前を付けずに作るシーン: 囲む振る舞いのクラスのユースケースにあれば、それ。無ければ、そのシーンを持つユースケースが 1 つだけのとき、それ */
+      const guess = (scene: string, course: Course | null): string | null => {
+        const has = (u: string): boolean =>
+          course === null ? courseOf(u, scene) !== null : hasScene(u, course, scene)
+        const inside = enclosing.find((k) => has(k.usecase))
+        if (inside !== undefined) return inside.usecase
+        const candidates = usecases.filter((u) => has(u.name))
+        return candidates.length === 1 ? (candidates[0]?.name ?? null) : null
+      }
+      const n = c.chain.length
+      const scene = c.chain[n - 1] as string
+      const named = fullyNamed(c.chain)
       let usecase: string | null = null
-      if (qualified) {
-        const owner = byClass.get(c.chain[c.chain.length - 2] as string)
-        if (owner !== undefined && scenesOf.get(owner.name)?.has(scene)) usecase = owner.name
+      let course: Course | null = null
+      let full = false
+      if (named !== null && byClass.has(named.usecaseClass)) {
+        // `new <Usecase>.<コース>.<シーン>(`: そのコースに、そのシーンがあるときだけ
+        const owner = byClass.get(named.usecaseClass) as UsecaseDef
+        if (!hasScene(owner.name, named.course, scene)) continue
+        usecase = owner.name
+        course = named.course
+        full = true
+      } else if (n >= 2 && COURSE_OF_TYPE.has(c.chain[n - 2] as string)) {
+        // `new Basics.<シーン>(`（コースの型を import している）
+        course = COURSE_OF_TYPE.get(c.chain[n - 2] as string) as Course
+        usecase = guess(scene, course)
+      } else if (n >= 2) {
+        // 前の形 `new <Usecase>.<シーン>(`。終わりの前が、ユースケースでなければ（シーンの引数の、入れ子の record）、飛ばす
+        const owner = byClass.get(c.chain[n - 2] as string)
+        if (owner === undefined || courseOf(owner.name, scene) === null) continue
+        usecase = owner.name
       } else {
-        // 名前を付けずに作る `new <シーン>(`: 囲む振る舞いのクラスのユースケースにあれば、それ。無ければ、そのシーンを
-        // 持つユースケースが 1 つだけのとき、それ
-        const inside = enclosing.find((k) => scenesOf.get(k.usecase)?.has(scene))
-        if (inside !== undefined) usecase = inside.usecase
-        else {
-          const candidates = usecases.filter((u) => scenesOf.get(u.name)?.has(scene))
-          if (candidates.length === 1) usecase = candidates[0]?.name ?? null
-        }
+        usecase = guess(scene, null)
       }
       if (usecase === null) continue
+      course ??= courseOf(usecase, scene)
+      if (course === null) continue
       const own = enclosing.find((k) => k.usecase === usecase)
       let reason: JavaUnreadReason
       if (own === undefined) reason = "outside-behavior"
-      else if (!qualified) reason = "no-usecase-name"
+      else if (!full) reason = "no-usecase-name"
       else {
-        const region = (regionsOf.get(own) ?? []).find((r) =>
-          r.kind === "method" ? r.open < c.at && c.at < r.close : r.start <= c.at && c.at <= r.end
+        const shape = shapeOf.get(own)
+        const field = shape?.regions.find(
+          (r) => r.kind === "field" && r.start <= c.at && c.at <= r.end
         )
-        reason = region?.kind === "field" ? "field-lambda" : "unreached-method"
+        // フィールドの初めの値の中でも、入れ物の中のメソッドの中（どのシーンの処理からも、たどれない）は、たどれない所
+        const inBoxMethod = (shape?.containers ?? []).some((box) =>
+          [...box.methods.values()].some((bodies) =>
+            bodies.some((b) => b.open < c.at && c.at < b.close)
+          )
+        )
+        reason = field !== undefined && !inBoxMethod ? "field-lambda" : "unreached-method"
       }
-      unread.push({
-        file,
-        line: c.line,
-        usecase,
-        course: scenesOf.get(usecase)?.get(scene) ?? "basics",
-        scene,
-        reason
-      })
+      unread.push({ file, line: c.line, usecase, course, scene, reason })
     }
   }
   return { transitions, unread, warnings }
+}
+
+/** `<…>.<Usecase>.<コース>.<シーン>` の形なら、その 3 つ（コースは Basics／Alternatives／Goals） */
+function fullyNamed(
+  chain: readonly string[]
+): { usecaseClass: string; course: Course; scene: string } | null {
+  const n = chain.length
+  if (n < 3) return null
+  const course = COURSE_OF_TYPE.get(chain[n - 2] as string)
+  if (course === undefined) return null
+  return { usecaseClass: chain[n - 3] as string, course, scene: chain[n - 1] as string }
 }
 
 function addTransition(
@@ -222,6 +314,16 @@ function addTransition(
   const list = all.get(usecase) ?? []
   if (!list.some((t) => t.from === from && t.to === to)) list.push({ from, to })
   all.set(usecase, list)
+}
+
+/** メンバーの所から、メソッドの名前ごとの本体（重ね定義は、全部） */
+function methodsOf(regions: readonly Region[]): Map<string, Body[]> {
+  const out = new Map<string, Body[]>()
+  for (const r of regions) {
+    if (r.kind !== "method") continue
+    out.set(r.name, [...(out.get(r.name) ?? []), { open: r.open, close: r.close }])
+  }
+  return out
 }
 
 /** 括弧（`(`、`{`、`[`）の対応。開きの位置から、閉じの位置へ。合わない所は、持たない */
@@ -245,8 +347,11 @@ function matchBrackets(tokens: readonly JavaToken[]): Map<number, number> {
   return pair
 }
 
-/** `new a.b.C(` の全部（`new` の位置から） */
-function findCreations(tokens: readonly JavaToken[]): Map<number, Creation> {
+/** `new a.b.C(` の全部（`new` の位置から）。`new a.b.C(…) { … }`（その場で書くクラス）なら、その本体も */
+function findCreations(
+  tokens: readonly JavaToken[],
+  pair: ReadonlyMap<number, number>
+): Map<number, Creation> {
   const out = new Map<number, Creation>()
   for (let i = 0; i < tokens.length; i++) {
     const t = tokens[i]
@@ -263,14 +368,20 @@ function findCreations(tokens: readonly JavaToken[]): Map<number, Creation> {
       else break
     }
     if (chain.length === 0 || !isJavaPunct(tokens[j + 1], "(")) continue
-    out.set(i, { at: i, line: t.line, chain })
+    const argsClose = pair.get(j + 1)
+    let body: Body | null = null
+    if (argsClose !== undefined && isJavaPunct(tokens[argsClose + 1], "{")) {
+      const close = pair.get(argsClose + 1)
+      if (close !== undefined) body = { open: argsClose + 1, close }
+    }
+    out.set(i, { at: i, line: t.line, chain, body })
   }
   return out
 }
 
 /**
- * 振る舞いのクラス: `class <Usecase>Behavior extends <Usecase>BehaviorBase`（`<Usecase>` は、定義にあるユースケース）。
- * 親は、パッケージを付けた形でもよい。間に、ほかの親を挟んだもの（`extends MyBase`）は、振る舞いのクラスと見ない
+ * 振る舞いのクラス: `class <Usecase>Behavior`（`<Usecase>` は、定義にあるユースケース）。何も継がない形が決まりだが、
+ * `extends`、`implements` が付いていても、読む（親は、手がかりにしない）
  */
 function findBehaviorClasses(
   tokens: readonly JavaToken[],
@@ -284,24 +395,14 @@ function findBehaviorClasses(
     if (nameToken === undefined || nameToken.kind !== "name") continue
     let j = i + 2
     if (isJavaPunct(tokens[j], "<")) j = skipAngles(tokens, j)
-    if (!isJavaName(tokens[j], "extends")) continue
-    j++
-    let base: string | null = null
-    while (isJavaName(tokens[j])) {
-      base = (tokens[j] as { text: string }).text
-      if (isJavaPunct(tokens[j + 1], ".") && isJavaName(tokens[j + 2])) j += 2
-      else break
-    }
-    j++
-    // 本体の `{`（implements などを飛ばす）
+    // 本体の `{`（extends、implements などを飛ばす）
     while (j < tokens.length && !isJavaPunct(tokens[j], "{") && !isJavaPunct(tokens[j], ";")) j++
     const close = pair.get(j)
     if (!isJavaPunct(tokens[j], "{") || close === undefined) continue
     const name = nameToken.text
     if (!name.endsWith("Behavior")) continue
-    const usecaseClass = name.slice(0, -"Behavior".length)
-    const usecase = byClass.get(usecaseClass)
-    if (usecase === undefined || base !== `${usecaseClass}BehaviorBase`) continue
+    const usecase = byClass.get(name.slice(0, -"Behavior".length))
+    if (usecase === undefined) continue
     out.push({ usecase: usecase.name, open: j, close })
   }
   return out
@@ -323,28 +424,30 @@ function skipAngles(tokens: readonly JavaToken[], open: number): number {
 const TYPE_KEYWORDS = new Set(["class", "interface", "enum", "record"])
 
 /**
- * クラスの本体の、すぐ下のメンバーを分ける: メソッド（名前と本体）、フィールド（`=` のある宣言。初めの値の所）、
- * ほか（入れ子の型、初めの処理のブロック）。注釈（`@X(…)`）は、飛ばす
+ * クラスの本体（その場で書くクラスの本体も）の、すぐ下のメンバーを分ける: メソッド（名前と本体）、フィールド（`=` のある
+ * 宣言。初めの値の所と、`=` の前の名前）、ほか（入れ子の型、初めの処理のブロック）。注釈（`@X(…)`）は、飛ばす
  */
 function memberRegions(
   tokens: readonly JavaToken[],
   pair: ReadonlyMap<number, number>,
-  cls: BehaviorClass
+  body: Body
 ): Region[] {
   const out: Region[] = []
-  let start = cls.open + 1
+  let start = body.open + 1
   let i = start
-  /** このメンバーで、上の深さに出た `=`、型の言葉、初めの `(` の前の名前 */
+  /** このメンバーで、上の深さに出た `=`（と、その前の名前）、型の言葉、初めの `(` の前の名前 */
   let assigned = false
+  let fieldName: string | null = null
   let typeKeyword = false
   let methodName: string | null = null
   const reset = (next: number): void => {
     start = next
     assigned = false
+    fieldName = null
     typeKeyword = false
     methodName = null
   }
-  while (i < cls.close) {
+  while (i < body.close) {
     const t = tokens[i] as JavaToken
     if (t.kind === "punct" && t.text === "@" && !isJavaName(tokens[i + 1], "interface")) {
       // 注釈: 名前の並びと、引数を飛ばす
@@ -356,12 +459,16 @@ function memberRegions(
       continue
     }
     if (t.kind === "punct" && t.text === ";") {
-      if (assigned) out.push({ kind: "field", start, end: i })
+      if (assigned) out.push({ kind: "field", name: fieldName, start, end: i })
       i++
       reset(i)
       continue
     }
-    if (t.kind === "punct" && t.text === "=") assigned = true
+    if (t.kind === "punct" && t.text === "=" && !assigned) {
+      assigned = true
+      const before = tokens[i - 1]
+      fieldName = before !== undefined && before.kind === "name" ? before.text : null
+    }
     if (t.kind === "name" && TYPE_KEYWORDS.has(t.text) && !assigned) typeKeyword = true
     if (t.kind === "punct" && t.text === "(") {
       if (!assigned && !typeKeyword && methodName === null) {
@@ -372,9 +479,9 @@ function memberRegions(
       continue
     }
     if (t.kind === "punct" && (t.text === "{" || t.text === "[")) {
-      const close = pair.get(i) ?? cls.close
+      const close = pair.get(i) ?? body.close
       if (t.text === "[" || assigned) {
-        // フィールドの初めの値の中の括弧（ラムダの本体、配列）。フィールドは、`;` で終わる
+        // フィールドの初めの値の中の括弧（ラムダの本体、配列、その場で書くクラス）。フィールドは、`;` で終わる
         i = close + 1
         continue
       }
@@ -390,7 +497,7 @@ function memberRegions(
 }
 
 /**
- * 位置 i の名前が、同じクラスのメソッドを指す形か: `f(`（前が `.` でない）、`this.f(`、`this::f`、`<クラス>::f`
+ * 位置 i の名前が、メソッドを指す形か: `f(`（前が `.` でない）、`this.f(`（`<クラス>.this.f(` も）、`this::f`、`<クラス>::f`
  */
 function refersToMethod(tokens: readonly JavaToken[], i: number, behaviorName: string): boolean {
   const prev = tokens[i - 1]

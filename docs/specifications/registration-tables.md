@@ -1,6 +1,6 @@
 # 登録の表を、道具が作る
 
-最終更新: 2026-12-18（権限の表への差し込みを、やめた）
+最終更新: 2026-12-21（Java の振る舞いの表が、実行の仕組みの DelegateMap を返す形にした（6 節））
 
 正は [`docs/SPEC.md`](../SPEC.md) の 8.8 節。ここは、作るファイルの形、言う文、止まる条件。根拠は [decisions/036](../decisions/036-registration-tables.md)。
 
@@ -123,17 +123,17 @@ export function createBackendChoreographies(deps: BackendChoreographyDependencie
 
 - 道具は、このファイルを、書き換えない。`# Registry` の節に、権限の表の行は、出さない（足した行の `[config required]`、定義に無い行の `[INFO]`、ファイルが無いときの `[config required]` も、やめる）。
 - `check` は、権限の表の行の足りなさを、見ない。
-- バックエンドが Java のとき、中立の形の読み手は、今までどおり、この表を読む（[scaffold-java.md](scaffold-java.md) の 2 節。Java の層を 1.5.0 に合わせるまで）。行は、人が足す。鍵がユースケースの一覧と合わなければ、今までどおり、止まる。
+- バックエンドが Java のときも、この表は読まない（2026-12-21 から。中立の形の読み手は、Scenario のクラスの `static authorizations` を読む。[scaffold-java.md](scaffold-java.md) の 2 節）。設定に `code.definitions.authorization` が書いてあれば、読まなくなったことを 1 行で知らせる。
 - 代わりに、`static authorizations` の無い Scenario を、定義の誤りとして言う（SPEC 4.12 節）。
 
 ## 6. Java の振る舞いの表
 
-`code.backend` が `"java"` のとき、道具が持つ層に作る（毎回、上書き）。前の決定（decisions/033 の 2: 登録の生成物は、作らない）を、改めた。
+`code.backend` が `"java"` のとき、道具が持つ層に作る（毎回、上書き）。前の決定（decisions/033 の 2: 登録の生成物は、作らない）を、改めた。返すのは、実行の仕組みの `DelegateMap`（前は `R.Delegates`。robustive-java の組み直しの形に合わせた。2026-12-21）。
 
 ```java
 package example.library.application.behaviors;
 
-/** ユースケースごとの依存から、振る舞いの表（R.Delegates）を組み立てる。robustive scaffold が作る（手で直さない） */
+/** ユースケースごとの依存から、振る舞いの表（実行の仕組みの DelegateMap）を組み立てる。robustive scaffold が作る（手で直さない） */
 public final class BehaviorDelegates {
   private BehaviorDelegates() {}
 
@@ -142,20 +142,25 @@ public final class BehaviorDelegates {
     public record Lending(BorrowBookBehavior.Deps borrowBook, ReturnBookBehavior.Deps returnBook) {}
   }
 
-  public static R.Delegates of(Deps deps) {
-    return new R.Delegates(
-        new R.Delegates.Lending(
-            () -> new BorrowBookBehavior(deps.lending().borrowBook()),
-            () -> new ReturnBookBehavior(deps.lending().returnBook())));
+  public static DelegateMap of(Deps deps) {
+    return DelegateMap.builder()
+        .put(
+            R.Lending.BorrowBook.FACTORY,
+            () ->
+                new BorrowBookDelegate(
+                    actor -> new BorrowBookBehavior(deps.lending().borrowBook(), actor)))
+        .put(…)
+        .build();
   }
 }
 ```
 
-- 載せるのは、`R.Delegates` に欄のあるユースケース（言語をまたぐユースケース）。並びは、`R.Delegates` と同じ。
+- 載せるのは、`R.FACTORIES` に載るユースケース（言語をまたぐユースケース）。並びも同じ（定義の順）。ユースケースが 1 つも無ければ、`DelegateMap.builder().build()`。
+- `Supplier`（`put` の 2 つめ）は、呼ばれるたびに、新しい `<Usecase>Delegate` を作る（`<Usecase>Delegate` が、アクターが同じあいだ、手書きのクラスを 1 つ使い回す。[scaffold-java.md](scaffold-java.md) の 6.4）。
 - 中立の形だけから作る（Java のソースを、読まない）。
-- **決まり**: 手で書く振る舞い `<Usecase>Behavior` は、入れ子の型 `Deps` と、`Deps` を 1 つ受ける public のコンストラクタを持つ（骨組みの形のまま）。依存が無ければ、`Deps` は空の record。規約の文（`rules/java.md`）に書く。
-- record の null の確かめ、import、整形は、`R.Delegates` の書き方に揃える。
-- プロダクトの組み立ての所は、`BehaviorDelegates.of(new BehaviorDelegates.Deps(…))` を呼ぶ。`R.Delegates` を手で組み立てても、よい（表を使うかは、プロダクトが選ぶ）。
+- **決まり**: 手で書く振る舞い `<Usecase>Behavior` は、入れ子の型 `Deps` と、`(Deps deps, <アクター> actor)` を受ける public のコンストラクタを持つ（骨組みの形のまま）。依存が無ければ、`Deps` は空の record。規約の文（`rules/java.md`）に書く。
+- record の null の確かめ、import、整形は、`R` と同じ生成物の書き方に揃える。
+- プロダクトの組み立ての所は、`DelegateMap delegateMap = BehaviorDelegates.of(new BehaviorDelegates.Deps(…)); delegateMap.requireAll(R.FACTORIES);` と書く。`DelegateMap.builder()` を手で組み立てても、よい（試験や、一部だけ入れるとき。表を使うかは、プロダクトが選ぶ）。
 
 ## 7. 標準出力
 
@@ -187,5 +192,5 @@ TypeScript の節（`# frontend: TypeScript` か `# TypeScript`）のあとに�
 
 1. `src/domain/usecases/index.ts` の `requirements` の定義を消し、`import { requirements } from "./requirements.generated"` に替える。
 2. フロントの表（`service.ts` の `createChoreographies`）を、`createFrontendChoreographies(context)` を呼ぶ形に替える。
-3. バックエンドの表（TypeScript なら `domainChoreographiesMap.ts`、Java なら `R.Delegates` の組み立て）を、`createBackendChoreographies(deps)`／`BehaviorDelegates.of(deps)` を呼ぶ形に替える。
+3. バックエンドの表（TypeScript なら `domainChoreographiesMap.ts`、Java なら `DelegateMap` の組み立て）を、`createBackendChoreographies(deps)`／`BehaviorDelegates.of(deps)` を呼ぶ形に替える。
 4. `*.generated.ts` を、整形の検査（`.prettierignore`）から外す。

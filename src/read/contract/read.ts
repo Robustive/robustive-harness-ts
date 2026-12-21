@@ -2,9 +2,8 @@ import { readdirSync, statSync } from "node:fs"
 import { join, relative, resolve, sep } from "node:path"
 import ts from "typescript"
 import {
-  type ActorKindEntry,
   type ActorsEntry,
-  type AuthorizationEntry,
+  type AuthorizationGrantEntry,
   COURSES,
   type Course,
   type CrossingUsecase,
@@ -30,10 +29,10 @@ import {
   RESPONSE_RESERVED_NAMES
 } from "../../core/contract/names.js"
 import { splitSceneName, type SubjectList } from "../../core/sceneName.js"
-import { definitionOf, sceneValueOf } from "../scenes.js"
+import { definitionOf, scenarioAuthorizationsOf, sceneValueOf } from "../scenes.js"
 
 /**
- * 定義（requirements、シーンの型、入口の型、指示の型、アクターの種別と権限の表）から、中立の形を作る（SPEC 8.7 節。
+ * 定義（requirements、シーンの型、入口の型、指示の型、Scenario のクラスの static authorizations）から、中立の形を作る（SPEC 8.7 節。
  * docs/specifications/scaffold-java.md の 2 節と 4 節）。
  *
  * - ユースケースの一覧は、`requirements`（`Scenario<シーンの型, 指示の型>` を継ぐクラスの並び）から読む
@@ -58,8 +57,6 @@ export interface ReadContractOptions {
   readonly requirements: string
   /** 指示の型のファイル */
   readonly directive: string
-  /** アクターの種別（`ActorKind`）と権限の表（`USECASE_AUTHORIZATION`）のファイル */
-  readonly authorization: string
   /** behavior のファイルの置き場（設定の `code.behaviors`） */
   readonly behaviors: string
   /** 主語の一覧（既定と、設定の `subjects`） */
@@ -89,7 +86,6 @@ export type ViolationScope =
     }
   | { readonly kind: "directive"; readonly name: string }
   | { readonly kind: "definition"; readonly name: string }
-  | { readonly kind: "authorization"; readonly path: string }
 
 /** 違反の場所（行は 1 から）。中立の形の場所（`Location`）と違い、行の番号を持つ */
 export interface SourceLocation {
@@ -127,8 +123,6 @@ export function scopeLabel(scope: ViolationScope): string {
       return `指示 ${scope.name}`
     case "definition":
       return `名前つきの型 ${scope.name}`
-    case "authorization":
-      return `権限の表 ${scope.path}`
   }
 }
 
@@ -812,12 +806,7 @@ class Reader {
 
   // ---- requirements と、入口 ----
 
-  read(
-    requirementsFile: string,
-    behaviorsDir: string,
-    authorizationFile: string,
-    directiveFile: string
-  ): ReadContractResult {
+  read(requirementsFile: string, behaviorsDir: string, directiveFile: string): ReadContractResult {
     const indexFile = this.program.getSourceFile(requirementsFile)
     const requirementsScope: ViolationScope = { kind: "requirements" }
     if (!indexFile)
@@ -841,7 +830,7 @@ class Reader {
         scope: requirementsScope,
         field: ""
       })
-      return this.result([], null, null)
+      return this.result([], null, { kinds: [] })
     }
 
     const domains: DomainEntry[] = []
@@ -878,7 +867,7 @@ class Reader {
       domains.push({ name: domain, usecases })
     }
     this.checkStrayBehaviors(behaviorsDir, expectedBehaviors)
-    const actors = this.readActors(authorizationFile, domains)
+    const actors = this.actorsOf(domains)
     // ユースケースが 1 つも無ければ、指示の型は、指示の型のファイルが書き出す型から読む（registration-tables.md の 1 節）
     if (domains.every((d) => d.usecases.length === 0)) {
       const exported = this.exportedTypes(directiveFile)
@@ -945,6 +934,7 @@ class Reader {
     ctx: At
   ):
     | {
+        declaration: ts.ClassDeclaration
         heritage: ts.ExpressionWithTypeArguments
         scenesNode: ts.TypeReferenceNode
         scenesValue: { property: ts.PropertyDeclaration; value: ts.Expression }
@@ -1002,7 +992,12 @@ class Reader {
     ) {
       value = value.expression
     }
-    return { heritage, scenesNode, scenesValue: { property: scenesProperty, value } }
+    return {
+      declaration,
+      heritage,
+      scenesNode,
+      scenesValue: { property: scenesProperty, value }
+    }
   }
 
   readUsecase(
@@ -1015,7 +1010,7 @@ class Reader {
     const scope: ViolationScope = { kind: "usecase", domain, usecase }
     const found = this.scenarioOf(property, { scope, field: "" })
     if (!found) return undefined
-    const { heritage, scenesNode, scenesValue } = found
+    const { declaration, heritage, scenesNode, scenesValue } = found
     const initializer = heritage
     const directiveNode = heritage.typeArguments?.[1]
     const scenesSymbol = this.aliased(this.checker.getSymbolAtLocation(scenesNode.typeName))
@@ -1103,6 +1098,7 @@ class Reader {
     }
     const crossing = [...sides.values()].includes("backend")
     this.checkClassName(usecase, property.name ?? property, { scope, field: "" }, crossing)
+    const authorizations = this.authorizationsOf(declaration, sceneSymbols, { scope, field: "" })
     const description = this.description(scenesDeclaration)
     const head = {
       name: usecase,
@@ -1140,11 +1136,13 @@ class Reader {
             course,
             sceneSymbols[course].map((s) => ({ name: s.getName() }))
           ])
-        ) as Record<Course, { name: string }[]>
+        ) as Record<Course, { name: string }[]>,
+        authorizations
       }
     }
 
-    // Java では、シーンの record が、コースをまたいで 1 つのユースケースの中に並ぶ
+    // コースをまたいだ同じ名前のシーンは、Java の型ではぶつからないが、道具の全部（図、check、TypeScript の雛形、
+    // @next）が、まだ扱えない（SPEC 8.7 節）
     const seenScenes = new Map<string, Course>()
     for (const course of COURSES) {
       for (const symbol of sceneSymbols[course]) {
@@ -1152,7 +1150,7 @@ class Reader {
         const earlier = seenScenes.get(name)
         if (earlier !== undefined) {
           this.violate(
-            `同じ名前のシーンが、コース ${earlier} と ${course} にある（Java の record の名前が重なる）`,
+            `同じ名前のシーンが、コース ${earlier} と ${course} にある（道具が、まだ、コースをまたいだ同じ名前のシーンを扱えない）`,
             symbol.valueDeclaration ?? scenesDeclaration,
             { scope: { kind: "scene", domain, usecase, course, scene: name }, field: "" }
           )
@@ -1169,6 +1167,7 @@ class Reader {
       ...head,
       frontendOnly: false,
       courses,
+      authorizations,
       endpoints:
         endpoints === undefined
           ? null
@@ -1455,184 +1454,64 @@ class Reader {
     }
   }
 
-  // ---- アクターの種別と、権限の表 ----
-
-  /** 物の書き方の、項目の名前（名前か、文字の名前。計算した名前は undefined） */
-  propertyName(property: ts.ObjectLiteralElementLike): string | undefined {
-    const name = property.name
-    if (!name) return undefined
-    if (ts.isIdentifier(name) || ts.isStringLiteral(name)) return name.text
-    return undefined
-  }
-
-  /** `export const <名前> = { … }`（`as const`、`satisfies` は、ほどく）の、物の書き方と、宣言 */
-  objectLiteralOf(
-    file: ts.SourceFile,
-    name: string
-  ): { declaration: ts.VariableDeclaration; literal: ts.Expression | undefined } | undefined {
-    for (const statement of file.statements) {
-      if (!ts.isVariableStatement(statement)) continue
-      for (const declaration of statement.declarationList.declarations) {
-        if (!ts.isIdentifier(declaration.name) || declaration.name.text !== name) continue
-        let literal = declaration.initializer
-        while (literal && (ts.isAsExpression(literal) || ts.isSatisfiesExpression(literal))) {
-          literal = literal.expression
-        }
-        return { declaration, literal }
-      }
-    }
-    return undefined
-  }
+  // ---- だれが始められるか（static authorizations）と、アクターの種別 ----
 
   /**
-   * `ActorKind`（種別の名前 → 文字）と、`USECASE_AUTHORIZATION`（ドメイン → ユースケース → 種別 → 真偽）を読む。真偽を、そのまま
-   * 書いた形だけを読む（計算した値、別の名前の参照、広げる書き方は、止める）。`requirements` と鍵が食い違えば、止める
+   * Scenario のクラスの `static authorizations`（SPEC 4.12 節。読み方は、図の読み手と同じ scenarioAuthorizationsOf）。
+   * 無いか、読めなければ、違反（クラスの名前で言う）。その Scenes のそのコースに無い名前は、読み飛ばす（型の検査が
+   * 止める）。中身の無いコースは、鍵ごと出さない。種別の名前は、Java の enum の定数になる
    */
-  readActors(path: string, domains: readonly DomainEntry[]): ActorsEntry | null {
-    const file = this.program.getSourceFile(path)
-    if (!file) throw new ContractReadError(`権限の表のファイルが無い: ${relative(this.root, path)}`)
-    const at = (p: string): At => ({ scope: { kind: "authorization", path: p }, field: "" })
-
-    const kindsFound = this.objectLiteralOf(file, "ActorKind")
-    const kinds: ActorKindEntry[] = []
-    if (!kindsFound || !kindsFound.literal || !ts.isObjectLiteralExpression(kindsFound.literal)) {
+  authorizationsOf(
+    declaration: ts.ClassDeclaration,
+    sceneSymbols: Record<Course, ts.Symbol[]>,
+    ctx: At
+  ): Record<string, AuthorizationGrantEntry> {
+    const className = declaration.name?.text ?? ""
+    const node = declaration.name ?? declaration
+    const found = scenarioAuthorizationsOf(declaration)
+    if (!found.authorizations) {
       this.violate(
-        "ActorKind が、物の書き方で無い",
-        kindsFound?.declaration ?? file,
-        at("ActorKind")
+        `${className}: static authorizations が無い（だれが始められるかを、Scenario のクラスに書く。Robustive-ts 1.5.0）`,
+        node,
+        ctx
       )
-    } else {
-      for (const property of kindsFound.literal.properties) {
-        const key = this.propertyName(property)
-        const value =
-          ts.isPropertyAssignment(property) && ts.isStringLiteral(property.initializer)
-            ? property.initializer.text
-            : undefined
-        if (key === undefined || value === undefined) {
-          this.violate(
-            'ActorKind の項目が、名前: "文字" の書き方で無い',
-            property,
-            at(`ActorKind.${key ?? "?"}`)
-          )
-          continue
-        }
-        this.checkName(value, property, at(`ActorKind.${key}`))
-        const description = this.description(property)
-        kinds.push(description ? { name: value, description } : { name: value })
-      }
+      return {}
     }
-
-    const tableFound = this.objectLiteralOf(file, "USECASE_AUTHORIZATION")
-    if (!tableFound || !tableFound.literal || !ts.isObjectLiteralExpression(tableFound.literal)) {
+    if (found.grants === null || found.grants === undefined) {
       this.violate(
-        "USECASE_AUTHORIZATION が、物の書き方で無い",
-        tableFound?.declaration ?? file,
-        at("USECASE_AUTHORIZATION")
+        `${className}: static authorizations を読めない（物の書き方で、じかに書く）`,
+        node,
+        ctx
       )
-      return null
+      return {}
     }
-    const tableNode = tableFound.declaration
-    const kindNames = kinds.map((kind) => kind.name)
-    const usecases: AuthorizationEntry[] = []
-    const written = new Map<
-      string,
-      Map<string, { node: ts.Node; allowed: Record<string, boolean> }>
-    >()
-    for (const domainProperty of tableFound.literal.properties) {
-      const domain = this.propertyName(domainProperty)
-      if (
-        domain === undefined ||
-        !ts.isPropertyAssignment(domainProperty) ||
-        !ts.isObjectLiteralExpression(domainProperty.initializer)
-      ) {
-        this.violate("ドメインが、名前: { … } の書き方で無い", domainProperty, at(domain ?? "?"))
-        continue
+    const out: Record<string, AuthorizationGrantEntry> = {}
+    for (const grant of found.grants) {
+      if (grant.kind in out) continue
+      this.checkName(grant.kind, node, { ...ctx, field: `authorizations.${grant.kind}` })
+      const entry: { basics?: string[]; alternatives?: string[] } = {}
+      for (const course of ["basics", "alternatives"] as const) {
+        const names = grant[course].filter((name) =>
+          sceneSymbols[course].some((symbol) => symbol.getName() === name)
+        )
+        if (names.length > 0) entry[course] = names
       }
-      const rows = new Map<string, { node: ts.Node; allowed: Record<string, boolean> }>()
-      written.set(domain, rows)
-      for (const usecaseProperty of domainProperty.initializer.properties) {
-        const usecase = this.propertyName(usecaseProperty)
-        const label = `${domain}.${usecase ?? "?"}`
-        if (
-          usecase === undefined ||
-          !ts.isPropertyAssignment(usecaseProperty) ||
-          !ts.isObjectLiteralExpression(usecaseProperty.initializer)
-        ) {
-          this.violate(
-            "ユースケースが、名前: { 種別: 真偽, … } の書き方で無い",
-            usecaseProperty,
-            at(label)
-          )
-          continue
-        }
-        const allowed: Record<string, boolean> = {}
-        for (const kindProperty of usecaseProperty.initializer.properties) {
-          const kind = this.propertyName(kindProperty)
-          const value =
-            ts.isPropertyAssignment(kindProperty) &&
-            (kindProperty.initializer.kind === ts.SyntaxKind.TrueKeyword ||
-              kindProperty.initializer.kind === ts.SyntaxKind.FalseKeyword)
-              ? kindProperty.initializer.kind === ts.SyntaxKind.TrueKeyword
-              : undefined
-          if (kind === undefined || value === undefined) {
-            this.violate(
-              "真偽を、そのまま書いた形（種別: true か false）で無い",
-              kindProperty,
-              at(`${label}.${kind ?? "?"}`)
-            )
-            continue
-          }
-          if (!kindNames.includes(kind)) {
-            this.violate(`ActorKind に無い種別（${kind}）`, kindProperty, at(`${label}.${kind}`))
-            continue
-          }
-          allowed[kind] = value
-        }
-        for (const kind of kindNames) {
-          if (!(kind in allowed)) {
-            const spelled = usecaseProperty.initializer.properties.some(
-              (p) => this.propertyName(p) === kind
-            )
-            if (!spelled) {
-              this.violate(`種別 ${kind} が無い`, usecaseProperty, at(`${label}.${kind}`))
-            }
-          }
-        }
-        rows.set(usecase, { node: usecaseProperty, allowed })
-      }
+      out[grant.kind] = entry
     }
+    return out
+  }
+
+  /** アクターの種別: 全部のユースケースの authorizations の鍵を、定義の順に、初めて出た順で集める */
+  actorsOf(domains: readonly DomainEntry[]): ActorsEntry {
+    const names: string[] = []
     for (const domain of domains) {
-      const rows = written.get(domain.name)
       for (const usecase of domain.usecases) {
-        const row = rows?.get(usecase.name)
-        if (!row) {
-          this.violate(
-            `requirements にあるユースケース ${domain.name}.${usecase.name} が、表に無い`,
-            tableNode,
-            at(`${domain.name}.${usecase.name}`)
-          )
-          continue
-        }
-        usecases.push({ domain: domain.name, usecase: usecase.name, allowed: row.allowed })
-      }
-    }
-    for (const [domain, rows] of written) {
-      const known = domains.find((d) => d.name === domain)
-      for (const [usecase, row] of rows) {
-        if (!known?.usecases.some((u) => u.name === usecase)) {
-          this.violate(
-            `requirements に無いユースケース ${domain}.${usecase} が、表にある`,
-            row.node,
-            at(`${domain}.${usecase}`)
-          )
+        for (const kind of Object.keys(usecase.authorizations)) {
+          if (!names.includes(kind)) names.push(kind)
         }
       }
     }
-    return {
-      definedAt: this.place(kindsFound?.declaration ?? file),
-      kinds,
-      authorization: { definedAt: this.place(tableNode), usecases }
-    }
+    return { kinds: names.map((name) => ({ name })) }
   }
 
   // ---- まとめ ----
@@ -1655,7 +1534,7 @@ class Reader {
   result(
     domains: DomainEntry[],
     directive: DirectiveEntry | null,
-    actors: ActorsEntry | null
+    actors: ActorsEntry
   ): ReadContractResult {
     if (this.violations.length > 0) {
       const violations = this.violations.map((v) =>
@@ -1704,12 +1583,10 @@ export function readContract(options: ReadContractOptions): ReadContractResult {
   const tsconfig = resolve(options.tsconfig)
   const requirements = resolve(options.requirements)
   const directive = resolve(options.directive)
-  const authorization = resolve(options.authorization)
   const behaviorsDir = resolve(options.behaviors)
   for (const [label, path] of [
     ["ユースケースの一覧（code.definitions.requirements）", requirements],
-    ["指示の型（code.definitions.directive）", directive],
-    ["権限の表（code.definitions.authorization）", authorization]
+    ["指示の型（code.definitions.directive）", directive]
   ] as const) {
     if (!ts.sys.fileExists(path)) {
       throw new ContractReadError(`${label} のファイルが無い: ${relative(root, path) || path}`)
@@ -1725,18 +1602,8 @@ export function readContract(options: ReadContractOptions): ReadContractResult {
     throw new ContractReadError(`tsconfig を読めない: ${configProblems.join(" / ")}`)
   }
   const program = ts.createProgram({
-    rootNames: [
-      requirements,
-      directive,
-      ...behaviorFiles(behaviorsDir).sort(byCodeUnit),
-      authorization
-    ],
+    rootNames: [requirements, directive, ...behaviorFiles(behaviorsDir).sort(byCodeUnit)],
     options: { ...parsed.options, noEmit: true, composite: false, incremental: false }
   })
-  return new Reader(root, program, options.subjects).read(
-    requirements,
-    behaviorsDir,
-    authorization,
-    directive
-  )
+  return new Reader(root, program, options.subjects).read(requirements, behaviorsDir, directive)
 }

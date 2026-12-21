@@ -1,6 +1,6 @@
 import { type Authorizations, empty, Scenario, type Scenes, withValues } from "@lib/robustive"
 import type { BookSummary } from "@domain/models/book"
-import type { ActorKind } from "@domain/actors/usecaseAuthorization"
+import type { ActorKind } from "@domain/actors"
 import type { ResponseDirective } from "@domain/usecases/directive"
 
 /** usecase: 本を探す（手元の目録だけで絞る。バックエンドを呼ばない） */

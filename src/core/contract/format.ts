@@ -11,9 +11,10 @@
 /**
  * 書式の版。形を変えたら、上げる（Java を書く所は、知らない版を読まない）。robustive-java-poc の試作の版 3 から、
  * アクターの種別の `sceneName` を外し、言語をまたぐユースケースの `endpoints` に null（入口がまだ無い）を許した（版 4）。
- * 版 5 で、場所（`definedAt`）から行の番号を外し、シーンの `definedAt` を無くした
+ * 版 5 で、場所（`definedAt`）から行の番号を外し、シーンの `definedAt` を無くした。版 6 で、だれが始められるかを、
+ * 権限の表（真偽）から、ユースケースごとの `authorizations`（定義の `static authorizations`。SPEC 4.12 節）に替えた
  */
-export const FORMAT_VERSION = 5
+export const FORMAT_VERSION = 6
 
 export const COURSES = ["basics", "alternatives", "goals"] as const
 export type Course = (typeof COURSES)[number]
@@ -158,6 +159,18 @@ export interface EndpointsEntry {
   readonly entries: readonly EndpointEntry[]
 }
 
+/**
+ * 1 つの種別が、始められるシーン（定義の `static authorizations` の 1 行。SPEC 4.12 節）。コースごとの、シーンの名前の
+ * 並び（定義に書いた順）。書いていないコースは、鍵ごと無い
+ */
+export interface AuthorizationGrantEntry {
+  readonly basics?: readonly string[]
+  readonly alternatives?: readonly string[]
+}
+
+/** 種別の名前 → 始められるシーン（鍵は、定義に書いた順。`actors.kinds` にある種別だけ） */
+export type UsecaseAuthorizations = Readonly<Record<string, AuthorizationGrantEntry>>
+
 /** 言語をまたぐユースケース（バックエンドのシーンが 1 つでもある） */
 export interface CrossingUsecase {
   readonly name: string
@@ -165,6 +178,8 @@ export interface CrossingUsecase {
   readonly definedAt: Location
   readonly description?: string
   readonly courses: Readonly<Record<Course, readonly SceneEntry[]>>
+  /** だれが、どのシーンから始められるか（定義の `static authorizations`） */
+  readonly authorizations: UsecaseAuthorizations
   /** 入口の型。無ければ null（入口がまだ無い。誤りにしない） */
   readonly endpoints: EndpointsEntry | null
 }
@@ -176,6 +191,8 @@ export interface FrontendOnlyUsecase {
   readonly definedAt: Location
   readonly description?: string
   readonly courses: Readonly<Record<Course, readonly { readonly name: string }[]>>
+  /** だれが、どのシーンから始められるか（定義の `static authorizations`） */
+  readonly authorizations: UsecaseAuthorizations
 }
 
 export type UsecaseEntry = CrossingUsecase | FrontendOnlyUsecase
@@ -193,31 +210,17 @@ export interface DirectiveEntry {
   readonly schema: Schema
 }
 
-/** アクターの種別（`ActorKind` の値。定義の順） */
+/** アクターの種別（`ActorKind` の値） */
 export interface ActorKindEntry {
   readonly name: string
-  readonly description?: string
 }
 
-/** 1 つのユースケースを、どのアクターの種別が始められるか（`USECASE_AUTHORIZATION` の 1 行） */
-export interface AuthorizationEntry {
-  readonly domain: string
-  readonly usecase: string
-  /** 種別の名前 → 始められるか。鍵は、種別の一覧と同じ（同じ順） */
-  readonly allowed: Readonly<Record<string, boolean>>
-}
-
-/** アクターの種別と、権限の表 */
+/**
+ * アクターの種別。全部のユースケースの `static authorizations` の鍵を、定義の順（ドメイン → ユースケース → 鍵の書かれた
+ * 順）に、初めて出た順で集めたもの
+ */
 export interface ActorsEntry {
-  /** 種別の定義（`ActorKind`）の場所 */
-  readonly definedAt: Location
   readonly kinds: readonly ActorKindEntry[]
-  readonly authorization: {
-    /** 表（`USECASE_AUTHORIZATION`）の場所 */
-    readonly definedAt: Location
-    /** 全部のユースケース（フロントの中だけのものを含む）。`domains` の順 */
-    readonly usecases: readonly AuthorizationEntry[]
-  }
 }
 
 export interface SceneContract {
@@ -225,8 +228,8 @@ export interface SceneContract {
   /** 定義（`requirements`）の順 */
   readonly domains: readonly DomainEntry[]
   readonly directive: DirectiveEntry | null
-  /** アクターの種別と、権限の表 */
-  readonly actors: ActorsEntry | null
+  /** アクターの種別 */
+  readonly actors: ActorsEntry
   /** 名前つきの型（モデル、素の型への別名、文字の共用体）。言語をまたぐ所から辿れるものだけ */
   readonly $defs: Readonly<Record<string, Schema>>
 }
@@ -288,7 +291,12 @@ function canonicalUsecase(usecase: UsecaseEntry): UsecaseEntry {
     const courses = Object.fromEntries(
       COURSES.map((course) => [course, usecase.courses[course].map(({ name }) => ({ name }))])
     ) as unknown as FrontendOnlyUsecase["courses"]
-    return { ...head, frontendOnly: true, courses }
+    return {
+      ...head,
+      frontendOnly: true,
+      courses,
+      authorizations: canonicalAuthorizations(usecase.authorizations)
+    }
   }
   const courses = Object.fromEntries(
     COURSES.map((course) => [
@@ -307,6 +315,7 @@ function canonicalUsecase(usecase: UsecaseEntry): UsecaseEntry {
     ...head,
     frontendOnly: false,
     courses,
+    authorizations: canonicalAuthorizations(usecase.authorizations),
     endpoints:
       usecase.endpoints === null
         ? null
@@ -323,22 +332,19 @@ function canonicalUsecase(usecase: UsecaseEntry): UsecaseEntry {
   }
 }
 
+function canonicalAuthorizations(authorizations: UsecaseAuthorizations): UsecaseAuthorizations {
+  return Object.fromEntries(
+    Object.entries(authorizations).map(([kind, grant]) => {
+      const out: { basics?: string[]; alternatives?: string[] } = {}
+      if (grant.basics !== undefined) out.basics = [...grant.basics]
+      if (grant.alternatives !== undefined) out.alternatives = [...grant.alternatives]
+      return [kind, out]
+    })
+  )
+}
+
 function canonicalActors(actors: ActorsEntry): ActorsEntry {
-  const names = actors.kinds.map((kind) => kind.name)
-  return {
-    definedAt: canonicalLocation(actors.definedAt),
-    kinds: actors.kinds.map((kind) =>
-      withOptional({ name: kind.name }, "description", kind.description)
-    ),
-    authorization: {
-      definedAt: canonicalLocation(actors.authorization.definedAt),
-      usecases: actors.authorization.usecases.map((entry) => ({
-        domain: entry.domain,
-        usecase: entry.usecase,
-        allowed: Object.fromEntries(names.map((name) => [name, entry.allowed[name] === true]))
-      }))
-    }
-  }
+  return { kinds: actors.kinds.map((kind) => ({ name: kind.name })) }
 }
 
 /** 中立の形を、決まった形の文字にする（鍵の順を揃え、字下げは 2、終わりに改行を 1 つ） */
@@ -363,7 +369,7 @@ export function serializeContract(contract: SceneContract): string {
             ),
             schema: canonicalSchema(contract.directive.schema)
           },
-    actors: contract.actors === null ? null : canonicalActors(contract.actors),
+    actors: canonicalActors(contract.actors),
     $defs: Object.fromEntries(
       Object.keys(contract.$defs)
         .sort(byCodeUnit)
@@ -649,7 +655,12 @@ function checkScenes(
   })
 }
 
-function checkUsecase(value: unknown, at: string, check: SchemaCheck): void {
+function checkUsecase(
+  value: unknown,
+  at: string,
+  check: SchemaCheck,
+  kinds: readonly string[]
+): void {
   const { problems } = check
   if (!isRecord(value)) {
     problems.push(`${at}: 物でない`)
@@ -660,13 +671,13 @@ function checkUsecase(value: unknown, at: string, check: SchemaCheck): void {
     problems.push(`${at}.frontendOnly: 真偽でない`)
     return
   }
-  const keys = ["name", "frontendOnly", "definedAt", "description", "courses"]
+  const keys = ["name", "frontendOnly", "definedAt", "description", "courses", "authorizations"]
   checkKeys(
     value,
     frontendOnly ? keys : [...keys, "endpoints"],
     frontendOnly
-      ? ["name", "frontendOnly", "definedAt", "courses"]
-      : ["name", "frontendOnly", "definedAt", "courses", "endpoints"],
+      ? ["name", "frontendOnly", "definedAt", "courses", "authorizations"]
+      : ["name", "frontendOnly", "definedAt", "courses", "authorizations", "endpoints"],
     at,
     problems
   )
@@ -685,6 +696,7 @@ function checkUsecase(value: unknown, at: string, check: SchemaCheck): void {
       checkScenes(courses[course], `${at}.courses.${course}`, course, frontendOnly, check)
     ])
   ) as Record<Course, SceneHead[]>
+  checkAuthorizations(value.authorizations, `${at}.authorizations`, sceneNames, kinds, problems)
   if (frontendOnly) return
   // 言語をまたぐユースケースは、バックエンドのシーンが 1 つでもあるもの（SPEC 8.7 節）
   if (![...sceneNames.basics, ...sceneNames.alternatives].some((s) => s.side === "backend")) {
@@ -694,6 +706,48 @@ function checkUsecase(value: unknown, at: string, check: SchemaCheck): void {
   }
   if (value.endpoints !== null)
     checkEndpoints(value.endpoints, `${at}.endpoints`, sceneNames, check)
+}
+
+/**
+ * ユースケースの `authorizations`: 種別（`actors.kinds` にあるもの）→ `{ basics?, alternatives? }`。並びは、そのコースに
+ * あるシーンの名前（同じ名前を 2 度書かない）
+ */
+function checkAuthorizations(
+  value: unknown,
+  at: string,
+  sceneNames: Record<Course, SceneHead[]>,
+  kinds: readonly string[],
+  problems: string[]
+): void {
+  if (!isRecord(value)) {
+    problems.push(`${at}: 物でない`)
+    return
+  }
+  for (const [kind, grant] of Object.entries(value)) {
+    const where = `${at}.${kind}`
+    if (!kinds.includes(kind)) problems.push(`${where}: actors.kinds に無い種別`)
+    if (!isRecord(grant)) {
+      problems.push(`${where}: 物でない`)
+      continue
+    }
+    checkKeys(grant, ["basics", "alternatives"], [], where, problems)
+    for (const course of ["basics", "alternatives"] as const) {
+      if (!(course in grant)) continue
+      const list = grant[course]
+      if (!Array.isArray(list)) {
+        problems.push(`${where}.${course}: 並びでない`)
+        continue
+      }
+      list.forEach((name: unknown, i) => {
+        if (!isString(name)) problems.push(`${where}.${course}[${i}]: 文字でない`)
+        else if (!sceneNames[course].some((s) => s.name === name)) {
+          problems.push(`${where}.${course}[${i}]: ${course} に無いシーン（${name}）`)
+        } else if (list.indexOf(name) !== i) {
+          problems.push(`${where}.${course}[${i}]: 同じシーン（${name}）が 2 つある`)
+        }
+      })
+    }
+  }
 }
 
 function checkEndpoints(
@@ -788,6 +842,7 @@ export function validateContract(value: unknown): string[] {
       checkSchema(value.directive.schema, "directive.schema", check)
     }
   }
+  const kinds = checkActors(value.actors, problems)
   if (!Array.isArray(value.domains)) {
     problems.push("domains: 並びでない")
     return problems
@@ -805,120 +860,37 @@ export function validateContract(value: unknown): string[] {
       return
     }
     domain.usecases.forEach((usecase: unknown, j) =>
-      checkUsecase(usecase, `${at}.usecases[${j}]`, check)
+      checkUsecase(usecase, `${at}.usecases[${j}]`, check, kinds)
     )
   })
-  if (value.actors !== null) {
-    checkActors(value.actors, usecaseNames(value.domains as unknown[]), problems)
-  }
   return problems
 }
 
-/** ドメインとユースケースの名前の並び（`ドメイン.ユースケース`。読めないものは飛ばす） */
-function usecaseNames(domains: readonly unknown[]): string[] {
-  return domains.flatMap((domain) =>
-    isRecord(domain) && isString(domain.name) && Array.isArray(domain.usecases)
-      ? domain.usecases.flatMap((usecase: unknown) =>
-          isRecord(usecase) && isString(usecase.name) ? [`${domain.name}.${usecase.name}`] : []
-        )
-      : []
-  )
-}
-
-function checkActors(value: unknown, usecases: readonly string[], problems: string[]): void {
+/** アクターの種別（`{ kinds: [{ name }] }`）。読めた種別の名前を返す */
+function checkActors(value: unknown, problems: string[]): string[] {
   const at = "actors"
-  if (!isRecord(value)) {
-    problems.push(`${at}: 物か null でない`)
-    return
-  }
-  checkKeys(
-    value,
-    ["definedAt", "kinds", "authorization"],
-    ["definedAt", "kinds", "authorization"],
-    at,
-    problems
-  )
-  checkLocation(value.definedAt, `${at}.definedAt`, problems)
   const kinds: string[] = []
-  if (!Array.isArray(value.kinds) || value.kinds.length === 0) {
-    problems.push(`${at}.kinds: 空でない並びでない`)
-  } else {
-    value.kinds.forEach((kind: unknown, i) => {
-      const where = `${at}.kinds[${i}]`
-      if (!isRecord(kind)) {
-        problems.push(`${where}: 物でない`)
-        return
-      }
-      checkKeys(kind, ["name", "description"], ["name"], where, problems)
-      checkDescription(kind, where, problems)
-      if (!isString(kind.name)) problems.push(`${where}.name: 文字でない`)
-      else if (kinds.includes(kind.name)) problems.push(`${where}.name: 同じ種別が 2 つある`)
-      else kinds.push(kind.name)
-    })
+  if (!isRecord(value)) {
+    problems.push(`${at}: 物でない`)
+    return kinds
   }
-  const table = value.authorization
-  if (!isRecord(table)) {
-    problems.push(`${at}.authorization: 物でない`)
-    return
+  checkKeys(value, ["kinds"], ["kinds"], at, problems)
+  if (!Array.isArray(value.kinds)) {
+    problems.push(`${at}.kinds: 並びでない`)
+    return kinds
   }
-  checkKeys(
-    table,
-    ["definedAt", "usecases"],
-    ["definedAt", "usecases"],
-    `${at}.authorization`,
-    problems
-  )
-  checkLocation(table.definedAt, `${at}.authorization.definedAt`, problems)
-  if (!Array.isArray(table.usecases)) {
-    problems.push(`${at}.authorization.usecases: 並びでない`)
-    return
-  }
-  const seen: string[] = []
-  table.usecases.forEach((entry: unknown, i) => {
-    const where = `${at}.authorization.usecases[${i}]`
-    if (!isRecord(entry)) {
+  value.kinds.forEach((kind: unknown, i) => {
+    const where = `${at}.kinds[${i}]`
+    if (!isRecord(kind)) {
       problems.push(`${where}: 物でない`)
       return
     }
-    checkKeys(
-      entry,
-      ["domain", "usecase", "allowed"],
-      ["domain", "usecase", "allowed"],
-      where,
-      problems
-    )
-    const name = `${String(entry.domain)}.${String(entry.usecase)}`
-    if (!isString(entry.domain) || !isString(entry.usecase)) {
-      problems.push(`${where}: domain か usecase が文字でない`)
-    } else if (!usecases.includes(name)) {
-      problems.push(`${where}: domains に無いユースケース ${name}`)
-    } else if (seen.includes(name)) {
-      problems.push(`${where}: 同じユースケース ${name} が 2 つある`)
-    }
-    seen.push(name)
-    const allowed = entry.allowed
-    if (!isRecord(allowed)) {
-      problems.push(`${where}.allowed: 物でない`)
-      return
-    }
-    const keys = Object.keys(allowed)
-    if (keys.length !== kinds.length || keys.some((key, k) => key !== kinds[k])) {
-      problems.push(
-        `${where}.allowed: 鍵が、種別の一覧（${kinds.join("、")}）と同じ順で揃っていない`
-      )
-    }
-    for (const key of keys) {
-      if (typeof allowed[key] !== "boolean") problems.push(`${where}.allowed.${key}: 真偽でない`)
-    }
+    checkKeys(kind, ["name"], ["name"], where, problems)
+    if (!isString(kind.name)) problems.push(`${where}.name: 文字でない`)
+    else if (kinds.includes(kind.name)) problems.push(`${where}.name: 同じ種別が 2 つある`)
+    else kinds.push(kind.name)
   })
-  const order = usecases.filter((name) => seen.includes(name))
-  for (const name of usecases) {
-    if (!seen.includes(name)) problems.push(`${at}.authorization.usecases: ${name} が無い`)
-  }
-  const listed = seen.filter((s) => usecases.includes(s))
-  if (order.some((name, i) => name !== listed[i])) {
-    problems.push(`${at}.authorization.usecases: domains の順でない`)
-  }
+  return kinds
 }
 
 /** 中立の形として読めない（問題の一覧を持つ） */

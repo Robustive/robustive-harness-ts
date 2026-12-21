@@ -1,22 +1,33 @@
 package example.library.application.behaviors.lending;
 
+import static example.library.application.behaviors.lending.BorrowBookDelegate.just;
+
+import example.library.application.behaviors.lending.BorrowBookDelegate.Alternatives;
+import example.library.application.behaviors.lending.BorrowBookDelegate.Basics;
+import example.library.application.behaviors.lending.BorrowBookDelegate.Endpoints;
+import example.library.application.behaviors.lending.BorrowBookDelegate.Endpoints.Basics.入口の値_バックエンドは貸し出しを記録する;
+import example.library.application.behaviors.lending.BorrowBookDelegate.Unauthorized;
 import example.library.domain.models.Availability;
 import example.library.domain.models.BookId;
 import example.library.domain.models.Loan;
 import example.library.domain.models.MemberId;
 import example.library.domain.usecases.ResponseDirective;
-import example.library.domain.usecases.lending.BorrowBook;
+import example.library.domain.usecases.lending.BorrowBookUsecase.BorrowBook;
 import io.github.robustive.Actor;
 import io.github.robustive.Context;
 import java.util.Objects;
 
 /**
  * 本を借りる（lending.borrowBook）の、バックエンドの振る舞い（手で書く所。骨組みから書き始める）。
- * 口の束を受けて作る。アクターは、シーンごとのメソッドの引数で受ける。
+ * 口の束とアクターを受けて作る。欄（{@code endpoints}、{@code unauthorized}、{@code basics}、{@code alternatives}）の中に、
+ * シーンの処理を書く。
+ *
+ * <p>注意: 欄の初期化は、コンストラクタの本体より先に走る。{@code deps} と {@code actor} は、メソッドの中で使う
+ * （欄の初期化の式の中で、じかに読むと null）。
  *
  * <p>棚にあれば、貸し出しを記録して、貸し出しを返す。貸し出し中なら、予約を受け付けて、予約の順番を返す。
  */
-public final class BorrowBookBehavior extends BorrowBookBehaviorBase {
+public final class BorrowBookBehavior {
 
   /** 会員の口（アクター（実行の仕組みの Actor）から、会員の id を引く） */
   public interface Members {
@@ -36,7 +47,7 @@ public final class BorrowBookBehavior extends BorrowBookBehaviorBase {
     long reserve(BookId bookId, MemberId memberId);
   }
 
-  /** 口の束（振る舞いが使う口を、ここに足す） */
+  /** この振る舞いが使う口 */
   public record Deps(Members members, Shelf shelf, Loans loans) {
     public Deps {
       Objects.requireNonNull(members, "members");
@@ -46,42 +57,57 @@ public final class BorrowBookBehavior extends BorrowBookBehaviorBase {
   }
 
   private final Deps deps;
+  private final Actor actor;
 
-  public BorrowBookBehavior(Deps deps) {
+  public BorrowBookBehavior(Deps deps, Actor actor) {
     this.deps = deps;
+    this.actor = actor;
   }
 
-  @Override
-  protected Context<BorrowBook, ResponseDirective> 入口_バックエンドは貸し出しを記録する(
-      入口の値_バックエンドは貸し出しを記録する raw, Actor actor) throws Exception {
-    BookId bookId = new BookId(raw.bookId().orElseThrow());
-    MemberId memberId = deps.members().memberIdOf(actor);
-    return just(new BorrowBook.バックエンドは貸し出しを記録する(bookId, memberId));
-  }
+  public final Endpoints endpoints =
+      new Endpoints(
+          new Endpoints.Basics() {
+            @Override
+            public Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する(
+                入口の値_バックエンドは貸し出しを記録する raw) {
+              BookId bookId = new BookId(raw.bookId().orElseThrow());
+              MemberId memberId = deps.members().memberIdOf(actor);
+              return just(new BorrowBook.Basics.バックエンドは貸し出しを記録する(bookId, memberId));
+            }
+          });
 
-  @Override
-  protected Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する(
-      BorrowBook.バックエンドは貸し出しを記録する scene, Actor actor) throws Exception {
-    Availability availability = deps.shelf().availabilityOf(scene.bookId());
-    if (availability instanceof Availability.onShelf) {
-      Loan loan = deps.loans().lend(scene.bookId(), scene.memberId());
-      return just(new BorrowBook.フロントエンドは貸し出しを表示する(loan));
-    }
-    return just(
-        new BorrowBook.貸し出し中の場合_バックエンドは予約を受け付ける(
-            scene.bookId(), scene.memberId(), availability));
-  }
+  public final Unauthorized unauthorized = new Unauthorized(new Unauthorized.Basics() {});
 
-  @Override
-  protected Context<BorrowBook, ResponseDirective> 貸し出し中の場合_バックエンドは予約を受け付ける(
-      BorrowBook.貸し出し中の場合_バックエンドは予約を受け付ける scene, Actor actor) throws Exception {
-    return reserved(deps.loans().reserve(scene.bookId(), scene.memberId()));
-  }
+  public final Basics basics =
+      new Basics() {
+        @Override
+        public Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する(
+            BookId bookId, MemberId memberId) {
+          Availability availability = deps.shelf().availabilityOf(bookId);
+          if (availability instanceof Availability.onShelf) {
+            Loan loan = deps.loans().lend(bookId, memberId);
+            return just(new BorrowBook.Goals.フロントエンドは貸し出しを表示する(loan));
+          }
+          return just(
+              new BorrowBook.Alternatives.貸し出し中の場合_バックエンドは予約を受け付ける(
+                  bookId, memberId, availability));
+        }
+      };
+
+  public final Alternatives alternatives =
+      new Alternatives() {
+        @Override
+        public Context<BorrowBook, ResponseDirective> 貸し出し中の場合_バックエンドは予約を受け付ける(
+            BookId bookId, MemberId memberId, Availability availability) {
+          return reserved(deps.loans().reserve(bookId, memberId));
+        }
+      };
 
   /** 予約の順番を返す（取り置きの期限は、本が戻るまで決まらない） */
-  private Context<BorrowBook, ResponseDirective> reserved(long position) {
+  private static Context<BorrowBook, ResponseDirective> reserved(long position) {
     return just(
-        new BorrowBook.貸し出し中の場合_フロントエンドは予約の順番を表示する(
-            new BorrowBook.貸し出し中の場合_フロントエンドは予約の順番を表示する.Reservation(position, null)));
+        new BorrowBook.Goals.貸し出し中の場合_フロントエンドは予約の順番を表示する(
+            new BorrowBook.Goals.貸し出し中の場合_フロントエンドは予約の順番を表示する.Reservation(
+                position, null)));
   }
 }

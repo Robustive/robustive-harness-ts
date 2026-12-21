@@ -153,7 +153,11 @@ import {
 } from "./core/sceneName.js"
 import { collectSourceFiles } from "./read/source.js"
 import { readJavaCode } from "./read/java.js"
-import { javaUsecaseClassName, type JavaBehaviorResult } from "./core/javaBehavior.js"
+import {
+  javaCourseTypeName,
+  javaUsecaseClassName,
+  type JavaBehaviorResult
+} from "./core/javaBehavior.js"
 
 export const USAGE = `使い方: robustive visualize <Scenes のファイル…> [--source <フォルダかファイル…>] [--project <tsconfig>]
                    [--trigger <名前>] [--navigate <名前>] [--views <名前>] [--out <フォルダ>] [--max-width <数>]
@@ -1389,9 +1393,9 @@ const UNREAD_REASONS: Readonly<Record<UnreadReason, (usecase: string) => string>
     "鍵が読めない処理の中（鍵を、keys の別名でなく、文字で直に書いている、など）",
   // Java の振る舞い（SPEC 4.11 節）
   "no-usecase-name": (usecase) =>
-    `ユースケースの名前を付けずに、シーンを作っている（new ${javaUsecaseClassName(usecase)}.<シーン>(…) と書いていない）`,
+    `ユースケースとコースの名前を付けずに、シーンを作っている（new ${javaUsecaseClassName(usecase)}.<コース>.<シーン>(…) と書いていない）`,
   "outside-behavior": (usecase) =>
-    `振る舞いのクラス（${javaUsecaseClassName(usecase)}Behavior extends ${javaUsecaseClassName(usecase)}BehaviorBase）の外`,
+    `振る舞いのクラス（${javaUsecaseClassName(usecase)}Behavior）の外`,
   "field-lambda": () => "振る舞いのクラスの、フィールド（ラムダなど）の中",
   "unreached-method": () =>
     "振る舞いのクラスの中だが、どのシーンのメソッドからも、たどれないメソッドの中"
@@ -1402,7 +1406,7 @@ const UNREAD_SHORT: Readonly<Record<UnreadReason, string>> = {
   "no-table": "処理の表が無い",
   unreached: "どの処理からも、たどれない関数の中",
   "unreadable-key": "鍵が読めない処理の中",
-  "no-usecase-name": "ユースケースの名前が無い",
+  "no-usecase-name": "ユースケースとコースの名前が無い",
   "outside-behavior": "振る舞いのクラスの外",
   "field-lambda": "フィールドの中",
   "unreached-method": "どのシーンのメソッドからも、たどれないメソッドの中"
@@ -1413,11 +1417,11 @@ function unreadFixOf(u: UnreadSceneCall): string {
   const name = javaUsecaseClassName(u.usecase)
   switch (u.reason) {
     case "no-usecase-name":
-      return `new ${name}.${u.scene}(…) と、ユースケースの名前を付けて作る`
+      return `new ${name}.${javaCourseTypeName(u.course)}.${u.scene}(…) と、ユースケースとコースの名前を付けて作る`
     case "outside-behavior":
     case "field-lambda":
     case "unreached-method":
-      return `${name}Behavior の、シーンのメソッドの中か、そこから呼ぶ、同じクラスのメソッドの中に移す`
+      return `${name}Behavior の、欄（basics など）のシーンのメソッドの中か、そこから呼ぶ、${name}Behavior のメソッドの中に移す`
     default:
       return `${u.usecase} の振る舞いの処理（鍵のある処理）の中に移す`
   }
@@ -2883,7 +2887,6 @@ const JAVA_DEFAULTS = {
   /** 設定の usecases がフォルダでないときの、ユースケースの一覧のファイル（フォルダなら、その直下の生成の表） */
   requirements: "src/domain/usecases/requirements.generated.ts",
   directive: "src/domain/usecases/directive.ts",
-  authorization: "src/domain/actors/usecaseAuthorization.ts",
   contract: "contract/scenes.json",
   basePackage: "prototype",
   runtimePackage: "io.github.robustive",
@@ -2908,6 +2911,11 @@ interface JavaSetting {
    * から見たもの）。設定の code.definitions.requirements を書いたときは null
    */
   readonly generatedRequirements: string | null
+  /**
+   * 設定に code.definitions.authorization（権限の表のファイル）が書いてあるか。もう読まない（だれが始められるかは、
+   * Scenario のクラスの static authorizations。SPEC 8.7 節）。書いてあれば、1 行で知らせる
+   */
+  readonly ignoredAuthorization: boolean
 }
 
 /** 設定の code.backend が "java" なら、Java の設定を作る。ほかは null */
@@ -2928,6 +2936,7 @@ function javaSettingOf(configPath: string, config: RobustiveConfig): JavaSetting
   const requirements = definitions.requirements ?? generated
   return {
     generatedRequirements: definitions.requirements === undefined ? pathOf(generated) : null,
+    ignoredAuthorization: definitions.authorization !== undefined,
     root,
     pathOf,
     read: {
@@ -2936,7 +2945,6 @@ function javaSettingOf(configPath: string, config: RobustiveConfig): JavaSetting
       tsconfig: fromRoot(config.project ?? "tsconfig.json"),
       requirements: fromRoot(requirements),
       directive: fromRoot(definitions.directive ?? JAVA_DEFAULTS.directive),
-      authorization: fromRoot(definitions.authorization ?? JAVA_DEFAULTS.authorization),
       behaviors: fromRoot(code.behaviors ?? CODE_DEFAULTS.behaviors),
       subjects: subjectListOf(config.subjects)
     },
@@ -2960,6 +2968,11 @@ function javaSettingOf(configPath: string, config: RobustiveConfig): JavaSetting
  * 標準エラーに全部を言って、null
  */
 function contractTextOf(java: JavaSetting, io: Io): string | null {
+  if (java.ignoredAuthorization) {
+    io.stderr(
+      "警告: 設定の code.definitions.authorization（権限の表のファイル）は、もう読まない（だれが始められるかは、Scenario のクラスの static authorizations から読む。欄を消す）\n"
+    )
+  }
   let result
   try {
     result = readContract(java.read)

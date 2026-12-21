@@ -2,12 +2,19 @@
 package example.library.application.behaviors;
 
 import example.library.application.behaviors.lending.BorrowBookBehavior;
+import example.library.application.behaviors.lending.BorrowBookDelegate;
 import example.library.application.behaviors.lending.RemindOverdueLoansBehavior;
+import example.library.application.behaviors.lending.RemindOverdueLoansDelegate;
 import example.library.application.behaviors.lending.ReturnBookBehavior;
+import example.library.application.behaviors.lending.ReturnBookDelegate;
 import example.library.domain.usecases.R;
+import io.github.robustive.DelegateMap;
 import java.util.Objects;
 
-/** ユースケースごとの依存から、振る舞いの表（{@code R.Delegates}）を組み立てる。robustive scaffold が作る（手で直さない） */
+/**
+ * ユースケースごとの依存から、振る舞いの表（実行の仕組みの {@code DelegateMap}）を組み立てる。robustive scaffold が作る
+ * （手で直さない）。{@code BehaviorDelegates.of(deps).requireAll(R.FACTORIES)} で、入れ忘れを確かめられる
+ */
 public final class BehaviorDelegates {
   private BehaviorDelegates() {}
 
@@ -30,11 +37,25 @@ public final class BehaviorDelegates {
     }
   }
 
-  public static R.Delegates of(Deps deps) {
-    return new R.Delegates(
-        new R.Delegates.Lending(
-            () -> new BorrowBookBehavior(deps.lending().borrowBook()),
-            () -> new RemindOverdueLoansBehavior(deps.lending().remindOverdueLoans()),
-            () -> new ReturnBookBehavior(deps.lending().returnBook())));
+  /** 振る舞いの表（ユースケースごとに、呼ばれるたびに、新しい振る舞いをつなぐクラスを作る） */
+  public static DelegateMap of(Deps deps) {
+    return DelegateMap.builder()
+        .put(
+            R.Lending.BorrowBook.FACTORY,
+            () ->
+                new BorrowBookDelegate(
+                    actor -> new BorrowBookBehavior(deps.lending().borrowBook(), actor)))
+        .put(
+            R.Lending.RemindOverdueLoans.FACTORY,
+            () ->
+                new RemindOverdueLoansDelegate(
+                    actor ->
+                        new RemindOverdueLoansBehavior(deps.lending().remindOverdueLoans(), actor)))
+        .put(
+            R.Lending.ReturnBook.FACTORY,
+            () ->
+                new ReturnBookDelegate(
+                    actor -> new ReturnBookBehavior(deps.lending().returnBook(), actor)))
+        .build();
   }
 }

@@ -2,8 +2,9 @@
  * 中立の形（parseContract で読んだもの）から、Java の型と、骨組みを作る（SPEC 8.7 節。docs/specifications/scaffold-java.md の
  * 5 節）。ファイルには書かない（作る中身の一覧を返すだけ。書くのは src/read/contract/files.ts）。
  *
- * - 道具が持つ層（毎回、上書き）: シーンの型、コースの型（`<Usecase>Courses`）、`R`（`Requirements` と `Delegates` を
- *   持つ）、指示、名前つきの型、アクターの種別と権限の表、ユースケースの一覧、`<Usecase>BehaviorBase`
+ * - 道具が持つ層（毎回、上書き）: シーンの型と `FACTORY`（`<Usecase>Usecase`）、始めてよいかを確かめる関数
+ *   （`<Usecase>Authorizer`）、`R`（名前の入れ物と `FACTORIES`）、指示、名前つきの型、アクターの種別、ユースケースの一覧、
+ *   振る舞いをつなぐクラス（`<Usecase>Delegate`）、振る舞いの表（`BehaviorDelegates`）
  * - 手で書く層（無いときだけ作る）: `<Usecase>Behavior`、`<Usecase>BehaviorTest`
  *
  * 定義を読む所の値には、触らない。中立の形だけから作る（ほかの言語の書き手を足すときも、同じ入口になる）。
@@ -41,9 +42,9 @@ import { fieldNameProblem } from "./names.js"
 
 /** Java のフォルダの置き場（設定のファイルのあるフォルダからの道。設定の `code.java`） */
 export interface JavaLayout {
-  /** domain の生成物（シーンの型、コースの型、`R`、指示、名前つきの型、アクターの種別と権限の表、ユースケースの一覧） */
+  /** domain の生成物（シーンの型、始めてよいかを確かめる関数、`R`、指示、名前つきの型、アクターの種別、ユースケースの一覧） */
   readonly domainGenerated: string
-  /** application の生成物（`<Usecase>BehaviorBase`） */
+  /** application の生成物（`<Usecase>Delegate`、`BehaviorDelegates`） */
   readonly applicationGenerated: string
   /** application の手で書く所（骨組みの `<Usecase>Behavior`） */
   readonly applicationMain: string
@@ -113,8 +114,8 @@ export interface GeneratedFile {
   /** type: 道具が持つ層（毎回、上書き）。skeleton: 手で書く層（無いときだけ作る） */
   readonly kind: "type" | "skeleton"
   /**
-   * どのユースケースのために作ったか（シーンの型、コースの型、振る舞いの枠、骨組み、試験の骨組み）。ユースケースに
-   * 属さないもの（R、UsecaseCatalog、FrontendOnlyDelegate、モデル、アクター、指示）は null（scaffold の標準出力の
+   * どのユースケースのために作ったか（シーンの型、始めてよいかを確かめる関数、振る舞いをつなぐクラス、骨組み、試験の
+   * 骨組み）。ユースケースに属さないもの（R、UsecaseCatalog、BehaviorDelegates、モデル、アクター、指示）は null（scaffold の標準出力の
    * `(shared)`。scaffold-java.md の 4.3）
    */
   readonly usecase: { readonly domain: string; readonly name: string } | null
@@ -527,20 +528,30 @@ function renderDecl(
 // ---- 名前 ----
 
 const usecaseClass = (usecase: { readonly name: string }): string => capitalize(usecase.name)
-const entryMethod = (scene: string): string => `入口_${scene}`
-/** 入口の値の読み手（`<Usecase>BehaviorBase` の中の、入れ子のクラス） */
+/** 入口の値の読み手（`<Usecase>Delegate.Endpoints.<コース>` の中の、入れ子のクラス） */
 const readerClass = (scene: string): string => `入口の値_${scene}`
+
+/** 入口になれるコース（定義の順） */
+const ENTRY_COURSES = ["basics", "alternatives"] as const
+type SceneCourse = (typeof ENTRY_COURSES)[number]
 
 /** ユースケースの、Java の名前と場所 */
 interface UsecaseInfo {
   readonly domain: string
   readonly usecase: CrossingUsecase
+  /** シーンの型の名前（`BorrowBook`） */
   readonly className: string
-  /** シーンの型の完全な名前 */
+  /** 入れ物（`BorrowBookUsecase`。`R` のドメインの interface が継ぐ） */
+  readonly holderClass: string
+  /** シーンの型の完全な名前（`….lending.BorrowBookUsecase.BorrowBook`） */
   readonly scenesFqn: string
-  /** コースの型の名前（`<Usecase>Courses`） */
-  readonly coursesClass: string
-  /** バックエンドのシーン（basics と alternatives の、`side` が `backend` のシーン）の名前 */
+  /** 始めてよいかを確かめる関数のクラス（`BorrowBookAuthorizer`） */
+  readonly authorizerClass: string
+  /** 振る舞いをつなぐクラス（`BorrowBookDelegate`） */
+  readonly delegateClass: string
+  /** 手で書く振る舞い（`BorrowBookBehavior`） */
+  readonly behaviorClass: string
+  /** バックエンドのシーン（basics と alternatives の、`side` が `backend` のシーン。`<コース>/<名前>`） */
   readonly backendScenes: ReadonlySet<string>
   /** 入口（入口がまだ無ければ、空） */
   readonly entries: readonly EndpointEntry[]
@@ -548,6 +559,8 @@ interface UsecaseInfo {
   readonly title: string
   readonly label: string
 }
+
+const sceneKey = (course: Course, scene: string): string => `${course}/${scene}`
 
 /** 説明の 1 行目の、名前の所（`usecase: 発言する（…）。…` → `発言する`） */
 function titleOf(description: string | undefined): string {
@@ -582,13 +595,13 @@ interface SceneDecl {
   readonly decl: Extract<Decl, { kind: "record" }>
 }
 
-/** ユースケースのシーンの record を作る（シーンの型と、コースの型が使う） */
+/** ユースケースのシーンの record を作る（シーンの型と、振る舞いをつなぐクラスが使う） */
 function sceneDeclsOf(
   info: UsecaseInfo,
   builder: TypeBuilder,
   contract: SceneContract
 ): SceneDecl[] {
-  const { usecase, className } = info
+  const { usecase, className, holderClass } = info
   const out: SceneDecl[] = []
   for (const course of COURSES) {
     for (const scene of usecase.courses[course]) {
@@ -602,7 +615,8 @@ function sceneDeclsOf(
         scene.name,
         params as ObjectSchema,
         [scene.name],
-        [className, scene.name],
+        // 入れ子の型は、囲む型（入れ物、シーンの型、コースの型、シーンの record）と同じ名前にできない
+        [holderClass, className, COURSE_INTERFACE[course], scene.name],
         [COURSE_INTERFACE[course]],
         scene.description,
         where
@@ -617,119 +631,180 @@ function sceneDeclsOf(
 const coursesWithScenes = (usecase: CrossingUsecase): Course[] =>
   COURSES.filter((course) => usecase.courses[course].length > 0)
 
-function writeUsecase(info: UsecaseInfo, scenes: readonly SceneDecl[], pkgs: Packages): FileBody {
-  const { usecase, className } = info
+/**
+ * シーンの型と `FACTORY`（入れ物 `<Usecase>Usecase`。scaffold-java.md の 6.1）。コースの sealed interface の中に、シーンの
+ * record と、シーンと同じ名前の static な口（流せる `Usecase` を作る）を置く
+ */
+function writeUsecase(
+  info: UsecaseInfo,
+  scenes: readonly SceneDecl[],
+  directiveName: string,
+  problems: Problems,
+  pkgs: Packages
+): FileBody {
+  const { usecase, className, holderClass } = info
   const pkg = `${pkgs.usecases}.${info.domain}`
   const courses = coursesWithScenes(usecase)
+  const courseNames = courses.map((c) => COURSE_INTERFACE[c])
   const declared = declaredNames(scenes.map((s) => s.decl))
-  for (const name of [className, ...courses.map((c) => COURSE_INTERFACE[c])]) {
-    declared.add(name)
-  }
-  const imports = new Imports(pkg, declared)
-  const scene = imports.use(pkgs.rt("Scene"))
-  const body: string[] = []
-  body.push(...javadoc("", docText(usecase.description ?? info.label).split("\n")))
-  body.push(`public sealed interface ${className} extends ${scene} {`)
+  for (const name of [holderClass, className, ...courseNames]) declared.add(name)
+  const imports = new Imports(pkg, declared, `${pkg}.${holderClass}`)
+  const scenesRt = imports.use(pkgs.rt("Scenes"))
+  const usecaseRt = imports.use(pkgs.rt("Usecase"))
+  const factoryRt = imports.use(pkgs.rt("UsecaseFactory"))
+  const directive = imports.use(`${pkgs.usecases}.${directiveName}`)
+  const authorizer = imports.use(`${pkg}.${info.authorizerClass}`)
+  const returns = `${usecaseRt}<${className}, ${directive}>`
+  const body: string[] = [
+    ...javadoc("", [
+      `${info.label} の入れ物（シーンの型と {@code FACTORY}）。{@code R} のドメインの interface が継ぐ`
+    ]),
+    `public interface ${holderClass} {`,
+    "",
+    ...javadoc("  ", docText(usecase.description ?? info.label).split("\n")),
+    `  sealed interface ${className} extends ${scenesRt} {`,
+    "",
+    "    /** 名前と、始めてよいかを確かめる関数（定義の static authorizations） */",
+    `    ${factoryRt}<${className}, ${directive}> FACTORY =`,
+    ...wrapCall(
+      "        ",
+      `${factoryRt}.of`,
+      [javaString(info.domain), javaString(usecase.name), `${authorizer}::canAuthorize`],
+      ";"
+    )
+  ]
   for (const course of courses) {
+    const inCourse = scenes.filter((s) => s.course === course)
     body.push(
       "",
-      `  /** ${course} のシーン */`,
-      `  sealed interface ${COURSE_INTERFACE[course]} extends ${className}, ${scene}.${COURSE_MARK[course]} {}`
+      `    /** ${course} のシーン */`,
+      `    sealed interface ${COURSE_INTERFACE[course]} extends ${className}, ${scenesRt}.${COURSE_MARK[course]} {`
     )
+    inCourse.forEach(({ decl }, i) => {
+      if (i > 0) body.push("")
+      body.push(...renderDecl(decl, "      ", true, imports, pkgs))
+    })
+    for (const { decl } of inCourse) {
+      const params = decl.fields.map(
+        (field) => `${renderType(field.type, field.nullable, imports, pkgs)} ${field.name}`
+      )
+      // 項目の名前が FACTORY なら、引数が定数を隠すので、シーンの型の名前から書く
+      const factory = decl.fields.some((field) => field.name === "FACTORY")
+        ? `${className}.FACTORY`
+        : "FACTORY"
+      body.push(
+        "",
+        ...methodHeader("      ", `static ${returns} ${decl.name}`, params.join(", "), ""),
+        ...wrapCall(
+          "        ",
+          `return ${factory}.create`,
+          [`new ${decl.name}(${decl.fields.map((f) => f.name).join(", ")})`],
+          ";"
+        ),
+        "      }"
+      )
+    }
+    body.push("    }")
   }
-  for (const { decl } of scenes) {
-    body.push("", ...renderDecl(decl, "  ", true, imports, pkgs))
+  body.push("  }", "}")
+  // シーンの名前が、FACTORY、コースの型、ユースケースの型、このファイルが読み込む型と同じなら、書けない（6.1）
+  const taken = new Set([
+    "FACTORY",
+    ...Object.values(COURSE_INTERFACE),
+    className,
+    holderClass,
+    ...imports.used
+  ])
+  for (const { course, decl } of scenes) {
+    if (taken.has(decl.name)) {
+      problems.add(
+        `${info.label}.${course}.${decl.name}`,
+        `シーンの名前が、シーンの型のファイルの名前（FACTORY、コースの型、ユースケースの型、読み込む型）と重なる`
+      )
+    }
   }
-  body.push("}")
   return {
-    path: `${asPath(pkg)}/${className}.java`,
+    path: `${asPath(pkg)}/${holderClass}.java`,
     content: javaFile(generatedHead(usecase.definedAt.file), pkg, imports.lines(), body),
     kind: "type"
   }
 }
 
+/** `case` の、いくつかのラベル（収まらなければ、1 つずつの行にする） */
+function caseLines(indent: string, labels: readonly string[], result: string): string[] {
+  const one = `${indent}case ${labels.join(", ")} -> ${result}`
+  if (one.length <= MAX_WIDTH) return [one]
+  return [
+    `${indent}case ${labels[0] ?? ""}${labels.length > 1 ? "," : " ->"}`,
+    ...labels
+      .slice(1)
+      .map((label, i) => `${indent}    ${label}${i === labels.length - 2 ? " ->" : ","}`),
+    `${indent}    ${result}`
+  ]
+}
+
 /**
- * コースの型（`<Usecase>Courses`。道具が持つ層）。`R.<ドメイン>.<ユースケース>.<コース>.<シーン>(値)` の、コースから先。
- * シーンのあるコースだけを置き、全部のシーン（フロントのシーンも、goals も）に、流せる `Usecase` を作るメソッドを置く
+ * 始めてよいかを確かめる関数（`<Usecase>Authorizer`。scaffold-java.md の 6.2）。元は、中立の形のユースケースの
+ * `authorizations`（定義の `static authorizations`）。種別は、全部を並べる（`default` を書かない）
  */
-function writeCourses(
-  info: UsecaseInfo,
-  scenes: readonly SceneDecl[],
-  directiveName: string,
-  pkgs: Packages
-): FileBody {
-  const { usecase, className } = info
+function writeAuthorizer(info: UsecaseInfo, kinds: readonly string[], pkgs: Packages): FileBody {
   const pkg = `${pkgs.usecases}.${info.domain}`
-  const name = info.coursesClass
-  const courses = coursesWithScenes(usecase)
-  const imports = new Imports(
-    pkg,
-    new Set([name, ...courses.map((c) => COURSE_INTERFACE[c])]),
-    `${pkg}.${name}`
-  )
-  const scenesType = imports.use(info.scenesFqn)
-  const directive = imports.use(`${pkgs.usecases}.${directiveName}`)
-  const robustive = imports.use(pkgs.rt("Robustive"))
-  const usecaseType = imports.use(pkgs.rt("Usecase"))
-  const objects = imports.use("java.util.Objects")
-  const factoryType = `${robustive}.UsecaseFactory<${scenesType}, ${directive}>`
-  const returns = `${usecaseType}<${scenesType}, ${directive}>`
+  const name = info.authorizerClass
+  const imports = new Imports(pkg, new Set([name]), `${pkg}.${name}`)
+  const actor = imports.use(pkgs.rt("Actor"))
   const lines: string[] = [
     ...javadoc("", [
-      `${docText(info.title || className)}（${info.label}）のコース。`,
-      `{@code R.${info.domain}.${usecase.name}.<コース>.<シーン>(値)} で、流せる {@code Usecase} を作る。`
+      `${docText(info.title || info.className)}（${info.label}）を、始めてよいかを確かめる関数（定義の {@code static authorizations}）。`,
+      `{@code ${info.className}.FACTORY} が持つ`
     ]),
     `public final class ${name} {`,
+    `  private ${name}() {}`,
     "",
-    `  private final ${factoryType} usecaseFactory;`
+    ...javadoc("  ", [
+      "アクターの種別が、コース {@code course} のシーン {@code sceneName} から始めてよいか。種別が {@code ActorKind} でなければ",
+      "（知らない enum、null）、断る。並びに無い種別は、断る"
+    ]),
+    ...methodHeader(
+      "  ",
+      "public static boolean canAuthorize",
+      `${actor} actor, String course, String sceneName`,
+      ""
+    )
   ]
-  for (const course of courses) {
-    lines.push("", `  /** ${course} のシーン */`)
+  if (kinds.length === 0) {
+    // 種別が 1 つも無い（どの Scenario の authorizations も空）: だれも始められない
+    lines.push("    return false;", "  }", "}")
+  } else {
+    const actorKind = imports.use(`${pkgs.actors}.ActorKind`)
     lines.push(
-      `  public final ${COURSE_INTERFACE[course]} ${course} = new ${COURSE_INTERFACE[course]}();`
+      `    if (!(actor.kind() instanceof ${actorKind} kind)) {`,
+      "      return false;",
+      "    }",
+      "    return switch (kind) {"
     )
-  }
-  lines.push(
-    "",
-    ...wrapCall("  ", `public ${name}`, [`${factoryType} usecaseFactory`], " {"),
-    `    this.usecaseFactory = ${objects}.requireNonNull(usecaseFactory, "usecaseFactory");`,
-    "  }"
-  )
-  for (const course of courses) {
-    lines.push(
-      "",
-      `  /** ${course} のシーン */`,
-      `  public final class ${COURSE_INTERFACE[course]} {`,
-      "",
-      `    private ${COURSE_INTERFACE[course]}() {}`
+    const grants = info.usecase.authorizations
+    const granted = Object.keys(grants).filter((kind) =>
+      ENTRY_COURSES.some((course) => (grants[kind]?.[course] ?? []).length > 0)
     )
-    for (const { decl } of scenes.filter((s) => s.course === course)) {
-      const params = decl.fields.map(
-        (field) =>
-          `${renderType(field.type, field.nullable, imports, pkgs, `${scenesType}.`)} ${field.name}`
+    for (const kind of granted) {
+      const labels = ENTRY_COURSES.flatMap((course) =>
+        (grants[kind]?.[course] ?? []).map((scene) => javaString(sceneKey(course, scene)))
       )
-      // 項目の名前が、フィールドの名前と重なれば、外のクラスのフィールドと書く
-      const factory = decl.fields.some((field) => field.name === "usecaseFactory")
-        ? `${name}.this.usecaseFactory`
-        : "usecaseFactory"
       lines.push(
-        "",
-        ...methodHeader("    ", `public ${returns} ${decl.name}`, params.join(", "), ""),
-        ...wrapCall(
-          "      ",
-          `return ${factory}.startingWith`,
-          [`new ${scenesType}.${decl.name}(${decl.fields.map((f) => f.name).join(", ")})`],
-          ";"
-        ),
-        "    }"
+        `      case ${kind} ->`,
+        `          switch (course + "/" + sceneName) {`,
+        ...caseLines("            ", labels, "true;"),
+        "            default -> false;",
+        "          };"
       )
     }
-    lines.push("  }")
+    const rest = kinds.filter((kind) => !granted.includes(kind))
+    if (rest.length > 0) lines.push(...caseLines("      ", rest, "false;"))
+    lines.push("    };", "  }", "}")
   }
-  lines.push("}")
   return {
     path: `${asPath(pkg)}/${name}.java`,
-    content: javaFile(generatedHead(usecase.definedAt.file), pkg, imports.lines(), lines),
+    content: javaFile(generatedHead(info.usecase.definedAt.file), pkg, imports.lines(), lines),
     kind: "type"
   }
 }
@@ -821,97 +896,23 @@ function writeModels(
   return files
 }
 
-function writeActors(contract: SceneContract, pkgs: Packages): FileBody[] {
-  const actors = contract.actors
-  if (actors === null) return []
-  const source = generatedHead(actors.definedAt.file)
-  const kindLines = javadoc("", [
-    "アクターの種別（TypeScript の {@code ActorKind}）。定数の名前は、定義の文字のまま。手書きのアクター（{@code Actor}）が、",
-    "どれか 1 つを持つ"
-  ])
-  const kindBody = [...kindLines, "public enum ActorKind {"]
-  actors.kinds.forEach((kind, i) => {
-    if (kind.description !== undefined) {
-      kindBody.push(...javadoc("  ", docText(kind.description).split("\n")))
-    }
-    kindBody.push(`  ${kind.name}${i === actors.kinds.length - 1 ? "" : ","}`)
-  })
-  kindBody.push("}")
-
-  const imports = new Imports(pkgs.actors, new Set(["UsecaseAuthorization", "ActorKind", "Key"]))
-  const map = imports.use("java.util.Map")
-  const set = imports.use("java.util.Set")
-  const objects = imports.use("java.util.Objects")
-  const rows = actors.authorization.usecases.map((row, i) => {
-    const allowed = actors.kinds
-      .filter((kind) => row.allowed[kind.name])
-      .map((kind) => `ActorKind.${kind.name}`)
-    const tail = i === actors.authorization.usecases.length - 1 ? ");" : ","
-    return wrapCall(
-      "          ",
-      `${map}.entry`,
-      [
-        `new Key(${javaString(row.domain)}, ${javaString(row.usecase)})`,
-        `${set}.of(${allowed.join(", ")})`
-      ],
-      tail
-    )
-  })
-  const tableBody = [
+/** アクターの種別（`ActorKind`。scaffold-java.md の 6.2）。定数は、中立の形の `actors.kinds`（定義の鍵のまま） */
+function writeActors(contract: SceneContract, pkgs: Packages, contractFile: string): FileBody {
+  const kinds = contract.actors.kinds
+  const body = [
     ...javadoc("", [
-      "ユースケースごとに、どのアクターの種別が始められるか（TypeScript の {@code USECASE_AUTHORIZATION}）。ここで決めるのは、",
-      "ユースケース × 種別の粒度まで。引数に対する権限は、入口と、振る舞いが確かめる"
+      "アクターの種別（定義の {@code static authorizations} の鍵を、定義の順に集めたもの）。定数の名前は、定義の文字のまま。",
+      "プロダクトのアクター（実行の仕組みの {@code Actor}）が、{@code kind()} で、どれか 1 つを返す"
     ]),
-    "public final class UsecaseAuthorization {",
-    "",
-    "  /** ドメインと、ユースケースの名前の組（表の鍵） */",
-    "  private record Key(String domain, String usecase) {}",
-    "",
-    "  /** ユースケース → 始められる種別 */",
-    // 行が 0 なら、閉じた形（`Map.ofEntries();`）にする（`Map.ofEntries(` のまま閉じずに終わらない）
-    ...(rows.length === 0
-      ? assignment(
-          "  ",
-          `private static final ${map}<Key, ${set}<ActorKind>> TABLE`,
-          `${map}.ofEntries()`
-        )
-      : [
-          `  private static final ${map}<Key, ${set}<ActorKind>> TABLE =`,
-          `      ${map}.ofEntries(`,
-          ...rows.flat()
-        ]),
-    "",
-    "  private UsecaseAuthorization() {}",
-    "",
-    "  /**",
-    "   * 種別 {@code kind} が、ドメイン {@code domain} のユースケース {@code usecase} を始められるか（外から来た名前でよい）。表に",
-    "   * 無いユースケースは、始められない",
-    "   */",
-    "  public static boolean isAllowed(ActorKind kind, String domain, String usecase) {",
-    `    ${objects}.requireNonNull(kind, "kind");`,
-    `    ${objects}.requireNonNull(domain, "domain");`,
-    `    ${objects}.requireNonNull(usecase, "usecase");`,
-    `    return TABLE.getOrDefault(new Key(domain, usecase), ${set}.of()).contains(kind);`,
-    "  }",
-    "}"
+    "public enum ActorKind {"
   ]
-  return [
-    {
-      path: `${asPath(pkgs.actors)}/ActorKind.java`,
-      content: javaFile(source, pkgs.actors, [], kindBody),
-      kind: "type"
-    },
-    {
-      path: `${asPath(pkgs.actors)}/UsecaseAuthorization.java`,
-      content: javaFile(
-        generatedHead(actors.authorization.definedAt.file),
-        pkgs.actors,
-        imports.lines(),
-        tableBody
-      ),
-      kind: "type"
-    }
-  ]
+  kinds.forEach((kind, i) => body.push(`  ${kind.name}${i === kinds.length - 1 ? "" : ","}`))
+  body.push("}")
+  return {
+    path: `${asPath(pkgs.actors)}/ActorKind.java`,
+    content: javaFile(generatedHead(contractFile), pkgs.actors, [], body),
+    kind: "type"
+  }
 }
 
 function writeCatalog(contract: SceneContract, pkgs: Packages, contractFile: string): FileBody {
@@ -1070,8 +1071,12 @@ function readerFields(
   return fields
 }
 
-/** 入口の値の読み手（入れ子のクラス）の行 */
+/**
+ * 入口の値の読み手（`<Usecase>Delegate.Endpoints.<コース>` の中の、入れ子のクラス）の行。コンストラクタは、パッケージの中に
+ * 見える（振る舞いをつなぐクラスと、試験が作る）
+ */
 function renderReader(
+  indent: string,
   entry: EndpointEntry,
   typeName: string,
   fields: readonly ReaderField[],
@@ -1081,26 +1086,22 @@ function renderReader(
   const cls = readerClass(entry.scene)
   const rawValues = imports.use(pkgs.rt("RawValues"))
   const objects = imports.use("java.util.Objects")
+  const inner = `${indent}  `
   const lines: string[] = [
     "",
-    ...javadoc("  ", [
+    ...javadoc(indent, [
       `入口 ${entry.course}.${entry.scene} の値の読み手（入口の型 {@code ${typeName}} の項目ごとのメソッド）。`,
       "どれも、まだ確かめていない値を返す: 文字、数、真偽の項目は、型が合わなければ空。そのほかの型の項目は、生の値のまま。",
       "形の確かめは、手書きの入口が行う。"
     ]),
-    `  public static final class ${cls} {`,
+    `${indent}final class ${cls} {`,
     "",
-    `    private final ${rawValues} raw;`,
+    `${inner}private final ${rawValues} raw;`,
     "",
-    // プロダクトのアクターの型があれば、試験の骨組みが、入口のメソッドを直に呼ぶので、同じパッケージから作れるようにする
-    ...(pkgs.productActor === undefined
-      ? [`    private ${cls}(${rawValues} raw) {`]
-      : [
-          "    /** 同じパッケージ（試験）から、入口のメソッドを直に呼ぶときに作る */",
-          `    ${cls}(${rawValues} raw) {`
-        ]),
-    `      this.raw = ${objects}.requireNonNull(raw, "raw");`,
-    "    }"
+    `${inner}/** 同じパッケージ（振る舞いをつなぐクラスと、試験）から作る */`,
+    `${inner}${cls}(${rawValues} raw) {`,
+    `${inner}  this.raw = ${objects}.requireNonNull(raw, "raw");`,
+    `${inner}}`
   ]
   for (const field of fields) {
     const key = javaString(field.name)
@@ -1116,23 +1117,23 @@ function renderReader(
             : [imports.use(pkgs.rt("RawValue")), `raw.get(${key})`, "生の値（無ければ Absent）"]
     lines.push(
       "",
-      `    /** ${field.name}: ${doc} */`,
-      `    public ${returns} ${value}() {`,
-      `      return ${call};`,
-      "    }",
+      `${inner}/** ${field.name}: ${doc} */`,
+      `${inner}public ${returns} ${value}() {`,
+      `${inner}  return ${call};`,
+      `${inner}}`,
       "",
-      `    /** ${field.name} があるか（値が null でも、ある） */`,
-      `    public boolean ${has}() {`,
-      `      return raw.has(${key});`,
-      "    }",
+      `${inner}/** ${field.name} があるか（値が null でも、ある） */`,
+      `${inner}public boolean ${has}() {`,
+      `${inner}  return raw.has(${key});`,
+      `${inner}}`,
       "",
-      `    /** ${field.name} があって、値が null か */`,
-      `    public boolean ${isNull}() {`,
-      `      return raw.isNull(${key});`,
-      "    }"
+      `${inner}/** ${field.name} があって、値が null か */`,
+      `${inner}public boolean ${isNull}() {`,
+      `${inner}  return raw.isNull(${key});`,
+      `${inner}}`
     )
   }
-  lines.push("  }")
+  lines.push(`${indent}}`)
   return lines
 }
 
@@ -1226,134 +1227,329 @@ function assignment(indent: string, left: string, right: string): string[] {
 
 /** basics と alternatives のシーン（定義の順） */
 const sceneCoursesOf = (usecase: CrossingUsecase) =>
-  (["basics", "alternatives"] as const).flatMap((course) =>
-    usecase.courses[course].map((scene) => ({ course, scene }))
+  ENTRY_COURSES.flatMap((course) => usecase.courses[course].map((scene) => ({ course, scene })))
+
+/** そのコースの、バックエンドのシーン（定義の順） */
+const backendScenesIn = (info: UsecaseInfo, course: SceneCourse) =>
+  info.usecase.courses[course].filter((scene) =>
+    info.backendScenes.has(sceneKey(course, scene.name))
   )
 
-/** `<Usecase>BehaviorBase`（振る舞いの抽象クラス。実行の仕組みの `ScenarioDelegate` を実装する） */
-function writeBehaviorBase(
+/** バックエンドのシーンのあるコース（手書きの欄 `basics`、`alternatives`） */
+const sceneFieldCourses = (info: UsecaseInfo): SceneCourse[] =>
+  ENTRY_COURSES.filter((course) => backendScenesIn(info, course).length > 0)
+
+/** 入口のあるコース（手書きの欄 `endpoints`、`unauthorized` の中） */
+const entryCoursesOf = (info: UsecaseInfo): SceneCourse[] =>
+  ENTRY_COURSES.filter((course) => info.entries.some((entry) => entry.course === course))
+
+/** Object のメソッドの名前（振る舞いの欄のメソッドに使えない。その場で書くクラスの中で、ぶつかる） */
+const OBJECT_METHODS: readonly string[] = [
+  "toString",
+  "equals",
+  "hashCode",
+  "getClass",
+  "notify",
+  "notifyAll",
+  "wait",
+  "clone",
+  "finalize"
+]
+
+/** シーンの record の、引数の並び（型と名前。record と同じ順）。入れ子の型は、シーンの型の外から指す */
+function sceneParams(
+  decl: SceneDecl | undefined,
+  scenes: string,
+  imports: Imports,
+  pkgs: Packages
+): string[] {
+  if (decl === undefined) return []
+  const prefix = `${scenes}.${COURSE_INTERFACE[decl.course]}.`
+  return decl.decl.fields.map(
+    (field) => `${renderType(field.type, field.nullable, imports, pkgs, prefix)} ${field.name}`
+  )
+}
+
+const findDecl = (decls: readonly SceneDecl[], course: Course, scene: string) =>
+  decls.find((d) => d.course === course && d.decl.name === scene)
+
+/** `public final Basics basics;` と、それを受けるコンストラクタ（null を断る）の行 */
+function holderFields(
+  indent: string,
+  className: string,
+  courses: readonly SceneCourse[],
+  objects: string
+): string[] {
+  const lines: string[] = []
+  for (const course of courses) {
+    lines.push("", `${indent}public final ${COURSE_INTERFACE[course]} ${course};`)
+  }
+  lines.push(
+    "",
+    ...wrapCall(
+      indent,
+      `public ${className}`,
+      courses.map((course) => `${COURSE_INTERFACE[course]} ${course}`),
+      " {"
+    ),
+    ...courses.map(
+      (course) => `${indent}  this.${course} = ${objects}.requireNonNull(${course}, "${course}");`
+    ),
+    `${indent}}`
+  )
+  return lines
+}
+
+/** `case <ラベル> -> <式>;`（収まらなければ、`->` のあとで折る。それでも収まらなければ、式を wrapCall で折る） */
+function arrowLines(
+  indent: string,
+  label: string,
+  head: string,
+  args: readonly string[]
+): string[] {
+  const call = `${head}(${args.join(", ")});`
+  const one = `${indent}${label} -> ${call}`
+  if (one.length <= MAX_WIDTH) return [one]
+  return [`${indent}${label} ->`, ...wrapCall(`${indent}    `, head, args, ";")]
+}
+
+/**
+ * 振る舞いをつなぐクラス（`<Usecase>Delegate`。道具が持つ層。scaffold-java.md の 6.4）。実行の仕組みの
+ * `ScenarioDelegate` を実装し、手で書く `<Usecase>Behavior` の欄（`endpoints`、`unauthorized`、`basics`、
+ * `alternatives`）へ、名前でじかに振り分ける
+ */
+function writeDelegate(
   info: UsecaseInfo,
+  sceneDecls: readonly SceneDecl[],
   directiveName: string,
   hasResponseWith: boolean,
   contract: SceneContract,
   problems: Problems,
   pkgs: Packages
 ): FileBody {
-  const { usecase, className } = info
+  const { usecase } = info
   const pkg = `${pkgs.behaviors}.${info.domain}`
-  const baseName = `${className}BehaviorBase`
+  const name = info.delegateClass
+  const behavior = info.behaviorClass
+  const fieldCourses = sceneFieldCourses(info)
+  const entryCourses = entryCoursesOf(info)
   const imports = new Imports(
     pkg,
-    new Set([baseName, ...info.entries.map((entry) => readerClass(entry.scene))])
+    new Set([
+      name,
+      "Basics",
+      "Alternatives",
+      "Endpoints",
+      "Unauthorized",
+      "Held",
+      ...info.entries.map((entry) => readerClass(entry.scene))
+    ]),
+    `${pkg}.${name}`
   )
   // プロダクトのアクターの型（設定の actorType）を先に読み込む（終わりの名前が Actor なら、実行の仕組みのほうを、完全な名前で書く）
   const product = pkgs.productActor === undefined ? undefined : imports.use(pkgs.productActor)
   const actor = imports.use(pkgs.rt("Actor"))
-  /** 手書きのメソッドが受けるアクターの型 */
+  /** 手書きのクラスの作り方が受けるアクターの型 */
   const handActor = product ?? actor
-  /** 手書きのメソッドへ渡すアクター（プロダクトの型があれば、狭める） */
-  const passActor = product === undefined ? "actor" : "productActor(actor)"
   const directive = imports.use(`${pkgs.usecases}.${directiveName}`)
   const scenes = imports.use(info.scenesFqn)
   const context = imports.use(pkgs.rt("Context"))
-  const rawValues = imports.use(pkgs.rt("RawValues"))
-  const scenario = imports.use(pkgs.rt("Scenario"))
-  const delegate = imports.use(pkgs.rt("ScenarioDelegate"))
-  const sceneNotFound = imports.use(pkgs.rt("SceneNotFound"))
-  const shouldNotRunHere = imports.use(pkgs.rt("ShouldNotRunHere"))
-  const usecaseType = imports.use(pkgs.rt("Usecase"))
+  const delegateRt = imports.use(pkgs.rt("ScenarioDelegate"))
+  const usecaseRt = imports.use(pkgs.rt("Usecase"))
+  const objects = imports.use("java.util.Objects")
+  const fn = imports.use("java.util.function.Function")
   const ctx = `${context}<${scenes}, ${directive}>`
-  const scenarioType = `${scenario}<${scenes}, ${directive}>`
   const endpoints = usecase.endpoints
-  const pathOf = (variable: string): string =>
-    `${usecaseType}.pathOf(scenario.domain(), scenario.usecase(), ${variable})`
+  const pathOf = (variable: string): string => `${usecaseRt}.pathOf(DOMAIN, USECASE, ${variable})`
 
-  const lines: string[] = []
-  lines.push(
+  for (const { course, scene } of sceneCoursesOf(usecase)) {
+    if (!info.backendScenes.has(sceneKey(course, scene.name))) continue
+    if (OBJECT_METHODS.includes(scene.name)) {
+      problems.add(
+        `${info.label}.${course}.${scene.name}`,
+        "シーンの名前が、Object のメソッドの名前と重なる（振る舞いの欄のメソッドにできない）"
+      )
+    }
+  }
+
+  const lines: string[] = [
     ...javadoc("", [
-      `${docText(info.title || className)}（${info.label}）の、バックエンドの振る舞いの枠。`,
-      `手書きの {@code ${className}Behavior} が継いで、abstract のメソッドを書く。`,
-      product === undefined
-        ? "アクターは、{@link #next} と {@link #entry} の引数で受けて、シーンごとのメソッドに渡す。"
-        : `アクターは、{@link #next} と {@link #entry} の引数で受け、{@code ${product}} に狭めて、シーンごとのメソッドに渡す。`,
+      `${docText(info.title || info.className)}（${info.label}）の、バックエンドの振る舞いをつなぐ（実行の仕組みの {@code ScenarioDelegate}）。`,
+      `手で書く {@code ${behavior}} の欄を、名前でじかに読んで、シーンと入口と権限の行き先を振り分ける。`,
+      "手で書くクラスは、アクターが同じ（同じインスタンス）あいだ、1 つを使い回す。",
       info.entries.length > 0 && endpoints !== null
         ? `入口は、入口の型（{@code ${endpoints.typeName}}）にあるシーン。`
         : "入口は、まだ無い（behavior に入口の型を書いてから、robustive scaffold を流し直す）。"
     ]),
     ...classHeader(
-      `public abstract class ${baseName}`,
-      `implements ${delegate}<${scenes}, ${directive}>`
+      `public final class ${name}`,
+      `implements ${delegateRt}<${scenes}, ${directive}>`
+    ),
+    `  private static final String DOMAIN = ${scenes}.FACTORY.domain();`,
+    `  private static final String USECASE = ${scenes}.FACTORY.usecase();`
+  ]
+
+  // コースごとの、バックエンドのシーンの、手で書くメソッド
+  for (const course of fieldCourses) {
+    lines.push(
+      "",
+      `  /** ${course} の、バックエンドのシーン（引数は、シーンの項目） */`,
+      `  public interface ${COURSE_INTERFACE[course]} {`
     )
+    backendScenesIn(info, course).forEach((scene, i) => {
+      if (i > 0) lines.push("")
+      const params = sceneParams(findDecl(sceneDecls, course, scene.name), scenes, imports, pkgs)
+      lines.push(
+        `    /** ${course}: ${scene.name} */`,
+        ...methodHeader("    ", `${ctx} ${scene.name}`, params.join(", "), "throws Exception", ";")
+      )
+    })
+    lines.push("  }")
+  }
+
+  if (entryCourses.length > 0) {
+    // 入口
+    lines.push(
+      "",
+      "  /** 入口（外から来た、まだ確かめていない値から、始めのシーンを作る）。コースごと */",
+      "  public static final class Endpoints {"
+    )
+    for (const course of entryCourses) {
+      lines.push(
+        "",
+        `    /** ${course} の入口 */`,
+        `    public interface ${COURSE_INTERFACE[course]} {`
+      )
+      const inCourse = info.entries.filter((entry) => entry.course === course)
+      inCourse.forEach((entry, i) => {
+        if (i > 0) lines.push("")
+        lines.push(
+          `      /** 入口: ${course}.${entry.scene}。本文は、まだ確かめていない値（読み手で、項目ごとに読む） */`,
+          ...methodHeader(
+            "      ",
+            `${ctx} ${entry.scene}`,
+            `${readerClass(entry.scene)} raw`,
+            "throws Exception",
+            ";"
+          )
+        )
+      })
+      for (const entry of inCourse) {
+        const fields = readerFields(
+          entry.request,
+          contract,
+          problems,
+          `${info.label}.endpoints.${entry.scene}`
+        )
+        lines.push(
+          ...renderReader("      ", entry, endpoints?.typeName ?? "", fields, imports, pkgs)
+        )
+      }
+      lines.push("    }")
+    }
+    lines.push(...holderFields("    ", "Endpoints", entryCourses, objects), "  }")
+
+    // 権限で断られたときの行き先
+    lines.push(
+      "",
+      "  /** 権限で断られたときの行き先（入口のあるシーンだけ）。コースごと。書かなければ {@code null}（行き先なし） */",
+      "  public static final class Unauthorized {"
+    )
+    for (const course of entryCourses) {
+      lines.push(
+        "",
+        `    /** ${course} の、権限で断られたときの行き先 */`,
+        `    public interface ${COURSE_INTERFACE[course]} {`
+      )
+      info.entries
+        .filter((entry) => entry.course === course)
+        .forEach((entry, i) => {
+          if (i > 0) lines.push("")
+          lines.push(
+            `      /** 行き先: ${course}.${entry.scene}。既定は {@code null}（行き先なし） */`,
+            ...methodHeader("      ", `default ${ctx} ${entry.scene}`, "", "throws Exception"),
+            "        return null;",
+            "      }"
+          )
+        })
+      lines.push("    }")
+    }
+    lines.push(...holderFields("    ", "Unauthorized", entryCourses, objects), "  }")
+  }
+
+  // 手書きの持ち方
+  lines.push(
+    "",
+    "  /** 手で書くクラスと、それを作ったアクター（1 つの欄で持ち、組を取り違えない） */",
+    `  private record Held(${handActor} actor, ${behavior} behavior) {}`,
+    "",
+    `  private final ${fn}<${handActor}, ${behavior}> create;`,
+    "",
+    "  private volatile Held held;",
+    "",
+    ...javadoc("  ", [
+      `@param create アクターから、手で書くクラスを作る（{@code actor -> new ${behavior}(deps, actor)}）`
+    ]),
+    `  public ${name}(${fn}<${handActor}, ${behavior}> create) {`,
+    `    this.create = ${objects}.requireNonNull(create, "create");`,
+    "  }",
+    "",
+    product === undefined
+      ? "  /** 来たアクターの、手で書くクラス。持っているものを作ったアクターと、同じインスタンスでなければ、作り直す */"
+      : `  /** 来たアクターを {@code ${product}} に狭めて、手で書くクラスを返す。持っているものを作ったアクターと、同じインスタンスでなければ、作り直す */`,
+    `  private ${behavior} of(${actor} actor) {`
   )
-  for (const entry of info.entries) {
-    const fields = readerFields(
-      entry.request,
-      contract,
-      problems,
-      `${info.label}.endpoints.${entry.scene}`
-    )
-    lines.push(...renderReader(entry, endpoints?.typeName ?? "", fields, imports, pkgs))
-  }
-  for (const entry of info.entries) {
+  const self = product === undefined ? "actor" : "self"
+  if (product !== undefined) {
     lines.push(
-      "",
-      `  /** 入口: ${entry.course}.${entry.scene}。本文は、まだ確かめていない値（読み手で、項目ごとに読む） */`,
-      ...methodHeader(
-        "  ",
-        `protected abstract ${ctx} ${entryMethod(entry.scene)}`,
-        `${readerClass(entry.scene)} raw, ${handActor} actor`,
-        "throws Exception",
+      `    if (!(actor instanceof ${product} self)) {`,
+      ...wrapCall(
+        "      ",
+        "throw new IllegalStateException",
+        [`"このプロダクトのアクターでない: " + actor.getClass().getName()`],
         ";"
-      )
-    )
-  }
-  const sceneCourses = sceneCoursesOf(usecase)
-  for (const { course, scene } of sceneCourses) {
-    if (!info.backendScenes.has(scene.name)) continue
-    lines.push(
-      "",
-      `  /** ${course}: ${scene.name} */`,
-      ...methodHeader(
-        "  ",
-        `protected abstract ${ctx} ${scene.name}`,
-        `${scenes}.${scene.name} scene, ${handActor} actor`,
-        "throws Exception",
-        ";"
-      )
+      ),
+      "    }"
     )
   }
   lines.push(
-    "",
-    "  /** アクターが、このユースケースを始めてよいか（アクターの {@code isAuthorizedTo} に問う） */",
-    "  @Override",
-    ...methodHeader(
-      "  ",
-      "public final boolean authorize",
-      `${actor} actor, String domain, String usecase`,
-      ""
+    "    Held current = held;",
+    `    if (current == null || current.actor() != ${self}) {`,
+    ...assignment(
+      "      ",
+      "current",
+      `new Held(${self}, ${objects}.requireNonNull(create.apply(${self}), "behavior"))`
     ),
-    "    return actor.isAuthorizedTo(domain, usecase);",
-    "  }",
+    "      held = current;",
+    "    }",
+    "    return current.behavior();",
+    "  }"
+  )
+
+  // next
+  const shouldNotRunHere = imports.use(pkgs.rt("ShouldNotRunHere"))
+  lines.push(
     "",
-    "  /** バックエンドのシーンは、手書きのメソッドへ。フロントのシーンは、ここでは動かない。goals は、流さない */",
+    "  /** バックエンドのシーンは、手書きの欄のメソッドへ。フロントのシーンは、ここでは動かない。goals は、流さない */",
     "  @Override",
-    ...methodHeader(
-      "  ",
-      `public final ${ctx} next`,
-      `${ctx} to, ${actor} actor, ${scenarioType} scenario`,
-      "throws Exception"
-    ),
+    ...methodHeader("  ", `public ${ctx} next`, `${ctx} to, ${actor} actor`, "throws Exception"),
     "    return switch (to.scene()) {"
   )
-  for (const { scene } of sceneCourses) {
-    if (info.backendScenes.has(scene.name)) {
-      const label = `      case ${scenes}.${scene.name} s ->`
-      const call = `${scene.name}(s, ${passActor});`
-      if (`${label} ${call}`.length <= MAX_WIDTH) lines.push(`${label} ${call}`)
-      else lines.push(label, `          ${call}`)
+  for (const { course, scene } of sceneCoursesOf(usecase)) {
+    const label = `case ${scenes}.${COURSE_INTERFACE[course]}.${scene.name} s`
+    if (info.backendScenes.has(sceneKey(course, scene.name))) {
+      const decl = findDecl(sceneDecls, course, scene.name)
+      lines.push(
+        ...arrowLines(
+          "      ",
+          label,
+          `of(actor).${course}.${scene.name}`,
+          (decl?.decl.fields ?? []).map((field) => `s.${field.name}()`)
+        )
+      )
     } else {
       lines.push(
-        `      case ${scenes}.${scene.name} s ->`,
+        `      ${label} ->`,
         ...wrapCall("          ", `throw new ${shouldNotRunHere}`, [pathOf("s")], ";")
       )
     }
@@ -1369,88 +1565,87 @@ function writeBehaviorBase(
       )
     )
   }
-  const notFound = `throw new ${sceneNotFound}(${usecaseType}.entryPathOf(scenario.domain(), scenario.usecase(), course, sceneName));`
-  const notFoundLines = (indent: string): string[] => {
-    const one = `${indent}${notFound}`
-    if (one.length <= MAX_WIDTH) return [one]
-    return [
-      `${indent}throw new ${sceneNotFound}(`,
-      `${indent}    ${usecaseType}.entryPathOf(scenario.domain(), scenario.usecase(), course, sceneName));`
-    ]
-  }
-  lines.push(
-    "    };",
-    "  }",
-    "",
-    "  /**",
-    "   * 入口: 道のコースと、シーンの名前の、両方で引く。定義のコースと合わない組（goals、知らないコース、入口の無い",
-    "   * 名前）は、無いシーン。TypeScript の {@code backendScenarioDelegate} は、名前だけで引く（わざと違える）",
-    "   */",
-    "  @Override",
-    ...methodHeader(
-      "  ",
-      `public final ${ctx} entry`,
-      `String course, String sceneName, ${rawValues} raw, ${actor} actor, ${scenarioType} scenario`,
-      "throws Exception",
-      " {"
+  lines.push("    };", "  }")
+
+  if (info.entries.length > 0) {
+    const rawValues = imports.use(pkgs.rt("RawValues"))
+    const sceneNotFound = imports.use(pkgs.rt("SceneNotFound"))
+    lines.push(
+      "",
+      "  /** 入口: 道のコースと、シーンの名前の、両方で引く。無い組（goals、知らないコース、入口の無い名前）は、無いシーン */",
+      "  @Override",
+      ...methodHeader(
+        "  ",
+        `public ${ctx} validateEntry`,
+        `${actor} actor, String course, String sceneName, ${rawValues} raw`,
+        "throws Exception"
+      ),
+      `    return switch (course + "/" + sceneName) {`
     )
-  )
-  if (info.entries.length === 0) {
-    // 入口がまだ無い: どの組も、無いシーン（switch 式は、値を返す枝が 1 つも無いと、コンパイルできない）
-    lines.push(...notFoundLines("    "))
-  } else {
-    lines.push(`    return switch (course + "/" + sceneName) {`)
     for (const entry of info.entries) {
-      const label = `      case ${javaString(`${entry.course}/${entry.scene}`)} ->`
-      const call = `${entryMethod(entry.scene)}(new ${readerClass(entry.scene)}(raw), ${passActor});`
-      const one = `${label} ${call}`
-      if (one.length <= MAX_WIDTH) lines.push(one)
-      else lines.push(label, `          ${call}`)
+      lines.push(
+        ...arrowLines(
+          "      ",
+          `case ${javaString(sceneKey(entry.course, entry.scene))}`,
+          `of(actor).endpoints.${entry.course}.${entry.scene}`,
+          [`new Endpoints.${COURSE_INTERFACE[entry.course]}.${readerClass(entry.scene)}(raw)`]
+        )
+      )
     }
-    lines.push("      default ->", ...notFoundLines("          "), "    };")
+    lines.push(
+      ...arrowLines("      ", "default", `throw new ${sceneNotFound}`, [
+        `${usecaseRt}.entryPathOf(DOMAIN, USECASE, course, sceneName)`
+      ]),
+      "    };",
+      "  }",
+      "",
+      "  /** 権限で断られたとき: 入口のあるシーンは、{@code unauthorized} の欄へ。ほかは、行き先なし（{@code null}） */",
+      "  @Override",
+      ...methodHeader(
+        "  ",
+        `public ${ctx} unauthorized`,
+        `${actor} actor, String course, String sceneName`,
+        "throws Exception"
+      ),
+      `    return switch (course + "/" + sceneName) {`
+    )
+    for (const entry of info.entries) {
+      lines.push(
+        ...arrowLines(
+          "      ",
+          `case ${javaString(sceneKey(entry.course, entry.scene))}`,
+          `of(actor).unauthorized.${entry.course}.${entry.scene}`,
+          []
+        )
+      )
+    }
+    lines.push("      default -> null;", "    };", "  }")
   }
+
   lines.push(
-    "  }",
     "",
     "  /** 指示を添えない（次のシーンへ進むか、ゴールで止まる） */",
-    `  protected static ${ctx} just(${scenes} scene) {`,
+    `  public static ${ctx} just(${scenes} scene) {`,
     `    return ${context}.just(scene);`,
     "  }",
     "",
     "  /** 指示を添える（シナリオは、ここで止まる） */",
     ...wrapCall(
       "  ",
-      `protected static ${ctx} withDirective`,
+      `public static ${ctx} withDirective`,
       [`${scenes} scene`, `${directive} directive`],
       " {"
     ),
     `    return ${context}.withDirective(scene, directive);`,
     "  }"
   )
-  if (product !== undefined) {
-    lines.push(
-      "",
-      "  /** 実行の仕組みのアクターを、このプロダクトのアクターに狭める（違う型なら、IllegalStateException） */",
-      `  private static ${product} productActor(${actor} actor) {`,
-      `    if (actor instanceof ${product} self) {`,
-      "      return self;",
-      "    }",
-      ...wrapCall(
-        "    ",
-        "throw new IllegalStateException",
-        [`"このプロダクトのアクターでない: " + actor.getClass().getName()`],
-        ";"
-      ),
-      "  }"
-    )
-  }
   if (hasResponseWith && usecase.courses.goals.length > 0) {
     lines.push(
       "",
       `  /** ゴールに、応答の状態の番号を添える（{@code ${directiveName}.responseWith}） */`,
       ...wrapCall(
         "  ",
-        `protected static ${ctx} withStatus`,
+        `public static ${ctx} withStatus`,
         [`${scenes}.Goals goal`, "long statusCode"],
         " {"
       ),
@@ -1464,78 +1659,33 @@ function writeBehaviorBase(
       ? [usecase.definedAt.file]
       : [usecase.definedAt.file, endpoints.definedAt.file]
   return {
-    path: `${asPath(pkg)}/${baseName}.java`,
+    path: `${asPath(pkg)}/${name}.java`,
     content: javaFile(generatedHead(...sources), pkg, imports.lines(), lines),
     kind: "type"
   }
 }
 
-/** R に載せる、1 つのユースケース（言語をまたぐものと、フロントの中だけのもの） */
-type RUsecase =
-  | { readonly kind: "crossing"; readonly name: string; readonly info: UsecaseInfo }
-  | { readonly kind: "frontendOnly"; readonly name: string; readonly label: string }
-
-/** R の中の、1 つのドメイン（ユースケースが 1 つでもあるものだけ。定義の順） */
+/** R の中の、1 つのドメイン（言語をまたぐユースケースが 1 つでもあるものだけ。定義の順） */
 interface RDomain {
   readonly name: string
-  /** ドメインのクラスの名前（`R.Lending`、`R.Requirements.Lending`、`R.Delegates.Lending`） */
+  /** ドメインの interface の名前（`R.Lending`） */
   readonly className: string
-  /** 言語をまたぐユースケース（コースの型、`R.Requirements`、`R.Delegates` に載る） */
   readonly usecases: readonly UsecaseInfo[]
-  /** 全部のユースケース（フロントの中だけのものも。定義の順） */
-  readonly all: readonly RUsecase[]
 }
 
-/** R のドメインの並び */
 function rDomainsOf(infos: readonly UsecaseInfo[], domains: readonly DomainEntry[]): RDomain[] {
   return domains.flatMap((domain) => {
     const usecases = infos.filter((info) => info.domain === domain.name)
-    const all = domain.usecases.flatMap((usecase): RUsecase[] => {
-      if (usecase.frontendOnly) {
-        return [
-          { kind: "frontendOnly", name: usecase.name, label: `${domain.name}.${usecase.name}` }
-        ]
-      }
-      const info = usecases.find((candidate) => candidate.usecase.name === usecase.name)
-      return info === undefined ? [] : [{ kind: "crossing", name: usecase.name, info }]
-    })
-    return all.length === 0
+    return usecases.length === 0
       ? []
-      : [{ name: domain.name, className: capitalize(domain.name), usecases, all }]
+      : [{ name: domain.name, className: capitalize(domain.name), usecases }]
   })
 }
 
-/** フロントの中だけのユースケースがあるか（`FrontendOnlyDelegate` を作るか） */
-const hasFrontendOnly = (rDomains: readonly RDomain[]): boolean =>
-  rDomains.some((d) => d.all.some((u) => u.kind === "frontendOnly"))
-
-/** フロントの中だけのユースケースに渡す委譲（道具が持つ層。`R` と同じパッケージ） */
-const FRONTEND_ONLY_DELEGATE = "FrontendOnlyDelegate"
-
-/** R の中の、宣言する型の名前（ドメインのクラスの名前と、重なってはいけない） */
-const R_NAMES: readonly string[] = ["R", "Requirements", "Delegates"]
-
-/** R が読み込む、実行の仕組みの型（`UsecaseFactory` は、`Robustive` から継ぐ入れ子の型）と、Java の型の名前 */
-const R_RUNTIME = [
-  "Robustive",
-  "Scenario",
-  "ScenarioFactory",
-  "ScenarioDelegate",
-  "Scene",
-  "RawValues",
-  "Usecase",
-  "UsecaseFactory"
-]
-const R_JAVA = [
-  "java.util.Objects",
-  "java.util.Optional",
-  "java.util.function.Supplier",
-  "java.util.function.UnaryOperator"
-]
-
 /**
- * R の中で、ドメインのクラスの名前が、ほかの名前と重ならないか（重なると、Java に書けない。書けない所として、問題に足す）。
- * ドメインの名前とユースケースの名前が、record の作り方 `plain` と重ならないか（部品の読み手 `plain()` が重なる）
+ * R の中で、ドメインの interface の名前が、ほかの名前と重ならないか（重なると、Java に書けない。scaffold-java.md の 6.3）:
+ * ドメインの interface どうし、`R`、`FACTORIES`、R が読み込む型（`UsecaseFactoryMap`、指示の型、入れ物 `<Usecase>Usecase`）、
+ * `String`、`Object`、そのドメインのユースケースの型
  */
 function checkRNames(
   rDomains: readonly RDomain[],
@@ -1543,49 +1693,52 @@ function checkRNames(
   problems: Problems
 ): void {
   const taken = new Map<string, string>()
-  for (const name of R_NAMES) taken.set(name, `R の中の型 ${name}`)
-  for (const name of [...R_RUNTIME, ...R_JAVA.map((fqn) => fqn.slice(fqn.lastIndexOf(".") + 1))]) {
-    taken.set(name, `R が読み込む型 ${name}`)
-  }
-  taken.set(FRONTEND_ONLY_DELEGATE, `R が読み込む型 ${FRONTEND_ONLY_DELEGATE}`)
-  for (const name of ["String", "Object"]) {
-    taken.set(name, `java.lang の ${name}`)
-  }
+  taken.set("R", "R そのもの")
+  taken.set("FACTORIES", "R の FACTORIES")
+  taken.set("UsecaseFactoryMap", "R が読み込む型 UsecaseFactoryMap")
+  for (const name of ["String", "Object"]) taken.set(name, `java.lang の ${name}`)
   taken.set(directiveName, `指示の型 ${directiveName}`)
   for (const domain of rDomains) {
     for (const info of domain.usecases) {
-      taken.set(info.className, `シーンの型 ${info.label}`)
-      taken.set(info.coursesClass, `コースの型 ${info.coursesClass}`)
+      taken.set(info.holderClass, `R が読み込む型 ${info.holderClass}`)
     }
   }
   const seen = new Map<string, string>()
   for (const domain of rDomains) {
-    const earlier = taken.get(domain.className) ?? seen.get(domain.className)
+    const own = domain.usecases.find((info) => info.className === domain.className)
+    const earlier =
+      taken.get(domain.className) ??
+      seen.get(domain.className) ??
+      (own === undefined ? undefined : `ユースケースの型 ${own.label}`)
     if (earlier !== undefined) {
       problems.add(
         domain.name,
-        `R の中のドメインのクラスの名前 ${domain.className} が、${earlier} と重なる`
+        `R の中のドメインの interface の名前 ${domain.className} が、${earlier} と重なる`
       )
     }
-    seen.set(domain.className, `ドメイン ${domain.name} のクラス`)
-    if (domain.name === "plain") {
-      problems.add(domain.name, "ドメインの名前が、R.Requirements の作り方 plain と重なる")
-    }
-    for (const info of domain.usecases) {
-      if (info.usecase.name === "plain") {
-        problems.add(
-          info.label,
-          `ユースケースの名前が、R.Requirements.${domain.className} の作り方 plain と重なる`
-        )
-      }
-    }
+    seen.set(domain.className, `ドメイン ${domain.name} の interface`)
   }
 }
 
+/** interface の頭（`public interface 名前 extends A, B {}`）。収まらなければ、extends の前で折り、さらに 1 つずつの行にする */
+function interfaceHeader(indent: string, head: string, parents: readonly string[]): string[] {
+  const one = `${indent}${head} extends ${parents.join(", ")} {}`
+  if (one.length <= MAX_WIDTH) return [one]
+  const two = `${indent}    extends ${parents.join(", ")} {}`
+  if (two.length <= MAX_WIDTH) return [`${indent}${head}`, two]
+  return [
+    `${indent}${head}`,
+    ...parents.map((parent, i) =>
+      i === 0
+        ? `${indent}    extends ${parent}${parents.length === 1 ? " {}" : ","}`
+        : `${indent}        ${parent}${i === parents.length - 1 ? " {}" : ","}`
+    )
+  ]
+}
+
 /**
- * `R`（道具が持つ層。実行の仕組みの `Robustive` を継ぐ）。ドメインごとのフィールドと、ユースケースごとのコースの型。
- * `R.Requirements`（ユースケースごとの、`Scenario` の作り方）と `R.Delegates`（ユースケースごとの、振る舞いの作り方。
- * `usecaseFrom` に渡す）は、ドメインごとに入れ子にする（SPEC 8.7 節）
+ * `R`（道具が持つ層。scaffold-java.md の 6.3）。名前の入れ物と、`FACTORIES`。インスタンスを作らない。言語をまたぐ
+ * ユースケースのあるドメインごとに、入れ物（`<Usecase>Usecase`）を継ぐ interface
  */
 function writeR(
   rDomains: readonly RDomain[],
@@ -1594,333 +1747,47 @@ function writeR(
   contractFile: string
 ): FileBody {
   const pkg = pkgs.usecases
-  // UsecaseFactory は、Robustive から継ぐ入れ子の型（読み込まずに書く。同じ名前の型は、完全な名前で書く）
-  const imports = new Imports(
-    pkg,
-    new Set([...R_NAMES, "UsecaseFactory", ...rDomains.map((d) => d.className)]),
-    `${pkg}.R`
-  )
-  const robustive = imports.use(pkgs.rt("Robustive"))
-  const objects = imports.use("java.util.Objects")
+  const imports = new Imports(pkg, new Set(["R", ...rDomains.map((d) => d.className)]), `${pkg}.R`)
   const directive = imports.use(`${pkg}.${directiveName}`)
-  const frontendOnly = hasFrontendOnly(rDomains)
-  const frontendDelegate = frontendOnly ? imports.use(`${pkg}.${FRONTEND_ONLY_DELEGATE}`) : ""
-  // Requirements と Delegates に載るのは、言語をまたぐユースケースのあるドメインだけ
-  const crossing = rDomains.filter((d) => d.usecases.length > 0)
-  const all = crossing.flatMap((d) => d.usecases)
-  // 読み込む型（使わなければ、読み込まない）
-  const rt = (name: string): string => (all.length === 0 ? name : imports.use(pkgs.rt(name)))
-  const scenario = all.length === 0 && !frontendOnly ? "Scenario" : imports.use(pkgs.rt("Scenario"))
-  const factory = rt("ScenarioFactory")
-  const delegate = imports.use(pkgs.rt("ScenarioDelegate"))
-  const optional = imports.use("java.util.Optional")
-  const usecaseType = imports.use(pkgs.rt("Usecase"))
-  const rawValues = imports.use(pkgs.rt("RawValues"))
-  const supplier = all.length === 0 ? "" : imports.use("java.util.function.Supplier")
-  const unary = crossing.length === 0 ? "" : imports.use("java.util.function.UnaryOperator")
-  const sceneType = frontendOnly ? imports.use(pkgs.rt("Scene")) : ""
-  const scenesOf = (info: UsecaseInfo): string => imports.use(info.scenesFqn)
-  const coursesOf = (info: UsecaseInfo): string =>
-    imports.use(`${pkg}.${info.domain}.${info.coursesClass}`)
-  const factoryType = (info: UsecaseInfo): string => `${factory}<${scenesOf(info)}, ${directive}>`
-  const supplierType = (info: UsecaseInfo): string =>
-    `${supplier}<${delegate}<${scenesOf(info)}, ${directive}>>`
-  const requireAll = (indent: string, names: readonly string[]): string[] =>
-    names.map((name) => `${indent}${objects}.requireNonNull(${name}, ${javaString(name)});`)
-  /** 部品を 1 つ差し替えた、新しい record（`new 名前(this.a, 差し替え, this.c)`） */
-  const replaced = (
-    indent: string,
-    type: string,
-    names: readonly string[],
-    index: number,
-    value: string
-  ): string[] =>
-    wrapCall(
-      indent,
-      `return new ${type}`,
-      names.map((name, i) => (i === index ? value : `this.${name}`)),
-      ";"
-    )
-
-  const domainNames = crossing.map((d) => d.name)
+  const factoryMap = imports.use(pkgs.rt("UsecaseFactoryMap"))
   const lines: string[] = [
     ...javadoc("", [
-      "ユースケースを流す入口（実行の仕組みの {@code Robustive} を継ぐ）。",
-      "{@code R.<ドメイン>.<ユースケース>.<コース>.<シーン>(値)} で、流せる {@code Usecase} を作る。",
-      "名前と生の値からは {@code usecaseFrom}（振る舞いは {@link Delegates} で渡す。返る {@code Usecase} は、指示の型が付いたまま）。",
-      ...(frontendOnly
-        ? [
-            "載せるのは、全部のユースケース（定義の順）。フロントの中だけのユースケースは、{@code usecaseFrom} だけ",
-            "（{@code FrontendOnlyDelegate} を渡す。{@link Requirements} と {@link Delegates} に、欄は無い）。"
-          ]
-        : ["載せるのは、全部のユースケース（定義の順）。"])
+      "ユースケースの名前の入れ物（インスタンスを作らない）。{@code R.<ドメイン>.<ユースケース>.<コース>.<シーン>(値)} で、",
+      "流せる {@code Usecase} を作る（{@code new} を付けると、シーンの値）。外から来た名前で引くときは {@link #FACTORIES}。",
+      "載せるのは、言語をまたぐユースケース（定義の順）。"
     ]),
-    `public final class R extends ${robustive} {`
+    "public final class R {",
+    "  private R() {}"
   ]
   for (const domain of rDomains) {
     lines.push(
       "",
       `  /** ドメイン ${domain.name} */`,
-      `  public final ${domain.className} ${domain.name};`
-    )
-  }
-  lines.push(
-    "",
-    "  /** 振る舞いは、流す前に {@code set} で渡す形（どのユースケースも、素の {@code Scenario}） */",
-    "  public R() {",
-    "    this(Requirements.plain());",
-    "  }",
-    "",
-    "  /** ユースケースごとに、{@code Scenario} の作り方を渡す形 */",
-    "  public R(Requirements requirements) {",
-    "    super();",
-    `    ${objects}.requireNonNull(requirements, "requirements");`,
-    ...rDomains.map(
-      (d) =>
-        `    this.${d.name} = new ${d.className}(${d.usecases.length > 0 ? `requirements.${d.name}()` : ""});`
-    ),
-    "  }"
-  )
-
-  // Requirements
-  lines.push(
-    "",
-    ...javadoc("  ", [
-      "ユースケースごとの、{@code Scenario} の作り方（ドメインごとに入れ子）。書かなければ、素の {@code Scenario}",
-      "（振る舞いは {@code set} で渡す）"
-    ]),
-    ...recordHeader(
-      "  ",
-      "public record Requirements",
-      crossing.map((d) => `${d.className} ${d.name}`),
-      "",
-      "{"
-    )
-  )
-  const body: string[][] = []
-  if (crossing.length > 0) {
-    body.push(["    public Requirements {", ...requireAll("      ", domainNames), "    }"])
-  }
-  body.push([
-    "    /** どのユースケースも、素の {@code Scenario} */",
-    "    public static Requirements plain() {",
-    ...wrapCall(
-      "      ",
-      "return new Requirements",
-      crossing.map((d) => `${d.className}.plain()`),
-      ";"
-    ),
-    "    }"
-  ])
-  crossing.forEach((d, index) => {
-    body.push([
-      `    /** ドメイン ${d.name} の作り方を変える */`,
-      ...wrapCall(
-        "    ",
-        `public Requirements with${d.className}`,
-        [`${unary}<${d.className}> change`],
-        " {"
-      ),
-      ...replaced("      ", "Requirements", domainNames, index, `change.apply(this.${d.name})`),
-      "    }"
-    ])
-  })
-  for (const d of crossing) {
-    const names = d.usecases.map((info) => info.usecase.name)
-    const nested: string[] = [
-      ...javadoc("    ", [`ドメイン ${d.name} の、ユースケースごとの {@code Scenario} の作り方`]),
-      ...recordHeader(
-        "    ",
-        `public record ${d.className}`,
-        d.usecases.map((info) => `${factoryType(info)} ${info.usecase.name}`),
-        "",
-        "{"
-      ),
-      `      public ${d.className} {`,
-      ...requireAll("        ", names),
-      "      }",
-      "",
-      "      /** どのユースケースも、素の {@code Scenario} */",
-      `      public static ${d.className} plain() {`,
-      ...wrapCall(
-        "        ",
-        `return new ${d.className}`,
-        d.usecases.map(() => `${scenario}::new`),
-        ";"
-      ),
-      "      }"
-    ]
-    d.usecases.forEach((info, index) => {
-      nested.push(
-        "",
-        ...wrapCall(
-          "      ",
-          `public ${d.className} with${info.className}`,
-          [`${factoryType(info)} scenarioFactory`],
-          " {"
-        ),
-        ...replaced("        ", d.className, names, index, "scenarioFactory"),
-        "      }"
+      ...interfaceHeader(
+        "  ",
+        `public interface ${domain.className}`,
+        domain.usecases.map((info) => imports.use(`${pkg}.${info.domain}.${info.holderClass}`))
       )
-    })
-    nested.push("    }")
-    body.push(nested)
-  }
-  body.forEach((block, i) => {
-    lines.push("", ...block)
-    if (i === body.length - 1) lines.push("  }")
-  })
-
-  // Delegates
-  lines.push(
-    "",
-    ...javadoc("  ", [
-      "ユースケースごとの、振る舞いの作り方（ドメインごとに入れ子）。{@code R} の {@code usecaseFrom} に渡す。フィールドごとに",
-      "型が決まっているので、取り違えると、コンパイルの誤り。名前が見つかったユースケースの {@code Supplier} だけが、1 回呼ばれる"
-    ]),
-    ...recordHeader(
-      "  ",
-      "public record Delegates",
-      crossing.map((d) => `${d.className} ${d.name}`),
-      "",
-      "{"
     )
+  }
+  const factories = rDomains.flatMap((d) =>
+    d.usecases.map((info) => `${d.className}.${info.className}.FACTORY`)
   )
-  if (crossing.length > 0) {
-    lines.push("", "    public Delegates {", ...requireAll("      ", domainNames), "    }")
-  }
-  for (const d of crossing) {
-    lines.push(
-      "",
-      ...javadoc("    ", [`ドメイン ${d.name} の、ユースケースごとの振る舞いの作り方`]),
-      ...recordHeader(
-        "    ",
-        `public record ${d.className}`,
-        d.usecases.map((info) => `${supplierType(info)} ${info.usecase.name}`),
-        "",
-        "{"
-      ),
-      `      public ${d.className} {`,
-      ...requireAll(
-        "        ",
-        d.usecases.map((info) => info.usecase.name)
-      ),
-      "      }",
-      "    }"
-    )
-  }
-  lines.push("  }")
-
-  // 型の付いた usecaseFrom（名前で振り分け、そのユースケースの振る舞いを R.Delegates から渡す）
   lines.push(
     "",
-    ...javadoc("  ", [
-      "名前と生の値から、入口から始める {@code Usecase} を作り、そのユースケースの振る舞いを {@code delegates} から渡す",
-      "（指示の型が付いたまま返る）。ドメインかユースケースの名前が null か、登録に無ければ、空",
-      "（{@code Supplier} は呼ばない）。見つかれば、そのユースケースの {@code Supplier} だけを、1 回呼ぶ"
-    ]),
-    ...wrapCall(
+    "  /** {@code FACTORY} の一覧（外から来た名前で引く） */",
+    ...assignment(
       "  ",
-      `public ${optional}<${usecaseType}<?, ${directive}>> usecaseFrom`,
-      [
-        "String domain",
-        "String usecase",
-        "String course",
-        "String sceneName",
-        `${rawValues} raw`,
-        "Delegates delegates"
-      ],
-      " {"
+      `public static final ${factoryMap}<${directive}> FACTORIES`,
+      `${factoryMap}.of(${factories.join(", ")})`
+    ).flatMap((line, i, all) =>
+      // `=` のあとの式が収まらなければ、`of(` のあとで折る
+      i === all.length - 1 && line.length > MAX_WIDTH
+        ? wrapCall("      ", `${factoryMap}.of`, factories, ";")
+        : [line]
     ),
-    `    ${objects}.requireNonNull(delegates, "delegates");`,
-    "    return switch (domain) {"
+    "}"
   )
-  const empty = `case null, default -> ${optional}.empty();`
-  for (const d of rDomains) {
-    lines.push(`      case ${javaString(d.name)} ->`, "          switch (usecase) {")
-    for (const u of d.all) {
-      const name = u.name
-      const label = `            case ${javaString(name)} ->`
-      const factoryField = `this.${d.name}.${name}Factory`
-      const made = ".usecaseFrom(course, sceneName, raw)"
-      const set =
-        u.kind === "crossing"
-          ? `.set(delegates.${d.name}().${name}().get())`
-          : `.set(new ${frontendDelegate}())`
-      const chain = `${factoryField}${made}${set}`
-      const one = `${label} ${optional}.of(${chain});`
-      const two = `                ${optional}.of(${chain});`
-      const three = `                    ${chain});`
-      if (one.length <= MAX_WIDTH) lines.push(one)
-      else if (two.length <= MAX_WIDTH) lines.push(label, two)
-      else if (three.length <= MAX_WIDTH)
-        lines.push(label, `                ${optional}.of(`, three)
-      else {
-        lines.push(
-          label,
-          `                ${optional}.of(`,
-          `                    ${factoryField}`,
-          `                        ${made}`,
-          `                        ${set});`
-        )
-      }
-    }
-    lines.push(`            ${empty}`, "          };")
-  }
-  lines.push(`      ${empty}`, "    };", "  }")
-
-  // ドメインのクラス
-  for (const d of rDomains) {
-    lines.push("", `  /** ドメイン ${d.name} */`, `  public final class ${d.className} {`)
-    for (const info of d.usecases) {
-      lines.push(
-        "",
-        `    /** ${docText(info.title || info.className)}（${info.label}） */`,
-        `    public final ${coursesOf(info)} ${info.usecase.name};`
-      )
-    }
-    for (const u of d.all) {
-      lines.push(
-        "",
-        u.kind === "crossing"
-          ? `    /** ${u.info.label} の {@code register} の結果（コースの型と、{@code usecaseFrom} が使う） */`
-          : `    /** ${u.label} の {@code register} の結果（フロントの中だけ。{@code usecaseFrom} が使う） */`,
-        `    private final UsecaseFactory<${u.kind === "crossing" ? scenesOf(u.info) : sceneType}, ${directive}> ${u.name}Factory;`
-      )
-    }
-    lines.push(
-      "",
-      d.usecases.length > 0
-        ? `    private ${d.className}(Requirements.${d.className} requirements) {`
-        : `    private ${d.className}() {`
-    )
-    for (const u of d.all) {
-      const name = u.name
-      const factoryLeft = `this.${name}Factory`
-      const args = [
-        javaString(d.name),
-        javaString(name),
-        u.kind === "crossing" ? `requirements.${name}()` : `${scenario}::new`
-      ]
-      const registered = `register(${args.join(", ")})`
-      const wrapped = assignment("      ", factoryLeft, registered)
-      if (wrapped.every((line) => line.length <= MAX_WIDTH)) lines.push(...wrapped)
-      else lines.push(`      ${factoryLeft} =`, ...wrapCall("          ", "register", args, ";"))
-      if (u.kind !== "crossing") continue
-      const info = u.info
-      const made = `new ${coursesOf(info)}(${factoryLeft})`
-      const courses = assignment("      ", `this.${name}`, made)
-      if (courses.every((line) => line.length <= MAX_WIDTH)) lines.push(...courses)
-      else {
-        lines.push(
-          `      this.${name} =`,
-          ...wrapCall("          ", `new ${coursesOf(info)}`, [factoryLeft], ";")
-        )
-      }
-    }
-    lines.push("    }", "  }")
-  }
-  lines.push("}")
   return {
     path: `${asPath(pkg)}/R.java`,
     content: javaFile(generatedHead(contractFile), pkg, imports.lines(), lines),
@@ -1929,112 +1796,9 @@ function writeR(
 }
 
 /**
- * `FrontendOnlyDelegate`（道具が持つ層。`R` と同じパッケージ）。フロントの中だけのユースケースに、`R` の `usecaseFrom` が
- * 渡す委譲。権限の表だけを確かめる。入口を持たない（実行の仕組みの既定が、無いシーンにする。SPEC 8.7 節）
- */
-function writeFrontendOnlyDelegate(
-  directiveName: string,
-  pkgs: Packages,
-  contractFile: string
-): FileBody {
-  const pkg = pkgs.usecases
-  const self = `${pkg}.${FRONTEND_ONLY_DELEGATE}`
-  const imports = new Imports(pkg, new Set([FRONTEND_ONLY_DELEGATE]), self)
-  const directive = imports.use(`${pkg}.${directiveName}`)
-  const actor = imports.use(pkgs.rt("Actor"))
-  const context = imports.use(pkgs.rt("Context"))
-  const scenario = imports.use(pkgs.rt("Scenario"))
-  const delegate = imports.use(pkgs.rt("ScenarioDelegate"))
-  const scene = imports.use(pkgs.rt("Scene"))
-  const usecase = imports.use(pkgs.rt("Usecase"))
-  const ctx = `${context}<${scene}, ${directive}>`
-  const lines: string[] = [
-    ...javadoc("", [
-      "フロントの中だけのユースケース（Java に、シーンの型と振る舞いが無い）の委譲。{@code R} の {@code usecaseFrom} が渡す。",
-      "入口を持たないので、どのシーンから始めても、無いシーン（実行の仕組みの {@code ScenarioDelegate#entry} の既定）。",
-      "流す前に、アクターの権限の表を確かめる。"
-    ]),
-    ...classHeader(
-      `public final class ${FRONTEND_ONLY_DELEGATE}`,
-      `implements ${delegate}<${scene}, ${directive}>`
-    ),
-    "",
-    "  /** 始めてよいか: アクターの権限の表（{@code Actor#isAuthorizedTo}） */",
-    "  @Override",
-    `  public boolean authorize(${actor} actor, String domain, String usecase) {`,
-    "    return actor.isAuthorizedTo(domain, usecase);",
-    "  }",
-    "",
-    "  /** 入口が無いので、ここへは来ない */",
-    "  @Override",
-    ...wrapCall(
-      "  ",
-      `public ${ctx} next`,
-      [`${ctx} to`, `${actor} actor`, `${scenario}<${scene}, ${directive}> scenario`],
-      " {"
-    ),
-    "    throw new IllegalStateException(",
-    `        ${javaString("フロントの中だけのユースケースは、流さない: ")}`,
-    `            + ${usecase}.pathOf(scenario.domain(), scenario.usecase(), to.scene()));`,
-    "  }",
-    "}"
-  ]
-  return {
-    path: `${asPath(pkg)}/${FRONTEND_ONLY_DELEGATE}.java`,
-    content: javaFile(generatedHead(contractFile), pkg, imports.lines(), lines),
-    kind: "type"
-  }
-}
-
-/** 入れ子の呼び出し（`new 型(子, …)`）。子は、文字か、入れ子の呼び出し */
-interface Call {
-  readonly head: string
-  readonly items: readonly (string | Call | Lambda)[]
-}
-
-/** 引数の無いラムダ（`() -> 呼び出し`） */
-interface Lambda {
-  readonly lambda: Call
-}
-
-const flatCall = (c: string | Call | Lambda): string =>
-  typeof c === "string"
-    ? c
-    : "lambda" in c
-      ? `() -> ${flatCall(c.lambda)}`
-      : `${c.head}(${c.items.map(flatCall).join(", ")})`
-
-/** 並びの 1 つ（収まらなければ、ラムダは `() ->` のあとで折る。呼び出しは、nestedCall で折る） */
-function itemLines(indent: string, item: string | Call | Lambda, tail: string): string[] {
-  const one = `${indent}${flatCall(item)}${tail}`
-  if (typeof item === "string" || one.length <= MAX_WIDTH) return [one]
-  if ("lambda" in item)
-    return [`${indent}() ->`, ...nestedCall(`${indent}    `, "", item.lambda, tail)]
-  return nestedCall(indent, "", item, tail)
-}
-
-/**
- * 入れ子の呼び出しを、google-java-format の形に寄せて折る: 1 行に収まれば 1 行。収まらなければ、`頭(` のあとで折り、
- * 子が全部 1 行に収まれば、字下げを 4 足した 1 行。それでも収まらなければ、子を 1 つずつの行にする（子も、同じ決まりで折る）
- */
-function nestedCall(indent: string, lead: string, call: Call, tail: string): string[] {
-  const one = `${indent}${lead}${flatCall(call)}${tail}`
-  if (one.length <= MAX_WIDTH || call.items.length === 0) return [one]
-  const inner = `${indent}    `
-  const flat = `${inner}${call.items.map(flatCall).join(", ")})${tail}`
-  if (flat.length <= MAX_WIDTH) return [`${indent}${lead}${call.head}(`, flat]
-  return [
-    `${indent}${lead}${call.head}(`,
-    ...call.items.flatMap((item, i) =>
-      itemLines(inner, item, i === call.items.length - 1 ? `)${tail}` : ",")
-    )
-  ]
-}
-
-/**
  * `BehaviorDelegates`（道具が持つ層。registration-tables.md の 6 節）。ユースケースごとの依存（`<Usecase>Behavior.Deps`）を
- * 並べた record から、`R.Delegates` を組み立てる。載せるのは、`R.Delegates` に欄のあるユースケース（並びも同じ）。
- * 手で書く振る舞いは、入れ子の型 `Deps` と、`Deps` を 1 つ受ける public のコンストラクタを持つ（決まり）
+ * 並べた record から、実行の仕組みの `DelegateMap` を組み立てる。`Supplier` は、呼ばれるたびに、新しい `<Usecase>Delegate` を
+ * 作る。手で書く振る舞いは、入れ子の型 `Deps` と、`(Deps, アクター)` を受ける public のコンストラクタを持つ（決まり）
  */
 function writeBehaviorDelegates(
   rDomains: readonly RDomain[],
@@ -2043,34 +1807,37 @@ function writeBehaviorDelegates(
 ): FileBody {
   const pkg = pkgs.behaviors
   const self = "BehaviorDelegates"
-  const crossing = rDomains.filter((d) => d.usecases.length > 0)
   const imports = new Imports(
     pkg,
-    new Set([self, "Deps", ...crossing.map((d) => d.className)]),
+    new Set([self, "Deps", ...rDomains.map((d) => d.className)]),
     `${pkg}.${self}`
   )
-  const r = imports.use(`${pkgs.usecases}.R`)
-  const objects = crossing.length === 0 ? "" : imports.use("java.util.Objects")
+  const delegateMap = imports.use(pkgs.rt("DelegateMap"))
+  const r = rDomains.length === 0 ? "R" : imports.use(`${pkgs.usecases}.R`)
+  const objects = rDomains.length === 0 ? "" : imports.use("java.util.Objects")
   const behaviorOf = (info: UsecaseInfo): string =>
-    imports.use(`${pkg}.${info.domain}.${info.className}Behavior`)
+    imports.use(`${pkg}.${info.domain}.${info.behaviorClass}`)
+  const delegateOf = (info: UsecaseInfo): string =>
+    imports.use(`${pkg}.${info.domain}.${info.delegateClass}`)
   const requireAll = (indent: string, names: readonly string[]): string[] =>
     names.map((name) => `${indent}${objects}.requireNonNull(${name}, ${javaString(name)});`)
 
   const lines: string[] = [
     ...javadoc("", [
-      "ユースケースごとの依存から、振る舞いの表（{@code R.Delegates}）を組み立てる。robustive scaffold が作る（手で直さない）"
+      "ユースケースごとの依存から、振る舞いの表（実行の仕組みの {@code DelegateMap}）を組み立てる。robustive scaffold が作る",
+      `（手で直さない）。{@code ${self}.of(deps).requireAll(R.FACTORIES)} で、入れ忘れを確かめられる`
     ]),
     `public final class ${self} {`,
     `  private ${self}() {}`,
     "",
     "  /** ユースケースごとの、振る舞いに渡す依存（ドメインごとに入れ子） */"
   ]
-  const domainNames = crossing.map((d) => d.name)
+  const domainNames = rDomains.map((d) => d.name)
   const body: string[][] = []
-  if (crossing.length > 0) {
+  if (rDomains.length > 0) {
     body.push(["    public Deps {", ...requireAll("      ", domainNames), "    }"])
   }
-  for (const d of crossing) {
+  for (const d of rDomains) {
     body.push([
       ...javadoc("    ", [`ドメイン ${d.name} の、ユースケースごとの依存`]),
       ...recordHeader(
@@ -2093,7 +1860,7 @@ function writeBehaviorDelegates(
     ...recordHeader(
       "  ",
       "public record Deps",
-      crossing.map((d) => `${d.className} ${d.name}`),
+      rDomains.map((d) => `${d.className} ${d.name}`),
       "",
       body.length === 0 ? "{}" : "{"
     )
@@ -2102,25 +1869,39 @@ function writeBehaviorDelegates(
     lines.push(...(i === 0 ? block : ["", ...block]))
   })
   if (body.length > 0) lines.push("  }")
-  const call: Call = {
-    head: `new ${r}.Delegates`,
-    items: crossing.map((d) => ({
-      head: `new ${r}.Delegates.${d.className}`,
-      items: d.usecases.map((info) => ({
-        lambda: {
-          head: `new ${behaviorOf(info)}`,
-          items: [`deps.${d.name}().${info.usecase.name}()`]
-        }
-      }))
-    }))
-  }
   lines.push(
     "",
-    `  public static ${r}.Delegates of(Deps deps) {`,
-    ...nestedCall("    ", "return ", call, ";"),
-    "  }",
-    "}"
+    "  /** 振る舞いの表（ユースケースごとに、呼ばれるたびに、新しい振る舞いをつなぐクラスを作る） */",
+    `  public static ${delegateMap} of(Deps deps) {`
   )
+  const all = rDomains.flatMap((d) => d.usecases.map((info) => ({ d, info })))
+  if (all.length === 0) {
+    lines.push(`    return ${delegateMap}.builder().build();`)
+  } else {
+    lines.push(`    return ${delegateMap}.builder()`)
+    for (const { d, info } of all) {
+      const factory = `${r}.${d.className}.${info.className}.FACTORY`
+      const made = `new ${behaviorOf(info)}(deps.${d.name}().${info.usecase.name}(), actor)`
+      const created = `new ${delegateOf(info)}(actor -> ${made})`
+      const one = `        .put(${factory}, () -> ${created})`
+      if (one.length <= MAX_WIDTH) {
+        lines.push(one)
+        continue
+      }
+      lines.push("        .put(", `            ${factory},`)
+      const lambda = `            () -> ${created})`
+      if (lambda.length <= MAX_WIDTH) {
+        lines.push(lambda)
+        continue
+      }
+      lines.push("            () ->", `                new ${delegateOf(info)}(`)
+      const inner = `                    actor -> ${made}))`
+      if (inner.length <= MAX_WIDTH) lines.push(inner)
+      else lines.push("                    actor ->", `                        ${made}))`)
+    }
+    lines.push("        .build();")
+  }
+  lines.push("  }", "}")
   return {
     path: `${asPath(pkg)}/${self}.java`,
     content: javaFile(generatedHead(contractFile), pkg, imports.lines(), lines),
@@ -2130,23 +1911,56 @@ function writeBehaviorDelegates(
 
 // ---- 手で書く層（骨組み） ----
 
+/** 権限で断られたときの行き先の、注釈の見出し（scaffold-java.md の 6.5） */
+const UNAUTHORIZED_HEADING =
+  "// 権限で断られたときの行き先（書くときは、メソッドを上書きして、ゴールを返す。書かなければ、行き先なし）:"
+
+/** 骨組みの注釈の、行き先のシーンの書き方（`<Usecase>.<コース>.<シーン>(…)`） */
+interface SceneRef {
+  readonly course: Course
+  readonly name: string
+  /** 値を受けるか（record に部品があるか） */
+  readonly hasFields: boolean
+}
+
+const sceneRefText = (scenes: string, ref: SceneRef): string =>
+  `new ${scenes}.${COURSE_INTERFACE[ref.course]}.${ref.name}(${ref.hasFields ? "…" : ""})`
+
 /**
- * 骨組みの、印の行の前に置く、進む先の注釈（scaffold-java.md の 6 節。TypeScript の雛形と同じ決まり）。字下げは、
- * メソッドの本文の分。行き先は、シーンの名前。値を受けるか（record に部品があるか）は、hasFields で引く。進む先が
- * 無ければ、空。注釈は、100 桁を超えても折らない
+ * 骨組みの、印の行の前に置く、進む先の注釈（scaffold-java.md の 6.5。TypeScript の雛形と同じ決まり）。進む先が無ければ、
+ * 空。注釈は、100 桁を超えても折らない
  */
 function nextSceneCommentLines(
+  indent: string,
   scenes: string,
-  nexts: readonly string[],
-  hasFields: (scene: string) => boolean
+  nexts: readonly SceneRef[]
 ): string[] {
   if (nexts.length === 0) return []
   return [
-    `    ${nextSceneHeading(nexts.length)}`,
-    ...nexts.map((to) => `    //   return just(new ${scenes}.${to}(${hasFields(to) ? "…" : ""}));`)
+    `${indent}${nextSceneHeading(nexts.length)}`,
+    ...nexts.map((to) => `${indent}//   return just(${sceneRefText(scenes, to)});`)
   ]
 }
 
+/** 骨組みの、匿名のクラスを並べた `new 型(…)`（中身は、行の塊。字下げは、欄の式の分） */
+function anonymousArgs(
+  indent: string,
+  head: string,
+  blocks: readonly { readonly type: string; readonly body: readonly string[] }[]
+): string[] {
+  const lines = [`${indent}${head}(`]
+  blocks.forEach((block, i) => {
+    const tail = i === blocks.length - 1 ? "});" : "},"
+    if (block.body.length === 0) {
+      lines.push(`${indent}    new ${block.type}() {${tail}`)
+    } else {
+      lines.push(`${indent}    new ${block.type}() {`, ...block.body, `${indent}    ${tail}`)
+    }
+  })
+  return lines
+}
+
+/** 骨組みの `<Usecase>Behavior`（手で書く層。scaffold-java.md の 6.5） */
 function writeBehaviorSkeleton(
   info: UsecaseInfo,
   directiveName: string,
@@ -2154,97 +1968,181 @@ function writeBehaviorSkeleton(
   sceneDecls: readonly SceneDecl[],
   nexts: SkeletonNexts | undefined
 ): string {
-  const { usecase, className } = info
+  const { usecase } = info
   const pkg = `${pkgs.behaviors}.${info.domain}`
-  const name = `${className}Behavior`
-  const imports = new Imports(pkg, new Set([name, `${className}BehaviorBase`, "Deps"]))
-  // 手書きのメソッドが受けるアクター（設定の actorType があれば、プロダクトの型）
+  const name = info.behaviorClass
+  const delegate = `${pkg}.${info.delegateClass}`
+  const fieldCourses = sceneFieldCourses(info)
+  const entryCourses = entryCoursesOf(info)
+  const imports = new Imports(pkg, new Set([name, "Deps"]), `${pkg}.${name}`)
+  // 手書きのクラスが受けるアクター（設定の actorType があれば、プロダクトの型）
   const actor = imports.use(pkgs.productActor ?? pkgs.rt("Actor"))
   const directive = imports.use(`${pkgs.usecases}.${directiveName}`)
   const scenes = imports.use(info.scenesFqn)
   const context = imports.use(pkgs.rt("Context"))
   const notImplemented = imports.use(pkgs.rt(JAVA_NOT_IMPLEMENTED))
   const ctx = `${context}<${scenes}, ${directive}>`
+  /** 名前から、行き先のシーン（コースは、定義の中で探す。言語をまたぐユースケースでは、名前は 1 つのコースにだけある） */
+  const refOf = (
+    scene: string,
+    course: Course = COURSES.find((c) => usecase.courses[c].some((s) => s.name === scene)) ??
+      "goals"
+  ): SceneRef => {
+    const found = findDecl(sceneDecls, course, scene)
+    return { course, name: scene, hasFields: found === undefined || found.decl.fields.length > 0 }
+  }
+  const notImplementedLines = (indent: string, text: string): string[] =>
+    wrapCall(indent, `throw new ${notImplemented}`, [javaString(text)], ";")
+  let usesJust = false
+  const comment = (indent: string, refs: readonly SceneRef[]): string[] => {
+    if (refs.length > 0) usesJust = true
+    return nextSceneCommentLines(indent, scenes, refs)
+  }
+
   const lines: string[] = [
     ...javadoc("", [
-      `${docText(info.title || className)}（${info.label}）の、バックエンドの振る舞い（手で書く所。骨組みから書き始める）。`,
-      "口の束を受けて作る。アクターは、シーンごとのメソッドの引数で受ける。"
+      `${docText(info.title || info.className)}（${info.label}）の、バックエンドの振る舞い（手で書く所。骨組みから書き始める）。`,
+      "口の束とアクターを受けて作る。欄（{@code endpoints}、{@code unauthorized}、{@code basics}、{@code alternatives}）の中に、",
+      "シーンの処理を書く。",
+      "",
+      "<p>注意: 欄の初期化は、コンストラクタの本体より先に走る。{@code deps} と {@code actor} は、メソッドの中で使う",
+      "（欄の初期化の式の中で、じかに読むと null）。"
     ]),
-    ...classHeader(`public final class ${name}`, `extends ${className}BehaviorBase`),
+    `public final class ${name} {`,
     "",
-    "  /** 口の束（振る舞いが使う口を、ここに足す） */",
+    "  /** この振る舞いが使う口 */",
     "  public record Deps() {}",
     "",
     "  private final Deps deps;",
+    `  private final ${actor} actor;`,
     "",
-    `  public ${name}(Deps deps) {`,
+    `  public ${name}(Deps deps, ${actor} actor) {`,
     "    this.deps = deps;",
+    "    this.actor = actor;",
     "  }"
   ]
-  const notImplementedLines = (text: string): string[] =>
-    wrapCall("    ", `throw new ${notImplemented}`, [javaString(text)], ";")
-  // 行き先のシーンが値を受けるか（record に部品があるか。中立の形に無いシーンは、受けるとして書く）
-  const hasFields = (scene: string): boolean => {
-    const found = sceneDecls.find((d) => d.decl.name === scene)
-    return found === undefined || found.decl.fields.length > 0
-  }
-  for (const entry of info.entries) {
+
+  if (entryCourses.length > 0) {
+    const endpoints = imports.use(`${delegate}.Endpoints`)
+    const blocks = entryCourses.map((course) => {
+      const body: string[] = []
+      info.entries
+        .filter((entry) => entry.course === course)
+        .forEach((entry, i) => {
+          if (i > 0) body.push("")
+          const reader = imports.use(
+            `${delegate}.Endpoints.${COURSE_INTERFACE[course]}.${readerClass(entry.scene)}`
+          )
+          body.push(
+            "            @Override",
+            ...methodHeader("            ", `public ${ctx} ${entry.scene}`, `${reader} raw`, ""),
+            // 入口は、入口のシーンそのものへ進む
+            ...comment("              ", [refOf(entry.scene, course)]),
+            ...notImplementedLines(
+              "              ",
+              entryMarkText(info.domain, usecase.name, course, entry.scene)
+            ),
+            "            }"
+          )
+        })
+      return { type: `${endpoints}.${COURSE_INTERFACE[course]}`, body }
+    })
     lines.push(
       "",
-      "  @Override",
-      ...methodHeader(
+      `  public final ${endpoints} endpoints =`,
+      ...anonymousArgs("      ", `new ${endpoints}`, blocks)
+    )
+
+    // 権限で断られたときの行き先の注釈: 入口のあるシーンのうち、authorizations の並びにあり、定義にゴールへの線があるもの
+    const unauthorized = imports.use(`${delegate}.Unauthorized`)
+    const granted = (course: SceneCourse, scene: string): boolean =>
+      Object.values(usecase.authorizations).some((grant) => (grant[course] ?? []).includes(scene))
+    const goalOrder = (scene: string): number =>
+      usecase.courses.goals.findIndex((goal) => goal.name === scene)
+    const listed = info.entries.flatMap((entry) => {
+      if (!granted(entry.course, entry.scene)) return []
+      const goals = (nexts?.(info.domain, usecase.name, entry.scene) ?? [])
+        .filter((to) => goalOrder(to) >= 0)
+        .sort((a, b) => goalOrder(a) - goalOrder(b))
+      return goals.length === 0 ? [] : [{ entry, goals }]
+    })
+    if (listed.length > 0) {
+      usesJust = true
+      const courses = new Set(listed.map(({ entry }) => entry.course))
+      lines.push("", `  ${UNAUTHORIZED_HEADING}`)
+      listed.forEach(({ entry, goals }, i) => {
+        if (i > 0) lines.push("  //")
+        if (courses.size > 1) lines.push(`  //   // ${entry.course}:`)
+        lines.push(
+          "  //   @Override",
+          `  //   public ${ctx} ${entry.scene}() {`,
+          ...(goals.length > 1 ? ["  //     // 行き先のゴール（どれか）:"] : []),
+          ...goals.map((goal) => `  //     return just(${sceneRefText(scenes, refOf(goal))});`),
+          "  //   }"
+        )
+      })
+    } else {
+      lines.push("")
+    }
+    lines.push(
+      ...assignment(
         "  ",
-        `protected ${ctx} ${entryMethod(entry.scene)}`,
-        `${readerClass(entry.scene)} raw, ${actor} actor`,
-        "throws Exception"
-      ),
-      // 入口は、入口のシーンそのものへ進む
-      ...nextSceneCommentLines(scenes, [entry.scene], hasFields),
-      ...notImplementedLines(entryMarkText(info.domain, usecase.name, entry.course, entry.scene)),
-      "  }"
+        `public final ${unauthorized} unauthorized`,
+        `new ${unauthorized}(${entryCourses
+          .map((course) => `new ${unauthorized}.${COURSE_INTERFACE[course]}() {}`)
+          .join(", ")})`
+      )
     )
   }
-  for (const course of ["basics", "alternatives"] as const) {
-    for (const scene of usecase.courses[course]) {
-      if (!info.backendScenes.has(scene.name)) continue
-      lines.push(
-        "",
-        "  @Override",
-        ...methodHeader(
-          "  ",
-          `protected ${ctx} ${scene.name}`,
-          `${scenes}.${scene.name} scene, ${actor} actor`,
-          "throws Exception"
+
+  for (const course of fieldCourses) {
+    const type = imports.use(`${delegate}.${COURSE_INTERFACE[course]}`)
+    const body: string[] = []
+    backendScenesIn(info, course).forEach((scene, i) => {
+      if (i > 0) body.push("")
+      const params = sceneParams(findDecl(sceneDecls, course, scene.name), scenes, imports, pkgs)
+      body.push(
+        "        @Override",
+        ...methodHeader("        ", `public ${ctx} ${scene.name}`, params.join(", "), ""),
+        ...comment(
+          "          ",
+          (nexts?.(info.domain, usecase.name, scene.name) ?? []).map((to) => refOf(to))
         ),
-        ...nextSceneCommentLines(
-          scenes,
-          nexts?.(info.domain, usecase.name, scene.name) ?? [],
-          hasFields
+        ...notImplementedLines(
+          "          ",
+          markText(info.domain, usecase.name, course, scene.name)
         ),
-        ...notImplementedLines(markText(info.domain, usecase.name, course, scene.name)),
-        "  }"
+        "        }"
       )
-    }
+    })
+    lines.push(
+      "",
+      `  public final ${type} ${course} =`,
+      `      new ${type}() {`,
+      ...body,
+      "      };"
+    )
   }
   lines.push("}")
-  return javaFile([], pkg, imports.lines(), lines)
+  const importLines = imports.lines()
+  const head = usesJust ? [`import static ${delegate}.just;`, "", ...importLines] : importLines
+  return javaFile([], pkg, head, lines)
 }
 
 /**
- * 試験の骨組み。振る舞いが、まだ書いていないこと（入口から流すと NotImplementedYet）を確かめる試験を 1 つ置く。振る舞いを
- * 書くと落ちるので、そのときに、本物の試験に書き換える（書いたのに、試験が骨組みのまま、を残さない）。入口がまだ無ければ、
- * 流せる所が無いことを、注釈で言う。骨組みの入口（`entry`）を、直に呼ぶ（実行の仕組みで流すと、投げずに失敗の結果で返る）
+ * 試験の骨組み。振る舞いが、まだ書いていないこと（初めの入口のメソッドを直に呼ぶと NotImplementedYet）を確かめる試験を
+ * 1 つ置く。振る舞いを書くと落ちるので、そのときに、本物の試験に書き換える（書いたのに、試験が骨組みのまま、を残さない）。
+ * 入口がまだ無ければ、流せる所が無いことを、注釈で言う。アクターは null（骨組みは、アクターに触る前に投げる）
  */
-function writeTestSkeleton(info: UsecaseInfo, directiveName: string, pkgs: Packages): string {
-  const { className } = info
+function writeTestSkeleton(info: UsecaseInfo, pkgs: Packages): string {
   const pkg = `${pkgs.behaviors}.${info.domain}`
-  const name = `${className}BehaviorTest`
-  const imports = new Imports(pkg, new Set([name, `${className}Behavior`]))
+  const name = `${info.behaviorClass}Test`
+  const behavior = info.behaviorClass
+  const imports = new Imports(pkg, new Set([name, behavior]))
   const test = imports.use("org.junit.jupiter.api.Test")
-  const behavior = `${className}Behavior`
   const lines: string[] = [
     ...javadoc("", [
-      `${docText(info.title || className)}（${info.label}）の振る舞いの試験（手で書く所。骨組みから書き始める）。`,
+      `${docText(info.title || info.className)}（${info.label}）の振る舞いの試験（手で書く所。骨組みから書き始める）。`,
       "Spring なしで、偽物の口を渡して、入口から流す。",
       "",
       `<p>今は、振る舞いが、まだ書いていない（{@code ${JAVA_NOT_IMPLEMENTED}}）ことだけを確かめる。振る舞いを書くと、この試験は落ちる。`,
@@ -2258,44 +2156,23 @@ function writeTestSkeleton(info: UsecaseInfo, directiveName: string, pkgs: Packa
   const first = info.entries[0]
   if (first === undefined) {
     lines.push("    // 入口が無い（流せる所が無い）")
-  } else if (pkgs.productActor !== undefined) {
-    // プロダクトのアクターの作り方を、道具は知らない。初めの入口のメソッドを、アクターを null にして直に呼ぶ（骨組みは、
-    // アクターに触る前に投げる）
+  } else {
+    const endpoints = imports.use(`${pkg}.${info.delegateClass}.Endpoints`)
     const notImplemented = imports.use(pkgs.rt(JAVA_NOT_IMPLEMENTED))
     const rawValues = imports.use(pkgs.rt("RawValues"))
     lines.push(
-      ...assignment("    ", "var behavior", `new ${behavior}(new ${behavior}.Deps())`),
+      ...assignment("    ", "var behavior", `new ${behavior}(new ${behavior}.Deps(), null)`),
       ...assignment(
         "    ",
         "var raw",
-        `new ${behavior}.${readerClass(first.scene)}(${rawValues}.empty())`
+        `new ${endpoints}.${COURSE_INTERFACE[first.course]}.${readerClass(first.scene)}(${rawValues}.empty())`
       ),
       ...wrapCall(
         "    ",
         "assertThatThrownBy",
-        [`() -> behavior.${entryMethod(first.scene)}(raw, null)`],
+        [`() -> behavior.endpoints.${first.course}.${first.scene}(raw)`],
         ""
       ),
-      `        .isInstanceOf(${notImplemented}.class);`
-    )
-  } else {
-    const actor = imports.use(pkgs.rt("Actor"))
-    const notImplemented = imports.use(pkgs.rt(JAVA_NOT_IMPLEMENTED))
-    const rawValues = imports.use(pkgs.rt("RawValues"))
-    const scenario = imports.use(pkgs.rt("Scenario"))
-    const scenes = imports.use(info.scenesFqn)
-    const directive = imports.use(`${pkgs.usecases}.${directiveName}`)
-    lines.push(
-      ...assignment("    ", "var behavior", `new ${behavior}(new ${behavior}.Deps())`),
-      `    var actor = new ${actor}() {};`,
-      ...assignment(
-        "    ",
-        "var scenario",
-        `new ${scenario}<${scenes}, ${directive}>(${javaString(info.domain)}, ${javaString(info.usecase.name)}, "test")`
-      ),
-      ...assignment("    ", "String course", javaString(first.course)),
-      ...assignment("    ", "String scene", javaString(first.scene)),
-      `    assertThatThrownBy(() -> behavior.entry(course, scene, ${rawValues}.empty(), actor, scenario))`,
       `        .isInstanceOf(${notImplemented}.class);`
     )
   }
@@ -2310,27 +2187,16 @@ function writeTestSkeleton(info: UsecaseInfo, directiveName: string, pkgs: Packa
 
 // ---- 入口 ----
 
-/** 振る舞いの枠のメソッドと重なる名前（シーンの名前に使えない） */
-const BASE_METHODS: readonly string[] = [
-  "next",
-  "entry",
-  "authorize",
-  "complete",
-  "just",
-  "withDirective",
-  "withStatus"
-]
-
 /**
- * 骨組みのシーンのメソッドに注釈で書く、進む先（scaffold-java.md の 6 節）。ドメイン、ユースケース、シーンの名前から、
+ * 骨組みのシーンのメソッドに注釈で書く、進む先（scaffold-java.md の 6.5）。ドメイン、ユースケース、シーンの名前から、
  * 行き先のシーンの名前（線の順）。中立の形は、進む先を持たないので、定義を読んだ所が渡す（nextScenes.ts の
- * scaffoldNextScenes）
+ * scaffoldNextScenes）。権限で断られたときの行き先の注釈も、これのゴールを使う
  */
 export type SkeletonNexts = (domain: string, usecase: string, scene: string) => readonly string[]
 
 /**
- * 中立の形から、Java の型と骨組みの中身を作る。書けない所があれば、全部を集めて返す。nexts を渡さなければ、骨組みの
- * シーンのメソッドに、進む先の注釈を書かない（道具が持つ層は、nexts で変わらない）
+ * 中立の形から、Java の型と骨組みの中身を作る。書けない所があれば、全部を集めて返す。nexts を渡さなければ、骨組みに、
+ * 進む先と、権限で断られたときの行き先の注釈を書かない（道具が持つ層は、nexts で変わらない）
  */
 export function writeJava(
   contract: SceneContract,
@@ -2347,62 +2213,43 @@ export function writeJava(
     files.push({ base, file: { ...file, usecase } })
   }
 
-  if (contract.actors === null) problems.add("actors", "アクターの種別と、権限の表が無い")
   const infos: UsecaseInfo[] = []
   for (const domain of contract.domains) {
     for (const usecase of domain.usecases) {
       if (usecase.frontendOnly) continue
       const label = `${domain.name}.${usecase.name}`
       const className = usecaseClass(usecase)
+      const holderClass = `${className}Usecase`
       // どちらの側のシーンかは、定義を読む所が決めて、中立の形に載せてある（ここでは、名前を読まない）
       const backendScenes = new Set(
         sceneCoursesOf(usecase)
           .filter(({ scene }) => scene.side === "backend")
-          .map(({ scene }) => scene.name)
+          .map(({ course, scene }) => sceneKey(course, scene.name))
       )
       const entries = usecase.endpoints?.entries ?? []
       for (const entry of entries) {
-        if (!backendScenes.has(entry.scene)) {
+        if (!backendScenes.has(sceneKey(entry.course, entry.scene))) {
           problems.add(
             `${label}.endpoints.${entry.scene}`,
             "入口が、バックエンドのシーン（side が backend）でない"
           )
         }
       }
-      for (const course of COURSES) {
-        for (const scene of usecase.courses[course]) {
-          if (BASE_METHODS.includes(scene.name)) {
-            problems.add(
-              `${label}.${course}.${scene.name}`,
-              "振る舞いの枠のメソッドと重なるシーンの名前"
-            )
-          }
-        }
-      }
       infos.push({
         domain: domain.name,
         usecase,
         className,
-        scenesFqn: `${pkgs.usecases}.${domain.name}.${className}`,
-        coursesClass: `${className}Courses`,
+        holderClass,
+        scenesFqn: `${pkgs.usecases}.${domain.name}.${holderClass}.${className}`,
+        authorizerClass: `${className}Authorizer`,
+        delegateClass: `${className}Delegate`,
+        behaviorClass: `${className}Behavior`,
         backendScenes,
         entries,
         title: titleOf(usecase.description),
         label
       })
     }
-  }
-  // R は、どのユースケースのシーンの型も読み込む。ドメインをまたいで同じ名前は、重なる
-  const byName = new Map<string, string>()
-  for (const info of infos) {
-    const earlier = byName.get(info.usecase.name)
-    if (earlier !== undefined) {
-      problems.add(
-        info.label,
-        `同じ名前のユースケースが ${earlier} にある（R が読み込むシーンの型 ${info.className} が重なる）`
-      )
-    }
-    byName.set(info.usecase.name, info.label)
   }
   const directiveName = contract.directive?.name
   if (infos.length > 0 && directiveName === undefined) {
@@ -2426,15 +2273,13 @@ export function writeJava(
       )
     })
 
+  const kinds = contract.actors.kinds.map((kind) => kind.name)
   const scenesByInfo = new Map(infos.map((info) => [info, sceneDeclsOf(info, builder, contract)]))
-  for (const info of infos) {
-    add(layout.domainGenerated, writeUsecase(info, scenesByInfo.get(info) ?? [], pkgs), info)
-    if (directiveName !== undefined) {
-      add(
-        layout.domainGenerated,
-        writeCourses(info, scenesByInfo.get(info) ?? [], directiveName, pkgs),
-        info
-      )
+  if (directiveName !== undefined) {
+    for (const info of infos) {
+      const decls = scenesByInfo.get(info) ?? []
+      add(layout.domainGenerated, writeUsecase(info, decls, directiveName, problems, pkgs), info)
+      add(layout.domainGenerated, writeAuthorizer(info, kinds, pkgs), info)
     }
   }
   let behaviorDelegates: FileBody | null = null
@@ -2442,9 +2287,6 @@ export function writeJava(
     const rDomains = rDomainsOf(infos, contract.domains)
     checkRNames(rDomains, directiveName, problems)
     add(layout.domainGenerated, writeR(rDomains, directiveName, pkgs, contractFile))
-    if (hasFrontendOnly(rDomains)) {
-      add(layout.domainGenerated, writeFrontendOnlyDelegate(directiveName, pkgs, contractFile))
-    }
     behaviorDelegates = writeBehaviorDelegates(rDomains, pkgs, contractFile)
   }
   const directive = writeDirective(contract, builder, problems, pkgs)
@@ -2452,27 +2294,22 @@ export function writeJava(
   for (const file of writeModels(contract, builder, problems, pkgs, contractFile)) {
     add(layout.domainGenerated, file)
   }
-  for (const file of writeActors(contract, pkgs)) add(layout.domainGenerated, file)
+  add(layout.domainGenerated, writeActors(contract, pkgs, contractFile))
   add(layout.domainGenerated, writeCatalog(contract, pkgs, contractFile))
   if (directiveName !== undefined) {
     for (const info of infos) {
+      const decls = scenesByInfo.get(info) ?? []
       add(
         layout.applicationGenerated,
-        writeBehaviorBase(info, directiveName, hasResponseWith, contract, problems, pkgs),
+        writeDelegate(info, decls, directiveName, hasResponseWith, contract, problems, pkgs),
         info
       )
       const dir = `${asPath(pkgs.behaviors)}/${info.domain}`
       add(
         layout.applicationMain,
         {
-          path: `${dir}/${info.className}Behavior.java`,
-          content: writeBehaviorSkeleton(
-            info,
-            directiveName,
-            pkgs,
-            scenesByInfo.get(info) ?? [],
-            nexts
-          ),
+          path: `${dir}/${info.behaviorClass}.java`,
+          content: writeBehaviorSkeleton(info, directiveName, pkgs, decls, nexts),
           kind: "skeleton"
         },
         info
@@ -2480,8 +2317,8 @@ export function writeJava(
       add(
         layout.applicationTest,
         {
-          path: `${dir}/${info.className}BehaviorTest.java`,
-          content: writeTestSkeleton(info, directiveName, pkgs),
+          path: `${dir}/${info.behaviorClass}Test.java`,
+          content: writeTestSkeleton(info, pkgs),
           kind: "skeleton"
         },
         info

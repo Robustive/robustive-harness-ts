@@ -308,30 +308,60 @@ describe("骨組みに、次のシーンを、注釈で書いておく（scaffol
     const { borrow, remind } = fresh()
     expect(borrow).toContain(
       [
-        "      入口の値_バックエンドは貸し出しを記録する raw, Actor actor) throws Exception {",
-        "    // 次のシーン:",
-        "    //   return just(new BorrowBook.バックエンドは貸し出しを記録する(…));",
-        '    throw new NotImplementedYet("lending.borrowBook.endpoints.basics.バックエンドは貸し出しを記録する");'
+        "                入口の値_バックエンドは貸し出しを記録する raw) {",
+        "              // 次のシーン:",
+        "              //   return just(new BorrowBook.Basics.バックエンドは貸し出しを記録する(…));",
+        '              throw new NotImplementedYet("lending.borrowBook.endpoints.basics.バックエンドは貸し出しを記録する");'
       ].join("\n")
     )
     expect(borrow).toContain(
       [
-        "      BorrowBook.バックエンドは貸し出しを記録する scene, Actor actor) throws Exception {",
-        "    // 次のシーン（条件を書いて、どれかへ進む）:",
-        "    //   return just(new BorrowBook.貸し出し中の場合_バックエンドは予約を受け付ける(…));",
-        "    //   return just(new BorrowBook.フロントエンドは貸し出しを表示する(…));",
-        '    throw new NotImplementedYet("lending.borrowBook.basics.バックエンドは貸し出しを記録する");'
+        "            BookId bookId, MemberId memberId) {",
+        "          // 次のシーン（条件を書いて、どれかへ進む）:",
+        "          //   return just(new BorrowBook.Alternatives.貸し出し中の場合_バックエンドは予約を受け付ける(…));",
+        "          //   return just(new BorrowBook.Goals.フロントエンドは貸し出しを表示する(…));",
+        '          throw new NotImplementedYet("lending.borrowBook.basics.バックエンドは貸し出しを記録する");'
       ].join("\n")
     )
     // アクターのシーン（入口がある）から出る、basics の並びの線も書く
     expect(remind).toContain(
       [
-        "      RemindOverdueLoans.サービスは延滞を確かめる scene, Actor actor) throws Exception {",
-        "    // 次のシーン（条件を書いて、どれかへ進む）:",
-        "    //   return just(new RemindOverdueLoans.バックエンドは督促を送る(…));",
-        "    //   return just(new RemindOverdueLoans.延滞が無い場合_バックエンドは確かめた日を記録する(…));",
-        '    throw new NotImplementedYet("lending.remindOverdueLoans.basics.サービスは延滞を確かめる");'
+        "        public Context<RemindOverdueLoans, ResponseDirective> サービスは延滞を確かめる(String checkedOn) {",
+        "          // 次のシーン（条件を書いて、どれかへ進む）:",
+        "          //   return just(new RemindOverdueLoans.Basics.バックエンドは督促を送る(…));",
+        "          //   return just(new RemindOverdueLoans.Alternatives.延滞が無い場合_バックエンドは確かめた日を記録する(…));",
+        '          throw new NotImplementedYet("lending.remindOverdueLoans.basics.サービスは延滞を確かめる");'
       ].join("\n")
+    )
+    // 注釈の just を、static に読み込む
+    expect(borrow).toContain(
+      "import static example.library.application.behaviors.lending.BorrowBookDelegate.just;\n"
+    )
+  })
+
+  it("権限で断られたときの行き先の注釈: 入口のあるシーンのうち、authorizations の並びにあり、ゴールへの線があるもの", () => {
+    const { borrow, remind } = fresh()
+    expect(borrow).toContain(
+      [
+        "  // 権限で断られたときの行き先（書くときは、メソッドを上書きして、ゴールを返す。書かなければ、行き先なし）:",
+        "  //   @Override",
+        "  //   public Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する() {",
+        "  //     return just(new BorrowBook.Goals.フロントエンドは貸し出しを表示する(…));",
+        "  //   }",
+        "  public final Unauthorized unauthorized = new Unauthorized(new Unauthorized.Basics() {});"
+      ].join("\n")
+    )
+    // 入口のシーンから、ゴールへ直に進まない: 注釈は書かない（欄は書く）
+    expect(remind).not.toContain("権限で断られたときの行き先")
+    expect(remind).toContain(
+      "\n\n  public final Unauthorized unauthorized = new Unauthorized(new Unauthorized.Basics() {});\n"
+    )
+  })
+
+  it("骨組みのクラスの javadoc に、欄の初期化の注意を書く", () => {
+    const { borrow } = fresh()
+    expect(borrow).toContain(
+      " * <p>注意: 欄の初期化は、コンストラクタの本体より先に走る。{@code deps} と {@code actor} は、メソッドの中で使う\n * （欄の初期化の式の中で、じかに読むと null）。\n"
     )
   })
 
@@ -432,7 +462,7 @@ describe("シーンが動く側（名前の主語。SPEC 8.7 節）", () => {
     expect(scaffold(d).code).toBe(0)
   })
 
-  it("アクター（ユーザ のほか）のシーンに入口があれば、バックエンドで動く（抽象メソッドと、入口の値の読み手が出る）", () => {
+  it("アクター（ユーザ のほか）のシーンに入口があれば、バックエンドで動く（欄のメソッドと、入口の値の読み手が出る）", () => {
     const contract = parseContract(readFileSync(join(EXAMPLE, "contract/scenes.json"), "utf8"))
     const remind = contract.domains[1]!.usecases[1]!
     if (remind.frontendOnly) throw new Error("言語をまたぐはず")
@@ -441,16 +471,16 @@ describe("シーンが動く側（名前の主語。SPEC 8.7 節）", () => {
       ["バックエンドは督促を送る", "backend"]
     ])
     expect(remind.endpoints?.entries.map((e) => e.scene)).toEqual(["サービスは延滞を確かめる"])
-    const base = readFileSync(
-      join(EXAMPLE, GEN_APP, "lending/RemindOverdueLoansBehaviorBase.java"),
+    const delegate = readFileSync(
+      join(EXAMPLE, GEN_APP, "lending/RemindOverdueLoansDelegate.java"),
       "utf8"
     )
-    expect(base).toContain(
-      "protected abstract Context<RemindOverdueLoans, ResponseDirective> サービスは延滞を確かめる("
+    expect(delegate).toContain(
+      "    Context<RemindOverdueLoans, ResponseDirective> サービスは延滞を確かめる(String checkedOn)"
     )
-    expect(base).toContain("public static final class 入口の値_サービスは延滞を確かめる {")
-    expect(base).toContain(
-      "case RemindOverdueLoans.サービスは延滞を確かめる s -> サービスは延滞を確かめる(s, actor);"
+    expect(delegate).toContain("      final class 入口の値_サービスは延滞を確かめる {")
+    expect(delegate).toContain(
+      "      case RemindOverdueLoans.Basics.サービスは延滞を確かめる s -> of(actor).basics.サービスは延滞を確かめる(s.checkedOn());"
     )
   })
 
@@ -470,9 +500,10 @@ describe("シーンが動く側（名前の主語。SPEC 8.7 節）", () => {
       ["サービスは本を返す", "frontend"],
       ["バックエンドは返却を記録する", "backend"]
     ])
-    const base = readFileSync(join(d, GEN_APP, "lending/ReturnBookBehaviorBase.java"), "utf8")
-    expect(base).not.toContain(
-      "protected abstract Context<ReturnBook, ResponseDirective> サービスは本を返す("
+    const delegate = readFileSync(join(d, GEN_APP, "lending/ReturnBookDelegate.java"), "utf8")
+    expect(delegate).not.toContain("Context<ReturnBook, ResponseDirective> サービスは本を返す(")
+    expect(delegate).toContain(
+      "      case ReturnBook.Basics.サービスは本を返す s ->\n          throw new ShouldNotRunHere(Usecase.pathOf(DOMAIN, USECASE, s));\n"
     )
   })
 
@@ -563,401 +594,521 @@ describe("シーンが動く側（名前の主語。SPEC 8.7 節）", () => {
       "    /** @frontend */\n    バックエンドは返却を記録する:"
     )
     expect(scaffold(d).code).toBe(0)
-    const base = readFileSync(join(d, GEN_APP, "lending/ReturnBookBehaviorBase.java"), "utf8")
-    expect(base).toContain(
-      "protected abstract Context<ReturnBook, ResponseDirective> バックエンドは返却を記録する("
+    const delegate = readFileSync(join(d, GEN_APP, "lending/ReturnBookDelegate.java"), "utf8")
+    expect(delegate).toContain(
+      "    Context<ReturnBook, ResponseDirective> バックエンドは返却を記録する(BookId bookId) throws Exception;"
     )
   })
 
-  it("入口がまだ無いユースケース: 抽象メソッドと骨組みは作る。入口の値の読み手と、入口のメソッドは無い", () => {
-    const base = readFileSync(join(EXAMPLE, GEN_APP, "lending/ReturnBookBehaviorBase.java"), "utf8")
-    expect(base).not.toContain("入口の値_")
-    expect(base).not.toContain("入口_")
-    expect(base).toContain(
-      "    throw new SceneNotFound(\n        Usecase.entryPathOf(scenario.domain(), scenario.usecase(), course, sceneName));\n"
-    )
-    // R と Delegates には、入口の有無に関わらず、言語をまたぐユースケースの全部が載る。フロントの中だけのものは、R だけ
+  it("入口がまだ無いユースケース: 欄のメソッドと骨組みは作る。入口の値の読み手、入口と権限の行き先の欄は無い", () => {
+    const delegate = readFileSync(join(EXAMPLE, GEN_APP, "lending/ReturnBookDelegate.java"), "utf8")
+    expect(delegate).not.toContain("入口の値_")
+    expect(delegate).not.toContain("class Endpoints")
+    expect(delegate).not.toContain("class Unauthorized")
+    // validateEntry と unauthorized は、書かない（実行の仕組みの既定が、無いシーン、行き先なしにする）
+    expect(delegate).not.toContain("validateEntry")
+    expect(delegate).not.toContain(" unauthorized(")
+    // R と FACTORIES には、入口の有無に関わらず、言語をまたぐユースケースの全部が載る。フロントの中だけのものは、載らない
     const r = readFileSync(join(EXAMPLE, GEN_DOMAIN, "usecases/R.java"), "utf8")
-    expect(r).toContain(
-      `            case "returnBook" ->\n                Optional.of(\n                    this.lending.returnBookFactory\n`
-    )
-    expect(r).toContain("public final ReturnBookCourses returnBook;")
-    expect(r).not.toContain("SearchBooksCourses")
-    expect(r).not.toContain("searchBooks()")
+    expect(r).toContain("Lending.ReturnBook.FACTORY")
+    expect(r).not.toContain("SearchBooks")
+    expect(r).not.toContain("Catalog")
     const skeleton = readFileSync(join(EXAMPLE, MAIN, "lending/ReturnBookBehavior.java"), "utf8")
     expect(skeleton).toContain(
       `throw new NotImplementedYet("lending.returnBook.basics.バックエンドは返却を記録する");`
     )
-    expect(skeleton).toContain("public ReturnBookBehavior(Deps deps) {")
-    // 入口のあるユースケースは、読み手と登録がある
-    const borrow = readFileSync(
-      join(EXAMPLE, GEN_APP, "lending/BorrowBookBehaviorBase.java"),
-      "utf8"
-    )
-    expect(borrow).toContain(
-      "public static final class 入口の値_バックエンドは貸し出しを記録する {"
-    )
+    expect(skeleton).toContain("public ReturnBookBehavior(Deps deps, Actor actor) {")
+    expect(skeleton).not.toContain("public final Endpoints")
+    expect(skeleton).not.toContain("public final Unauthorized")
+    // 入口のあるユースケースは、読み手がある
+    const borrow = readFileSync(join(EXAMPLE, GEN_APP, "lending/BorrowBookDelegate.java"), "utf8")
+    expect(borrow).toContain("      final class 入口の値_バックエンドは貸し出しを記録する {")
   })
 })
 
-describe("R の型の付いた usecaseFrom（SPEC 8.7 節）", () => {
-  const r = (): string => readFileSync(join(EXAMPLE, GEN_DOMAIN, "usecases/R.java"), "utf8")
+/** 生成物の置き場（writeJava をじかに呼ぶ試験） */
+const TARGET = {
+  layout: {
+    domainGenerated: "g/domain",
+    applicationGenerated: "g/application",
+    applicationMain: "main",
+    applicationTest: "test"
+  },
+  basePackage: "example.library",
+  runtimePackage: "io.github.robustive",
+  contractFile: "contract/scenes.json"
+}
+const BEHAVIOR_DIR = "example/library/application/behaviors/lending"
 
-  it("名前で振り分け、見つかったユースケースの Supplier だけを呼んで set する。終わりは case null, default で空", () => {
-    const text = r()
+/** 見本の中立の形から、writeJava で作ったもの（道 → 中身） */
+function exampleFilesWith(actorType?: string): Map<string, string> {
+  const contract = parseContract(readFileSync(join(EXAMPLE, "contract/scenes.json"), "utf8"))
+  const result = writeJava(contract, actorType === undefined ? TARGET : { ...TARGET, actorType })
+  if (!result.ok) throw new Error(result.problems.join("\n"))
+  return new Map(result.files.map((f) => [f.path, f.content]))
+}
+
+describe("シーンの型と FACTORY、R（scaffold-java.md の 6.1、6.3）", () => {
+  it("入れ物 <Usecase>Usecase の中に、ユースケースの sealed interface、FACTORY、コースの interface、シーンの record と static な口", () => {
+    const text = readFileSync(
+      join(EXAMPLE, GEN_DOMAIN, "usecases/lending/BorrowBookUsecase.java"),
+      "utf8"
+    )
+    expect(text).toContain("public interface BorrowBookUsecase {\n")
+    expect(text).toContain("  sealed interface BorrowBook extends Scenes {\n")
     expect(text).toContain(
       [
-        "  public Optional<Usecase<?, ResponseDirective>> usecaseFrom(",
-        "      String domain,",
-        "      String usecase,",
-        "      String course,",
-        "      String sceneName,",
-        "      RawValues raw,",
-        "      Delegates delegates) {",
-        '    Objects.requireNonNull(delegates, "delegates");',
-        "    return switch (domain) {",
-        '      case "catalog" ->',
-        "          switch (usecase) {",
-        '            case "searchBooks" ->',
-        "                Optional.of(",
-        "                    this.catalog.searchBooksFactory",
-        "                        .usecaseFrom(course, sceneName, raw)",
-        "                        .set(new FrontendOnlyDelegate()));",
-        "            case null, default -> Optional.empty();",
-        "          };",
-        '      case "lending" ->',
-        "          switch (usecase) {",
-        '            case "borrowBook" ->',
-        "                Optional.of(",
-        "                    this.lending.borrowBookFactory",
-        "                        .usecaseFrom(course, sceneName, raw)",
-        "                        .set(delegates.lending().borrowBook().get()));"
+        "    UsecaseFactory<BorrowBook, ResponseDirective> FACTORY =",
+        '        UsecaseFactory.of("lending", "borrowBook", BorrowBookAuthorizer::canAuthorize);'
+      ].join("\n")
+    )
+    expect(text).toContain("    sealed interface Basics extends BorrowBook, Scenes.Basic {\n")
+    expect(text).toContain(
+      "    sealed interface Alternatives extends BorrowBook, Scenes.Alternative {\n"
+    )
+    expect(text).toContain("    sealed interface Goals extends BorrowBook, Scenes.Goal {\n")
+    expect(text).toContain(
+      "      record バックエンドは貸し出しを記録する(BookId bookId, MemberId memberId) implements Basics {}\n"
+    )
+    // フロントのシーンにも、goals にも、口を置く
+    expect(text).toContain(
+      [
+        "      static Usecase<BorrowBook, ResponseDirective> ユーザは本を借りる(BookId bookId) {",
+        "        return FACTORY.create(new ユーザは本を借りる(bookId));",
+        "      }"
       ].join("\n")
     )
     expect(text).toContain(
+      "      static Usecase<BorrowBook, ResponseDirective> フロントエンドは貸し出しを表示する(Loan loan) {\n"
+    )
+    // 前の形（コースの型、Scene）は無い
+    expect(text).not.toContain("Courses")
+    expect(text).not.toContain("import io.github.robustive.Scene;")
+  })
+
+  it("R は、ドメインごとの interface（入れ物を継ぐ）と FACTORIES。インスタンスを作らない。前の形は無い", () => {
+    const text = readFileSync(join(EXAMPLE, GEN_DOMAIN, "usecases/R.java"), "utf8")
+    expect(text).toContain(
       [
-        "            case null, default -> Optional.empty();",
+        "public final class R {",
+        "  private R() {}",
+        "",
+        "  /** ドメイン lending */",
+        "  public interface Lending",
+        "      extends BorrowBookUsecase, RemindOverdueLoansUsecase, ReturnBookUsecase {}",
+        "",
+        "  /** {@code FACTORY} の一覧（外から来た名前で引く） */",
+        "  public static final UsecaseFactoryMap<ResponseDirective> FACTORIES =",
+        "      UsecaseFactoryMap.of(",
+        "          Lending.BorrowBook.FACTORY,",
+        "          Lending.RemindOverdueLoans.FACTORY,",
+        "          Lending.ReturnBook.FACTORY);",
+        "}"
+      ].join("\n")
+    )
+    for (const old of ["Requirements", "Delegates", "usecaseFrom", "Robustive", "register"]) {
+      expect(text).not.toContain(old)
+    }
+  })
+
+  it("前の形のファイル（シーンの型、コースの型、振る舞いの枠、FrontendOnlyDelegate、UsecaseAuthorization）は、作らない", () => {
+    const paths = [...exampleFilesWith().keys()]
+    for (const old of [
+      "BorrowBook.java",
+      "BorrowBookCourses.java",
+      "BorrowBookBehaviorBase.java",
+      "FrontendOnlyDelegate.java",
+      "UsecaseAuthorization.java"
+    ]) {
+      expect(paths.some((p) => p.endsWith(`/${old}`))).toBe(false)
+    }
+  })
+
+  it("ドメインをまたいで、同じ名前のユースケースがあっても、作れる（R.<ドメイン>.<Usecase> でたどれる）", () => {
+    const contract = JSON.parse(readFileSync(join(EXAMPLE, "contract/scenes.json"), "utf8"))
+    const borrow = contract.domains[1].usecases[0]
+    contract.domains[0].usecases.push(structuredClone(borrow))
+    const result = writeJava(parseContract(JSON.stringify(contract)), TARGET)
+    if (!result.ok) throw new Error(result.problems.join("\n"))
+    const r = result.files.find((f) => f.path.endsWith("/usecases/R.java"))?.content ?? ""
+    expect(r).toContain("import example.library.domain.usecases.catalog.BorrowBookUsecase;\n")
+    expect(r).toContain(
+      "  public interface Lending\n      extends example.library.domain.usecases.lending.BorrowBookUsecase,"
+    )
+    expect(r).toContain("Catalog.BorrowBook.FACTORY")
+    expect(r).toContain("Lending.BorrowBook.FACTORY")
+  })
+})
+
+describe("始めてよいかを確かめる関数と、アクターの種別（scaffold-java.md の 6.2）", () => {
+  it("種別ごとに、並びのコースとシーンの名前。並びに無い種別は false。default を書かない", () => {
+    const text = readFileSync(
+      join(EXAMPLE, GEN_DOMAIN, "usecases/lending/BorrowBookAuthorizer.java"),
+      "utf8"
+    )
+    expect(text).toContain(
+      [
+        "  public static boolean canAuthorize(Actor actor, String course, String sceneName) {",
+        "    if (!(actor.kind() instanceof ActorKind kind)) {",
+        "      return false;",
+        "    }",
+        "    return switch (kind) {",
+        "      case member ->",
+        '          switch (course + "/" + sceneName) {',
+        '            case "basics/ユーザは本を借りる", "basics/バックエンドは貸し出しを記録する" -> true;',
+        "            default -> false;",
         "          };",
-        "      case null, default -> Optional.empty();",
+        "      case librarian ->",
+        '          switch (course + "/" + sceneName) {',
+        '            case "basics/ユーザは本を借りる", "basics/バックエンドは貸し出しを記録する" -> true;',
+        "            default -> false;",
+        "          };",
+        "      case nobody, scheduler -> false;",
         "    };",
         "  }"
       ].join("\n")
     )
-    // 未検査のキャストと @SuppressWarnings は、書かない
-    expect(text).not.toContain("@SuppressWarnings")
-    expect(text).not.toContain("(Usecase<")
   })
 
-  it("R.Delegates は、部品を持つ record だけ（何も実装しない。delegateFor が無い）", () => {
-    const text = r()
-    expect(text).toContain("  public record Delegates(Lending lending) {\n")
-    expect(text).not.toContain("DelegateProvider")
-    expect(text).not.toContain("delegateFor")
-    expect(text).not.toContain("@Override")
-    expect(text).not.toContain("IllegalStateException")
-    expect(text).toContain("import io.github.robustive.RawValues;\n")
-    expect(text).toContain("import io.github.robustive.Usecase;\n")
-    expect(text).toContain("import java.util.Optional;\n")
-    // UsecaseFactory は、Robustive から継ぐ入れ子の型（読み込まない）
-    expect(text).not.toContain("import io.github.robustive.UsecaseFactory;")
-  })
-
-  it("ドメインのクラスは、register の結果を private final のフィールドに持ち、コースの型にも同じものを渡す", () => {
-    const text = r()
+  it("ActorKind は、全部のユースケースの authorizations の鍵を、定義の順に、初めて出た順で集めたもの", () => {
+    const text = readFileSync(join(EXAMPLE, GEN_DOMAIN, "actors/ActorKind.java"), "utf8")
     expect(text).toContain(
-      "    private final UsecaseFactory<BorrowBook, ResponseDirective> borrowBookFactory;\n"
+      "public enum ActorKind {\n  nobody,\n  member,\n  librarian,\n  scheduler\n}\n"
     )
-    expect(text).toContain(
-      [
-        '      this.borrowBookFactory = register("lending", "borrowBook", requirements.borrowBook());',
-        "      this.borrowBook = new BorrowBookCourses(this.borrowBookFactory);"
-      ].join("\n")
-    )
-    expect(text).toContain(
-      [
-        "      this.remindOverdueLoansFactory =",
-        '          register("lending", "remindOverdueLoans", requirements.remindOverdueLoans());',
-        "      this.remindOverdueLoans = new RemindOverdueLoansCourses(this.remindOverdueLoansFactory);"
-      ].join("\n")
-    )
-  })
-})
-
-describe("フロントの中だけのユースケースも、R に載せる（SPEC 8.7 節）", () => {
-  const r = (): string => readFileSync(join(EXAMPLE, GEN_DOMAIN, "usecases/R.java"), "utf8")
-
-  it("ドメインのクラスに、register の結果だけを持つ（素の Scenario、シーンの型は Scene）。コースの型のフィールドは無い", () => {
-    const text = r()
-    expect(text).toContain("import io.github.robustive.Scene;\n")
-    expect(text).toContain(
-      [
-        "  /** ドメイン catalog */",
-        "  public final class Catalog {",
-        "",
-        "    /** catalog.searchBooks の {@code register} の結果（フロントの中だけ。{@code usecaseFrom} が使う） */",
-        "    private final UsecaseFactory<Scene, ResponseDirective> searchBooksFactory;",
-        "",
-        "    private Catalog() {",
-        '      this.searchBooksFactory = register("catalog", "searchBooks", Scenario::new);',
-        "    }",
-        "  }"
-      ].join("\n")
-    )
-    // ドメインのフィールドは、定義の順（catalog が先）
-    expect(text).toContain(
-      "  /** ドメイン catalog */\n  public final Catalog catalog;\n\n  /** ドメイン lending */\n  public final Lending lending;\n"
-    )
-    expect(text).toContain(
-      "    this.catalog = new Catalog();\n    this.lending = new Lending(requirements.lending());\n"
-    )
-  })
-
-  it("R.Requirements と R.Delegates に、欄は置かない（フロントの中だけしか無いドメインは、部品を持たない）", () => {
-    const text = r()
-    expect(text).toContain("  public record Requirements(Lending lending) {\n")
-    expect(text).toContain("  public record Delegates(Lending lending) {\n")
-    expect(text).not.toContain("record Catalog")
-    expect(text).not.toContain("withCatalog")
-    expect(text).not.toContain("withSearchBooks")
-    expect(text).not.toContain("delegates.catalog()")
-  })
-
-  it("FrontendOnlyDelegate は、権限の表だけを確かめ、next は IllegalStateException。entry は書かない", () => {
-    const text = readFileSync(
-      join(EXAMPLE, GEN_DOMAIN, "usecases/FrontendOnlyDelegate.java"),
-      "utf8"
-    )
-    expect(text).toContain("package example.library.domain.usecases;\n")
-    expect(text).toContain(
-      "public final class FrontendOnlyDelegate implements ScenarioDelegate<Scene, ResponseDirective> {\n"
-    )
-    expect(text).toContain(
-      [
-        "  @Override",
-        "  public boolean authorize(Actor actor, String domain, String usecase) {",
-        "    return actor.isAuthorizedTo(domain, usecase);",
-        "  }"
-      ].join("\n")
-    )
-    expect(text).toContain(
-      [
-        "  @Override",
-        "  public Context<Scene, ResponseDirective> next(",
-        "      Context<Scene, ResponseDirective> to,",
-        "      Actor actor,",
-        "      Scenario<Scene, ResponseDirective> scenario) {",
-        "    throw new IllegalStateException(",
-        '        "フロントの中だけのユースケースは、流さない: "',
-        "            + Usecase.pathOf(scenario.domain(), scenario.usecase(), to.scene()));",
-        "  }"
-      ].join("\n")
-    )
-    expect(text).not.toContain(" entry(")
-    expect(text).not.toContain("complete(")
-  })
-
-  it("フロントの中だけのユースケースが無ければ、FrontendOnlyDelegate を作らない（生成のフォルダに残っていれば、消す）", () => {
-    const d = setup()
-    expect(scaffold(d).code).toBe(0)
-    const delegate = join(d, GEN_DOMAIN, "usecases/FrontendOnlyDelegate.java")
-    expect(existsSync(delegate)).toBe(true)
-    // searchBooks に、バックエンドのシーンを置く（言語をまたぐユースケースになる）
-    edit(
-      join(d, USECASES, "catalog/searchBooks.ts"),
-      "フロントエンドは手元の目録を絞り込む",
-      "バックエンドは手元の目録を絞り込む"
-    )
-    edit(
-      join(d, BEHAVIORS, "catalog/searchBooks.behavior.ts"),
-      /フロントエンドは手元の目録を絞り込む/g,
-      "バックエンドは手元の目録を絞り込む"
-    )
-    const again = scaffold(d)
-    expect(again.code).toBe(0)
-    expect(again.out).toContain(
-      `  [delete]: ${shown(d, `${GEN_DOMAIN}/usecases/FrontendOnlyDelegate.java`)}\n`
-    )
-    expect(existsSync(delegate)).toBe(false)
-    const text = readFileSync(join(d, GEN_DOMAIN, "usecases/R.java"), "utf8")
-    expect(text).not.toContain("FrontendOnlyDelegate")
-    expect(text).not.toContain("import io.github.robustive.Scene;")
-    expect(text).toContain("  public record Delegates(Catalog catalog, Lending lending) {\n")
-  })
-})
-
-describe("振る舞いの枠のアクター（authorize は final。設定の code.java.actorType。SPEC 8.7 節）", () => {
-  const target = (actorType?: string) => ({
-    layout: {
-      domainGenerated: "g/domain",
-      applicationGenerated: "g/application",
-      applicationMain: "main",
-      applicationTest: "test"
-    },
-    basePackage: "example.library",
-    runtimePackage: "io.github.robustive",
-    contractFile: "contract/scenes.json",
-    ...(actorType === undefined ? {} : { actorType })
-  })
-  const BEHAVIOR_DIR = "example/library/application/behaviors/lending"
-  const filesWith = (actorType?: string): Map<string, string> => {
     const contract = parseContract(readFileSync(join(EXAMPLE, "contract/scenes.json"), "utf8"))
-    const result = writeJava(contract, target(actorType))
-    if (!result.ok) throw new Error(result.problems.join("\n"))
-    return new Map(result.files.map((f) => [f.path, f.content]))
-  }
+    expect(contract.actors).toEqual({
+      kinds: [{ name: "nobody" }, { name: "member" }, { name: "librarian" }, { name: "scheduler" }]
+    })
+    // フロントの中だけのユースケースにも、authorizations を載せる
+    expect(contract.domains[0]!.usecases[0]!.authorizations).toEqual({
+      nobody: { basics: ["ユーザは本を探す"] },
+      member: { basics: ["ユーザは本を探す"] },
+      librarian: { basics: ["ユーザは本を探す"] }
+    })
+  })
+})
 
-  it("authorize は final（書き換えて、権限の確かめを外せない）", () => {
+describe("振る舞いをつなぐクラス <Usecase>Delegate（scaffold-java.md の 6.4）", () => {
+  it("4 つの欄の型、手書きの持ち方（volatile）、next・validateEntry・unauthorized の振り分け。authorize と complete は書かない", () => {
+    const text = readFileSync(join(EXAMPLE, GEN_APP, "lending/BorrowBookDelegate.java"), "utf8")
+    expect(text).toContain(
+      "public final class BorrowBookDelegate implements ScenarioDelegate<BorrowBook, ResponseDirective> {\n"
+    )
+    expect(text).toContain(
+      [
+        "  public interface Basics {",
+        "    /** basics: バックエンドは貸し出しを記録する */",
+        "    Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する(BookId bookId, MemberId memberId)",
+        "        throws Exception;",
+        "  }"
+      ].join("\n")
+    )
+    expect(text).toContain("  public static final class Endpoints {\n")
+    expect(text).toContain("  public static final class Unauthorized {\n")
+    expect(text).toContain(
+      [
+        "      default Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する() throws Exception {",
+        "        return null;",
+        "      }"
+      ].join("\n")
+    )
+    expect(text).toContain("  private volatile Held held;\n")
+    expect(text).toContain(
+      [
+        "  private BorrowBookBehavior of(Actor actor) {",
+        "    Held current = held;",
+        "    if (current == null || current.actor() != actor) {",
+        '      current = new Held(actor, Objects.requireNonNull(create.apply(actor), "behavior"));',
+        "      held = current;",
+        "    }",
+        "    return current.behavior();",
+        "  }"
+      ].join("\n")
+    )
+    expect(text).toContain(
+      [
+        "      case BorrowBook.Basics.ユーザは本を借りる s ->",
+        "          throw new ShouldNotRunHere(Usecase.pathOf(DOMAIN, USECASE, s));",
+        "      case BorrowBook.Basics.バックエンドは貸し出しを記録する s ->",
+        "          of(actor).basics.バックエンドは貸し出しを記録する(s.bookId(), s.memberId());"
+      ].join("\n")
+    )
+    expect(text).toContain(
+      [
+        '      case "basics/バックエンドは貸し出しを記録する" ->',
+        "          of(actor).endpoints.basics.バックエンドは貸し出しを記録する(",
+        "              new Endpoints.Basics.入口の値_バックエンドは貸し出しを記録する(raw));",
+        "      default -> throw new SceneNotFound(Usecase.entryPathOf(DOMAIN, USECASE, course, sceneName));"
+      ].join("\n")
+    )
+    expect(text).toContain(
+      '      case "basics/バックエンドは貸し出しを記録する" -> of(actor).unauthorized.basics.バックエンドは貸し出しを記録する();\n      default -> null;\n'
+    )
+    expect(text).toContain(
+      "  public static Context<BorrowBook, ResponseDirective> just(BorrowBook scene) {\n"
+    )
+    expect(text).toContain("  public static Context<BorrowBook, ResponseDirective> withStatus(\n")
+    expect(text).not.toContain("authorize(")
+    expect(text).not.toContain("complete(")
+    // 入口の値の読み手は、パッケージの中から作れる
+    expect(text).toContain("        入口の値_バックエンドは貸し出しを記録する(RawValues raw) {\n")
+  })
+
+  it("actorType を書かなければ、見本と 1 バイトも違わない", () => {
+    const files = exampleFilesWith()
     for (const name of ["BorrowBook", "ReturnBook", "RemindOverdueLoans"]) {
-      const base = readFileSync(join(EXAMPLE, GEN_APP, `lending/${name}BehaviorBase.java`), "utf8")
-      expect(base).toContain(
-        "  @Override\n  public final boolean authorize(Actor actor, String domain, String usecase) {\n    return actor.isAuthorizedTo(domain, usecase);\n"
+      expect(files.get(`g/application/${BEHAVIOR_DIR}/${name}Delegate.java`)).toBe(
+        readFileSync(join(EXAMPLE, GEN_APP, `lending/${name}Delegate.java`), "utf8")
       )
     }
   })
 
-  it("書かなければ、アクターは実行の仕組みの Actor のまま（productActor は無い）", () => {
-    const files = filesWith()
-    const base = files.get(`g/application/${BEHAVIOR_DIR}/BorrowBookBehaviorBase.java`) ?? ""
-    expect(base).toContain("import io.github.robustive.Actor;\n")
-    expect(base).not.toContain("productActor")
-    expect(base).toContain(
-      "    private 入口の値_バックエンドは貸し出しを記録する(RawValues raw) {\n"
+  it("actorType の終わりの名前が Actor なら、プロダクトの型を読み込み、実行の仕組みの Actor を完全な名前で書く。of が狭める", () => {
+    const files = exampleFilesWith("example.library.domain.actors.Actor")
+    const delegate = files.get(`g/application/${BEHAVIOR_DIR}/BorrowBookDelegate.java`) ?? ""
+    expect(delegate).toContain("import example.library.domain.actors.Actor;\n")
+    expect(delegate).not.toContain("import io.github.robustive.Actor;")
+    expect(delegate).toContain(
+      "  private record Held(Actor actor, BorrowBookBehavior behavior) {}\n"
     )
-    // 見本（書かない）と、1 バイトも違わない
-    expect(base).toBe(
-      readFileSync(join(EXAMPLE, GEN_APP, "lending/BorrowBookBehaviorBase.java"), "utf8")
+    expect(delegate).toContain(
+      "  public BorrowBookDelegate(Function<Actor, BorrowBookBehavior> create) {\n"
     )
-  })
-
-  it("終わりの名前が Actor なら、プロダクトの型を読み込み、実行の仕組みの Actor を完全な名前で書く", () => {
-    const files = filesWith("example.library.domain.actors.Actor")
-    const base = files.get(`g/application/${BEHAVIOR_DIR}/BorrowBookBehaviorBase.java`) ?? ""
-    expect(base).toContain("import example.library.domain.actors.Actor;\n")
-    expect(base).not.toContain("import io.github.robustive.Actor;")
-    expect(base).toContain(
-      "  public final boolean authorize(io.github.robustive.Actor actor, String domain, String usecase) {\n"
-    )
-    expect(base).toContain("バックエンドは貸し出しを記録する(\n")
-    expect(base).toContain(
-      "入口の値_バックエンドは貸し出しを記録する raw, Actor actor) throws Exception;"
-    )
-    expect(base).toContain(
-      "BorrowBook.バックエンドは貸し出しを記録する scene, Actor actor) throws Exception;"
-    )
-    expect(base).toContain("io.github.robustive.Actor actor,")
-    expect(base).toContain("(s, productActor(actor));")
-    expect(base).toContain("(raw), productActor(actor));")
-    expect(base).toContain(
+    expect(delegate).toContain(
       [
-        "  private static Actor productActor(io.github.robustive.Actor actor) {",
-        "    if (actor instanceof Actor self) {",
-        "      return self;",
+        "  private BorrowBookBehavior of(io.github.robustive.Actor actor) {",
+        "    if (!(actor instanceof Actor self)) {",
+        '      throw new IllegalStateException("このプロダクトのアクターでない: " + actor.getClass().getName());',
         "    }",
-        '    throw new IllegalStateException("このプロダクトのアクターでない: " + actor.getClass().getName());',
-        "  }"
+        "    Held current = held;",
+        "    if (current == null || current.actor() != self) {",
+        '      current = new Held(self, Objects.requireNonNull(create.apply(self), "behavior"));'
       ].join("\n")
     )
-    // 試験の骨組みから、入口の値の読み手を作れる（同じパッケージ）
-    expect(base).toContain("    入口の値_バックエンドは貸し出しを記録する(RawValues raw) {\n")
+    // フロントのシーンと goals の枝は、狭めない
+    expect(delegate).toContain(
+      "      case BorrowBook.Basics.ユーザは本を借りる s ->\n          throw new ShouldNotRunHere("
+    )
     const skeleton = files.get(`main/${BEHAVIOR_DIR}/BorrowBookBehavior.java`) ?? ""
     expect(skeleton).toContain("import example.library.domain.actors.Actor;\n")
     expect(skeleton).not.toContain("io.github.robustive.Actor")
-    expect(skeleton).toContain("入口の値_バックエンドは貸し出しを記録する raw, Actor actor)")
+    expect(skeleton).toContain("  public BorrowBookBehavior(Deps deps, Actor actor) {\n")
+    // 試験の骨組みは、actorType を書いても同じ形（アクターは null）
     const test = files.get(`test/${BEHAVIOR_DIR}/BorrowBookBehaviorTest.java`) ?? ""
     expect(test).toContain(
       [
-        "    var behavior = new BorrowBookBehavior(new BorrowBookBehavior.Deps());",
-        "    var raw = new BorrowBookBehavior.入口の値_バックエンドは貸し出しを記録する(RawValues.empty());",
-        "    assertThatThrownBy(() -> behavior.入口_バックエンドは貸し出しを記録する(raw, null))",
+        "    var behavior = new BorrowBookBehavior(new BorrowBookBehavior.Deps(), null);",
+        "    var raw = new Endpoints.Basics.入口の値_バックエンドは貸し出しを記録する(RawValues.empty());",
+        "    assertThatThrownBy(() -> behavior.endpoints.basics.バックエンドは貸し出しを記録する(raw))",
         "        .isInstanceOf(NotImplementedYet.class);"
       ].join("\n")
     )
-    expect(test).not.toContain("Actor")
-    expect(test).not.toContain("Scenario")
-    // FrontendOnlyDelegate は、狭めない
-    const frontendOnly =
-      files.get("g/domain/example/library/domain/usecases/FrontendOnlyDelegate.java") ?? ""
-    expect(frontendOnly).toContain("import io.github.robustive.Actor;\n")
-    expect(frontendOnly).not.toContain("productActor")
+    expect(test).toBe(exampleFilesWith().get(`test/${BEHAVIOR_DIR}/BorrowBookBehaviorTest.java`))
   })
 
-  it("終わりの名前が違えば、両方を読み込む", () => {
-    const files = filesWith("example.library.domain.actors.LibraryActor")
-    const base = files.get(`g/application/${BEHAVIOR_DIR}/ReturnBookBehaviorBase.java`) ?? ""
-    expect(base).toContain("import example.library.domain.actors.LibraryActor;\n")
-    expect(base).toContain("import io.github.robustive.Actor;\n")
-    expect(base).toContain(
-      "  public final boolean authorize(Actor actor, String domain, String usecase) {\n"
-    )
-    expect(base).toContain("  private static LibraryActor productActor(Actor actor) {\n")
-    expect(base).toContain("ReturnBook.バックエンドは返却を記録する scene, LibraryActor actor)")
+  it("actorType の終わりの名前が違えば、両方を読み込む", () => {
+    const files = exampleFilesWith("example.library.domain.actors.LibraryActor")
+    const delegate = files.get(`g/application/${BEHAVIOR_DIR}/ReturnBookDelegate.java`) ?? ""
+    expect(delegate).toContain("import example.library.domain.actors.LibraryActor;\n")
+    expect(delegate).toContain("import io.github.robustive.Actor;\n")
+    expect(delegate).toContain("  private ReturnBookBehavior of(Actor actor) {\n")
+    expect(delegate).toContain("    if (!(actor instanceof LibraryActor self)) {\n")
     // 入口がまだ無いユースケースの試験の骨組みは、今のまま（流せる所が無い）
     const test = files.get(`test/${BEHAVIOR_DIR}/ReturnBookBehaviorTest.java`) ?? ""
     expect(test).toContain("    // 入口が無い（流せる所が無い）\n")
     const skeleton = files.get(`main/${BEHAVIOR_DIR}/ReturnBookBehavior.java`) ?? ""
     expect(skeleton).toContain("import example.library.domain.actors.LibraryActor;\n")
-    expect(skeleton).toContain("scene, LibraryActor actor)")
+    expect(skeleton).toContain("  public ReturnBookBehavior(Deps deps, LibraryActor actor) {\n")
+  })
+
+  /**
+   * 同じ名前で、同じ部品の型のシーンが、basics と alternatives にある、言語をまたぐユースケース（定義の読み手は、誤りで
+   * 止めるので、中立の形を手で組む）
+   */
+  const twinContract = () => {
+    const object = (props: Record<string, unknown> = {}) => ({
+      type: "object",
+      properties: props,
+      required: Object.keys(props),
+      additionalProperties: false
+    })
+    const id = { id: { type: "string" } }
+    const at = { file: "src/twin.ts" }
+    return parseContract(
+      JSON.stringify({
+        formatVersion: 6,
+        domains: [
+          {
+            name: "alpha",
+            usecases: [
+              {
+                name: "twin",
+                frontendOnly: false,
+                definedAt: at,
+                courses: {
+                  basics: [
+                    { name: "ユーザは押す", side: "frontend", params: object() },
+                    { name: "バックエンドは記録する", side: "backend", params: object(id) }
+                  ],
+                  alternatives: [
+                    { name: "バックエンドは記録する", side: "backend", params: object(id) }
+                  ],
+                  goals: [{ name: "フロントエンドは表示する", params: object() }]
+                },
+                authorizations: {
+                  member: {
+                    basics: ["バックエンドは記録する"],
+                    alternatives: ["バックエンドは記録する"]
+                  }
+                },
+                endpoints: {
+                  typeName: "TwinEndpoints",
+                  definedAt: at,
+                  entries: ["basics", "alternatives"].map((course) => ({
+                    scene: "バックエンドは記録する",
+                    course,
+                    definedAt: at,
+                    request: object(id)
+                  }))
+                }
+              }
+            ]
+          }
+        ],
+        directive: {
+          name: "ResponseDirective",
+          definedAt: at,
+          schema: object({ message: { type: "string" } })
+        },
+        actors: { kinds: [{ name: "member" }] },
+        $defs: {}
+      })
+    )
+  }
+
+  it("next の枝は、コースを取り違えない（同じ名前・同じ部品の型のシーンが、2 つのコースにあっても）", () => {
+    const result = writeJava(twinContract(), TARGET, () => ["フロントエンドは表示する"])
+    if (!result.ok) throw new Error(result.problems.join("\n"))
+    const files = new Map(result.files.map((f) => [f.path, f.content]))
+    const delegate =
+      files.get("g/application/example/library/application/behaviors/alpha/TwinDelegate.java") ?? ""
+    expect(delegate).toContain(
+      "      case Twin.Basics.バックエンドは記録する s -> of(actor).basics.バックエンドは記録する(s.id());\n"
+    )
+    expect(delegate).toContain(
+      "      case Twin.Alternatives.バックエンドは記録する s -> of(actor).alternatives.バックエンドは記録する(s.id());\n"
+    )
+    // 入口と、権限の行き先も、コースごと
+    expect(delegate).toContain(
+      '      case "basics/バックエンドは記録する" ->\n          of(actor).endpoints.basics.バックエンドは記録する(new Endpoints.Basics.入口の値_バックエンドは記録する(raw));\n'
+    )
+    expect(delegate).toContain(
+      '      case "alternatives/バックエンドは記録する" ->\n          of(actor).endpoints.alternatives.バックエンドは記録する(\n              new Endpoints.Alternatives.入口の値_バックエンドは記録する(raw));\n'
+    )
+    expect(delegate).toContain(
+      '      case "alternatives/バックエンドは記録する" -> of(actor).unauthorized.alternatives.バックエンドは記録する();\n'
+    )
+    // 始めてよいかも、コースごと
+    const authorizer =
+      files.get("g/domain/example/library/domain/usecases/alpha/TwinAuthorizer.java") ?? ""
+    expect(authorizer).toContain(
+      '            case "basics/バックエンドは記録する", "alternatives/バックエンドは記録する" -> true;\n'
+    )
+    // 骨組み: 入口の注釈は、その入口のコースのシーンへ
+    const skeleton =
+      files.get("main/example/library/application/behaviors/alpha/TwinBehavior.java") ?? ""
+    expect(skeleton).toContain("//   return just(new Twin.Basics.バックエンドは記録する(…));")
+    expect(skeleton).toContain("//   return just(new Twin.Alternatives.バックエンドは記録する(…));")
+    expect(skeleton).toContain("  public final Alternatives alternatives =\n")
+  })
+})
+
+describe("フロントの中だけのユースケースは、Java に載せない（SPEC 8.7 節）", () => {
+  it("R と FACTORIES と振る舞いの表に載らない。ユースケースの一覧には載る", () => {
+    const files = exampleFilesWith()
+    const all = [...files.entries()]
+    for (const [path, text] of all) {
+      if (path.endsWith("/UsecaseCatalog.java")) {
+        expect(text).toContain('"searchBooks"')
+        continue
+      }
+      expect(text, path).not.toContain("SearchBooks")
+    }
+    expect(all.some(([path]) => path.includes("/catalog/"))).toBe(false)
   })
 })
 
 describe("止まる条件（線の外の型、名前。全部を集めて言う）", () => {
-  it("R の中のドメインのクラスの名前が、R の中の型や、読み込む型と重なれば、Java に書けない所として言う", () => {
+  it("名前のぶつかり（R のドメインの interface、シーンの型のファイル、Object のメソッド）は、Java に書けない所として言う", () => {
     const value = JSON.parse(readFileSync(join(EXAMPLE, "contract/scenes.json"), "utf8"))
-    const target = {
-      layout: {
-        domainGenerated: "g/domain",
-        applicationGenerated: "g/application",
-        applicationMain: "main",
-        applicationTest: "test"
-      },
-      basePackage: "example.library",
-      runtimePackage: "io.github.robustive",
-      contractFile: "contract/scenes.json"
-    }
-    const renamed = (name: string): string[] => {
+    const problemsOf = (change: (contract: typeof value) => void): string[] => {
       const contract = structuredClone(value)
-      contract.domains[1].name = name
-      contract.actors.authorization.usecases = contract.actors.authorization.usecases.map(
-        (row: { domain: string }) => (row.domain === "lending" ? { ...row, domain: name } : row)
-      )
-      const result = writeJava(parseContract(JSON.stringify(contract)), target)
+      change(contract)
+      const result = writeJava(parseContract(JSON.stringify(contract)), TARGET)
       return result.ok ? [] : [...result.problems]
     }
-    expect(renamed("requirements")).toContain(
-      "requirements: R の中のドメインのクラスの名前 Requirements が、R の中の型 Requirements と重なる"
+    const renamed = (name: string): string[] =>
+      problemsOf((contract) => {
+        contract.domains[1].name = name
+      })
+    // R のドメインの interface
+    expect(renamed("r")).toContain(
+      "r: R の中のドメインの interface の名前 R が、R そのもの と重なる"
+    )
+    expect(renamed("FACTORIES")).toContain(
+      "FACTORIES: R の中のドメインの interface の名前 FACTORIES が、R の FACTORIES と重なる"
+    )
+    expect(renamed("usecaseFactoryMap")).toContain(
+      "usecaseFactoryMap: R の中のドメインの interface の名前 UsecaseFactoryMap が、R が読み込む型 UsecaseFactoryMap と重なる"
+    )
+    expect(renamed("responseDirective")).toContain(
+      "responseDirective: R の中のドメインの interface の名前 ResponseDirective が、指示の型 ResponseDirective と重なる"
+    )
+    expect(renamed("borrowBookUsecase")).toContain(
+      "borrowBookUsecase: R の中のドメインの interface の名前 BorrowBookUsecase が、R が読み込む型 BorrowBookUsecase と重なる"
     )
     expect(renamed("borrowBook")).toContain(
-      "borrowBook: R の中のドメインのクラスの名前 BorrowBook が、シーンの型 borrowBook.borrowBook と重なる"
+      "borrowBook: R の中のドメインの interface の名前 BorrowBook が、ユースケースの型 borrowBook.borrowBook と重なる"
     )
-    expect(renamed("scenario")).toContain(
-      "scenario: R の中のドメインのクラスの名前 Scenario が、R が読み込む型 Scenario と重なる"
+    // 意味の無くなった名前（前の形の R の中の型、読み込んでいた型）は、言わない
+    for (const name of ["requirements", "delegates", "plain", "scenario", "optional", "loans"]) {
+      expect(renamed(name), name).toEqual([])
+    }
+    // シーンの名前が、シーンの型のファイルの名前と重なる
+    const sceneNamed = (name: string): string[] =>
+      problemsOf((contract) => {
+        contract.domains[1].usecases[1].courses.goals[0].name = name
+      })
+    for (const name of [
+      "FACTORY",
+      "Basics",
+      "Goals",
+      "Usecase",
+      "UsecaseFactory",
+      "Scenes",
+      "BookId"
+    ]) {
+      expect(sceneNamed(name).join("\n"), name).toContain(
+        `lending.remindOverdueLoans.goals.${name}: シーンの名前が、シーンの型のファイルの名前（FACTORY、コースの型、ユースケースの型、読み込む型）と重なる`
+      )
+    }
+    expect(sceneNamed("RemindOverdueLoans").join("\n")).toContain(
+      "goals.RemindOverdueLoans: シーンの名前が"
     )
-    // R が読み込む型（型の付いた usecaseFrom の分が入り、delegateFor の分が抜けた）
-    expect(renamed("usecaseFactory")).toContain(
-      "usecaseFactory: R の中のドメインのクラスの名前 UsecaseFactory が、R が読み込む型 UsecaseFactory と重なる"
+    // バックエンドのシーンの名前が、Object のメソッドの名前と重なる
+    const backendNamed = problemsOf((contract) => {
+      contract.domains[1].usecases[2].courses.basics[1].name = "toString"
+    })
+    expect(backendNamed).toContain(
+      "lending.returnBook.basics.toString: シーンの名前が、Object のメソッドの名前と重なる（振る舞いの欄のメソッドにできない）"
     )
-    expect(renamed("optional")).toContain(
-      "optional: R の中のドメインのクラスの名前 Optional が、R が読み込む型 Optional と重なる"
-    )
-    expect(renamed("rawValues")).toContain(
-      "rawValues: R の中のドメインのクラスの名前 RawValues が、R が読み込む型 RawValues と重なる"
-    )
-    expect(renamed("usecase")).toContain(
-      "usecase: R の中のドメインのクラスの名前 Usecase が、R が読み込む型 Usecase と重なる"
-    )
-    expect(renamed("scene")).toContain(
-      "scene: R の中のドメインのクラスの名前 Scene が、R が読み込む型 Scene と重なる"
-    )
-    expect(renamed("frontendOnlyDelegate")).toContain(
-      "frontendOnlyDelegate: R の中のドメインのクラスの名前 FrontendOnlyDelegate が、R が読み込む型 FrontendOnlyDelegate と重なる"
-    )
-    expect(renamed("delegateProvider")).toEqual([])
-    expect(renamed("override")).toEqual([])
-    expect(renamed("illegalStateException")).toEqual([])
-    expect(renamed("plain")).toContain(
-      "plain: ドメインの名前が、R.Requirements の作り方 plain と重なる"
-    )
-    expect(renamed("loans")).toEqual([])
+    // フロントのシーンなら、欄のメソッドにならないので、言わない
+    expect(
+      problemsOf((contract) => {
+        contract.domains[1].usecases[2].courses.basics[0].name = "toString"
+        contract.domains[1].usecases[2].authorizations = {}
+      })
+    ).toEqual([])
   })
 
   it("線の外の型は、場所と理由を、全部言って 1", () => {
@@ -1064,11 +1215,49 @@ describe("止まる条件（線の外の型、名前。全部を集めて言う�
 
   it("定義のファイルが無ければ、1", () => {
     const d = setup()
-    rmSync(join(d, "src/domain/actors/usecaseAuthorization.ts"))
+    rmSync(join(d, "src/domain/usecases/directive.ts"))
     const r = scaffold(d)
     expect(r.code).toBe(1)
     expect(r.err).toContain(
-      "権限の表（code.definitions.authorization） のファイルが無い: src/domain/actors/usecaseAuthorization.ts"
+      "指示の型（code.definitions.directive） のファイルが無い: src/domain/usecases/directive.ts"
+    )
+  })
+
+  it("static authorizations が無いか、読めない Scenario があれば、クラスの名前で全部言って 1（中立の形も Java も書かない）", () => {
+    const d = setup()
+    edit(
+      join(d, USECASES, "lending/returnBook.ts"),
+      / {2}static readonly authorizations = \{(?:[^}]*\}){3} satisfies[^\n]*\n/,
+      ""
+    )
+    edit(
+      join(d, USECASES, "lending/borrowBook.ts"),
+      "static readonly authorizations = {",
+      "static readonly authorizations = {\n    ...{},"
+    )
+    const r = scaffold(d)
+    expect(r.code).toBe(1)
+    expect(r.err).toContain(
+      "src/domain/usecases/lending/returnBook.ts:19: ReturnBookScenario: static authorizations が無い（だれが始められるかを、Scenario のクラスに書く。Robustive-ts 1.5.0） — lending.returnBook\n"
+    )
+    expect(r.err).toContain(
+      "BorrowBookScenario: static authorizations を読めない（物の書き方で、じかに書く） — lending.borrowBook\n"
+    )
+    expect(existsSync(join(d, "contract"))).toBe(false)
+    expect(existsSync(join(d, "java"))).toBe(false)
+  })
+
+  it("設定に code.definitions.authorization があれば、読まなくなったと 1 行で知らせて、続ける", () => {
+    const d = setup()
+    edit(
+      join(d, "robustive.config.ts"),
+      `backend: "java",`,
+      `backend: "java",\n    definitions: { authorization: "src/domain/actors/usecaseAuthorization.ts" },`
+    )
+    const r = scaffold(d)
+    expect(r.code).toBe(0)
+    expect(r.err).toBe(
+      "警告: 設定の code.definitions.authorization（権限の表のファイル）は、もう読まない（だれが始められるかは、Scenario のクラスの static authorizations から読む。欄を消す）\n"
     )
   })
 })
@@ -1116,9 +1305,9 @@ describe("上書きは持ち主で分ける（道具が持つ層は毎回、手�
         `java/application/src/${dir}/java/example/library/application/behaviors/lending/${c}.java`
       )
     const usecaseLines = (name: string, bar: string, skeleton = "exists"): string[] => [
-      `${bar}[exists]: ${head(name)}`,
-      `${bar}[exists]: ${head(`${name}Courses`)}`,
-      `${bar}[exists]: ${app("generated", `${name}BehaviorBase`)}`,
+      `${bar}[exists]: ${head(`${name}Usecase`)}`,
+      `${bar}[exists]: ${head(`${name}Authorizer`)}`,
+      `${bar}[exists]: ${app("generated", `${name}Delegate`)}`,
       `${bar}[${skeleton}]: ${app("main", `${name}Behavior`)}`,
       `${bar}[exists]: ${app("test", `${name}BehaviorTest`)}`
     ]
@@ -1149,14 +1338,12 @@ describe("上書きは持ち主で分ける（道具が持つ層は毎回、手�
         "",
         "(shared)",
         shared("usecases/R.java", "gen"),
-        shared("usecases/FrontendOnlyDelegate.java"),
         shared("usecases/ResponseDirective.java"),
         shared("models/Availability.java"),
         shared("models/BookId.java"),
         shared("models/Loan.java"),
         shared("models/MemberId.java"),
         shared("actors/ActorKind.java"),
-        shared("actors/UsecaseAuthorization.java"),
         shared("usecases/UsecaseCatalog.java"),
         // 振る舞いの表（道具が持つ層。registration-tables.md の 6 節）
         `      [exists]: ${shown(d, `${GEN_APP}/BehaviorDelegates.java`)}`,
@@ -1174,7 +1361,7 @@ describe("上書きは持ち主で分ける（道具が持つ層は毎回、手�
         `      [delete]: ${shown(d, `${GEN_DOMAIN}/usecases/old/Old.java`)}`,
         "",
         // 数えるのは Java のファイルだけ（中立の形は数えない）。[exists] は、出した [exists] の行の数
-        "[gen] 1、[exists] 24、[delete] 1、[scaffold] 1",
+        "[gen] 1、[exists] 22、[delete] 1、[scaffold] 1",
         // 骨組みを作ったので、出力の終わりに、空行を 1 つ置いて、整形の案内（2 行めは、[INFO]: のあとに揃える）
         "",
         "[INFO]: You may reformat the generated code with your project's formatter (e.g. Prettier). This is optional.",
@@ -1208,7 +1395,7 @@ describe("上書きは持ち主で分ける（道具が持つ層は毎回、手�
     )
     // 数の行のラベルにも、同じ色
     expect(out).toContain(
-      `\n${paint("32", "[gen]")} 1、${paint("90", "[exists]")} 24、${paint("33", "[delete]")} 1、${paint("36", "[scaffold]")} 1\n`
+      `\n${paint("32", "[gen]")} 1、${paint("90", "[exists]")} 22、${paint("33", "[delete]")} 1、${paint("36", "[scaffold]")} 1\n`
     )
     expect(link(shown(d, "contract/scenes.json"))).toContain(
       `file://${resolve(d, "contract/scenes.json")}`
@@ -1227,13 +1414,11 @@ describe("上書きは持ち主で分ける（道具が持つ層は毎回、手�
     const d = setup()
     expect(scaffold(d).code).toBe(0)
     const extra = write(join(d, MAIN, "lending/LendBookBehavior.java"), "// 前の名前\n")
-    const shadow = write(join(d, MAIN, "lending/BorrowBookBehaviorBase.java"), "// 手書きの枠\n")
+    const shadow = write(join(d, MAIN, "lending/BorrowBookDelegate.java"), "// 手書きの枠\n")
     const r = scaffold(d)
     expect(r.code).toBe(1)
     expect(r.err).toContain(`  余り: ${shown(d, `${MAIN}/lending/LendBookBehavior.java`)}\n`)
-    expect(r.err).toContain(
-      `  手書き: ${shown(d, `${MAIN}/lending/BorrowBookBehaviorBase.java`)}\n`
-    )
+    expect(r.err).toContain(`  手書き: ${shown(d, `${MAIN}/lending/BorrowBookDelegate.java`)}\n`)
     expect(existsSync(extra)).toBe(true)
     expect(existsSync(shadow)).toBe(true)
   })
@@ -1329,9 +1514,7 @@ describe("robustive check（バックエンドが Java）", () => {
     expect(r.err()).toContain(
       "  足された: lending.returnBook.alternatives.延滞の場合_バックエンドは延滞金を記録する\n"
     )
-    expect(r.err()).toContain(
-      `  違う: ${shown(d, `${GEN_APP}/lending/ReturnBookBehaviorBase.java`)}\n`
-    )
+    expect(r.err()).toContain(`  違う: ${shown(d, `${GEN_APP}/lending/ReturnBookDelegate.java`)}\n`)
     expect(r.err()).toContain("直し方: robustive scaffold を流す\n")
     expect(outputsOf(d)).toEqual(before)
   })
@@ -1340,15 +1523,13 @@ describe("robustive check（バックエンドが Java）", () => {
     const d = ready()
     rmSync(join(d, MAIN, "lending/ReturnBookBehavior.java"))
     write(join(d, MAIN, "lending/LendBookBehavior.java"), "// 前の名前\n")
-    write(join(d, MAIN, "lending/ReturnBookBehaviorBase.java"), "// 手書き\n")
+    write(join(d, MAIN, "lending/ReturnBookDelegate.java"), "// 手書き\n")
     write(join(d, GEN_DOMAIN, "Old.java"), "// 古い\n")
     const r = ioOf(d)
     expect(run(["check"], r.io)).toBe(1)
     expect(r.err()).toContain(`  無い: ${shown(d, `${MAIN}/lending/ReturnBookBehavior.java`)}\n`)
     expect(r.err()).toContain(`  余り: ${shown(d, `${MAIN}/lending/LendBookBehavior.java`)}\n`)
-    expect(r.err()).toContain(
-      `  手書き: ${shown(d, `${MAIN}/lending/ReturnBookBehaviorBase.java`)}\n`
-    )
+    expect(r.err()).toContain(`  手書き: ${shown(d, `${MAIN}/lending/ReturnBookDelegate.java`)}\n`)
     expect(r.err()).toContain(`  道具が作らないファイル: ${shown(d, `${GEN_DOMAIN}/Old.java`)}\n`)
   })
 
@@ -1363,7 +1544,7 @@ describe("robustive check（バックエンドが Java）", () => {
   })
 })
 
-describe("中立の形（書式の版 5）", () => {
+describe("中立の形（書式の版 6）", () => {
   const example = (): SceneContract =>
     parseContract(readFileSync(join(EXAMPLE, "contract/scenes.json"), "utf8"))
 
@@ -1375,8 +1556,8 @@ describe("中立の形（書式の版 5）", () => {
 
   it("読めない形は、問題の一覧を持って止まる", () => {
     const value = JSON.parse(readFileSync(join(EXAMPLE, "contract/scenes.json"), "utf8"))
-    expect(validateContract({ ...value, formatVersion: 4 })).toContain(
-      "formatVersion: 5 でない（この道具が読める版は 5）"
+    expect(validateContract({ ...value, formatVersion: 5 })).toContain(
+      "formatVersion: 6 でない（この道具が読める版は 6）"
     )
     // 版 4 の形（場所に行の番号、シーンに場所）は、読まない
     const lined = structuredClone(value)
@@ -1391,8 +1572,31 @@ describe("中立の形（書式の版 5）", () => {
     )
     expect(validateContract({ ...value, extra: 1 })).toContain('根: 知らない鍵 "extra"')
     const kinds = structuredClone(value)
-    kinds.actors.kinds[0].sceneName = "ユーザ"
-    expect(validateContract(kinds)).toContain('actors.kinds[0]: 知らない鍵 "sceneName"')
+    kinds.actors.kinds[0].description = "だれでもない"
+    expect(validateContract(kinds)).toContain('actors.kinds[0]: 知らない鍵 "description"')
+    // 版 5 の権限の表（真偽）は、読まない
+    const table = structuredClone(value)
+    table.actors.authorization = { usecases: [] }
+    expect(validateContract(table)).toContain('actors: 知らない鍵 "authorization"')
+    // ユースケースの authorizations: 種別は actors.kinds に、シーンはそのコースに、ある
+    const grants = structuredClone(value)
+    grants.domains[1].usecases[0].authorizations = {
+      guest: { basics: ["ユーザは本を借りる"] },
+      member: { basics: ["フロントエンドは貸し出しを表示する"], goals: [] }
+    }
+    const problems = validateContract(grants)
+    expect(problems).toContain(
+      "domains[1].usecases[0].authorizations.guest: actors.kinds に無い種別"
+    )
+    expect(problems).toContain(
+      "domains[1].usecases[0].authorizations.member.basics[0]: basics に無いシーン（フロントエンドは貸し出しを表示する）"
+    )
+    expect(problems).toContain('domains[1].usecases[0].authorizations.member: 知らない鍵 "goals"')
+    const missing = structuredClone(value)
+    delete missing.domains[0].usecases[0].authorizations
+    expect(validateContract(missing)).toContain(
+      'domains[0].usecases[0]: 鍵 "authorizations" が無い'
+    )
     // 入口が、フロントのシーンにある
     const entry = structuredClone(value)
     entry.domains[1].usecases[0].endpoints.entries[0].scene = "ユーザは本を借りる"
@@ -1413,7 +1617,7 @@ describe("中立の形（書式の版 5）", () => {
     for (const file of [
       "src/domain/usecases/lending/borrowBook.ts",
       "src/domain/usecases/directive.ts",
-      "src/domain/actors/usecaseAuthorization.ts",
+      "src/domain/actors/index.ts",
       "src/implementation/shared/behaviors/lending/borrowBook.behavior.ts"
     ]) {
       const path = join(d, file)
@@ -1556,7 +1760,6 @@ describe("ユースケースが 0 件・1 件でも、Java の構文が欠けな
   const only = (keep: readonly string[], change?: (c: Record<string, unknown>) => void) => {
     const value = structuredClone(example()) as unknown as {
       domains: { name: string; usecases: { name: string }[] }[]
-      actors: { authorization: { usecases: { domain: string; usecase: string }[] } }
     }
     value.domains = value.domains
       .map((d) => ({
@@ -1564,9 +1767,6 @@ describe("ユースケースが 0 件・1 件でも、Java の構文が欠けな
         usecases: d.usecases.filter((u) => keep.includes(`${d.name}.${u.name}`))
       }))
       .filter((d) => d.usecases.length > 0)
-    value.actors.authorization.usecases = value.actors.authorization.usecases.filter((r) =>
-      keep.includes(`${r.domain}.${r.usecase}`)
-    )
     change?.(value as unknown as Record<string, unknown>)
     const result = writeJava(parseContract(JSON.stringify(value)), target)
     if (!result.ok) throw new Error(result.problems.join("\n"))
@@ -1608,16 +1808,34 @@ describe("ユースケースが 0 件・1 件でも、Java の構文が欠けな
   }
 
   const CATALOG = "g/domain/example/library/domain/usecases/UsecaseCatalog.java"
-  const AUTHORIZATION = "g/domain/example/library/domain/actors/UsecaseAuthorization.java"
+  const R_JAVA = "g/domain/example/library/domain/usecases/R.java"
+  const ACTOR_KIND = "g/domain/example/library/domain/actors/ActorKind.java"
 
-  it("0 件: ユースケースの一覧と、権限の表は、空の List.of() と Map.ofEntries() で閉じる", () => {
+  it("0 件: ユースケースの一覧と、FACTORIES は、空の List.of() と UsecaseFactoryMap.of() で閉じる", () => {
     const files = only([])
     expect(files.get(CATALOG)).toContain(
       "  /** 全部のユースケース（定義の順） */\n  public static final List<Item> ALL = List.of();\n\n  private UsecaseCatalog() {}\n"
     )
-    expect(files.get(AUTHORIZATION)).toContain(
-      "  /** ユースケース → 始められる種別 */\n  private static final Map<Key, Set<ActorKind>> TABLE = Map.ofEntries();\n\n  private UsecaseAuthorization() {}\n"
+    expect(files.get(R_JAVA)).toContain(
+      "  public static final UsecaseFactoryMap<ResponseDirective> FACTORIES = UsecaseFactoryMap.of();\n"
     )
+  })
+
+  it("種別が 1 つも無ければ、ActorKind は定数の無い enum、始めてよいかを確かめる関数は、いつも断る", () => {
+    const files = only(["lending.returnBook"], (c) => {
+      c.actors = { kinds: [] }
+      for (const d of c.domains as { usecases: { authorizations: unknown }[] }[]) {
+        for (const u of d.usecases) u.authorizations = {}
+      }
+    })
+    expect(files.get(ACTOR_KIND)).toContain("public enum ActorKind {\n}\n")
+    const authorizer =
+      files.get("g/domain/example/library/domain/usecases/lending/ReturnBookAuthorizer.java") ?? ""
+    expect(authorizer).toContain(
+      "  public static boolean canAuthorize(Actor actor, String course, String sceneName) {\n    return false;\n  }\n"
+    )
+    expect(authorizer).not.toContain("import example.library.domain.actors.ActorKind;")
+    balanced(files)
   })
 
   it("0 件（指示あり、指示なし）、1 件（言語をまたぐもの、フロントの中だけのもの）、見本: 全部の Java の括弧の数が合う", () => {

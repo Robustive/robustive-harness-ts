@@ -1,6 +1,6 @@
 import { type Authorizations, Scenario, type Scenes, withValues } from "@lib/robustive"
 import type { Availability, BookId, Loan, MemberId } from "@domain/models/book"
-import type { ActorKind } from "@domain/actors/usecaseAuthorization"
+import type { ActorKind } from "@domain/actors"
 import type { ResponseDirective } from "@domain/usecases/directive"
 
 /** usecase: 本を借りる（会員が、棚の本を借りる。貸し出し中なら、予約になる） */

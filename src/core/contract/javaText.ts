@@ -98,6 +98,8 @@ const JAVA_LANG_NAMES = new Set([
  */
 export class Imports {
   private readonly bySimple = new Map<string, string>()
+  /** 使った型の、単純な名前（完全な名前で書いたものも。名前のぶつかりを見るため） */
+  readonly used = new Set<string>()
 
   constructor(
     /** このファイルのパッケージ（同じパッケージの型は、import しない） */
@@ -112,6 +114,7 @@ export class Imports {
   use(fqn: string): string {
     const dot = fqn.lastIndexOf(".")
     const simple = fqn.slice(dot + 1)
+    this.used.add(simple)
     if (fqn === this.self) return simple
     if (this.declared.has(simple) || JAVA_LANG_NAMES.has(simple)) return fqn
     const taken = this.bySimple.get(simple)

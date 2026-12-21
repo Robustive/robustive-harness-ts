@@ -65,8 +65,8 @@ export interface RobustiveCodeDefinitions {
   /** 指示の型のファイル。既定は `src/domain/usecases/directive.ts` */
   readonly directive?: string
   /**
-   * アクターの種別（`ActorKind`）と権限の表（`USECASE_AUTHORIZATION`）のファイル。既定は
-   * `src/domain/actors/usecaseAuthorization.ts`。`scaffold` が、足りない行を差し込む（バックエンドが TypeScript でも。SPEC 8.8 節）
+   * 前の、権限の表のファイル。もう読まない（だれが始められるかは、Scenario のクラスの `static authorizations`。SPEC 4.12 節、
+   * 8.7 節）。書いてあれば、バックエンドが Java の `scaffold` と `check` が、読まなくなったことを 1 行で知らせる
    */
   readonly authorization?: string
 }
@@ -89,7 +89,7 @@ export interface RobustiveCodeJava {
   readonly applicationTest?: string
   /**
    * プロダクトのアクターの型の、パッケージつきの名前（たとえば `prototype.domain.actors.Actor`）。書けば、振る舞いの枠が、
-   * アクターをこの型に狭めてから、手書きのメソッドに渡す。既定は、無し（実行の仕組みの `Actor` のまま渡す）
+   * アクターをこの型に狭めてから、手書きのクラスの作り方に渡す。既定は、無し（実行の仕組みの `Actor` のまま渡す）
    */
   readonly actorType?: string
 }

@@ -246,7 +246,7 @@ const UNREAD_TEXT: Readonly<Record<UnreadReason, RegExp>> = {
   unreached: /処理の表はあるが、どの処理からも、たどれない関数の中$/,
   "unreadable-key": /鍵が読めない処理の中/,
   // Java の理由（rules/java.md の試験は test/rules-java.test.ts）
-  "no-usecase-name": /ユースケースの名前を付けずに、シーンを作っている/,
+  "no-usecase-name": /ユースケースとコースの名前を付けずに、シーンを作っている/,
   "outside-behavior": /振る舞いのクラス（\S+）の外$/,
   "field-lambda": /振る舞いのクラスの、フィールド（ラムダなど）の中$/,
   "unreached-method": /どのシーンのメソッドからも、たどれないメソッドの中$/
