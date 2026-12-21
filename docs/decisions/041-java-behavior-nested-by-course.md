@@ -19,7 +19,7 @@ public abstract class BorrowBookBehaviorBase implements ScenarioDelegate<BorrowB
   public interface Basics {
     Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する(
         BorrowBook.Basics.バックエンドは貸し出しを記録する scene, Actor actor);
-    BorrowBook 入口_バックエンドは貸し出しを記録する(Actor actor, RawValues raw);
+    Context<BorrowBook, ResponseDirective> 入口_バックエンドは貸し出しを記録する(Actor actor, RawValues raw);
     default Context<BorrowBook, ResponseDirective> 権限なし_バックエンドは貸し出しを記録する(Actor actor) {
       return null;
     }
@@ -51,7 +51,7 @@ public class BorrowBookBehavior extends BorrowBookBehaviorBase {
     private final Deps deps;
     Basics(Deps deps) { this.deps = deps; }
     @Override public Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する(…) { … }
-    @Override public BorrowBook 入口_バックエンドは貸し出しを記録する(Actor actor, RawValues raw) { … }
+    @Override public Context<BorrowBook, ResponseDirective> 入口_バックエンドは貸し出しを記録する(Actor actor, RawValues raw) { … }
   }
 
   static final class Alternatives implements BorrowBookBehaviorBase.Alternatives { … }
@@ -71,7 +71,9 @@ public class BorrowBookBehavior extends BorrowBookBehaviorBase {
 
 - シーンの無いコースの interface と、コンストラクタの引数は、作らない（alternatives にシーンが無ければ、`Alternatives` は無い）。goals は、次のシーンが無いので、入れ子を作らない。
 - 権限の行き先（`権限なし_<シーン>`）を作るのは、入口のあるシーン（バックエンドが外から受けるシーン）だけ。
+- 入口のメソッドの戻りは、`Context<…>`（シーンだけではない）。入口が、指示を添えたゴールを返せるように（入口がゴールを返したら、そのゴールで終える、というユーザーの考えから出る形。ライブラリの `validateEntry` の戻りと同じ。robustive-java の手本（`bf56017`）が、本物の型でコンパイルして流した）。
 
 ## まだ決まっていない所
 
+- 進んだあとのシーンで、振る舞いの `authorize` が断ったとき（robustive-java の D-48）の行き先。入口のあるシーンにしか `権限なし_<シーン>` を作らないと、行き先なし（`NotAuthorized`）になる。
 - 定義の `@next` に、コースを書く書き方（案: `@next alternatives.<名前>`。同じ名前が 2 つ以上のコースにあるのに、コースの無い `@next` は誤り）。
