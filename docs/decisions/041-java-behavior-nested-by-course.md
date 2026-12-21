@@ -1,7 +1,9 @@
-# 041 Java の手で書く振る舞いを、コースごとの入れ子にし、コンストラクタで渡す
+# 041 Java の手で書く振る舞いを、コースごとの入れ子にする（形は、下の「改めた形」が正）
 
 - 日付: 2026-12-21
 - SPEC: 8.7 節（Java の層を、robustive-java の組み直しに合わせるときに、この決定で書き直す。今の SPEC と道具は、まだ前の形）
+
+> **2026-12-21 に、形を改めた**（下の「追記: Inspector の behavior の書き方に寄せる」）。「決めたこと」の 2（コンストラクタで渡す）と 3 の名前（`権限なし_<シーン>`）、入口の名前（`入口_<シーン>`）は、改めた形で置き換わる。コースごとに分けることと、権限の行き先を入口のあるシーンにだけ作ることは、そのまま。
 
 ## きっかけ
 
@@ -81,3 +83,80 @@ public class BorrowBookBehavior extends BorrowBookBehaviorBase {
 2. **定義の `@next` に、コースを書ける**（`@next alternatives.<名前>`。頭は `basics.`、`alternatives.`、`goals.`）。同じ名前が 2 つ以上のコースにあるのに、コースの無い `@next` は、誤り。ユーザー: 全部にコースを書く形でもよい。
 
 案として決めた所: コースの頭は、どの `@next` にも書ける（書かなくてよいのは、名前が 1 つのコースにしか無いとき）。今ある定義（コースの無い `@next`）は、そのまま読める。
+
+## 追記（2026-12-21）: Inspector の behavior の書き方に寄せる（改めた形）
+
+ユーザー: 書き方は、今の Inspector の behavior の書き方に寄せる。Inspector（robustive-ts 1.4.0）の behavior は、`create<Usecase>Behavior(deps)` が `(actor, scenario) => 表` を返す。表は、`endpoints: { [EB.<シーン>]: (raw) => … }` と、シーンの鍵（`[B.<シーン>]: ({ 値 }) => …`）。アクターを見る助け（`forbidden()`、`withAccess` など）を、入口と、2 つのコースで使い回す。
+
+決めたこと（ユーザー。4 つとも寄せる）:
+
+1. **入口と、権限の行き先は、名前の頭でなく、まとまりで分ける。** 欄は `endpoints`、`unauthorized`、`basics`、`alternatives`。`endpoints` と `unauthorized` の中は、コースごと（`endpoints.basics.<シーン>(raw)`、`unauthorized.basics.<シーン>()`）。メソッドの名前は、どこでも、シーンの名前そのまま。
+2. **アクターは、作るときに受け取る。** 手書きのクラスのコンストラクタが `(Deps deps, Actor actor)`。メソッドの引数に、`actor` は無い。
+3. **助けを使い回せる。** 手書きは、何も継がないクラス。4 つの欄は、その場で書くクラス（無名のクラス）で、外の `deps`、`actor`、助けのメソッドを、じかに使える。
+4. **シーンの値は、ばらして受ける。** メソッドの引数は、シーンの項目（項目の無いシーンは、引数なし）。
+
+```java
+// 人が書く（道具は、無いときだけ骨組みを作る）
+public final class BorrowBookBehavior {
+  private final Deps deps;
+  private final Actor actor;
+
+  public BorrowBookBehavior(Deps deps, Actor actor) { … }
+
+  private Context<BorrowBook, ResponseDirective> forbidden() { … } // 助け
+
+  public final Endpoints endpoints =
+      new Endpoints(
+          new Endpoints.Basics() {
+            @Override
+            public Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する(RawValues raw) { … }
+          },
+          new Endpoints.Alternatives() { … });
+
+  public final Unauthorized unauthorized =
+      new Unauthorized(
+          new Unauthorized.Basics() {
+            @Override
+            public Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する() {
+              return forbidden();
+            }
+          },
+          new Unauthorized.Alternatives() {}); // 書かなければ null（行き先なし）
+
+  public final Basics basics =
+      new Basics() {
+        @Override
+        public Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する(
+            BookId bookId, MemberId memberId) { … }
+      };
+
+  public final Alternatives alternatives = new Alternatives() { … };
+}
+
+// 道具が毎回作る
+public final class BorrowBookDelegate implements ScenarioDelegate<BorrowBook, ResponseDirective> {
+  public interface Basics { … }
+  public interface Alternatives { … }
+  public static final class Endpoints { … } // 中に interface Basics／Alternatives と、public final の欄
+  public static final class Unauthorized { … } // 同じ。メソッドは default で null
+
+  public BorrowBookDelegate(Function<Actor, BorrowBookBehavior> create) { … }
+
+  @Override
+  public Context<BorrowBook, ResponseDirective> next(Context<BorrowBook, ResponseDirective> to, Actor actor) {
+    var b = of(actor); // アクターが同じあいだは、同じものを使う
+    return switch (to.scene()) {
+      case BorrowBook.Basics.バックエンドは貸し出しを記録する(var bookId, var memberId) ->
+          b.basics.バックエンドは貸し出しを記録する(bookId, memberId);
+      …
+    };
+  }
+  // validateEntry → b.endpoints.<コース>.<シーン>(raw)、unauthorized → b.unauthorized.<コース>.<シーン>()
+}
+```
+
+比べた案: 改める前の形（手書きが生成の抽象クラスを継ぎ、コースごとの static な入れ子のクラスを、コンストラクタで渡す。アクターは引数）。その形は、入れ子の中から、外の `deps`、アクター、助けを使えない（Java は、親のコンストラクタに渡す所で、自分のインスタンスに触れない）。改めた形は、道具の作るクラスが、手書きのクラスの欄を、名前でじかに読む。欄を書き忘れたときの誤りは、道具の作ったファイルに出る（コンパイルで止まるのは同じ。骨組みは、道具が作る）。
+
+確かめたこと: 小さな写し（型は仮のもの）を、JDK 25 でコンパイルして流した（`-Xlint:all` で警告なし）。同じ名前のシーンを 2 つのコースに置き、両方に入口。助けが、入口と 2 つのコースから使え、アクターを見られる。権限の行き先は、書いたシーンだけゴール、書かなければ null。本物の型と合わせたコンパイルは、実装のときに行う。
+
+案として決めた所: シーンの無いまとまりは、作らない（alternatives に入口が無ければ `Endpoints.Alternatives` は無い。入口が 1 つも無いユースケースには、`endpoints` と `unauthorized` の欄が無い）。道具の作るクラスの名前は `<Usecase>Delegate`（前の `<Usecase>BehaviorBase` は、無くなる）。手書きは、アクターが同じあいだ、1 つを使い回す。
