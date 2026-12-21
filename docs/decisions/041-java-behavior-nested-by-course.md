@@ -160,3 +160,5 @@ public final class BorrowBookDelegate implements ScenarioDelegate<BorrowBook, Re
 確かめたこと: 小さな写し（型は仮のもの）を、JDK 25 でコンパイルして流した（`-Xlint:all` で警告なし）。同じ名前のシーンを 2 つのコースに置き、両方に入口。助けが、入口と 2 つのコースから使え、アクターを見られる。権限の行き先は、書いたシーンだけゴール、書かなければ null。本物の型と合わせたコンパイルは、実装のときに行う。
 
 案として決めた所: シーンの無いまとまりは、作らない（alternatives に入口が無ければ `Endpoints.Alternatives` は無い。入口が 1 つも無いユースケースには、`endpoints` と `unauthorized` の欄が無い）。道具の作るクラスの名前は `<Usecase>Delegate`（前の `<Usecase>BehaviorBase` は、無くなる）。手書きは、アクターが同じあいだ、1 つを使い回す。
+
+robustive-java の答え（2026-12-21。そちらがコードと SPEC を読んで確かめた事実）: 1 回の `interactedBy`／`progress` の中では、アクターは 1 人。呼び出しをまたぐと、同じ Usecase に、違うアクターが来ることがある（`progress(actorA)` のあと `interactedBy(actorB)`）。1 つの Usecase を、2 つのスレッドから同時に進めない、が決まり（ライブラリは、確かめない）。`Supplier` が同じ 1 つを返すように書かれると、その 1 つに、別々の要求が同時に来る。→ 道具の作るクラスは、来たアクターが、持っているものと違えば（同じインスタンスでなければ）作り直し、取り出したものを局所変数で使う（欄を読み直さない）。道具の作る `Delegates` は、毎回 new する `Supplier` を渡す。
