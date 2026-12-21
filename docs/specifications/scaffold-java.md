@@ -381,7 +381,7 @@ public final class BorrowBookDelegate implements ScenarioDelegate<BorrowBook, Re
   private record Held(Actor actor, BorrowBookBehavior behavior) {}
 
   private final Function<Actor, BorrowBookBehavior> create;
-  private Held held;
+  private volatile Held held;
 
   public BorrowBookDelegate(Function<Actor, BorrowBookBehavior> create) {
     this.create = Objects.requireNonNull(create, "create");
@@ -497,6 +497,7 @@ public final class BorrowBookBehavior {
 ```
 
 - 何も継がない、final のクラス。空の口の束（`public record Deps() {}`）と、コンストラクタ `(Deps deps, Actor actor)`（`actorType` を書けば、その型）。
+- クラスの javadoc に、注意を 1 つ書く: 欄の初期化は、コンストラクタの本体より先に走る。`deps` と `actor` は、メソッドの中で使う（欄の初期化の式の中で、じかに読むと null）。
 - 欄の並びは、`endpoints`、`unauthorized`、`basics`、`alternatives`（無いものは、書かない）。欄の型（`Endpoints`、`Unauthorized`、`Basics`、`Alternatives`）と、入口の値の読み手は、`<Usecase>Delegate` の入れ子の型を、読み込んで書く。`just` などは、static に読み込む。シーンの型は、いつも `<Usecase>.<コース>.<シーン>` と書く（コースの型を、読み込まない。欄の型の `Basics` と、名前が同じなので）。
 - どのメソッドも `@Override` と、印（5 節）: シーンのメソッドは `throw new NotImplementedYet("<ドメイン>.<ユースケース>.<コース>.<シーン>")`、入口のメソッドは `throw new NotImplementedYet("<ドメイン>.<ユースケース>.endpoints.<コース>.<シーン>")`。権限の行き先には、印を置かない（書かなくてよいので）。
 - **次のシーンを、注釈で書いておく**（ユーザーの決定。2026-12-17。TypeScript の雛形と同じ決まり。`scaffold-typescript.md` の 1 節）: シーンのメソッドの、印の行の前に、進む先を、コードの形の注釈で並べる（`// 次のシーン:` か `// 次のシーン（条件を書いて、どれかへ進む）:` のあとに、`//   return just(new <Usecase>.<コース>.<シーン>(…));`。行き先が値を受けなければ `()`）。進む先は、定義だけから。入口のメソッドは、入口のシーンそのものへ進むので、その 1 行。
