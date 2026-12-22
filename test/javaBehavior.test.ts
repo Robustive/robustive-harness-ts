@@ -56,9 +56,8 @@ const behavior = (body: string, head = "PlaceHoldBehavior") => ({
 
 import static x.implementation.behaviors.lending.PlaceHoldDelegate.just;
 
-import x.implementation.behaviors.lending.PlaceHoldDelegate.Alternatives;
-import x.implementation.behaviors.lending.PlaceHoldDelegate.Basics;
 import x.implementation.behaviors.lending.PlaceHoldDelegate.Endpoints;
+import x.implementation.behaviors.lending.PlaceHoldDelegate.Scenes;
 import x.implementation.behaviors.lending.PlaceHoldDelegate.Unauthorized;
 import x.domain.usecases.lending.PlaceHoldUsecase.PlaceHold;
 
@@ -83,11 +82,11 @@ const lineOf = (text: string, needle: string): number => {
 }
 
 describe("Java の振る舞いの読み手（SPEC 4.11 節）", () => {
-  it("欄 basics／alternatives の、その場で書くクラスの中の、シーンの名前のメソッドを読む。new <Usecase>.<コース>.<シーン>( を線にする。条件つきの return も、全部", () => {
+  it("欄 scenes の、その場で書くクラスの中の、シーンの名前のメソッドを読む（basics と alternatives を 1 つに並べる。コースは、定義から名前で引く）。new <Usecase>.<コース>.<シーン>( を線にする。条件つきの return も、全部", () => {
     const r = read([
       behavior(`
-  public final Basics basics =
-      new Basics() {
+  public final Scenes scenes =
+      new Scenes() {
         @Override
         public Context<PlaceHold, ResponseDirective> バックエンドは在庫を確かめる(String bookId) {
           if (deps.shelf().count(bookId) > 0) {
@@ -100,10 +99,7 @@ describe("Java の振る舞いの読み手（SPEC 4.11 節）", () => {
         public Context<PlaceHold, ResponseDirective> 在庫がある場合_バックエンドは取り置きを記録する(String bookId) {
           return just(new PlaceHold.Goals.バックエンドは取り置きの期限を返す("2026-12-31"));
         }
-      };
 
-  public final Alternatives alternatives =
-      new Alternatives() {
         @Override
         public Context<PlaceHold, ResponseDirective> 在庫が無い場合_バックエンドは順番待ちに入れる(String bookId) {
           return just(new PlaceHold.Goals.在庫が無い場合_バックエンドは待ちの順番を返す(1));
@@ -124,23 +120,21 @@ describe("Java の振る舞いの読み手（SPEC 4.11 節）", () => {
     const r = read([
       behavior(`
   public final Endpoints endpoints =
-      new Endpoints(
-          new Endpoints.Basics() {
-            @Override
-            public Context<PlaceHold, ResponseDirective> バックエンドは在庫を確かめる(
-                入口の値_バックエンドは在庫を確かめる raw) {
-              return raw.bookId()
-                  .map(id -> just(new PlaceHold.Basics.バックエンドは在庫を確かめる(id)))
-                  .orElseGet(() -> withStatus(new PlaceHold.Goals.バックエンドは本が無いことを伝える(), 400));
-            }
-          },
-          new PlaceHoldDelegate.Endpoints.Alternatives() {
-            @Override
-            public Context<PlaceHold, ResponseDirective> 在庫が無い場合_バックエンドは順番待ちに入れる(
-                入口の値_在庫が無い場合_バックエンドは順番待ちに入れる raw) {
-              return just(new PlaceHold.Alternatives.在庫が無い場合_バックエンドは順番待ちに入れる("x"));
-            }
-          });`)
+      new Endpoints() {
+        @Override
+        public Context<PlaceHold, ResponseDirective> バックエンドは在庫を確かめる(
+            入口の値_バックエンドは在庫を確かめる raw) {
+          return raw.bookId()
+              .map(id -> just(new PlaceHold.Basics.バックエンドは在庫を確かめる(id)))
+              .orElseGet(() -> withStatus(new PlaceHold.Goals.バックエンドは本が無いことを伝える(), 400));
+        }
+
+        @Override
+        public Context<PlaceHold, ResponseDirective> 在庫が無い場合_バックエンドは順番待ちに入れる(
+            入口の値_在庫が無い場合_バックエンドは順番待ちに入れる raw) {
+          return just(new PlaceHold.Alternatives.在庫が無い場合_バックエンドは順番待ちに入れる("x"));
+        }
+      };`)
     ])
     expect(edges(r)).toEqual(["バックエンドは在庫を確かめる -> バックエンドは本が無いことを伝える"])
     expect(r.unread).toEqual([])
@@ -151,14 +145,12 @@ describe("Java の振る舞いの読み手（SPEC 4.11 節）", () => {
     const r = read([
       behavior(`
   public final Unauthorized unauthorized =
-      new Unauthorized(
-          new Unauthorized.Basics() {
-            @Override
-            public Context<PlaceHold, ResponseDirective> バックエンドは在庫を確かめる() {
-              return forbidden();
-            }
-          },
-          new Unauthorized.Alternatives() {});
+      new Unauthorized() {
+        @Override
+        public Context<PlaceHold, ResponseDirective> バックエンドは在庫を確かめる() {
+          return forbidden();
+        }
+      };
 
   private Context<PlaceHold, ResponseDirective> forbidden() {
     return withStatus(new PlaceHold.Goals.バックエンドは本が無いことを伝える(), 403);
@@ -171,8 +163,8 @@ describe("Java の振る舞いの読み手（SPEC 4.11 節）", () => {
   it("外のクラスのメソッドと、同じ入れ物のメソッドを、たどる（f(…)、this.f(…)、<クラス>.this.f(…)、this::f、<クラス>::f）。輪は止まる", () => {
     const r = read([
       behavior(`
-  public final Basics basics =
-      new Basics() {
+  public final Scenes scenes =
+      new Scenes() {
         @Override
         public Context<PlaceHold, ResponseDirective> バックエンドは在庫を確かめる(String bookId) {
           return deps.shelf().find(bookId).map(b -> recorded(b)).orElseGet(this::missing);
@@ -186,10 +178,7 @@ describe("Java の振る舞いの読み手（SPEC 4.11 節）", () => {
         private Context<PlaceHold, ResponseDirective> missing() {
           return withStatus(new PlaceHold.Goals.バックエンドは本が無いことを伝える(), 404);
         }
-      };
 
-  public final Alternatives alternatives =
-      new Alternatives() {
         @Override
         public Context<PlaceHold, ResponseDirective> 在庫が無い場合_バックエンドは順番待ちに入れる(String bookId) {
           return Optional.of(1).map(PlaceHoldBehavior::position).orElseGet(() -> loop(0));
@@ -225,8 +214,8 @@ describe("Java の振る舞いの読み手（SPEC 4.11 節）", () => {
   it("ほかのものの、同じ名前のメソッドの参照（Other::f、a.f(…)）は、たどらない", () => {
     const r = read([
       behavior(`
-  public final Basics basics =
-      new Basics() {
+  public final Scenes scenes =
+      new Scenes() {
         @Override
         public Context<PlaceHold, ResponseDirective> バックエンドは在庫を確かめる(String bookId) {
           deps.audit().missing();
@@ -244,19 +233,19 @@ describe("Java の振る舞いの読み手（SPEC 4.11 節）", () => {
     ])
   })
 
-  it("入れ物のコースに無い名前のメソッドは、シーンの処理でない（たどれなければ、その中の式は、たどれない所）", () => {
+  it("basics と alternatives のシーンの名前でないメソッド（goals のシーンの名前など）は、シーンの処理でない（たどれなければ、その中の式は、たどれない所）", () => {
     const r = read([
       behavior(`
-  public final Basics basics =
-      new Basics() {
-        public Context<PlaceHold, ResponseDirective> 在庫が無い場合_バックエンドは順番待ちに入れる(String bookId) {
-          return just(new PlaceHold.Goals.在庫が無い場合_バックエンドは待ちの順番を返す(1));
+  public final Scenes scenes =
+      new Scenes() {
+        public Context<PlaceHold, ResponseDirective> 在庫が無い場合_バックエンドは待ちの順番を返す(int position) {
+          return just(new PlaceHold.Goals.バックエンドは本が無いことを伝える());
         }
       };`)
     ])
     expect(edges(r)).toEqual([])
     expect(r.unread.map((u) => [u.scene, u.reason])).toEqual([
-      ["在庫が無い場合_バックエンドは待ちの順番を返す", "unreached-method"]
+      ["バックエンドは本が無いことを伝える", "unreached-method"]
     ])
   })
 
@@ -276,8 +265,8 @@ describe("Java の振る舞いの読み手（SPEC 4.11 節）", () => {
   it("注釈と、文字のリテラルの中は、読まない", () => {
     const r = read([
       behavior(`
-  public final Basics basics =
-      new Basics() {
+  public final Scenes scenes =
+      new Scenes() {
         /** new PlaceHold.Goals.バックエンドは取り置きの期限を返す(…) を返す */
         public Context<PlaceHold, ResponseDirective> 在庫がある場合_バックエンドは取り置きを記録する(String id) {
           // return just(new PlaceHold.Goals.バックエンドは本が無いことを伝える());
@@ -298,8 +287,8 @@ describe("Java の振る舞いの読み手（SPEC 4.11 節）", () => {
 
   it("読めない書き方 (a): ユースケースとコースの名前を付けずに作る（new <シーン>(、new Goals.<シーン>(、前の形の new <Usecase>.<シーン>(）。線にしない", () => {
     const file = behavior(`
-  public final Basics basics =
-      new Basics() {
+  public final Scenes scenes =
+      new Scenes() {
         public Context<PlaceHold, ResponseDirective> 在庫がある場合_バックエンドは取り置きを記録する(String id) {
           if (id.isEmpty()) return just(new バックエンドは本が無いことを伝える());
           if (id.length() > 9) return just(new Goals.在庫が無い場合_バックエンドは待ちの順番を返す(1));
@@ -351,8 +340,8 @@ final class HoldReplies {
     const other = {
       file: "CancelHoldBehavior.java",
       text: `public final class CancelHoldBehavior {
-  public final Basics basics =
-      new Basics() {
+  public final Scenes scenes =
+      new Scenes() {
         public Context<CancelHold, ResponseDirective> バックエンドは取り置きを消す(String holdId) {
           return just(new PlaceHold.Goals.バックエンドは本が無いことを伝える());
         }
@@ -385,8 +374,8 @@ final class HoldReplies {
     const r = read([
       behavior(
         `
-  public final Basics basics =
-      new Basics() {
+  public final Scenes scenes =
+      new Scenes() {
         public Context<PlaceHold, ResponseDirective> 在庫がある場合_バックエンドは取り置きを記録する(String id) {
           return just(new PlaceHold.Goals.バックエンドは取り置きの期限を返す("2026-12-31"));
         }
@@ -400,7 +389,7 @@ final class HoldReplies {
     expect(r.unread).toEqual([])
   })
 
-  it("読めない書き方 (c): 4 つの欄のほかのフィールドの中、4 つの欄の中でも入れ物の外のラムダの中で作る。たどれないメソッド、コンストラクタ、入れ物の使わないメソッドの中も、言う", () => {
+  it("読めない書き方 (c): 3 つの欄のほかのフィールドの中、3 つの欄の中でも入れ物の外のラムダの中で作る。たどれないメソッド、コンストラクタ、入れ物の使わないメソッドの中も、言う", () => {
     const file = {
       file: "PlaceHoldBehavior.java",
       text: `public final class PlaceHoldBehavior {
@@ -414,16 +403,16 @@ final class HoldReplies {
   }
 
   public final Endpoints endpoints =
-      new Endpoints(
-          new Endpoints.Basics() {
+      wrap(
+          new Endpoints() {
             public Context<PlaceHold, ResponseDirective> バックエンドは在庫を確かめる(入口の値 raw) {
               return missing.get();
             }
           },
           () -> just(new PlaceHold.Alternatives.在庫が無い場合_バックエンドは順番待ちに入れる("x")));
 
-  public final Basics basics =
-      new Basics() {
+  public final Scenes scenes =
+      new Scenes() {
         private Context<PlaceHold, ResponseDirective> spare() {
           return just(new PlaceHold.Basics.在庫がある場合_バックエンドは取り置きを記録する("x"));
         }
@@ -448,8 +437,8 @@ final class HoldReplies {
 
   it("定義に無いユースケースと、入れ子の record は、黙って飛ばす。定義のユースケースの、そのコースに無いシーンは、警告する", () => {
     const file = behavior(`
-  public final Basics basics =
-      new Basics() {
+  public final Scenes scenes =
+      new Scenes() {
         public Context<PlaceHold, ResponseDirective> バックエンドは在庫を確かめる(String id) {
           new Other.Goals.何かのシーン();
           new 何かのクラス();
@@ -467,11 +456,11 @@ final class HoldReplies {
     ])
   })
 
-  it("前に名前の付いた形（new R.Lending.PlaceHold.Goals.X(、パッケージつき、new a.b.PlaceHoldDelegate.Basics() {）も読む。注釈の引数は飛ばす", () => {
+  it("前に名前の付いた形（new R.Lending.PlaceHold.Goals.X(、パッケージつき、new a.b.PlaceHoldDelegate.Scenes() {）も読む。注釈の引数は飛ばす", () => {
     const r = read([
       behavior(`
-  public final Basics basics =
-      new x.implementation.behaviors.lending.PlaceHoldDelegate.Basics() {
+  public final Scenes scenes =
+      new x.implementation.behaviors.lending.PlaceHoldDelegate.Scenes() {
         @SuppressWarnings({"unchecked", "rawtypes"})
         @Override
         public Context<PlaceHold, ResponseDirective> 在庫がある場合_バックエンドは取り置きを記録する(String id) {
@@ -489,11 +478,57 @@ final class HoldReplies {
     expect(r.unread).toEqual([])
   })
 
+  it("前の形（コースごとの欄 basics／alternatives、new Endpoints(new Endpoints.Basics() {…})）は、読まずに、欄ごとに 1 度、書き直すように警告する。中のシーンを作る式は、読めなかった式（フィールドの中）", () => {
+    const file = behavior(`
+  public final Endpoints endpoints =
+      new Endpoints(
+          new Endpoints.Basics() {
+            @Override
+            public Context<PlaceHold, ResponseDirective> バックエンドは在庫を確かめる(
+                入口の値_バックエンドは在庫を確かめる raw) {
+              return just(new PlaceHold.Basics.バックエンドは在庫を確かめる("x"));
+            }
+          });
+
+  public final Unauthorized unauthorized = new Unauthorized(new Unauthorized.Basics() {});
+
+  public final Basics basics =
+      new Basics() {
+        @Override
+        public Context<PlaceHold, ResponseDirective> バックエンドは在庫を確かめる(String bookId) {
+          return just(new PlaceHold.Basics.在庫がある場合_バックエンドは取り置きを記録する(bookId));
+        }
+      };
+
+  public final Alternatives alternatives =
+      new Alternatives() {
+        @Override
+        public Context<PlaceHold, ResponseDirective> 在庫が無い場合_バックエンドは順番待ちに入れる(String bookId) {
+          return just(new PlaceHold.Goals.在庫が無い場合_バックエンドは待ちの順番を返す(1));
+        }
+      };`)
+    const r = read([file])
+    expect(edges(r)).toEqual([])
+    const fix =
+      "が、前の形（コースごとの欄）。欄は endpoints、unauthorized、scenes の 3 つで、コースで分けない（basics と alternatives のシーンの処理は、scenes = new Scenes() {…} に並べる。rules/java.md の決まり 1）"
+    expect(r.warnings).toEqual([
+      `PlaceHoldBehavior.java:${lineOf(file.text, "public final Endpoints endpoints")}: PlaceHoldBehavior の欄「endpoints」${fix}`,
+      `PlaceHoldBehavior.java:${lineOf(file.text, "public final Unauthorized unauthorized")}: PlaceHoldBehavior の欄「unauthorized」${fix}`,
+      `PlaceHoldBehavior.java:${lineOf(file.text, "public final Basics basics")}: PlaceHoldBehavior の欄「basics」${fix}`,
+      `PlaceHoldBehavior.java:${lineOf(file.text, "public final Alternatives alternatives")}: PlaceHoldBehavior の欄「alternatives」${fix}`
+    ])
+    expect(r.unread.map((u) => [u.scene, u.reason])).toEqual([
+      ["バックエンドは在庫を確かめる", "field-lambda"],
+      ["在庫がある場合_バックエンドは取り置きを記録する", "field-lambda"],
+      ["在庫が無い場合_バックエンドは待ちの順番を返す", "field-lambda"]
+    ])
+  })
+
   it("同じ入力からは、同じ結果（並びは、ファイルを渡した順、行の順）", () => {
     const files = [
       behavior(`
-  public final Basics basics =
-      new Basics() {
+  public final Scenes scenes =
+      new Scenes() {
         public Context<PlaceHold, ResponseDirective> バックエンドは在庫を確かめる(String id) {
           if (id.isEmpty()) return just(new バックエンドは本が無いことを伝える());
           return just(new PlaceHold.Basics.在庫がある場合_バックエンドは取り置きを記録する(id));

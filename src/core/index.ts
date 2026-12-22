@@ -12,7 +12,8 @@ export {
   buildDiagram,
   definitionErrors,
   DEFAULT_ACTOR,
-  SAME_SCREEN
+  SAME_SCREEN,
+  TWIN_SCENE_MARK
 } from "./diagram.js"
 export {
   DEFAULT_MAX_WIDTH,

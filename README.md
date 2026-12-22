@@ -616,8 +616,8 @@ For products whose frontend is TypeScript and whose backend is Java, set `code.b
 - Before the marker, the skeleton lists where the method goes next as comments, by the same rules as the TypeScript shells: `//   return just(new <Usecase>.<course>.<scene>(…));` (no argument when the scene's record has no fields). A frontend scene (one that doesn't run in Java, such as a goal) is written the same way, as the hand-written behaviors in `examples/app-java` do. An entry method goes to its own entry scene, so it gets one line, after a one-line comment on what an entry method is for: `// 入口は、来た値の形のチェックだけ（アクターも deps も使わない。規約の決まり 9）` ("an entry only checks the shape of the incoming values (it uses neither the actor nor deps; rule 9)"). The comments come from the definitions only; the contract (`scenes.json`) is unchanged.
 
   ```java
-    public final Basics basics =
-        new Basics() {
+    public final Scenes scenes =
+        new Scenes() {
           @Override
           public Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する(BookId bookId) {
             // 次のシーン（条件を書いて、どれかへ進む）:
@@ -640,12 +640,12 @@ For products whose frontend is TypeScript and whose backend is Java, set `code.b
     //     }
     //     return null;
     //   }
-    public final Unauthorized unauthorized = new Unauthorized(new Unauthorized.Basics() {});
+    public final Unauthorized unauthorized = new Unauthorized() {};
   ```
 - The generated code follows the runtime's shape (robustive-java's restructured version). Each crossing use case gets a holder interface `<Usecase>Usecase` containing the sealed scene type `<Usecase>`, its course interfaces (`<Usecase>.Basics` / `Alternatives` / `Goals`) with one record per scene, a static method per scene that builds a runnable `Usecase`, and the constant `FACTORY` (the names and the authorizer). `R` is a name holder (never instantiated): one interface per domain that extends the holders, so `R.<Domain>.<Usecase>.<Course>.<scene>(values)` builds a runnable use case (`new …` gives the scene value), and `R.FACTORIES` (the runtime's `UsecaseFactoryMap`) looks a use case up by names from outside: `R.FACTORIES.usecaseFrom(domain, usecase, course, sceneName, raw)`.
 - **Who may start a use case** comes from each `Scenario` class's `static authorizations`. `ActorKind` (an enum) lists the keys of all of them, in definition order, first appearance first. `<Usecase>Authorizer.canAuthorize(actor, course, sceneName)` answers whether `actor.kind()` (refused unless it is an `ActorKind`) lists that course and scene; `FACTORY` holds it. A `Scenario` class without `static authorizations`, or with one the tool can't read, is reported by class name, and the run exits with 1 (nothing is written). `code.definitions.authorization` (the old permission table) is no longer read; if it is set, a one-line warning says so.
-- The delegate `<Usecase>Delegate` (generated) implements the runtime's `ScenarioDelegate`. It holds the types of the four fields the hand-written class fills in (interfaces `Basics` / `Alternatives` for backend scenes, whose methods take the scene's fields; classes `Endpoints` / `Unauthorized`, one interface per course, for entry scenes), the entry-value readers, and `just` / `withDirective` / `withStatus`. `next`, `validateEntry`, and `unauthorized` dispatch to the hand-written fields by name; `authorize` and `complete` are left to the runtime's defaults. It takes how to make the hand-written class (`Function<Actor, <Usecase>Behavior>`) and keeps one per actor (made again when another actor instance comes).
-- The hand-written `<Usecase>Behavior` extends nothing. Its constructor takes `(Deps deps, Actor actor)`, and its `public final` fields `endpoints`, `unauthorized`, `basics`, and `alternatives` (only those that have scenes) are anonymous classes, so they can use `deps`, `actor`, and helper methods directly. Field initializers run before the constructor body, so read `deps` and `actor` inside the methods. An entry method (in `endpoints`) only checks the shape of the incoming values and makes the scene of the same name (it uses neither `deps` nor `actor`; taking the actor's identity, reading data, and checking permissions belong to that scene's own method; rule 9 of `rules/java.md`). An unauthorized destination method returns a goal, or null (no destination) if not written. It returns a goal only when the refused actor is nobody (not signed in, `ActorKind.nobody`; for example, a goal that asks them to sign in), and null for any other actor kind (the run ends as a permission failure, HTTP 403, and nothing is drawn for it; rule 11 of `rules/java.md`).
+- The delegate `<Usecase>Delegate` (generated) implements the runtime's `ScenarioDelegate`. It holds the types of the three fields the hand-written class fills in, none of them split by course (interface `Scenes` for the backend scenes of basics and alternatives, whose methods take the scene's fields, or nothing when the scene has none; interfaces `Endpoints` and `Unauthorized` for entry scenes), the entry-value readers (inside `Endpoints`), and `just` / `withDirective` / `withStatus`. `next`, `validateEntry`, and `unauthorized` dispatch to the hand-written fields by name; `authorize` and `complete` are left to the runtime's defaults. It takes how to make the hand-written class (`Function<Actor, <Usecase>Behavior>`) and keeps one per actor (made again when another actor instance comes).
+- The hand-written `<Usecase>Behavior` extends nothing. Its constructor takes `(Deps deps, Actor actor)`, and its `public final` fields `endpoints`, `unauthorized` (only when the use case has entry points), and `scenes` (only when it has backend scenes) are anonymous classes (`new Scenes() {…}` and so on; the scene methods of basics and alternatives sit side by side in `scenes`, because a scene name is unique within a scenario), so they can use `deps`, `actor`, and helper methods directly. Field initializers run before the constructor body, so read `deps` and `actor` inside the methods. An entry method (in `endpoints`) only checks the shape of the incoming values and makes the scene of the same name (it uses neither `deps` nor `actor`; taking the actor's identity, reading data, and checking permissions belong to that scene's own method; rule 9 of `rules/java.md`). An unauthorized destination method returns a goal, or null (no destination) if not written. It returns a goal only when the refused actor is nobody (not signed in, `ActorKind.nobody`; for example, a goal that asks them to sign in), and null for any other actor kind (the run ends as a permission failure, HTTP 403, and nothing is drawn for it; rule 11 of `rules/java.md`).
 - The tool also writes `BehaviorDelegates` (in `<basePackage>.implementation.behaviors`): `BehaviorDelegates.of(new BehaviorDelegates.Deps(…))` returns the runtime's `DelegateMap` built from each use case's `<Usecase>Behavior.Deps`, so a hand-written behavior must keep a nested `Deps` type and a public constructor that takes `(Deps, actor)` (the skeleton's shape). Use it as `delegateMap.requireAll(R.FACTORIES)` and `usecase.set(delegateMap.get(usecase)).interactedBy(actor)`. You may still build a `DelegateMap` by hand with `DelegateMap.builder()`.
 - If you set `code.java.actorType` (the fully qualified name of your product's actor type; no default), the hand-written class receives that type: the delegate narrows the runtime's `Actor` to it before making the hand-written class (an actor of another type throws `IllegalStateException`). The test skeleton calls the first entry method directly, with a null actor. A value that isn't a qualified Java type name is a configuration error (2). Existing skeletons are not rewritten when you add the setting, so fix their types by hand (the Java compiler will point them out).
 - Types outside the supported range (such as `Date`, tuples, `unknown`, `T | undefined`) and names that can't be Java names are all collected and reported with file and line, and the run exits with 1 (nothing is written for Java).
@@ -867,6 +867,7 @@ The tool looks up the subject of each scene name (who does it) in a **subject li
 | Backend  | `バックエンド`, `backend`    | `subjects.backend`   | Control                                                                                                                                                                                                  |
 | System   | `システム`, `system`       | `subjects.system`    | Control                                                                                                                                                                                                  |
 
+- **A scene name is unique within a scenario** (one Scenes definition), across basics, alternatives, and goals. Scenes with the same name are the same processing, so if the processing differs, give them different names (not a shared "the backend saves the data", but "the backend saves the sales data" and "the backend saves the purchase data"). An alternative scene that rejoins the basic course does so with `@next`, not with a second scene of the same name. A name used in two courses is a definition error: `visualize`, `update`, `check`, and `scaffold` all warn on standard error (`警告: <file>: <definition>: <later course>/<scene>: 同じ名前のシーンが、<earlier course> にもある（…）`, "a scene with the same name is also in <earlier course>"), and `check` exits with 1 even without `--strict`. The diagram is drawn as before, with the scene of the earlier course. With a Java backend, `scaffold` also stops (nothing is written for Java).
 - Japanese names start with `<subject>は`; the condition comes before `〜場合_`.
 - English names use only ASCII letters, digits, and `_`, in camelCase. The first word is the subject (case-insensitive), and the part before the first `_` is the condition (`userClicksSignInButton`, `credentialsAreValid_backendStartsSession`). The diagram shows them split into words (`User clicks sign in button`, `Credentials are valid`). All-caps words (`ID`, `MCP`) are kept as they are. The actor's name is the subject with its first letter capitalized (`User`), or `@actor` when present.
 - When every scene name in a scenario is English, the text the tool writes into the diagram is English too: `No call site` (for `呼び出し箇所なし`) and `(same screen)` (for `（元の画面）`). Symbol ids don't change. The tool's messages and the index stay in Japanese.
@@ -922,13 +923,13 @@ When `code.backend` is `"java"`, the tool also reads the `.java` files under `co
 | What the tool reads | In Java |
 | --- | --- |
 | The use case | `class <Usecase>Behavior` (it extends nothing; the parent class, if any, is not a clue) |
-| The handler key (`[B.X]`) | A method named after the scene, inside the inline class whose name ends in `Basics` or `Alternatives` (`new Basics() {…}`) in one of the four fields `endpoints`, `unauthorized`, `basics`, `alternatives`. The course comes from that class name. Methods in `endpoints` (entry points) and `unauthorized` (where a refused actor goes) are read as handlers of that scene too, as in TypeScript |
+| The handler key (`[B.X]`) | A method named after a scene of basics or alternatives, inside the inline class of one of the three fields: `scenes` (`new Scenes() {…}`), `endpoints` (`new Endpoints() {…}`), `unauthorized` (`new Unauthorized() {…}`). The fields are not split by course; the course is looked up by the scene name in the definition. Methods in `endpoints` (entry points) and `unauthorized` (where a refused actor goes) are read as handlers of that scene too, as in TypeScript. The old shape (fields `basics` / `alternatives`, `new Endpoints(new Endpoints.Basics() {…})`) is not read: each such field gets a warning to rewrite it into `scenes` |
 | The next scene | `new <Usecase>.<course>.<scene>(` inside it (course: `Basics`, `Alternatives`, or `Goals`; a prefix such as `R.Lending.` or a package is fine) |
 | Functions in the same file | Methods of the behavior class and other methods of the same inline class, followed when their name appears (calls, `this::name`, `<Usecase>Behavior::name`) |
 
 ```java
-public final Basics basics =
-    new Basics() {
+public final Scenes scenes =
+    new Scenes() {
       @Override
       public Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する(BookId bookId) {
         MemberId memberId = deps.members().memberIdOf(actor);
@@ -946,7 +947,7 @@ public final Basics basics =
 
 (`バックエンドは貸し出しを記録する`: "the backend records the loan". Both returns become edges; the tool doesn't follow the flow.)
 
-Java code it can't read is reported in the same list of unread scene expressions as TypeScript, and goes into the index's warning baseline that `check` compares against: a scene created without the use case and course names (`new <scene>(`, `new Goals.<scene>(`, or the old `new <Usecase>.<scene>(`: an imported nested record or course type), a scene created outside the behavior class (a helper class, or a hand-written parent class), a scene created in a field other than a scene handler (another field, or a lambda in one of the four fields outside the inline classes), and a scene created somewhere in the behavior class that no scene handler reaches (such as the constructor or an unused method).
+Java code it can't read is reported in the same list of unread scene expressions as TypeScript, and goes into the index's warning baseline that `check` compares against: a scene created without the use case and course names (`new <scene>(`, `new Goals.<scene>(`, or the old `new <Usecase>.<scene>(`: an imported nested record or course type), a scene created outside the behavior class (a helper class, or a hand-written parent class), a scene created in a field other than a scene handler (another field, or a lambda in one of the three fields outside the inline classes, or anything inside the old per-course fields), and a scene created somewhere in the behavior class that no scene handler reaches (such as the constructor or an unused method).
 
 ### Entry points outside the screens (--entry)
 
@@ -1005,7 +1006,7 @@ export type PlaceOrderScenes = typeof PlaceOrderScenes
 - The edges in the diagram are the basic-course order, `@next`, and the edges read from the behaviors, added together (overlapping edges become one).
 - `@next` can't be written on goal scenes (the tool warns and ignores it).
 - `@from` (the annotation that named the source on the destination scene) has been retired. If you write it, the tool warns and draws no edge. Write `@next` on the source scene instead.
-- Three things are errors in the definitions: `@next` pointing to a scene that doesn't exist, `@next` on a goal scene, and `@from`. `visualize`, `update`, `check`, and `scaffold` all warn about them on standard error whenever they read the definitions (even when the diagrams don't change or aren't regenerated; each warning is printed once). If there is even one, `check` exits with 1, even without `--strict` (it isn't counted as `regressed`; a separate line says `誤り: 定義の @next の誤り（<count>）がある（上の警告）` ("error: the definitions have <count> @next errors (see the warnings above)")). The exit codes of the other commands don't change.
+- Three things are errors in the definitions: `@next` pointing to a scene that doesn't exist, `@next` on a goal scene, and `@from`. `visualize`, `update`, `check`, and `scaffold` all warn about them on standard error whenever they read the definitions (even when the diagrams don't change or aren't regenerated; each warning is printed once). If there is even one, `check` exits with 1, even without `--strict` (it isn't counted as `regressed`; a separate line says `誤り: 定義の @next の誤り（<count>）がある（上の警告）` ("error: the definitions have <count> @next errors (see the warnings above)")). The exit codes of the other commands don't change. A scene name used in two courses is a definition error too, reported the same way ([Scene names](#scene-names)); `check` says it on its own line, `誤り: 定義に、同じ名前のシーン（<count>）がある（上の警告）` ("error: the definitions have <count> scenes with a duplicate name"), with how to fix it (give the scenes different names).
 - The definitions are the source of truth for branches. For each scene, `check` compares the next scenes in the definitions (the next one in the basic-course order, and `@next`, leaving out erroneous `@next`) with the next scenes in the code (read from the `return`s of that scene's handler; if the backend is Java, the Java behavior's edges are added in; with two or more environments, the code of all environments is added together). It reports each disagreement on standard error, by use case and then by scene: `誤り: <use case>: <course>/<scene>: 定義の次のシーン「<name>」へ、コードが進まない` ("error: the code doesn't go to the next scene '<name>' in the definitions"; in the definitions but not in the code) and `誤り: <use case>: <course>/<scene>: コードが、定義に無い次のシーン「<name>」へ進む（定義に @next を書くか、コードを直す）` ("error: the code goes to the next scene '<name>', which isn't in the definitions (write @next in the definitions, or fix the code)"; in the code but not in the definitions). If there is even one, `check` exits with 1, even without `--strict` (it isn't counted as `regressed`; at the end it says `誤り: 定義とコードの、次のシーンの食い違い（<count>）がある` ("error: the definitions and the code disagree on <count> next scenes") and how to fix it). Nothing is reported for a use case with no behavior, a scene with no handler (no edge read from its `return`s), a scene that is still a stub (it has at least one `NotImplementedYet` mark), the "code doesn't go" kind in a use case with unread expressions, or the next one in the basic-course order when it is a `ユーザは` scene (a scene whose subject is an actor). `visualize`, `update`, and `scaffold` don't report it. The diagram's edges are still drawn as the sum, as before.
 
 To read `@entity` on a type declaration (`/** @entity アカウント */ export type AccountRecord = { … }`), you need `--project`. If a parameter's type is an array, `| null`, or a nested container, the mark on the inner type is still picked up.
@@ -1160,21 +1161,19 @@ The skeleton's and the example's entry points take the incoming values out like 
   // …
 
   public final Endpoints endpoints =
-      new Endpoints(
-          new Endpoints.Basics() {
-            @Override
-            public Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する(
-                入口の値_バックエンドは貸し出しを記録する raw) {
-              Optional<String> bookId = raw.bookId();
-              if (bookId.isEmpty()) {
-                // malformed: return the input-error goal with a response status code (rule 9)
-                return withStatus(
-                    new BorrowBook.Goals.入力が正しくない場合_フロントエンドは入力の誤りを伝える(), 400);
-              }
-              return just(
-                  new BorrowBook.Basics.バックエンドは貸し出しを記録する(new BookId(bookId.get())));
-            }
-          });
+      new Endpoints() {
+        @Override
+        public Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する(
+            入口の値_バックエンドは貸し出しを記録する raw) {
+          Optional<String> bookId = raw.bookId();
+          if (bookId.isEmpty()) {
+            // malformed: return the input-error goal with a response status code (rule 9)
+            return withStatus(
+                new BorrowBook.Goals.入力が正しくない場合_フロントエンドは入力の誤りを伝える(), 400);
+          }
+          return just(new BorrowBook.Basics.バックエンドは貸し出しを記録する(new BookId(bookId.get())));
+        }
+      };
   ```
 
 ## Open questions

@@ -26,88 +26,65 @@ public final class RemindOverdueLoansDelegate
   private static final String DOMAIN = RemindOverdueLoans.FACTORY.domain();
   private static final String USECASE = RemindOverdueLoans.FACTORY.usecase();
 
-  /** basics の、バックエンドのシーン（引数は、シーンの項目） */
-  public interface Basics {
+  /** バックエンドのシーン（basics と alternatives。引数は、シーンの項目） */
+  public interface Scenes {
     /** basics: サービスは延滞を確かめる */
     Context<RemindOverdueLoans, ResponseDirective> サービスは延滞を確かめる(String checkedOn) throws Exception;
 
     /** basics: バックエンドは督促を送る */
     Context<RemindOverdueLoans, ResponseDirective> バックエンドは督促を送る(
         List<RemindOverdueLoans.Basics.バックエンドは督促を送る.OverdueItem> overdue) throws Exception;
-  }
 
-  /** alternatives の、バックエンドのシーン（引数は、シーンの項目） */
-  public interface Alternatives {
     /** alternatives: 延滞が無い場合_バックエンドは確かめた日を記録する */
     Context<RemindOverdueLoans, ResponseDirective> 延滞が無い場合_バックエンドは確かめた日を記録する(String checkedOn)
         throws Exception;
   }
 
   /**
-   * 入口（外から来た、まだ確かめていない値から、始めのシーンを作る）。コースごと。
+   * 入口（外から来た、まだ確かめていない値から、始めのシーンを作る）。
    * 入口は、来た値の形のチェックだけ（アクターも口の束も使わない。規約の決まり 9）。
    */
-  public static final class Endpoints {
+  public interface Endpoints {
+    /** 入口: basics.サービスは延滞を確かめる。本文は、まだ確かめていない値（読み手で、項目ごとに読む） */
+    Context<RemindOverdueLoans, ResponseDirective> サービスは延滞を確かめる(入口の値_サービスは延滞を確かめる raw)
+        throws Exception;
 
-    /** basics の入口 */
-    public interface Basics {
-      /** 入口: basics.サービスは延滞を確かめる。本文は、まだ確かめていない値（読み手で、項目ごとに読む） */
-      Context<RemindOverdueLoans, ResponseDirective> サービスは延滞を確かめる(入口の値_サービスは延滞を確かめる raw)
-          throws Exception;
+    /**
+     * 入口 basics.サービスは延滞を確かめる の値の読み手（入口の型 {@code RemindOverdueLoansEndpoints} の項目ごとのメソッド）。
+     * どれも、まだ確かめていない値を返す: 文字、数、真偽の項目は、型が合わなければ空。そのほかの型の項目は、生の値のまま。
+     * 形の確かめは、手書きの入口が行う。
+     */
+    final class 入口の値_サービスは延滞を確かめる {
 
-      /**
-       * 入口 basics.サービスは延滞を確かめる の値の読み手（入口の型 {@code RemindOverdueLoansEndpoints} の項目ごとのメソッド）。
-       * どれも、まだ確かめていない値を返す: 文字、数、真偽の項目は、型が合わなければ空。そのほかの型の項目は、生の値のまま。
-       * 形の確かめは、手書きの入口が行う。
-       */
-      final class 入口の値_サービスは延滞を確かめる {
+      private final RawValues raw;
 
-        private final RawValues raw;
-
-        /** 同じパッケージ（振る舞いをつなぐクラスと、試験）から作る */
-        入口の値_サービスは延滞を確かめる(RawValues raw) {
-          this.raw = Objects.requireNonNull(raw, "raw");
-        }
-
-        /** checkedOn: 文字なら、その値 */
-        public Optional<String> checkedOn() {
-          return raw.string("checkedOn");
-        }
-
-        /** checkedOn があるか（値が null でも、ある） */
-        public boolean has_checkedOn() {
-          return raw.has("checkedOn");
-        }
-
-        /** checkedOn があって、値が null か */
-        public boolean isNull_checkedOn() {
-          return raw.isNull("checkedOn");
-        }
+      /** 同じパッケージ（振る舞いをつなぐクラスと、試験）から作る */
+      入口の値_サービスは延滞を確かめる(RawValues raw) {
+        this.raw = Objects.requireNonNull(raw, "raw");
       }
-    }
 
-    public final Basics basics;
+      /** checkedOn: 文字なら、その値 */
+      public Optional<String> checkedOn() {
+        return raw.string("checkedOn");
+      }
 
-    public Endpoints(Basics basics) {
-      this.basics = Objects.requireNonNull(basics, "basics");
+      /** checkedOn があるか（値が null でも、ある） */
+      public boolean has_checkedOn() {
+        return raw.has("checkedOn");
+      }
+
+      /** checkedOn があって、値が null か */
+      public boolean isNull_checkedOn() {
+        return raw.isNull("checkedOn");
+      }
     }
   }
 
-  /** 権限で断られたときの行き先（入口のあるシーンだけ）。コースごと。書かなければ {@code null}（行き先なし） */
-  public static final class Unauthorized {
-
-    /** basics の、権限で断られたときの行き先 */
-    public interface Basics {
-      /** 行き先: basics.サービスは延滞を確かめる。既定は {@code null}（行き先なし） */
-      default Context<RemindOverdueLoans, ResponseDirective> サービスは延滞を確かめる() throws Exception {
-        return null;
-      }
-    }
-
-    public final Basics basics;
-
-    public Unauthorized(Basics basics) {
-      this.basics = Objects.requireNonNull(basics, "basics");
+  /** 権限で断られたときの行き先（入口のあるシーンだけ）。書かなければ {@code null}（行き先なし） */
+  public interface Unauthorized {
+    /** 行き先: basics.サービスは延滞を確かめる。既定は {@code null}（行き先なし） */
+    default Context<RemindOverdueLoans, ResponseDirective> サービスは延滞を確かめる() throws Exception {
+      return null;
     }
   }
 
@@ -140,10 +117,10 @@ public final class RemindOverdueLoansDelegate
   public Context<RemindOverdueLoans, ResponseDirective> next(
       Context<RemindOverdueLoans, ResponseDirective> to, Actor actor) throws Exception {
     return switch (to.scene()) {
-      case RemindOverdueLoans.Basics.サービスは延滞を確かめる s -> of(actor).basics.サービスは延滞を確かめる(s.checkedOn());
-      case RemindOverdueLoans.Basics.バックエンドは督促を送る s -> of(actor).basics.バックエンドは督促を送る(s.overdue());
+      case RemindOverdueLoans.Basics.サービスは延滞を確かめる s -> of(actor).scenes.サービスは延滞を確かめる(s.checkedOn());
+      case RemindOverdueLoans.Basics.バックエンドは督促を送る s -> of(actor).scenes.バックエンドは督促を送る(s.overdue());
       case RemindOverdueLoans.Alternatives.延滞が無い場合_バックエンドは確かめた日を記録する s ->
-          of(actor).alternatives.延滞が無い場合_バックエンドは確かめた日を記録する(s.checkedOn());
+          of(actor).scenes.延滞が無い場合_バックエンドは確かめた日を記録する(s.checkedOn());
       case RemindOverdueLoans.Goals g ->
           throw new IllegalStateException("goals は流さない: " + Usecase.pathOf(DOMAIN, USECASE, g));
     };
@@ -155,7 +132,7 @@ public final class RemindOverdueLoansDelegate
       Actor actor, String course, String sceneName, RawValues raw) throws Exception {
     return switch (course + "/" + sceneName) {
       case "basics/サービスは延滞を確かめる" ->
-          of(actor).endpoints.basics.サービスは延滞を確かめる(new Endpoints.Basics.入口の値_サービスは延滞を確かめる(raw));
+          of(actor).endpoints.サービスは延滞を確かめる(new Endpoints.入口の値_サービスは延滞を確かめる(raw));
       default -> throw new SceneNotFound(Usecase.entryPathOf(DOMAIN, USECASE, course, sceneName));
     };
   }
@@ -165,7 +142,7 @@ public final class RemindOverdueLoansDelegate
   public Context<RemindOverdueLoans, ResponseDirective> unauthorized(
       Actor actor, String course, String sceneName) throws Exception {
     return switch (course + "/" + sceneName) {
-      case "basics/サービスは延滞を確かめる" -> of(actor).unauthorized.basics.サービスは延滞を確かめる();
+      case "basics/サービスは延滞を確かめる" -> of(actor).unauthorized.サービスは延滞を確かめる();
       default -> null;
     };
   }

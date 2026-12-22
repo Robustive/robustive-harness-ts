@@ -528,7 +528,7 @@ function renderDecl(
 // ---- 名前 ----
 
 const usecaseClass = (usecase: { readonly name: string }): string => capitalize(usecase.name)
-/** 入口の値の読み手（`<Usecase>Delegate.Endpoints.<コース>` の中の、入れ子のクラス） */
+/** 入口の値の読み手（`<Usecase>Delegate.Endpoints` の中の、入れ子のクラス） */
 const readerClass = (scene: string): string => `入口の値_${scene}`
 
 /** 入口になれるコース（定義の順） */
@@ -1072,7 +1072,7 @@ function readerFields(
 }
 
 /**
- * 入口の値の読み手（`<Usecase>Delegate.Endpoints.<コース>` の中の、入れ子のクラス）の行。コンストラクタは、パッケージの中に
+ * 入口の値の読み手（`<Usecase>Delegate.Endpoints` の中の、入れ子のクラス）の行。コンストラクタは、パッケージの中に
  * 見える（振る舞いをつなぐクラスと、試験が作る）
  */
 function renderReader(
@@ -1229,19 +1229,18 @@ function assignment(indent: string, left: string, right: string): string[] {
 const sceneCoursesOf = (usecase: CrossingUsecase) =>
   ENTRY_COURSES.flatMap((course) => usecase.courses[course].map((scene) => ({ course, scene })))
 
-/** そのコースの、バックエンドのシーン（定義の順） */
-const backendScenesIn = (info: UsecaseInfo, course: SceneCourse) =>
-  info.usecase.courses[course].filter((scene) =>
+/**
+ * バックエンドのシーン（手書きの欄 `scenes`。basics → alternatives、定義の順）。コースで分けない（シーンの名前は、シナリオ
+ * 全体で 1 つ。SPEC 4.7 節、8.7 節。decisions/042）
+ */
+const backendScenesOf = (info: UsecaseInfo) =>
+  sceneCoursesOf(info.usecase).filter(({ course, scene }) =>
     info.backendScenes.has(sceneKey(course, scene.name))
   )
 
-/** バックエンドのシーンのあるコース（手書きの欄 `basics`、`alternatives`） */
-const sceneFieldCourses = (info: UsecaseInfo): SceneCourse[] =>
-  ENTRY_COURSES.filter((course) => backendScenesIn(info, course).length > 0)
-
-/** 入口のあるコース（手書きの欄 `endpoints`、`unauthorized` の中） */
-const entryCoursesOf = (info: UsecaseInfo): SceneCourse[] =>
-  ENTRY_COURSES.filter((course) => info.entries.some((entry) => entry.course === course))
+/** 入口（手書きの欄 `endpoints`、`unauthorized`。basics → alternatives、それぞれ入口の順） */
+const orderedEntriesOf = (info: UsecaseInfo): EndpointEntry[] =>
+  ENTRY_COURSES.flatMap((course) => info.entries.filter((entry) => entry.course === course))
 
 /** Object のメソッドの名前（振る舞いの欄のメソッドに使えない。その場で書くクラスの中で、ぶつかる） */
 const OBJECT_METHODS: readonly string[] = [
@@ -1273,33 +1272,6 @@ function sceneParams(
 const findDecl = (decls: readonly SceneDecl[], course: Course, scene: string) =>
   decls.find((d) => d.course === course && d.decl.name === scene)
 
-/** `public final Basics basics;` と、それを受けるコンストラクタ（null を断る）の行 */
-function holderFields(
-  indent: string,
-  className: string,
-  courses: readonly SceneCourse[],
-  objects: string
-): string[] {
-  const lines: string[] = []
-  for (const course of courses) {
-    lines.push("", `${indent}public final ${COURSE_INTERFACE[course]} ${course};`)
-  }
-  lines.push(
-    "",
-    ...wrapCall(
-      indent,
-      `public ${className}`,
-      courses.map((course) => `${COURSE_INTERFACE[course]} ${course}`),
-      " {"
-    ),
-    ...courses.map(
-      (course) => `${indent}  this.${course} = ${objects}.requireNonNull(${course}, "${course}");`
-    ),
-    `${indent}}`
-  )
-  return lines
-}
-
 /** `case <ラベル> -> <式>;`（収まらなければ、`->` のあとで折る。それでも収まらなければ、式を wrapCall で折る） */
 function arrowLines(
   indent: string,
@@ -1315,8 +1287,8 @@ function arrowLines(
 
 /**
  * 振る舞いをつなぐクラス（`<Usecase>Delegate`。道具が持つ層。scaffold-java.md の 6.4）。実行の仕組みの
- * `ScenarioDelegate` を実装し、手で書く `<Usecase>Behavior` の欄（`endpoints`、`unauthorized`、`basics`、
- * `alternatives`）へ、名前でじかに振り分ける
+ * `ScenarioDelegate` を実装し、手で書く `<Usecase>Behavior` の欄（`endpoints`、`unauthorized`、`scenes`）へ、名前で
+ * じかに振り分ける（欄は、コースで分けない。decisions/042）
  */
 function writeDelegate(
   info: UsecaseInfo,
@@ -1331,14 +1303,15 @@ function writeDelegate(
   const pkg = `${pkgs.behaviors}.${info.domain}`
   const name = info.delegateClass
   const behavior = info.behaviorClass
-  const fieldCourses = sceneFieldCourses(info)
-  const entryCourses = entryCoursesOf(info)
+  const backendScenes = backendScenesOf(info)
+  const entries = orderedEntriesOf(info)
+  // 生成の interface `Scenes` は、実行の仕組みの `Scenes` と、単純な名前が同じ。宣言する名前に入れて、実行の仕組みのほうを
+  // 使うときは、完全な名前で書く（今は使わない）
   const imports = new Imports(
     pkg,
     new Set([
       name,
-      "Basics",
-      "Alternatives",
+      "Scenes",
       "Endpoints",
       "Unauthorized",
       "Held",
@@ -1362,6 +1335,21 @@ function writeDelegate(
   const endpoints = usecase.endpoints
   const pathOf = (variable: string): string => `${usecaseRt}.pathOf(DOMAIN, USECASE, ${variable})`
 
+  // シーンの名前は、シナリオ全体で 1 つ（SPEC 4.7 節。decisions/042）。定義の読み手が止めるが、手で組んだ中立の形でも、
+  // 欄のメソッドがぶつかる Java は書かない
+  const seen = new Map<string, Course>()
+  for (const course of COURSES) {
+    for (const scene of usecase.courses[course]) {
+      const earlier = seen.get(scene.name)
+      if (earlier === undefined) seen.set(scene.name, course)
+      else {
+        problems.add(
+          `${info.label}.${course}.${scene.name}`,
+          `同じ名前のシーンが、コース ${earlier} と ${course} にある（シーンの名前は、シナリオ全体で 1 つ。処理が違うなら、名前を書き分ける）`
+        )
+      }
+    }
+  }
   for (const { course, scene } of sceneCoursesOf(usecase)) {
     if (!info.backendScenes.has(sceneKey(course, scene.name))) continue
     if (OBJECT_METHODS.includes(scene.name)) {
@@ -1389,14 +1377,14 @@ function writeDelegate(
     `  private static final String USECASE = ${scenes}.FACTORY.usecase();`
   ]
 
-  // コースごとの、バックエンドのシーンの、手で書くメソッド
-  for (const course of fieldCourses) {
+  // バックエンドのシーンの、手で書くメソッド（コースで分けない）
+  if (backendScenes.length > 0) {
     lines.push(
       "",
-      `  /** ${course} の、バックエンドのシーン（引数は、シーンの項目） */`,
-      `  public interface ${COURSE_INTERFACE[course]} {`
+      "  /** バックエンドのシーン（basics と alternatives。引数は、シーンの項目） */",
+      "  public interface Scenes {"
     )
-    backendScenesIn(info, course).forEach((scene, i) => {
+    backendScenes.forEach(({ course, scene }, i) => {
       if (i > 0) lines.push("")
       const params = sceneParams(findDecl(sceneDecls, course, scene.name), scenes, imports, pkgs)
       lines.push(
@@ -1407,77 +1395,56 @@ function writeDelegate(
     lines.push("  }")
   }
 
-  if (entryCourses.length > 0) {
+  if (entries.length > 0) {
     // 入口
     lines.push(
       "",
       "  /**",
-      "   * 入口（外から来た、まだ確かめていない値から、始めのシーンを作る）。コースごと。",
+      "   * 入口（外から来た、まだ確かめていない値から、始めのシーンを作る）。",
       "   * 入口は、来た値の形のチェックだけ（アクターも口の束も使わない。規約の決まり 9）。",
       "   */",
-      "  public static final class Endpoints {"
+      "  public interface Endpoints {"
     )
-    for (const course of entryCourses) {
+    entries.forEach((entry, i) => {
+      if (i > 0) lines.push("")
       lines.push(
-        "",
-        `    /** ${course} の入口 */`,
-        `    public interface ${COURSE_INTERFACE[course]} {`
+        `    /** 入口: ${entry.course}.${entry.scene}。本文は、まだ確かめていない値（読み手で、項目ごとに読む） */`,
+        ...methodHeader(
+          "    ",
+          `${ctx} ${entry.scene}`,
+          `${readerClass(entry.scene)} raw`,
+          "throws Exception",
+          ";"
+        )
       )
-      const inCourse = info.entries.filter((entry) => entry.course === course)
-      inCourse.forEach((entry, i) => {
-        if (i > 0) lines.push("")
-        lines.push(
-          `      /** 入口: ${course}.${entry.scene}。本文は、まだ確かめていない値（読み手で、項目ごとに読む） */`,
-          ...methodHeader(
-            "      ",
-            `${ctx} ${entry.scene}`,
-            `${readerClass(entry.scene)} raw`,
-            "throws Exception",
-            ";"
-          )
-        )
-      })
-      for (const entry of inCourse) {
-        const fields = readerFields(
-          entry.request,
-          contract,
-          problems,
-          `${info.label}.endpoints.${entry.scene}`
-        )
-        lines.push(
-          ...renderReader("      ", entry, endpoints?.typeName ?? "", fields, imports, pkgs)
-        )
-      }
-      lines.push("    }")
+    })
+    for (const entry of entries) {
+      const fields = readerFields(
+        entry.request,
+        contract,
+        problems,
+        `${info.label}.endpoints.${entry.scene}`
+      )
+      lines.push(...renderReader("    ", entry, endpoints?.typeName ?? "", fields, imports, pkgs))
     }
-    lines.push(...holderFields("    ", "Endpoints", entryCourses, objects), "  }")
+    lines.push("  }")
 
     // 権限で断られたときの行き先
     lines.push(
       "",
-      "  /** 権限で断られたときの行き先（入口のあるシーンだけ）。コースごと。書かなければ {@code null}（行き先なし） */",
-      "  public static final class Unauthorized {"
+      "  /** 権限で断られたときの行き先（入口のあるシーンだけ）。書かなければ {@code null}（行き先なし） */",
+      "  public interface Unauthorized {"
     )
-    for (const course of entryCourses) {
+    entries.forEach((entry, i) => {
+      if (i > 0) lines.push("")
       lines.push(
-        "",
-        `    /** ${course} の、権限で断られたときの行き先 */`,
-        `    public interface ${COURSE_INTERFACE[course]} {`
+        `    /** 行き先: ${entry.course}.${entry.scene}。既定は {@code null}（行き先なし） */`,
+        ...methodHeader("    ", `default ${ctx} ${entry.scene}`, "", "throws Exception"),
+        "      return null;",
+        "    }"
       )
-      info.entries
-        .filter((entry) => entry.course === course)
-        .forEach((entry, i) => {
-          if (i > 0) lines.push("")
-          lines.push(
-            `      /** 行き先: ${course}.${entry.scene}。既定は {@code null}（行き先なし） */`,
-            ...methodHeader("      ", `default ${ctx} ${entry.scene}`, "", "throws Exception"),
-            "        return null;",
-            "      }"
-          )
-        })
-      lines.push("    }")
-    }
-    lines.push(...holderFields("    ", "Unauthorized", entryCourses, objects), "  }")
+    })
+    lines.push("  }")
   }
 
   // 手書きの持ち方
@@ -1546,7 +1513,7 @@ function writeDelegate(
         ...arrowLines(
           "      ",
           label,
-          `of(actor).${course}.${scene.name}`,
+          `of(actor).scenes.${scene.name}`,
           (decl?.decl.fields ?? []).map((field) => `s.${field.name}()`)
         )
       )
@@ -1590,8 +1557,8 @@ function writeDelegate(
         ...arrowLines(
           "      ",
           `case ${javaString(sceneKey(entry.course, entry.scene))}`,
-          `of(actor).endpoints.${entry.course}.${entry.scene}`,
-          [`new Endpoints.${COURSE_INTERFACE[entry.course]}.${readerClass(entry.scene)}(raw)`]
+          `of(actor).endpoints.${entry.scene}`,
+          [`new Endpoints.${readerClass(entry.scene)}(raw)`]
         )
       )
     }
@@ -1617,7 +1584,7 @@ function writeDelegate(
         ...arrowLines(
           "      ",
           `case ${javaString(sceneKey(entry.course, entry.scene))}`,
-          `of(actor).unauthorized.${entry.course}.${entry.scene}`,
+          `of(actor).unauthorized.${entry.scene}`,
           []
         )
       )
@@ -1945,24 +1912,6 @@ function nextSceneCommentLines(
   ]
 }
 
-/** 骨組みの、匿名のクラスを並べた `new 型(…)`（中身は、行の塊。字下げは、欄の式の分） */
-function anonymousArgs(
-  indent: string,
-  head: string,
-  blocks: readonly { readonly type: string; readonly body: readonly string[] }[]
-): string[] {
-  const lines = [`${indent}${head}(`]
-  blocks.forEach((block, i) => {
-    const tail = i === blocks.length - 1 ? "});" : "},"
-    if (block.body.length === 0) {
-      lines.push(`${indent}    new ${block.type}() {${tail}`)
-    } else {
-      lines.push(`${indent}    new ${block.type}() {`, ...block.body, `${indent}    ${tail}`)
-    }
-  })
-  return lines
-}
-
 /** 骨組みの `<Usecase>Behavior`（手で書く層。scaffold-java.md の 6.5） */
 function writeBehaviorSkeleton(
   info: UsecaseInfo,
@@ -1978,8 +1927,8 @@ function writeBehaviorSkeleton(
   const pkg = `${pkgs.behaviors}.${info.domain}`
   const name = info.behaviorClass
   const delegate = `${pkg}.${info.delegateClass}`
-  const fieldCourses = sceneFieldCourses(info)
-  const entryCourses = entryCoursesOf(info)
+  const backendScenes = backendScenesOf(info)
+  const entries = orderedEntriesOf(info)
   const imports = new Imports(pkg, new Set([name, "Deps"]), `${pkg}.${name}`)
   // 手書きのクラスが受けるアクター（設定の actorType があれば、プロダクトの型）
   const actor = imports.use(pkgs.productActor ?? pkgs.rt("Actor"))
@@ -2008,8 +1957,7 @@ function writeBehaviorSkeleton(
   const lines: string[] = [
     ...javadoc("", [
       `${docText(info.title || info.className)}（${info.label}）の、バックエンドの振る舞い（手で書く所。骨組みから書き始める）。`,
-      "口の束とアクターを受けて作る。欄（{@code endpoints}、{@code unauthorized}、{@code basics}、{@code alternatives}）の中に、",
-      "シーンの処理を書く。",
+      "口の束とアクターを受けて作る。欄（{@code endpoints}、{@code unauthorized}、{@code scenes}）の中に、シーンの処理を書く。",
       "",
       "<p>注意: 欄の初期化は、コンストラクタの本体より先に走る。{@code deps} と {@code actor} は、メソッドの中で使う",
       "（欄の初期化の式の中で、じかに読むと null）。"
@@ -2028,36 +1976,31 @@ function writeBehaviorSkeleton(
     "  }"
   ]
 
-  if (entryCourses.length > 0) {
+  if (entries.length > 0) {
     const endpoints = imports.use(`${delegate}.Endpoints`)
-    const blocks = entryCourses.map((course) => {
-      const body: string[] = []
-      info.entries
-        .filter((entry) => entry.course === course)
-        .forEach((entry, i) => {
-          if (i > 0) body.push("")
-          const reader = imports.use(
-            `${delegate}.Endpoints.${COURSE_INTERFACE[course]}.${readerClass(entry.scene)}`
-          )
-          body.push(
-            "            @Override",
-            ...methodHeader("            ", `public ${ctx} ${entry.scene}`, `${reader} raw`, ""),
-            // 入口は、入口のシーンそのものへ進む。その前に、入口の責務を 1 行（規約の決まり 9）
-            "              // 入口は、来た値の形のチェックだけ（アクターも deps も使わない。規約の決まり 9）",
-            ...comment("              ", [refOf(entry.scene, course)]),
-            ...notImplementedLines(
-              "              ",
-              entryMarkText(info.domain, usecase.name, course, entry.scene)
-            ),
-            "            }"
-          )
-        })
-      return { type: `${endpoints}.${COURSE_INTERFACE[course]}`, body }
+    const body: string[] = []
+    entries.forEach((entry, i) => {
+      if (i > 0) body.push("")
+      const reader = imports.use(`${delegate}.Endpoints.${readerClass(entry.scene)}`)
+      body.push(
+        "        @Override",
+        ...methodHeader("        ", `public ${ctx} ${entry.scene}`, `${reader} raw`, ""),
+        // 入口は、入口のシーンそのものへ進む。その前に、入口の責務を 1 行（規約の決まり 9）
+        "          // 入口は、来た値の形のチェックだけ（アクターも deps も使わない。規約の決まり 9）",
+        ...comment("          ", [refOf(entry.scene, entry.course)]),
+        ...notImplementedLines(
+          "          ",
+          entryMarkText(info.domain, usecase.name, entry.course, entry.scene)
+        ),
+        "        }"
+      )
     })
     lines.push(
       "",
       `  public final ${endpoints} endpoints =`,
-      ...anonymousArgs("      ", `new ${endpoints}`, blocks)
+      `      new ${endpoints}() {`,
+      ...body,
+      "      };"
     )
 
     // 権限で断られたときの行き先の注釈: 入口のあるシーンのうち、authorizations の並びにあり、定義にゴールへの線があるもの
@@ -2075,12 +2018,10 @@ function writeBehaviorSkeleton(
     })
     if (listed.length > 0) {
       usesJust = true
-      const courses = new Set(listed.map(({ entry }) => entry.course))
       lines.push("", `  ${UNAUTHORIZED_HEADING}`)
       if (hasNobody) lines.push(`  //   // import ${pkgs.actors}.ActorKind; を足す`)
       listed.forEach(({ entry, goals }, i) => {
         if (i > 0) lines.push("  //")
-        if (courses.size > 1) lines.push(`  //   // ${entry.course}:`)
         // 規約の決まり 11: ゴールを返すのは、だれでもない人（種別 nobody）が断られたときだけ。種別に nobody が
         // 無ければ、その形を決め打ちにせず、決まりを 1 行で添える
         const inner = hasNobody ? "  //       " : "  //     "
@@ -2102,20 +2043,14 @@ function writeBehaviorSkeleton(
       lines.push("")
     }
     lines.push(
-      ...assignment(
-        "  ",
-        `public final ${unauthorized} unauthorized`,
-        `new ${unauthorized}(${entryCourses
-          .map((course) => `new ${unauthorized}.${COURSE_INTERFACE[course]}() {}`)
-          .join(", ")})`
-      )
+      ...assignment("  ", `public final ${unauthorized} unauthorized`, `new ${unauthorized}() {}`)
     )
   }
 
-  for (const course of fieldCourses) {
-    const type = imports.use(`${delegate}.${COURSE_INTERFACE[course]}`)
+  if (backendScenes.length > 0) {
+    const type = imports.use(`${delegate}.Scenes`)
     const body: string[] = []
-    backendScenesIn(info, course).forEach((scene, i) => {
+    backendScenes.forEach(({ course, scene }, i) => {
       if (i > 0) body.push("")
       const params = sceneParams(findDecl(sceneDecls, course, scene.name), scenes, imports, pkgs)
       body.push(
@@ -2132,13 +2067,7 @@ function writeBehaviorSkeleton(
         "        }"
       )
     })
-    lines.push(
-      "",
-      `  public final ${type} ${course} =`,
-      `      new ${type}() {`,
-      ...body,
-      "      };"
-    )
+    lines.push("", `  public final ${type} scenes =`, `      new ${type}() {`, ...body, "      };")
   }
   lines.push("}")
   const importLines = imports.lines()
@@ -2182,12 +2111,12 @@ function writeTestSkeleton(info: UsecaseInfo, pkgs: Packages): string {
       ...assignment(
         "    ",
         "var raw",
-        `new ${endpoints}.${COURSE_INTERFACE[first.course]}.${readerClass(first.scene)}(${rawValues}.empty())`
+        `new ${endpoints}.${readerClass(first.scene)}(${rawValues}.empty())`
       ),
       ...wrapCall(
         "    ",
         "assertThatThrownBy",
-        [`() -> behavior.endpoints.${first.course}.${first.scene}(raw)`],
+        [`() -> behavior.endpoints.${first.scene}(raw)`],
         ""
       ),
       `        .isInstanceOf(${notImplemented}.class);`

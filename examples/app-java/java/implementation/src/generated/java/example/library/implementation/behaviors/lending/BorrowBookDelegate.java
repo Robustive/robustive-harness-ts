@@ -28,114 +28,91 @@ public final class BorrowBookDelegate implements ScenarioDelegate<BorrowBook, Re
   private static final String DOMAIN = BorrowBook.FACTORY.domain();
   private static final String USECASE = BorrowBook.FACTORY.usecase();
 
-  /** basics の、バックエンドのシーン（引数は、シーンの項目） */
-  public interface Basics {
+  /** バックエンドのシーン（basics と alternatives。引数は、シーンの項目） */
+  public interface Scenes {
     /** basics: バックエンドは貸し出しを記録する */
     Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する(BookId bookId) throws Exception;
-  }
 
-  /** alternatives の、バックエンドのシーン（引数は、シーンの項目） */
-  public interface Alternatives {
     /** alternatives: 貸し出し中の場合_バックエンドは予約を受け付ける */
     Context<BorrowBook, ResponseDirective> 貸し出し中の場合_バックエンドは予約を受け付ける(
         BookId bookId, MemberId memberId, Availability availability) throws Exception;
   }
 
   /**
-   * 入口（外から来た、まだ確かめていない値から、始めのシーンを作る）。コースごと。
+   * 入口（外から来た、まだ確かめていない値から、始めのシーンを作る）。
    * 入口は、来た値の形のチェックだけ（アクターも口の束も使わない。規約の決まり 9）。
    */
-  public static final class Endpoints {
+  public interface Endpoints {
+    /** 入口: basics.バックエンドは貸し出しを記録する。本文は、まだ確かめていない値（読み手で、項目ごとに読む） */
+    Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する(入口の値_バックエンドは貸し出しを記録する raw)
+        throws Exception;
 
-    /** basics の入口 */
-    public interface Basics {
-      /** 入口: basics.バックエンドは貸し出しを記録する。本文は、まだ確かめていない値（読み手で、項目ごとに読む） */
-      Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する(入口の値_バックエンドは貸し出しを記録する raw)
-          throws Exception;
+    /**
+     * 入口 basics.バックエンドは貸し出しを記録する の値の読み手（入口の型 {@code BorrowBookEndpoints} の項目ごとのメソッド）。
+     * どれも、まだ確かめていない値を返す: 文字、数、真偽の項目は、型が合わなければ空。そのほかの型の項目は、生の値のまま。
+     * 形の確かめは、手書きの入口が行う。
+     */
+    final class 入口の値_バックエンドは貸し出しを記録する {
 
-      /**
-       * 入口 basics.バックエンドは貸し出しを記録する の値の読み手（入口の型 {@code BorrowBookEndpoints} の項目ごとのメソッド）。
-       * どれも、まだ確かめていない値を返す: 文字、数、真偽の項目は、型が合わなければ空。そのほかの型の項目は、生の値のまま。
-       * 形の確かめは、手書きの入口が行う。
-       */
-      final class 入口の値_バックエンドは貸し出しを記録する {
+      private final RawValues raw;
 
-        private final RawValues raw;
-
-        /** 同じパッケージ（振る舞いをつなぐクラスと、試験）から作る */
-        入口の値_バックエンドは貸し出しを記録する(RawValues raw) {
-          this.raw = Objects.requireNonNull(raw, "raw");
-        }
-
-        /** bookId: 文字なら、その値 */
-        public Optional<String> bookId() {
-          return raw.string("bookId");
-        }
-
-        /** bookId があるか（値が null でも、ある） */
-        public boolean has_bookId() {
-          return raw.has("bookId");
-        }
-
-        /** bookId があって、値が null か */
-        public boolean isNull_bookId() {
-          return raw.isNull("bookId");
-        }
-
-        /** channel: 生の値（無ければ Absent） */
-        public RawValue channel() {
-          return raw.get("channel");
-        }
-
-        /** channel があるか（値が null でも、ある） */
-        public boolean has_channel() {
-          return raw.has("channel");
-        }
-
-        /** channel があって、値が null か */
-        public boolean isNull_channel() {
-          return raw.isNull("channel");
-        }
-
-        /** note: 文字なら、その値 */
-        public Optional<String> note() {
-          return raw.string("note");
-        }
-
-        /** note があるか（値が null でも、ある） */
-        public boolean has_note() {
-          return raw.has("note");
-        }
-
-        /** note があって、値が null か */
-        public boolean isNull_note() {
-          return raw.isNull("note");
-        }
+      /** 同じパッケージ（振る舞いをつなぐクラスと、試験）から作る */
+      入口の値_バックエンドは貸し出しを記録する(RawValues raw) {
+        this.raw = Objects.requireNonNull(raw, "raw");
       }
-    }
 
-    public final Basics basics;
+      /** bookId: 文字なら、その値 */
+      public Optional<String> bookId() {
+        return raw.string("bookId");
+      }
 
-    public Endpoints(Basics basics) {
-      this.basics = Objects.requireNonNull(basics, "basics");
+      /** bookId があるか（値が null でも、ある） */
+      public boolean has_bookId() {
+        return raw.has("bookId");
+      }
+
+      /** bookId があって、値が null か */
+      public boolean isNull_bookId() {
+        return raw.isNull("bookId");
+      }
+
+      /** channel: 生の値（無ければ Absent） */
+      public RawValue channel() {
+        return raw.get("channel");
+      }
+
+      /** channel があるか（値が null でも、ある） */
+      public boolean has_channel() {
+        return raw.has("channel");
+      }
+
+      /** channel があって、値が null か */
+      public boolean isNull_channel() {
+        return raw.isNull("channel");
+      }
+
+      /** note: 文字なら、その値 */
+      public Optional<String> note() {
+        return raw.string("note");
+      }
+
+      /** note があるか（値が null でも、ある） */
+      public boolean has_note() {
+        return raw.has("note");
+      }
+
+      /** note があって、値が null か */
+      public boolean isNull_note() {
+        return raw.isNull("note");
+      }
     }
   }
 
-  /** 権限で断られたときの行き先（入口のあるシーンだけ）。コースごと。書かなければ {@code null}（行き先なし） */
-  public static final class Unauthorized {
-
-    /** basics の、権限で断られたときの行き先 */
-    public interface Basics {
-      /** 行き先: basics.バックエンドは貸し出しを記録する。既定は {@code null}（行き先なし） */
-      default Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する() throws Exception {
-        return null;
-      }
-    }
-
-    public final Basics basics;
-
-    public Unauthorized(Basics basics) {
-      this.basics = Objects.requireNonNull(basics, "basics");
+  /** 権限で断られたときの行き先（入口のあるシーンだけ）。書かなければ {@code null}（行き先なし） */
+  public interface Unauthorized {
+    /** 行き先: basics.バックエンドは貸し出しを記録する。既定は {@code null}（行き先なし） */
+    default Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する() throws Exception {
+      return null;
     }
   }
 
@@ -168,10 +145,9 @@ public final class BorrowBookDelegate implements ScenarioDelegate<BorrowBook, Re
     return switch (to.scene()) {
       case BorrowBook.Basics.ユーザは本を借りる s ->
           throw new ShouldNotRunHere(Usecase.pathOf(DOMAIN, USECASE, s));
-      case BorrowBook.Basics.バックエンドは貸し出しを記録する s -> of(actor).basics.バックエンドは貸し出しを記録する(s.bookId());
+      case BorrowBook.Basics.バックエンドは貸し出しを記録する s -> of(actor).scenes.バックエンドは貸し出しを記録する(s.bookId());
       case BorrowBook.Alternatives.貸し出し中の場合_バックエンドは予約を受け付ける s ->
-          of(actor).alternatives.貸し出し中の場合_バックエンドは予約を受け付ける(
-              s.bookId(), s.memberId(), s.availability());
+          of(actor).scenes.貸し出し中の場合_バックエンドは予約を受け付ける(s.bookId(), s.memberId(), s.availability());
       case BorrowBook.Goals g ->
           throw new IllegalStateException("goals は流さない: " + Usecase.pathOf(DOMAIN, USECASE, g));
     };
@@ -183,8 +159,7 @@ public final class BorrowBookDelegate implements ScenarioDelegate<BorrowBook, Re
       Actor actor, String course, String sceneName, RawValues raw) throws Exception {
     return switch (course + "/" + sceneName) {
       case "basics/バックエンドは貸し出しを記録する" ->
-          of(actor).endpoints.basics.バックエンドは貸し出しを記録する(
-              new Endpoints.Basics.入口の値_バックエンドは貸し出しを記録する(raw));
+          of(actor).endpoints.バックエンドは貸し出しを記録する(new Endpoints.入口の値_バックエンドは貸し出しを記録する(raw));
       default -> throw new SceneNotFound(Usecase.entryPathOf(DOMAIN, USECASE, course, sceneName));
     };
   }
@@ -194,7 +169,7 @@ public final class BorrowBookDelegate implements ScenarioDelegate<BorrowBook, Re
   public Context<BorrowBook, ResponseDirective> unauthorized(
       Actor actor, String course, String sceneName) throws Exception {
     return switch (course + "/" + sceneName) {
-      case "basics/バックエンドは貸し出しを記録する" -> of(actor).unauthorized.basics.バックエンドは貸し出しを記録する();
+      case "basics/バックエンドは貸し出しを記録する" -> of(actor).unauthorized.バックエンドは貸し出しを記録する();
       default -> null;
     };
   }

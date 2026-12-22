@@ -20,6 +20,7 @@ import {
   authorizationErrors,
   authorizationWarnings,
   definitionErrors,
+  TWIN_SCENE_MARK,
   nextSceneMismatches,
   nextSceneMismatchText,
   scaffoldNextScenes,
@@ -595,9 +596,19 @@ function runDiagrams(command: DiagramsCommand, args: readonly string[], io: Io):
   let code = total.code
   const { labels, tocDiffers, pending } = total
   // 定義の @next の誤りは、図に違いが無くても、--strict でなくても、落とす（SPEC 4.7 節、8.4 節。regressed には数えない）
-  if (reported.next.size > 0) {
-    io.stderr(`誤り: 定義の @next の誤り（${reported.next.size}）がある（上の警告）\n`)
+  // 同じ名前のシーン（SPEC 4.7 節。decisions/042）も、同じ通り道で言い、落とす。まとめの文は、分けて言う
+  const twins = [...reported.next].filter((line) => line.includes(TWIN_SCENE_MARK)).length
+  const nextErrors = reported.next.size - twins
+  if (nextErrors > 0) {
+    io.stderr(`誤り: 定義の @next の誤り（${nextErrors}）がある（上の警告）\n`)
     io.stderr(`直し方: 定義の注記を直す（@next は、元のシーンに、行き先のシーンの名前を書く）\n`)
+    code = Math.max(code, 1)
+  }
+  if (twins > 0) {
+    io.stderr(`誤り: 定義に、同じ名前のシーン（${twins}）がある（上の警告）\n`)
+    io.stderr(
+      `直し方: 処理が違うなら、シーンの名前を書き分ける（同じ処理なら、1 つのシーンにして、@next でつなぐ）\n`
+    )
     code = Math.max(code, 1)
   }
   // static authorizations の無い Scenario も、--strict でなくても、落とす（SPEC 4.12 節、8.4 節。@next の誤りとは別に数える）
@@ -1422,7 +1433,7 @@ function unreadFixOf(u: UnreadSceneCall): string {
     case "outside-behavior":
     case "field-lambda":
     case "unreached-method":
-      return `${name}Behavior の、欄（basics など）のシーンのメソッドの中か、そこから呼ぶ、${name}Behavior のメソッドの中に移す`
+      return `${name}Behavior の、欄（scenes など）のシーンのメソッドの中か、そこから呼ぶ、${name}Behavior のメソッドの中に移す`
     default:
       return `${u.usecase} の振る舞いの処理（鍵のある処理）の中に移す`
   }

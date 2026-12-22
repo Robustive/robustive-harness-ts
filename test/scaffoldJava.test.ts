@@ -308,11 +308,11 @@ describe("骨組みに、次のシーンを、注釈で書いておく（scaffol
     const { borrow, remind } = fresh()
     expect(borrow).toContain(
       [
-        "                入口の値_バックエンドは貸し出しを記録する raw) {",
-        "              // 入口は、来た値の形のチェックだけ（アクターも deps も使わない。規約の決まり 9）",
-        "              // 次のシーン:",
-        "              //   return just(new BorrowBook.Basics.バックエンドは貸し出しを記録する(…));",
-        '              throw new NotImplementedYet("lending.borrowBook.endpoints.basics.バックエンドは貸し出しを記録する");'
+        "        public Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する(入口の値_バックエンドは貸し出しを記録する raw) {",
+        "          // 入口は、来た値の形のチェックだけ（アクターも deps も使わない。規約の決まり 9）",
+        "          // 次のシーン:",
+        "          //   return just(new BorrowBook.Basics.バックエンドは貸し出しを記録する(…));",
+        '          throw new NotImplementedYet("lending.borrowBook.endpoints.basics.バックエンドは貸し出しを記録する");'
       ].join("\n")
     )
     expect(borrow).toContain(
@@ -354,7 +354,7 @@ describe("骨組みに、次のシーンを、注釈で書いておく（scaffol
         "  //     // ゴールを返すのは、だれでもない人が断られたときだけ。ほかは null（規約の決まり 11）",
         "  //     return just(new BorrowBook.Goals.フロントエンドは貸し出しを表示する(…));",
         "  //   }",
-        "  public final Unauthorized unauthorized = new Unauthorized(new Unauthorized.Basics() {});"
+        "  public final Unauthorized unauthorized = new Unauthorized() {};"
       ].join("\n")
     )
     expect(borrow).not.toContain("ActorKind")
@@ -373,7 +373,7 @@ describe("骨組みに、次のシーンを、注釈で書いておく（scaffol
         "  //     }",
         "  //     return null;",
         "  //   }",
-        "  public final Unauthorized unauthorized = new Unauthorized(new Unauthorized.Basics() {});"
+        "  public final Unauthorized unauthorized = new Unauthorized() {};"
       ].join("\n")
     )
     // ActorKind は、注釈の中だけで使う（読み込まない）
@@ -381,7 +381,7 @@ describe("骨組みに、次のシーンを、注釈で書いておく（scaffol
     // 入口のシーンから、ゴールへ直に進まない: 注釈は書かない（欄は書く）
     expect(remind).not.toContain("権限で断られたときの行き先")
     expect(remind).toContain(
-      "\n\n  public final Unauthorized unauthorized = new Unauthorized(new Unauthorized.Basics() {});\n"
+      "\n\n  public final Unauthorized unauthorized = new Unauthorized() {};\n"
     )
   })
 
@@ -505,9 +505,9 @@ describe("シーンが動く側（名前の主語。SPEC 8.7 節）", () => {
     expect(delegate).toContain(
       "    Context<RemindOverdueLoans, ResponseDirective> サービスは延滞を確かめる(String checkedOn)"
     )
-    expect(delegate).toContain("      final class 入口の値_サービスは延滞を確かめる {")
+    expect(delegate).toContain("    final class 入口の値_サービスは延滞を確かめる {")
     expect(delegate).toContain(
-      "      case RemindOverdueLoans.Basics.サービスは延滞を確かめる s -> of(actor).basics.サービスは延滞を確かめる(s.checkedOn());"
+      "      case RemindOverdueLoans.Basics.サービスは延滞を確かめる s -> of(actor).scenes.サービスは延滞を確かめる(s.checkedOn());"
     )
   })
 
@@ -630,8 +630,8 @@ describe("シーンが動く側（名前の主語。SPEC 8.7 節）", () => {
   it("入口がまだ無いユースケース: 欄のメソッドと骨組みは作る。入口の値の読み手、入口と権限の行き先の欄は無い", () => {
     const delegate = readFileSync(join(EXAMPLE, GEN_APP, "lending/ReturnBookDelegate.java"), "utf8")
     expect(delegate).not.toContain("入口の値_")
-    expect(delegate).not.toContain("class Endpoints")
-    expect(delegate).not.toContain("class Unauthorized")
+    expect(delegate).not.toContain("interface Endpoints")
+    expect(delegate).not.toContain("interface Unauthorized")
     // validateEntry と unauthorized は、書かない（実行の仕組みの既定が、無いシーン、行き先なしにする）
     expect(delegate).not.toContain("validateEntry")
     expect(delegate).not.toContain(" unauthorized(")
@@ -649,7 +649,7 @@ describe("シーンが動く側（名前の主語。SPEC 8.7 節）", () => {
     expect(skeleton).not.toContain("public final Unauthorized")
     // 入口のあるユースケースは、読み手がある
     const borrow = readFileSync(join(EXAMPLE, GEN_APP, "lending/BorrowBookDelegate.java"), "utf8")
-    expect(borrow).toContain("      final class 入口の値_バックエンドは貸し出しを記録する {")
+    expect(borrow).toContain("    final class 入口の値_バックエンドは貸し出しを記録する {")
   })
 })
 
@@ -816,36 +816,47 @@ describe("始めてよいかを確かめる関数と、アクターの種別（s
 })
 
 describe("振る舞いをつなぐクラス <Usecase>Delegate（scaffold-java.md の 6.4）", () => {
-  it("4 つの欄の型、手書きの持ち方（volatile）、next・validateEntry・unauthorized の振り分け。authorize と complete は書かない", () => {
+  it("3 つの欄の型（コースで分けない interface）、手書きの持ち方（volatile）、next・validateEntry・unauthorized の振り分け。authorize と complete は書かない", () => {
     const text = readFileSync(join(EXAMPLE, GEN_APP, "lending/BorrowBookDelegate.java"), "utf8")
     expect(text).toContain(
       "public final class BorrowBookDelegate implements ScenarioDelegate<BorrowBook, ResponseDirective> {\n"
     )
     expect(text).toContain(
       [
-        "  public interface Basics {",
+        "  /** バックエンドのシーン（basics と alternatives。引数は、シーンの項目） */",
+        "  public interface Scenes {",
         "    /** basics: バックエンドは貸し出しを記録する */",
         "    Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する(BookId bookId) throws Exception;",
+        "",
+        "    /** alternatives: 貸し出し中の場合_バックエンドは予約を受け付ける */",
+        "    Context<BorrowBook, ResponseDirective> 貸し出し中の場合_バックエンドは予約を受け付ける(",
+        "        BookId bookId, MemberId memberId, Availability availability) throws Exception;",
         "  }"
       ].join("\n")
     )
     expect(text).toContain(
       [
         "  /**",
-        "   * 入口（外から来た、まだ確かめていない値から、始めのシーンを作る）。コースごと。",
+        "   * 入口（外から来た、まだ確かめていない値から、始めのシーンを作る）。",
         "   * 入口は、来た値の形のチェックだけ（アクターも口の束も使わない。規約の決まり 9）。",
         "   */",
-        "  public static final class Endpoints {"
+        "  public interface Endpoints {"
       ].join("\n")
     )
-    expect(text).toContain("  public static final class Unauthorized {\n")
     expect(text).toContain(
       [
-        "      default Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する() throws Exception {",
-        "        return null;",
-        "      }"
+        "  public interface Unauthorized {",
+        "    /** 行き先: basics.バックエンドは貸し出しを記録する。既定は {@code null}（行き先なし） */",
+        "    default Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する() throws Exception {",
+        "      return null;",
+        "    }",
+        "  }"
       ].join("\n")
     )
+    // コースごとの入れ子（前の形）は無い
+    expect(text).not.toContain("interface Basics")
+    expect(text).not.toContain("interface Alternatives")
+    expect(text).not.toContain("static final class")
     expect(text).toContain("  private volatile Held held;\n")
     expect(text).toContain(
       [
@@ -863,19 +874,18 @@ describe("振る舞いをつなぐクラス <Usecase>Delegate（scaffold-java.md
       [
         "      case BorrowBook.Basics.ユーザは本を借りる s ->",
         "          throw new ShouldNotRunHere(Usecase.pathOf(DOMAIN, USECASE, s));",
-        "      case BorrowBook.Basics.バックエンドは貸し出しを記録する s -> of(actor).basics.バックエンドは貸し出しを記録する(s.bookId());"
+        "      case BorrowBook.Basics.バックエンドは貸し出しを記録する s -> of(actor).scenes.バックエンドは貸し出しを記録する(s.bookId());"
       ].join("\n")
     )
     expect(text).toContain(
       [
         '      case "basics/バックエンドは貸し出しを記録する" ->',
-        "          of(actor).endpoints.basics.バックエンドは貸し出しを記録する(",
-        "              new Endpoints.Basics.入口の値_バックエンドは貸し出しを記録する(raw));",
+        "          of(actor).endpoints.バックエンドは貸し出しを記録する(new Endpoints.入口の値_バックエンドは貸し出しを記録する(raw));",
         "      default -> throw new SceneNotFound(Usecase.entryPathOf(DOMAIN, USECASE, course, sceneName));"
       ].join("\n")
     )
     expect(text).toContain(
-      '      case "basics/バックエンドは貸し出しを記録する" -> of(actor).unauthorized.basics.バックエンドは貸し出しを記録する();\n      default -> null;\n'
+      '      case "basics/バックエンドは貸し出しを記録する" -> of(actor).unauthorized.バックエンドは貸し出しを記録する();\n      default -> null;\n'
     )
     expect(text).toContain(
       "  public static Context<BorrowBook, ResponseDirective> just(BorrowBook scene) {\n"
@@ -884,7 +894,7 @@ describe("振る舞いをつなぐクラス <Usecase>Delegate（scaffold-java.md
     expect(text).not.toContain("authorize(")
     expect(text).not.toContain("complete(")
     // 入口の値の読み手は、パッケージの中から作れる
-    expect(text).toContain("        入口の値_バックエンドは貸し出しを記録する(RawValues raw) {\n")
+    expect(text).toContain("      入口の値_バックエンドは貸し出しを記録する(RawValues raw) {\n")
   })
 
   it("actorType を書かなければ、見本と 1 バイトも違わない", () => {
@@ -931,8 +941,8 @@ describe("振る舞いをつなぐクラス <Usecase>Delegate（scaffold-java.md
     expect(test).toContain(
       [
         "    var behavior = new BorrowBookBehavior(new BorrowBookBehavior.Deps(), null);",
-        "    var raw = new Endpoints.Basics.入口の値_バックエンドは貸し出しを記録する(RawValues.empty());",
-        "    assertThatThrownBy(() -> behavior.endpoints.basics.バックエンドは貸し出しを記録する(raw))",
+        "    var raw = new Endpoints.入口の値_バックエンドは貸し出しを記録する(RawValues.empty());",
+        "    assertThatThrownBy(() -> behavior.endpoints.バックエンドは貸し出しを記録する(raw))",
         "        .isInstanceOf(NotImplementedYet.class);"
       ].join("\n")
     )
@@ -956,7 +966,7 @@ describe("振る舞いをつなぐクラス <Usecase>Delegate（scaffold-java.md
 
   /**
    * 同じ名前で、同じ部品の型のシーンが、basics と alternatives にある、言語をまたぐユースケース（定義の読み手は、誤りで
-   * 止めるので、中立の形を手で組む）
+   * 止めるので、中立の形を手で組む。シーンの名前は、シナリオ全体で 1 つなので、Java の書き手も止まる）
    */
   const twinContract = () => {
     const object = (props: Record<string, unknown> = {}) => ({
@@ -1019,42 +1029,103 @@ describe("振る舞いをつなぐクラス <Usecase>Delegate（scaffold-java.md
     )
   }
 
-  it("next の枝は、コースを取り違えない（同じ名前・同じ部品の型のシーンが、2 つのコースにあっても）", () => {
+  it("同じ名前のシーンが 2 つのコースにある中立の形（手で組んだもの）からは、Java を書かずに、問題として言う（シーンの名前は、シナリオ全体で 1 つ）", () => {
     const result = writeJava(twinContract(), TARGET, () => ["フロントエンドは表示する"])
+    expect(result.ok).toBe(false)
+    if (result.ok) return
+    expect(result.problems).toEqual([
+      "alpha.twin.alternatives.バックエンドは記録する: 同じ名前のシーンが、コース basics と alternatives にある（シーンの名前は、シナリオ全体で 1 つ。処理が違うなら、名前を書き分ける）"
+    ])
+  })
+})
+
+describe("項目の無いバックエンドのシーン（record <シーン>()）", () => {
+  /** 項目の無いバックエンドのシーンに、入口がある、言語をまたぐユースケース（中立の形を手で組む） */
+  const pingContract = () => {
+    const object = (props: Record<string, unknown> = {}) => ({
+      type: "object",
+      properties: props,
+      required: Object.keys(props),
+      additionalProperties: false
+    })
+    const at = { file: "src/ping.ts" }
+    return parseContract(
+      JSON.stringify({
+        formatVersion: 6,
+        domains: [
+          {
+            name: "alpha",
+            usecases: [
+              {
+                name: "ping",
+                frontendOnly: false,
+                definedAt: at,
+                courses: {
+                  basics: [
+                    { name: "ユーザは押す", side: "frontend", params: object() },
+                    { name: "バックエンドは数える", side: "backend", params: object() }
+                  ],
+                  alternatives: [],
+                  goals: [{ name: "フロントエンドは表示する", params: object() }]
+                },
+                authorizations: { member: { basics: ["バックエンドは数える"] } },
+                endpoints: {
+                  typeName: "PingEndpoints",
+                  definedAt: at,
+                  entries: [
+                    {
+                      scene: "バックエンドは数える",
+                      course: "basics",
+                      definedAt: at,
+                      request: object()
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ],
+        directive: {
+          name: "ResponseDirective",
+          definedAt: at,
+          schema: object({ message: { type: "string" } })
+        },
+        actors: { kinds: [{ name: "member" }] },
+        $defs: {}
+      })
+    )
+  }
+
+  it("欄のメソッドは引数なし、next の枝は引数なしで呼ぶ。骨組みも引数なし。注釈の行き先は (…) を付けない", () => {
+    const result = writeJava(pingContract(), TARGET, () => ["フロントエンドは表示する"])
     if (!result.ok) throw new Error(result.problems.join("\n"))
     const files = new Map(result.files.map((f) => [f.path, f.content]))
     const delegate =
       files.get(
-        "g/implementation/example/library/implementation/behaviors/alpha/TwinDelegate.java"
+        "g/implementation/example/library/implementation/behaviors/alpha/PingDelegate.java"
       ) ?? ""
     expect(delegate).toContain(
-      "      case Twin.Basics.バックエンドは記録する s -> of(actor).basics.バックエンドは記録する(s.id());\n"
+      "    Context<Ping, ResponseDirective> バックエンドは数える() throws Exception;\n"
     )
     expect(delegate).toContain(
-      "      case Twin.Alternatives.バックエンドは記録する s -> of(actor).alternatives.バックエンドは記録する(s.id());\n"
+      "      case Ping.Basics.バックエンドは数える s -> of(actor).scenes.バックエンドは数える();\n"
     )
-    // 入口と、権限の行き先も、コースごと
-    expect(delegate).toContain(
-      '      case "basics/バックエンドは記録する" ->\n          of(actor).endpoints.basics.バックエンドは記録する(new Endpoints.Basics.入口の値_バックエンドは記録する(raw));\n'
-    )
-    expect(delegate).toContain(
-      '      case "alternatives/バックエンドは記録する" ->\n          of(actor).endpoints.alternatives.バックエンドは記録する(\n              new Endpoints.Alternatives.入口の値_バックエンドは記録する(raw));\n'
-    )
-    expect(delegate).toContain(
-      '      case "alternatives/バックエンドは記録する" -> of(actor).unauthorized.alternatives.バックエンドは記録する();\n'
-    )
-    // 始めてよいかも、コースごと
-    const authorizer =
-      files.get("g/domain/example/library/domain/usecases/alpha/TwinAuthorizer.java") ?? ""
-    expect(authorizer).toContain(
-      '            case "basics/バックエンドは記録する", "alternatives/バックエンドは記録する" -> true;\n'
-    )
-    // 骨組み: 入口の注釈は、その入口のコースのシーンへ
     const skeleton =
-      files.get("main/example/library/implementation/behaviors/alpha/TwinBehavior.java") ?? ""
-    expect(skeleton).toContain("//   return just(new Twin.Basics.バックエンドは記録する(…));")
-    expect(skeleton).toContain("//   return just(new Twin.Alternatives.バックエンドは記録する(…));")
-    expect(skeleton).toContain("  public final Alternatives alternatives =\n")
+      files.get("main/example/library/implementation/behaviors/alpha/PingBehavior.java") ?? ""
+    expect(skeleton).toContain(
+      [
+        "  public final Scenes scenes =",
+        "      new Scenes() {",
+        "        @Override",
+        "        public Context<Ping, ResponseDirective> バックエンドは数える() {",
+        "          // 次のシーン:",
+        "          //   return just(new Ping.Goals.フロントエンドは表示する());",
+        '          throw new NotImplementedYet("alpha.ping.basics.バックエンドは数える");',
+        "        }",
+        "      };"
+      ].join("\n")
+    )
+    expect(skeleton).toContain("//   return just(new Ping.Basics.バックエンドは数える());")
   })
 })
 
@@ -1167,6 +1238,25 @@ describe("止まる条件（線の外の型、名前。全部を集めて言う�
     expect(r.err).toContain(
       "src/domain/usecases/lending/returnBook.ts:10: タプル — lending.returnBook.basics.バックエンドは返却を記録する（項目 pair）"
     )
+  })
+
+  it("同じ名前のシーンが 2 つのコースにあれば、定義の誤りとして言い、中立の形の読み手も止まる（1。何も書かない）", () => {
+    const d = setup()
+    edit(
+      join(d, USECASES, "lending/borrowBook.ts"),
+      "  alternatives: {\n",
+      "  alternatives: {\n    バックエンドは貸し出しを記録する: withValues<{ bookId: BookId }>(),\n"
+    )
+    const r = scaffold(d)
+    expect(r.code).toBe(1)
+    const rule = "（シーンの名前は、シナリオ全体で 1 つ。処理が違うなら、名前を書き分ける）"
+    expect(r.err).toContain(
+      `BorrowBookScenes: alternatives/バックエンドは貸し出しを記録する: 同じ名前のシーンが、basics にもある${rule}\n`
+    )
+    expect(r.err).toContain(
+      `同じ名前のシーンが、コース basics と alternatives にある${rule} — lending.borrowBook.alternatives.バックエンドは貸し出しを記録する`
+    )
+    expect(existsSync(join(d, "contract"))).toBe(false)
   })
 
   it("requirements の前の形（Scenario<…> を直に書く。1.2.0 まで）は、読まない。直し方を言って 1（何も書かない）", () => {

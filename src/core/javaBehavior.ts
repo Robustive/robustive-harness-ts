@@ -11,8 +11,8 @@ import { COURSES, type Course, type UsecaseDef } from "./model.js"
  * - no-usecase-name: ユースケースとコースの名前を付けずに、シーンを作っている（`new <シーン>(…)`、`new Basics.<シーン>(…)`、
  *   前の形の `new <Usecase>.<シーン>(…)`。入れ子の record や、コースの型を import している）
  * - outside-behavior: 振る舞いのクラス（`class <Usecase>Behavior`）の外で、シーンを作っている
- * - field-lambda: 振る舞いのクラスの、フィールドの初めの値の中の、シーンの処理でない所（4 つの欄のほかのフィールド、
- *   4 つの欄の中でも、コースの入れ物の外のラムダなど）で、シーンを作っている
+ * - field-lambda: 振る舞いのクラスの、フィールドの初めの値の中の、シーンの処理でない所（3 つの欄のほかのフィールド、
+ *   3 つの欄の中でも、欄の入れ物の外のラムダなど）で、シーンを作っている
  * - unreached-method: 振る舞いのクラスの中だが、どのシーンの処理からも、たどれない所（コンストラクタ、使わないメソッドなど）で、
  *   作っている
  */
@@ -52,7 +52,7 @@ export function javaUsecaseClassName(usecase: string): string {
   return usecase.charAt(0).toUpperCase() + usecase.slice(1)
 }
 
-/** コースの、Java の型の名前（シーンの型の `<Usecase>.<コース>`、欄の型の `Basics`／`Alternatives`） */
+/** コースの、Java の型の名前（シーンの型の `<Usecase>.<コース>`） */
 export function javaCourseTypeName(course: Course): string {
   return course.charAt(0).toUpperCase() + course.slice(1)
 }
@@ -62,13 +62,18 @@ const COURSE_OF_TYPE: ReadonlyMap<string, Course> = new Map(
   COURSES.map((c) => [javaCourseTypeName(c), c])
 )
 
-/** シーンの処理を書く、4 つの欄の名前（SPEC 4.11 節） */
-const BEHAVIOR_FIELDS: ReadonlySet<string> = new Set([
-  "endpoints",
-  "unauthorized",
-  "basics",
-  "alternatives"
+/**
+ * シーンの処理を書く、3 つの欄の名前と、その入れ物の型の名前（SPEC 4.11 節。`new Scenes() {…}` など）。コースで分けない
+ * （decisions/042）
+ */
+const BEHAVIOR_FIELDS: ReadonlyMap<string, string> = new Map([
+  ["endpoints", "Endpoints"],
+  ["unauthorized", "Unauthorized"],
+  ["scenes", "Scenes"]
 ])
+
+/** 前の形の、コースごとの欄（decisions/041。読まずに、書き直すように言う） */
+const OLD_COURSE_FIELDS: ReadonlySet<string> = new Set(["basics", "alternatives"])
 
 /** 振る舞いのクラス（本体の `{` と `}` の字句の位置） */
 interface BehaviorClass {
@@ -111,9 +116,8 @@ interface Creation {
   readonly body: Body | null
 }
 
-/** コースの入れ物（4 つの欄の、`new <…>.Basics() { … }`、`new <…>.Alternatives() { … }`） */
+/** 欄の入れ物（3 つの欄の、`new Scenes() { … }`、`new Endpoints() { … }`、`new Unauthorized() { … }`） */
 interface Container {
-  readonly course: Course
   readonly body: Body
   /** 入れ物の中のメソッド（名前から、本体） */
   readonly methods: ReadonlyMap<string, readonly Body[]>
@@ -155,7 +159,7 @@ export function readJavaBehaviors(
     const read = new Set<number>()
     /** 名前の付いたシーンの、無いシーンを言った位置 */
     const warned = new Set<number>()
-    /** 振る舞いのクラスごとの、メンバーの所と、コースの入れ物 */
+    /** 振る舞いのクラスごとの、メンバーの所と、欄の入れ物 */
     const shapeOf = new Map<BehaviorClass, { regions: Region[]; containers: Container[] }>()
 
     for (const cls of classes) {
@@ -163,16 +167,35 @@ export function readJavaBehaviors(
       const behaviorName = `${className}Behavior`
       const regions = memberRegions(tokens, pair, cls)
       const outer = methodsOf(regions)
-      // コースの入れ物: 4 つの欄の初めの値の中の、その場で書くクラスで、名前の並びの終わりが Basics か Alternatives
+      // 欄の入れ物: 3 つの欄の初めの値の中の、その場で書くクラスで、名前の並びの終わりが、欄の型の名前（`scenes` なら
+      // Scenes）。前の形（コースごとの欄 basics／alternatives、`new Endpoints(new Endpoints.Basics() {…})`）は、読まずに、
+      // 書き直すように言う（中のシーンを作る式は、読めなかった式になる）
       const containers: Container[] = []
       for (const r of regions) {
-        if (r.kind !== "field" || r.name === null || !BEHAVIOR_FIELDS.has(r.name)) continue
+        if (r.kind !== "field" || r.name === null) continue
+        const type = BEHAVIOR_FIELDS.get(r.name)
+        const old =
+          OLD_COURSE_FIELDS.has(r.name) ||
+          (type !== undefined &&
+            [...creations.values()].some(
+              (c) =>
+                c.at >= r.start &&
+                c.at <= r.end &&
+                c.body !== null &&
+                COURSE_OF_TYPE.has(c.chain[c.chain.length - 1] as string)
+            ))
+        if (old) {
+          const line = tokens[r.start]?.line ?? 0
+          warnings.push(
+            `${file}:${line}: ${behaviorName} の欄「${r.name}」が、前の形（コースごとの欄）。欄は endpoints、unauthorized、scenes の 3 つで、コースで分けない（basics と alternatives のシーンの処理は、scenes = new Scenes() {…} に並べる。rules/java.md の決まり 1）`
+          )
+          continue
+        }
+        if (type === undefined) continue
         for (const c of creations.values()) {
           if (c.at < r.start || c.at > r.end || c.body === null) continue
-          const course = COURSE_OF_TYPE.get(c.chain[c.chain.length - 1] as string)
-          if (course === undefined || course === "goals") continue
+          if (c.chain[c.chain.length - 1] !== type) continue
           containers.push({
-            course,
             body: c.body,
             methods: methodsOf(memberRegions(tokens, pair, c.body))
           })
@@ -181,11 +204,15 @@ export function readJavaBehaviors(
       containers.sort((a, b) => a.body.open - b.body.open)
       shapeOf.set(cls, { regions, containers })
 
-      // シーンの処理: 入れ物の中の、名前が、そのコースのシーンの名前のメソッド。書かれた順
+      // シーンの処理: 入れ物の中の、名前が、basics か alternatives のシーンの名前のメソッド（コースは、定義から、名前で
+      // 引く）。書かれた順
       for (const box of containers) {
         const handlers = [...box.methods]
           .flatMap(([name, bodies]) => bodies.map((b) => ({ name, ...b })))
-          .filter((m) => hasScene(cls.usecase, box.course, m.name))
+          .filter((m) => {
+            const course = courseOf(cls.usecase, m.name)
+            return course === "basics" || course === "alternatives"
+          })
           .sort((a, b) => a.open - b.open)
         for (const handler of handlers) {
           const scene = handler.name

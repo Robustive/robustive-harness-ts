@@ -211,7 +211,7 @@ final class LoanReplies {
         .join("/")}（振る舞いのクラスの外）`
     )
     expect(r.err()).toContain(
-      `読めなかった、シーンを作る式（1）:\n  ${relative(process.cwd(), join(d, MAIN, "lending/LoanReplies.java"))}:8: borrowBook: goals/フロントエンドは貸し出しを表示する — 振る舞いのクラス（BorrowBookBehavior）の外\n    直し方: BorrowBookBehavior の、欄（basics など）のシーンのメソッドの中か、そこから呼ぶ、BorrowBookBehavior のメソッドの中に移す\n`
+      `読めなかった、シーンを作る式（1）:\n  ${relative(process.cwd(), join(d, MAIN, "lending/LoanReplies.java"))}:8: borrowBook: goals/フロントエンドは貸し出しを表示する — 振る舞いのクラス（BorrowBookBehavior）の外\n    直し方: BorrowBookBehavior の、欄（scenes など）のシーンのメソッドの中か、そこから呼ぶ、BorrowBookBehavior のメソッドの中に移す\n`
     )
     // update --accept-regressed で、基準（目次）に入れれば、check は 0。目次の道は、リンク
     expect(run(["update", "--accept-regressed"], ioOf(d).io)).toBe(0)

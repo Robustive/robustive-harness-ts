@@ -8,10 +8,9 @@ import example.library.domain.models.Loan;
 import example.library.domain.models.MemberId;
 import example.library.domain.usecases.ResponseDirective;
 import example.library.domain.usecases.lending.BorrowBookUsecase.BorrowBook;
-import example.library.implementation.behaviors.lending.BorrowBookDelegate.Alternatives;
-import example.library.implementation.behaviors.lending.BorrowBookDelegate.Basics;
-import example.library.implementation.behaviors.lending.BorrowBookDelegate.Endpoints.Basics.入口の値_バックエンドは貸し出しを記録する;
 import example.library.implementation.behaviors.lending.BorrowBookDelegate.Endpoints;
+import example.library.implementation.behaviors.lending.BorrowBookDelegate.Endpoints.入口の値_バックエンドは貸し出しを記録する;
+import example.library.implementation.behaviors.lending.BorrowBookDelegate.Scenes;
 import example.library.implementation.behaviors.lending.BorrowBookDelegate.Unauthorized;
 import io.github.robustive.Actor;
 import io.github.robustive.Context;
@@ -19,8 +18,7 @@ import java.util.Objects;
 
 /**
  * 本を借りる（lending.borrowBook）の、バックエンドの振る舞い（手で書く所。骨組みから書き始める）。
- * 口の束とアクターを受けて作る。欄（{@code endpoints}、{@code unauthorized}、{@code basics}、{@code alternatives}）の中に、
- * シーンの処理を書く。
+ * 口の束とアクターを受けて作る。欄（{@code endpoints}、{@code unauthorized}、{@code scenes}）の中に、シーンの処理を書く。
  *
  * <p>注意: 欄の初期化は、コンストラクタの本体より先に走る。{@code deps} と {@code actor} は、メソッドの中で使う
  * （欄の初期化の式の中で、じかに読むと null）。
@@ -66,21 +64,20 @@ public final class BorrowBookBehavior {
   }
 
   public final Endpoints endpoints =
-      new Endpoints(
-          new Endpoints.Basics() {
-            @Override
-            public Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する(
-                入口の値_バックエンドは貸し出しを記録する raw) {
-              // 入口は、来た値の形のチェックだけ（アクターも deps も使わない。会員の id は、シーンの本体で取る）
-              BookId bookId = new BookId(raw.bookId().orElseThrow());
-              return just(new BorrowBook.Basics.バックエンドは貸し出しを記録する(bookId));
-            }
-          });
+      new Endpoints() {
+        @Override
+        public Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する(
+            入口の値_バックエンドは貸し出しを記録する raw) {
+          // 入口は、来た値の形のチェックだけ（アクターも deps も使わない。会員の id は、シーンの本体で取る）
+          BookId bookId = new BookId(raw.bookId().orElseThrow());
+          return just(new BorrowBook.Basics.バックエンドは貸し出しを記録する(bookId));
+        }
+      };
 
-  public final Unauthorized unauthorized = new Unauthorized(new Unauthorized.Basics() {});
+  public final Unauthorized unauthorized = new Unauthorized() {};
 
-  public final Basics basics =
-      new Basics() {
+  public final Scenes scenes =
+      new Scenes() {
         @Override
         public Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する(BookId bookId) {
           MemberId memberId = deps.members().memberIdOf(actor);
@@ -93,10 +90,7 @@ public final class BorrowBookBehavior {
               new BorrowBook.Alternatives.貸し出し中の場合_バックエンドは予約を受け付ける(
                   bookId, memberId, availability));
         }
-      };
 
-  public final Alternatives alternatives =
-      new Alternatives() {
         @Override
         public Context<BorrowBook, ResponseDirective> 貸し出し中の場合_バックエンドは予約を受け付ける(
             BookId bookId, MemberId memberId, Availability availability) {

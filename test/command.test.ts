@@ -3,6 +3,8 @@ import { tmpdir } from "node:os"
 import { join, relative } from "node:path"
 import { afterAll, describe, expect, it } from "vitest"
 import { run, type Io } from "../src/command.js"
+import { definitionErrors } from "../src/core/index.js"
+import { parseScenesSource } from "../src/read/scenes.js"
 
 function runCapture(argv: string[]) {
   const stdout: string[] = []
@@ -166,6 +168,132 @@ export const behavior = {
     const r = runCapture(["visualize", scenes, "--out", join(dir, "plain")])
     expect(r.code).toBe(0)
     expect(r.stderr).not.toContain("読めなかった、シーンを作る式")
+  })
+})
+
+describe("同じ名前のシーン（SPEC 4.7 節。decisions/042）は、定義の誤りとして、どの命令でも言い、check を 1 にする", () => {
+  const dir = mkdtempSync(join(tmpdir(), "robustive-twin-scenes-"))
+  afterAll(() => rmSync(dir, { recursive: true, force: true }))
+  const RULE = "（シーンの名前は、シナリオ全体で 1 つ。処理が違うなら、名前を書き分ける）"
+  const FIX =
+    "直し方: 処理が違うなら、シーンの名前を書き分ける（同じ処理なら、1 つのシーンにして、@next でつなぐ）\n"
+  /** basics と alternatives に、同じ名前のシーン（TypeScript だけのユースケース） */
+  const withAlternatives = `export const SaveScenes = {
+  basics: {
+    ユーザは保存を頼む: empty,
+    /** @next 失敗した場合_システムは知らせる */
+    システムはデータを保存する: empty
+  },
+  alternatives: {
+    失敗した場合_システムは知らせる: empty,
+    システムはデータを保存する: empty
+  },
+  goals: {
+    システムは保存を終える: empty
+  }
+} satisfies Scenes
+export type SaveScenes = typeof SaveScenes
+`
+  /** basics と goals に、同じ名前のシーン */
+  const withGoals = `export const SaveScenes = {
+  basics: {
+    ユーザは保存を頼む: empty,
+    システムはデータを保存する: empty
+  },
+  alternatives: {},
+  goals: {
+    システムはデータを保存する: empty
+  }
+} satisfies Scenes
+export type SaveScenes = typeof SaveScenes
+export class SaveScenario extends Scenario<SaveScenes, ResponseDirective> {}
+`
+
+  function ioOf() {
+    const stdout: string[] = []
+    const stderr: string[] = []
+    const io: Io = {
+      stdout: (t) => stdout.push(t),
+      stderr: (t) => stderr.push(t),
+      now: () => "2026-12-22 00:00 +09:00",
+      git: () => null
+    }
+    return { io, out: () => stdout.join(""), err: () => stderr.join("") }
+  }
+  const count = (text: string, part: string): number => text.split(part).length - 1
+
+  it("basics と alternatives: visualize と update は言うだけ（0）。check は、--strict でなくても 1。まとめは、@next の誤りと分けて、直し方つき", () => {
+    const d = join(dir, "alternatives")
+    mkdirSync(d)
+    const scenes = join(d, "save.ts")
+    writeFileSync(scenes, withAlternatives)
+    const args = [scenes, "--out", join(d, "diagrams")]
+    const line = `警告: ${scenes}: SaveScenes: alternatives/システムはデータを保存する: 同じ名前のシーンが、basics にもある${RULE}\n`
+
+    const v = ioOf()
+    expect(run(["visualize", ...args], v.io)).toBe(0)
+    expect(count(v.err(), line)).toBe(1)
+    expect(v.err()).not.toContain("誤り: 定義に、同じ名前のシーン")
+
+    const u = ioOf()
+    expect(run(["update", ...args], u.io)).toBe(0)
+    expect(count(u.err(), line)).toBe(1)
+
+    const c = ioOf()
+    expect(run(["check", ...args], c.io)).toBe(1)
+    expect(count(c.err(), line)).toBe(1)
+    expect(c.err()).toContain(`誤り: 定義に、同じ名前のシーン（1）がある（上の警告）\n${FIX}`)
+    expect(c.err()).not.toContain("誤り: 定義の @next の誤り")
+    expect(c.out()).toBe("unchanged  save\nresolved 0、deviated 0、regressed 0、unchanged 1\n")
+  })
+
+  it("3 つのコースにあれば、あとの 2 つのそれぞれで、basics にもある、と言う（シーンの順。@next の誤りと並ぶ）", () => {
+    const [usecase] = parseScenesSource(
+      "triple.ts",
+      `export const TripleScenes = {
+  basics: {
+    ユーザは頼む: empty,
+    /** @next 無いシーン */
+    システムは保存する: empty
+  },
+  alternatives: {
+    システムは保存する: empty
+  },
+  goals: {
+    システムは保存する: empty
+  }
+} satisfies Scenes
+export type TripleScenes = typeof TripleScenes
+`
+    ).usecases
+    expect(definitionErrors(usecase!)).toEqual([
+      "basics/システムは保存する: @next のシーン「無いシーン」が見つからない",
+      `alternatives/システムは保存する: 同じ名前のシーンが、basics にもある${RULE}`,
+      `goals/システムは保存する: 同じ名前のシーンが、basics にもある${RULE}`
+    ])
+  })
+
+  it("basics と goals: 設定で流しても、visualize、check、scaffold が、同じ文を 1 度だけ言う。check だけが 1", () => {
+    const d = join(dir, "goals")
+    mkdirSync(join(d, "uc", "shop"), { recursive: true })
+    writeFileSync(join(d, "uc", "shop", "save.ts"), withGoals)
+    const config = join(d, "robustive.config.ts")
+    writeFileSync(
+      config,
+      `import { defineConfig } from "robustive-harness-ts"
+export default defineConfig({ usecases: "uc", out: "diagrams" })
+`
+    )
+    const shown = join(relative(process.cwd(), d), "uc", "shop", "save.ts")
+    const line = `警告: ${shown}: SaveScenes: goals/システムはデータを保存する: 同じ名前のシーンが、basics にもある${RULE}\n`
+    for (const command of ["visualize", "check", "scaffold"]) {
+      const r = ioOf()
+      expect(run([command, "--config", config], r.io), command).toBe(command === "check" ? 1 : 0)
+      expect(count(r.err(), line), command).toBe(1)
+      if (command === "check") {
+        expect(r.err()).toContain(`誤り: 定義に、同じ名前のシーン（1）がある（上の警告）\n${FIX}`)
+      }
+    }
   })
 })
 

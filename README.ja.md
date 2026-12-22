@@ -610,8 +610,8 @@ export function todo(what: string): never {
 - 骨組みは、印の行の前に、そのメソッドから進む先を、TypeScript のガワと同じ決まりで、注釈で書いておきます: `//   return just(new <Usecase>.<コース>.<シーン>(…));`（シーンの record に部品が無ければ、引数なし）。フロントのシーン（Java では動かないシーン。ゴールなど）へ進むときも、同じ形です（`examples/app-java` の手書きの振る舞いと同じ書き方）。入口のメソッドは、入口のシーンそのものへ進むので、1 行です。その前に、入口の責務の注釈を 1 行書きます: `// 入口は、来た値の形のチェックだけ（アクターも deps も使わない。規約の決まり 9）`。注釈は、定義だけから作ります。中立の形（`scenes.json`）は変わりません。
 
   ```java
-    public final Basics basics =
-        new Basics() {
+    public final Scenes scenes =
+        new Scenes() {
           @Override
           public Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する(BookId bookId) {
             // 次のシーン（条件を書いて、どれかへ進む）:
@@ -634,12 +634,12 @@ export function todo(what: string): never {
     //     }
     //     return null;
     //   }
-    public final Unauthorized unauthorized = new Unauthorized(new Unauthorized.Basics() {});
+    public final Unauthorized unauthorized = new Unauthorized() {};
   ```
 - 作る Java は、実行の仕組み（robustive-java の組み直しの版）の形に合わせます。言語をまたぐユースケースごとに、入れ物の interface `<Usecase>Usecase` を作り、その中に、シーンの sealed interface `<Usecase>`、コースの interface（`<Usecase>.Basics`／`Alternatives`／`Goals`。シーンごとの record）、シーンごとの、流せる `Usecase` を作る static な口、定数 `FACTORY`（名前と、始めてよいかを確かめる関数）を置きます。`R` は名前の入れ物です（インスタンスを作りません）。ドメインごとの interface が入れ物を継ぐので、`R.<ドメイン>.<ユースケース>.<コース>.<シーン>(値)` で、流せるユースケースを作れます（`new` を付けると、シーンの値）。外から来た名前で引くのは `R.FACTORIES`（実行の仕組みの `UsecaseFactoryMap`）です: `R.FACTORIES.usecaseFrom(domain, usecase, course, sceneName, raw)`。
 - **だれが始められるか**は、Scenario のクラスの `static authorizations` から作ります。`ActorKind`（enum）は、全部の鍵を、定義の順に、初めて出た順で並べたものです。`<Usecase>Authorizer.canAuthorize(actor, course, sceneName)` は、`actor.kind()`（`ActorKind` でなければ断る）の並びに、そのコースとシーンがあるかを答えます。`FACTORY` が、これを持ちます。`static authorizations` の無い Scenario のクラスと、読めない形のクラスは、クラスの名前で全部言って、1 で終わります（何も書きません）。設定の `code.definitions.authorization`（前の権限の表）は、もう読みません（書いてあれば、1 行で言います）。
-- 振る舞いをつなぐクラス `<Usecase>Delegate`（道具が作る）は、実行の仕組みの `ScenarioDelegate` を実装します。手で書くクラスが埋める 4 つの欄の型（バックエンドのシーンの interface `Basics`／`Alternatives`。メソッドの引数は、シーンの項目。入口のシーンの、コースごとの interface を持つクラス `Endpoints`／`Unauthorized`）と、入口の値の読み手、`just`／`withDirective`／`withStatus` を持ちます。`next`、`validateEntry`、`unauthorized` を、手書きの欄へ、名前で振り分けます。`authorize` と `complete` は、実行の仕組みの既定のままです。手書きのクラスの作り方（`Function<Actor, <Usecase>Behavior>`）を受け、アクターが同じあいだ、1 つを使い回します（違うアクターのインスタンスが来たら、作り直す）。
-- 手で書く `<Usecase>Behavior` は、何も継ぎません。コンストラクタは `(Deps deps, Actor actor)` で、`public final` の欄 `endpoints`、`unauthorized`、`basics`、`alternatives`（シーンのあるものだけ）は、その場で書くクラスなので、`deps`、`actor`、助けのメソッドを、じかに使えます。欄の初期化は、コンストラクタの本体より先に走るので、`deps` と `actor` は、メソッドの中で読みます。入口のメソッド（`endpoints` の欄）は、来た値の形を確かめて、同じ名前のシーンを作るだけです（`deps` も `actor` も使いません。名義を取る、データを引く、権限を確かめるのは、そのシーンの本体です。`rules/java.md` の決まり 9）。権限で断られたときの行き先のメソッドは、ゴールを返します（書かなければ null。行き先なし）。ゴールを返すのは、断られたのが、だれでもない人（サインインしていない人。`ActorKind.nobody`）のときだけで（たとえば、サインインを求めるゴール）、ほかの種別のアクターには null を返します（実行は、権限なしの失敗で終わります。HTTP なら 403。図には載せません。`rules/java.md` の決まり 11）。
+- 振る舞いをつなぐクラス `<Usecase>Delegate`（道具が作る）は、実行の仕組みの `ScenarioDelegate` を実装します。手で書くクラスが埋める 3 つの欄の型（どれも、コースで分けない interface。basics と alternatives のバックエンドのシーンの `Scenes`。メソッドの引数は、シーンの項目で、項目の無いシーンは引数なし。入口のシーンの `Endpoints`／`Unauthorized`）と、入口の値の読み手（`Endpoints` の中）、`just`／`withDirective`／`withStatus` を持ちます。`next`、`validateEntry`、`unauthorized` を、手書きの欄へ、名前で振り分けます。`authorize` と `complete` は、実行の仕組みの既定のままです。手書きのクラスの作り方（`Function<Actor, <Usecase>Behavior>`）を受け、アクターが同じあいだ、1 つを使い回します（違うアクターのインスタンスが来たら、作り直す）。
+- 手で書く `<Usecase>Behavior` は、何も継ぎません。コンストラクタは `(Deps deps, Actor actor)` で、`public final` の欄 `endpoints`、`unauthorized`（入口のあるユースケースだけ）、`scenes`（バックエンドのシーンのあるユースケースだけ）は、その場で書くクラス（`new Scenes() {…}` など。シーンの名前はシナリオ全体で 1 つなので、basics と alternatives のシーンのメソッドを、`scenes` に並べます）なので、`deps`、`actor`、助けのメソッドを、じかに使えます。欄の初期化は、コンストラクタの本体より先に走るので、`deps` と `actor` は、メソッドの中で読みます。入口のメソッド（`endpoints` の欄）は、来た値の形を確かめて、同じ名前のシーンを作るだけです（`deps` も `actor` も使いません。名義を取る、データを引く、権限を確かめるのは、そのシーンの本体です。`rules/java.md` の決まり 9）。権限で断られたときの行き先のメソッドは、ゴールを返します（書かなければ null。行き先なし）。ゴールを返すのは、断られたのが、だれでもない人（サインインしていない人。`ActorKind.nobody`）のときだけで（たとえば、サインインを求めるゴール）、ほかの種別のアクターには null を返します（実行は、権限なしの失敗で終わります。HTTP なら 403。図には載せません。`rules/java.md` の決まり 11）。
 - 道具は、`BehaviorDelegates`（`<basePackage>.implementation.behaviors`）も作ります。`BehaviorDelegates.of(new BehaviorDelegates.Deps(…))` が、ユースケースごとの `<Usecase>Behavior.Deps` から、実行の仕組みの `DelegateMap` を組み立てます。そのため、手で書く振る舞いは、入れ子の型 `Deps` と、`(Deps, アクター)` を受ける public のコンストラクタを持ちます（骨組みの形のまま）。使い方は `delegateMap.requireAll(R.FACTORIES)`、`usecase.set(delegateMap.get(usecase)).interactedBy(actor)` です。`DelegateMap.builder()` で、手で組み立ててもかまいません。
 - 設定の `code.java.actorType`（プロダクトのアクターの型の、パッケージつきの名前。既定は、無し）を書くと、手書きのクラスが受けるアクターが、その型になります。振る舞いをつなぐクラスが、実行の仕組みの `Actor` を、その型に狭めてから、手書きのクラスを作ります（違う型のアクターなら `IllegalStateException`）。試験の骨組みは、初めの入口のメソッドを、アクターを null にして直に呼びます。名前がパッケージつきの型の名前の形でなければ、設定の誤り（2）です。書き足しても、もうある骨組みは書き換えないので、型は手で直します（コンパイルの誤りで分かります）。
 - Java に直せない型（`Date`、タプル、`unknown`、`T | undefined` など）と、Java の名前にならない名前は、全部を集めて、ファイルと行を言い、1 で終わります（Java は書きません）。
@@ -859,6 +859,7 @@ robustive check <Scenes のファイル…> --source <フォルダ> --project <t
 | バックエンド | `バックエンド`、`backend` | `subjects.backend` | コントロール |
 | システム | `システム`、`system` | `subjects.system` | コントロール |
 
+- **シーンの名前は、シナリオ（1 つの Scenes の定義）全体で、1 つだけです**（basics、alternatives、goals を通して）。同じ名前のシーンは、同じ処理です。処理が違えば、名前を書き分けます（「バックエンドはデータを保存する」を共通にせず、「バックエンドは売上データを保存する」「バックエンドは仕入れデータを保存する」）。代替コースのシーンが、基本コースへ合流するのは、`@next` で書きます（同じ名前のシーンを、もう 1 つ置きません）。同じ名前を 2 つのコースに置くと、定義の誤りです: `visualize`、`update`、`check`、`scaffold` のどれも、標準エラーに `警告: <ファイル>: <定義>: <あとのコース>/<シーン>: 同じ名前のシーンが、<先のコース> にもある（…）` と言い、`check` は、`--strict` でなくても 1 で終わります。図は、今までどおり、先のコースのシーンで描きます。バックエンドが Java なら、`scaffold` も止まります（Java は書きません）。
 - 日本語の名前は、`<主語>は` で始めます。条件は、`〜場合_` の前です。
 - 英語の名前は、ASCII の英数字と `_` だけで、キャメルケースで書きます。頭の語が主語（大文字と小文字は区別しない）、初めの `_` の前が条件です（`userClicksSignInButton`、`credentialsAreValid_backendStartsSession`）。図には、語に分けて出します（`User clicks sign in button`、`Credentials are valid`）。全部が大文字の語（`ID`、`MCP`）は、そのままです。アクターの名前は、主語の頭を大文字にしたもの（`User`）か、`@actor` です。
 - シナリオのシーンの名前が全部英語なら、道具が図に書く文字も英語です（「呼び出し箇所なし」は `No call site`、「（元の画面）」は `(same screen)`）。記号の id は変わりません。道具の文（誤り、警告、ログ）と目次は、日本語のままです。
@@ -912,13 +913,13 @@ robustive check <Scenes のファイル…> --source <フォルダ> --project <t
 | 読むもの | Java |
 | --- | --- |
 | ユースケース | `class <Usecase>Behavior`（何も継ぎません。親があっても、手がかりにしません） |
-| 処理の鍵（`[B.X]`） | 4 つの欄（`endpoints`、`unauthorized`、`basics`、`alternatives`）の中の、名前の終わりが `Basics` か `Alternatives` の、その場で書くクラス（`new Basics() {…}`）の中の、シーンの名前のままのメソッド。コースは、そのクラスの名前で決めます。`endpoints` の中（入口）と、`unauthorized` の中（権限で断られたときの行き先）のメソッドも、TypeScript と同じに、そのシーンの処理として読みます |
+| 処理の鍵（`[B.X]`） | 3 つの欄の、その場で書くクラス（`scenes` の `new Scenes() {…}`、`endpoints` の `new Endpoints() {…}`、`unauthorized` の `new Unauthorized() {…}`）の中の、basics か alternatives のシーンの名前のままのメソッド。欄は、コースで分けません。コースは、定義から、シーンの名前で引きます。`endpoints` の中（入口）と、`unauthorized` の中（権限で断られたときの行き先）のメソッドも、TypeScript と同じに、そのシーンの処理として読みます。前の形（欄 `basics`／`alternatives`、`new Endpoints(new Endpoints.Basics() {…})`）は読まず、欄ごとに、`scenes` に書き直すように警告します |
 | 次のシーン | その中の `new <Usecase>.<コース>.<シーン>(`（コースは `Basics`／`Alternatives`／`Goals`。前に `R.Lending.` やパッケージが付いてもよい） |
 | 同じファイルの関数 | 振る舞いのクラスのメソッドと、同じ、その場で書くクラスの中のメソッド。名前が出ていれば、たどります（呼び出し、`this::名前`、`<Usecase>Behavior::名前`） |
 
 ```java
-public final Basics basics =
-    new Basics() {
+public final Scenes scenes =
+    new Scenes() {
       @Override
       public Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する(BookId bookId) {
         MemberId memberId = deps.members().memberIdOf(actor);
@@ -936,7 +937,7 @@ public final Basics basics =
 
 （2 つの return が、どちらも線になります。流れは見ません。）
 
-読めない Java の書き方は、TypeScript と同じ「読めなかった、シーンを作る式」の一覧に出し、`check` が比べる目次の警告の基準にも入ります: ユースケースとコースの名前を付けずに作るシーン（`new <シーン>(`、`new Goals.<シーン>(`、前の形の `new <Usecase>.<シーン>(`。入れ子の record や、コースの型を import している）、振る舞いのクラスの外で作るシーン（手伝いのクラス、手書きの親）、シーンの処理でないフィールドの中で作るシーン（ほかのフィールド、4 つの欄の中でも、その場で書くクラスの外のラムダ）、振る舞いのクラスの、どのシーンの処理からもたどれない所（コンストラクタ、使わないメソッドなど）で作るシーン。
+読めない Java の書き方は、TypeScript と同じ「読めなかった、シーンを作る式」の一覧に出し、`check` が比べる目次の警告の基準にも入ります: ユースケースとコースの名前を付けずに作るシーン（`new <シーン>(`、`new Goals.<シーン>(`、前の形の `new <Usecase>.<シーン>(`。入れ子の record や、コースの型を import している）、振る舞いのクラスの外で作るシーン（手伝いのクラス、手書きの親）、シーンの処理でないフィールドの中で作るシーン（ほかのフィールド、3 つの欄の中でも、その場で書くクラスの外のラムダ、前の形のコースごとの欄の中）、振る舞いのクラスの、どのシーンの処理からもたどれない所（コンストラクタ、使わないメソッドなど）で作るシーン。
 
 ### 画面の外の入口（--entry）
 
@@ -991,7 +992,7 @@ export type PlaceOrderScenes = typeof PlaceOrderScenes
 - 図の線は、基本コースの並び、`@next`、behavior から読んだ線の、足し合わせです（重なれば 1 本）。
 - goals のシーンには、`@next` を書けません（警告して、読みません）。
 - `@from`（行き先の側に、元を書く注記）は、やめました。書くと、警告して、線を引きません。元のシーンに `@next` を書いてください。
-- 見つからないシーンを指す `@next`、goals のシーンの `@next`、`@from` の 3 つは、定義の誤りです。`visualize`、`update`、`check`、`scaffold` のどれも、定義を読んだら、標準エラーに警告します（図が変わらなくても、図を作り直さなくても。同じ警告は 1 度だけ）。`check` は、1 つでもあれば、`--strict` でなくても、1 で終わります（`regressed` には数えず、`誤り: 定義の @next の誤り（<数>）がある（上の警告）` と、別の行で言います）。ほかの命令の終わりの符号は、変えません。
+- 見つからないシーンを指す `@next`、goals のシーンの `@next`、`@from` の 3 つは、定義の誤りです（2 つのコースに置いた、同じ名前のシーンも。[シーンの名前の書き方](#シーンの名前の書き方)）。`visualize`、`update`、`check`、`scaffold` のどれも、定義を読んだら、標準エラーに警告します（図が変わらなくても、図を作り直さなくても。同じ警告は 1 度だけ）。`check` は、1 つでもあれば、`--strict` でなくても、1 で終わります（`regressed` には数えず、`誤り: 定義の @next の誤り（<数>）がある（上の警告）` と、別の行で言います。同じ名前のシーンは、`誤り: 定義に、同じ名前のシーン（<数>）がある（上の警告）` と、直し方（名前を書き分ける）を、別に言います）。ほかの命令の終わりの符号は、変えません。
 - 分岐の正は、定義です。`check` は、シーンごとに、定義の次のシーン（基本コースの並びの次と、`@next`。誤りの `@next` は除く）と、コードの次のシーン（そのシーンの処理の return から読んだもの。バックエンドが Java なら、Java の振る舞いの線も足し合わせる。environment が 2 つ以上なら、全部の environment のコードを足し合わせる）を比べ、食い違いを、標準エラーに、ユースケース、シーンの順で言います: `誤り: <ユースケース>: <コース>/<シーン>: 定義の次のシーン「<名前>」へ、コードが進まない`（定義にあるのに、コードに無い）と、`誤り: <ユースケース>: <コース>/<シーン>: コードが、定義に無い次のシーン「<名前>」へ進む（定義に @next を書くか、コードを直す）`（コードにあるのに、定義に無い）。1 つでもあれば、`--strict` でなくても、1 で終わります（`regressed` には数えず、終わりに `誤り: 定義とコードの、次のシーンの食い違い（<数>）がある` と、直し方を言います）。言わないのは、behavior の無いユースケース、処理の無いシーン（return から読めた線の無いシーン）、まだガワのシーン（`NotImplementedYet` の印が 1 つでもあるシーン）、読めなかった式のあるユースケースの「コードが進まない」のほう、`ユーザは` のシーン（アクターの主語のシーン）へ入る、基本コースの並びの次です。`visualize`、`update`、`scaffold` は言いません。図の線は、今までどおり、足し合わせで描きます。
 
 型の宣言に付けた `@entity`（`/** @entity アカウント */ export type AccountRecord = { … }`）を読むには、`--project` が要ります。引数の型が配列、`| null`、入れ子の入れ物でも、中の型に印があれば拾います。
@@ -1144,21 +1145,19 @@ export class BorrowBookScenario extends Scenario<BorrowBookScenes, ResponseDirec
   // …
 
   public final Endpoints endpoints =
-      new Endpoints(
-          new Endpoints.Basics() {
-            @Override
-            public Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する(
-                入口の値_バックエンドは貸し出しを記録する raw) {
-              Optional<String> bookId = raw.bookId();
-              if (bookId.isEmpty()) {
-                // 形が悪い: 入力エラーのゴールを、応答の状態の番号を添えて返す（規約の決まり 9）
-                return withStatus(
-                    new BorrowBook.Goals.入力が正しくない場合_フロントエンドは入力の誤りを伝える(), 400);
-              }
-              return just(
-                  new BorrowBook.Basics.バックエンドは貸し出しを記録する(new BookId(bookId.get())));
-            }
-          });
+      new Endpoints() {
+        @Override
+        public Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する(
+            入口の値_バックエンドは貸し出しを記録する raw) {
+          Optional<String> bookId = raw.bookId();
+          if (bookId.isEmpty()) {
+            // 形が悪い: 入力エラーのゴールを、応答の状態の番号を添えて返す（規約の決まり 9）
+            return withStatus(
+                new BorrowBook.Goals.入力が正しくない場合_フロントエンドは入力の誤りを伝える(), 400);
+          }
+          return just(new BorrowBook.Basics.バックエンドは貸し出しを記録する(new BookId(bookId.get())));
+        }
+      };
   ```
 
 ## まだ決まっていないこと

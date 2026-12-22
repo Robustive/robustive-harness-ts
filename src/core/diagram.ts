@@ -1,5 +1,6 @@
 import {
   ACTOR_ROW_MARK,
+  COURSES,
   compareStrings,
   type Diagram,
   type DiagramEdge,
@@ -152,9 +153,13 @@ export function scenesByKey(usecase: UsecaseDef): Map<string, SceneDef> {
   return byKey
 }
 
+/** 同じ名前のシーンの、定義の誤りの文の頭（check が、@next の誤りと分けて数える） */
+export const TWIN_SCENE_MARK = "同じ名前のシーンが、"
+
 /**
  * 定義の `@next` を読む（SPEC 4.7 節）。元のシーンごとの行き先（見つかったもの。書いた順）と、定義の誤り（シーンの順）。
- * 誤りは 3 つ: 見つからないシーンを指す `@next`、goals のシーンに書いた `@next`、やめた `@from`。誤りの所は、読まない
+ * 誤りは 4 つ: 同じ名前のシーン（先のコースにもある。線は、先のコースのシーンで引く）、見つからないシーンを指す `@next`、
+ * goals のシーンに書いた `@next`、やめた `@from`。誤りの所は、読まない
  */
 function readNexts(
   usecase: UsecaseDef,
@@ -163,6 +168,17 @@ function readNexts(
   const errors: string[] = []
   const nexts = new Map<SceneDef, SceneDef[]>()
   for (const scene of usecase.scenes) {
+    // 同じ名前のシーン（SPEC 4.7 節。decisions/042）: 先のコース（basics、alternatives、goals の順）にもあれば、あとのほうで言う
+    const rank = COURSES.indexOf(scene.course)
+    const earlier = COURSES.find(
+      (c, i) =>
+        i < rank && usecase.scenes.some((other) => other.course === c && other.key === scene.key)
+    )
+    if (earlier !== undefined) {
+      errors.push(
+        `${sceneLabel(scene)}: ${TWIN_SCENE_MARK}${earlier} にもある（シーンの名前は、シナリオ全体で 1 つ。処理が違うなら、名前を書き分ける）`
+      )
+    }
     for (const key of scene.from ?? []) {
       errors.push(
         `${sceneLabel(scene)}: @from は、やめた（元のシーン「${key}」に、@next ${scene.key} と書く）`
@@ -185,7 +201,7 @@ function readNexts(
 }
 
 /**
- * 定義の `@next` の誤り（SPEC 4.7 節。`<コース>/<シーン>: <文>`。シーンの順）。どの命令も、定義を読んだら言い、
+ * 定義の誤り（SPEC 4.7 節。`@next` の誤りと、同じ名前のシーン。`<コース>/<シーン>: <文>`。シーンの順）。どの命令も、定義を読んだら言い、
  * check は落とす。図の組み立て（sceneSources）と、同じ見分け
  */
 export function definitionErrors(usecase: UsecaseDef): string[] {

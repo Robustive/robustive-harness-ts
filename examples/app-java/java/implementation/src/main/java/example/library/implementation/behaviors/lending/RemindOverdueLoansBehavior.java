@@ -5,10 +5,9 @@ import static example.library.implementation.behaviors.lending.RemindOverdueLoan
 import example.library.domain.models.Loan;
 import example.library.domain.usecases.ResponseDirective;
 import example.library.domain.usecases.lending.RemindOverdueLoansUsecase.RemindOverdueLoans;
-import example.library.implementation.behaviors.lending.RemindOverdueLoansDelegate.Alternatives;
-import example.library.implementation.behaviors.lending.RemindOverdueLoansDelegate.Basics;
-import example.library.implementation.behaviors.lending.RemindOverdueLoansDelegate.Endpoints.Basics.入口の値_サービスは延滞を確かめる;
 import example.library.implementation.behaviors.lending.RemindOverdueLoansDelegate.Endpoints;
+import example.library.implementation.behaviors.lending.RemindOverdueLoansDelegate.Endpoints.入口の値_サービスは延滞を確かめる;
+import example.library.implementation.behaviors.lending.RemindOverdueLoansDelegate.Scenes;
 import example.library.implementation.behaviors.lending.RemindOverdueLoansDelegate.Unauthorized;
 import io.github.robustive.Actor;
 import io.github.robustive.Context;
@@ -17,8 +16,7 @@ import java.util.Objects;
 
 /**
  * 延滞を知らせる（lending.remindOverdueLoans）の、バックエンドの振る舞い（手で書く所。骨組みから書き始める）。
- * 口の束とアクターを受けて作る。欄（{@code endpoints}、{@code unauthorized}、{@code basics}、{@code alternatives}）の中に、
- * シーンの処理を書く。
+ * 口の束とアクターを受けて作る。欄（{@code endpoints}、{@code unauthorized}、{@code scenes}）の中に、シーンの処理を書く。
  *
  * <p>注意: 欄の初期化は、コンストラクタの本体より先に走る。{@code deps} と {@code actor} は、メソッドの中で使う
  * （欄の初期化の式の中で、じかに読むと null）。
@@ -61,20 +59,19 @@ public final class RemindOverdueLoansBehavior {
   }
 
   public final Endpoints endpoints =
-      new Endpoints(
-          new Endpoints.Basics() {
-            @Override
-            public Context<RemindOverdueLoans, ResponseDirective> サービスは延滞を確かめる(
-                入口の値_サービスは延滞を確かめる raw) {
-              return just(
-                  new RemindOverdueLoans.Basics.サービスは延滞を確かめる(raw.checkedOn().orElseThrow()));
-            }
-          });
+      new Endpoints() {
+        @Override
+        public Context<RemindOverdueLoans, ResponseDirective> サービスは延滞を確かめる(
+            入口の値_サービスは延滞を確かめる raw) {
+          return just(
+              new RemindOverdueLoans.Basics.サービスは延滞を確かめる(raw.checkedOn().orElseThrow()));
+        }
+      };
 
-  public final Unauthorized unauthorized = new Unauthorized(new Unauthorized.Basics() {});
+  public final Unauthorized unauthorized = new Unauthorized() {};
 
-  public final Basics basics =
-      new Basics() {
+  public final Scenes scenes =
+      new Scenes() {
         @Override
         public Context<RemindOverdueLoans, ResponseDirective> サービスは延滞を確かめる(String checkedOn) {
           List<RemindOverdueLoans.Basics.バックエンドは督促を送る.OverdueItem> overdue =
@@ -94,10 +91,7 @@ public final class RemindOverdueLoansBehavior {
           long sent = overdue.stream().filter(deps.mailer()::send).count();
           return just(new RemindOverdueLoans.Goals.バックエンドは送った督促の数を返す(sent));
         }
-      };
 
-  public final Alternatives alternatives =
-      new Alternatives() {
         @Override
         public Context<RemindOverdueLoans, ResponseDirective> 延滞が無い場合_バックエンドは確かめた日を記録する(
             String checkedOn) {

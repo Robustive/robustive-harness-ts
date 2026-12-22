@@ -13,7 +13,7 @@
 
 1. 人が、こんな機能が欲しい、と言う。
 2. エージェントが、シナリオ（基本コース、代替コース）を書く。
-3. エージェントが、シナリオを Scenes（TypeScript の定義）に落とす。分岐（あるシーンの次が、どのシーンか）は、定義の注記 `@next` で補う（`robustive-typescript.md` の決まり 10）。分岐の正は、この注記。だれが始められるかは、Scenario のクラスの `static authorizations` に書く（`robustive-typescript.md` の決まり 13）。
+3. エージェントが、シナリオを Scenes（TypeScript の定義）に落とす。シーンの名前は、シナリオ全体（basics、alternatives、goals を通して）で 1 つだけ。同じ名前は、同じ処理。処理が違えば、名前を書き分ける（「バックエンドは売上データを保存する」「バックエンドは仕入れデータを保存する」。同じ名前を 2 つのコースに置くと、道具が、定義の誤りとして言う）。分岐（あるシーンの次が、どのシーンか）は、定義の注記 `@next` で補う（`robustive-typescript.md` の決まり 10）。分岐の正は、この注記。だれが始められるかは、Scenario のクラスの `static authorizations` に書く（`robustive-typescript.md` の決まり 13）。
 4. エージェントが `visualize` する。図（SVG）ができる。画面がまだ無いことによる赤（呼び出し箇所なし）は、許す（未実装なので）。
 5. エージェントが、ドラフトで PR を書く（ロバストネス図を貼って、人が確かめられるようにする）。人が、ロバストネス図を確かめる（コードは、まだ 1 行も無い）。
 6. エージェントが `scaffold` する。behavior、choreography、試験（spec）ができる（バックエンドは、Java の振る舞いの骨組み `<Usecase>Behavior` と、その試験 `<Usecase>BehaviorTest`）。
@@ -27,12 +27,12 @@
 
 | # | 決まり | 見る検査 |
 | --- | --- | --- |
-| 1 | シーンの処理を書くメソッドの名前は、シーンの名前のまま。4 つの欄（`endpoints`、`unauthorized`、`basics`、`alternatives`）の、その場で書くクラスの中に書く | Java のコンパイル（生成の `<Usecase>Delegate` の interface が、名前を強いる）、読めなかった式 |
+| 1 | シーンの処理を書くメソッドの名前は、シーンの名前のまま。3 つの欄（`endpoints`、`unauthorized`、`scenes`。コースで分けない）の、その場で書くクラスの中に書く | Java のコンパイル（生成の `<Usecase>Delegate` の interface が、名前を強いる）、読めなかった式 |
 | 2 | 手で書くクラスは、何も継がない。名前は `<Usecase>Behavior` | 読めなかった式、Java のコンパイル（生成の `<Usecase>Delegate` が、この名前のクラスの欄を読む） |
 | 3 | シーンは、ユースケースとコースの名前を付けて、`new <Usecase>.<コース>.<シーン>(…)` と作る（入れ子の record や、コースの型を、import して縮めない） | 読めなかった式 |
 | 4 | シーンを作るのは、その振る舞いのクラスの、シーンの処理の中か、そこから呼ぶ、同じクラスのメソッドの中だけ | 読めなかった式 |
 | 5 | シーンを作るのは、次へ進むためだけ | 文だけ |
-| 6 | 手伝いは、外のクラスのメソッドで書く（4 つの欄のほかのフィールドや、ラムダのフィールドに置かない） | 読めなかった式 |
+| 6 | 手伝いは、外のクラスのメソッドで書く（3 つの欄のほかのフィールドや、ラムダのフィールドに置かない） | 読めなかった式 |
 | 7 | 雛形のガワ（`throw new NotImplementedYet("…")`）は、次のシーンへの return に書き換える。return の行き先は、定義の `@next` に合わせる。印の文字は、書き換えるまで、形を変えない | `check` が数える印、`check` が落とす、次のシーンの食い違い |
 | 8 | 手で書く振る舞いは、`Deps` を 1 つと、アクターを受けて作る（コンストラクタは `(Deps deps, Actor actor)`） | Java のコンパイル（生成の `BehaviorDelegates` が、この形で作る） |
 | 9 | 入口の責務は、来た値の形のチェックだけ（アクターも `deps` も使わない）。名義を取る、データを引く、権限を確かめるのは、同じ名前のシーンの本体 | 文だけ |
@@ -45,14 +45,15 @@
 | --- | --- |
 | ユースケースとコースの名前を付けずに、シーンを作っている | `new <シーン>(…)`、`new Goals.<シーン>(…)`、`new <Usecase>.<シーン>(…)` と書いている（入れ子の record や、コースの型を import している） |
 | 振る舞いのクラスの外 | `<Usecase>Behavior` の外（手伝いのクラス、親のクラス、ほかのユースケースの振る舞いのクラスなど）で作っている |
-| 振る舞いのクラスの、フィールド（ラムダなど）の中 | 4 つの欄のほかのフィールドの初めの値の中か、4 つの欄の初めの値の中でも、シーンの処理でない所（コースの入れ物の外のラムダなど）で作っている |
+| 振る舞いのクラスの、フィールド（ラムダなど）の中 | 3 つの欄のほかのフィールドの初めの値の中か、3 つの欄の初めの値の中でも、シーンの処理でない所（欄の入れ物の外のラムダなど）で作っている。前の形（コースごとの欄 `basics`／`alternatives`、`new Endpoints(new Endpoints.Basics() {…})`）の中も、これになる（欄ごとに、書き直すように警告も出る） |
 | どのシーンのメソッドからも、たどれないメソッドの中 | 振る舞いのクラスの中だが、シーンの処理から、たどれない所（コンストラクタ、使わないメソッドなど）で作っている |
 
 ## 読み手が見るもの
 
 - **ユースケース**: `class <Usecase>Behavior`。`<Usecase>` は、ユースケースの名前の頭を大文字にしたもの（`bookRoom` → `BookRoom`）。親（`extends`）は、手がかりにしない。
-- **4 つの欄**: そのクラスのじかのフィールドで、名前が `endpoints`、`unauthorized`、`basics`、`alternatives` のもの。その初めの値の中の、その場で書くクラス（`new <名前の並び>() { … }`）のうち、名前の並びの終わりが `Basics` か `Alternatives` のもの（`new Basics() {`、`new Endpoints.Basics() {`、`new Unauthorized.Alternatives() {` など）を、そのコースの入れ物と見る。
-- **処理の鍵**: 入れ物の中の、メソッドの名前。名前が、そのコースのシーンの名前のメソッドを、シーン X の処理として読む。`basics`／`alternatives` の欄の中ならシーンのメソッド、`endpoints` の欄の中なら入口のメソッド、`unauthorized` の欄の中なら、権限で断られたときの行き先のメソッド。どれも、シーン X の処理。
+- **3 つの欄**: そのクラスのじかのフィールドで、名前が `endpoints`、`unauthorized`、`scenes` のもの。その初めの値の中の、その場で書くクラス（`new <名前の並び>() { … }`）のうち、名前の並びの終わりが、欄の型の名前（`Endpoints`、`Unauthorized`、`Scenes`）のもの（`new Scenes() {` など）を、欄の入れ物と見る。欄は、コースで分けない。
+- **処理の鍵**: 入れ物の中の、メソッドの名前。名前が、basics か alternatives のシーンの名前のメソッドを、シーン X の処理として読む（コースは、定義から、名前で引く。シーンの名前は、シナリオ全体で 1 つなので、名前だけで決まる）。`scenes` の欄の中ならシーンのメソッド、`endpoints` の欄の中なら入口のメソッド、`unauthorized` の欄の中なら、権限で断られたときの行き先のメソッド。どれも、シーン X の処理。
+- **前の形**（コースごとの欄 `basics`／`alternatives`、`new Endpoints(new Endpoints.Basics() {…})`）は、読まない。欄ごとに、`scenes` の欄に書き直すように警告し、中で作るシーンは、読めなかった式になる。
 - **次のシーン**: その中の `new <Usecase>.<コース>.<シーン>(`（コースは `Basics`／`Alternatives`／`Goals`。前に `R.<ドメイン>.` やパッケージが付いてもよい）。「X から、そのシーンへ」の線になる。入口のメソッドが、X 自身を作るのは、線にしない。そのコースに、その名前のシーンが無ければ、警告。
 - **たどる**: 処理の中に、外のクラスのメソッドか、同じ入れ物の中のほかのメソッドの名前が出ていれば、その中も、たどる（呼び出し `f(…)`、`this.f(…)`、`<Usecase>Behavior.this.f(…)`、メソッドの参照 `this::f`、`<Usecase>Behavior::f`）。static のメソッドも、同じ。同じメソッドは、2 度たどらない。
 - **流れは、見ない**。条件つきの return も、ラムダの中も、全部、線になる。
@@ -79,7 +80,7 @@ Java のフォルダとパッケージは、層を次の名前で呼ぶ。道具
 
 - `facility.bookRoom`: 利用者が、会議室と時間を選んで、予約する。空いていなければ、空いている部屋を探して並べる。始められるのは、会員（`member`）だけ。サインインしていない人（だれでもない人。`nobody`）が始めようとすると、サインインを求める。
 
-定義（TypeScript の Scenes）から、`robustive scaffold` が、シーンの型（`BookRoomUsecase.BookRoom`。コースごとの `BookRoom.Basics`、`BookRoom.Alternatives`、`BookRoom.Goals` の中に、シーンの record）と、振る舞いをつなぐクラス（`BookRoomDelegate`。実行の仕組みの `ScenarioDelegate` を実装する。4 つの欄の型 `Basics`、`Alternatives`、`Endpoints`、`Unauthorized`、入口の値の読み手、`just`、`withStatus` など）を作る。例は、そのあとに、手で書く層（`BookRoomBehavior`）を書いたもの。手で書くクラスは、何も継がず、口の束（`Deps`）と、アクターを受けて作る。シーンのメソッドの引数は、シーンの record の部品（ばらして受ける）。例のファイルの道は、手で書く層のフォルダからのもの。
+定義（TypeScript の Scenes）から、`robustive scaffold` が、シーンの型（`BookRoomUsecase.BookRoom`。コースごとの `BookRoom.Basics`、`BookRoom.Alternatives`、`BookRoom.Goals` の中に、シーンの record）と、振る舞いをつなぐクラス（`BookRoomDelegate`。実行の仕組みの `ScenarioDelegate` を実装する。3 つの欄の型 `Scenes`、`Endpoints`、`Unauthorized`（どれも interface。コースで分けない）、入口の値の読み手（`Endpoints` の中）、`just`、`withStatus` など）を作る。例は、そのあとに、手で書く層（`BookRoomBehavior`）を書いたもの。手で書くクラスは、何も継がず、口の束（`Deps`）と、アクターを受けて作る。シーンのメソッドの引数は、シーンの record の部品（ばらして受ける）。例のファイルの道は、手で書く層のフォルダからのもの。
 
 例の前の `<!-- example: … -->` の行は、robustive-harness-ts の試験が、例を取り出して、読み手に流すための印。例を写すときは、要らない。
 
@@ -119,14 +120,14 @@ export class BookRoomScenario extends Scenario<BookRoomScenes, ResponseDirective
 }
 ```
 
-## 1. シーンの処理を書くメソッドの名前は、シーンの名前のまま。4 つの欄の中に書く
+## 1. シーンの処理を書くメソッドの名前は、シーンの名前のまま。3 つの欄の中に書く
 
 ### 理由
 
-読み手は、4 つの欄（`endpoints`、`unauthorized`、`basics`、`alternatives`）の、その場で書くクラス（`new Basics() { … }` など）の中の、メソッドの名前で、どのシーンの処理かを決める。コースは、その場で書くクラスの名前の終わり（`Basics`／`Alternatives`）で決める。
+読み手は、3 つの欄（`endpoints`、`unauthorized`、`scenes`）の、その場で書くクラス（`new Scenes() { … }` など）の中の、メソッドの名前で、どのシーンの処理かを決める。欄は、コースで分けない（TypeScript の behavior と同じに、平ら）。シーンの名前は、シナリオ全体で 1 つなので、コースは、定義から、名前で決まる。
 
-- `basics`／`alternatives` の欄: シーンのメソッド。引数は、シーンの record の部品。
-- `endpoints` の欄: 入口のメソッド（`endpoints.basics.<シーン>(raw)`）。入るシーンの処理として読む。入口のメソッドが、そのシーン自身を作るのは、線にしない。入口で、値が読めずに、ゴールへ行くなら、「そのシーンから、ゴールへ」の線になる。
+- `scenes` の欄: シーンのメソッド（basics と alternatives の、バックエンドのシーンの全部）。引数は、シーンの record の部品（項目の無いシーンは、引数なし）。
+- `endpoints` の欄: 入口のメソッド（`endpoints.<シーン>(raw)`）。入るシーンの処理として読む。入口のメソッドが、そのシーン自身を作るのは、線にしない。入口で、値が読めずに、ゴールへ行くなら、「そのシーンから、ゴールへ」の線になる。
 - `unauthorized` の欄: 権限で断られたときの行き先のメソッド（引数なし）。書いたものは、「そのシーンから、行き先のゴールへ」の線になる。書かなければ、行き先なし（線も無い）。ゴールを返すのは、だれでもない人が断られたときだけ（決まり 11）。
 
 生成の `<Usecase>Delegate` の interface が、この名前のメソッドを持つので、名前を変えると、コンパイルが通らない。処理を、別の名前のメソッドに分けるのは、よい（シーンの処理から呼べば、読み手が、たどる。決まり 4、6）。
@@ -142,10 +143,9 @@ package example.implementation.behaviors.facility;
 import static example.implementation.behaviors.facility.BookRoomDelegate.just;
 import static example.implementation.behaviors.facility.BookRoomDelegate.withStatus;
 
-import example.implementation.behaviors.facility.BookRoomDelegate.Alternatives;
-import example.implementation.behaviors.facility.BookRoomDelegate.Basics;
 import example.implementation.behaviors.facility.BookRoomDelegate.Endpoints;
-import example.implementation.behaviors.facility.BookRoomDelegate.Endpoints.Basics.入口の値_バックエンドは空きを確かめる;
+import example.implementation.behaviors.facility.BookRoomDelegate.Endpoints.入口の値_バックエンドは空きを確かめる;
+import example.implementation.behaviors.facility.BookRoomDelegate.Scenes;
 import example.implementation.behaviors.facility.BookRoomDelegate.Unauthorized;
 import example.domain.actors.ActorKind;
 import example.domain.usecases.ResponseDirective;
@@ -177,38 +177,34 @@ public final class BookRoomBehavior {
   }
 
   public final Endpoints endpoints =
-      new Endpoints(
-          new Endpoints.Basics() {
-            @Override
-            public Context<BookRoom, ResponseDirective> バックエンドは空きを確かめる(
-                入口の値_バックエンドは空きを確かめる raw) {
-              return raw.roomId()
-                  .flatMap(
-                      roomId ->
-                          raw.slot()
-                              .map(
-                                  slot ->
-                                      just(new BookRoom.Basics.バックエンドは空きを確かめる(roomId, slot))))
-                  .orElseGet(BookRoomBehavior.this::noRoom);
-            }
-          });
+      new Endpoints() {
+        @Override
+        public Context<BookRoom, ResponseDirective> バックエンドは空きを確かめる(
+            入口の値_バックエンドは空きを確かめる raw) {
+          return raw.roomId()
+              .flatMap(
+                  roomId ->
+                      raw.slot()
+                          .map(slot -> just(new BookRoom.Basics.バックエンドは空きを確かめる(roomId, slot))))
+              .orElseGet(BookRoomBehavior.this::noRoom);
+        }
+      };
 
   public final Unauthorized unauthorized =
-      new Unauthorized(
-          new Unauthorized.Basics() {
-            @Override
-            public Context<BookRoom, ResponseDirective> バックエンドは空きを確かめる() {
-              // ゴールを返すのは、だれでもない人が断られたときだけ（決まり 11）
-              if (actor.kind() == ActorKind.nobody) {
-                return withStatus(
-                    new BookRoom.Goals.サインインしていない場合_フロントエンドはサインインを求める(), 401);
-              }
-              return null;
-            }
-          });
+      new Unauthorized() {
+        @Override
+        public Context<BookRoom, ResponseDirective> バックエンドは空きを確かめる() {
+          // ゴールを返すのは、だれでもない人が断られたときだけ（決まり 11）
+          if (actor.kind() == ActorKind.nobody) {
+            return withStatus(
+                new BookRoom.Goals.サインインしていない場合_フロントエンドはサインインを求める(), 401);
+          }
+          return null;
+        }
+      };
 
-  public final Basics basics =
-      new Basics() {
+  public final Scenes scenes =
+      new Scenes() {
         @Override
         public Context<BookRoom, ResponseDirective> バックエンドは空きを確かめる(String roomId, String slot) {
           if (deps.rooms().isFree(roomId, slot)) {
@@ -223,10 +219,7 @@ public final class BookRoomBehavior {
           String reservationId = deps.rooms().reserve(roomId, slot);
           return just(new BookRoom.Goals.フロントエンドは予約の完了を表示する(reservationId));
         }
-      };
 
-  public final Alternatives alternatives =
-      new Alternatives() {
         @Override
         public Context<BookRoom, ResponseDirective> 埋まっている場合_バックエンドは空いている部屋を探す(String slot) {
           List<String> free = deps.rooms().freeRooms(slot);
@@ -245,7 +238,7 @@ public final class BookRoomBehavior {
 
 ### 見る検査
 
-Java のコンパイル（生成の `<Usecase>Delegate` の interface の、メソッド）。入れ物の外か、そのコースに無い名前のメソッドで作るシーンは、読めなかった式（警告）。
+Java のコンパイル（生成の `<Usecase>Delegate` の interface の、メソッド）。入れ物の外か、basics と alternatives に無い名前のメソッドで作るシーンは、読めなかった式（警告）。前の形（コースごとの欄）は、欄ごとに警告。
 
 ## 2. 手で書くクラスは、何も継がない。名前は `<Usecase>Behavior`
 
@@ -253,7 +246,7 @@ Java のコンパイル（生成の `<Usecase>Delegate` の interface の、メ�
 
 読み手は、`class <Usecase>Behavior` の名前を見て、そのクラスが、どのユースケースの振る舞いかを決める。親は、手がかりにしない。親のクラスで作るシーンは、振る舞いのクラスの外で作ったものになり、線にならない。親のメソッドは、たどらない。
 
-手で書くクラスは、何も継がない。4 つの欄は、その場で書くクラスなので、外の `deps`、`actor`、手伝いのメソッドを、じかに使える。共通にしたい仕組み（記録、確かめ）は、口（`Deps` の中の interface）に置き、親のクラスに置かない。
+手で書くクラスは、何も継がない。3 つの欄は、その場で書くクラスなので、外の `deps`、`actor`、手伝いのメソッドを、じかに使える。共通にしたい仕組み（記録、確かめ）は、口（`Deps` の中の interface）に置き、親のクラスに置かない。
 
 生成の `<Usecase>Delegate` は、この名前のクラスを作り（`Function<Actor, <Usecase>Behavior>`）、その欄を名前で読む。名前を変えると、コンパイルが通らない。
 
@@ -292,7 +285,7 @@ public abstract class AuditedBookRoom {
 ```java
 package example.implementation.behaviors.facility;
 
-import example.implementation.behaviors.facility.BookRoomDelegate.Alternatives;
+import example.implementation.behaviors.facility.BookRoomDelegate.Scenes;
 import example.domain.usecases.ResponseDirective;
 import example.domain.usecases.facility.BookRoomUsecase.BookRoom;
 import io.github.robustive.Actor;
@@ -311,8 +304,8 @@ public final class BookRoomBehavior extends AuditedBookRoom {
     this.actor = actor;
   }
 
-  public final Alternatives alternatives =
-      new Alternatives() {
+  public final Scenes scenes =
+      new Scenes() {
         @Override
         public Context<BookRoom, ResponseDirective> 埋まっている場合_バックエンドは空いている部屋を探す(String slot) {
           audit(slot);
@@ -332,7 +325,7 @@ public final class BookRoomBehavior extends AuditedBookRoom {
 
 読み手は、`new <Usecase>.<コース>.<シーン>(` の `<Usecase>` と `<コース>` で、どのユースケースの、どのコースのシーンかを決める。入れ子の record（`BookRoom.Goals.<シーン>`）や、コースの型（`BookRoom.Goals`）を import して、`new <シーン>(`、`new Goals.<シーン>(` と書くと、字面から決まらない。線にならない。前に `R.<ドメイン>.` やパッケージを付けるのは、よい。
 
-コースの型を import すると、欄の型の `Basics`（`<Usecase>Delegate.Basics`）と、名前がぶつかる。骨組みは、いつも `<Usecase>.<コース>.<シーン>` と書く。
+コースの型（`BookRoom.Basics` など）を import して縮めない。骨組みは、いつも `<Usecase>.<コース>.<シーン>` と書く。
 
 シーンの引数の、入れ子の record（`<Usecase>.<コース>.<シーン>.<項目>`）は、シーンではないので、どう書いてもよい。
 
@@ -350,8 +343,7 @@ package example.implementation.behaviors.facility;
 
 import static example.implementation.behaviors.facility.BookRoomDelegate.just;
 
-import example.implementation.behaviors.facility.BookRoomDelegate.Alternatives;
-import example.implementation.behaviors.facility.BookRoomDelegate.Basics;
+import example.implementation.behaviors.facility.BookRoomDelegate.Scenes;
 import example.domain.usecases.ResponseDirective;
 import example.domain.usecases.facility.BookRoomUsecase.BookRoom;
 import example.domain.usecases.facility.BookRoomUsecase.BookRoom.Goals;
@@ -373,17 +365,14 @@ public final class BookRoomBehavior {
     this.actor = actor;
   }
 
-  public final Basics basics =
-      new Basics() {
+  public final Scenes scenes =
+      new Scenes() {
         @Override
         public Context<BookRoom, ResponseDirective> 空いている場合_バックエンドは予約を記録する(
             String roomId, String slot) {
           return just(new フロントエンドは予約の完了を表示する("r-1"));
         }
-      };
 
-  public final Alternatives alternatives =
-      new Alternatives() {
         @Override
         public Context<BookRoom, ResponseDirective> 埋まっている場合_バックエンドは空いている部屋を探す(String slot) {
           return just(new Goals.埋まっている場合_フロントエンドは空いている部屋を並べる(List.of("r-2")));
@@ -400,7 +389,7 @@ public final class BookRoomBehavior {
 
 ### 理由
 
-読み手は、シーンの処理（4 つの欄の、シーンの名前のメソッド）の中と、そこから、たどれる、同じクラスのメソッドの中で作るシーンだけを、線にする。次の所で作るシーンは、どのシーンから来るかが、決まらない。線が欠ける。
+読み手は、シーンの処理（3 つの欄の、シーンの名前のメソッド）の中と、そこから、たどれる、同じクラスのメソッドの中で作るシーンだけを、線にする。次の所で作るシーンは、どのシーンから来るかが、決まらない。線が欠ける。
 
 - 振る舞いのクラスの外（共通の手伝いのクラス、親のクラス、ほかのユースケースの振る舞いのクラス）
 - 振る舞いのクラスの中でも、シーンの処理から、たどれない所（コンストラクタ、初めの処理のブロック、どこからも呼ばないメソッド）
@@ -438,7 +427,7 @@ package example.implementation.behaviors.facility;
 
 import static example.implementation.behaviors.facility.BookRoomDelegate.just;
 
-import example.implementation.behaviors.facility.BookRoomDelegate.Alternatives;
+import example.implementation.behaviors.facility.BookRoomDelegate.Scenes;
 import example.domain.usecases.ResponseDirective;
 import example.domain.usecases.facility.BookRoomUsecase.BookRoom;
 import io.github.robustive.Actor;
@@ -457,8 +446,8 @@ public final class BookRoomBehavior {
     this.actor = actor;
   }
 
-  public final Alternatives alternatives =
-      new Alternatives() {
+  public final Scenes scenes =
+      new Scenes() {
         @Override
         public Context<BookRoom, ResponseDirective> 埋まっている場合_バックエンドは空いている部屋を探す(String slot) {
           return just(RoomReplies.noRoom());
@@ -475,7 +464,7 @@ package example.implementation.behaviors.facility;
 
 import static example.implementation.behaviors.facility.BookRoomDelegate.withStatus;
 
-import example.implementation.behaviors.facility.BookRoomDelegate.Alternatives;
+import example.implementation.behaviors.facility.BookRoomDelegate.Scenes;
 import example.domain.usecases.ResponseDirective;
 import example.domain.usecases.facility.BookRoomUsecase.BookRoom;
 import io.github.robustive.Actor;
@@ -496,8 +485,8 @@ public final class BookRoomBehavior {
     this.noRoom = new BookRoom.Goals.部屋が無い場合_フロントエンドは部屋が無いことを伝える();
   }
 
-  public final Alternatives alternatives =
-      new Alternatives() {
+  public final Scenes scenes =
+      new Scenes() {
         @Override
         public Context<BookRoom, ResponseDirective> 埋まっている場合_バックエンドは空いている部屋を探す(String slot) {
           return withStatus(noRoom, 404);
@@ -538,9 +527,9 @@ public final class BookRoomBehavior {
 
 ### 理由
 
-読み手は、シーンの処理の中に、外のクラスのメソッドか、同じ入れ物の中のメソッドの名前が出ていれば、その中を、たどる。フィールドに入れたラムダは、メソッドではないので、たどらない。4 つの欄の初めの値の中でも、コースの入れ物の外（`new Endpoints(…)` の引数に渡したラムダなど）は、シーンの処理ではない。そこで作るシーンは、線にならない。
+読み手は、シーンの処理の中に、外のクラスのメソッドか、同じ入れ物の中のメソッドの名前が出ていれば、その中を、たどる。フィールドに入れたラムダは、メソッドではないので、たどらない。3 つの欄の初めの値の中でも、欄の入れ物（`new Scenes() {…}` など）の外（入れ物を包む呼び出しの引数に渡したラムダなど）は、シーンの処理ではない。そこで作るシーンは、線にならない。
 
-手伝いは、外のクラス（`<Usecase>Behavior`）の private のメソッドで書き、呼ぶか、メソッドの参照（`<Usecase>Behavior.this::f`、static なら `<Usecase>Behavior::f`）で渡す。入口と、2 つのコースと、権限の行き先で、同じ手伝いを使い回せる。4 つの欄のほかに、シーンを作るフィールドを置かない。
+手伝いは、外のクラス（`<Usecase>Behavior`）の private のメソッドで書き、呼ぶか、メソッドの参照（`<Usecase>Behavior.this::f`、static なら `<Usecase>Behavior::f`）で渡す。入口と、シーンの処理と、権限の行き先で、同じ手伝いを使い回せる。3 つの欄のほかに、シーンを作るフィールドを置かない。
 
 ### よい例
 
@@ -556,7 +545,7 @@ package example.implementation.behaviors.facility;
 
 import static example.implementation.behaviors.facility.BookRoomDelegate.withStatus;
 
-import example.implementation.behaviors.facility.BookRoomDelegate.Alternatives;
+import example.implementation.behaviors.facility.BookRoomDelegate.Scenes;
 import example.domain.usecases.ResponseDirective;
 import example.domain.usecases.facility.BookRoomUsecase.BookRoom;
 import io.github.robustive.Actor;
@@ -579,8 +568,8 @@ public final class BookRoomBehavior {
   private final Supplier<Context<BookRoom, ResponseDirective>> noRoom =
       () -> withStatus(new BookRoom.Goals.部屋が無い場合_フロントエンドは部屋が無いことを伝える(), 404);
 
-  public final Alternatives alternatives =
-      new Alternatives() {
+  public final Scenes scenes =
+      new Scenes() {
         @Override
         public Context<BookRoom, ResponseDirective> 埋まっている場合_バックエンドは空いている部屋を探す(String slot) {
           return noRoom.get();
@@ -644,10 +633,9 @@ public final class BookRoomBehavior {
 ```java
 package example.implementation.behaviors.facility;
 
-import example.implementation.behaviors.facility.BookRoomDelegate.Alternatives;
-import example.implementation.behaviors.facility.BookRoomDelegate.Basics;
 import example.implementation.behaviors.facility.BookRoomDelegate.Endpoints;
-import example.implementation.behaviors.facility.BookRoomDelegate.Endpoints.Basics.入口の値_バックエンドは空きを確かめる;
+import example.implementation.behaviors.facility.BookRoomDelegate.Endpoints.入口の値_バックエンドは空きを確かめる;
+import example.implementation.behaviors.facility.BookRoomDelegate.Scenes;
 import example.implementation.behaviors.facility.BookRoomDelegate.Unauthorized;
 import example.domain.usecases.ResponseDirective;
 import example.domain.usecases.facility.BookRoomUsecase.BookRoom;
@@ -669,16 +657,15 @@ public final class BookRoomBehavior {
   }
 
   public final Endpoints endpoints =
-      new Endpoints(
-          new Endpoints.Basics() {
-            @Override
-            public Context<BookRoom, ResponseDirective> バックエンドは空きを確かめる(
-                入口の値_バックエンドは空きを確かめる raw) {
-              // 次のシーン:
-              //   return just(new BookRoom.Basics.バックエンドは空きを確かめる(…));
-              throw new NotImplementedYet("facility.bookRoom.endpoints.basics.バックエンドは空きを確かめる");
-            }
-          });
+      new Endpoints() {
+        @Override
+        public Context<BookRoom, ResponseDirective> バックエンドは空きを確かめる(入口の値_バックエンドは空きを確かめる raw) {
+          // 入口は、来た値の形のチェックだけ（アクターも deps も使わない。規約の決まり 9）
+          // 次のシーン:
+          //   return just(new BookRoom.Basics.バックエンドは空きを確かめる(…));
+          throw new NotImplementedYet("facility.bookRoom.endpoints.basics.バックエンドは空きを確かめる");
+        }
+      };
 
   // 権限で断られたときの行き先（書くときは、メソッドを上書きして、ゴールを返す。書かなければ、行き先なし）:
   //   // import example.domain.actors.ActorKind; を足す
@@ -689,10 +676,10 @@ public final class BookRoomBehavior {
   //     }
   //     return null;
   //   }
-  public final Unauthorized unauthorized = new Unauthorized(new Unauthorized.Basics() {});
+  public final Unauthorized unauthorized = new Unauthorized() {};
 
-  public final Basics basics =
-      new Basics() {
+  public final Scenes scenes =
+      new Scenes() {
         @Override
         public Context<BookRoom, ResponseDirective> バックエンドは空きを確かめる(String roomId, String slot) {
           // 次のシーン（条件を書いて、どれかへ進む）:
@@ -706,14 +693,10 @@ public final class BookRoomBehavior {
             String roomId, String slot) {
           throw new NotImplementedYet("facility.bookRoom.basics.空いている場合_バックエンドは予約を記録する");
         }
-      };
 
-  public final Alternatives alternatives =
-      new Alternatives() {
         @Override
         public Context<BookRoom, ResponseDirective> 埋まっている場合_バックエンドは空いている部屋を探す(String slot) {
-          throw new NotImplementedYet(
-              "facility.bookRoom.alternatives.埋まっている場合_バックエンドは空いている部屋を探す");
+          throw new NotImplementedYet("facility.bookRoom.alternatives.埋まっている場合_バックエンドは空いている部屋を探す");
         }
       };
 }
@@ -725,10 +708,9 @@ public final class BookRoomBehavior {
 ```java
 package example.implementation.behaviors.facility;
 
-import example.implementation.behaviors.facility.BookRoomDelegate.Alternatives;
-import example.implementation.behaviors.facility.BookRoomDelegate.Basics;
 import example.implementation.behaviors.facility.BookRoomDelegate.Endpoints;
-import example.implementation.behaviors.facility.BookRoomDelegate.Endpoints.Basics.入口の値_バックエンドは空きを確かめる;
+import example.implementation.behaviors.facility.BookRoomDelegate.Endpoints.入口の値_バックエンドは空きを確かめる;
+import example.implementation.behaviors.facility.BookRoomDelegate.Scenes;
 import example.domain.usecases.ResponseDirective;
 import example.domain.usecases.facility.BookRoomUsecase.BookRoom;
 import io.github.robustive.Actor;
@@ -751,17 +733,15 @@ public final class BookRoomBehavior {
   }
 
   public final Endpoints endpoints =
-      new Endpoints(
-          new Endpoints.Basics() {
-            @Override
-            public Context<BookRoom, ResponseDirective> バックエンドは空きを確かめる(
-                入口の値_バックエンドは空きを確かめる raw) {
-              throw new NotImplementedYet("まだ: 空きを確かめる");
-            }
-          });
+      new Endpoints() {
+        @Override
+        public Context<BookRoom, ResponseDirective> バックエンドは空きを確かめる(入口の値_バックエンドは空きを確かめる raw) {
+          throw new NotImplementedYet("まだ: 空きを確かめる");
+        }
+      };
 
-  public final Basics basics =
-      new Basics() {
+  public final Scenes scenes =
+      new Scenes() {
         @Override
         public Context<BookRoom, ResponseDirective> バックエンドは空きを確かめる(String roomId, String slot) {
           throw new IllegalStateException(
@@ -773,10 +753,7 @@ public final class BookRoomBehavior {
             String roomId, String slot) {
           throw new NotImplementedYet(RECORDING);
         }
-      };
 
-  public final Alternatives alternatives =
-      new Alternatives() {
         @Override
         public Context<BookRoom, ResponseDirective> 埋まっている場合_バックエンドは空いている部屋を探す(String slot) {
           throw notYet("埋まっている場合_バックエンドは空いている部屋を探す");
@@ -837,7 +814,7 @@ Java のコンパイル（生成の `BehaviorDelegates`）。
 
 入口がゴールを返すのは、来た値の形が悪いときだけ（入力エラーのゴールなど）。未サインインや、権限で断られたときの行き先は、入口が返さず、`unauthorized` の欄に書く（決まり 1、11）。形が悪いときのゴールが定義に無ければ、例外で止めてよい（`raw.bookId().orElseThrow()`）。
 
-同じ名前のシーンの本体（`basics`／`alternatives` の欄のメソッド）が、アクターから名義を取り、データを引いて権限を確かめ、読み書きする。
+同じ名前のシーンの本体（`scenes` の欄のメソッド）が、アクターから名義を取り、データを引いて権限を確かめ、読み書きする。
 
 ### よい例
 
@@ -846,17 +823,17 @@ Java のコンパイル（生成の `BehaviorDelegates`）。
 入口のシーンに、名義の項目を持たせず、シーンの本体で、アクターから取る（決まり 1 の例の口に、アクターから会員の id を引く口 `members` と、予約する人を受ける `reserve` を足したとして）。
 
 ```java
-          new Endpoints.Basics() {
-            @Override
-            public Context<BookRoom, ResponseDirective> バックエンドは空きを確かめる(
-                入口の値_バックエンドは空きを確かめる raw) {
-              String roomId = raw.roomId().orElseThrow();
-              String slot = raw.slot().orElseThrow();
-              return just(new BookRoom.Basics.バックエンドは空きを確かめる(roomId, slot));
-            }
-          }
+      new Endpoints() {
+        @Override
+        public Context<BookRoom, ResponseDirective> バックエンドは空きを確かめる(
+            入口の値_バックエンドは空きを確かめる raw) {
+          String roomId = raw.roomId().orElseThrow();
+          String slot = raw.slot().orElseThrow();
+          return just(new BookRoom.Basics.バックエンドは空きを確かめる(roomId, slot));
+        }
+      }
 
-  // シーンの本体（basics の欄）
+  // シーンの本体（scenes の欄）
         @Override
         public Context<BookRoom, ResponseDirective> 空いている場合_バックエンドは予約を記録する(
             String roomId, String slot) {
@@ -871,33 +848,33 @@ Java のコンパイル（生成の `BehaviorDelegates`）。
 (a) 入口で、データを引いて、ゴールを返す（権限を確かめる前に、だれにでも、部屋の空きが分かる）。
 
 ```java
-          new Endpoints.Basics() {
-            @Override
-            public Context<BookRoom, ResponseDirective> バックエンドは空きを確かめる(
-                入口の値_バックエンドは空きを確かめる raw) {
-              String roomId = raw.roomId().orElseThrow();
-              String slot = raw.slot().orElseThrow();
-              if (!deps.rooms().isFree(roomId, slot)) {
-                return just(new BookRoom.Alternatives.埋まっている場合_バックエンドは空いている部屋を探す(slot));
-              }
-              return just(new BookRoom.Basics.バックエンドは空きを確かめる(roomId, slot));
-            }
+      new Endpoints() {
+        @Override
+        public Context<BookRoom, ResponseDirective> バックエンドは空きを確かめる(
+            入口の値_バックエンドは空きを確かめる raw) {
+          String roomId = raw.roomId().orElseThrow();
+          String slot = raw.slot().orElseThrow();
+          if (!deps.rooms().isFree(roomId, slot)) {
+            return just(new BookRoom.Alternatives.埋まっている場合_バックエンドは空いている部屋を探す(slot));
           }
+          return just(new BookRoom.Basics.バックエンドは空きを確かめる(roomId, slot));
+        }
+      }
 ```
 
 (b) 入口で、アクターから名義を取って、入口のシーンに足す（入口のシーンに、外から来ない項目 `memberId` を足したとして。サーバーの中から、シーンを直に始めると、名義を、呼ぶ側が好きに渡せる。シーンの本体は、渡された名義を信じるしかない）。
 
 ```java
-          new Endpoints.Basics() {
-            @Override
-            public Context<BookRoom, ResponseDirective> バックエンドは空きを確かめる(
-                入口の値_バックエンドは空きを確かめる raw) {
-              String roomId = raw.roomId().orElseThrow();
-              String slot = raw.slot().orElseThrow();
-              String memberId = deps.members().memberIdOf(actor);
-              return just(new BookRoom.Basics.バックエンドは空きを確かめる(roomId, slot, memberId));
-            }
-          }
+      new Endpoints() {
+        @Override
+        public Context<BookRoom, ResponseDirective> バックエンドは空きを確かめる(
+            入口の値_バックエンドは空きを確かめる raw) {
+          String roomId = raw.roomId().orElseThrow();
+          String slot = raw.slot().orElseThrow();
+          String memberId = deps.members().memberIdOf(actor);
+          return just(new BookRoom.Basics.バックエンドは空きを確かめる(roomId, slot, memberId));
+        }
+      }
 ```
 
 ### 見る検査
@@ -908,7 +885,7 @@ Java のコンパイル（生成の `BehaviorDelegates`）。
 
 ### 理由
 
-Java は、フィールドの初めの値（4 つの欄の `new Basics() { … }` を含む）を、コンストラクタの本体より先に走らせる。欄の初めの値の式の中で、じかに `deps` や `actor` を読むと、まだ `null`。メソッドの中（呼ばれるときには、コンストラクタが終わっている）で使えば、よい。
+Java は、フィールドの初めの値（3 つの欄の `new Scenes() { … }` を含む）を、コンストラクタの本体より先に走らせる。欄の初めの値の式の中で、じかに `deps` や `actor` を読むと、まだ `null`。メソッドの中（呼ばれるときには、コンストラクタが終わっている）で使えば、よい。
 
 - 欄の、その場で書くクラスのメソッドの中で、`deps.rooms()`、`actor` を使う。
 - 欄の、その場で書くクラスに、`deps` や `actor` から作るフィールドを置かない。
@@ -922,8 +899,8 @@ Java は、フィールドの初めの値（4 つの欄の `new Basics() { … }
 欄の、その場で書くクラスのフィールドで、`deps` を読む（`deps` は、まだ `null`。振る舞いを作るときに、`NullPointerException` で落ちる）。
 
 ```java
-  public final Basics basics =
-      new Basics() {
+  public final Scenes scenes =
+      new Scenes() {
         private final Rooms rooms = deps.rooms();
 
         @Override
@@ -954,18 +931,17 @@ Java は、フィールドの初めの値（4 つの欄の `new Basics() { … }
 
 ```java
   public final Unauthorized unauthorized =
-      new Unauthorized(
-          new Unauthorized.Basics() {
-            @Override
-            public Context<BookRoom, ResponseDirective> バックエンドは空きを確かめる() {
-              // ゴールを返すのは、だれでもない人が断られたときだけ（決まり 11）
-              if (actor.kind() == ActorKind.nobody) {
-                return withStatus(
-                    new BookRoom.Goals.サインインしていない場合_フロントエンドはサインインを求める(), 401);
-              }
-              return null;
-            }
-          });
+      new Unauthorized() {
+        @Override
+        public Context<BookRoom, ResponseDirective> バックエンドは空きを確かめる() {
+          // ゴールを返すのは、だれでもない人が断られたときだけ（決まり 11）
+          if (actor.kind() == ActorKind.nobody) {
+            return withStatus(
+                new BookRoom.Goals.サインインしていない場合_フロントエンドはサインインを求める(), 401);
+          }
+          return null;
+        }
+      };
 ```
 
 ### 悪い例
@@ -973,25 +949,25 @@ Java は、フィールドの初めの値（4 つの欄の `new Basics() { … }
 (a) だれが断られても、同じゴールを返す（サインインした人にも、サインインを求める）。
 
 ```java
-            @Override
-            public Context<BookRoom, ResponseDirective> バックエンドは空きを確かめる() {
-              return withStatus(
-                  new BookRoom.Goals.サインインしていない場合_フロントエンドはサインインを求める(), 401);
-            }
+        @Override
+        public Context<BookRoom, ResponseDirective> バックエンドは空きを確かめる() {
+          return withStatus(
+              new BookRoom.Goals.サインインしていない場合_フロントエンドはサインインを求める(), 401);
+        }
 ```
 
 (b) 種別ごとに、違うゴールを返し分ける（定義に、エラー画面のゴール `予約できない場合_フロントエンドは予約できないことを伝える` を足したとして。だれでもない人でない種別に、そのゴールを返す。ふつうは通らない道のゴールと線が、定義と図に増える）。
 
 ```java
-            @Override
-            public Context<BookRoom, ResponseDirective> バックエンドは空きを確かめる() {
-              if (actor.kind() == ActorKind.nobody) {
-                return withStatus(
-                    new BookRoom.Goals.サインインしていない場合_フロントエンドはサインインを求める(), 401);
-              }
-              return withStatus(
-                  new BookRoom.Goals.予約できない場合_フロントエンドは予約できないことを伝える(), 403);
-            }
+        @Override
+        public Context<BookRoom, ResponseDirective> バックエンドは空きを確かめる() {
+          if (actor.kind() == ActorKind.nobody) {
+            return withStatus(
+                new BookRoom.Goals.サインインしていない場合_フロントエンドはサインインを求める(), 401);
+          }
+          return withStatus(
+              new BookRoom.Goals.予約できない場合_フロントエンドは予約できないことを伝える(), 403);
+        }
 ```
 
 ### 見る検査

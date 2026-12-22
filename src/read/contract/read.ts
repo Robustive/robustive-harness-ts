@@ -1141,8 +1141,8 @@ class Reader {
       }
     }
 
-    // コースをまたいだ同じ名前のシーンは、Java の型ではぶつからないが、道具の全部（図、check、TypeScript の雛形、
-    // @next）が、まだ扱えない（SPEC 8.7 節）
+    // シーンの名前は、シナリオ全体で 1 つ（SPEC 4.7 節、8.7 節。decisions/042）。定義の誤りとしても言う（どの命令も）が、
+    // 中立の形は、作らずに止まる（手で書く振る舞いの欄が、名前だけでシーンを引くため）
     const seenScenes = new Map<string, Course>()
     for (const course of COURSES) {
       for (const symbol of sceneSymbols[course]) {
@@ -1150,7 +1150,7 @@ class Reader {
         const earlier = seenScenes.get(name)
         if (earlier !== undefined) {
           this.violate(
-            `同じ名前のシーンが、コース ${earlier} と ${course} にある（道具が、まだ、コースをまたいだ同じ名前のシーンを扱えない）`,
+            `同じ名前のシーンが、コース ${earlier} と ${course} にある（シーンの名前は、シナリオ全体で 1 つ。処理が違うなら、名前を書き分ける）`,
             symbol.valueDeclaration ?? scenesDeclaration,
             { scope: { kind: "scene", domain, usecase, course, scene: name }, field: "" }
           )

@@ -22,8 +22,8 @@ public final class ReturnBookDelegate implements ScenarioDelegate<ReturnBook, Re
   private static final String DOMAIN = ReturnBook.FACTORY.domain();
   private static final String USECASE = ReturnBook.FACTORY.usecase();
 
-  /** basics の、バックエンドのシーン（引数は、シーンの項目） */
-  public interface Basics {
+  /** バックエンドのシーン（basics と alternatives。引数は、シーンの項目） */
+  public interface Scenes {
     /** basics: バックエンドは返却を記録する */
     Context<ReturnBook, ResponseDirective> バックエンドは返却を記録する(BookId bookId) throws Exception;
   }
@@ -57,7 +57,7 @@ public final class ReturnBookDelegate implements ScenarioDelegate<ReturnBook, Re
     return switch (to.scene()) {
       case ReturnBook.Basics.ユーザは本を返す s ->
           throw new ShouldNotRunHere(Usecase.pathOf(DOMAIN, USECASE, s));
-      case ReturnBook.Basics.バックエンドは返却を記録する s -> of(actor).basics.バックエンドは返却を記録する(s.bookId());
+      case ReturnBook.Basics.バックエンドは返却を記録する s -> of(actor).scenes.バックエンドは返却を記録する(s.bookId());
       case ReturnBook.Goals g ->
           throw new IllegalStateException("goals は流さない: " + Usecase.pathOf(DOMAIN, USECASE, g));
     };

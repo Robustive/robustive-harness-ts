@@ -71,7 +71,7 @@ const RECORD = "空いている場合_バックエンドは予約を記録する
 const SEARCH = "埋まっている場合_バックエンドは空いている部屋を探す"
 
 const EXPECTED: Readonly<Record<string, Expected>> = {
-  // 1. メソッドの名前は、シーンの名前のまま。4 つの欄の中に書く（2、3、4、6、8、11 のよい例を兼ねる）
+  // 1. メソッドの名前は、シーンの名前のまま。3 つの欄の中に書く（2、3、4、6、8、11 のよい例を兼ねる）
   "scene-methods": {
     kind: "good",
     edges: [
