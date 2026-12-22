@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="480" viewBox="0 0 1024 480" font-family="'Hiragino Sans','Hiragino Kaku Gothic ProN','Noto Sans CJK JP','Noto Sans JP','Yu Gothic','Meiryo',sans-serif" font-size="12">
   <metadata id="robustive-d">
-{"format":2,"usecase":"signIn","cell":[64,60],"size":[16,8]}
+{"format":1,"usecase":"signIn","cell":[64,60],"size":[16,8]}
 {"id":"actor:User","kind":"actor","at":[0,5],"label":"User"}
 {"id":"actor:User-&gt;boundary:signIn","kind":"edge","from":"actor:User","to":"boundary:signIn","basics":true,"labels":["User clicks sign in button"]}
 {"id":"actor:User-&gt;control:basics/backendVerifiesCredentials","kind":"edge","from":"actor:User","to":"control:basics/backendVerifiesCredentials","labels":["User signs in with saved credentials"]}

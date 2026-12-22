@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1088" height="1020" viewBox="0 0 1088 1020" font-family="'Hiragino Sans','Hiragino Kaku Gothic ProN','Noto Sans CJK JP','Noto Sans JP','Yu Gothic','Meiryo',sans-serif" font-size="12">
   <metadata id="robustive-d">
-{"format":2,"usecase":"placeOrder","cell":[64,60],"size":[17,17]}
+{"format":1,"usecase":"placeOrder","cell":[64,60],"size":[17,17]}
 {"id":"actor:ユーザ","kind":"actor","at":[0,10],"label":"ユーザ"}
 {"id":"actor:ユーザ-&gt;boundary:カートの画面","kind":"edge","from":"actor:ユーザ","to":"boundary:カートの画面","basics":true,"labels":["ユーザは注文ボタンを押す"]}
 {"id":"actor:ユーザ-&gt;boundary:入荷待ちの画面","kind":"edge","from":"actor:ユーザ","to":"boundary:入荷待ちの画面","labels":["ユーザは入荷の知らせを申し込む"]}

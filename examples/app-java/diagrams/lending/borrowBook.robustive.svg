@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="768" height="360" viewBox="0 0 768 360" font-family="'Hiragino Sans','Hiragino Kaku Gothic ProN','Noto Sans CJK JP','Noto Sans JP','Yu Gothic','Meiryo',sans-serif" font-size="12">
   <metadata id="robustive-d">
-{"format":2,"usecase":"borrowBook","cell":[64,60],"size":[12,6]}
+{"format":1,"usecase":"borrowBook","cell":[64,60],"size":[12,6]}
 {"id":"actor:member+librarian","kind":"actor","at":[0,2],"label":"会員 / 司書"}
 {"id":"actor:member+librarian-&gt;boundary:呼び出し箇所なし@basics/ユーザは本を借りる","kind":"edge","from":"actor:member+librarian","to":"boundary:呼び出し箇所なし@basics/ユーザは本を借りる","basics":true,"labels":["ユーザは本を借りる"]}
 {"id":"boundary:goals/フロントエンドは貸し出しを表示する","kind":"boundary","at":[10,2],"label":"（元の画面）"}

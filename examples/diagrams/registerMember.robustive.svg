@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="768" height="836" viewBox="0 0 768 836" font-family="'Hiragino Sans','Hiragino Kaku Gothic ProN','Noto Sans CJK JP','Noto Sans JP','Yu Gothic','Meiryo',sans-serif" font-size="12">
   <metadata id="robustive-d">
-{"format":2,"usecase":"registerMember","cell":[64,76],"size":[12,11]}
+{"format":1,"usecase":"registerMember","cell":[64,76],"size":[12,11]}
 {"id":"actor:ユーザ","kind":"actor","at":[0,2],"label":"ユーザ"}
 {"id":"actor:ユーザ-&gt;boundary:会員登録の入力フォームと利用規約への同意の画面","kind":"edge","from":"actor:ユーザ","to":"boundary:会員登録の入力フォームと利用規約への同意の画面","basics":true,"labels":["ユーザは氏名とメールアドレスと所属する組織の名前を入力して登録ボタンを押下する"]}
 {"id":"actor:組織の管理者","kind":"actor","at":[0,6],"label":"組織の管理者"}

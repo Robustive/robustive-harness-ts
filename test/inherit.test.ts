@@ -200,15 +200,15 @@ describe("位置の引き継ぎ（SPEC 6.3 節）", () => {
     cli(["visualize", file, "--out", out])
     const fresh = readFileSync(svg, "utf8")
     edit(svg, GOAL, (r) => (r.at = [7, 5]))
-    writeFileSync(svg, readFileSync(svg, "utf8").replace(`{"format":2,`, `{"format":1,`), "utf8")
-    expect(readDiagramData(readFileSync(svg, "utf8"))?.format).toBe(1)
+    writeFileSync(svg, readFileSync(svg, "utf8").replace(`{"format":1,`, `{"format":2,`), "utf8")
+    expect(readDiagramData(readFileSync(svg, "utf8"))?.format).toBe(2)
     const g = cli(["update", file, "--out", out])
     expect(g.stderr).toContain("図の形の版が違う")
     expect(readFileSync(svg, "utf8")).toBe(fresh)
   })
 })
 
-describe("check（SPEC 8 節）: データの行の中身（形の版 2）", () => {
+describe("check（SPEC 8 節）: データの行の中身（形の版 1）", () => {
   it("記号の名前や、線の行が、定義から作るものと違えば deviated と言い（落とさない）、visualize が書き直す", () => {
     const { file, out, svg } = setup(scenes("empty", GOALS))
     cli(["visualize", file, "--out", out])

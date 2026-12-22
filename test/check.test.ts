@@ -23,7 +23,7 @@ import { buildToc, tocWarnings, TOC_MARK } from "../src/core/toc.js"
 // ---- 比べる所（純粋な関数。SPEC 8.4 節） ----
 
 const data = (rows: DataRow[], start: string | null = null): DiagramData => ({
-  format: 2,
+  format: 1,
   usecase: "order",
   start,
   cell: [64, 60],
@@ -286,7 +286,7 @@ describe("compareBaseline（基準との違いを、種類に分ける。SPEC 8.
 
 describe("目次の警告の節（SPEC 5.3 節）", () => {
   const svg = (usecase: string): string =>
-    `<svg>\n  <metadata id="robustive-d">\n{"format":2,"usecase":"${usecase}","cell":[64,60],"size":[2,2]}\n  </metadata>\n</svg>\n`
+    `<svg>\n  <metadata id="robustive-d">\n{"format":1,"usecase":"${usecase}","cell":[64,60],"size":[2,2]}\n  </metadata>\n</svg>\n`
   const sources = [
     { fileName: "cart.robustive.svg", svg: svg("cart") },
     { fileName: "order.robustive.svg", svg: svg("order") }

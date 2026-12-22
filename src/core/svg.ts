@@ -28,10 +28,10 @@ import {
 } from "./model.js"
 
 /**
- * 図のファイルの形の版（SPEC 5 節の `format`）。
- * 2: データの行に、図の中身（記号の名前、線）と、図の大きさを持つ（エディタが、ファイルだけから描き直すため。SPEC 9.1 節）
+ * 図のファイルの形の版（SPEC 5 節の `format`）。リリースまで 1（形を変えても上げない。リリースのあとは、変えるたびに
+ * 1 つ上げる）
  */
-export const FORMAT_VERSION = 2
+export const FORMAT_VERSION = 1
 
 const FONT_FAMILY =
   "'Hiragino Sans','Hiragino Kaku Gothic ProN','Noto Sans CJK JP','Noto Sans JP','Yu Gothic','Meiryo',sans-serif"

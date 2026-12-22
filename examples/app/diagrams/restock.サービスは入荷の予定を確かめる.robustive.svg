@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="300" viewBox="0 0 1024 300" font-family="'Hiragino Sans','Hiragino Kaku Gothic ProN','Noto Sans CJK JP','Noto Sans JP','Yu Gothic','Meiryo',sans-serif" font-size="12">
   <metadata id="robustive-d">
-{"format":2,"usecase":"restock","start":"basics/サービスは入荷の予定を確かめる","cell":[64,60],"size":[16,5]}
+{"format":1,"usecase":"restock","start":"basics/サービスは入荷の予定を確かめる","cell":[64,60],"size":[16,5]}
 {"id":"actor:サービス","kind":"actor","at":[0,2],"label":"サービス"}
 {"id":"actor:サービス-&gt;boundary:Timer","kind":"edge","from":"actor:サービス","to":"boundary:Timer","basics":true,"labels":["サービスは入荷の予定を確かめる"]}
 {"id":"boundary:Timer","kind":"boundary","at":[4,2],"label":"Timer"}

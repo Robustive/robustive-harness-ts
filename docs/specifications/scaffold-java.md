@@ -1,6 +1,6 @@
 # `scaffold`（バックエンドが Java の雛形）の細かい所
 
-最終更新: 2026-12-22（文字でシーンを引く switch を、コースと名前を「.」でつなぐ形にした）
+最終更新: 2026-12-22（中立の形の版を、リリースまで 1 にした）
 
 正は [`docs/SPEC.md`](../SPEC.md) の 8.7 節（と 1.2 節、8.4 節）。ここは、流れ、読むもの、中立の形の書式、止まる条件、Java に作るもの、言う文。根拠は [decisions/031](../decisions/031-scaffold-java.md) と [decisions/033](../decisions/033-java-runtime-shape.md)。見本は [examples/app-java](../../examples/app-java/)（設定、中立の形、作った Java をコミットしてある。試験が、作り直した結果と 1 バイトずつ比べる）。
 
@@ -71,13 +71,13 @@ basics と alternatives のシーンの動く側を、**名前の主語**で決�
 
 ## 3. 中立の形の書式
 
-根の鍵（この順）: `formatVersion`（今は **7**）、`domains`、`directive`、`actors`、`evidences`、`$defs`。
+根の鍵（この順）: `formatVersion`（**1**。リリースまで 1。形を変えても上げない。リリースのあとは、変えるたびに 1 つ上げる。SPEC 8.7 節）、`domains`、`directive`、`actors`、`evidences`、`$defs`。
 
-- 版 6 との違い（版 7。2026-12-22）: 証拠の型（`evidences`。SPEC 8.7.1 節）を足した。名前（名前の順）→ `{ "holder": 手書きのクラスの名前, "definedAt": { "file" }, "marks": [印の名前…（文字の順）], "extends": [じかの親…（名前の順）] }`。項目は、同じ名前の `$defs` の物（親の項目も含めた全部）。読む所は、`$defs` に同じ名前の物が無いこと、印が文字の順でないこと、親が証拠の型でないか、その印を真に含まないことを、問題として止まる。
+- **`evidences`**（証拠の型。SPEC 8.7.1 節）: 名前（名前の順）→ `{ "holder": 手書きのクラスの名前, "definedAt": { "file" }, "marks": [印の名前…（文字の順）], "extends": [じかの親…（名前の順）] }`。項目は、同じ名前の `$defs` の物（親の項目も含めた全部）。読む所は、`$defs` に同じ名前の物が無いこと、印が文字の順でないこと、親が証拠の型でないか、その印を真に含まないことを、問題として止まる。
 
-- 試作の版 3 との違い: アクターの種別の `sceneName`（呼び名）を外した。言語をまたぐユースケースの `endpoints` に、null（入口の型が無い）を許した。`frontendOnly` は、「入口の型が無い」でなく「バックエンドのシーンが無い」の意味になった。
-- 版 5 との違い（版 6。2026-12-21）: だれが始められるかを、権限の表（`actors.authorization`。ユースケース × 種別の真偽）から、ユースケースごとの `authorizations`（定義の `static authorizations`。SPEC 4.12 節）に替えた。`actors` は `{ "kinds": [{ "name" }] }` だけ（`definedAt` と、種別の `description` を外した）。
-- 同じ定義からは、いつも、1 バイトも違わない中身になる。生成した時刻、手元の道、道具の版は、載せない。場所（`definedAt`）は、**設定のファイルのあるフォルダからの道**（`file`）だけ。**行の番号は、持たない**（版 5 から。ユーザーの決定。2026-12-17。定義のファイルの、関わりの無い所を直すだけで、行がずれて、`check` が落ち、中身の変わらない差分が出ていた。行を読むものは、無かった）。シーンは、`definedAt` を持たない（ユースケースと同じファイルにあるので）。入口の項目（`endpoints.entries[]`）の `definedAt` は、`file` だけで残る。説明（`description`。JSDoc）が無いものは、鍵ごと出さない。字下げは空白 2 つ、終わりに改行 1 つ。
+- 試作（robustive-java-poc）との違い: アクターの種別の `sceneName`（呼び名）を外した。言語をまたぐユースケースの `endpoints` に、null（入口の型が無い）を許した。`frontendOnly` は、「入口の型が無い」でなく「バックエンドのシーンが無い」の意味になった。
+- だれが始められるかは、ユースケースごとの `authorizations`（定義の `static authorizations`。SPEC 4.12 節）が持つ（2026-12-21 に、権限の表 `actors.authorization`（ユースケース × 種別の真偽）から替えた）。`actors` は `{ "kinds": [{ "name" }] }` だけ（`definedAt` と、種別の `description` を外した）。
+- 同じ定義からは、いつも、1 バイトも違わない中身になる。生成した時刻、手元の道、道具の版は、載せない。場所（`definedAt`）は、**設定のファイルのあるフォルダからの道**（`file`）だけ。**行の番号は、持たない**（ユーザーの決定。2026-12-17。定義のファイルの、関わりの無い所を直すだけで、行がずれて、`check` が落ち、中身の変わらない差分が出ていた。行を読むものは、無かった）。シーンは、`definedAt` を持たない（ユースケースと同じファイルにあるので）。入口の項目（`endpoints.entries[]`）の `definedAt` は、`file` だけで残る。説明（`description`。JSDoc）が無いものは、鍵ごと出さない。字下げは空白 2 つ、終わりに改行 1 つ。
 - ドメイン、ユースケース、シーンは、定義の順。`$defs` は、名前の順。
 - ユースケースの鍵の順は `name`、`frontendOnly`、`definedAt`、`description`、`courses`、`authorizations`、`endpoints`（言語をまたぐものだけ）。シーンの鍵の順は `name`、`side`（言語をまたぐユースケースの basics と alternatives だけ）、`description`、`params`。フロントの中だけのユースケースのシーンは、`name` だけ。
 - `params`（シーンの引数）と `request`（入口の値）は、物か、物を指す `$ref`。
@@ -89,7 +89,7 @@ basics と alternatives のシーンの動く側を、**名前の主語**で決�
 
 ```json
 {
-  "formatVersion": 7,
+  "formatVersion": 1,
   "domains": [
     {
       "name": "lending",
@@ -612,7 +612,7 @@ public final class MemberEvidence {
 
 [decisions/031](../decisions/031-scaffold-java.md) の「試作から変える所」のとおり。作りで決めた細かい所（案）:
 
-- 中立の形の版を 4 に上げた（3 節）。のちに、5（行の番号を外した）、6（`authorizations`）に上げた。
+- 中立の形の版は、リリースまで 1（3 節）。試作の版 3 からは、形を変えたが、版の数は 1 にした。
 - 印の文字は、試作と同じ `<ドメイン>.<ユースケース>.<コース>.<シーン>`、入口は `….endpoints.<コース>.<シーン>`（実行の仕組みの道の形。TypeScript の印も、この形に揃えた。decisions/033）。一度、TypeScript の印に揃えて `<ドメイン>.<ユースケース>/<シーン>` にしたが、入口のメソッドとシーンのメソッドが同じ文字になるので、戻した。
 - 実行の仕組みが、試作の `java/robustive` から robustive-java に変わった（decisions/033）。試作の `Choreography`、名前の組の `Usecase`、入口の登録（`BehaviorRegistry`）、口の束（`BehaviorDependencies`）、シーンの型の定数 `USECASE`、プロダクトのアクターの型（`<basePackage>.domain.actors.Actor`）は、使わない。`R`、コースの型を足した。
 - 生成物の頭の注釈と、javadoc の中の、試作の決定の番号（`D-36` など）を外した。

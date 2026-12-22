@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="600" viewBox="0 0 1024 600" font-family="'Hiragino Sans','Hiragino Kaku Gothic ProN','Noto Sans CJK JP','Noto Sans JP','Yu Gothic','Meiryo',sans-serif" font-size="12">
   <metadata id="robustive-d">
-{"format":2,"usecase":"reserveSeat","cell":[64,60],"size":[16,10]}
+{"format":1,"usecase":"reserveSeat","cell":[64,60],"size":[16,10]}
 {"id":"actor:ユーザ","kind":"actor","at":[0,2],"label":"ユーザ"}
 {"id":"actor:ユーザ-&gt;boundary:席の一覧の画面","kind":"edge","from":"actor:ユーザ","to":"boundary:席の一覧の画面","basics":true,"labels":["ユーザは席を選んで仮押さえする"]}
 {"id":"actor:ユーザ-&gt;boundary:支払いの画面","kind":"edge","from":"actor:ユーザ","to":"boundary:支払いの画面","basics":true,"labels":["ユーザは支払いの情報を入れて確定する"]}

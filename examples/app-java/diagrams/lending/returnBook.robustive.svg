@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="448" height="240" viewBox="0 0 448 240" font-family="'Hiragino Sans','Hiragino Kaku Gothic ProN','Noto Sans CJK JP','Noto Sans JP','Yu Gothic','Meiryo',sans-serif" font-size="12">
   <metadata id="robustive-d">
-{"format":2,"usecase":"returnBook","cell":[64,60],"size":[7,4]}
+{"format":1,"usecase":"returnBook","cell":[64,60],"size":[7,4]}
 {"id":"actor:member+librarian","kind":"actor","at":[0,0],"label":"会員 / 司書"}
 {"id":"actor:member+librarian-&gt;boundary:呼び出し箇所なし@basics/ユーザは本を返す","kind":"edge","from":"actor:member+librarian","to":"boundary:呼び出し箇所なし@basics/ユーザは本を返す","basics":true,"labels":["ユーザは本を返す"]}
 {"id":"boundary:goals/フロントエンドは返却を表示する","kind":"boundary","at":[2,2],"label":"（元の画面）"}

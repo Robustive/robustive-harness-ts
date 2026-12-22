@@ -81,7 +81,7 @@ describe("図のファイルだけから描き直す（SPEC 9.1 節）", () => {
   }
 
   it("古い形の版のファイルは、読まずに、作り直しを促す", () => {
-    const text = readFileSync(SAVE_NOTE, "utf8").replace(`{"format":2,`, `{"format":1,`)
+    const text = readFileSync(SAVE_NOTE, "utf8").replace(`{"format":1,`, `{"format":2,`)
     const read = readDiagramFile(text)
     expect(read.ok).toBe(false)
     expect(!read.ok && read.reason).toContain("update で作り直す")
@@ -108,7 +108,7 @@ describe("記号を動かす（SPEC 9.1 節）", () => {
     expect(changed.some((l) => l.startsWith(`  <g data-id="${GOAL_SCREEN}"`))).toBe(true)
     // 図の大きさ（1 行め、データの頭、下地）
     expect(changed.filter((l) => l.includes("360")).length).toBe(2)
-    expect(changed).toContain(`{"format":2,"usecase":"saveNote","cell":[64,60],"size":[11,6]}`)
+    expect(changed).toContain(`{"format":1,"usecase":"saveNote","cell":[64,60],"size":[11,6]}`)
   })
 
   it("動かして、元の升へ戻すと、1 バイトも違わない", () => {
@@ -401,7 +401,7 @@ describe("線の文字の位置（t）と、名前の側を動かす（T-4.7）"
           const moved = setNameSide(model, node.id, side)
           if (!moved.ok) continue
           const changed = changedLines(text, moved.svg).filter(
-            (l) => !l.startsWith("<svg") && !l.startsWith("  <rect") && !l.includes('"format":2')
+            (l) => !l.startsWith("<svg") && !l.startsWith("  <rect") && !l.includes('"format":1')
           )
           expect(changed.length).toBe(2)
           expect(changed.some((l) => l.includes(`"name":"${side}"`))).toBe(true)

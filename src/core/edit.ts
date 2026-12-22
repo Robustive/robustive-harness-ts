@@ -28,7 +28,7 @@ import { endBoundaryCopyId, endCopyId, endGroupsOf, type EndGroup } from "./ends
 
 /**
  * 図のファイルだけから、図を組み立て直し、記号を動かして、書き出す（エディタが使う。SPEC 9.1 節）。
- * 定義（Scenes とコード）は読まない。データの行（形の版 2）にある中身だけを使う。
+ * 定義（Scenes とコード）は読まない。データの行にある中身だけを使う。
  */
 
 /** 図のファイルから組み立て直した図 */

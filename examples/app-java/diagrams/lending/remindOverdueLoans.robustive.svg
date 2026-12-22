@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="300" viewBox="0 0 512 300" font-family="'Hiragino Sans','Hiragino Kaku Gothic ProN','Noto Sans CJK JP','Noto Sans JP','Yu Gothic','Meiryo',sans-serif" font-size="12">
   <metadata id="robustive-d">
-{"format":2,"usecase":"remindOverdueLoans","cell":[64,60],"size":[8,5]}
+{"format":1,"usecase":"remindOverdueLoans","cell":[64,60],"size":[8,5]}
 {"id":"actor:scheduler","kind":"actor","at":[0,2],"label":"タイマー"}
 {"id":"actor:scheduler-&gt;control:basics/サービスは延滞を確かめる","kind":"edge","from":"actor:scheduler","to":"control:basics/サービスは延滞を確かめる","basics":true}
 {"id":"boundary:goals/バックエンドは送った督促の数を返す","kind":"boundary","at":[6,0],"label":"（元の画面）"}

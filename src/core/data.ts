@@ -10,9 +10,9 @@ import { endShapeOf, type EndShape } from "./ends.js"
 export interface DataRow {
   readonly id: string
   readonly kind: NodeKind | "edge" | "label"
-  /** 記号の名前（形の版 2 から） */
+  /** 記号の名前 */
   readonly label?: string
-  /** 線の元と先（形の版 2 から） */
+  /** 線の元と先 */
   readonly from?: string
   readonly to?: string
   /** 基本コースの線か */
@@ -39,7 +39,7 @@ export interface DiagramData {
   /** 操作ごとに分けた図の、始まりのシーン（SPEC 5.1 節）。分けない図は null */
   readonly start: string | null
   readonly cell: readonly [number, number]
-  /** 図の、細かい升の列の数と行の数（形の版 2 から。無ければ null） */
+  /** 図の、細かい升の列の数と行の数（無ければ null） */
   readonly size: readonly [number, number] | null
   /** id の順 */
   readonly rows: readonly DataRow[]

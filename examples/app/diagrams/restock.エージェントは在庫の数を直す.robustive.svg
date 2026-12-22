@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="704" height="240" viewBox="0 0 704 240" font-family="'Hiragino Sans','Hiragino Kaku Gothic ProN','Noto Sans CJK JP','Noto Sans JP','Yu Gothic','Meiryo',sans-serif" font-size="12">
   <metadata id="robustive-d">
-{"format":2,"usecase":"restock","start":"alternatives/エージェントは在庫の数を直す","cell":[64,60],"size":[11,4]}
+{"format":1,"usecase":"restock","start":"alternatives/エージェントは在庫の数を直す","cell":[64,60],"size":[11,4]}
 {"id":"actor:エージェント","kind":"actor","at":[0,2],"label":"エージェント"}
 {"id":"actor:エージェント-&gt;boundary:MCP","kind":"edge","from":"actor:エージェント","to":"boundary:MCP","labels":["エージェントは在庫の数を直す"]}
 {"id":"boundary:MCP","kind":"boundary","at":[3,2],"label":"MCP"}

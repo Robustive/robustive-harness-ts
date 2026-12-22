@@ -221,7 +221,7 @@ describe("分けた図の visualize と check（見本のアプリ）", () => {
       expect(capture(["visualize", file, "--out", only]).code).toBe(0)
       const svg = readdirSync(only).find((f) => f.endsWith(".svg"))!
       expect(svg).toBe("x.robustive.svg")
-      expect(readFileSync(join(only, svg), "utf8")).toContain('{"format":2,"usecase":"x","cell":')
+      expect(readFileSync(join(only, svg), "utf8")).toContain('{"format":1,"usecase":"x","cell":')
     } finally {
       rmSync(only, { recursive: true, force: true })
     }

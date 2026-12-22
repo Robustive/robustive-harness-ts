@@ -9,13 +9,10 @@
  */
 
 /**
- * 書式の版。形を変えたら、上げる（Java を書く所は、知らない版を読まない）。robustive-java-poc の試作の版 3 から、
- * アクターの種別の `sceneName` を外し、言語をまたぐユースケースの `endpoints` に null（入口がまだ無い）を許した（版 4）。
- * 版 5 で、場所（`definedAt`）から行の番号を外し、シーンの `definedAt` を無くした。版 6 で、だれが始められるかを、
- * 権限の表（真偽）から、ユースケースごとの `authorizations`（定義の `static authorizations`。SPEC 4.12 節）に替えた。版 7 で、
- * 証拠の型（`evidences`。SPEC 8.7.1 節）を足した
+ * 書式の版（Java を書く所は、知らない版を読まない）。リリースまで 1（形を変えても上げない。リリースのあとは、変えるたびに
+ * 1 つ上げる。SPEC 8.7 節）
  */
-export const FORMAT_VERSION = 7
+export const FORMAT_VERSION = 1
 
 export const COURSES = ["basics", "alternatives", "goals"] as const
 export type Course = (typeof COURSES)[number]
@@ -127,7 +124,7 @@ export function refName(schema: RefSchema): string {
 }
 
 /**
- * 定義の場所（設定のファイルのあるフォルダからの道。区切りは `/`）。行の番号は、持たない（版 5 から。定義のファイルの、
+ * 定義の場所（設定のファイルのあるフォルダからの道。区切りは `/`）。行の番号は、持たない（定義のファイルの、
  * 関わりの無い所を直すだけで、中身の変わらない差分が出るので）
  */
 export interface Location {

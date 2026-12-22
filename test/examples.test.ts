@@ -34,7 +34,7 @@ describe("見本の図（文の見本と、1 バイトも違わない）", () =>
       expect(meta).not.toBeNull()
       const rows = meta![1]!.split("\n").map((l) => JSON.parse(l) as Record<string, unknown>)
       expect(rows[0]).toEqual({
-        format: 2,
+        format: 1,
         usecase: usecase.name,
         ...(start === null ? {} : { start }),
         cell: expect.any(Array),

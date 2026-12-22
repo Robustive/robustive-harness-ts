@@ -1708,7 +1708,7 @@ describe("robustive check（バックエンドが Java）", () => {
   })
 })
 
-describe("中立の形（書式の版 7）", () => {
+describe("中立の形（書式の版 1）", () => {
   const example = (): SceneContract =>
     parseContract(readFileSync(join(EXAMPLE, "contract/scenes.json"), "utf8"))
 
@@ -1720,10 +1720,10 @@ describe("中立の形（書式の版 7）", () => {
 
   it("読めない形は、問題の一覧を持って止まる", () => {
     const value = JSON.parse(readFileSync(join(EXAMPLE, "contract/scenes.json"), "utf8"))
-    expect(validateContract({ ...value, formatVersion: 5 })).toContain(
+    expect(validateContract({ ...value, formatVersion: 7 })).toContain(
       `formatVersion: ${FORMAT_VERSION} でない（この道具が読める版は ${FORMAT_VERSION}）`
     )
-    // 版 4 の形（場所に行の番号、シーンに場所）は、読まない
+    // 前の形（場所に行の番号、シーンに場所）は、読まない
     const lined = structuredClone(value)
     lined.domains[1].usecases[0].definedAt.line = 6
     expect(validateContract(lined)).toContain('domains[1].usecases[0].definedAt: 知らない鍵 "line"')
@@ -1738,7 +1738,7 @@ describe("中立の形（書式の版 7）", () => {
     const kinds = structuredClone(value)
     kinds.actors.kinds[0].description = "だれでもない"
     expect(validateContract(kinds)).toContain('actors.kinds[0]: 知らない鍵 "description"')
-    // 版 5 の権限の表（真偽）は、読まない
+    // 前の権限の表（真偽）は、読まない
     const table = structuredClone(value)
     table.actors.authorization = { usecases: [] }
     expect(validateContract(table)).toContain('actors: 知らない鍵 "authorization"')
