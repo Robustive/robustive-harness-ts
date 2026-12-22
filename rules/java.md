@@ -37,6 +37,7 @@
 | 8 | 手で書く振る舞いは、`Deps` を 1 つと、アクターを受けて作る（コンストラクタは `(Deps deps, Actor actor)`） | Java のコンパイル（生成の `BehaviorDelegates` が、この形で作る） |
 | 9 | 入口の責務は、来た値の形のチェックだけ（アクターも `deps` も使わない）。名義を取る、データを引く、権限を確かめるのは、同じ名前のシーンの本体 | 文だけ |
 | 10 | `deps` と `actor` は、メソッドの中で使う（欄の初期化の式の中で、じかに読まない） | 文だけ |
+| 11 | 権限の行き先（`unauthorized` の欄のメソッド）がゴールを返すのは、だれでもない人（`ActorKind.nobody`）が断られたときだけ。ほかの種別は `null` を返す | 文だけ |
 
 「読めなかった式」は、`visualize`、`update`、`check` の終わりに出る、「読めなかった、シーンを作る式」の一覧。1 件に、ファイルと行、作っているシーン、理由、直し方が出る。Java の理由は、次の 4 つ。
 
@@ -59,7 +60,7 @@
 権限の行き先と、だれが始められるか:
 
 - だれが、どのシーンから始められるかは、定義の Scenario のクラスの `static authorizations` に書く（`robustive-typescript.md` の決まり 13）。`robustive scaffold` が、そこから、アクターの種別（`ActorKind`）と、始めてよいかを確かめる関数（`<Usecase>Authorizer`）を作る。プロダクトのアクターは、`kind()` で `ActorKind` を返す。手で書く層で、権限を確かめない。
-- 権限で断られたときの行き先は、`unauthorized` の欄に書く（入口のあるシーンごとに、引数なしのメソッドを上書きして、ゴールを返す）。書かなければ、行き先なし（`null`）。
+- 権限で断られたときの行き先は、`unauthorized` の欄に書く（入口のあるシーンごとに、引数なしのメソッドを上書きして、ゴールを返す）。書かなければ、行き先なし（`null`）。ゴールを返すのは、だれでもない人（`ActorKind.nobody`）が断られたときだけで、ほかの種別のアクターには `null` を返す（決まり 11）。
 
 ## 層の名前と置き場
 
@@ -76,7 +77,7 @@ Java のフォルダとパッケージは、層を次の名前で呼ぶ。道具
 
 例は、会議室を予約するアプリ。ユースケースは 1 つ。
 
-- `facility.bookRoom`: 利用者が、会議室と時間を選んで、予約する。空いていなければ、空いている部屋を探して並べる。
+- `facility.bookRoom`: 利用者が、会議室と時間を選んで、予約する。空いていなければ、空いている部屋を探して並べる。始められるのは、会員（`member`）だけ。サインインしていない人（だれでもない人。`nobody`）が始めようとすると、サインインを求める。
 
 定義（TypeScript の Scenes）から、`robustive scaffold` が、シーンの型（`BookRoomUsecase.BookRoom`。コースごとの `BookRoom.Basics`、`BookRoom.Alternatives`、`BookRoom.Goals` の中に、シーンの record）と、振る舞いをつなぐクラス（`BookRoomDelegate`。実行の仕組みの `ScenarioDelegate` を実装する。4 つの欄の型 `Basics`、`Alternatives`、`Endpoints`、`Unauthorized`、入口の値の読み手、`just`、`withStatus` など）を作る。例は、そのあとに、手で書く層（`BookRoomBehavior`）を書いたもの。手で書くクラスは、何も継がず、口の束（`Deps`）と、アクターを受けて作る。シーンのメソッドの引数は、シーンの record の部品（ばらして受ける）。例のファイルの道は、手で書く層のフォルダからのもの。
 
@@ -92,6 +93,7 @@ import type { ResponseDirective } from "../directive"
 export const BookRoomScenes = {
   basics: {
     ユーザは会議室を選ぶ: withValues<{ roomId: string; slot: string }>(),
+    /** @next サインインしていない場合_フロントエンドはサインインを求める */
     バックエンドは空きを確かめる: withValues<{ roomId: string; slot: string }>(),
     空いている場合_バックエンドは予約を記録する: withValues<{ roomId: string; slot: string }>()
   },
@@ -102,7 +104,7 @@ export const BookRoomScenes = {
     フロントエンドは予約の完了を表示する: withValues<{ reservationId: string }>(),
     埋まっている場合_フロントエンドは空いている部屋を並べる: withValues<{ roomIds: string[] }>(),
     部屋が無い場合_フロントエンドは部屋が無いことを伝える: empty,
-    予約できない場合_フロントエンドは予約できないことを伝える: empty
+    サインインしていない場合_フロントエンドはサインインを求める: empty
   }
 } satisfies Scenes
 export type BookRoomScenes = typeof BookRoomScenes
@@ -110,6 +112,8 @@ export type BookRoomScenes = typeof BookRoomScenes
 export class BookRoomScenario extends Scenario<BookRoomScenes, ResponseDirective> {
   static readonly scenes = BookRoomScenes
   static readonly authorizations = {
+    // だれでもない人（サインインしていない人）は、どのシーンも始められない（断られる側）
+    nobody: {},
     member: { basics: ["ユーザは会議室を選ぶ", "バックエンドは空きを確かめる"] }
   } satisfies Authorizations<BookRoomScenes, ActorKind>
 }
@@ -123,13 +127,13 @@ export class BookRoomScenario extends Scenario<BookRoomScenes, ResponseDirective
 
 - `basics`／`alternatives` の欄: シーンのメソッド。引数は、シーンの record の部品。
 - `endpoints` の欄: 入口のメソッド（`endpoints.basics.<シーン>(raw)`）。入るシーンの処理として読む。入口のメソッドが、そのシーン自身を作るのは、線にしない。入口で、値が読めずに、ゴールへ行くなら、「そのシーンから、ゴールへ」の線になる。
-- `unauthorized` の欄: 権限で断られたときの行き先のメソッド（引数なし）。書いたものは、「そのシーンから、行き先のゴールへ」の線になる。書かなければ、行き先なし（線も無い）。
+- `unauthorized` の欄: 権限で断られたときの行き先のメソッド（引数なし）。書いたものは、「そのシーンから、行き先のゴールへ」の線になる。書かなければ、行き先なし（線も無い）。ゴールを返すのは、だれでもない人が断られたときだけ（決まり 11）。
 
 生成の `<Usecase>Delegate` の interface が、この名前のメソッドを持つので、名前を変えると、コンパイルが通らない。処理を、別の名前のメソッドに分けるのは、よい（シーンの処理から呼べば、読み手が、たどる。決まり 4、6）。
 
 ### よい例
 
-決まり 2、3、4、6、8 のよい例を兼ねる。基本コースの次のシーンへ、条件で代替コースへ、ゴールへ、の線と、入口と、権限の行き先の線が読める。手伝い（`noRoom`）は、外のクラスのメソッドで書き、メソッドの参照（`BookRoomBehavior.this::noRoom`）と、呼び出し（`noRoom()`）で使う。
+決まり 2、3、4、6、8、11 のよい例を兼ねる。基本コースの次のシーンへ、条件で代替コースへ、ゴールへ、の線と、入口と、権限の行き先の線が読める（権限の行き先は、だれでもない人のときだけ、サインインを求めるゴールを返す。ほかは `null`）。手伝い（`noRoom`）は、外のクラスのメソッドで書き、メソッドの参照（`BookRoomBehavior.this::noRoom`）と、呼び出し（`noRoom()`）で使う。
 
 <!-- example: scene-methods good behaviors/facility/BookRoomBehavior.java -->
 ```java
@@ -143,6 +147,7 @@ import example.implementation.behaviors.facility.BookRoomDelegate.Basics;
 import example.implementation.behaviors.facility.BookRoomDelegate.Endpoints;
 import example.implementation.behaviors.facility.BookRoomDelegate.Endpoints.Basics.入口の値_バックエンドは空きを確かめる;
 import example.implementation.behaviors.facility.BookRoomDelegate.Unauthorized;
+import example.domain.actors.ActorKind;
 import example.domain.usecases.ResponseDirective;
 import example.domain.usecases.facility.BookRoomUsecase.BookRoom;
 import io.github.robustive.Actor;
@@ -193,8 +198,12 @@ public final class BookRoomBehavior {
           new Unauthorized.Basics() {
             @Override
             public Context<BookRoom, ResponseDirective> バックエンドは空きを確かめる() {
-              return withStatus(
-                  new BookRoom.Goals.予約できない場合_フロントエンドは予約できないことを伝える(), 403);
+              // ゴールを返すのは、だれでもない人が断られたときだけ（決まり 11）
+              if (actor.kind() == ActorKind.nobody) {
+                return withStatus(
+                    new BookRoom.Goals.サインインしていない場合_フロントエンドはサインインを求める(), 401);
+              }
+              return null;
             }
           });
 
@@ -592,7 +601,7 @@ public final class BookRoomBehavior {
 
 - ガワの `throw` を、次のシーンへの return（決まり 3 と 4 の形）に書き換える。
 - 骨組みには、`scaffold` が、印の行の前に、そのメソッドから進む先を、コードの形の注釈で書いておく（定義の、基本コースの並びの次と `@next` から。TypeScript のガワと同じ決まり）。見出しは、進む先が 1 つなら `// 次のシーン:`、2 つ以上なら `// 次のシーン（条件を書いて、どれかへ進む）:`。その下に、`//   return just(new <Usecase>.<コース>.<シーン>(…));` の行（行き先が、フロントのシーンでも、同じ形）。入口のメソッドは、入口のシーンそのものへ進む 1 行。
-- `unauthorized` の欄の前には、入口のあるシーンのうち、定義の `static authorizations` の並びにあり、ゴールへの線があるものごとに、上書きの形を注釈で書いておく。書くときは、注釈を外して、その場で書くクラスの中に入れる。
+- `unauthorized` の欄の前には、入口のあるシーンのうち、定義の `static authorizations` の並びにあり、ゴールへの線があるものごとに、上書きの形を注釈で書いておく。書くときは、注釈を外して、その場で書くクラスの中に入れる。注釈は、候補のゴールを返すだけの形なので、だれでもない人のときだけゴールを返し、ほかは `null` を返す形に直す（決まり 11）。
 - 書き換え方: 注釈を外し、条件と値を書いて、印の行を消す。行き先は、注釈にある（定義から書き写さなくてよい）。注釈を残したまま、印の行だけを消さない。
 
   ```java
@@ -602,10 +611,12 @@ public final class BookRoomBehavior {
           // 次のシーン（条件を書いて、どれかへ進む）:
           //   return just(new BookRoom.Basics.空いている場合_バックエンドは予約を記録する(…));
           //   return just(new BookRoom.Alternatives.埋まっている場合_バックエンドは空いている部屋を探す(…));
+          //   return just(new BookRoom.Goals.サインインしていない場合_フロントエンドはサインインを求める());
           throw new NotImplementedYet("facility.bookRoom.basics.バックエンドは空きを確かめる");
         }
 
-  // 書き換えたもの（注釈を外し、条件と値を書いて、印の行を消した）
+  // 書き換えたもの（注釈を外し、条件と値を書いて、印の行を消した。サインインを求めるゴールへは、
+  // 権限の行き先（unauthorized の欄）から進むので、ここには書かない。決まり 11）
         @Override
         public Context<BookRoom, ResponseDirective> バックエンドは空きを確かめる(String roomId, String slot) {
           if (deps.rooms().isFree(roomId, slot)) {
@@ -669,14 +680,20 @@ public final class BookRoomBehavior {
             }
           });
 
+  // 権限で断られたときの行き先（書くときは、メソッドを上書きして、ゴールを返す。書かなければ、行き先なし）:
+  //   @Override
+  //   public Context<BookRoom, ResponseDirective> バックエンドは空きを確かめる() {
+  //     return just(new BookRoom.Goals.サインインしていない場合_フロントエンドはサインインを求める());
+  //   }
   public final Unauthorized unauthorized = new Unauthorized(new Unauthorized.Basics() {});
 
   public final Basics basics =
       new Basics() {
         @Override
         public Context<BookRoom, ResponseDirective> バックエンドは空きを確かめる(String roomId, String slot) {
-          // 次のシーン:
+          // 次のシーン（条件を書いて、どれかへ進む）:
           //   return just(new BookRoom.Basics.空いている場合_バックエンドは予約を記録する(…));
+          //   return just(new BookRoom.Goals.サインインしていない場合_フロントエンドはサインインを求める());
           throw new NotImplementedYet("facility.bookRoom.basics.バックエンドは空きを確かめる");
         }
 
@@ -814,7 +831,7 @@ Java のコンパイル（生成の `BehaviorDelegates`）。
 - アクターを見ること（`actor` を使わない）。名義（会員の id など）を、シーンに足すこと。入口のシーンは、名義も、確かめた証拠も、項目に持たない（外から来た値だけを持つ）。
 - データを引くこと（口の束 `deps` を使わない）。データを書く、送るなどの副作用。
 
-入口がゴールを返すのは、来た値の形が悪いときだけ（入力エラーのゴールなど）。未サインインや、権限で断られたときの行き先は、入口が返さず、`unauthorized` の欄に書く（決まり 1）。形が悪いときのゴールが定義に無ければ、例外で止めてよい（`raw.bookId().orElseThrow()`）。
+入口がゴールを返すのは、来た値の形が悪いときだけ（入力エラーのゴールなど）。未サインインや、権限で断られたときの行き先は、入口が返さず、`unauthorized` の欄に書く（決まり 1、11）。形が悪いときのゴールが定義に無ければ、例外で止めてよい（`raw.bookId().orElseThrow()`）。
 
 同じ名前のシーンの本体（`basics`／`alternatives` の欄のメソッド）が、アクターから名義を取り、データを引いて権限を確かめ、読み書きする。
 
@@ -916,3 +933,63 @@ Java は、フィールドの初めの値（4 つの欄の `new Basics() { … }
 ### 見る検査
 
 文だけ（robustive-harness-ts は、見ない）。
+
+## 11. 権限の行き先がゴールを返すのは、だれでもない人が断られたときだけ
+
+### 理由
+
+権限の行き先（`unauthorized` の欄のメソッド）は、定義の `static authorizations` の並びに無い種別のアクターが、入口のシーンを始めようとして、断られたときに呼ばれる。返したゴールは、そのまま、応答になる。`null` を返せば、行き先なし（実行は、権限なしの失敗で終わる。HTTP なら 403）。
+
+- ユーザーの状態が変わるのは、だれでもない人（サインインしていない人。`ActorKind.nobody`）→ サインインした人、だけ。サインインすれば始められる人に、「サインインを求める」のゴールを返す意味があるのは、だれでもない人だけ。
+- ほかの種別のアクター（サインインした人）が、別のアクターの入口を叩いても、状態を変えて始められるようには、ならない。行き先のゴールを返さず、`null` を返す（権限なしの失敗で終わる）。そのためのゴール（エラー画面）を、定義と図に載せない。
+- 書いたゴールは、どれも「そのシーンから、ゴールへ」の線になる（決まり 1）。種別ごとにゴールを返し分けると、ふつうは通らない道のゴールが、図に増える。
+
+### よい例
+
+決まり 1 の例。だれでもない人のときだけ、サインインを求めるゴールを返し、ほかは `null`。
+
+```java
+  public final Unauthorized unauthorized =
+      new Unauthorized(
+          new Unauthorized.Basics() {
+            @Override
+            public Context<BookRoom, ResponseDirective> バックエンドは空きを確かめる() {
+              // ゴールを返すのは、だれでもない人が断られたときだけ（決まり 11）
+              if (actor.kind() == ActorKind.nobody) {
+                return withStatus(
+                    new BookRoom.Goals.サインインしていない場合_フロントエンドはサインインを求める(), 401);
+              }
+              return null;
+            }
+          });
+```
+
+### 悪い例
+
+(a) だれが断られても、同じゴールを返す（サインインした人にも、サインインを求める）。
+
+```java
+            @Override
+            public Context<BookRoom, ResponseDirective> バックエンドは空きを確かめる() {
+              return withStatus(
+                  new BookRoom.Goals.サインインしていない場合_フロントエンドはサインインを求める(), 401);
+            }
+```
+
+(b) 種別ごとに、違うゴールを返し分ける（定義に、エラー画面のゴール `予約できない場合_フロントエンドは予約できないことを伝える` を足したとして。だれでもない人でない種別に、そのゴールを返す。ふつうは通らない道のゴールと線が、定義と図に増える）。
+
+```java
+            @Override
+            public Context<BookRoom, ResponseDirective> バックエンドは空きを確かめる() {
+              if (actor.kind() == ActorKind.nobody) {
+                return withStatus(
+                    new BookRoom.Goals.サインインしていない場合_フロントエンドはサインインを求める(), 401);
+              }
+              return withStatus(
+                  new BookRoom.Goals.予約できない場合_フロントエンドは予約できないことを伝える(), 403);
+            }
+```
+
+### 見る検査
+
+文だけ（robustive-harness-ts は、権限の行き先のメソッドの中身を見ない。返したゴールは、どれも線として読む）。
