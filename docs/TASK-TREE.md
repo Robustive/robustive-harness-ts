@@ -1,6 +1,6 @@
 # TASK-TREE
 
-最終更新: 2026-12-21（Java の入口の責務を、形のチェックだけにする、と決まった（T-8.18））
+最終更新: 2026-12-22（Java の層の名前を変える（T-8.21）を足した）
 
 状態: `[ ]` 未着手、`[~]` 進行中、`[x]` 完了、`[?]` ユーザーの確かめ待ち。節の番号は、`docs/SPEC.md` の節。作業の仕方の学びは `docs/LESSONS.md`、直ったが説明できていないことは `docs/UNRESOLVED.md` に書く（ここには溜めない）。
 
@@ -264,6 +264,7 @@
   - **ユーザーの決定（2026-12-21）**: 入口（`endpoints` の欄のメソッド）の責務は、来た値の形のチェックだけ。アクターを見ない、名義を足さない、データを引かない、副作用を書かない。名義と権限は、同じ名前のシーンの本体（Inspector の決定 838、839 の形。Inspector と prototype-boilerplate のセッションに訊いて確かめた。Inspector の main は前の決まりのままで、新しい形はブランチ `trial/robustive-1.5.0`。prototype-boilerplate も合わせた、とユーザー）。SPEC 8.7 節、規約の決まり 9
   - [x] 実装（サブエージェント。メインが、試験 758 件・lint・型の検査・見本の作り直し（図に差分なし）・3 つの見本の `check`（0）と、見本の Java のコンパイル（誤りと警告 0）と試験 7 件を流した）: 規約の決まり 9 と例、見本（入口のシーン `バックエンドは貸し出しを記録する` から `memberId` を外し、シーンの本体でアクターから取る）、骨組みの入口の注釈。残り: 形が悪いときのゴールは、見本の定義に足していない（例外で止める）
   - [ ] 別の作業（Java の層のあと）: 同じ名前のシーンを、道具の全部（図、`check`、TypeScript の雛形、定義の `@next` にコースを書く書き方）で扱う。それまで、言語をまたぐユースケースでは、今までどおり誤り
+- [x] T-8.21 Java の層の名前（ユーザーの決定。2026-12-22）: Domain = `domain`、Infrastructure = `dependencies`、Application = `implementation`、Presentation = `presentation`。Application の層を `application` と呼ばない（名前の順で `domain` より上に出るため）。フォルダ（`java/implementation/…`）、パッケージ（`<base>.implementation.behaviors`）、設定の欄（`implementation*`。前の名前は誤り＝メインの案）。SPEC 8.7 節。実装済（サブエージェント。メインが、試験 758 件・lint・型の検査・見本の作り直し（図に差分なし）・3 つの見本の `check`（0）・見本の Java のコンパイル（誤りと警告 0）と試験 7 件を流した）。残り: 既定の置き場（`java/application/…`）のまま使っているプロダクトは、知らせ無しに新しい既定へ切り替わる（古い置き場があれば言う、などの手当ては、していない）
 - [x] T-8.19 `scaffold` のラベル `[config required]` を、`[required]` に替える（ユーザー。2026-12-18。残る付く先は「振る舞いの試験の支えが無い」の 1 つで、設定の話でないため）。README の `# Registry` の例に残る、権限の表の行（やめた）も直す
 - [x] T-8.16 prototype-boilerplate が、道具を取り入れた結果と、気づき（2026-12-17。そちらの知らせ。template の `b0feba4`。push していない）
   - 結果: 主語の書き分け（52 のシーン）と `architecture: "client-server"`、`@next` 59 行（18 のユースケース）。`07b6b9d` の dist で、`check --strict` が 0（web と mobile。図 32 枚が unchanged）。定義と return の、次のシーンの食い違いは 0。振る舞いの試験の支えは、今、作っている（そちらの D-51。支えと、18 の骨組みを埋める所まで）

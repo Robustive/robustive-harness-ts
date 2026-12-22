@@ -52,14 +52,14 @@ const edges = (r: ReturnType<typeof read>, usecase = "placeHold"): string[] =>
 /** 振る舞いのクラスの頭と終わり（何も継がない、手で書くクラス） */
 const behavior = (body: string, head = "PlaceHoldBehavior") => ({
   file: "PlaceHoldBehavior.java",
-  text: `package x.application.behaviors.lending;
+  text: `package x.implementation.behaviors.lending;
 
-import static x.application.behaviors.lending.PlaceHoldDelegate.just;
+import static x.implementation.behaviors.lending.PlaceHoldDelegate.just;
 
-import x.application.behaviors.lending.PlaceHoldDelegate.Alternatives;
-import x.application.behaviors.lending.PlaceHoldDelegate.Basics;
-import x.application.behaviors.lending.PlaceHoldDelegate.Endpoints;
-import x.application.behaviors.lending.PlaceHoldDelegate.Unauthorized;
+import x.implementation.behaviors.lending.PlaceHoldDelegate.Alternatives;
+import x.implementation.behaviors.lending.PlaceHoldDelegate.Basics;
+import x.implementation.behaviors.lending.PlaceHoldDelegate.Endpoints;
+import x.implementation.behaviors.lending.PlaceHoldDelegate.Unauthorized;
 import x.domain.usecases.lending.PlaceHoldUsecase.PlaceHold;
 
 public final class ${head} {
@@ -339,7 +339,7 @@ describe("Java の振る舞いの読み手（SPEC 4.11 節）", () => {
   it("読めない書き方 (b): 振る舞いのクラスの外で作る（手伝いのクラス、ほかのユースケースのクラス）", () => {
     const helper = {
       file: "HoldReplies.java",
-      text: `package x.application.behaviors.lending;
+      text: `package x.implementation.behaviors.lending;
 
 final class HoldReplies {
   static PlaceHold.Goals.バックエンドは本が無いことを伝える missing() {
@@ -471,7 +471,7 @@ final class HoldReplies {
     const r = read([
       behavior(`
   public final Basics basics =
-      new x.application.behaviors.lending.PlaceHoldDelegate.Basics() {
+      new x.implementation.behaviors.lending.PlaceHoldDelegate.Basics() {
         @SuppressWarnings({"unchecked", "rawtypes"})
         @Override
         public Context<PlaceHold, ResponseDirective> 在庫がある場合_バックエンドは取り置きを記録する(String id) {

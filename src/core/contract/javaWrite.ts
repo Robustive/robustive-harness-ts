@@ -44,12 +44,12 @@ import { fieldNameProblem } from "./names.js"
 export interface JavaLayout {
   /** domain の生成物（シーンの型、始めてよいかを確かめる関数、`R`、指示、名前つきの型、アクターの種別、ユースケースの一覧） */
   readonly domainGenerated: string
-  /** application の生成物（`<Usecase>Delegate`、`BehaviorDelegates`） */
-  readonly applicationGenerated: string
-  /** application の手で書く所（骨組みの `<Usecase>Behavior`） */
-  readonly applicationMain: string
-  /** application の試験（骨組みの `<Usecase>BehaviorTest`） */
-  readonly applicationTest: string
+  /** implementation の生成物（`<Usecase>Delegate`、`BehaviorDelegates`） */
+  readonly implementationGenerated: string
+  /** implementation の手で書く所（骨組みの `<Usecase>Behavior`） */
+  readonly implementationMain: string
+  /** implementation の試験（骨組みの `<Usecase>BehaviorTest`） */
+  readonly implementationTest: string
 }
 
 /** Java を書くための、設定から決まるもの */
@@ -97,7 +97,7 @@ function packagesOf(target: JavaTarget): Packages {
     models: `${base}.domain.models`,
     usecases: `${base}.domain.usecases`,
     actors: `${base}.domain.actors`,
-    behaviors: `${base}.application.behaviors`,
+    behaviors: `${base}.implementation.behaviors`,
     rt: (name) => `${target.runtimePackage}.${name}`,
     productActor: target.actorType
   }
@@ -2304,13 +2304,13 @@ export function writeJava(
     for (const info of infos) {
       const decls = scenesByInfo.get(info) ?? []
       add(
-        layout.applicationGenerated,
+        layout.implementationGenerated,
         writeDelegate(info, decls, directiveName, hasResponseWith, contract, problems, pkgs),
         info
       )
       const dir = `${asPath(pkgs.behaviors)}/${info.domain}`
       add(
-        layout.applicationMain,
+        layout.implementationMain,
         {
           path: `${dir}/${info.behaviorClass}.java`,
           content: writeBehaviorSkeleton(info, directiveName, pkgs, decls, nexts),
@@ -2319,7 +2319,7 @@ export function writeJava(
         info
       )
       add(
-        layout.applicationTest,
+        layout.implementationTest,
         {
           path: `${dir}/${info.behaviorClass}Test.java`,
           content: writeTestSkeleton(info, pkgs),
@@ -2330,7 +2330,7 @@ export function writeJava(
     }
   }
   // 振る舞いの表（registration-tables.md の 6 節。道具が持つ層）
-  if (behaviorDelegates !== null) add(layout.applicationGenerated, behaviorDelegates)
+  if (behaviorDelegates !== null) add(layout.implementationGenerated, behaviorDelegates)
 
   // 大文字と小文字だけが違うファイルは、macOS では重なる
   const seen = new Map<string, string>()

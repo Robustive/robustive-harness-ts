@@ -20,7 +20,7 @@ import { ROOT } from "./helpers.js"
  */
 
 const EXAMPLE = join(ROOT, "examples", "app-java")
-const MAIN = "java/application/src/main/java/example/library/application/behaviors"
+const MAIN = "java/implementation/src/main/java/example/library/implementation/behaviors"
 const BEHAVIORS = "src/implementation/shared/behaviors"
 
 const dir = mkdtempSync(join(tmpdir(), "robustive-java-code-"))
@@ -188,7 +188,7 @@ describe("Java の、読めなかった式（SPEC 4.11 節、4.8 節）", () => 
     mkdirSync(join(d, MAIN, "lending"), { recursive: true })
     writeFileSync(
       join(d, MAIN, "lending/LoanReplies.java"),
-      `package example.library.application.behaviors.lending;
+      `package example.library.implementation.behaviors.lending;
 
 import example.library.domain.usecases.lending.BorrowBookUsecase.BorrowBook;
 
@@ -216,7 +216,7 @@ final class LoanReplies {
     // update --accept-regressed で、基準（目次）に入れれば、check は 0。目次の道は、リンク
     expect(run(["update", "--accept-regressed"], ioOf(d).io)).toBe(0)
     const JAVA_PATH =
-      "../../java/application/src/main/java/example/library/application/behaviors/lending/LoanReplies.java"
+      "../../java/implementation/src/main/java/example/library/implementation/behaviors/lending/LoanReplies.java"
     expect(readFileSync(join(d, "diagrams/lending/README.md"), "utf8")).toContain(
       `goals/フロントエンドは貸し出しを表示する — [${JAVA_PATH}](${JAVA_PATH})（振る舞いのクラスの外）\n`
     )

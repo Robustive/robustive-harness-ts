@@ -61,6 +61,17 @@
 - だれが、どのシーンから始められるかは、定義の Scenario のクラスの `static authorizations` に書く（`robustive-typescript.md` の決まり 13）。`robustive scaffold` が、そこから、アクターの種別（`ActorKind`）と、始めてよいかを確かめる関数（`<Usecase>Authorizer`）を作る。プロダクトのアクターは、`kind()` で `ActorKind` を返す。手で書く層で、権限を確かめない。
 - 権限で断られたときの行き先は、`unauthorized` の欄に書く（入口のあるシーンごとに、引数なしのメソッドを上書きして、ゴールを返す）。書かなければ、行き先なし（`null`）。
 
+## 層の名前と置き場
+
+Java のフォルダとパッケージは、層を次の名前で呼ぶ。道具が作るのは、`domain` と `implementation` だけ。`dependencies` と `presentation` は、道具は作らない（プロダクトが書く）。
+
+| 層 | 名前 | 置くもの |
+| --- | --- | --- |
+| Domain | `domain` | 型、アクターの種別、ユースケース（`<basePackage>.domain.…`。`java/domain/…`）。道具が作る |
+| Infrastructure | `dependencies` | 口（`Deps` の中身）を実装する所。道具は作らない |
+| Application | `implementation` | 道具の作るクラス（`<Usecase>Delegate`、`BehaviorDelegates`）と、手で書く振る舞い（`<Usecase>Behavior`）、その試験（`<basePackage>.implementation.behaviors.…`。`java/implementation/…`）。フォルダは、設定の `code.java.implementationGenerated`、`implementationMain`、`implementationTest` |
+| Presentation | `presentation` | HTTP などの入口。道具は作らない |
+
 ## 例の題材
 
 例は、会議室を予約するアプリ。ユースケースは 1 つ。
@@ -122,16 +133,16 @@ export class BookRoomScenario extends Scenario<BookRoomScenes, ResponseDirective
 
 <!-- example: scene-methods good behaviors/facility/BookRoomBehavior.java -->
 ```java
-package example.application.behaviors.facility;
+package example.implementation.behaviors.facility;
 
-import static example.application.behaviors.facility.BookRoomDelegate.just;
-import static example.application.behaviors.facility.BookRoomDelegate.withStatus;
+import static example.implementation.behaviors.facility.BookRoomDelegate.just;
+import static example.implementation.behaviors.facility.BookRoomDelegate.withStatus;
 
-import example.application.behaviors.facility.BookRoomDelegate.Alternatives;
-import example.application.behaviors.facility.BookRoomDelegate.Basics;
-import example.application.behaviors.facility.BookRoomDelegate.Endpoints;
-import example.application.behaviors.facility.BookRoomDelegate.Endpoints.Basics.入口の値_バックエンドは空きを確かめる;
-import example.application.behaviors.facility.BookRoomDelegate.Unauthorized;
+import example.implementation.behaviors.facility.BookRoomDelegate.Alternatives;
+import example.implementation.behaviors.facility.BookRoomDelegate.Basics;
+import example.implementation.behaviors.facility.BookRoomDelegate.Endpoints;
+import example.implementation.behaviors.facility.BookRoomDelegate.Endpoints.Basics.入口の値_バックエンドは空きを確かめる;
+import example.implementation.behaviors.facility.BookRoomDelegate.Unauthorized;
 import example.domain.usecases.ResponseDirective;
 import example.domain.usecases.facility.BookRoomUsecase.BookRoom;
 import io.github.robustive.Actor;
@@ -247,9 +258,9 @@ Java のコンパイル（生成の `<Usecase>Delegate` の interface の、メ�
 
 <!-- example: parent-between bad behaviors/facility/AuditedBookRoom.java -->
 ```java
-package example.application.behaviors.facility;
+package example.implementation.behaviors.facility;
 
-import static example.application.behaviors.facility.BookRoomDelegate.withStatus;
+import static example.implementation.behaviors.facility.BookRoomDelegate.withStatus;
 
 import example.domain.usecases.ResponseDirective;
 import example.domain.usecases.facility.BookRoomUsecase.BookRoom;
@@ -270,9 +281,9 @@ public abstract class AuditedBookRoom {
 
 <!-- example: parent-between bad behaviors/facility/BookRoomBehavior.java -->
 ```java
-package example.application.behaviors.facility;
+package example.implementation.behaviors.facility;
 
-import example.application.behaviors.facility.BookRoomDelegate.Alternatives;
+import example.implementation.behaviors.facility.BookRoomDelegate.Alternatives;
 import example.domain.usecases.ResponseDirective;
 import example.domain.usecases.facility.BookRoomUsecase.BookRoom;
 import io.github.robustive.Actor;
@@ -326,12 +337,12 @@ public final class BookRoomBehavior extends AuditedBookRoom {
 
 <!-- example: nested-record-import bad behaviors/facility/BookRoomBehavior.java -->
 ```java
-package example.application.behaviors.facility;
+package example.implementation.behaviors.facility;
 
-import static example.application.behaviors.facility.BookRoomDelegate.just;
+import static example.implementation.behaviors.facility.BookRoomDelegate.just;
 
-import example.application.behaviors.facility.BookRoomDelegate.Alternatives;
-import example.application.behaviors.facility.BookRoomDelegate.Basics;
+import example.implementation.behaviors.facility.BookRoomDelegate.Alternatives;
+import example.implementation.behaviors.facility.BookRoomDelegate.Basics;
 import example.domain.usecases.ResponseDirective;
 import example.domain.usecases.facility.BookRoomUsecase.BookRoom;
 import example.domain.usecases.facility.BookRoomUsecase.BookRoom.Goals;
@@ -397,7 +408,7 @@ public final class BookRoomBehavior {
 
 <!-- example: helper-class bad behaviors/facility/RoomReplies.java -->
 ```java
-package example.application.behaviors.facility;
+package example.implementation.behaviors.facility;
 
 import example.domain.usecases.facility.BookRoomUsecase.BookRoom;
 
@@ -414,11 +425,11 @@ final class RoomReplies {
 
 <!-- example: helper-class bad behaviors/facility/BookRoomBehavior.java -->
 ```java
-package example.application.behaviors.facility;
+package example.implementation.behaviors.facility;
 
-import static example.application.behaviors.facility.BookRoomDelegate.just;
+import static example.implementation.behaviors.facility.BookRoomDelegate.just;
 
-import example.application.behaviors.facility.BookRoomDelegate.Alternatives;
+import example.implementation.behaviors.facility.BookRoomDelegate.Alternatives;
 import example.domain.usecases.ResponseDirective;
 import example.domain.usecases.facility.BookRoomUsecase.BookRoom;
 import io.github.robustive.Actor;
@@ -451,11 +462,11 @@ public final class BookRoomBehavior {
 
 <!-- example: scene-in-constructor bad behaviors/facility/BookRoomBehavior.java -->
 ```java
-package example.application.behaviors.facility;
+package example.implementation.behaviors.facility;
 
-import static example.application.behaviors.facility.BookRoomDelegate.withStatus;
+import static example.implementation.behaviors.facility.BookRoomDelegate.withStatus;
 
-import example.application.behaviors.facility.BookRoomDelegate.Alternatives;
+import example.implementation.behaviors.facility.BookRoomDelegate.Alternatives;
 import example.domain.usecases.ResponseDirective;
 import example.domain.usecases.facility.BookRoomUsecase.BookRoom;
 import io.github.robustive.Actor;
@@ -532,11 +543,11 @@ public final class BookRoomBehavior {
 
 <!-- example: field-lambda bad behaviors/facility/BookRoomBehavior.java -->
 ```java
-package example.application.behaviors.facility;
+package example.implementation.behaviors.facility;
 
-import static example.application.behaviors.facility.BookRoomDelegate.withStatus;
+import static example.implementation.behaviors.facility.BookRoomDelegate.withStatus;
 
-import example.application.behaviors.facility.BookRoomDelegate.Alternatives;
+import example.implementation.behaviors.facility.BookRoomDelegate.Alternatives;
 import example.domain.usecases.ResponseDirective;
 import example.domain.usecases.facility.BookRoomUsecase.BookRoom;
 import io.github.robustive.Actor;
@@ -620,13 +631,13 @@ public final class BookRoomBehavior {
 
 <!-- example: shell-left bad behaviors/facility/BookRoomBehavior.java -->
 ```java
-package example.application.behaviors.facility;
+package example.implementation.behaviors.facility;
 
-import example.application.behaviors.facility.BookRoomDelegate.Alternatives;
-import example.application.behaviors.facility.BookRoomDelegate.Basics;
-import example.application.behaviors.facility.BookRoomDelegate.Endpoints;
-import example.application.behaviors.facility.BookRoomDelegate.Endpoints.Basics.入口の値_バックエンドは空きを確かめる;
-import example.application.behaviors.facility.BookRoomDelegate.Unauthorized;
+import example.implementation.behaviors.facility.BookRoomDelegate.Alternatives;
+import example.implementation.behaviors.facility.BookRoomDelegate.Basics;
+import example.implementation.behaviors.facility.BookRoomDelegate.Endpoints;
+import example.implementation.behaviors.facility.BookRoomDelegate.Endpoints.Basics.入口の値_バックエンドは空きを確かめる;
+import example.implementation.behaviors.facility.BookRoomDelegate.Unauthorized;
 import example.domain.usecases.ResponseDirective;
 import example.domain.usecases.facility.BookRoomUsecase.BookRoom;
 import io.github.robustive.Actor;
@@ -691,12 +702,12 @@ public final class BookRoomBehavior {
 
 <!-- example: shell-mark-changed bad behaviors/facility/BookRoomBehavior.java -->
 ```java
-package example.application.behaviors.facility;
+package example.implementation.behaviors.facility;
 
-import example.application.behaviors.facility.BookRoomDelegate.Alternatives;
-import example.application.behaviors.facility.BookRoomDelegate.Basics;
-import example.application.behaviors.facility.BookRoomDelegate.Endpoints;
-import example.application.behaviors.facility.BookRoomDelegate.Endpoints.Basics.入口の値_バックエンドは空きを確かめる;
+import example.implementation.behaviors.facility.BookRoomDelegate.Alternatives;
+import example.implementation.behaviors.facility.BookRoomDelegate.Basics;
+import example.implementation.behaviors.facility.BookRoomDelegate.Endpoints;
+import example.implementation.behaviors.facility.BookRoomDelegate.Endpoints.Basics.入口の値_バックエンドは空きを確かめる;
 import example.domain.usecases.ResponseDirective;
 import example.domain.usecases.facility.BookRoomUsecase.BookRoom;
 import io.github.robustive.Actor;
@@ -765,7 +776,7 @@ public final class BookRoomBehavior {
 
 ### 理由
 
-`robustive scaffold` は、振る舞いの表（`BehaviorDelegates`。生成のフォルダの `<basePackage>.application.behaviors` の中）を作る。ユースケースごとの依存（`<Usecase>Behavior.Deps`）を並べた record から、`new <Usecase>Delegate(actor -> new <Usecase>Behavior(deps, actor))` で、振る舞いをつなぐクラスを作り、実行の仕組みの `DelegateMap` を組み立てる。組み立ての所は、`BehaviorDelegates.of(new BehaviorDelegates.Deps(…))` を呼ぶ。`<Usecase>Delegate` は、来たアクターが変わるたびに、手で書く振る舞いを作り直す（アクターが同じあいだは、同じものを使う）。
+`robustive scaffold` は、振る舞いの表（`BehaviorDelegates`。生成のフォルダの `<basePackage>.implementation.behaviors` の中）を作る。ユースケースごとの依存（`<Usecase>Behavior.Deps`）を並べた record から、`new <Usecase>Delegate(actor -> new <Usecase>Behavior(deps, actor))` で、振る舞いをつなぐクラスを作り、実行の仕組みの `DelegateMap` を組み立てる。組み立ての所は、`BehaviorDelegates.of(new BehaviorDelegates.Deps(…))` を呼ぶ。`<Usecase>Delegate` は、来たアクターが変わるたびに、手で書く振る舞いを作り直す（アクターが同じあいだは、同じものを使う）。
 
 そのため、手で書く振る舞い（`<Usecase>Behavior`）は、骨組みの形のまま、入れ子の型 `Deps` と、`(Deps deps, Actor actor)` を受ける public のコンストラクタを持つ（設定の `code.java.actorType` を書いたプロダクトでは、アクターは、その型）。使う口は、`Deps` の部品に足す。依存が無ければ、`Deps` は空の record（`public record Deps() {}`）のまま残す。コンストラクタの引数を足したり、`Deps` の名前を変えたりしない（生成の `BehaviorDelegates` が、コンパイルで落ちる）。アクターは、メソッドの引数で来ない。欄の中から、外の `actor` を使う。
 

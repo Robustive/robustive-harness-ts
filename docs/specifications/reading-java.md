@@ -8,7 +8,7 @@
 
 ## 1. 読む所と、読む時
 
-- 設定の `code.backend` が `"java"` のとき、`visualize`、`update`、`check` が、設定の `code.java.applicationMain`（既定は `java/application/src/main/java`）の下の `.java` を、全部読む。並びは、道の文字の順（UTF-16 の符号の順。環境に寄らない）。フォルダが無ければ、読むものは無い（誤りにしない）。
+- 設定の `code.backend` が `"java"` のとき、`visualize`、`update`、`check` が、設定の `code.java.implementationMain`（既定は `java/implementation/src/main/java`）の下の `.java` を、全部読む。並びは、道の文字の順（UTF-16 の符号の順。環境に寄らない）。フォルダが無ければ、読むものは無い（誤りにしない）。
 - 生成のフォルダ（道具が持つ層）は、読まない。
 - `"typescript"`（既定）のときと、引数だけで流したとき（設定のファイルが無い）は、Java を読まない。出力は、Java の読み手を足す前と、1 バイトも変わらない。
 - Java を、実行も、コンパイルもしない（D-7）。依存は足さない（SPEC 4.11 節）。

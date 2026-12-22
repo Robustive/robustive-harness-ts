@@ -65,9 +65,9 @@ code: {
     basePackage: "prototype", // プロダクトのパッケージの根
     runtimePackage: "robustive", // 実行の仕組みのパッケージ
     domainGenerated: "java/domain/src/generated/java", // 道具が持つ層（domain）
-    applicationGenerated: "java/application/src/generated/java", // 道具が持つ層（application）
-    applicationMain: "java/application/src/main/java", // 手で書く層（振る舞いの骨組み）
-    applicationTest: "java/application/src/test/java" // 手で書く層（試験の骨組み）
+    implementationGenerated: "java/implementation/src/generated/java", // 道具が持つ層（implementation）
+    implementationMain: "java/implementation/src/main/java", // 手で書く層（振る舞いの骨組み）
+    implementationTest: "java/implementation/src/test/java" // 手で書く層（試験の骨組み）
   }
 }
 ```

@@ -81,12 +81,12 @@ export interface RobustiveCodeJava {
   readonly runtimePackage?: string
   /** domain の生成物のフォルダ（道具が持つ層）。既定は `java/domain/src/generated/java` */
   readonly domainGenerated?: string
-  /** application の生成物のフォルダ（道具が持つ層）。既定は `java/application/src/generated/java` */
-  readonly applicationGenerated?: string
-  /** application の手で書くフォルダ（振る舞いの骨組み）。既定は `java/application/src/main/java` */
-  readonly applicationMain?: string
-  /** application の試験のフォルダ（試験の骨組み）。既定は `java/application/src/test/java` */
-  readonly applicationTest?: string
+  /** implementation の生成物のフォルダ（道具が持つ層）。既定は `java/implementation/src/generated/java` */
+  readonly implementationGenerated?: string
+  /** implementation の手で書くフォルダ（振る舞いの骨組み）。既定は `java/implementation/src/main/java` */
+  readonly implementationMain?: string
+  /** implementation の試験のフォルダ（試験の骨組み）。既定は `java/implementation/src/test/java` */
+  readonly implementationTest?: string
   /**
    * プロダクトのアクターの型の、パッケージつきの名前（たとえば `prototype.domain.actors.Actor`）。書けば、振る舞いの枠が、
    * アクターをこの型に狭めてから、手書きのクラスの作り方に渡す。既定は、無し（実行の仕組みの `Actor` のまま渡す）

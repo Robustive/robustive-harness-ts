@@ -195,11 +195,17 @@ const CODE_JAVA_FIELDS = [
   "basePackage",
   "runtimePackage",
   "domainGenerated",
-  "applicationGenerated",
-  "applicationMain",
-  "applicationTest",
+  "implementationGenerated",
+  "implementationMain",
+  "implementationTest",
   "actorType"
 ] as const
+/** 名前の変わった Java の欄（前の名前 → 新しい名前。Application の層を implementation と呼ぶ。SPEC 8.7 節） */
+const CODE_JAVA_RENAMED: ReadonlyMap<string, string> = new Map([
+  ["applicationGenerated", "implementationGenerated"],
+  ["applicationMain", "implementationMain"],
+  ["applicationTest", "implementationTest"]
+])
 /** Java のパッケージの名前の欄（ほかの欄は、道） */
 const CODE_JAVA_PACKAGES = ["basePackage", "runtimePackage"] as const
 /** Java の、パッケージつきの型の名前の欄 */
@@ -364,6 +370,10 @@ export function validateConfig(value: unknown, path: string): RobustiveConfig {
       const java = code.java
       for (const key of Object.keys(java).sort()) {
         if (!(CODE_JAVA_FIELDS as readonly string[]).includes(key)) {
+          const renamed = CODE_JAVA_RENAMED.get(key)
+          if (renamed !== undefined) {
+            throw fail(`code.java.${key} は、${renamed} に名前が変わりました（SPEC 8.7 節）`)
+          }
           throw fail(`知らない欄: code.java.${key}`)
         }
       }

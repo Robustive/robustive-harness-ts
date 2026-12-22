@@ -18,11 +18,11 @@ import type { NotImplementedMark } from "../../core/scaffold.js"
  * Java を書いた結果を、作業木と照らす・書く（SPEC 8.7 節。docs/specifications/scaffold-java.md の 5 節）。
  * 道は、どれも、設定のファイルのあるフォルダ（root）からの道。
  *
- * - 道具が持つ層: 生成のフォルダ（domainGenerated、applicationGenerated）の中身は、道具が作るものだけ。書くときは、上書きし、
+ * - 道具が持つ層: 生成のフォルダ（domainGenerated、implementationGenerated）の中身は、道具が作るものだけ。書くときは、上書きし、
  *   要らないファイルを消す。check では、違うもの、無いもの、余るものを言う。生成のフォルダの外は、消さない
  * - 手で書く層（骨組み）: 無いものだけを作る（あるものは、1 バイトも変えない）。check では、無いものを言う。余り（定義に無い
  *   ユースケースの `…Behavior.java`、`…BehaviorTest.java`）は、言うだけで、消さない
- * - 生成物と同じ名前の、手書きのファイル（applicationMain の、同じ道）は、同じ名前のクラスが 2 つになり、コンパイルが落ちる。
+ * - 生成物と同じ名前の、手書きのファイル（implementationMain の、同じ道）は、同じ名前のクラスが 2 つになり、コンパイルが落ちる。
  *   言うだけで、消さない
  */
 
@@ -42,9 +42,9 @@ function listFiles(root: string, directory: string): string[] {
   return out.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
 }
 
-/** 振る舞いの置き場（`<base>/application/behaviors`）の、道 */
+/** 振る舞いの置き場（`<base>/implementation/behaviors`）の、道 */
 const behaviorsPath = (basePackage: string): string =>
-  `${basePackage.split(".").join("/")}/application/behaviors`
+  `${basePackage.split(".").join("/")}/implementation/behaviors`
 
 /** 骨組みの余り: 手で書く所にある `<ドメイン>/<…>Behavior.java` と、試験の `<…>BehaviorTest.java` のうち、作るはずの無いもの */
 function extraSkeletons(
@@ -54,8 +54,8 @@ function extraSkeletons(
   expected: ReadonlySet<string>
 ): string[] {
   const behaviors = behaviorsPath(basePackage)
-  const main = `${layout.applicationMain}/${behaviors}`
-  const test = `${layout.applicationTest}/${behaviors}`
+  const main = `${layout.implementationMain}/${behaviors}`
+  const test = `${layout.implementationTest}/${behaviors}`
   const candidates = [
     ...listFiles(root, main).filter((path) =>
       /\/[^/]+\/[^/]+Behavior\.java$/.test(path.slice(main.length))
@@ -67,16 +67,16 @@ function extraSkeletons(
   return candidates.filter((path) => !expected.has(path))
 }
 
-/** 生成物と同じ名前の手書きのファイル: application の生成物と、同じ道（パッケージとクラスの名前）の、手で書く所のファイル */
+/** 生成物と同じ名前の手書きのファイル: implementation の生成物と、同じ道（パッケージとクラスの名前）の、手で書く所のファイル */
 function shadowedFiles(
   root: string,
   layout: JavaLayout,
   files: readonly GeneratedFile[]
 ): string[] {
-  const prefix = `${layout.applicationGenerated}/`
+  const prefix = `${layout.implementationGenerated}/`
   return files
     .filter((file) => file.kind === "type" && file.path.startsWith(prefix))
-    .map((file) => `${layout.applicationMain}/${file.path.slice(prefix.length)}`)
+    .map((file) => `${layout.implementationMain}/${file.path.slice(prefix.length)}`)
     .filter((path) => existsSync(join(root, path)))
 }
 
@@ -126,7 +126,7 @@ export function checkJavaFiles(
       outdated.push({ path: file.path, detail: describeDifference(current, file.content, 5) })
     }
   }
-  for (const directory of [layout.domainGenerated, layout.applicationGenerated]) {
+  for (const directory of [layout.domainGenerated, layout.implementationGenerated]) {
     for (const path of listFiles(root, directory)) if (!expected.has(path)) stale.push(path)
   }
   return {
@@ -187,7 +187,7 @@ export function applyJavaFiles(
     writeFileSync(absolute, file.content)
     written.push(file.path)
   }
-  for (const directory of [layout.domainGenerated, layout.applicationGenerated]) {
+  for (const directory of [layout.domainGenerated, layout.implementationGenerated]) {
     for (const path of listFiles(root, directory)) {
       if (expected.has(path)) continue
       unlinkSync(join(root, path))
@@ -205,7 +205,7 @@ export function applyJavaFiles(
 }
 
 /**
- * Java の手で書く所（applicationMain）の、全部の `.java` の「まだ書いていない」の印（SPEC 8.7 節）。dir は、流したフォルダから
+ * Java の手で書く所（implementationMain）の、全部の `.java` の「まだ書いていない」の印（SPEC 8.7 節）。dir は、流したフォルダから
  * 見た道（印のファイルの道も、そこから見たものになる）。並びは、ファイルの道の順、行の順。フォルダが無ければ、空
  */
 export function readJavaMarks(dir: string): NotImplementedMark[] {

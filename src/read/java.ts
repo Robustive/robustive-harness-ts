@@ -4,7 +4,7 @@ import { readJavaBehaviors, type JavaBehaviorResult } from "../core/javaBehavior
 import type { UsecaseDef } from "../core/model.js"
 
 /**
- * フォルダの下の `.java` の全部（SPEC 4.11 節。設定の code.java.applicationMain の下）。dir は、流したフォルダから見た道
+ * フォルダの下の `.java` の全部（SPEC 4.11 節。設定の code.java.implementationMain の下）。dir は、流したフォルダから見た道
  * （返す道も、そこから見たもの）。並びは、道の文字の順（UTF-16 の符号の順。環境に寄らない）。フォルダが無ければ、空
  */
 export function collectJavaFiles(dir: string): string[] {

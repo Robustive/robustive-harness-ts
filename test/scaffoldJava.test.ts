@@ -106,19 +106,19 @@ const shown = (d: string, p: string): string => relative(process.cwd(), join(d, 
  */
 const WRITTEN: readonly (readonly [string, string])[] = [
   [
-    "java/application/src/main/java/example/library/application/behaviors/lending/BorrowBookBehavior.java",
+    "java/implementation/src/main/java/example/library/implementation/behaviors/lending/BorrowBookBehavior.java",
     "throw new NotImplementedYet("
   ],
   [
-    "java/application/src/main/java/example/library/application/behaviors/lending/RemindOverdueLoansBehavior.java",
+    "java/implementation/src/main/java/example/library/implementation/behaviors/lending/RemindOverdueLoansBehavior.java",
     "throw new NotImplementedYet("
   ],
   [
-    "java/application/src/test/java/example/library/application/behaviors/lending/BorrowBookBehaviorTest.java",
+    "java/implementation/src/test/java/example/library/implementation/behaviors/lending/BorrowBookBehaviorTest.java",
     "void まだ書いていない()"
   ],
   [
-    "java/application/src/test/java/example/library/application/behaviors/lending/RemindOverdueLoansBehaviorTest.java",
+    "java/implementation/src/test/java/example/library/implementation/behaviors/lending/RemindOverdueLoansBehaviorTest.java",
     "void まだ書いていない()"
   ]
 ]
@@ -137,9 +137,9 @@ function outputsBesidesWritten(d: string, fresh: boolean): Map<string, string> {
 
 const BEHAVIORS = "src/implementation/shared/behaviors"
 const USECASES = "src/domain/usecases"
-const GEN_APP = "java/application/src/generated/java/example/library/application/behaviors"
+const GEN_APP = "java/implementation/src/generated/java/example/library/implementation/behaviors"
 const GEN_DOMAIN = "java/domain/src/generated/java/example/library/domain"
-const MAIN = "java/application/src/main/java/example/library/application/behaviors"
+const MAIN = "java/implementation/src/main/java/example/library/implementation/behaviors"
 
 /**
  * ユースケースの一覧を、手で書いたファイル（src/domain/usecases/index.ts。生成の表の前の形）にする（設定の
@@ -336,7 +336,7 @@ describe("骨組みに、次のシーンを、注釈で書いておく（scaffol
     )
     // 注釈の just を、static に読み込む
     expect(borrow).toContain(
-      "import static example.library.application.behaviors.lending.BorrowBookDelegate.just;\n"
+      "import static example.library.implementation.behaviors.lending.BorrowBookDelegate.just;\n"
     )
   })
 
@@ -631,15 +631,15 @@ describe("シーンが動く側（名前の主語。SPEC 8.7 節）", () => {
 const TARGET = {
   layout: {
     domainGenerated: "g/domain",
-    applicationGenerated: "g/application",
-    applicationMain: "main",
-    applicationTest: "test"
+    implementationGenerated: "g/implementation",
+    implementationMain: "main",
+    implementationTest: "test"
   },
   basePackage: "example.library",
   runtimePackage: "io.github.robustive",
   contractFile: "contract/scenes.json"
 }
-const BEHAVIOR_DIR = "example/library/application/behaviors/lending"
+const BEHAVIOR_DIR = "example/library/implementation/behaviors/lending"
 
 /** 見本の中立の形から、writeJava で作ったもの（道 → 中身） */
 function exampleFilesWith(actorType?: string): Map<string, string> {
@@ -864,7 +864,7 @@ describe("振る舞いをつなぐクラス <Usecase>Delegate（scaffold-java.md
   it("actorType を書かなければ、見本と 1 バイトも違わない", () => {
     const files = exampleFilesWith()
     for (const name of ["BorrowBook", "ReturnBook", "RemindOverdueLoans"]) {
-      expect(files.get(`g/application/${BEHAVIOR_DIR}/${name}Delegate.java`)).toBe(
+      expect(files.get(`g/implementation/${BEHAVIOR_DIR}/${name}Delegate.java`)).toBe(
         readFileSync(join(EXAMPLE, GEN_APP, `lending/${name}Delegate.java`), "utf8")
       )
     }
@@ -872,7 +872,7 @@ describe("振る舞いをつなぐクラス <Usecase>Delegate（scaffold-java.md
 
   it("actorType の終わりの名前が Actor なら、プロダクトの型を読み込み、実行の仕組みの Actor を完全な名前で書く。of が狭める", () => {
     const files = exampleFilesWith("example.library.domain.actors.Actor")
-    const delegate = files.get(`g/application/${BEHAVIOR_DIR}/BorrowBookDelegate.java`) ?? ""
+    const delegate = files.get(`g/implementation/${BEHAVIOR_DIR}/BorrowBookDelegate.java`) ?? ""
     expect(delegate).toContain("import example.library.domain.actors.Actor;\n")
     expect(delegate).not.toContain("import io.github.robustive.Actor;")
     expect(delegate).toContain(
@@ -915,7 +915,7 @@ describe("振る舞いをつなぐクラス <Usecase>Delegate（scaffold-java.md
 
   it("actorType の終わりの名前が違えば、両方を読み込む", () => {
     const files = exampleFilesWith("example.library.domain.actors.LibraryActor")
-    const delegate = files.get(`g/application/${BEHAVIOR_DIR}/ReturnBookDelegate.java`) ?? ""
+    const delegate = files.get(`g/implementation/${BEHAVIOR_DIR}/ReturnBookDelegate.java`) ?? ""
     expect(delegate).toContain("import example.library.domain.actors.LibraryActor;\n")
     expect(delegate).toContain("import io.github.robustive.Actor;\n")
     expect(delegate).toContain("  private ReturnBookBehavior of(Actor actor) {\n")
@@ -998,7 +998,9 @@ describe("振る舞いをつなぐクラス <Usecase>Delegate（scaffold-java.md
     if (!result.ok) throw new Error(result.problems.join("\n"))
     const files = new Map(result.files.map((f) => [f.path, f.content]))
     const delegate =
-      files.get("g/application/example/library/application/behaviors/alpha/TwinDelegate.java") ?? ""
+      files.get(
+        "g/implementation/example/library/implementation/behaviors/alpha/TwinDelegate.java"
+      ) ?? ""
     expect(delegate).toContain(
       "      case Twin.Basics.バックエンドは記録する s -> of(actor).basics.バックエンドは記録する(s.id());\n"
     )
@@ -1023,7 +1025,7 @@ describe("振る舞いをつなぐクラス <Usecase>Delegate（scaffold-java.md
     )
     // 骨組み: 入口の注釈は、その入口のコースのシーンへ
     const skeleton =
-      files.get("main/example/library/application/behaviors/alpha/TwinBehavior.java") ?? ""
+      files.get("main/example/library/implementation/behaviors/alpha/TwinBehavior.java") ?? ""
     expect(skeleton).toContain("//   return just(new Twin.Basics.バックエンドは記録する(…));")
     expect(skeleton).toContain("//   return just(new Twin.Alternatives.バックエンドは記録する(…));")
     expect(skeleton).toContain("  public final Alternatives alternatives =\n")
@@ -1309,7 +1311,7 @@ describe("上書きは持ち主で分ける（道具が持つ層は毎回、手�
     const app = (dir: string, c: string): string =>
       shown(
         d,
-        `java/application/src/${dir}/java/example/library/application/behaviors/lending/${c}.java`
+        `java/implementation/src/${dir}/java/example/library/implementation/behaviors/lending/${c}.java`
       )
     const usecaseLines = (name: string, bar: string, skeleton = "exists"): string[] => [
       `${bar}[exists]: ${head(`${name}Usecase`)}`,
@@ -1696,6 +1698,19 @@ describe("設定の code（バックエンドが Java。SPEC 8.7 節）", () => 
         "code.definitions.directive は、ファイル（文字）"
       ],
       [`project: "t.json", code: { java: { out: "x" } }`, "知らない欄: code.java.out"],
+      // 前の名前（Application の層を application と呼んでいた頃）の欄は、新しい名前を言って、誤り
+      [
+        `project: "t.json", code: { java: { applicationGenerated: "x" } }`,
+        "code.java.applicationGenerated は、implementationGenerated に名前が変わりました"
+      ],
+      [
+        `project: "t.json", code: { java: { applicationMain: "x" } }`,
+        "code.java.applicationMain は、implementationMain に名前が変わりました"
+      ],
+      [
+        `project: "t.json", code: { java: { applicationTest: "x" } }`,
+        "code.java.applicationTest は、implementationTest に名前が変わりました"
+      ],
       [`project: "t.json", code: { java: { contract: "" } }`, "code.java.contract は、道（文字）"],
       [
         `project: "t.json", code: { java: { basePackage: "com.1x" } }`,
@@ -1752,9 +1767,9 @@ describe("ユースケースが 0 件・1 件でも、Java の構文が欠けな
   const target = {
     layout: {
       domainGenerated: "g/domain",
-      applicationGenerated: "g/application",
-      applicationMain: "main",
-      applicationTest: "test"
+      implementationGenerated: "g/implementation",
+      implementationMain: "main",
+      implementationTest: "test"
     },
     basePackage: "example.library",
     runtimePackage: "io.github.robustive",

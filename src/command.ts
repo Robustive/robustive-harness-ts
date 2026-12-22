@@ -184,8 +184,9 @@ export const USAGE = `使い方: robustive visualize <Scenes のファイル…>
                                  古くないかも見る。--source のコードの「まだ書いていない」の印（NotImplementedYet）を
                                  数えて言う。設定の code.backend が "java" なら、中立の形と Java の生成物が古くないかも
                                  見て、Java の印も数える
-                                 （visualize、update、check とも、code.backend が "java" なら、code.java.applicationMain
-                                 の下の Java の振る舞いからも線を読み、TypeScript の線と足し合わせる）
+                                 （visualize、update、check とも、code.backend が "java" なら、
+                                 code.java.implementationMain の下の Java の振る舞いからも線を読み、TypeScript の線と
+                                 足し合わせる）
   --relayout                     update だけ。今の図の位置を引き継がず、全部を置き直す
   --accept-regressed             update だけ。regressed のシナリオも、書き換える（分かっていて通すとき）
   --strict                       check だけ。unchanged でないもの（resolved、deviated、regressed）か、目次の違い
@@ -351,7 +352,7 @@ interface GenerateOptions {
    */
   readonly architecture: Architecture | null
   /**
-   * バックエンドが Java のとき、手で書く層（設定の code.java.applicationMain）のフォルダ（流したフォルダから見た道）。
+   * バックエンドが Java のとき、手で書く層（設定の code.java.implementationMain）のフォルダ（流したフォルダから見た道）。
    * check が、Java の「まだ書いていない」の印を数える（SPEC 8.7 節）。Java でなければ null
    */
   readonly javaMain: string | null
@@ -1072,7 +1073,7 @@ function configRuns(
     partial: given.length > 0,
     subjects: subjectListOf(config.subjects),
     architecture: config.architecture ?? "standalone",
-    javaMain: java === null ? null : java.pathOf(java.target.layout.applicationMain)
+    javaMain: java === null ? null : java.pathOf(java.target.layout.implementationMain)
   }))
 }
 
@@ -2891,9 +2892,9 @@ const JAVA_DEFAULTS = {
   basePackage: "prototype",
   runtimePackage: "io.github.robustive",
   domainGenerated: "java/domain/src/generated/java",
-  applicationGenerated: "java/application/src/generated/java",
-  applicationMain: "java/application/src/main/java",
-  applicationTest: "java/application/src/test/java"
+  implementationGenerated: "java/implementation/src/generated/java",
+  implementationMain: "java/implementation/src/main/java",
+  implementationTest: "java/implementation/src/test/java"
 } as const
 
 /** バックエンドが Java のときの、設定から決まるもの（SPEC 8.7 節） */
@@ -2951,9 +2952,10 @@ function javaSettingOf(configPath: string, config: RobustiveConfig): JavaSetting
     target: {
       layout: {
         domainGenerated: java.domainGenerated ?? JAVA_DEFAULTS.domainGenerated,
-        applicationGenerated: java.applicationGenerated ?? JAVA_DEFAULTS.applicationGenerated,
-        applicationMain: java.applicationMain ?? JAVA_DEFAULTS.applicationMain,
-        applicationTest: java.applicationTest ?? JAVA_DEFAULTS.applicationTest
+        implementationGenerated:
+          java.implementationGenerated ?? JAVA_DEFAULTS.implementationGenerated,
+        implementationMain: java.implementationMain ?? JAVA_DEFAULTS.implementationMain,
+        implementationTest: java.implementationTest ?? JAVA_DEFAULTS.implementationTest
       },
       basePackage: java.basePackage ?? JAVA_DEFAULTS.basePackage,
       runtimePackage: java.runtimePackage ?? JAVA_DEFAULTS.runtimePackage,

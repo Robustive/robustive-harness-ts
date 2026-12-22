@@ -627,7 +627,7 @@ export function todo(what: string): never {
 - **だれが始められるか**は、Scenario のクラスの `static authorizations` から作ります。`ActorKind`（enum）は、全部の鍵を、定義の順に、初めて出た順で並べたものです。`<Usecase>Authorizer.canAuthorize(actor, course, sceneName)` は、`actor.kind()`（`ActorKind` でなければ断る）の並びに、そのコースとシーンがあるかを答えます。`FACTORY` が、これを持ちます。`static authorizations` の無い Scenario のクラスと、読めない形のクラスは、クラスの名前で全部言って、1 で終わります（何も書きません）。設定の `code.definitions.authorization`（前の権限の表）は、もう読みません（書いてあれば、1 行で言います）。
 - 振る舞いをつなぐクラス `<Usecase>Delegate`（道具が作る）は、実行の仕組みの `ScenarioDelegate` を実装します。手で書くクラスが埋める 4 つの欄の型（バックエンドのシーンの interface `Basics`／`Alternatives`。メソッドの引数は、シーンの項目。入口のシーンの、コースごとの interface を持つクラス `Endpoints`／`Unauthorized`）と、入口の値の読み手、`just`／`withDirective`／`withStatus` を持ちます。`next`、`validateEntry`、`unauthorized` を、手書きの欄へ、名前で振り分けます。`authorize` と `complete` は、実行の仕組みの既定のままです。手書きのクラスの作り方（`Function<Actor, <Usecase>Behavior>`）を受け、アクターが同じあいだ、1 つを使い回します（違うアクターのインスタンスが来たら、作り直す）。
 - 手で書く `<Usecase>Behavior` は、何も継ぎません。コンストラクタは `(Deps deps, Actor actor)` で、`public final` の欄 `endpoints`、`unauthorized`、`basics`、`alternatives`（シーンのあるものだけ）は、その場で書くクラスなので、`deps`、`actor`、助けのメソッドを、じかに使えます。欄の初期化は、コンストラクタの本体より先に走るので、`deps` と `actor` は、メソッドの中で読みます。入口のメソッド（`endpoints` の欄）は、来た値の形を確かめて、同じ名前のシーンを作るだけです（`deps` も `actor` も使いません。名義を取る、データを引く、権限を確かめるのは、そのシーンの本体です。`rules/java.md` の決まり 9）。権限で断られたときの行き先のメソッドは、ゴールを返します（書かなければ null。行き先なし）。
-- 道具は、`BehaviorDelegates`（`<basePackage>.application.behaviors`）も作ります。`BehaviorDelegates.of(new BehaviorDelegates.Deps(…))` が、ユースケースごとの `<Usecase>Behavior.Deps` から、実行の仕組みの `DelegateMap` を組み立てます。そのため、手で書く振る舞いは、入れ子の型 `Deps` と、`(Deps, アクター)` を受ける public のコンストラクタを持ちます（骨組みの形のまま）。使い方は `delegateMap.requireAll(R.FACTORIES)`、`usecase.set(delegateMap.get(usecase)).interactedBy(actor)` です。`DelegateMap.builder()` で、手で組み立ててもかまいません。
+- 道具は、`BehaviorDelegates`（`<basePackage>.implementation.behaviors`）も作ります。`BehaviorDelegates.of(new BehaviorDelegates.Deps(…))` が、ユースケースごとの `<Usecase>Behavior.Deps` から、実行の仕組みの `DelegateMap` を組み立てます。そのため、手で書く振る舞いは、入れ子の型 `Deps` と、`(Deps, アクター)` を受ける public のコンストラクタを持ちます（骨組みの形のまま）。使い方は `delegateMap.requireAll(R.FACTORIES)`、`usecase.set(delegateMap.get(usecase)).interactedBy(actor)` です。`DelegateMap.builder()` で、手で組み立ててもかまいません。
 - 設定の `code.java.actorType`（プロダクトのアクターの型の、パッケージつきの名前。既定は、無し）を書くと、手書きのクラスが受けるアクターが、その型になります。振る舞いをつなぐクラスが、実行の仕組みの `Actor` を、その型に狭めてから、手書きのクラスを作ります（違う型のアクターなら `IllegalStateException`）。試験の骨組みは、初めの入口のメソッドを、アクターを null にして直に呼びます。名前がパッケージつきの型の名前の形でなければ、設定の誤り（2）です。書き足しても、もうある骨組みは書き換えないので、型は手で直します（コンパイルの誤りで分かります）。
 - Java に直せない型（`Date`、タプル、`unknown`、`T | undefined` など）と、Java の名前にならない名前は、全部を集めて、ファイルと行を言い、1 で終わります（Java は書きません）。
 - 定義に無いユースケースの骨組み（余り）と、生成物と同じ道の手書きのファイルは、言って 1 で終わります（消しません）。
@@ -658,11 +658,11 @@ lending
   ├─ borrowBook
   │     [exists]: java/domain/src/generated/java/…/BorrowBookUsecase.java
   │     [exists]: java/domain/src/generated/java/…/BorrowBookAuthorizer.java
-  │     [exists]: java/application/src/generated/java/…/BorrowBookDelegate.java
-  │     [exists]: java/application/src/main/java/…/BorrowBookBehavior.java
+  │     [exists]: java/implementation/src/generated/java/…/BorrowBookDelegate.java
+  │     [exists]: java/implementation/src/main/java/…/BorrowBookBehavior.java
   └─ returnBook
-        [gen]: java/application/src/generated/java/…/ReturnBookDelegate.java
-        [scaffold]: java/application/src/main/java/…/ReturnBookBehavior.java
+        [gen]: java/implementation/src/generated/java/…/ReturnBookDelegate.java
+        [scaffold]: java/implementation/src/main/java/…/ReturnBookBehavior.java
 
 (deleted)
       [delete]: java/domain/src/generated/java/…/Old.java
@@ -686,9 +686,9 @@ code: {
     basePackage: "prototype", // プロダクトのパッケージの根
     runtimePackage: "io.github.robustive", // 実行の仕組みのパッケージ
     domainGenerated: "java/domain/src/generated/java",
-    applicationGenerated: "java/application/src/generated/java",
-    applicationMain: "java/application/src/main/java",
-    applicationTest: "java/application/src/test/java",
+    implementationGenerated: "java/implementation/src/generated/java",
+    implementationMain: "java/implementation/src/main/java",
+    implementationTest: "java/implementation/src/test/java",
     actorType: "prototype.domain.actors.Actor" // プロダクトのアクターの型（既定は、無し。書けば、振る舞いをつなぐクラスが、この型に狭めて渡す）
   }
 }
@@ -698,7 +698,7 @@ code: {
 
 バックエンドが Java のとき、中立の形は、`scaffold` が書いたばかりのユースケースの表から読みます（`code.definitions.requirements` を書けば、そのファイル）。書かずに、表が無ければ、`check` は `誤り: <道>: ユースケースの表が無い（robustive scaffold で作る）` で 1 です。**`check`** は、中立の形と、道具が持つ層も、今の定義から作り直して、ファイルと比べます。違えば（何が違うかを言います）、また、無い骨組み、余りの骨組み、同じ道の手書きのファイルがあれば、`--strict` でなくても 1 です。手で書く Java のフォルダの `throw new NotImplementedYet("…")` も数え、TypeScript の印と同じ一覧に入れます。入口のメソッドの印は、`まだ書いていない: <コース>/<シーン> の入口（<ファイル>）` と言います。落とすのは `--strict` だけです。
 
-バックエンドが Java のとき、**`visualize`、`update`、`check` は、Java の振る舞いも読みます**（`code.java.applicationMain` の下）。読んだ線を、TypeScript から読んだ線に足し合わせます（[Java の振る舞い](#java-の振る舞い-バックエンドのシーンのつながり)）。
+バックエンドが Java のとき、**`visualize`、`update`、`check` は、Java の振る舞いも読みます**（`code.java.implementationMain` の下）。読んだ線を、TypeScript から読んだ線に足し合わせます（[Java の振る舞い](#java-の振る舞い-バックエンドのシーンのつながり)）。
 
 小さな見本は [examples/app-java](examples/app-java/) にあります（中立の形、Java、図は、試験が、作り直した結果と 1 バイトずつ比べます。手で書く振る舞いのうち 2 つと、その試験を書き入れ（robustive-java と合わせて、Java のコンパイルが通り、試験は、実行の仕組み（`R.FACTORIES.usecaseFrom` と `DelegateMap`）を通して流します）、`ReturnBookBehavior` は骨組みのまま残しています）。細かい所は [docs/specifications/scaffold-java.md](docs/specifications/scaffold-java.md) にあります。
 
@@ -894,7 +894,7 @@ robustive check <Scenes のファイル…> --source <フォルダ> --project <t
 
 ### Java の振る舞い: バックエンドのシーンのつながり
 
-設定の `code.backend` が `"java"` のとき、`code.java.applicationMain`（手で書く層）の下の `.java` も読み、見つけた線を、TypeScript から読んだ線に**足し合わせます**（同じ線は 1 本）。フロントのシーン、画面、goals の行き先は、今までどおり TypeScript から読みます。バックエンドが TypeScript（既定）なら、Java は読まず、出力も変わりません。読み手は、この道具のために書いた、小さな字句の読み手です（依存は足していません）。Java を、コンパイルも、実行もせず、注釈と文字のリテラルの中は読みません。どう書けば読めるかは [rules/java.md](rules/java.md)、細かい読み方は [docs/specifications/reading-java.md](docs/specifications/reading-java.md) にあります。
+設定の `code.backend` が `"java"` のとき、`code.java.implementationMain`（手で書く層）の下の `.java` も読み、見つけた線を、TypeScript から読んだ線に**足し合わせます**（同じ線は 1 本）。フロントのシーン、画面、goals の行き先は、今までどおり TypeScript から読みます。バックエンドが TypeScript（既定）なら、Java は読まず、出力も変わりません。読み手は、この道具のために書いた、小さな字句の読み手です（依存は足していません）。Java を、コンパイルも、実行もせず、注釈と文字のリテラルの中は読みません。どう書けば読めるかは [rules/java.md](rules/java.md)、細かい読み方は [docs/specifications/reading-java.md](docs/specifications/reading-java.md) にあります。
 
 | 読むもの | Java |
 | --- | --- |

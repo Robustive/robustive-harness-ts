@@ -1,6 +1,6 @@
 # robustive-harness-ts の仕様
 
-最終更新: 2026-12-21（Java の入口の責務は、来た値の形のチェックだけ（8.7 節。Inspector の決定 838 の形））
+最終更新: 2026-12-22（Java の層の名前: Application の層を `implementation` と呼ぶ（8.7 節））
 
 Robustive-ts の Scenes の定義から、ロバストネス図を作る CLI の、仕様と決定。「案」は、まだユーザーに確かめていない設計。「未確定」は、確かめるまで作らない所（10 節）。
 
@@ -429,7 +429,7 @@ Scenes の定義の JSDoc に書く（シーンの項目の上。`@entity` は�
 バックエンドが Java のプロダクト（設定の `code.backend` が `"java"`。8.7 節）では、バックエンドのシーンのつながりを、Java のソースから読む。フロントのシーン、画面、行き先は、今までどおり、TypeScript から読み、**両方の線を、足し合わせて**、1 つの図にする。元の調べは、robustive-java-poc の決定 J13。細かい読み方は [specifications/reading-java.md](specifications/reading-java.md)。根拠は [decisions/032](decisions/032-java-reader.md)。
 
 - **読み手は、自分で書く、小さな字句の読み手**（ユーザーの決定）。依存を足さない。Java を、実行も、コンパイルもしない。注釈と、文字のリテラルの中は、読まない。
-- **読む所**: 設定の `code.java.applicationMain` の下の `.java`。
+- **読む所**: 設定の `code.java.implementationMain` の下の `.java`。
 - **手がかり**:
 
   | TypeScript（4.3 節） | Java |
@@ -907,12 +907,23 @@ code: {
     runtimePackage: "io.github.robustive",
     actorType: "example.library.domain.actors.Actor", // 書けば、枠が、アクターをこの型に狭めて渡す。既定は、無し
     domainGenerated: "java/domain/src/generated/java",
-    applicationGenerated: "java/application/src/generated/java",
-    applicationMain: "java/application/src/main/java",
-    applicationTest: "java/application/src/test/java"
+    implementationGenerated: "java/implementation/src/generated/java",
+    implementationMain: "java/implementation/src/main/java",
+    implementationTest: "java/implementation/src/test/java"
   }
 }
 ```
+
+**層の名前**（ユーザーの決定。2026-12-22）。Java の生成物と骨組みの、フォルダとパッケージは、層を次の名前で呼ぶ。
+
+| 層 | 名前 | 道具が作るもの |
+| --- | --- | --- |
+| Domain | `domain` | 型、アクターの種別、ユースケース（`<base>.domain.…`。`java/domain/…`） |
+| Infrastructure | `dependencies` | 作らない（プロダクトが書く） |
+| Application | `implementation` | 道具の作るクラスと、手で書く振る舞い、試験（`<base>.implementation.behaviors.…`。`java/implementation/…`） |
+| Presentation | `presentation` | 作らない（プロダクトが書く） |
+
+Application の層を `application` と呼ばない（名前の順に並べると `domain` より上に出て、層の上下と合わないため）。設定の欄も、`implementationGenerated`、`implementationMain`、`implementationTest`。前の名前の欄（`applicationGenerated` など）を書いた設定は、新しい名前を言って、誤り。
 
 - 図は、TypeScript の線と、Java の線（4.11 節）を、足し合わせて作る。
 

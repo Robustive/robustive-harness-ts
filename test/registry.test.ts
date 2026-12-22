@@ -732,7 +732,7 @@ describe("バックエンドが Java（registration-tables.md の 6、8 節）",
   }
   const GEN = "java/domain/src/generated/java/example/library/domain"
   const BEHAVIOR_DELEGATES =
-    "java/application/src/generated/java/example/library/application/behaviors/BehaviorDelegates.java"
+    "java/implementation/src/generated/java/example/library/implementation/behaviors/BehaviorDelegates.java"
 
   it("定義が 1 つも無くても、Java の側も、ユースケースが 0 のまま流す。指示の型は、指示の型のファイルが書き出す型から読む", () => {
     const d = emptyJavaApp()
@@ -823,7 +823,7 @@ describe("バックエンドが Java（registration-tables.md の 6、8 節）",
     const text = read(
       join(
         EXAMPLE,
-        "java/application/src/generated/java/example/library/application/behaviors/BehaviorDelegates.java"
+        "java/implementation/src/generated/java/example/library/implementation/behaviors/BehaviorDelegates.java"
       )
     )
     expect(text).toContain(

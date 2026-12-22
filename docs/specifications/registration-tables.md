@@ -13,7 +13,7 @@
 | ユースケースの表 | `<usecases>/requirements.generated.ts` | 毎回、作り直す | いつも |
 | フロントの choreography の表 | `<code.frontendChoreographies の親>/choreographies.generated.ts` | 毎回、作り直す | いつも |
 | バックエンドの choreography の表 | `<code.backendChoreographies の親>/choreographies.generated.ts` | 毎回、作り直す | `code.backend` が `"typescript"` |
-| Java の振る舞いの表 | `<code.java.applicationGenerated>/<basePackage>/application/behaviors/BehaviorDelegates.java` | 毎回、作り直す（道具が持つ層） | `code.backend` が `"java"` |
+| Java の振る舞いの表 | `<code.java.implementationGenerated>/<basePackage>/implementation/behaviors/BehaviorDelegates.java` | 毎回、作り直す（道具が持つ層） | `code.backend` が `"java"` |
 
 - 置き場と名前は、決まり（ユーザーの決定）。設定の欄は、足さない。
 - 載せるのは、ドメインのあるユースケースの全部（設定の `usecases` のフォルダの、直下のフォルダの中の定義）。`scaffold` に Scenes のファイルを渡しても、表は、全部のユースケースで作り直す。
@@ -131,7 +131,7 @@ export function createBackendChoreographies(deps: BackendChoreographyDependencie
 `code.backend` が `"java"` のとき、道具が持つ層に作る（毎回、上書き）。前の決定（decisions/033 の 2: 登録の生成物は、作らない）を、改めた。返すのは、実行の仕組みの `DelegateMap`（前は `R.Delegates`。robustive-java の組み直しの形に合わせた。2026-12-21）。
 
 ```java
-package example.library.application.behaviors;
+package example.library.implementation.behaviors;
 
 /** ユースケースごとの依存から、振る舞いの表（実行の仕組みの DelegateMap）を組み立てる。robustive scaffold が作る（手で直さない） */
 public final class BehaviorDelegates {

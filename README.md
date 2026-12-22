@@ -633,7 +633,7 @@ For products whose frontend is TypeScript and whose backend is Java, set `code.b
 - **Who may start a use case** comes from each `Scenario` class's `static authorizations`. `ActorKind` (an enum) lists the keys of all of them, in definition order, first appearance first. `<Usecase>Authorizer.canAuthorize(actor, course, sceneName)` answers whether `actor.kind()` (refused unless it is an `ActorKind`) lists that course and scene; `FACTORY` holds it. A `Scenario` class without `static authorizations`, or with one the tool can't read, is reported by class name, and the run exits with 1 (nothing is written). `code.definitions.authorization` (the old permission table) is no longer read; if it is set, a one-line warning says so.
 - The delegate `<Usecase>Delegate` (generated) implements the runtime's `ScenarioDelegate`. It holds the types of the four fields the hand-written class fills in (interfaces `Basics` / `Alternatives` for backend scenes, whose methods take the scene's fields; classes `Endpoints` / `Unauthorized`, one interface per course, for entry scenes), the entry-value readers, and `just` / `withDirective` / `withStatus`. `next`, `validateEntry`, and `unauthorized` dispatch to the hand-written fields by name; `authorize` and `complete` are left to the runtime's defaults. It takes how to make the hand-written class (`Function<Actor, <Usecase>Behavior>`) and keeps one per actor (made again when another actor instance comes).
 - The hand-written `<Usecase>Behavior` extends nothing. Its constructor takes `(Deps deps, Actor actor)`, and its `public final` fields `endpoints`, `unauthorized`, `basics`, and `alternatives` (only those that have scenes) are anonymous classes, so they can use `deps`, `actor`, and helper methods directly. Field initializers run before the constructor body, so read `deps` and `actor` inside the methods. An entry method (in `endpoints`) only checks the shape of the incoming values and makes the scene of the same name (it uses neither `deps` nor `actor`; taking the actor's identity, reading data, and checking permissions belong to that scene's own method; rule 9 of `rules/java.md`). An unauthorized destination method returns a goal, or null (no destination) if not written.
-- The tool also writes `BehaviorDelegates` (in `<basePackage>.application.behaviors`): `BehaviorDelegates.of(new BehaviorDelegates.Deps(…))` returns the runtime's `DelegateMap` built from each use case's `<Usecase>Behavior.Deps`, so a hand-written behavior must keep a nested `Deps` type and a public constructor that takes `(Deps, actor)` (the skeleton's shape). Use it as `delegateMap.requireAll(R.FACTORIES)` and `usecase.set(delegateMap.get(usecase)).interactedBy(actor)`. You may still build a `DelegateMap` by hand with `DelegateMap.builder()`.
+- The tool also writes `BehaviorDelegates` (in `<basePackage>.implementation.behaviors`): `BehaviorDelegates.of(new BehaviorDelegates.Deps(…))` returns the runtime's `DelegateMap` built from each use case's `<Usecase>Behavior.Deps`, so a hand-written behavior must keep a nested `Deps` type and a public constructor that takes `(Deps, actor)` (the skeleton's shape). Use it as `delegateMap.requireAll(R.FACTORIES)` and `usecase.set(delegateMap.get(usecase)).interactedBy(actor)`. You may still build a `DelegateMap` by hand with `DelegateMap.builder()`.
 - If you set `code.java.actorType` (the fully qualified name of your product's actor type; no default), the hand-written class receives that type: the delegate narrows the runtime's `Actor` to it before making the hand-written class (an actor of another type throws `IllegalStateException`). The test skeleton calls the first entry method directly, with a null actor. A value that isn't a qualified Java type name is a configuration error (2). Existing skeletons are not rewritten when you add the setting, so fix their types by hand (the Java compiler will point them out).
 - Types outside the supported range (such as `Date`, tuples, `unknown`, `T | undefined`) and names that can't be Java names are all collected and reported with file and line, and the run exits with 1 (nothing is written for Java).
 - Leftover skeletons for use cases that no longer exist, and hand-written files with the same path as a generated file, are reported with exit 1 (never deleted).
@@ -664,11 +664,11 @@ lending
   ├─ borrowBook
   │     [exists]: java/domain/src/generated/java/…/BorrowBookUsecase.java
   │     [exists]: java/domain/src/generated/java/…/BorrowBookAuthorizer.java
-  │     [exists]: java/application/src/generated/java/…/BorrowBookDelegate.java
-  │     [exists]: java/application/src/main/java/…/BorrowBookBehavior.java
+  │     [exists]: java/implementation/src/generated/java/…/BorrowBookDelegate.java
+  │     [exists]: java/implementation/src/main/java/…/BorrowBookBehavior.java
   └─ returnBook
-        [gen]: java/application/src/generated/java/…/ReturnBookDelegate.java
-        [scaffold]: java/application/src/main/java/…/ReturnBookBehavior.java
+        [gen]: java/implementation/src/generated/java/…/ReturnBookDelegate.java
+        [scaffold]: java/implementation/src/main/java/…/ReturnBookBehavior.java
 
 (deleted)
       [delete]: java/domain/src/generated/java/…/Old.java
@@ -692,9 +692,9 @@ code: {
     basePackage: "prototype", // the product's root package
     runtimePackage: "io.github.robustive", // the Java runtime's package
     domainGenerated: "java/domain/src/generated/java",
-    applicationGenerated: "java/application/src/generated/java",
-    applicationMain: "java/application/src/main/java",
-    applicationTest: "java/application/src/test/java",
+    implementationGenerated: "java/implementation/src/generated/java",
+    implementationMain: "java/implementation/src/main/java",
+    implementationTest: "java/implementation/src/test/java",
     actorType: "prototype.domain.actors.Actor" // your product's actor type (no default; if set, the delegate narrows the actor to it)
   }
 }
@@ -704,7 +704,7 @@ All fields are optional (the values above are the defaults, except `actorType`, 
 
 With a Java backend, the contract is read from the use case table that `scaffold` has just written, unless you set `code.definitions.requirements`. If you didn't set it and the table doesn't exist, `check` fails with `誤り: <path>: ユースケースの表が無い（robustive scaffold で作る）`. **`check`** also regenerates the contract and the tool-owned layer from the current definitions and compares them with the files: any difference (it names what changed), a missing skeleton, a leftover skeleton, or a same-named hand-written file fails with 1, even without `--strict`. It also counts `throw new NotImplementedYet("…")` in the hand-written Java folder and lists them together with the TypeScript markers; entry-method markers are listed as `まだ書いていない: <course>/<scene> の入口（<file>）` ("… the entry point"). Only `--strict` fails on them.
 
-With a Java backend, **`visualize`, `update`, and `check` also read the Java behaviors** under `code.java.applicationMain` and add their edges to the ones read from TypeScript ([Java behaviors](#java-behaviors-how-backend-scenes-connect)).
+With a Java backend, **`visualize`, `update`, and `check` also read the Java behaviors** under `code.java.implementationMain` and add their edges to the ones read from TypeScript ([Java behaviors](#java-behaviors-how-backend-scenes-connect)).
 
 A small example is in [examples/app-java](examples/app-java/) (its contract, Java, and diagrams are regenerated and compared byte for byte by the tests; two of its hand-written behaviors and their tests are filled in, compile against robustive-java, and run through the runtime (`R.FACTORIES.usecaseFrom`, a `DelegateMap`); `ReturnBookBehavior` is left as a skeleton). Details are in [docs/specifications/scaffold-java.md](docs/specifications/scaffold-java.md) (Japanese).
 
@@ -904,7 +904,7 @@ Only calls where `<usecase>` in `R.<domain>.<usecase>` matches the name of the S
 
 ### Java behaviors: how backend scenes connect
 
-When `code.backend` is `"java"`, the tool also reads the `.java` files under `code.java.applicationMain` (the hand-written layer) and **adds** the edges it finds to the edges read from TypeScript (the same edge appears once). Frontend scenes, screens, and where goals lead are still read from TypeScript. With a TypeScript backend (the default), no Java is read and the output doesn't change. The reader is a small lexical reader written for this tool (no extra dependency): it never compiles or runs Java, and it skips comments and string literals. How to write Java so the tool can read it is in [rules/java.md](rules/java.md) (Japanese); the details are in [docs/specifications/reading-java.md](docs/specifications/reading-java.md) (Japanese).
+When `code.backend` is `"java"`, the tool also reads the `.java` files under `code.java.implementationMain` (the hand-written layer) and **adds** the edges it finds to the edges read from TypeScript (the same edge appears once). Frontend scenes, screens, and where goals lead are still read from TypeScript. With a TypeScript backend (the default), no Java is read and the output doesn't change. The reader is a small lexical reader written for this tool (no extra dependency): it never compiles or runs Java, and it skips comments and string literals. How to write Java so the tool can read it is in [rules/java.md](rules/java.md) (Japanese); the details are in [docs/specifications/reading-java.md](docs/specifications/reading-java.md) (Japanese).
 
 | What the tool reads | In Java |
 | --- | --- |

@@ -214,11 +214,11 @@ lending
   ├─ borrowBook
   │     [exists]: java/domain/src/generated/java/…/BorrowBookUsecase.java
   │     [exists]: java/domain/src/generated/java/…/BorrowBookAuthorizer.java
-  │     [exists]: java/application/src/generated/java/…/BorrowBookDelegate.java
-  │     [exists]: java/application/src/main/java/…/BorrowBookBehavior.java
+  │     [exists]: java/implementation/src/generated/java/…/BorrowBookDelegate.java
+  │     [exists]: java/implementation/src/main/java/…/BorrowBookBehavior.java
   └─ returnBook
-        [gen]: java/application/src/generated/java/…/ReturnBookDelegate.java
-        [scaffold]: java/application/src/main/java/…/ReturnBookBehavior.java
+        [gen]: java/implementation/src/generated/java/…/ReturnBookDelegate.java
+        [scaffold]: java/implementation/src/main/java/…/ReturnBookBehavior.java
 
 (deleted)
       [delete]: java/domain/src/generated/java/…/Old.java
@@ -239,7 +239,7 @@ lending
 - 見出しの前と後ろ、木と数の行の間に、空行を 1 つ。
 
 - 道は、流したフォルダから見たもの。並びは、作る順（道具が持つ層、骨組み）。
-- 余りの骨組み（定義に無いユースケースの `<…>Behavior.java`、`<…>BehaviorTest.java`）と、生成物と同じ名前の手書きのファイル（application の生成物 `<Usecase>Delegate.java` などと、手で書くフォルダの同じ道）は、標準エラーに `  余り: …`、`  手書き: …` と言って、1（消さない）。
+- 余りの骨組み（定義に無いユースケースの `<…>Behavior.java`、`<…>BehaviorTest.java`）と、生成物と同じ名前の手書きのファイル（implementation の生成物 `<Usecase>Delegate.java` などと、手で書くフォルダの同じ道）は、標準エラーに `  余り: …`、`  手書き: …` と言って、1（消さない）。
 
 ## 5. `check`（SPEC 8.7 節、8.4 節）
 
@@ -251,12 +251,12 @@ lending
 - 直せるもの（中立の形、道具が持つ層、無い骨組み）があれば、`直し方: robustive scaffold を流す` を 1 行。
 - 落とすのは、`--strict` でなくても（規約の写しの古さと同じ強さ）。全部が合っていれば、標準出力に `合っている: contract/scenes.json と、Java の道具が持つ層と骨組み`。
 - 読めない定義、止まる条件（4.1）は、そのまま言って 1。
-- **まだ書いていない印**: Java の手で書くフォルダ（`code.java.applicationMain`）の全部の `.java` の、`throw new NotImplementedYet("<ドメイン>.<ユースケース>.<コース>.<シーン>")`（シーンのメソッド）と `throw new NotImplementedYet("<ドメイン>.<ユースケース>.endpoints.<コース>.<シーン>")`（入口のメソッド）を数え、TypeScript の印（[check.md](check.md) の 6 節）と同じ一覧に入れる。ドメイン、ユースケース、コース、シーンが定義に合うもの（そのコースに、そのシーンがある）だけ。前の形（`<ドメイン>.<ユースケース>/<シーン>`）は、読まない（案。まだ配っていないので）。入口の印は、`まだ書いていない: <コース>/<シーン> の入口（<ファイル>）` と言う（並びは、同じシーンなら、入口が先）。落とすのは `--strict` だけ。
+- **まだ書いていない印**: Java の手で書くフォルダ（`code.java.implementationMain`）の全部の `.java` の、`throw new NotImplementedYet("<ドメイン>.<ユースケース>.<コース>.<シーン>")`（シーンのメソッド）と `throw new NotImplementedYet("<ドメイン>.<ユースケース>.endpoints.<コース>.<シーン>")`（入口のメソッド）を数え、TypeScript の印（[check.md](check.md) の 6 節）と同じ一覧に入れる。ドメイン、ユースケース、コース、シーンが定義に合うもの（そのコースに、そのシーンがある）だけ。前の形（`<ドメイン>.<ユースケース>/<シーン>`）は、読まない（案。まだ配っていないので）。入口の印は、`まだ書いていない: <コース>/<シーン> の入口（<ファイル>）` と言う（並びは、同じシーンなら、入口が先）。落とすのは `--strict` だけ。
   - 構文木は作らず、文字の並びとして読む: 注釈（`//`、`/* … */`）と、文字のリテラル（`"…"`、`'…'`、`"""…"""`）の中の見かけは、数えない。クラスの名前は、パッケージを付けた形（`io.github.robustive.NotImplementedYet`）でもよい。引数は、文字のリテラル 1 つだけ（2 つ以上、テキストブロック、式は、数えない）。折り返した行でも読む。
 
 ## 6. Java に作るもの
 
-道は、設定の `code.java`（既定は、robustive-java-poc の作り）。パッケージは、`<basePackage>.domain.…` と `<basePackage>.application.behaviors`。実行の仕組みの型（`Scenes`、`Usecase`、`UsecaseFactory`、`UsecaseFactoryMap`、`DelegateMap`、`ScenarioDelegate`、`Authorizer`、`Actor`、`Context`、`Course`、`RawValue`、`RawValues`、`ShouldNotRunHere`、`SceneNotFound`、`NotImplementedYet`、`Omittable`、`Discriminator`）は、`<runtimePackage>.…`（既定は `io.github.robustive`。robustive-java が配る。SPEC 8.7 節）。型の名前と形は、robustive-java の、組み直しの版（そちらの `docs/handoff/to-robustive-harness-ts-restructure.md`、`docs/specifications/robustive-flow.md`）に合わせる。手で書く振る舞いの形の根拠は [decisions/041](../decisions/041-java-behavior-nested-by-course.md)。
+道は、設定の `code.java`（既定は、robustive-java-poc の作り）。パッケージは、`<basePackage>.domain.…` と `<basePackage>.implementation.behaviors`。実行の仕組みの型（`Scenes`、`Usecase`、`UsecaseFactory`、`UsecaseFactoryMap`、`DelegateMap`、`ScenarioDelegate`、`Authorizer`、`Actor`、`Context`、`Course`、`RawValue`、`RawValues`、`ShouldNotRunHere`、`SceneNotFound`、`NotImplementedYet`、`Omittable`、`Discriminator`）は、`<runtimePackage>.…`（既定は `io.github.robustive`。robustive-java が配る。SPEC 8.7 節）。型の名前と形は、robustive-java の、組み直しの版（そちらの `docs/handoff/to-robustive-harness-ts-restructure.md`、`docs/specifications/robustive-flow.md`）に合わせる。手で書く振る舞いの形の根拠は [decisions/041](../decisions/041-java-behavior-nested-by-course.md)。
 
 | 種類 | 置き場 | 作り直し |
 | --- | --- | --- |
@@ -266,10 +266,10 @@ lending
 | 指示、ユースケースの一覧（`UsecaseCatalog`） | `domainGenerated/<base>/domain/usecases/` | 同上 |
 | 名前つきの型 | `domainGenerated/<base>/domain/models/` | 同上 |
 | アクターの種別（`ActorKind`） | `domainGenerated/<base>/domain/actors/` | 同上 |
-| 振る舞いをつなぐクラス（`<Usecase>Delegate`） | `applicationGenerated/<base>/application/behaviors/<ドメイン>/` | 同上 |
-| 振る舞いの表（`BehaviorDelegates`） | `applicationGenerated/<base>/application/behaviors/` | 同上 |
-| 振る舞いを書く場所（`<Usecase>Behavior`） | `applicationMain/<base>/application/behaviors/<ドメイン>/` | **無いものだけを作る。あるものは、変えない** |
-| 試験の骨組み（`<Usecase>BehaviorTest`） | `applicationTest/<base>/application/behaviors/<ドメイン>/` | 同上 |
+| 振る舞いをつなぐクラス（`<Usecase>Delegate`） | `implementationGenerated/<base>/implementation/behaviors/<ドメイン>/` | 同上 |
+| 振る舞いの表（`BehaviorDelegates`） | `implementationGenerated/<base>/implementation/behaviors/` | 同上 |
+| 振る舞いを書く場所（`<Usecase>Behavior`） | `implementationMain/<base>/implementation/behaviors/<ドメイン>/` | **無いものだけを作る。あるものは、変えない** |
+| 試験の骨組み（`<Usecase>BehaviorTest`） | `implementationTest/<base>/implementation/behaviors/<ドメイン>/` | 同上 |
 
 - 道具が持つ層は、頭に `// 生成物。手で直さない（robustive scaffold で作り直す）。定義: <定義のファイル>` を書く。整形の検査（Spotless など）の対象から外す前提で、道具が決まった形で出す。骨組みは、google-java-format の形に寄せて出す（行の幅 100。UTF-16 の単位で数える）。
 - 生成のフォルダの中の、道具が作らないファイルは、`scaffold` が消す（前の形の `<Usecase>.java`、`<Usecase>Courses.java`、`<Usecase>BehaviorBase.java`、`FrontendOnlyDelegate.java`、`UsecaseAuthorization.java` も、これで消える）。生成のフォルダの外は、消さない。
