@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from "node:fs"
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { parseScenesSource } from "../src/read/scenes.js"
@@ -20,4 +20,19 @@ export function exampleUsecases(): UsecaseDef[] {
   return exampleFiles().flatMap(
     (f) => parseScenesSource(f, readFileSync(join(SCENES_DIR, f), "utf8")).usecases
   )
+}
+
+/**
+ * 写した見本のアプリ（examples/app-java など）の tsconfig の、道具の型への道（`"robustive-harness-ts": ["../../src/index.ts"]`）を、
+ * このリポジトリの src/index.ts への絶対の道にする（写した先からも、証拠の型 Evidence<…> の宣言に届くように。SPEC 8.7.1 節）
+ */
+export function linkTool(dir: string): void {
+  const path = join(dir, "tsconfig.json")
+  if (!existsSync(path)) return
+  const text = readFileSync(path, "utf8")
+  const next = text.replace(
+    /"robustive-harness-ts": \["[^"]*"\]/,
+    `"robustive-harness-ts": [${JSON.stringify(join(ROOT, "src", "index.ts"))}]`
+  )
+  if (next !== text) writeFileSync(path, next)
 }

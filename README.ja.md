@@ -642,10 +642,11 @@ export function todo(what: string): never {
 - 手で書く `<Usecase>Behavior` は、何も継ぎません。コンストラクタは `(Deps deps, Actor actor)` で、`public final` の欄 `endpoints`、`unauthorized`（入口のあるユースケースだけ）、`scenes`（バックエンドのシーンのあるユースケースだけ）は、その場で書くクラス（`new Scenes() {…}` など。シーンの名前はシナリオ全体で 1 つなので、basics と alternatives のシーンのメソッドを、`scenes` に並べます）なので、`deps`、`actor`、助けのメソッドを、じかに使えます。欄の初期化は、コンストラクタの本体より先に走るので、`deps` と `actor` は、メソッドの中で読みます。入口のメソッド（`endpoints` の欄）は、来た値の形を確かめて、同じ名前のシーンを作るだけです（`deps` も `actor` も使いません。名義を取る、データを引く、権限を確かめるのは、そのシーンの本体です。`rules/java.md` の決まり 9）。権限で断られたときの行き先のメソッドは、ゴールを返します（書かなければ null。行き先なし）。ゴールを返すのは、断られたのが、だれでもない人（サインインしていない人。`ActorKind.nobody`）のときだけで（たとえば、サインインを求めるゴール）、ほかの種別のアクターには null を返します（実行は、権限なしの失敗で終わります。HTTP なら 403。図には載せません。`rules/java.md` の決まり 11）。
 - 道具は、`BehaviorDelegates`（`<basePackage>.implementation.behaviors`）も作ります。`BehaviorDelegates.of(new BehaviorDelegates.Deps(…))` が、ユースケースごとの `<Usecase>Behavior.Deps` から、実行の仕組みの `DelegateMap` を組み立てます。そのため、手で書く振る舞いは、入れ子の型 `Deps` と、`(Deps, アクター)` を受ける public のコンストラクタを持ちます（骨組みの形のまま）。使い方は `delegateMap.requireAll(R.FACTORIES)`、`usecase.set(delegateMap.get(usecase)).interactedBy(actor)` です。`DelegateMap.builder()` で、手で組み立ててもかまいません。
 - 設定の `code.java.actorType`（プロダクトのアクターの型の、パッケージつきの名前。既定は、無し）を書くと、手書きのクラスが受けるアクターが、その型になります。振る舞いをつなぐクラスが、実行の仕組みの `Actor` を、その型に狭めてから、手書きのクラスを作ります（違う型のアクターなら `IllegalStateException`）。試験の骨組みは、初めの入口のメソッドを、アクターを null にして直に呼びます。名前がパッケージつきの型の名前の形でなければ、設定の誤り（2）です。書き足しても、もうある骨組みは書き換えないので、型は手で直します（コンパイルの誤りで分かります）。
+- **証拠の型**（`Evidence<…>`。権限を確かめた証拠の値）は、道具が持つ層の sealed な interface と、手書きのクラスの実装になります（手書きのクラスの骨組みは、無いときだけ作ります。[証拠の型](#証拠の型evidence)）。
 - Java に直せない型（`Date`、タプル、`unknown`、`T | undefined` など）と、Java の名前にならない名前は、全部を集めて、ファイルと行を言い、1 で終わります（Java は書きません）。
 - 定義に無いユースケースの骨組み（余り）と、生成物と同じ道の手書きのファイルは、言って 1 で終わります（消しません）。
 - Scenes のファイルを名指ししても、Java の側は、全部のユースケースで作ります（中立の形は 1 つなので）。その旨を 1 行で言います。
-- 標準出力は、見出しで分けます。`# frontend: TypeScript`（TypeScript の側。上と同じ形）、`# Usecase API Contract`（名指ししたときは `[INFO]: Java は、全部のユースケースで作る…` の行。中立の形の行は `[gen]` 初めて作った、`[rewrite]` 書き直した、`[exists]` 変わっていない。そのあとに、入口がまだ無いユースケースだけの木と、2 行の知らせ）、`# backend: Java`（ユースケースに属さないファイルの `(shared)`、ドメインとユースケースの木、消したファイルの `(deleted)`、数の行）です。Java の側も、変わらなかったファイル（生成物と、もうあった骨組み）を、`[exists]` で全部出します。ラベルは `[gen]` 書いた、`[exists]` 変わらなかった、`[delete]` 消した、`[scaffold]` 骨組みを作った、で、数の行 `[gen] <数>、[exists] <数>、[delete] <数>、[scaffold] <数>` は、出した行の数と合います（中立の形は数えません）。色（`[rewrite]` と `[delete]` は黄色、`[scaffold]` はシアン。数の行のラベルにも）とリンクの決まりは、TypeScript の側と同じです。
+- 標準出力は、見出しで分けます。`# frontend: TypeScript`（TypeScript の側。上と同じ形）、`# Usecase API Contract`（名指ししたときは `[INFO]: Java は、全部のユースケースで作る…` の行。中立の形の行は `[gen]` 初めて作った、`[rewrite]` 書き直した、`[exists]` 変わっていない。そのあとに、入口がまだ無いユースケースだけの木と、2 行の知らせ）、`# backend: Java`（ユースケースに属さないファイルの `(shared)`、ドメインとユースケースの木、消したファイルの `(deleted)`、数の行）です。Java の側も、変わらなかったファイル（生成物と、もうあった骨組み）を、`[exists]` で全部出します。ラベルは `[gen]` 書いた、`[exists]` 変わらなかった、`[delete]` 消した、`[scaffold]` 骨組みを作った、で、数の行 `[gen] <数>、[exists] <数>、[delete] <数>、[scaffold] <数>` は、出した行の数と合います（中立の形は数えません）。もうある、証拠の型の手書きのクラスに、足りない実装があれば、そのファイルの行の下に `[missing]` で、足す形を出し、数の行の終わりに `、[missing] <数>` を足します。色（`[rewrite]` と `[delete]` は黄色、`[scaffold]` はシアン。数の行のラベルにも）とリンクの決まりは、TypeScript の側と同じです。
 
 ```text
 # frontend: TypeScript
@@ -699,6 +700,7 @@ code: {
     basePackage: "prototype", // プロダクトのパッケージの根
     runtimePackage: "io.github.robustive", // 実行の仕組みのパッケージ
     domainGenerated: "java/domain/src/generated/java",
+    domainMain: "java/domain/src/main/java", // 証拠の型（Evidence<…>）の、手書きのクラス
     implementationGenerated: "java/implementation/src/generated/java",
     implementationMain: "java/implementation/src/main/java",
     implementationTest: "java/implementation/src/test/java",
@@ -714,6 +716,23 @@ code: {
 バックエンドが Java のとき、**`visualize`、`update`、`check` は、Java の振る舞いも読みます**（`code.java.implementationMain` の下）。読んだ線を、TypeScript から読んだ線に足し合わせます（[Java の振る舞い](#java-の振る舞い-バックエンドのシーンのつながり)）。
 
 小さな見本は [examples/app-java](examples/app-java/) にあります（中立の形、Java、図は、試験が、作り直した結果と 1 バイトずつ比べます。手で書く振る舞いのうち 2 つと、その試験を書き入れ（robustive-java と合わせて、Java のコンパイルが通り、試験は、実行の仕組み（`R.FACTORIES.usecaseFrom` と `DelegateMap`）を通して流します）、`ReturnBookBehavior` は骨組みのまま残しています）。細かい所は [docs/specifications/scaffold-java.md](docs/specifications/scaffold-java.md) にあります。
+
+### 証拠の型（`Evidence<…>`）
+
+権限を確かめた証拠の値（「この会員を確かめた」「このアカウントに書ける」）を、確かめた所だけが作れる型にできます。道具が出す型 `Evidence<名前, 項目>` で、名前つきの型に書きます。
+
+```ts
+import type { Evidence } from "robustive-harness-ts"
+
+export type AccountReadAccess = Evidence<"AccountRead", { readonly accountId: AccountId }>
+export type AccountWriteAccess = AccountReadAccess & Evidence<"AccountWrite"> // 書ける証拠は、読める証拠でもある
+```
+
+- 型だけです（実行時には、何も残りません）。ふつうの物の文字からは作れません（作る関数が `as` で作ります）。印は `&` で重なり、`AccountWriteAccess` は `AccountReadAccess` を求める所に渡せます（逆は、渡せません）。
+- **バックエンドが Java なら**、`scaffold` が、証拠の型ごとに、道具が持つ層の `sealed interface`（`<basePackage>.domain.models`。毎回、作り直す。項目ごとのメソッド、`extends` はじかの親、`permits` はじかの子と `<手書きのクラス>.<型>Value`）と、TypeScript のファイルの名前の、手書きのクラスの骨組み（`accountEvidence.ts` → `AccountEvidence`。`code.java.domainMain` の下。無いときだけ作る）を作ります。骨組みは、private のコンストラクタ、`static final class <型>Value implements <型>`（コンストラクタは private）、作る関数のガワ `public static <型> <型の頭を小文字に>Of()`（`NotImplementedYet` を投げる）です。作る関数の引数と中身は、プロダクトが書きます。証拠を作れるのは、このファイルの中だけです。決まりは [rules/java.md](rules/java.md) の決まり 12 と、[rules/typescript.md](rules/typescript.md) の決まり 14 にあります。
+- 項目を足すと、interface が変わり、古い手書きのクラスは、Java のコンパイルが止めます。証拠の型を足すと、`scaffold` が、足りない `<型>Value` を言います（`[missing]`）。手書きのクラスのファイルが無ければ、`check` が落とします。
+- **置けない所**: 入口の値（`<Usecase>Endpoints`）、入口のあるシーンの値（入口は、来た値の形のチェックだけなので、証拠を作れない）、フロントエンドのシーンと goals の値（フロントエンドへ渡る）。置くと、`証拠の型は、言語の境目を越える所に置けない` と、シーンと項目を言って止まります。置けるのは、入口の無いバックエンドのシーンの値と、指示です。
+- 道具が証拠と見るのは、`Evidence<…>` で書いた型だけです。自前の `unique symbol` の印は、`scaffold` が止まります（[困ったとき](#自前の-unique-symbol-の印でscaffold-が止まる)）。
 
 ### show、move、label、name、split、merge: 図を見る・直す
 
@@ -1168,6 +1187,12 @@ export class BorrowBookScenario extends Scenario<BorrowBookScenes, ResponseDirec
         }
       };
   ```
+
+### 自前の unique symbol の印で、scaffold が止まる
+
+バックエンドが Java のとき、`{ readonly accountId: AccountId } & { readonly [accountReadMark]: true }`（`declare const accountReadMark: unique symbol`）のような型があると、`scaffold` が `記号（symbol）の鍵の項目 [accountReadMark] は、Java に直せない。証拠の型は、robustive-harness-ts の Evidence<…> で書く（…）` と言って止まります。
+
+- **直し方**: 型を `Evidence<…>` で書き直します（`import type { Evidence } from "robustive-harness-ts"`。道具を依存に入れる）。`declare const …: unique symbol` の行は、消します。ほかの証拠に印を足す型（`AccountReadAccess & { readonly [accountWriteMark]: true }`）は、`AccountReadAccess & Evidence<"AccountWrite">` にします。そのあと、`scaffold` を流し直します（[証拠の型](#証拠の型evidence)）。
 
 ## まだ決まっていないこと
 

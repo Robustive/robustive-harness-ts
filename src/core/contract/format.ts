@@ -12,9 +12,10 @@
  * 書式の版。形を変えたら、上げる（Java を書く所は、知らない版を読まない）。robustive-java-poc の試作の版 3 から、
  * アクターの種別の `sceneName` を外し、言語をまたぐユースケースの `endpoints` に null（入口がまだ無い）を許した（版 4）。
  * 版 5 で、場所（`definedAt`）から行の番号を外し、シーンの `definedAt` を無くした。版 6 で、だれが始められるかを、
- * 権限の表（真偽）から、ユースケースごとの `authorizations`（定義の `static authorizations`。SPEC 4.12 節）に替えた
+ * 権限の表（真偽）から、ユースケースごとの `authorizations`（定義の `static authorizations`。SPEC 4.12 節）に替えた。版 7 で、
+ * 証拠の型（`evidences`。SPEC 8.7.1 節）を足した
  */
-export const FORMAT_VERSION = 6
+export const FORMAT_VERSION = 7
 
 export const COURSES = ["basics", "alternatives", "goals"] as const
 export type Course = (typeof COURSES)[number]
@@ -223,6 +224,21 @@ export interface ActorsEntry {
   readonly kinds: readonly ActorKindEntry[]
 }
 
+/**
+ * 証拠の型（道具の `Evidence<…>` で書いた、名前つきの型。SPEC 8.7.1 節）。項目は、同じ名前の `$defs` の物（親の項目も
+ * 含めた、全部の項目）
+ */
+export interface EvidenceEntry {
+  /** 手書きのクラスの名前（定義のファイルの名前から。`accountEvidence.ts` → `AccountEvidence`） */
+  readonly holder: string
+  /** 定義のファイル */
+  readonly definedAt: Location
+  /** 印の名前（`Evidence<"AccountRead">` の `AccountRead`）。文字の順 */
+  readonly marks: readonly string[]
+  /** じかの親（印の集まりを真に含む証拠の型のうち、いちばん近いもの）。名前の順 */
+  readonly extends: readonly string[]
+}
+
 export interface SceneContract {
   readonly formatVersion: typeof FORMAT_VERSION
   /** 定義（`requirements`）の順 */
@@ -230,6 +246,8 @@ export interface SceneContract {
   readonly directive: DirectiveEntry | null
   /** アクターの種別 */
   readonly actors: ActorsEntry
+  /** 証拠の型（名前 → 中身。書き出しは、名前の順） */
+  readonly evidences: Readonly<Record<string, EvidenceEntry>>
   /** 名前つきの型（モデル、素の型への別名、文字の共用体）。言語をまたぐ所から辿れるものだけ */
   readonly $defs: Readonly<Record<string, Schema>>
 }
@@ -370,6 +388,22 @@ export function serializeContract(contract: SceneContract): string {
             schema: canonicalSchema(contract.directive.schema)
           },
     actors: canonicalActors(contract.actors),
+    evidences: Object.fromEntries(
+      Object.keys(contract.evidences)
+        .sort(byCodeUnit)
+        .map((name) => {
+          const entry = contract.evidences[name] as EvidenceEntry
+          return [
+            name,
+            {
+              holder: entry.holder,
+              definedAt: canonicalLocation(entry.definedAt),
+              marks: [...entry.marks],
+              extends: [...entry.extends]
+            }
+          ]
+        })
+    ),
     $defs: Object.fromEntries(
       Object.keys(contract.$defs)
         .sort(byCodeUnit)
@@ -810,8 +844,8 @@ export function validateContract(value: unknown): string[] {
   if (!isRecord(value)) return ["根が物でない"]
   checkKeys(
     value,
-    ["formatVersion", "domains", "directive", "actors", "$defs"],
-    ["formatVersion", "domains", "directive", "actors", "$defs"],
+    ["formatVersion", "domains", "directive", "actors", "evidences", "$defs"],
+    ["formatVersion", "domains", "directive", "actors", "evidences", "$defs"],
     "根",
     problems
   )
@@ -843,6 +877,7 @@ export function validateContract(value: unknown): string[] {
     }
   }
   const kinds = checkActors(value.actors, problems)
+  checkEvidences(value.evidences, defs, problems)
   if (!Array.isArray(value.domains)) {
     problems.push("domains: 並びでない")
     return problems
@@ -891,6 +926,73 @@ function checkActors(value: unknown, problems: string[]): string[] {
     else kinds.push(kind.name)
   })
   return kinds
+}
+
+/**
+ * 証拠の型（`evidences`）: 名前 → `{ holder, definedAt, marks, extends }`。名前は、`$defs` の物を指す。印は、空でない、
+ * 文字の順の並び。親は、ほかの証拠の型で、その印の集まりを、真に含む
+ */
+function checkEvidences(value: unknown, defs: Record<string, unknown>, problems: string[]): void {
+  const at = "evidences"
+  if (!isRecord(value)) {
+    problems.push(`${at}: 物でない`)
+    return
+  }
+  const marksOf = new Map<string, readonly string[]>()
+  for (const [name, entry] of Object.entries(value)) {
+    const where = `${at}.${name}`
+    const target = defs[name]
+    if (!isRecord(target) || target.type !== "object") {
+      problems.push(`${where}: $defs に、同じ名前の物が無い`)
+    }
+    if (!isRecord(entry)) {
+      problems.push(`${where}: 物でない`)
+      continue
+    }
+    checkKeys(
+      entry,
+      ["holder", "definedAt", "marks", "extends"],
+      ["holder", "definedAt", "marks", "extends"],
+      where,
+      problems
+    )
+    if (!isString(entry.holder) || entry.holder === "") problems.push(`${where}.holder: 文字でない`)
+    checkLocation(entry.definedAt, `${where}.definedAt`, problems)
+    const marks = entry.marks
+    if (!Array.isArray(marks) || marks.length === 0 || !marks.every(isString)) {
+      problems.push(`${where}.marks: 空でない、文字の並びでない`)
+    } else {
+      const sorted = [...marks].sort(byCodeUnit)
+      if (new Set(marks).size !== marks.length || sorted.some((m, i) => m !== marks[i])) {
+        problems.push(`${where}.marks: 文字の順でないか、同じ印が 2 つある`)
+      }
+      marksOf.set(name, marks)
+    }
+    if (!Array.isArray(entry.extends) || !entry.extends.every(isString)) {
+      problems.push(`${where}.extends: 文字の並びでない`)
+    }
+  }
+  for (const [name, entry] of Object.entries(value)) {
+    if (!isRecord(entry) || !Array.isArray(entry.extends)) continue
+    const mine = marksOf.get(name)
+    const parents = entry.extends.filter(isString)
+    const sorted = [...parents].sort(byCodeUnit)
+    if (new Set(parents).size !== parents.length || sorted.some((p, i) => p !== parents[i])) {
+      problems.push(`${at}.${name}.extends: 名前の順でないか、同じ名前が 2 つある`)
+    }
+    for (const parent of parents) {
+      const theirs = marksOf.get(parent)
+      if (!(parent in value)) {
+        problems.push(`${at}.${name}.extends: 証拠の型でない ${parent}`)
+      } else if (
+        mine !== undefined &&
+        theirs !== undefined &&
+        !(theirs.length < mine.length && theirs.every((m) => mine.includes(m)))
+      ) {
+        problems.push(`${at}.${name}.extends: ${parent} の印を、真に含まない`)
+      }
+    }
+  }
 }
 
 /** 中立の形として読めない（問題の一覧を持つ） */

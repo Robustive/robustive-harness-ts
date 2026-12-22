@@ -1,5 +1,6 @@
 import { type Authorizations, Scenario, type Scenes, withValues } from "@lib/robustive"
-import type { Availability, BookId, Loan, MemberId } from "@domain/models/book"
+import type { Availability, BookId, Loan } from "@domain/models/book"
+import type { MemberReadAccess } from "@domain/models/memberEvidence"
 import type { ActorKind } from "@domain/actors"
 import type { ResponseDirective } from "@domain/usecases/directive"
 
@@ -18,7 +19,8 @@ export const BorrowBookScenes = {
     /** @next 貸し出し中の場合_フロントエンドは予約の順番を表示する */
     貸し出し中の場合_バックエンドは予約を受け付ける: withValues<{
       bookId: BookId
-      memberId: MemberId
+      /** 会員を確かめた証拠（記録のシーンで、アクターから引いて確かめたもの） */
+      member: MemberReadAccess
       availability: Availability
     }>()
   },

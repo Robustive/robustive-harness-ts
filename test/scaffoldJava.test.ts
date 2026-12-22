@@ -26,7 +26,7 @@ import { readJavaBehaviors } from "../src/core/javaBehavior.js"
 import { readScenesFile } from "../src/read/scenes.js"
 import { writeJava } from "../src/core/contract/javaWrite.js"
 import { packageNameProblem } from "../src/core/contract/names.js"
-import { ROOT } from "./helpers.js"
+import { linkTool, ROOT } from "./helpers.js"
 
 /** 見本のアプリ（フロントが TypeScript、バックエンドが Java） */
 const EXAMPLE = join(ROOT, "examples", "app-java")
@@ -46,6 +46,7 @@ function setup(): string {
       return !["contract", "java", "diagrams"].some((x) => rel === x || rel.startsWith(`${x}/`))
     }
   })
+  linkTool(d)
   return d
 }
 
@@ -105,6 +106,10 @@ const shown = (d: string, p: string): string => relative(process.cwd(), join(d, 
  * ものを書き換えないので、空から作った骨組みとは違う。比べるときは除き、骨組みがあることだけを見る（道 → 骨組みの印）
  */
 const WRITTEN: readonly (readonly [string, string])[] = [
+  [
+    "java/domain/src/main/java/example/library/domain/models/MemberEvidence.java",
+    "throw new NotImplementedYet("
+  ],
   [
     "java/implementation/src/main/java/example/library/implementation/behaviors/lending/BorrowBookBehavior.java",
     "throw new NotImplementedYet("
@@ -657,6 +662,7 @@ describe("シーンが動く側（名前の主語。SPEC 8.7 節）", () => {
 const TARGET = {
   layout: {
     domainGenerated: "g/domain",
+    domainMain: "dmain",
     implementationGenerated: "g/implementation",
     implementationMain: "main",
     implementationTest: "test"
@@ -830,7 +836,7 @@ describe("振る舞いをつなぐクラス <Usecase>Delegate（scaffold-java.md
         "",
         "    /** alternatives: 貸し出し中の場合_バックエンドは予約を受け付ける */",
         "    Context<BorrowBook, ResponseDirective> 貸し出し中の場合_バックエンドは予約を受け付ける(",
-        "        BookId bookId, MemberId memberId, Availability availability) throws Exception;",
+        "        BookId bookId, MemberReadAccess member, Availability availability) throws Exception;",
         "  }"
       ].join("\n")
     )
@@ -979,7 +985,7 @@ describe("振る舞いをつなぐクラス <Usecase>Delegate（scaffold-java.md
     const at = { file: "src/twin.ts" }
     return parseContract(
       JSON.stringify({
-        formatVersion: 6,
+        formatVersion: FORMAT_VERSION,
         domains: [
           {
             name: "alpha",
@@ -1024,6 +1030,7 @@ describe("振る舞いをつなぐクラス <Usecase>Delegate（scaffold-java.md
           schema: object({ message: { type: "string" } })
         },
         actors: { kinds: [{ name: "member" }] },
+        evidences: {},
         $defs: {}
       })
     )
@@ -1051,7 +1058,7 @@ describe("項目の無いバックエンドのシーン（record <シーン>()�
     const at = { file: "src/ping.ts" }
     return parseContract(
       JSON.stringify({
-        formatVersion: 6,
+        formatVersion: FORMAT_VERSION,
         domains: [
           {
             name: "alpha",
@@ -1091,6 +1098,7 @@ describe("項目の無いバックエンドのシーン（record <シーン>()�
           schema: object({ message: { type: "string" } })
         },
         actors: { kinds: [{ name: "member" }] },
+        evidences: {},
         $defs: {}
       })
     )
@@ -1468,6 +1476,9 @@ describe("上書きは持ち主で分ける（道具が持つ層は毎回、手�
         shared("models/BookId.java"),
         shared("models/Loan.java"),
         shared("models/MemberId.java"),
+        // 証拠の型の interface（道具が持つ層）と、手書きのクラス（骨組み。SPEC 8.7.1 節）
+        shared("models/MemberReadAccess.java"),
+        `      [exists]: ${shown(d, "java/domain/src/main/java/example/library/domain/models/MemberEvidence.java")}`,
         shared("actors/ActorKind.java"),
         shared("usecases/UsecaseCatalog.java"),
         // 振る舞いの表（道具が持つ層。registration-tables.md の 6 節）
@@ -1486,7 +1497,7 @@ describe("上書きは持ち主で分ける（道具が持つ層は毎回、手�
         `      [delete]: ${shown(d, `${GEN_DOMAIN}/usecases/old/Old.java`)}`,
         "",
         // 数えるのは Java のファイルだけ（中立の形は数えない）。[exists] は、出した [exists] の行の数
-        "[gen] 1、[exists] 22、[delete] 1、[scaffold] 1",
+        "[gen] 1、[exists] 24、[delete] 1、[scaffold] 1",
         // 骨組みを作ったので、出力の終わりに、空行を 1 つ置いて、整形の案内（2 行めは、[INFO]: のあとに揃える）
         "",
         "[INFO]: You may reformat the generated code with your project's formatter (e.g. Prettier). This is optional.",
@@ -1520,7 +1531,7 @@ describe("上書きは持ち主で分ける（道具が持つ層は毎回、手�
     )
     // 数の行のラベルにも、同じ色
     expect(out).toContain(
-      `\n${paint("32", "[gen]")} 1、${paint("90", "[exists]")} 22、${paint("33", "[delete]")} 1、${paint("36", "[scaffold]")} 1\n`
+      `\n${paint("32", "[gen]")} 1、${paint("90", "[exists]")} 24、${paint("33", "[delete]")} 1、${paint("36", "[scaffold]")} 1\n`
     )
     expect(link(shown(d, "contract/scenes.json"))).toContain(
       `file://${resolve(d, "contract/scenes.json")}`
@@ -1669,7 +1680,7 @@ describe("robustive check（バックエンドが Java）", () => {
   })
 })
 
-describe("中立の形（書式の版 6）", () => {
+describe("中立の形（書式の版 7）", () => {
   const example = (): SceneContract =>
     parseContract(readFileSync(join(EXAMPLE, "contract/scenes.json"), "utf8"))
 
@@ -1682,7 +1693,7 @@ describe("中立の形（書式の版 6）", () => {
   it("読めない形は、問題の一覧を持って止まる", () => {
     const value = JSON.parse(readFileSync(join(EXAMPLE, "contract/scenes.json"), "utf8"))
     expect(validateContract({ ...value, formatVersion: 5 })).toContain(
-      "formatVersion: 6 でない（この道具が読める版は 6）"
+      `formatVersion: ${FORMAT_VERSION} でない（この道具が読める版は ${FORMAT_VERSION}）`
     )
     // 版 4 の形（場所に行の番号、シーンに場所）は、読まない
     const lined = structuredClone(value)
@@ -1883,6 +1894,7 @@ describe("ユースケースが 0 件・1 件でも、Java の構文が欠けな
   const target = {
     layout: {
       domainGenerated: "g/domain",
+      domainMain: "dmain",
       implementationGenerated: "g/implementation",
       implementationMain: "main",
       implementationTest: "test"
@@ -1983,6 +1995,7 @@ describe("ユースケースが 0 件・1 件でも、Java の構文が欠けな
     balanced(
       only([], (c) => {
         c.directive = null
+        c.evidences = {}
         c.$defs = {}
       })
     )

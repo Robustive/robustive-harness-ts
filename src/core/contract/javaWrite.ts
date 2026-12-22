@@ -44,6 +44,8 @@ import { fieldNameProblem } from "./names.js"
 export interface JavaLayout {
   /** domain の生成物（シーンの型、始めてよいかを確かめる関数、`R`、指示、名前つきの型、アクターの種別、ユースケースの一覧） */
   readonly domainGenerated: string
+  /** domain の手で書く所（証拠の型の、手書きのクラスの骨組み。SPEC 8.7.1 節） */
+  readonly domainMain: string
   /** implementation の生成物（`<Usecase>Delegate`、`BehaviorDelegates`） */
   readonly implementationGenerated: string
   /** implementation の手で書く所（骨組みの `<Usecase>Behavior`） */
@@ -119,6 +121,11 @@ export interface GeneratedFile {
    * `(shared)`。scaffold-java.md の 4.3）
    */
   readonly usecase: { readonly domain: string; readonly name: string } | null
+  /**
+   * 骨組みが、持っているはずのクラス（証拠の型の手書きのクラスの、`<型>Value`。SPEC 8.7.1 節）。もうある骨組みに無ければ、
+   * scaffold が、足りない実装として言う。shell は、足すときの形（言う文に、そのまま出す）
+   */
+  readonly requiredClasses?: readonly { readonly name: string; readonly shell: readonly string[] }[]
 }
 
 /** 書き手の中の、1 つのファイル（どのユースケースのものかは、writeJava が付ける） */
@@ -856,6 +863,8 @@ function writeModels(
 ): FileBody[] {
   const files: FileBody[] = []
   for (const [name, schema] of Object.entries(contract.$defs)) {
+    // 証拠の型は、sealed な interface にする（writeEvidences）
+    if (name in contract.evidences) continue
     const where = `$defs.${name}`
     const shape = defShape(schema)
     let decl: Decl
@@ -894,6 +903,236 @@ function writeModels(
     })
   }
   return files
+}
+
+// ---- 証拠の型（SPEC 8.7.1 節。scaffold-java.md の 6.7） ----
+
+/** 証拠の型の実装のクラスの名前（手書きのクラスの中の、入れ子のクラス） */
+const evidenceValueClass = (name: string): string => `${name}Value`
+/** 証拠の型を作る関数の名前（型の名前の頭を小文字に） */
+const evidenceFactory = (name: string): string =>
+  `${name.charAt(0).toLowerCase()}${name.slice(1)}Of`
+
+/** sealed な interface の頭（`public sealed interface 名前 extends … permits … {`）。収まらなければ、extends と permits の前で折る */
+function sealedInterfaceHeader(
+  name: string,
+  parents: readonly string[],
+  permits: readonly string[],
+  open: string
+): string[] {
+  const head = `public sealed interface ${name}`
+  const extendsText = parents.length === 0 ? "" : `extends ${parents.join(", ")}`
+  const permitsText = `permits ${permits.join(", ")} ${open}`
+  const one = [head, extendsText, permitsText].filter((t) => t !== "").join(" ")
+  if (one.length <= MAX_WIDTH) return [one]
+  const first = extendsText === "" ? head : `${head} ${extendsText}`
+  if (first.length <= MAX_WIDTH) return [first, `    ${permitsText}`]
+  return [head, `    ${extendsText}`, `    ${permitsText}`]
+}
+
+/**
+ * 証拠の型（中立の形の `evidences`）から、道具が持つ層の sealed な interface（毎回）と、手書きのクラスの骨組み（無いときだけ）
+ * を作る。interface は、親に無い項目ごとのメソッドを持ち、親を extends し、じかの子と、手書きのクラスの `<型>Value` を
+ * permits する。手書きのクラスは、private のコンストラクタと、証拠の型ごとの、作る関数のガワと、実装（final のクラス。
+ * コンストラクタは private。項目は、親の項目も含めて全部）
+ */
+function writeEvidences(
+  contract: SceneContract,
+  builder: TypeBuilder,
+  problems: Problems,
+  pkgs: Packages,
+  contractFile: string
+): { readonly interfaces: FileBody[]; readonly holders: FileBody[] } {
+  const evidences = contract.evidences
+  const names = Object.keys(evidences).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+  const objectOf = (name: string): ObjectSchema =>
+    (contract.$defs[name] as ObjectSchema | undefined) ?? {
+      type: "object",
+      properties: {},
+      required: [],
+      additionalProperties: false
+    }
+  /** 親を、近い順に（自分は含めない。同じものは 1 度だけ） */
+  const ancestorsOf = (name: string): string[] => {
+    const out: string[] = []
+    const queue = [...(evidences[name]?.extends ?? [])]
+    while (queue.length > 0) {
+      const next = queue.shift() as string
+      if (out.includes(next)) continue
+      out.push(next)
+      queue.push(...(evidences[next]?.extends ?? []))
+    }
+    return out
+  }
+  /** 証拠の型ごとの、自分で持つ項目（親の項目を除く）の宣言 */
+  const own = new Map<string, Extract<Decl, { kind: "record" }>>()
+  for (const name of names) {
+    const where = `証拠の型 ${name}`
+    const schema = objectOf(name)
+    const inherited = new Set(
+      (evidences[name]?.extends ?? []).flatMap((parent) => Object.keys(objectOf(parent).properties))
+    )
+    const ownSchema: ObjectSchema = {
+      type: "object",
+      properties: Object.fromEntries(
+        Object.entries(schema.properties).filter(([key]) => !inherited.has(key))
+      ),
+      required: schema.required.filter((key) => !inherited.has(key)),
+      additionalProperties: false
+    }
+    own.set(
+      name,
+      builder.record(name, ownSchema, [name], [name], [], descriptionOf(schema), where) as Extract<
+        Decl,
+        { kind: "record" }
+      >
+    )
+  }
+  /** 項目の宣言（自分か、親の、持っているもの） */
+  const fieldOf = (name: string, key: string): Field | undefined => {
+    for (const owner of [name, ...ancestorsOf(name)]) {
+      const found = own.get(owner)?.fields.find((field) => field.name === key)
+      if (found) return found
+    }
+    return undefined
+  }
+
+  const interfaces: FileBody[] = []
+  for (const name of names) {
+    const entry = evidences[name]
+    if (entry === undefined) continue
+    const decl = own.get(name) as Extract<Decl, { kind: "record" }>
+    const children = names.filter((other) => evidences[other]?.extends.includes(name))
+    const permits = [...children, `${entry.holder}.${evidenceValueClass(name)}`]
+    const fqn = `${pkgs.models}.${name}`
+    const imports = new Imports(pkgs.models, declaredNames([decl]), fqn)
+    const body: string[] = []
+    decl.nested.forEach((nested) => {
+      if (body.length > 0) body.push("")
+      body.push(...renderDecl(nested, "  ", true, imports, pkgs))
+    })
+    decl.fields.forEach((field, i) => {
+      const doc =
+        field.description === undefined ? [] : javadoc("  ", docText(field.description).split("\n"))
+      if (body.length > 0 && (doc.length > 0 || i === 0)) body.push("")
+      body.push(
+        ...doc,
+        `  ${renderType(field.type, field.nullable, imports, pkgs)} ${field.name}();`
+      )
+    })
+    const lines = [
+      ...javadoc("", decl.description ? docText(decl.description).split("\n") : []),
+      ...sealedInterfaceHeader(name, entry.extends, permits, body.length === 0 ? "{}" : "{")
+    ]
+    if (body.length > 0) lines.push(...body, "}")
+    interfaces.push({
+      path: `${asPath(pkgs.models)}/${name}.java`,
+      content: javaFile(
+        generatedHead(`${contractFile}（evidences.${name}）`),
+        pkgs.models,
+        imports.lines(),
+        lines
+      ),
+      kind: "type"
+    })
+  }
+
+  // 手書きのクラス（ファイルごとに 1 つ。中の並びは、証拠の型の名前の順）
+  const holders: FileBody[] = []
+  const holderNames = [...new Set(names.map((name) => evidences[name]?.holder ?? ""))].sort()
+  for (const holder of holderNames) {
+    const members = names.filter((name) => evidences[name]?.holder === holder)
+    const file = evidences[members[0] as string]?.definedAt.file ?? ""
+    if (holder in contract.$defs) {
+      problems.add(
+        `証拠の型の手書きのクラス ${holder}`,
+        "名前つきの型と、同じ名前（同じパッケージに、2 つのクラスになる）"
+      )
+    }
+    for (const name of members) {
+      const value = evidenceValueClass(name)
+      if (value in contract.$defs || value === holder) {
+        problems.add(`証拠の型 ${name}`, `実装のクラスの名前 ${value} が、ほかの型の名前と重なる`)
+      }
+    }
+    const fqn = `${pkgs.models}.${holder}`
+    const imports = new Imports(
+      pkgs.models,
+      new Set([holder, ...members.map(evidenceValueClass)]),
+      fqn
+    )
+    const notImplemented = imports.use(pkgs.rt(JAVA_NOT_IMPLEMENTED))
+    const required: { name: string; shell: string[] }[] = []
+    const lines: string[] = [
+      ...javadoc("", [
+        `証拠の型（${docText(file)}）の、実装と、作る関数（手で書く所。骨組みから書き始める）。`,
+        "",
+        "<p>作る関数の引数と中身は、プロダクトが書く。証拠を作れるのは、このファイルの中だけ（証拠の interface は",
+        "{@code permits} で、実装は private のコンストラクタで、絞る）。証拠は、権限を確かめた所で作り、入口では作らない。"
+      ]),
+      `public final class ${holder} {`,
+      "",
+      `  private ${holder}() {}`
+    ]
+    for (const name of members) {
+      const value = evidenceValueClass(name)
+      const keys = Object.keys(objectOf(name).properties)
+      const fields = keys.flatMap((key) => {
+        const field = fieldOf(name, key)
+        return field === undefined
+          ? []
+          : [{ name: key, type: renderType(field.type, field.nullable, imports, pkgs) }]
+      })
+      lines.push(
+        "",
+        `  /** {@link ${name}} を作る（引数と中身は、プロダクトが書く。権限を確かめた所から呼ぶ） */`,
+        `  public static ${name} ${evidenceFactory(name)}() {`,
+        ...wrapCall(
+          "    ",
+          `throw new ${notImplemented}`,
+          [javaString(`${holder}.${evidenceFactory(name)}`)],
+          ";"
+        ),
+        "  }"
+      )
+      const shell: string[] = [
+        `/** {@link ${name}} の実装（作れるのは、このファイルの中だけ。コンストラクタは private のまま） */`,
+        `static final class ${value} implements ${name} {`
+      ]
+      if (fields.length > 0) {
+        shell.push(...fields.map((f) => `  private final ${f.type} ${f.name};`), "")
+      }
+      const params = fields.map((f) => `${f.type} ${f.name}`).join(", ")
+      if (fields.length === 0) shell.push(`  private ${value}() {}`)
+      else {
+        shell.push(
+          ...methodHeader("  ", `private ${value}`, params, ""),
+          ...fields.map((f) => `    this.${f.name} = ${f.name};`),
+          "  }"
+        )
+      }
+      for (const f of fields) {
+        shell.push(
+          "",
+          "  @Override",
+          `  public ${f.type} ${f.name}() {`,
+          `    return ${f.name};`,
+          "  }"
+        )
+      }
+      shell.push("}")
+      lines.push("", ...shell.map((line) => (line === "" ? "" : `  ${line}`)))
+      required.push({ name: value, shell })
+    }
+    lines.push("}")
+    holders.push({
+      path: `${asPath(pkgs.models)}/${holder}.java`,
+      content: javaFile([], pkgs.models, imports.lines(), lines),
+      kind: "skeleton",
+      requiredClasses: required
+    })
+  }
+  return { interfaces, holders }
 }
 
 /** アクターの種別（`ActorKind`。scaffold-java.md の 6.2）。定数は、中立の形の `actors.kinds`（定義の鍵のまま） */
@@ -2240,6 +2479,9 @@ export function writeJava(
   for (const file of writeModels(contract, builder, problems, pkgs, contractFile)) {
     add(layout.domainGenerated, file)
   }
+  const evidenceFiles = writeEvidences(contract, builder, problems, pkgs, contractFile)
+  for (const file of evidenceFiles.interfaces) add(layout.domainGenerated, file)
+  for (const file of evidenceFiles.holders) add(layout.domainMain, file)
   add(layout.domainGenerated, writeActors(contract, pkgs, contractFile))
   add(layout.domainGenerated, writeCatalog(contract, pkgs, contractFile))
   if (directiveName !== undefined) {

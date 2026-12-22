@@ -1,0 +1,540 @@
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync
+} from "node:fs"
+import { tmpdir } from "node:os"
+import { join, relative } from "node:path"
+import { afterAll, describe, expect, it } from "vitest"
+import { run, type Io } from "../src/command.js"
+import {
+  FORMAT_VERSION,
+  parseContract,
+  validateContract,
+  type SceneContract
+} from "../src/core/contract/format.js"
+import { declaredJavaClasses } from "../src/core/contract/javaTokens.js"
+import { writeJava } from "../src/core/contract/javaWrite.js"
+import { evidenceHolderName } from "../src/read/contract/read.js"
+import { linkTool, ROOT } from "./helpers.js"
+
+/**
+ * 証拠の型（`Evidence<…>`。SPEC 8.7.1 節。decisions/044）: 中立の形の読み手、中立の形、Java の書き手、scaffold と check。
+ * 見本のアプリ（examples/app-java。src/domain/models/memberEvidence.ts に MemberReadAccess）を写して流す
+ */
+
+const EXAMPLE = join(ROOT, "examples", "app-java")
+const dir = mkdtempSync(join(tmpdir(), "robustive-evidence-"))
+afterAll(() => rmSync(dir, { recursive: true, force: true }))
+let count = 0
+
+const EVIDENCE_TS = "src/domain/models/memberEvidence.ts"
+const BORROW_TS = "src/domain/usecases/lending/borrowBook.ts"
+const BORROW_BEHAVIOR_TS = "src/implementation/shared/behaviors/lending/borrowBook.behavior.ts"
+const MODELS = "java/domain/src/generated/java/example/library/domain/models"
+const HOLDER = "java/domain/src/main/java/example/library/domain/models/MemberEvidence.java"
+
+/** 見本の定義と TypeScript を写す（中立の形、Java、図は写さない） */
+function setup(): string {
+  const d = join(dir, `case${++count}`)
+  cpSync(EXAMPLE, d, {
+    recursive: true,
+    filter: (src) => {
+      const rel = relative(EXAMPLE, src)
+      return !["contract", "java", "diagrams"].some((x) => rel === x || rel.startsWith(`${x}/`))
+    }
+  })
+  linkTool(d)
+  return d
+}
+
+function write(path: string, text: string): void {
+  mkdirSync(join(path, ".."), { recursive: true })
+  writeFileSync(path, text)
+}
+
+function edit(path: string, from: string | RegExp, to: string): void {
+  const text = readFileSync(path, "utf8")
+  const next = text.replace(from, to)
+  if (next === text) throw new Error(`置き換える所が無い: ${String(from)}`)
+  writeFileSync(path, next)
+}
+
+function runIn(d: string, args: readonly string[]) {
+  const stdout: string[] = []
+  const stderr: string[] = []
+  const io: Io = {
+    stdout: (t) => stdout.push(t),
+    stderr: (t) => stderr.push(t),
+    now: () => "2026-12-22 00:00 +09:00",
+    git: () => null,
+    cwd: () => d
+  }
+  const code = run(args, io)
+  return { code, out: stdout.join(""), err: stderr.join("") }
+}
+
+const scaffold = (d: string) => runIn(d, ["scaffold"])
+const contractOf = (d: string): SceneContract =>
+  parseContract(readFileSync(join(d, "contract/scenes.json"), "utf8"))
+const read = (d: string, p: string): string => readFileSync(join(d, p), "utf8")
+
+/** 証拠の型のファイルを、書き直す（見本の MemberReadAccess に、親子と、項目の無いものを足す） */
+const HIERARCHY = `import type { Evidence } from "robustive-harness-ts"
+import type { MemberId } from "@domain/models/book"
+
+export type MemberReadAccess = Evidence<"MemberRead", { readonly memberId: MemberId }>
+/** 書ける証拠は、読める証拠でもある */
+export type MemberWriteAccess = MemberReadAccess &
+  Evidence<"MemberWrite", { readonly note?: string; readonly tags: readonly { readonly label: string }[] }>
+export type Admin = Evidence<"Admin">
+export type Super = MemberWriteAccess & Admin & Evidence<"Super">
+`
+
+/** 予約のシーンの証拠の項目の型を、替える */
+function useEvidence(d: string, type: string): void {
+  edit(join(d, BORROW_TS), "member: MemberReadAccess", `member: ${type}`)
+  edit(join(d, BORROW_TS), "import type { MemberReadAccess } from", `import type { ${type} } from`)
+}
+
+describe("中立の形の読み手（証拠の型。SPEC 8.7.1 節）", () => {
+  it("見本: Evidence<…> で書いた名前つきの型を、証拠の型として読む（印の項目は除く。手書きのクラスは、ファイルの名前から）", () => {
+    const d = setup()
+    const r = scaffold(d)
+    expect(r.err).toBe("")
+    expect(r.code).toBe(0)
+    const contract = contractOf(d)
+    expect(contract.formatVersion).toBe(FORMAT_VERSION)
+    expect(contract.evidences).toEqual({
+      MemberReadAccess: {
+        holder: "MemberEvidence",
+        definedAt: { file: EVIDENCE_TS },
+        marks: ["MemberRead"],
+        extends: []
+      }
+    })
+    expect(contract.$defs.MemberReadAccess).toMatchObject({
+      type: "object",
+      properties: { memberId: { $ref: "#/$defs/MemberId" } },
+      required: ["memberId"]
+    })
+    // 置ける所: 入口の無いバックエンドのシーンの値
+    const lending = contract.domains.find((x) => x.name === "lending")
+    const borrow = lending?.usecases.find((u) => u.name === "borrowBook")
+    expect(JSON.stringify(borrow)).toContain('"member":{"$ref":"#/$defs/MemberReadAccess"')
+  })
+
+  it("含む関係: 印の集まりが真に含むもののうち、じかの親を extends にする。交わりに書いた親も読む。項目の無い証拠も載る", () => {
+    const d = setup()
+    write(join(d, EVIDENCE_TS), HIERARCHY)
+    useEvidence(d, "Super")
+    const r = scaffold(d)
+    expect(r.err).toBe("")
+    expect(r.code).toBe(0)
+    const { evidences, $defs } = contractOf(d)
+    expect(Object.keys(evidences)).toEqual([
+      "Admin",
+      "MemberReadAccess",
+      "MemberWriteAccess",
+      "Super"
+    ])
+    expect(evidences.MemberWriteAccess).toMatchObject({
+      marks: ["MemberRead", "MemberWrite"],
+      extends: ["MemberReadAccess"]
+    })
+    expect(evidences.Super).toMatchObject({
+      marks: ["Admin", "MemberRead", "MemberWrite", "Super"],
+      extends: ["Admin", "MemberWriteAccess"]
+    })
+    // 項目の無い証拠も、名前で指す（その場に置かない）
+    expect($defs.Admin).toEqual({
+      type: "object",
+      properties: {},
+      required: [],
+      additionalProperties: false
+    })
+    // 子の項目は、親の項目を含めた全部
+    expect(Object.keys(($defs.Super as { properties: object }).properties)).toEqual([
+      "memberId",
+      "note",
+      "tags"
+    ])
+  })
+
+  it("置けない所（入口の値、入口のあるシーン、フロントエンドのシーン、goals。項目の奥も）は、どのシーンの、どの項目かを言って 1", () => {
+    const d = setup()
+    const borrow = join(d, BORROW_TS)
+    edit(
+      borrow,
+      "ユーザは本を借りる: withValues<{ bookId: BookId }>(),",
+      "ユーザは本を借りる: withValues<{ bookId: BookId; who: MemberReadAccess }>(),"
+    )
+    edit(
+      borrow,
+      "バックエンドは貸し出しを記録する: withValues<{ bookId: BookId }>()",
+      "バックエンドは貸し出しを記録する: withValues<{ bookId: BookId; detail: { list: MemberReadAccess[] } }>()"
+    )
+    edit(
+      borrow,
+      "フロントエンドは貸し出しを表示する: withValues<{ loan: Loan }>(),",
+      "フロントエンドは貸し出しを表示する: withValues<{ loan: Loan; holder: Holder }>(),"
+    )
+    edit(
+      borrow,
+      "export const BorrowBookScenes",
+      "type Holder = { access: MemberReadAccess | null }\nexport const BorrowBookScenes"
+    )
+    const behavior = join(d, BORROW_BEHAVIOR_TS)
+    edit(
+      behavior,
+      "      bookId: string\n",
+      "      bookId: string\n      access: MemberReadAccess\n"
+    )
+    edit(behavior, /^/, 'import type { MemberReadAccess } from "@domain/models/memberEvidence"\n')
+    const r = scaffold(d)
+    expect(r.code).toBe(1)
+    expect(existsSync(join(d, "contract/scenes.json"))).toBe(false)
+    const head = "証拠の型は、言語の境目を越える所に置けない（MemberReadAccess。"
+    const tail =
+      "）。証拠は、入口の無いバックエンドのシーンの値か、指示に置く（権限を確かめた所で作る。SPEC 8.7.1 節）"
+    expect(r.err).toContain("誤り: Java に直せない型か、名前の問題がある（4 件）:\n")
+    expect(r.err).toContain(
+      `${head}フロントエンドのシーンの値${tail} — lending.borrowBook.basics.ユーザは本を借りる（項目 who）\n`
+    )
+    expect(r.err).toContain(
+      `${head}入口のあるシーンの値（入口は、来た値の形のチェックだけ。証拠は、作れない）${tail} — lending.borrowBook.basics.バックエンドは貸し出しを記録する（項目 detail.list[]）\n`
+    )
+    expect(r.err).toContain(
+      `${head}goals の値は、フロントエンドへ渡る${tail} — lending.borrowBook.goals.フロントエンドは貸し出しを表示する（項目 holder.access）\n`
+    )
+    expect(r.err).toContain(
+      `${BORROW_BEHAVIOR_TS}:14: ${head}入口の値（外から来る値）${tail} — lending.borrowBook.endpoints.バックエンドは貸し出しを記録する（項目 access）\n`
+    )
+  })
+
+  it("指示には、置ける", () => {
+    const d = setup()
+    edit(
+      join(d, "src/domain/usecases/directive.ts"),
+      /^/,
+      'import type { MemberReadAccess } from "@domain/models/memberEvidence"\n'
+    )
+    edit(
+      join(d, "src/domain/usecases/directive.ts"),
+      "startSession: { memberId: MemberId }",
+      "startSession: { memberId: MemberId; access: MemberReadAccess }"
+    )
+    const r = scaffold(d)
+    expect(r.err).toBe("")
+    expect(r.code).toBe(0)
+  })
+
+  it("自前の unique symbol の印は、今までどおり止まり、直し方（Evidence<…> で書く）を言う。名前を付けない Evidence<…> は、使う所で言う", () => {
+    const d = setup()
+    write(
+      join(d, EVIDENCE_TS),
+      `import type { MemberId } from "@domain/models/book"
+import type { Evidence } from "robustive-harness-ts"
+
+declare const memberReadMark: unique symbol
+export type MemberReadAccess = { readonly memberId: MemberId } & { readonly [memberReadMark]: true }
+export type Inline = { readonly x: Evidence<"X", { readonly a: string }> }
+`
+    )
+    edit(join(d, BORROW_TS), "member: MemberReadAccess", "member: MemberReadAccess; inline: Inline")
+    edit(
+      join(d, BORROW_TS),
+      "import type { MemberReadAccess } from",
+      "import type { Inline, MemberReadAccess } from"
+    )
+    const r = scaffold(d)
+    expect(r.code).toBe(1)
+    expect(r.err).toContain(
+      `  ${EVIDENCE_TS}:5: 記号（symbol）の鍵の項目 [memberReadMark] は、Java に直せない。証拠の型は、robustive-harness-ts の Evidence<…> で書く（import type { Evidence } from "robustive-harness-ts"。export type X = Evidence<"<印の名前>", { <項目> }>。SPEC 8.7.1 節） — 名前つきの型 MemberReadAccess`
+    )
+    expect(r.err).toContain(
+      `  ${EVIDENCE_TS}:6: 証拠の型（Evidence<…>）を、名前を付けずに書いている（項目 [evidenceMark]）。`
+    )
+    // 道具の中の道を、言わない
+    expect(r.err).not.toContain("evidence.ts:")
+  })
+
+  it("同じ印の集まりの証拠の型、型と同じ名前の手書きのクラス、ファイルの名前が同じ別のファイルは、誤り", () => {
+    const d = setup()
+    renameSync(join(d, EVIDENCE_TS), join(d, "src/domain/models/memberReadAccess.ts"))
+    write(
+      join(d, "src/domain/models/memberReadAccess.ts"),
+      `import type { MemberId } from "@domain/models/book"
+import type { Evidence } from "robustive-harness-ts"
+export type MemberReadAccess = Evidence<"MemberRead", { readonly memberId: MemberId }>
+export type Twin = Evidence<"MemberRead">
+export type Holder = { readonly twin: Twin }
+`
+    )
+    edit(join(d, BORROW_TS), "@domain/models/memberEvidence", "@domain/models/memberReadAccess")
+    edit(join(d, BORROW_TS), "member: MemberReadAccess", "member: MemberReadAccess; h: Holder")
+    edit(
+      join(d, BORROW_TS),
+      "import type { MemberReadAccess } from",
+      "import type { Holder, MemberReadAccess } from"
+    )
+    const r = scaffold(d)
+    expect(r.code).toBe(1)
+    expect(r.err).toContain(
+      "名前つきの型 MemberReadAccess が、証拠の型の手書きのクラス（src/domain/models/memberReadAccess.ts から）と、同じ名前（型か、ファイルの名前を書き分ける）"
+    )
+    expect(r.err).toContain(
+      "証拠の型 MemberReadAccess と、印の集まりが同じ（MemberRead）。印の名前を書き分ける — 名前つきの型 Twin"
+    )
+  })
+
+  it("手書きのクラスの名前は、ファイルの名前のパスカルケース", () => {
+    expect(evidenceHolderName("src/domain/models/accountEvidence.ts")).toBe("AccountEvidence")
+    expect(evidenceHolderName("chat-master-run_evidence.ts")).toBe("ChatMasterRunEvidence")
+  })
+})
+
+describe("中立の形（evidences）", () => {
+  const example = (): Record<string, unknown> =>
+    JSON.parse(readFileSync(join(EXAMPLE, "contract/scenes.json"), "utf8")) as Record<
+      string,
+      unknown
+    >
+
+  it("名前は $defs の物を指す。印は文字の順。親は、印を真に含む証拠の型", () => {
+    const value = example()
+    expect(validateContract(value)).toEqual([])
+    const broken = structuredClone(value) as {
+      evidences: Record<string, Record<string, unknown>>
+    }
+    broken.evidences.Ghost = {
+      holder: "X",
+      definedAt: { file: "x.ts" },
+      marks: ["B", "A"],
+      extends: ["MemberReadAccess"]
+    }
+    const problems = validateContract(broken)
+    expect(problems).toContain("evidences.Ghost: $defs に、同じ名前の物が無い")
+    expect(problems).toContain("evidences.Ghost.marks: 文字の順でないか、同じ印が 2 つある")
+    expect(problems).toContain("evidences.Ghost.extends: MemberReadAccess の印を、真に含まない")
+    const without = structuredClone(value)
+    delete without.evidences
+    expect(validateContract(without)).toContain('根: 鍵 "evidences" が無い')
+  })
+})
+
+describe("Java の書き手（証拠の型。SPEC 8.7.1 節）", () => {
+  it("見本: sealed な interface（道具が持つ層）と、手書きのクラスの骨組み（private のコンストラクタ、作る関数のガワ、実装）", () => {
+    const d = setup()
+    expect(scaffold(d).code).toBe(0)
+    expect(read(d, `${MODELS}/MemberReadAccess.java`)).toBe(
+      [
+        "// 生成物。手で直さない（robustive scaffold で作り直す）。定義: contract/scenes.json（evidences.MemberReadAccess）",
+        "package example.library.domain.models;",
+        "",
+        "/** 会員を確かめた証拠（バックエンドが、アクターから会員を引いて確かめた所だけが作る）。項目は、確かめた会員の id */",
+        "public sealed interface MemberReadAccess permits MemberEvidence.MemberReadAccessValue {",
+        "  MemberId memberId();",
+        "}",
+        ""
+      ].join("\n")
+    )
+    const holder = read(d, HOLDER)
+    expect(holder).toContain(
+      "public final class MemberEvidence {\n\n  private MemberEvidence() {}\n"
+    )
+    expect(holder).toContain(
+      '  public static MemberReadAccess memberReadAccessOf() {\n    throw new NotImplementedYet("MemberEvidence.memberReadAccessOf");\n  }\n'
+    )
+    expect(holder).toContain(
+      [
+        "  static final class MemberReadAccessValue implements MemberReadAccess {",
+        "    private final MemberId memberId;",
+        "",
+        "    private MemberReadAccessValue(MemberId memberId) {",
+        "      this.memberId = memberId;",
+        "    }",
+        "",
+        "    @Override",
+        "    public MemberId memberId() {",
+        "      return memberId;",
+        "    }",
+        "  }"
+      ].join("\n")
+    )
+    expect(holder).toContain(
+      "作る関数の引数と中身は、プロダクトが書く。証拠を作れるのは、このファイルの中だけ"
+    )
+    // シーンの値の record に、証拠の interface が出る
+    const usecase = read(
+      d,
+      "java/domain/src/generated/java/example/library/domain/usecases/lending/BorrowBookUsecase.java"
+    )
+    expect(usecase).toContain("import example.library.domain.models.MemberReadAccess;\n")
+    expect(usecase).toContain("MemberReadAccess member")
+    // 道具が持つ層に、証拠の型の record は作らない
+    expect(read(d, `${MODELS}/MemberReadAccess.java`)).not.toContain("record MemberReadAccess")
+  })
+
+  it("permits は、じかの子の interface（名前の順）と <手書きのクラス>.<型>Value。extends は、じかの親。実装は、親の項目も全部", () => {
+    const d = setup()
+    write(join(d, EVIDENCE_TS), HIERARCHY)
+    useEvidence(d, "Super")
+    expect(scaffold(d).code).toBe(0)
+    expect(read(d, `${MODELS}/MemberReadAccess.java`)).toContain(
+      "public sealed interface MemberReadAccess\n    permits MemberWriteAccess, MemberEvidence.MemberReadAccessValue {\n  MemberId memberId();\n}\n"
+    )
+    expect(read(d, `${MODELS}/MemberWriteAccess.java`)).toContain(
+      [
+        "public sealed interface MemberWriteAccess extends MemberReadAccess",
+        "    permits Super, MemberEvidence.MemberWriteAccessValue {",
+        "  record TagsItem(String label) {}",
+        "",
+        "  String note();",
+        "  List<MemberWriteAccess.TagsItem> tags();",
+        "}"
+      ].join("\n")
+    )
+    expect(read(d, `${MODELS}/Admin.java`)).toContain(
+      "public sealed interface Admin permits Super, MemberEvidence.AdminValue {}\n"
+    )
+    expect(read(d, `${MODELS}/Super.java`)).toContain(
+      "public sealed interface Super extends Admin, MemberWriteAccess permits MemberEvidence.SuperValue {}\n"
+    )
+    const holder = read(d, HOLDER)
+    // 並びは、証拠の型の名前の順
+    const order = ["adminOf", "memberReadAccessOf", "memberWriteAccessOf", "superOf"].map((f) =>
+      holder.indexOf(`${f}()`)
+    )
+    expect(order.every((at, i) => at > 0 && (i === 0 || at > (order[i - 1] as number)))).toBe(true)
+    expect(holder).toContain(
+      "  static final class AdminValue implements Admin {\n    private AdminValue() {}\n  }\n"
+    )
+    expect(holder).toContain(
+      "    private SuperValue(MemberId memberId, String note, List<MemberWriteAccess.TagsItem> tags) {\n"
+    )
+  })
+
+  it("同じ中立の形からは、1 バイトも違わない（evidences の並びを入れ替えても）", () => {
+    const contract = parseContract(readFileSync(join(EXAMPLE, "contract/scenes.json"), "utf8"))
+    const target = {
+      layout: {
+        domainGenerated: "g",
+        domainMain: "m",
+        implementationGenerated: "ig",
+        implementationMain: "im",
+        implementationTest: "it"
+      },
+      basePackage: "example.library",
+      runtimePackage: "io.github.robustive",
+      contractFile: "contract/scenes.json"
+    }
+    const a = writeJava(contract, target)
+    const b = writeJava({ ...contract, evidences: { ...contract.evidences } }, target)
+    expect(a).toEqual(b)
+    if (!a.ok) throw new Error(a.problems.join("\n"))
+    const holder = a.files.find((f) => f.path.endsWith("/MemberEvidence.java"))
+    expect(holder).toMatchObject({
+      path: "m/example/library/domain/models/MemberEvidence.java",
+      kind: "skeleton",
+      usecase: null
+    })
+    expect(holder?.requiredClasses?.map((c) => c.name)).toEqual(["MemberReadAccessValue"])
+  })
+})
+
+describe("scaffold と check（証拠の型の、手書きのクラス）", () => {
+  it("もうある手書きのクラスは書き換えず、定義に足した証拠の型の、足りない実装を言う（0）", () => {
+    const d = setup()
+    expect(scaffold(d).code).toBe(0)
+    const before = read(d, HOLDER)
+    write(join(d, EVIDENCE_TS), HIERARCHY)
+    useEvidence(d, "MemberWriteAccess")
+    const r = scaffold(d)
+    expect(r.err).toBe("")
+    expect(r.code).toBe(0)
+    expect(read(d, HOLDER)).toBe(before)
+    const shown = relative(process.cwd(), join(d, HOLDER))
+    expect(r.out).toContain(
+      [
+        `      [exists]: ${shown}`,
+        "            [missing]: 足りない証拠の実装（このクラスに足す。作る関数も、足す）:",
+        "              /** {@link MemberWriteAccess} の実装（作れるのは、このファイルの中だけ。コンストラクタは private のまま） */",
+        "              static final class MemberWriteAccessValue implements MemberWriteAccess {",
+        "                private final MemberId memberId;"
+      ].join("\n")
+    )
+    expect(r.out).toMatch(/\[scaffold\] 0、\[missing\] 1\n/)
+    // 足りていれば、言わない
+    edit(
+      join(d, HOLDER),
+      /\n}\n$/,
+      "\n  // 足した\n  static final class MemberWriteAccessValue {}\n}\n"
+    )
+    const again = scaffold(d)
+    expect(again.out).not.toContain("[missing]: 足りない証拠の実装")
+    expect(again.out).toMatch(/\[scaffold\] 0\n/)
+  })
+
+  it("注釈と文字の中の見かけは、宣言と見ない", () => {
+    expect(
+      declaredJavaClasses(
+        '// class A\n/* class B */ String s = "class C"; Object o = X.class; record D() {} final class E {}'
+      )
+    ).toEqual(new Set(["D", "E"]))
+  })
+
+  it("check: 手書きのクラスが無ければ、言って 1。scaffold を流せば、合う", () => {
+    const d = setup()
+    expect(scaffold(d).code).toBe(0)
+    expect(runIn(d, ["check"]).code).toBe(0)
+    rmSync(join(d, HOLDER))
+    const r = runIn(d, ["check"])
+    expect(r.code).toBe(1)
+    expect(r.err).toContain(
+      `誤り: 骨組みが無い:\n  無い: ${relative(process.cwd(), join(d, HOLDER))}\n`
+    )
+    expect(r.err).toContain("直し方: robustive scaffold を流す\n")
+  })
+
+  it("domain の生成物と同じ名前の手書きのファイルは、言って 1", () => {
+    const d = setup()
+    expect(scaffold(d).code).toBe(0)
+    write(
+      join(d, "java/domain/src/main/java/example/library/domain/models/MemberId.java"),
+      "// 手書き\n"
+    )
+    const r = scaffold(d)
+    expect(r.code).toBe(1)
+    expect(r.err).toContain(
+      "  手書き: " +
+        relative(
+          process.cwd(),
+          join(d, "java/domain/src/main/java/example/library/domain/models/MemberId.java")
+        )
+    )
+  })
+
+  it("設定の code.java.domainMain に、手書きのクラスを作る", () => {
+    const d = setup()
+    edit(
+      join(d, "robustive.config.ts"),
+      'java: { basePackage: "example.library" }',
+      'java: { basePackage: "example.library", domainMain: "java/hand/domain" }'
+    )
+    expect(scaffold(d).code).toBe(0)
+    expect(
+      existsSync(join(d, "java/hand/domain/example/library/domain/models/MemberEvidence.java"))
+    ).toBe(true)
+    expect(existsSync(join(d, HOLDER))).toBe(false)
+    edit(join(d, "robustive.config.ts"), 'domainMain: "java/hand/domain"', "domainMain: 1")
+    const r = scaffold(d)
+    expect(r.code).toBe(2)
+    expect(r.err).toContain("domainMain")
+  })
+})

@@ -2991,6 +2991,7 @@ const JAVA_DEFAULTS = {
   basePackage: "prototype",
   runtimePackage: "io.github.robustive",
   domainGenerated: "java/domain/src/generated/java",
+  domainMain: "java/domain/src/main/java",
   implementationGenerated: "java/implementation/src/generated/java",
   implementationMain: "java/implementation/src/main/java",
   implementationTest: "java/implementation/src/test/java"
@@ -3051,6 +3052,7 @@ function javaSettingOf(configPath: string, config: RobustiveConfig): JavaSetting
     target: {
       layout: {
         domainGenerated: java.domainGenerated ?? JAVA_DEFAULTS.domainGenerated,
+        domainMain: java.domainMain ?? JAVA_DEFAULTS.domainMain,
         implementationGenerated:
           java.implementationGenerated ?? JAVA_DEFAULTS.implementationGenerated,
         implementationMain: java.implementationMain ?? JAVA_DEFAULTS.implementationMain,
@@ -3219,11 +3221,16 @@ function scaffoldJava(
   // ファイルかは、書き手が付けたもの（道の文字から当てない）
   const written = new Set(applied.written)
   const created = new Set(applied.created)
-  const reports: JavaFileReport[] = built.files.map((f) => ({
-    path: java.pathOf(f.path),
-    label: written.has(f.path) ? "gen" : created.has(f.path) ? "scaffold" : "exists",
-    usecase: f.usecase
-  }))
+  const incomplete = new Map(applied.incomplete.map((i) => [i.path, i.missing]))
+  const reports: JavaFileReport[] = built.files.map((f) => {
+    const missing = incomplete.get(f.path)
+    return {
+      path: java.pathOf(f.path),
+      label: written.has(f.path) ? "gen" : created.has(f.path) ? "scaffold" : "exists",
+      usecase: f.usecase,
+      ...(missing === undefined ? {} : { missing })
+    }
+  })
   const backend = formatJavaBackend(reports, applied.removed.map(java.pathOf), style)
   io.stdout(`\n# backend: Java\n\n${backend.join("\n")}\n`)
   return { code: reportStrayJava(java, applied, io) ? 1 : 0, scaffolded: applied.created.length }

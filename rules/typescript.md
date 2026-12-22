@@ -39,6 +39,7 @@
 | 11 | シーンの名前の主語は、主語の一覧（既定と、設定の `subjects`）にあるものを書く。システムのシーンは、フロントエンドとバックエンドに分かれたプロダクト（設定の `architecture: "client-server"`）では、`フロントエンドは…`／`バックエンドは…` と書き分け、分かれていないプロダクト（`"standalone"`。書かなければ、これ）では、`システムは…` と書く。goals の主語は、システムの側。英語の名前は、キャメルケースと `_` で書く。シーンの名前は、シナリオ全体（basics、alternatives、goals を通して）で 1 つだけ | 一覧に無い主語の警告、goals の主語の警告、`check` が落とす、`architecture` と合わない主語、同じ名前のシーン（定義の誤り。`check` が落とす） |
 | 12 | 雛形のガワ（`throw new Error("NotImplementedYet: …")`）は、次のシーンへの return に書き換える。return の行き先は、定義の `@next` に合わせる。印の文字は、書き換えるまで、形を変えない | `check` が数える印、`check` が落とす、次のシーンの食い違い |
 | 13 | 全部の Scenario（`Scenario` を継ぐクラス）に、だれが始められるか（`static authorizations`）を、物の書き方で、じかに書く（Robustive-ts 1.5.0） | 定義の誤り（`check` が落とす） |
+| 14 | 権限を確かめた証拠の型は、道具の `Evidence<…>` で、名前つきの型に書く（自前の `unique symbol` で書かない）。証拠は、入口の値、入口のあるシーンの値、フロントエンドのシーンと goals の値に置かない（バックエンドが Java のとき） | バックエンドが Java の `scaffold` と `check`（Java に直せない型、置けない所の誤り） |
 
 「読めなかった式」は、`visualize`、`update`、`check` の終わりに出る、「読めなかった、シーンを作る式」の一覧。1 件に、ファイルと行、作っているシーン、理由、直し方が出る。理由は、次の 3 つ。
 
@@ -1124,3 +1125,56 @@ export class HoldBookScenario extends Scenario<HoldBookScenes, ResponseDirective
 定義の誤り。定義のファイルの中の、`static scenes = <その Scenes の名前>`（`readonly` は、あっても無くても）を持つクラスに、`static` の `authorizations` が無ければ、`visualize`、`update`、`check`、`scaffold` のどれも、`警告: <定義のファイル>: <クラスの名前>: static authorizations が無い（だれが始められるかを、Scenario のクラスに書く。Robustive-ts 1.5.0）` と言う。`check` は、`--strict` でなくても落とす（`誤り: static authorizations の無い Scenario（<数>）がある（上の警告）`）。中身は、物の書き方（`as const`、`satisfies …`、括弧は、剥がす）なら、種別ごとに、`basics` と `alternatives` の並びのシーンの名前を読む（その Scenes に無い名前は、言わずに読み飛ばす）。読めない形（広げる書き方、計算した鍵、識別子で渡した値、関数の呼び出し、get で書いたものなど）なら、`警告: <定義のファイル>: <クラスの名前>: static authorizations を読めない（物の書き方で、じかに書く）` と言い、中身は無いものとして扱う（`check` は、これでは落とさない）。
 
 中身を読めた定義で、アクターを出すシーンが、どの種別の並びにも無ければ、どの命令も `警告: <ファイル>: <定義>: <コース>/<シーン>: アクターが始めるシーンなのに、static authorizations の、どの並びにも無い（だれも始められない）` と言い、`check` は、`--strict` でなくても落とす（`誤り: 定義に、だれも始められないシーン（<数>）がある（上の警告）`）。図では、そのシーンだけ、前の決め方のアクター（主語、入口の名前）で出す。ただし、画面から操作するシーンで、始める呼び出しが 1 つも読めず（図で、バウンダリが赤い「呼び出し箇所なし」になるもの）、入口にも無いものは、`警告: <ファイル>: <定義>: <コース>/<シーン>: static authorizations の、どの並びにも無い（呼び出す所も無い。画面を作るときに、並びに足す）` と言うだけで、`check` は落とさない（`--strict` でも）。コード（`--source`）を読まない流し方では、誤りのまま。呼び出す所があるのに並びに無いシーン、入口のあるシーン、アクターの主語のシーン（`サービスは…`）は、誤り。`@actor` が書いてあれば、`警告: …: <コース>/<シーン>: @actor は、static authorizations のある定義では、使わない（アクターは、authorizations の鍵から作る）` と言う（`check` は、落とさない）。
+
+## 14. 権限を確かめた証拠の型は、`Evidence<…>` で書く
+
+### 理由
+
+権限を確かめた証拠の値（「この会員を確かめた」「このアカウントに書ける」）を、型の印で、ふつうの値と分ける。印のある型は、ふつうの物の文字から作れないので、確かめずに、証拠を求める関数を呼べない。
+
+- **道具が出す型 `Evidence<名前, 項目>` で書く**（`import type { Evidence } from "robustive-harness-ts"`。型だけ。実行時には残らない）。名前つきの型（`export type X = Evidence<…>`）にする。項目は、Java に直せる型（ほかの証拠の型を、項目に持ってよい）。
+- 印は、交わり（`&`）で重なる。書ける証拠を `AccountReadAccess & Evidence<"AccountWrite">` と書けば、読める証拠を求める所に渡せる（逆は、渡せない）。
+- 作る関数は、証拠の型と同じファイルに置き、`as` で作る。権限を確かめた所からだけ呼ぶ。
+- バックエンドが Java なら、`scaffold` が、証拠の型ごとに sealed な interface と、手書きのクラス（ファイルの名前から。`accountEvidence.ts` → `AccountEvidence`）の骨組みを作る（`robustive-java.md` の決まり 12）。道具が証拠と見るのは、`Evidence<…>` で書いた型だけ。自前の `unique symbol` の印は、Java に直せない型として止まる。
+- **置けない所**（バックエンドが Java のとき）: 入口の値（`<Usecase>Endpoints`。外から来る値）、入口のあるシーンの値（入口は、来た値の形のチェックだけで、証拠を作れない）、フロントエンドのシーンと goals の値（フロントエンドへ渡る）。置ける所は、入口の無いバックエンドのシーンの値と、指示。
+
+### よい例
+
+```ts
+import type { Evidence } from "robustive-harness-ts"
+import type { AccountId } from "@domain/models/account"
+
+/** アクター本人のアカウントを読める証拠 */
+export type AccountReadAccess = Evidence<"AccountRead", { readonly accountId: AccountId }>
+/** 書ける証拠は、読める証拠でもある */
+export type AccountWriteAccess = AccountReadAccess & Evidence<"AccountWrite">
+
+/** 権限を確かめた所だけが呼ぶ */
+export const accountWriteAccessOf = (accountId: AccountId): AccountWriteAccess =>
+  ({ accountId }) as AccountWriteAccess
+```
+
+### 悪い例
+
+(a) 自前の `unique symbol` で印を書く（バックエンドが Java なら、`scaffold` が止まる）。
+
+```ts
+declare const accountReadMark: unique symbol
+export type AccountReadAccess = { readonly accountId: AccountId } & {
+  readonly [accountReadMark]: true
+}
+```
+
+(b) 名前を付けずに書く（`{ readonly access: Evidence<"AccountRead", { … }> }`）。Java の interface の名前が決まらない。
+
+(c) 入口のあるシーンや、goals の値に置く（`ユーザは…`、`フロントエンドは…`、入口の値も同じ）。
+
+```ts
+  goals: {
+    フロントエンドはアカウントを表示する: withValues<{ access: AccountReadAccess }>()
+  }
+```
+
+### 見る検査
+
+バックエンドが Java の `scaffold` と `check`。自前の印は、`記号（symbol）の鍵の項目 [<印>] は、Java に直せない。証拠の型は、robustive-harness-ts の Evidence<…> で書く（…）`。名前を付けない `Evidence<…>` は、`証拠の型（Evidence<…>）を、名前を付けずに書いている`。置けない所は、`証拠の型は、言語の境目を越える所に置けない（<型>。<どこ>）` と、シーンと項目を言って、1（何も書かない）。バックエンドが TypeScript のときは、型の検査だけ（道具は、見ない）。

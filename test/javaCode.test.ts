@@ -12,7 +12,7 @@ import { tmpdir } from "node:os"
 import { join, relative, sep } from "node:path"
 import { afterAll, describe, expect, it } from "vitest"
 import { run, type Io } from "../src/command.js"
-import { ROOT } from "./helpers.js"
+import { linkTool, ROOT } from "./helpers.js"
 
 /**
  * バックエンドが Java のとき、visualize／update／check が、Java の振る舞いを読み、TypeScript の線と足し合わせる
@@ -34,6 +34,7 @@ function setup(withDiagrams = false): string {
     recursive: true,
     filter: (src) => withDiagrams || !relative(EXAMPLE, src).startsWith("diagrams")
   })
+  linkTool(d)
   return d
 }
 

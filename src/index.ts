@@ -11,3 +11,4 @@ export type {
   RobustiveRules,
   RobustiveSubjects
 } from "./config.js"
+export type { Evidence } from "./evidence.js"

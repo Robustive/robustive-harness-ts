@@ -636,6 +636,10 @@ export interface JavaFileReport {
   readonly label: "gen" | "exists" | "scaffold"
   /** どのユースケースのものか。ユースケースに属さないものは null（`(shared)`） */
   readonly usecase: { readonly domain: string; readonly name: string } | null
+  /**
+   * もうあった骨組みに、足りないクラス（証拠の型の手書きのクラスの、`<型>Value`。SPEC 8.7.1 節）。shell は、足すときの形
+   */
+  readonly missing?: readonly { readonly name: string; readonly shell: readonly string[] }[]
 }
 
 /** ユースケースに属さないファイルと、消したファイルの、字下げ */
@@ -650,11 +654,23 @@ export function formatJavaBackend(
   deleted: readonly string[],
   style: ScaffoldStyle
 ): string[] {
-  const line = (f: JavaFileReport): string => scaffoldFileLine(f.label, f.path, style)
+  /** ファイルの行と、その下の、足りない実装（振る舞いの、足りないガワと同じ言い方） */
+  const linesOf = (f: JavaFileReport): string[] => {
+    const missing = f.missing ?? []
+    if (missing.length === 0) return [scaffoldFileLine(f.label, f.path, style)]
+    return [
+      scaffoldFileLine(f.label, f.path, style),
+      `${SUB_INDENT}${scaffoldLabel("missing", style)}: 足りない証拠の実装（このクラスに足す。作る関数も、足す）:`,
+      ...missing.flatMap((m) => m.shell.map((l) => (l === "" ? "" : `${SUB_INDENT}  ${l}`)))
+    ]
+  }
   const blocks: string[][] = []
   const shared = files.filter((f) => f.usecase === null)
   if (shared.length > 0) {
-    blocks.push(["(shared)", ...shared.map((f) => `${GROUP_INDENT}${line(f)}`)])
+    blocks.push([
+      "(shared)",
+      ...shared.flatMap((f) => linesOf(f).map((l) => (l === "" ? "" : `${GROUP_INDENT}${l}`)))
+    ])
   }
   const usecases = new Map<string, { domain: string; name: string; lines: string[] }>()
   for (const f of files) {
@@ -662,7 +678,7 @@ export function formatJavaBackend(
     const { domain, name } = f.usecase
     const key = `${domain}.${name}`
     const found = usecases.get(key) ?? { domain, name, lines: [] }
-    found.lines.push(line(f))
+    found.lines.push(...linesOf(f))
     usecases.set(key, found)
   }
   const tree = treeLines([...usecases.values()])
@@ -675,8 +691,10 @@ export function formatJavaBackend(
   }
   const count = (label: JavaFileReport["label"]): number =>
     files.filter((f) => f.label === label).length
+  // 足りない実装があるときだけ、数の行に足す（無ければ、前の形のまま）
+  const missing = files.reduce((n, f) => n + (f.missing?.length ?? 0), 0)
   blocks.push([
-    `${scaffoldLabel("gen", style)} ${count("gen")}、${scaffoldLabel("exists", style)} ${count("exists")}、${scaffoldLabel("delete", style)} ${deleted.length}、${scaffoldLabel("scaffold", style)} ${count("scaffold")}`
+    `${scaffoldLabel("gen", style)} ${count("gen")}、${scaffoldLabel("exists", style)} ${count("exists")}、${scaffoldLabel("delete", style)} ${deleted.length}、${scaffoldLabel("scaffold", style)} ${count("scaffold")}${missing > 0 ? `、${scaffoldLabel("missing", style)} ${missing}` : ""}`
   ])
   return blocks.flatMap((b, i) => (i === 0 ? b : ["", ...b]))
 }

@@ -4,7 +4,7 @@ import { join } from "node:path"
 import { afterAll, describe, expect, it } from "vitest"
 import { generateDiagrams, withoutStamps, type DiagramFile } from "../src/core/index.js"
 import { run } from "../src/command.js"
-import { DIAGRAMS_DIR, SCENES_DIR, exampleFiles, exampleUsecases } from "./helpers.js"
+import { DIAGRAMS_DIR, SCENES_DIR, exampleFiles, exampleUsecases, linkTool } from "./helpers.js"
 
 const expectedFiles = readdirSync(DIAGRAMS_DIR)
   .filter((f) => f.endsWith(".robustive.svg"))
@@ -271,6 +271,7 @@ describe("バックエンドが Java の見本のアプリの図（examples/app-
       recursive: true,
       filter: (src) => !src.startsWith(join(java, "diagrams"))
     })
+    linkTool(app)
     const stderr: string[] = []
     const code = run(["visualize", "--config", join(app, "robustive.config.ts")], {
       stdout: () => undefined,

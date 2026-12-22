@@ -1,6 +1,6 @@
 # 設定のファイルの読み方の細かい所
 
-最終更新: 2026-12-22（subjects の節を足し、subjects.actors を、static authorizations の鍵 → 名前の表でも書けるようにした）
+最終更新: 2026-12-22（code.java に domainMain（証拠の型の、手書きのクラスの置き場。SPEC 8.7.1 節）を足した）
 
 正は [SPEC](../SPEC.md) の 8.2 節（細かい所は、案）。ここは、その手順と場合分けの詳しい説明。食い違ったら SPEC が正。根拠は [decisions/021](../decisions/021-exception-entry-and-config-file.md)。見本は [examples/app/robustive.config.ts](../../examples/app/robustive.config.ts)。
 
@@ -67,6 +67,7 @@ code: {
     basePackage: "prototype", // プロダクトのパッケージの根
     runtimePackage: "robustive", // 実行の仕組みのパッケージ
     domainGenerated: "java/domain/src/generated/java", // 道具が持つ層（domain）
+    domainMain: "java/domain/src/main/java", // 手で書く層（証拠の型の、手書きのクラスの骨組み。SPEC 8.7.1 節）
     implementationGenerated: "java/implementation/src/generated/java", // 道具が持つ層（implementation）
     implementationMain: "java/implementation/src/main/java", // 手で書く層（振る舞いの骨組み）
     implementationTest: "java/implementation/src/test/java" // 手で書く層（試験の骨組み）

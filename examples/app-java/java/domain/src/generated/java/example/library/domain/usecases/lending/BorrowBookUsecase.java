@@ -4,7 +4,7 @@ package example.library.domain.usecases.lending;
 import example.library.domain.models.Availability;
 import example.library.domain.models.BookId;
 import example.library.domain.models.Loan;
-import example.library.domain.models.MemberId;
+import example.library.domain.models.MemberReadAccess;
 import example.library.domain.usecases.ResponseDirective;
 import io.github.robustive.Scenes;
 import io.github.robustive.Usecase;
@@ -38,12 +38,14 @@ public interface BorrowBookUsecase {
 
     /** alternatives のシーン */
     sealed interface Alternatives extends BorrowBook, Scenes.Alternative {
-      record 貸し出し中の場合_バックエンドは予約を受け付ける(BookId bookId, MemberId memberId, Availability availability)
+      /** @param member 会員を確かめた証拠（記録のシーンで、アクターから引いて確かめたもの） */
+      record 貸し出し中の場合_バックエンドは予約を受け付ける(
+          BookId bookId, MemberReadAccess member, Availability availability)
           implements Alternatives {}
 
       static Usecase<BorrowBook, ResponseDirective> 貸し出し中の場合_バックエンドは予約を受け付ける(
-          BookId bookId, MemberId memberId, Availability availability) {
-        return FACTORY.create(new 貸し出し中の場合_バックエンドは予約を受け付ける(bookId, memberId, availability));
+          BookId bookId, MemberReadAccess member, Availability availability) {
+        return FACTORY.create(new 貸し出し中の場合_バックエンドは予約を受け付ける(bookId, member, availability));
       }
     }
 

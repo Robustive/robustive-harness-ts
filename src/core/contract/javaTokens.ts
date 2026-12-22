@@ -139,3 +139,21 @@ export const isJavaName = (t: JavaToken | undefined, text?: string): boolean =>
 /** 記号の字句か */
 export const isJavaPunct = (t: JavaToken | undefined, text: string): boolean =>
   t !== undefined && t.kind === "punct" && t.text === text
+
+/**
+ * Java の文の中で宣言しているクラスの名前（`class X`、`record X`、`interface X`、`enum X` の X。`X.class` の `class` は
+ * 数えない）。注釈と文字のリテラルの中は、読まない（証拠の型の、足りない実装を探す。SPEC 8.7.1 節）
+ */
+export function declaredJavaClasses(text: string): Set<string> {
+  const list = javaTokens(text)
+  const out = new Set<string>()
+  list.forEach((token, i) => {
+    if (token.kind !== "name" || !["class", "record", "interface", "enum"].includes(token.text)) {
+      return
+    }
+    if (isJavaPunct(list[i - 1], ".")) return
+    const next = list[i + 1]
+    if (next !== undefined && next.kind === "name") out.add(next.text)
+  })
+  return out
+}

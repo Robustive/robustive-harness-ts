@@ -648,10 +648,11 @@ For products whose frontend is TypeScript and whose backend is Java, set `code.b
 - The hand-written `<Usecase>Behavior` extends nothing. Its constructor takes `(Deps deps, Actor actor)`, and its `public final` fields `endpoints`, `unauthorized` (only when the use case has entry points), and `scenes` (only when it has backend scenes) are anonymous classes (`new Scenes() {…}` and so on; the scene methods of basics and alternatives sit side by side in `scenes`, because a scene name is unique within a scenario), so they can use `deps`, `actor`, and helper methods directly. Field initializers run before the constructor body, so read `deps` and `actor` inside the methods. An entry method (in `endpoints`) only checks the shape of the incoming values and makes the scene of the same name (it uses neither `deps` nor `actor`; taking the actor's identity, reading data, and checking permissions belong to that scene's own method; rule 9 of `rules/java.md`). An unauthorized destination method returns a goal, or null (no destination) if not written. It returns a goal only when the refused actor is nobody (not signed in, `ActorKind.nobody`; for example, a goal that asks them to sign in), and null for any other actor kind (the run ends as a permission failure, HTTP 403, and nothing is drawn for it; rule 11 of `rules/java.md`).
 - The tool also writes `BehaviorDelegates` (in `<basePackage>.implementation.behaviors`): `BehaviorDelegates.of(new BehaviorDelegates.Deps(…))` returns the runtime's `DelegateMap` built from each use case's `<Usecase>Behavior.Deps`, so a hand-written behavior must keep a nested `Deps` type and a public constructor that takes `(Deps, actor)` (the skeleton's shape). Use it as `delegateMap.requireAll(R.FACTORIES)` and `usecase.set(delegateMap.get(usecase)).interactedBy(actor)`. You may still build a `DelegateMap` by hand with `DelegateMap.builder()`.
 - If you set `code.java.actorType` (the fully qualified name of your product's actor type; no default), the hand-written class receives that type: the delegate narrows the runtime's `Actor` to it before making the hand-written class (an actor of another type throws `IllegalStateException`). The test skeleton calls the first entry method directly, with a null actor. A value that isn't a qualified Java type name is a configuration error (2). Existing skeletons are not rewritten when you add the setting, so fix their types by hand (the Java compiler will point them out).
+- **Evidence types** (`Evidence<…>`, values that prove a permission was checked): each one becomes a sealed interface in the tool-owned layer and an implementation in a hand-written class whose skeleton is created only when missing ([Evidence types](#evidence-types-evidence)).
 - Types outside the supported range (such as `Date`, tuples, `unknown`, `T | undefined`) and names that can't be Java names are all collected and reported with file and line, and the run exits with 1 (nothing is written for Java).
 - Leftover skeletons for use cases that no longer exist, and hand-written files with the same path as a generated file, are reported with exit 1 (never deleted).
 - Even when you name Scenes files, the Java side is generated for every use case (there is one contract); a line says so.
-- Standard output is split by headings: `# frontend: TypeScript` (the TypeScript side, in the form above), `# Usecase API Contract` (when you named Scenes files, an `[INFO]: Java は、全部のユースケースで作る…` line saying Java is generated for every use case; the contract line, `[gen]` created for the first time, `[rewrite]` rewritten, or `[exists]` unchanged; then a tree of only the use cases with no entry point yet, each with a two-line notice), and `# backend: Java` (`(shared)` for files that belong to no use case, a tree of domains and use cases, `(deleted)` for deleted files, and a summary line). The Java side also lists every unchanged file (generated files and existing skeletons) as `[exists]`. The labels are `[gen]` written, `[exists]` unchanged, `[delete]` deleted, and `[scaffold]` skeleton created; the summary line `[gen] <n>、[exists] <n>、[delete] <n>、[scaffold] <n>` matches the lines printed (the contract is not counted). Colors (`[rewrite]` and `[delete]` yellow, `[scaffold]` cyan, also in the summary line) and links follow the same rule as the TypeScript side.
+- Standard output is split by headings: `# frontend: TypeScript` (the TypeScript side, in the form above), `# Usecase API Contract` (when you named Scenes files, an `[INFO]: Java は、全部のユースケースで作る…` line saying Java is generated for every use case; the contract line, `[gen]` created for the first time, `[rewrite]` rewritten, or `[exists]` unchanged; then a tree of only the use cases with no entry point yet, each with a two-line notice), and `# backend: Java` (`(shared)` for files that belong to no use case, a tree of domains and use cases, `(deleted)` for deleted files, and a summary line). The Java side also lists every unchanged file (generated files and existing skeletons) as `[exists]`. The labels are `[gen]` written, `[exists]` unchanged, `[delete]` deleted, and `[scaffold]` skeleton created; the summary line `[gen] <n>、[exists] <n>、[delete] <n>、[scaffold] <n>` matches the lines printed (the contract is not counted). When an existing hand-written evidence class lacks an implementation, a `[missing]` block under that file shows what to add, and the summary line ends with `、[missing] <n>`. Colors (`[rewrite]` and `[delete]` yellow, `[scaffold]` cyan, also in the summary line) and links follow the same rule as the TypeScript side.
 
 ```text
 # frontend: TypeScript
@@ -705,6 +706,7 @@ code: {
     basePackage: "prototype", // the product's root package
     runtimePackage: "io.github.robustive", // the Java runtime's package
     domainGenerated: "java/domain/src/generated/java",
+    domainMain: "java/domain/src/main/java", // hand-written evidence classes (Evidence<…>)
     implementationGenerated: "java/implementation/src/generated/java",
     implementationMain: "java/implementation/src/main/java",
     implementationTest: "java/implementation/src/test/java",
@@ -720,6 +722,23 @@ With a Java backend, the contract is read from the use case table that `scaffold
 With a Java backend, **`visualize`, `update`, and `check` also read the Java behaviors** under `code.java.implementationMain` and add their edges to the ones read from TypeScript ([Java behaviors](#java-behaviors-how-backend-scenes-connect)).
 
 A small example is in [examples/app-java](examples/app-java/) (its contract, Java, and diagrams are regenerated and compared byte for byte by the tests; two of its hand-written behaviors and their tests are filled in, compile against robustive-java, and run through the runtime (`R.FACTORIES.usecaseFrom`, a `DelegateMap`); `ReturnBookBehavior` is left as a skeleton). Details are in [docs/specifications/scaffold-java.md](docs/specifications/scaffold-java.md) (Japanese).
+
+### Evidence types (`Evidence<…>`)
+
+A value that proves a permission was checked ("this member was verified", "this account may be written") can be typed so that only the code that checked it can make one. Write it with the tool's type `Evidence<name, fields>`, as a named type:
+
+```ts
+import type { Evidence } from "robustive-harness-ts"
+
+export type AccountReadAccess = Evidence<"AccountRead", { readonly accountId: AccountId }>
+export type AccountWriteAccess = AccountReadAccess & Evidence<"AccountWrite"> // a write access is also a read access
+```
+
+- It is a type only (nothing is left at run time). A plain object literal can't become one; the function that makes it uses `as`. Marks stack with `&`: `AccountWriteAccess` can be passed where `AccountReadAccess` is required, but not the other way around.
+- **With a Java backend**, `scaffold` writes, for each evidence type, a `sealed interface` in the tool-owned layer (`<basePackage>.domain.models`, rewritten every time; one method per field, `extends` the direct parents, `permits` the direct children and `<Holder>.<Type>Value`), and a skeleton of the hand-written class named after the TypeScript file (`accountEvidence.ts` → `AccountEvidence`, under `code.java.domainMain`, created only when missing): a private constructor, `static final class <Type>Value implements <Type>` with a private constructor, and a factory shell `public static <Type> <type>Of()` that throws `NotImplementedYet`. Write the factory's parameters and body yourself; only that file can make the evidence. Rules are in [rules/java.md](rules/java.md) (rule 12) and [rules/typescript.md](rules/typescript.md) (rule 14), both in Japanese.
+- When you add a field, the interface changes and an outdated hand-written class stops compiling. When you add an evidence type, `scaffold` says which `<Type>Value` is missing (`[missing]`). `check` fails when the hand-written class file doesn't exist.
+- **Where it may not go**: entry values (`<Usecase>Endpoints`), the values of scenes with an entry point (an entry point only checks the shape of incoming values, so it can't make evidence), and the values of frontend scenes and goals (they go to the frontend). The tool stops with `証拠の型は、言語の境目を越える所に置けない` ("evidence types can't be placed where values cross the language boundary"), naming the scene and the field. Evidence may go in the values of backend scenes without an entry point, and in the directive.
+- Only types written with `Evidence<…>` are evidence types. A mark made with your own `unique symbol` stops `scaffold` ([Troubleshooting](#scaffold-stops-on-a-mark-made-with-your-own-unique-symbol)).
 
 ### show, move, label, name, split, merge: inspect and fix diagrams
 
@@ -1184,6 +1203,12 @@ The skeleton's and the example's entry points take the incoming values out like 
         }
       };
   ```
+
+### scaffold stops on a mark made with your own unique symbol
+
+With a Java backend, a type like `{ readonly accountId: AccountId } & { readonly [accountReadMark]: true }` (with `declare const accountReadMark: unique symbol`) stops `scaffold` with `記号（symbol）の鍵の項目 [accountReadMark] は、Java に直せない。証拠の型は、robustive-harness-ts の Evidence<…> で書く（…）` ("a field keyed by a symbol can't become Java; write evidence types with robustive-harness-ts's Evidence<…>").
+
+- **How to fix it**: rewrite the type with `Evidence<…>` (`import type { Evidence } from "robustive-harness-ts"`; add the tool as a dependency), and remove the `declare const …: unique symbol` lines. A type that adds marks to another one (`AccountReadAccess & { readonly [accountWriteMark]: true }`) becomes `AccountReadAccess & Evidence<"AccountWrite">`. Then run `scaffold` again ([Evidence types](#evidence-types-evidence)).
 
 ## Open questions
 

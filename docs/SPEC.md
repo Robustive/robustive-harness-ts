@@ -1,6 +1,6 @@
 # robustive-harness-ts の仕様
 
-最終更新: 2026-12-22（だれも始められないシーンのうち、呼び出す所も無いものは、警告にとどめる（4.12.1 節））
+最終更新: 2026-12-22（証拠の型 `Evidence<…>` を、道具が持つ（8.7.1 節））
 
 Robustive-ts の Scenes の定義から、ロバストネス図を作る CLI の、仕様と決定。「案」は、まだユーザーに確かめていない設計。「未確定」は、確かめるまで作らない所（10 節）。
 
@@ -938,6 +938,7 @@ code: {
     runtimePackage: "io.github.robustive",
     actorType: "example.library.domain.actors.Actor", // 書けば、枠が、アクターをこの型に狭めて渡す。既定は、無し
     domainGenerated: "java/domain/src/generated/java",
+    domainMain: "java/domain/src/main/java", // 証拠の型の、手で書くクラス（8.7.1 節）
     implementationGenerated: "java/implementation/src/generated/java",
     implementationMain: "java/implementation/src/main/java",
     implementationTest: "java/implementation/src/test/java"
@@ -957,6 +958,37 @@ code: {
 Application の層を `application` と呼ばない（名前の順に並べると `domain` より上に出て、層の上下と合わないため）。設定の欄も、`implementationGenerated`、`implementationMain`、`implementationTest`。前の名前の欄（`applicationGenerated` など）を書いた設定は、新しい名前を言って、誤り。
 
 - 図は、TypeScript の線と、Java の線（4.11 節）を、足し合わせて作る。
+
+### 8.7.1 証拠の型（`Evidence<…>`。ユーザーの決定。2026-12-22。細かい所は、案。[decisions/044](decisions/044-evidence-types.md)）
+
+権限を確かめた証拠の値（prototype-boilerplate の D-55、D-56。Inspector の決定 839）を、TypeScript でも、Java でも、「確かめた所だけが作れる」型として持てるようにする。Robustive の範囲の外だが、守りは大事なので、道具が持つ（ユーザー）。
+
+- **TypeScript: 道具が出す型 `Evidence<名前, 項目>` で書く**（`import type { Evidence } from "robustive-harness-ts"`。型だけ。実行時には、残らない）。
+
+  ```ts
+  export type AccountReadAccess = Evidence<"AccountRead", { readonly accountId: AccountId }>
+  export type AccountWriteAccess = AccountReadAccess & Evidence<"AccountWrite"> // 書ける証拠は、読める証拠でもある
+  ```
+
+  - `Evidence<N, T>` は、`T` に、道具の印（`unique symbol` の鍵。値は、名前 `N` を鍵に持つ物）を足した型。ふつうの物の文字からは、作れない（作る関数が、`as` で作る）。印は、交わり（`&`）で重なる（`AccountWriteAccess` は、`AccountRead` と `AccountWrite` の 2 つの印を持ち、`AccountReadAccess` を求める所に渡せる。逆は、渡せない）。
+  - **道具は、`Evidence<…>` で書いた型だけを、証拠と見る**（ユーザーの決定）。プロダクトが自前の `unique symbol` で書いた印は、今までどおり、Java に直せない型として止まる（直し方の文で、`Evidence<…>` を指す）。
+  - 証拠の型は、名前つきの型（`export type X = …`）で書く。項目は、Java に直せる型（ほかの証拠の型を、項目に持てる）。
+- **Java の型: 証拠の型ごとに、sealed な interface を、道具が持つ層に作る**（毎回、作り直す。`<base>.domain.models`。項目ごとのメソッド）。実装してよいクラスは、手書きの 1 ファイルの中の、名指しのクラスだけ（`permits`）。印を含む関係は、`extends` にする。
+
+  ```java
+  public sealed interface AccountReadAccess
+      permits AccountWriteAccess, AccountEvidence.AccountReadAccessValue {
+    AccountId accountId();
+  }
+
+  public sealed interface AccountWriteAccess extends AccountReadAccess
+      permits AccountEvidence.AccountWriteAccessValue {}
+  ```
+
+- **Java の手書き: TypeScript のファイルごとに、クラスを 1 つ**（`accountEvidence.ts` → `AccountEvidence`。`<base>.domain.models`。設定の `code.java.domainMain`。既定は `java/domain/src/main/java`）。**骨組みを、無いときだけ作る**（手で書く振る舞いと同じ扱い）。中身は、証拠の型ごとの実装（`<型>Value`。final のクラス。コンストラクタは private。項目とメソッドは、全部書いて出す。record には、できない: record のコンストラクタは、record 自身より狭くできない）と、作る関数のガワ（`public static <型> <型の名前の頭を小文字に>Of()`。中身は `NotImplementedYet`。引数と中身は、プロダクトが書く）。
+  - 作れるのは、このファイルの中だけ（interface は `permits` で、実装は private のコンストラクタで、絞る）。Generics（`Evidence<M, T>`）には、しない（Java には、型に別の名前を付ける仕組みが無く、使う所が長くなる。印を含む関係を、型で素直に表せない。キャストで、別の印の証拠に化けさせられる）。
+  - 定義に項目を足すと、道具が interface を直し、手書きの実装が古ければ、Java のコンパイルが止める。定義に証拠の型を足したのに、手書きのファイルに実装が無ければ、`scaffold` が、足りない実装を言う（振る舞いの、足りないガワと同じ）。`check` は、無い骨組みを、言って 1。
+- **置けない所**: 外から来る値（入口の型）と、入口のあるシーンの値（入口は、来た値の形のチェックだけ。証拠は、作れない）、フロントエンドのシーンと goals の値（フロントエンドへ渡る）。置いたら、誤り（`証拠の型は、言語の境目を越える所に置けない`）。置ける所: 入口の無い、バックエンドのシーンの値と、指示（応答の本文に出すかは、プロダクトの責任）。
 
 ### 8.8 登録の表を、道具が作る（ユーザーの決定。細かい所は、案）
 

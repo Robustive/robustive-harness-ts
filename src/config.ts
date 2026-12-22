@@ -85,6 +85,8 @@ export interface RobustiveCodeJava {
   readonly runtimePackage?: string
   /** domain の生成物のフォルダ（道具が持つ層）。既定は `java/domain/src/generated/java` */
   readonly domainGenerated?: string
+  /** domain の手で書くフォルダ（証拠の型の、手書きのクラスの骨組み。SPEC 8.7.1 節）。既定は `java/domain/src/main/java` */
+  readonly domainMain?: string
   /** implementation の生成物のフォルダ（道具が持つ層）。既定は `java/implementation/src/generated/java` */
   readonly implementationGenerated?: string
   /** implementation の手で書くフォルダ（振る舞いの骨組み）。既定は `java/implementation/src/main/java` */

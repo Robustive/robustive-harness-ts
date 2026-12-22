@@ -1,5 +1,5 @@
 {
-  "formatVersion": 6,
+  "formatVersion": 7,
   "domains": [
     {
       "name": "catalog",
@@ -106,8 +106,9 @@
                     "bookId": {
                       "$ref": "#/$defs/BookId"
                     },
-                    "memberId": {
-                      "$ref": "#/$defs/MemberId"
+                    "member": {
+                      "$ref": "#/$defs/MemberReadAccess",
+                      "description": "会員を確かめた証拠（記録のシーンで、アクターから引いて確かめたもの）"
                     },
                     "availability": {
                       "$ref": "#/$defs/Availability"
@@ -115,7 +116,7 @@
                   },
                   "required": [
                     "bookId",
-                    "memberId",
+                    "member",
                     "availability"
                   ],
                   "additionalProperties": false
@@ -520,6 +521,18 @@
       }
     ]
   },
+  "evidences": {
+    "MemberReadAccess": {
+      "holder": "MemberEvidence",
+      "definedAt": {
+        "file": "src/domain/models/memberEvidence.ts"
+      },
+      "marks": [
+        "MemberRead"
+      ],
+      "extends": []
+    }
+  },
   "$defs": {
     "Availability": {
       "oneOf": [
@@ -606,6 +619,19 @@
     "MemberId": {
       "type": "string",
       "description": "会員の id"
+    },
+    "MemberReadAccess": {
+      "type": "object",
+      "properties": {
+        "memberId": {
+          "$ref": "#/$defs/MemberId"
+        }
+      },
+      "required": [
+        "memberId"
+      ],
+      "additionalProperties": false,
+      "description": "会員を確かめた証拠（バックエンドが、アクターから会員を引いて確かめた所だけが作る）。項目は、確かめた会員の id"
     }
   }
 }

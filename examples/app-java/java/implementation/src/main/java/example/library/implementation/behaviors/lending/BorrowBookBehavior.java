@@ -5,7 +5,9 @@ import static example.library.implementation.behaviors.lending.BorrowBookDelegat
 import example.library.domain.models.Availability;
 import example.library.domain.models.BookId;
 import example.library.domain.models.Loan;
+import example.library.domain.models.MemberEvidence;
 import example.library.domain.models.MemberId;
+import example.library.domain.models.MemberReadAccess;
 import example.library.domain.usecases.ResponseDirective;
 import example.library.domain.usecases.lending.BorrowBookUsecase.BorrowBook;
 import example.library.implementation.behaviors.lending.BorrowBookDelegate.Endpoints;
@@ -24,7 +26,8 @@ import java.util.Objects;
  * （欄の初期化の式の中で、じかに読むと null）。
  *
  * <p>入口は、来た値（本の id）の形を確かめて、入るシーンを作るだけ。会員の id は、シーンの本体で、アクターから取る。
- * 棚にあれば、貸し出しを記録して、貸し出しを返す。貸し出し中なら、予約を受け付けて、予約の順番を返す。
+ * 棚にあれば、貸し出しを記録して、貸し出しを返す。貸し出し中なら、予約を受け付けて、予約の順番を返す。予約のシーンには、
+ * 会員を確かめた証拠（{@link MemberReadAccess}）を渡す（証拠は、アクターから会員を引いた、記録のシーンの本体で作る）。
  */
 public final class BorrowBookBehavior {
 
@@ -86,15 +89,16 @@ public final class BorrowBookBehavior {
             Loan loan = deps.loans().lend(bookId, memberId);
             return just(new BorrowBook.Goals.フロントエンドは貸し出しを表示する(loan));
           }
+          MemberReadAccess member = MemberEvidence.memberReadAccessOf(memberId);
           return just(
               new BorrowBook.Alternatives.貸し出し中の場合_バックエンドは予約を受け付ける(
-                  bookId, memberId, availability));
+                  bookId, member, availability));
         }
 
         @Override
         public Context<BorrowBook, ResponseDirective> 貸し出し中の場合_バックエンドは予約を受け付ける(
-            BookId bookId, MemberId memberId, Availability availability) {
-          return reserved(deps.loans().reserve(bookId, memberId));
+            BookId bookId, MemberReadAccess member, Availability availability) {
+          return reserved(deps.loans().reserve(bookId, member.memberId()));
         }
       };
 

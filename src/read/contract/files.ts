@@ -11,6 +11,7 @@ import {
 import { dirname, join, relative, sep } from "node:path"
 import { describeDifference } from "../../core/contract/diff.js"
 import { javaNotImplementedMarks } from "../../core/contract/javaMarks.js"
+import { declaredJavaClasses } from "../../core/contract/javaTokens.js"
 import type { GeneratedFile, JavaLayout } from "../../core/contract/javaWrite.js"
 import type { NotImplementedMark } from "../../core/scaffold.js"
 
@@ -22,7 +23,7 @@ import type { NotImplementedMark } from "../../core/scaffold.js"
  *   要らないファイルを消す。check では、違うもの、無いもの、余るものを言う。生成のフォルダの外は、消さない
  * - 手で書く層（骨組み）: 無いものだけを作る（あるものは、1 バイトも変えない）。check では、無いものを言う。余り（定義に無い
  *   ユースケースの `…Behavior.java`、`…BehaviorTest.java`）は、言うだけで、消さない
- * - 生成物と同じ名前の、手書きのファイル（implementationMain の、同じ道）は、同じ名前のクラスが 2 つになり、コンパイルが落ちる。
+ * - 生成物と同じ名前の、手書きのファイル（domainMain、implementationMain の、同じ道）は、同じ名前のクラスが 2 つになり、コンパイルが落ちる。
  *   言うだけで、消さない
  */
 
@@ -67,17 +68,43 @@ function extraSkeletons(
   return candidates.filter((path) => !expected.has(path))
 }
 
-/** 生成物と同じ名前の手書きのファイル: implementation の生成物と、同じ道（パッケージとクラスの名前）の、手で書く所のファイル */
+/**
+ * 生成物と同じ名前の手書きのファイル: 生成物と、同じ道（パッケージとクラスの名前）の、手で書く所のファイル（domain の生成物と
+ * domainMain、implementation の生成物と implementationMain）
+ */
 function shadowedFiles(
   root: string,
   layout: JavaLayout,
   files: readonly GeneratedFile[]
 ): string[] {
-  const prefix = `${layout.implementationGenerated}/`
-  return files
-    .filter((file) => file.kind === "type" && file.path.startsWith(prefix))
-    .map((file) => `${layout.implementationMain}/${file.path.slice(prefix.length)}`)
-    .filter((path) => existsSync(join(root, path)))
+  const pairs = [
+    [layout.domainGenerated, layout.domainMain],
+    [layout.implementationGenerated, layout.implementationMain]
+  ] as const
+  return pairs.flatMap(([generated, main]) => {
+    const prefix = `${generated}/`
+    return files
+      .filter((file) => file.kind === "type" && file.path.startsWith(prefix))
+      .map((file) => `${main}/${file.path.slice(prefix.length)}`)
+      .filter((path) => existsSync(join(root, path)))
+  })
+}
+
+/** もうある骨組みに、足りないクラス（requiredClasses のうち、ファイルの中で宣言していないもの） */
+function missingClasses(
+  root: string,
+  file: GeneratedFile
+): { readonly name: string; readonly shell: readonly string[] }[] {
+  const required = file.requiredClasses ?? []
+  if (required.length === 0) return []
+  const declared = declaredJavaClasses(readFileSync(join(root, file.path), "utf8"))
+  return required.filter((r) => !declared.has(r.name))
+}
+
+/** もうある骨組みの、足りないクラス（道と、足りないもの。証拠の型の実装。SPEC 8.7.1 節） */
+export interface IncompleteSkeleton {
+  readonly path: string
+  readonly missing: readonly { readonly name: string; readonly shell: readonly string[] }[]
 }
 
 export interface JavaReport {
@@ -149,6 +176,8 @@ export interface ApplyResult {
   readonly extraSkeletons: readonly string[]
   /** 生成物と同じ名前の、手書きのファイル（消さない） */
   readonly shadowed: readonly string[]
+  /** もうあった骨組みの、足りないクラス（言うだけ。書き換えない） */
+  readonly incomplete: readonly IncompleteSkeleton[]
 }
 
 /** 空になったフォルダを、根（base）まで、上へ消す */
@@ -171,12 +200,17 @@ export function applyJavaFiles(
   const written: string[] = []
   const removed: string[] = []
   const created: string[] = []
+  const incomplete: IncompleteSkeleton[] = []
   const expected = new Set(files.map((file) => file.path))
   for (const file of files) {
     const absolute = join(root, file.path)
     const exists = existsSync(absolute)
     if (file.kind === "skeleton") {
-      if (exists) continue
+      if (exists) {
+        const missing = missingClasses(root, file)
+        if (missing.length > 0) incomplete.push({ path: file.path, missing })
+        continue
+      }
       mkdirSync(dirname(absolute), { recursive: true })
       writeFileSync(absolute, file.content)
       created.push(file.path)
@@ -200,7 +234,8 @@ export function applyJavaFiles(
     removed,
     created,
     extraSkeletons: extraSkeletons(root, layout, basePackage, expected),
-    shadowed: shadowedFiles(root, layout, files)
+    shadowed: shadowedFiles(root, layout, files),
+    incomplete
   }
 }
 

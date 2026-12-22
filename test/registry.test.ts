@@ -18,7 +18,7 @@ import {
   requirementsTableText
 } from "../src/core/registry.js"
 import { readExportedArity, readScenarioClasses } from "../src/read/registry.js"
-import { ROOT } from "./helpers.js"
+import { linkTool, ROOT } from "./helpers.js"
 
 /**
  * 登録の表（SPEC 8.8 節。docs/specifications/registration-tables.md）。生成の表の文、scaffold と check の流れ（ゼロから
@@ -728,6 +728,7 @@ describe("バックエンドが Java（registration-tables.md の 6、8 節）",
         ].some((x) => rel === x || rel.startsWith(`${x}/`))
       }
     })
+    linkTool(d)
     return d
   }
   const GEN = "java/domain/src/generated/java/example/library/domain"
@@ -811,6 +812,7 @@ describe("バックエンドが Java（registration-tables.md の 6、8 節）",
   it("check: code.definitions.requirements を書かず、ユースケースの表が無ければ 1", () => {
     const d = freshDir()
     cpSync(EXAMPLE, d, { recursive: true })
+    linkTool(d)
     rmSync(join(d, "src/domain/usecases/requirements.generated.ts"))
     const r = check(d)
     expect(r.code).toBe(1)

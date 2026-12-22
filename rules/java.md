@@ -38,6 +38,7 @@
 | 9 | 入口の責務は、来た値の形のチェックだけ（アクターも `deps` も使わない）。名義を取る、データを引く、権限を確かめるのは、同じ名前のシーンの本体 | 文だけ |
 | 10 | `deps` と `actor` は、メソッドの中で使う（欄の初期化の式の中で、じかに読まない） | 文だけ |
 | 11 | 権限の行き先（`unauthorized` の欄のメソッド）がゴールを返すのは、だれでもない人（`ActorKind.nobody`）が断られたときだけ。ほかの種別は `null` を返す | 文だけ |
+| 12 | 証拠の型（権限を確かめた証拠）の interface は、道具が作る。実装と作る関数は、手書きの 1 ファイル（`<…>Evidence`）の中だけに書く。実装のコンストラクタは private のまま。証拠は、権限を確かめた所（シーンの本体）で作り、入口では作らない | Java のコンパイル（`permits` と private のコンストラクタ）、`scaffold` の足りない実装、`check` の無い骨組み |
 
 「読めなかった式」は、`visualize`、`update`、`check` の終わりに出る、「読めなかった、シーンを作る式」の一覧。1 件に、ファイルと行、作っているシーン、理由、直し方が出る。Java の理由は、次の 4 つ。
 
@@ -69,7 +70,7 @@ Java のフォルダとパッケージは、層を次の名前で呼ぶ。道具
 
 | 層 | 名前 | 置くもの |
 | --- | --- | --- |
-| Domain | `domain` | 型、アクターの種別、ユースケース（`<basePackage>.domain.…`。`java/domain/…`）。道具が作る |
+| Domain | `domain` | 型、アクターの種別、ユースケース（`<basePackage>.domain.…`。`java/domain/…`）。道具が作る。証拠の型の手書きのクラス（決まり 12）だけは、手で書く（設定の `code.java.domainMain`） |
 | Infrastructure | `dependencies` | 口（`Deps` の中身）を実装する所。道具は作らない |
 | Application | `implementation` | 道具の作るクラス（`<Usecase>Delegate`、`BehaviorDelegates`）と、手で書く振る舞い（`<Usecase>Behavior`）、その試験（`<basePackage>.implementation.behaviors.…`。`java/implementation/…`）。フォルダは、設定の `code.java.implementationGenerated`、`implementationMain`、`implementationTest` |
 | Presentation | `presentation` | HTTP などの入口。道具は作らない |
@@ -973,3 +974,95 @@ Java は、フィールドの初めの値（3 つの欄の `new Scenes() { … }
 ### 見る検査
 
 文だけ（robustive-harness-ts は、権限の行き先のメソッドの中身を見ない。返したゴールは、どれも線として読む）。
+
+## 12. 証拠の型は、道具の interface と、手書きの 1 ファイルで持つ
+
+### 理由
+
+証拠の型（権限を確かめた証拠の値。定義では `Evidence<…>` で書く。`robustive-typescript.md` の決まり 14）は、「確かめた所だけが作れる」ことに意味がある。だれでも作れれば、確かめずに、証拠を求める関数を呼べてしまう。
+
+- **interface は、道具が作る**（`<base>.domain.models.<型>`。`sealed`。毎回、作り直す）。項目ごとのメソッドを持ち、実装してよいクラスを `permits` で名指しする。印を含む関係（書ける証拠は、読める証拠でもある）は、`extends` になる。手で直さない。
+- **実装と、作る関数は、手書きの 1 ファイルの中だけ**（定義のファイルの名前から。`accountEvidence.ts` → `AccountEvidence`。`code.java.domainMain` の下。無いときだけ、`scaffold` が骨組みを作る）。実装（`<型>Value`）は final のクラスで、コンストラクタは private のまま。作れるのは、同じファイルの中の作る関数（`<型の名前の頭を小文字に>Of`）だけ。引数と中身は、プロダクトが書く。
+- **証拠は、権限を確かめた所で作る。入口では作らない。** 入口の責務は、来た値の形のチェックだけ（決まり 9）。アクターから名義を引き、データを引いて確かめるのは、シーンの本体。そこで作った証拠を、次のシーン（入口の無いバックエンドのシーン）の値に渡す。証拠は、入口の値、入口のあるシーンの値、フロントエンドのシーンと goals の値に置けない（道具が、定義の誤りとして止める）。
+
+### よい例
+
+手書きのクラス（`MemberEvidence.java`）。作る関数の引数と中身を書く。実装のコンストラクタは private のまま。
+
+```java
+public final class MemberEvidence {
+
+  private MemberEvidence() {}
+
+  /** 会員を確かめた所（アクターから会員の id を引いた所）だけが呼ぶ */
+  public static MemberReadAccess memberReadAccessOf(MemberId memberId) {
+    return new MemberReadAccessValue(Objects.requireNonNull(memberId, "memberId"));
+  }
+
+  static final class MemberReadAccessValue implements MemberReadAccess {
+    private final MemberId memberId;
+
+    private MemberReadAccessValue(MemberId memberId) {
+      this.memberId = memberId;
+    }
+
+    @Override
+    public MemberId memberId() {
+      return memberId;
+    }
+  }
+}
+```
+
+シーンの本体で、確かめてから作り、次のシーンへ渡す。
+
+```java
+        @Override
+        public Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する(BookId bookId) {
+          MemberId memberId = deps.members().memberIdOf(actor);
+          …
+          MemberReadAccess member = MemberEvidence.memberReadAccessOf(memberId);
+          return just(
+              new BorrowBook.Alternatives.貸し出し中の場合_バックエンドは予約を受け付ける(
+                  bookId, member, availability));
+        }
+```
+
+### 悪い例
+
+(a) 手書きのファイルの外で、証拠の interface を実装する（`permits` に無いので、Java のコンパイルが止める）。
+
+```java
+final class FakeAccess implements MemberReadAccess {
+  @Override
+  public MemberId memberId() {
+    return new MemberId("forged");
+  }
+}
+```
+
+(b) 実装のコンストラクタを広げる（`private` を外す、`record` にする）。同じパッケージのどこからでも作れてしまう。
+
+```java
+  static final class MemberReadAccessValue implements MemberReadAccess {
+    MemberReadAccessValue(MemberId memberId) { // private でない
+      this.memberId = memberId;
+    }
+    …
+  }
+```
+
+(c) 入口で、証拠を作る（入口は、来た値の形のチェックだけ。だれに対しても、権限を確かめる前に呼ばれる）。
+
+```java
+        @Override
+        public Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する(
+            入口の値_バックエンドは貸し出しを記録する raw) {
+          MemberReadAccess member = MemberEvidence.memberReadAccessOf(deps.members().memberIdOf(actor));
+          …
+        }
+```
+
+### 見る検査
+
+Java のコンパイル（ファイルの外の実装は `permits` が、ファイルの外からの `new` は private のコンストラクタが止める。定義に項目を足すと、道具が interface を直し、古い実装は、コンパイルが止める）。定義に証拠の型を足したのに、手書きのファイルに `<型>Value` が無ければ、`scaffold` が `[missing]: 足りない証拠の実装（このクラスに足す。作る関数も、足す）:` と、足す形を言う（書き換えない）。手書きのファイルが無ければ、`check` が `無い: <道>` と言って落とす（`scaffold` を流せば、骨組みができる）。コンストラクタを広げること（b）と、入口で作ること（c）は、文だけ（道具は、中身を見ない）。

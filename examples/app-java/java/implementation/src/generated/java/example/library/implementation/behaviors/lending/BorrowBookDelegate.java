@@ -3,7 +3,7 @@ package example.library.implementation.behaviors.lending;
 
 import example.library.domain.models.Availability;
 import example.library.domain.models.BookId;
-import example.library.domain.models.MemberId;
+import example.library.domain.models.MemberReadAccess;
 import example.library.domain.usecases.ResponseDirective;
 import example.library.domain.usecases.lending.BorrowBookUsecase.BorrowBook;
 import io.github.robustive.Actor;
@@ -35,7 +35,7 @@ public final class BorrowBookDelegate implements ScenarioDelegate<BorrowBook, Re
 
     /** alternatives: 貸し出し中の場合_バックエンドは予約を受け付ける */
     Context<BorrowBook, ResponseDirective> 貸し出し中の場合_バックエンドは予約を受け付ける(
-        BookId bookId, MemberId memberId, Availability availability) throws Exception;
+        BookId bookId, MemberReadAccess member, Availability availability) throws Exception;
   }
 
   /**
@@ -147,7 +147,7 @@ public final class BorrowBookDelegate implements ScenarioDelegate<BorrowBook, Re
           throw new ShouldNotRunHere(Usecase.pathOf(DOMAIN, USECASE, s));
       case BorrowBook.Basics.バックエンドは貸し出しを記録する s -> of(actor).scenes.バックエンドは貸し出しを記録する(s.bookId());
       case BorrowBook.Alternatives.貸し出し中の場合_バックエンドは予約を受け付ける s ->
-          of(actor).scenes.貸し出し中の場合_バックエンドは予約を受け付ける(s.bookId(), s.memberId(), s.availability());
+          of(actor).scenes.貸し出し中の場合_バックエンドは予約を受け付ける(s.bookId(), s.member(), s.availability());
       case BorrowBook.Goals g ->
           throw new IllegalStateException("goals は流さない: " + Usecase.pathOf(DOMAIN, USECASE, g));
     };

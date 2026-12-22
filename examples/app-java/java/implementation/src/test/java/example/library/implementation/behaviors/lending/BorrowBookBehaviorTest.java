@@ -6,6 +6,7 @@ import example.library.domain.actors.ActorKind;
 import example.library.domain.models.Availability;
 import example.library.domain.models.BookId;
 import example.library.domain.models.Loan;
+import example.library.domain.models.MemberEvidence;
 import example.library.domain.models.MemberId;
 import example.library.domain.usecases.R;
 import example.library.domain.usecases.ResponseDirective;
@@ -17,6 +18,8 @@ import io.github.robustive.InteractResult;
 import io.github.robustive.RawValues;
 import io.github.robustive.Scenes;
 import io.github.robustive.Usecase;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
@@ -111,6 +114,40 @@ class BorrowBookBehaviorTest {
     assertThat(lastScene(result))
         .isEqualTo(
             new BorrowBook.Goals.フロントエンドは貸し出しを表示する(new Loan(BOOK, MEMBER, DUE, null)));
+  }
+
+  @Test
+  void 予約は_記録のシーンで確かめた会員で受け付ける() {
+    List<MemberId> reservedFor = new ArrayList<>();
+    var deps =
+        new BorrowBookBehavior.Deps(
+            actor -> MEMBER,
+            bookId -> new Availability.lent(DUE),
+            new BorrowBookBehavior.Loans() {
+              @Override
+              public Loan lend(BookId bookId, MemberId memberId) {
+                throw new AssertionError("貸し出し中なので、貸し出さない");
+              }
+
+              @Override
+              public long reserve(BookId bookId, MemberId memberId) {
+                reservedFor.add(memberId);
+                return 1;
+              }
+            });
+    var delegates =
+        DelegateMap.builder()
+            .put(
+                R.Lending.BorrowBook.FACTORY,
+                () -> new BorrowBookDelegate(actor -> new BorrowBookBehavior(deps, actor)))
+            .build();
+    var result =
+        run(
+            R.Lending.BorrowBook.Basics.バックエンドは貸し出しを記録する(BOOK), delegates, MEMBER_ACTOR);
+    assertThat(result).isInstanceOf(InteractResult.Success.class);
+    // 予約のシーンは、記録のシーンが作った証拠（MemberEvidence の作る関数だけが作れる）の会員で受け付ける
+    assertThat(reservedFor).containsExactly(MEMBER);
+    assertThat(MemberEvidence.memberReadAccessOf(MEMBER).memberId()).isEqualTo(MEMBER);
   }
 
   @Test

@@ -21,7 +21,7 @@ import {
   type RulesSource
 } from "../src/core/index.js"
 import { packageRules } from "../src/read/rules.js"
-import { ROOT } from "./helpers.js"
+import { linkTool, ROOT } from "./helpers.js"
 
 const dir = mkdtempSync(join(tmpdir(), "robustive-rules-"))
 afterAll(() => rmSync(dir, { recursive: true, force: true }))
@@ -402,6 +402,7 @@ describe('Java の規約の写し（code.backend が "java" のときだけ。SP
   it("check も、Java の写しを見る（古ければ 1）", () => {
     const d = freshDir()
     cpSync(join(ROOT, "examples", "app-java"), d, { recursive: true })
+    linkTool(d)
     expect(runWith(d, ["check"]).code).toBe(0)
     expect(runWith(d, ["rules", "sync"]).code).toBe(0)
     const ok = runWith(d, ["check"])

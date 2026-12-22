@@ -15,7 +15,7 @@ export const CONFIG_FILE = "robustive.config.ts"
 export class ConfigError extends Error {}
 
 /** このパッケージの名前（自分の package.json の name。src/read と dist/read の、2 つ上） */
-function packageName(): string {
+export function packageName(): string {
   const json = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as {
     name?: unknown
   }
@@ -25,6 +25,7 @@ function packageName(): string {
 
 /** パッケージが外へ出す、型だけの名前（src/index.ts） */
 const TYPE_NAMES: readonly string[] = [
+  "Evidence",
   "RobustiveCode",
   "RobustiveCodeDefinitions",
   "RobustiveCodeJava",
@@ -195,6 +196,7 @@ const CODE_JAVA_FIELDS = [
   "basePackage",
   "runtimePackage",
   "domainGenerated",
+  "domainMain",
   "implementationGenerated",
   "implementationMain",
   "implementationTest",

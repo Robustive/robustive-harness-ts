@@ -49,3 +49,4 @@
 | [041](041-java-behavior-nested-by-course.md) | Java の手で書く振る舞いを、Inspector の behavior の書き方に寄せる（継がないクラス、アクターはコンストラクタ、`endpoints`／`unauthorized`／`basics`／`alternatives` の欄、値はばらして受ける） | 8.7 節（実装のときに書き直す） |
 | [042](042-scene-name-unique-in-scenario.md) | シーンの名前は、シナリオ全体で 1 つだけ。Java の手で書く振る舞いは、コースで分けない（欄は `endpoints`／`unauthorized`／`scenes`。041 の一部を改める） | 4.7 節、4.11 節、8.7 節 |
 | [043](043-actors-from-authorizations.md) | 図のアクターは、`static authorizations` の鍵から作る（2 人以上は 1 つの記号に「 / 」で。名前は `subjects.actors` の表で） | 4.12.1 節、8.2 節 |
+| [044](044-evidence-types.md) | 証拠の型（`Evidence<…>`）を、道具が持つ。Java は、sealed な interface（生成物）と、手書きの 1 ファイル（実装と、作る関数） | 8.7.1 節 |

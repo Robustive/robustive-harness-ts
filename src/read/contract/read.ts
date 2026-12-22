@@ -1,5 +1,5 @@
 import { readdirSync, statSync } from "node:fs"
-import { join, relative, resolve, sep } from "node:path"
+import { basename, extname, join, relative, resolve, sep } from "node:path"
 import ts from "typescript"
 import {
   type ActorsEntry,
@@ -12,6 +12,7 @@ import {
   type DomainEntry,
   type EndpointEntry,
   type EndpointsEntry,
+  type EvidenceEntry,
   FORMAT_VERSION,
   type Location,
   type ObjectSchema,
@@ -29,6 +30,7 @@ import {
   RESPONSE_RESERVED_NAMES
 } from "../../core/contract/names.js"
 import { splitSceneName, type SubjectList } from "../../core/sceneName.js"
+import { packageName } from "../config.js"
 import { definitionOf, scenarioAuthorizationsOf, sceneValueOf } from "../scenes.js"
 
 /**
@@ -183,6 +185,29 @@ const isEmptyObject = (schema: Schema): boolean =>
   Object.keys((schema as ObjectSchema).properties).length === 0 &&
   !("description" in schema)
 
+/** 証拠の型を、書き分ける直し方（SPEC 8.7.1 節） */
+const EVIDENCE_HOW = `証拠の型は、robustive-harness-ts の Evidence<…> で書く（import type { Evidence } from "robustive-harness-ts"。export type X = Evidence<"<印の名前>", { <項目> }>。SPEC 8.7.1 節）`
+
+/** 証拠の型を置ける所（SPEC 8.7.1 節） */
+const EVIDENCE_PLACES =
+  "証拠は、入口の無いバックエンドのシーンの値か、指示に置く（権限を確かめた所で作る。SPEC 8.7.1 節）"
+
+/** 定義のファイルの名前から、手書きのクラスの名前（`accountEvidence.ts` → `AccountEvidence`。パスカルケース） */
+export function evidenceHolderName(file: string): string {
+  return basename(file, extname(file))
+    .split(/[-_.]+/)
+    .filter((part) => part !== "")
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join("")
+}
+
+/** 読んでいる証拠の型 */
+interface EvidenceState {
+  readonly declaration: ts.TypeAliasDeclaration
+  /** 印の名前（文字の順） */
+  readonly marks: readonly string[]
+}
+
 /** シーンの名前の、動く側（読めなければ、誤りの文） */
 type SideOf = { readonly side: SceneSide } | { readonly problem: string }
 
@@ -196,13 +221,140 @@ class Reader {
   private readonly checker: ts.TypeChecker
   private readonly violations: Violation[] = []
   private readonly definitions = new Map<string, DefinitionState>()
+  /** 証拠の型（名前 → 印と宣言。SPEC 8.7.1 節） */
+  private readonly evidences = new Map<string, EvidenceState>()
+  /** 道具の `Evidence<…>` の印の鍵（`unique symbol` の宣言）。道具の型を読み込んでいなければ undefined */
+  private readonly markSymbol: ts.Symbol | undefined
 
   constructor(
     private readonly root: string,
     private readonly program: ts.Program,
-    private readonly subjects: SubjectList
+    private readonly subjects: SubjectList,
+    from: string
   ) {
     this.checker = program.getTypeChecker()
+    this.markSymbol = this.toolMarkSymbol(from)
+  }
+
+  /**
+   * 道具の `Evidence<…>` の印の鍵のシンボル。`from`（ユースケースの一覧のファイル）から、道具のパッケージの名前を
+   * 解き、書き出す `Evidence` の型の、計算された鍵（`[evidenceMark]`）が指す宣言を取る。プロダクトが自前で書いた
+   * `unique symbol` の鍵とは、宣言の違いで見分ける
+   */
+  toolMarkSymbol(from: string): ts.Symbol | undefined {
+    const resolved = ts.resolveModuleName(
+      packageName(),
+      from,
+      this.program.getCompilerOptions(),
+      ts.sys
+    ).resolvedModule
+    const file = resolved && this.program.getSourceFile(resolved.resolvedFileName)
+    const moduleSymbol = file && this.checker.getSymbolAtLocation(file)
+    if (!moduleSymbol) return undefined
+    const exported = this.checker
+      .getExportsOfModule(moduleSymbol)
+      .find((symbol) => symbol.getName() === "Evidence")
+    const declaration = this.aliased(exported)?.declarations?.find(ts.isTypeAliasDeclaration)
+    if (!declaration) return undefined
+    let found: ts.Symbol | undefined
+    const visit = (node: ts.Node): void => {
+      if (found) return
+      if (ts.isComputedPropertyName(node)) {
+        found = this.aliased(this.checker.getSymbolAtLocation(node.expression))
+        return
+      }
+      ts.forEachChild(node, visit)
+    }
+    visit(declaration.type)
+    return found
+  }
+
+  /**
+   * 計算された鍵（`[x]`）の項目の、印の種類: 道具の `Evidence<…>` の印（tool）か、ほか（other。自前の `unique symbol`
+   * など）か。計算された鍵でなければ undefined
+   */
+  markOf(property: ts.Symbol): "tool" | "other" | undefined {
+    const names = (property.declarations ?? []).flatMap((d) => {
+      const name = ts.getNameOfDeclaration(d)
+      return name && ts.isComputedPropertyName(name) ? [name] : []
+    })
+    if (names.length === 0) {
+      return String(property.escapedName).startsWith("__@") ? "other" : undefined
+    }
+    return names.every((name) => this.markOfName(name) === "tool") ? "tool" : "other"
+  }
+
+  markOfName(name: ts.ComputedPropertyName): "tool" | "other" {
+    const symbol = this.aliased(this.checker.getSymbolAtLocation(name.expression))
+    return symbol !== undefined && symbol === this.markSymbol ? "tool" : "other"
+  }
+
+  /** 計算された鍵の項目を、読めない理由（道具の印なら、名前つきの型で書く。ほかなら、Evidence で書く） */
+  markProblem(kind: "tool" | "other", key: string): string {
+    return kind === "tool"
+      ? `証拠の型（Evidence<…>）を、名前を付けずに書いている（項目 ${key}）。証拠の型は、名前つきの型（export type X = Evidence<…>）で書き、その名前で使う（SPEC 8.7.1 節）`
+      : `記号（symbol）の鍵の項目 ${key} は、Java に直せない。${EVIDENCE_HOW}`
+  }
+
+  /** 型が持つ、道具の印の名前（文字の順）。印が無ければ undefined */
+  evidenceMarksOf(type: ts.Type): string[] | undefined {
+    const mark = this.checker
+      .getPropertiesOfType(type)
+      .find((property) => this.markOf(property) === "tool")
+    if (!mark) return undefined
+    return this.checker
+      .getPropertiesOfType(this.checker.getTypeOfSymbol(mark))
+      .map((p) => p.getName())
+      .sort(byCodeUnit)
+  }
+
+  /**
+   * 型の所の中の、証拠の型（項目の奥に入れ子になっているものも。名前つきの型を辿る）。field は、そこまでの道
+   */
+  evidencesIn(
+    schema: Schema,
+    field = "",
+    seen = new Set<string>(),
+    out: { name: string; field: string }[] = []
+  ): { name: string; field: string }[] {
+    const at = (segment: string): string => (field === "" ? segment : `${field}.${segment}`)
+    if ("$ref" in schema) {
+      const name = schema.$ref.slice(DEFS_REF_PREFIX.length)
+      if (this.evidences.has(name)) {
+        out.push({ name, field })
+        return out
+      }
+      if (seen.has(name)) return out
+      seen.add(name)
+      const state = this.definitions.get(name)
+      if (state && state.schema !== "pending") this.evidencesIn(state.schema, field, seen, out)
+      return out
+    }
+    if ("anyOf" in schema) return this.evidencesIn(schema.anyOf[0], field, seen, out)
+    if ("oneOf" in schema) {
+      for (const branch of schema.oneOf) this.evidencesIn(branch, field, seen, out)
+      return out
+    }
+    if ("type" in schema && schema.type === "array") {
+      return this.evidencesIn(schema.items, `${field}[]`, seen, out)
+    }
+    if ("type" in schema && schema.type === "object") {
+      for (const [key, value] of Object.entries((schema as ObjectSchema).properties)) {
+        this.evidencesIn(value, at(key), seen, out)
+      }
+    }
+    return out
+  }
+
+  /** 証拠の型を置けない所（where）に、証拠の型があれば、違反 */
+  forbidEvidence(schema: Schema, where: string, node: ts.Node, ctx: At): void {
+    for (const hit of this.evidencesIn(schema)) {
+      this.violate(
+        `証拠の型は、言語の境目を越える所に置けない（${hit.name}。${where}）。${EVIDENCE_PLACES}`,
+        node,
+        { scope: ctx.scope, field: hit.field === "" ? ctx.field : hit.field }
+      )
+    }
   }
 
   // ---- 小さな道具 ----
@@ -313,7 +465,24 @@ class Reader {
       const dctx: Ctx = { scope: { kind: "definition", name }, field: "", self: symbol, stack: [] }
       this.checkClassName(name, declaration, dctx)
       let schema: Schema
-      if (ts.isTypeAliasDeclaration(declaration)) {
+      const marks = this.evidenceMarksOf(this.checker.getDeclaredTypeOfSymbol(symbol))
+      if (marks !== undefined && ts.isTypeAliasDeclaration(declaration)) {
+        // 証拠の型（SPEC 8.7.1 節）: 印を除いた項目を、物として読む。交わりに書いた、ほかの証拠の型（親）も読む
+        this.evidences.set(name, { declaration, marks })
+        this.readEvidenceParents(declaration, dctx)
+        schema = this.fromObjectType(
+          this.checker.getDeclaredTypeOfSymbol(symbol),
+          dctx,
+          declaration,
+          true
+        )
+      } else if (marks !== undefined) {
+        schema = this.violate(
+          "証拠の型を、interface で書いている。証拠の型は、export type X = Evidence<…> で書く（SPEC 8.7.1 節）",
+          declaration,
+          dctx
+        )
+      } else if (ts.isTypeAliasDeclaration(declaration)) {
         schema = this.fromNode(declaration.type, dctx)
       } else if (ts.isInterfaceDeclaration(declaration)) {
         schema = this.fromType(this.checker.getDeclaredTypeOfSymbol(symbol), dctx, declaration)
@@ -330,8 +499,26 @@ class Reader {
       state.schema = description ? { ...schema, description } : schema
     }
     state.users.add(user)
-    if (state.schema !== "pending" && isEmptyObject(state.schema)) return EMPTY_OBJECT
+    // 中身が空の物は、その場に置く（証拠の型は、項目が無くても、名前で指す）
+    if (state.schema !== "pending" && isEmptyObject(state.schema) && !this.evidences.has(name)) {
+      return EMPTY_OBJECT
+    }
     return { $ref: `${DEFS_REF_PREFIX}${name}` }
+  }
+
+  /** 証拠の型の交わり（`A & Evidence<…>`）に書いた、ほかの証拠の型を、名前つきの型として読む（親を、中立の形に載せる） */
+  readEvidenceParents(declaration: ts.TypeAliasDeclaration, ctx: Ctx): void {
+    let node: ts.TypeNode = declaration.type
+    while (ts.isParenthesizedTypeNode(node)) node = node.type
+    if (!ts.isIntersectionTypeNode(node)) return
+    for (const member of node.types) {
+      if (!ts.isTypeReferenceNode(member) || member.typeArguments) continue
+      const symbol = this.aliased(this.checker.getSymbolAtLocation(member.typeName))
+      const parent = symbol?.declarations?.find(ts.isTypeAliasDeclaration)
+      if (!symbol || !parent || this.isLibrary(parent)) continue
+      if (this.evidenceMarksOf(this.checker.getDeclaredTypeOfSymbol(symbol)) === undefined) continue
+      this.refTo(symbol, parent, { ...ctx, self: undefined }, member)
+    }
   }
 
   // ---- 構文から ----
@@ -439,6 +626,14 @@ class Reader {
           member,
           ctx
         )
+      }
+      if (ts.isComputedPropertyName(member.name)) {
+        this.violate(
+          this.markProblem(this.markOfName(member.name), member.name.getText()),
+          member,
+          ctx
+        )
+        continue
       }
       const symbol = this.checker.getSymbolAtLocation(member.name)
       const name = symbol?.getName() ?? member.name.getText()
@@ -722,7 +917,10 @@ class Reader {
     return texts as string[]
   }
 
-  fromObjectType(type: ts.Type, ctx: Ctx, node: ts.Node): Schema {
+  /**
+   * @param evidence 証拠の型の本体を読んでいるとき true（道具の印の項目を、読み飛ばす）
+   */
+  fromObjectType(type: ts.Type, ctx: Ctx, node: ts.Node, evidence = false): Schema {
     if (ctx.stack.includes(type)) {
       return this.violate("ほどけないジェネリクス（名前を付けられない、自分を含む型）", node, ctx)
     }
@@ -766,6 +964,18 @@ class Reader {
       const name = property.getName()
       const declaration = property.valueDeclaration
       const at = declaration ?? node
+      const mark = this.markOf(property)
+      if (mark !== undefined) {
+        // 印の項目: 証拠の型の本体なら、読み飛ばす。ほかは、読めない（直し方を言う）
+        if (mark === "tool" && evidence) continue
+        const key =
+          declaration && ts.getNameOfDeclaration(declaration)
+            ? (ts.getNameOfDeclaration(declaration) as ts.Node).getText()
+            : name
+        // 名前を付けずに書いた Evidence<…> は、印の宣言（道具の中）でなく、使う所で言う
+        this.violate(this.markProblem(mark, key), mark === "tool" ? node : at, ctx)
+        continue
+      }
       const fctx = child(deeper, `.${name}`)
       this.checkFieldName(name, at, fctx)
       const optional = (property.flags & ts.SymbolFlags.Optional) !== 0
@@ -1160,7 +1370,7 @@ class Reader {
     const courses = {} as Record<Course, SceneEntry[]>
     for (const course of COURSES) {
       courses[course] = sceneSymbols[course].map((symbol) =>
-        this.readScene(domain, usecase, course, symbol, scenesDeclaration, sides)
+        this.readScene(domain, usecase, course, symbol, scenesDeclaration, sides, entryNames)
       )
     }
     const crossingUsecase: CrossingUsecase = {
@@ -1203,7 +1413,8 @@ class Reader {
     course: Course,
     symbol: ts.Symbol,
     fallback: ts.Node,
-    sides: ReadonlyMap<string, SceneSide>
+    sides: ReadonlyMap<string, SceneSide>,
+    entryNames: ReadonlySet<string>
   ): SceneEntry {
     const name = symbol.getName()
     const declaration = symbol.valueDeclaration ?? fallback
@@ -1222,6 +1433,16 @@ class Reader {
     } else {
       params = this.fromType(this.checker.getTypeOfSymbol(symbol), ctx, declaration)
     }
+    // 証拠の型を置けない所（SPEC 8.7.1 節）: goals、フロントエンドのシーン、入口のあるシーンの値
+    const forbidden =
+      course === "goals"
+        ? "goals の値は、フロントエンドへ渡る"
+        : side === "frontend"
+          ? "フロントエンドのシーンの値"
+          : entryNames.has(name)
+            ? "入口のあるシーンの値（入口は、来た値の形のチェックだけ。証拠は、作れない）"
+            : undefined
+    if (forbidden !== undefined) this.forbidEvidence(params, forbidden, declaration, ctx)
     const object = this.objectOf(params)
     if (!object) this.violate("シーンの引数が、物でない", declaration, ctx)
     else if (course === "goals") {
@@ -1398,6 +1619,7 @@ class Reader {
           ? this.fromNode(declaration.type, ctx)
           : this.fromType(this.checker.getTypeOfSymbol(property), ctx, declaration)
       if (!this.objectOf(request)) this.violate("入口の値が、物でない", declaration, ctx)
+      this.forbidEvidence(request, "入口の値（外から来る値）", declaration, ctx)
       entries.push({ scene, course, definedAt: this.place(declaration), request })
     }
     return {
@@ -1531,11 +1753,98 @@ class Reader {
     return [...out].sort(byCodeUnit)
   }
 
+  /**
+   * 証拠の型の、中立の形の中身（SPEC 8.7.1 節）。じかの親（印の集まりを真に含むもののうち、いちばん近いもの）、手書きの
+   * クラスの名前（定義のファイルの名前から）。同じ印の集まりの証拠の型、親と型の違う項目、手書きのクラスの名前の
+   * ぶつかりは、違反（違反を足すので、result の違反の確かめより先に呼ぶ）
+   */
+  evidenceEntries(): Record<string, EvidenceEntry> {
+    const names = [...this.evidences.keys()].sort(byCodeUnit)
+    const includes = (outer: readonly string[], inner: readonly string[]): boolean =>
+      inner.length < outer.length && inner.every((mark) => outer.includes(mark))
+    const out: Record<string, EvidenceEntry> = {}
+    const holders = new Map<string, string>()
+    for (const name of names) {
+      const state = this.evidences.get(name) as EvidenceState
+      const ctx: At = { scope: { kind: "definition", name }, field: "" }
+      const twin = names.find(
+        (other) =>
+          other < name && this.evidences.get(other)?.marks.join("\0") === state.marks.join("\0")
+      )
+      if (twin !== undefined) {
+        this.violate(
+          `証拠の型 ${twin} と、印の集まりが同じ（${state.marks.join("、")}）。印の名前を書き分ける`,
+          state.declaration,
+          ctx
+        )
+      }
+      const above = names.filter((other) =>
+        includes(state.marks, this.evidences.get(other)?.marks ?? [])
+      )
+      const parents = above.filter(
+        (p) =>
+          !above.some((q) =>
+            includes(this.evidences.get(q)?.marks ?? [], this.evidences.get(p)?.marks ?? [])
+          )
+      )
+      const own = this.objectOf(this.definitionSchema(name))
+      for (const parent of parents) {
+        const theirs = this.objectOf(this.definitionSchema(parent))
+        for (const [key, schema] of Object.entries(theirs?.properties ?? {})) {
+          const mine = own?.properties[key]
+          if (mine === undefined || JSON.stringify(mine) !== JSON.stringify(schema)) {
+            this.violate(
+              `親の証拠の型 ${parent} の項目 ${key} と、型が違う（項目は、親と同じ型で持つ）`,
+              state.declaration,
+              { ...ctx, field: key }
+            )
+          }
+        }
+      }
+      const file = this.fileOf(state.declaration)
+      const holder = evidenceHolderName(file)
+      this.checkClassName(holder, state.declaration, { ...ctx, field: "" })
+      const earlier = holders.get(holder)
+      if (earlier !== undefined && earlier !== file) {
+        this.violate(
+          `証拠の型の、手書きのクラスの名前 ${holder}（定義のファイルの名前から）が、${earlier} の証拠の型と重なる（ファイルの名前を書き分ける）`,
+          state.declaration,
+          ctx
+        )
+      }
+      holders.set(holder, file)
+      out[name] = {
+        holder,
+        definedAt: this.place(state.declaration),
+        marks: state.marks,
+        extends: parents
+      }
+    }
+    for (const [holder, file] of holders) {
+      if (this.definitions.has(holder)) {
+        const declaration = this.definitions.get(holder)?.declaration as ts.Declaration
+        this.violate(
+          `名前つきの型 ${holder} が、証拠の型の手書きのクラス（${file} から）と、同じ名前（型か、ファイルの名前を書き分ける）`,
+          declaration,
+          { scope: { kind: "definition", name: holder }, field: "" }
+        )
+      }
+    }
+    return out
+  }
+
+  /** 名前つきの型の、読んだ中身（読めていなければ、空の物） */
+  definitionSchema(name: string): Schema {
+    const state = this.definitions.get(name)
+    return state === undefined || state.schema === "pending" ? EMPTY_OBJECT : state.schema
+  }
+
   result(
     domains: DomainEntry[],
     directive: DirectiveEntry | null,
     actors: ActorsEntry
   ): ReadContractResult {
+    const evidences = this.evidenceEntries()
     if (this.violations.length > 0) {
       const violations = this.violations.map((v) =>
         v.scope.kind === "definition" ? { ...v, usedBy: this.usersOf(v.scope.name) } : v
@@ -1553,12 +1862,20 @@ class Reader {
     }
     const $defs: Record<string, Schema> = {}
     for (const [name, state] of this.definitions) {
-      if (state.schema === "pending" || isEmptyObject(state.schema)) continue
+      if (state.schema === "pending") continue
+      if (isEmptyObject(state.schema) && !this.evidences.has(name)) continue
       $defs[name] = state.schema
     }
     return {
       ok: true,
-      contract: { formatVersion: FORMAT_VERSION, domains, directive, actors, $defs }
+      contract: {
+        formatVersion: FORMAT_VERSION,
+        domains,
+        directive,
+        actors,
+        evidences,
+        $defs
+      }
     }
   }
 }
@@ -1605,5 +1922,9 @@ export function readContract(options: ReadContractOptions): ReadContractResult {
     rootNames: [requirements, directive, ...behaviorFiles(behaviorsDir).sort(byCodeUnit)],
     options: { ...parsed.options, noEmit: true, composite: false, incremental: false }
   })
-  return new Reader(root, program, options.subjects).read(requirements, behaviorsDir, directive)
+  return new Reader(root, program, options.subjects, requirements).read(
+    requirements,
+    behaviorsDir,
+    directive
+  )
 }
