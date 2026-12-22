@@ -9,6 +9,7 @@ import {
   NO_FACTS,
   readDiagramData,
   unstartableErrors,
+  unstartableWarnings,
   type Diagram,
   type UsecaseDef,
   type UsecaseFacts
@@ -193,6 +194,66 @@ describe("だれも始められないシーンと、@actor の警告", () => {
     ])
   })
 
+  it("呼び出す所も無い操作（図で「呼び出し箇所なし」）は、警告にとどめる。呼び出す所があれば、誤り", () => {
+    const usecase = usecaseOf(
+      LIBRARY + classOf(`{ member: { basics: ["ユーザは本を借りる"] } }`),
+      PMO
+    )
+    const read: UsecaseFacts = { ...NO_FACTS, sourceRead: true }
+    const uncalledId = "boundary:呼び出し箇所なし@basics/ユーザは本を返す"
+    // コードを読んで、ユーザは本を返す を始める呼び出しが無い: 警告。アクターの主語のシーンは、誤りのまま
+    expect(unstartableWarnings(usecase, read)).toEqual([
+      "basics/ユーザは本を返す: static authorizations の、どの並びにも無い（呼び出す所も無い。画面を作るときに、並びに足す）"
+    ])
+    expect(unstartableErrors(usecase, read)).toEqual([
+      "alternatives/延滞の場合_PMOは督促する: アクターが始めるシーンなのに、static authorizations の、どの並びにも無い（だれも始められない）"
+    ])
+    // 図は、今までどおり、赤い「呼び出し箇所なし」（authorizations の無い定義と、同じ記号）
+    const shown = buildDiagram(usecase, read).diagram
+    expect(shown.nodes.find((n) => n.id === uncalledId)?.error).toBe(true)
+    const plain = buildDiagram(usecaseOf(LIBRARY, PMO), read).diagram
+    expect(plain.nodes.find((n) => n.id === uncalledId)?.error).toBe(true)
+    expect(shown.nodes.filter((n) => n.error === true).map((n) => n.id)).toEqual(
+      plain.nodes.filter((n) => n.error === true).map((n) => n.id)
+    )
+    // 画面から呼ぶ所がある: 誤り（図に「呼び出し箇所なし」は無い）
+    const called: UsecaseFacts = {
+      ...read,
+      triggers: [{ scene: "ユーザは本を返す", boundary: "ReturnPage", screen: true }]
+    }
+    expect(unstartableWarnings(usecase, called)).toEqual([])
+    expect(unstartableErrors(usecase, called)).toEqual([
+      "basics/ユーザは本を返す: アクターが始めるシーンなのに、static authorizations の、どの並びにも無い（だれも始められない）",
+      "alternatives/延滞の場合_PMOは督促する: アクターが始めるシーンなのに、static authorizations の、どの並びにも無い（だれも始められない）"
+    ])
+    expect(buildDiagram(usecase, called).diagram.nodes.some((n) => n.id === uncalledId)).toBe(false)
+    // 画面でない所から始める呼び出し、入口、@boundary も、呼び出す所（誤り）
+    const elsewhere: UsecaseFacts = {
+      ...read,
+      triggers: [{ scene: "ユーザは本を返す", boundary: "job", screen: false }]
+    }
+    expect(unstartableWarnings(usecase, elsewhere)).toEqual([])
+    const entry: UsecaseFacts = {
+      ...read,
+      entries: [{ scene: "ユーザは本を返す", boundary: "Mcp", actor: "エージェント" }]
+    }
+    expect(unstartableWarnings(usecase, entry)).toEqual([])
+    expect(unstartableErrors(usecase, entry)).toHaveLength(2)
+    const bounded = usecaseOf(
+      LIBRARY.replace(
+        "    ユーザは本を返す: empty,",
+        "    /** @boundary 返却の画面 */\n    ユーザは本を返す: empty,"
+      ) + classOf(`{ member: { basics: ["ユーザは本を借りる"] } }`),
+      PMO
+    )
+    expect(unstartableWarnings(bounded, read)).toEqual([])
+    expect(unstartableErrors(bounded, read)).toHaveLength(2)
+    // コードを読まない流し方（--source 無し、scaffold）: 図は「呼び出し箇所なし」を出さないので、誤りのまま
+    expect(unstartableWarnings(usecase, NO_FACTS)).toEqual([])
+    expect(unstartableErrors(usecase, NO_FACTS)).toHaveLength(2)
+    expect(buildDiagram(usecase).diagram.nodes.some((n) => n.id === uncalledId)).toBe(false)
+  })
+
   it("@actor は、中身を読めた authorizations のある定義でだけ、警告する（図では使わない）", () => {
     const annotated = LIBRARY.replace(
       "    ユーザは本を返す: empty,",
@@ -348,6 +409,68 @@ export type HelloScenes = typeof HelloScenes
     expect(c.err().split(warning).length - 1).toBe(1)
     expect(c.err()).toContain(failed)
     expect(c.err().indexOf(warning)).toBeLessThan(c.err().indexOf(failed))
+  })
+
+  it("呼び出す所も無いシーンは、警告にとどめ、check は --strict でも 0。呼び出す所があれば、誤りで 1", () => {
+    const d = join(dir, "uncalled")
+    mkdirSync(d)
+    const scenes = join(d, "hello.ts")
+    writeFileSync(scenes, SIMPLE + helloClass(`{ member: { basics: ["ユーザはHelloを送る"] } }`))
+    const src = join(d, "src")
+    mkdirSync(src)
+    writeFileSync(join(src, "Hello.tsx"), `trigger(R.app.hello.basics.ユーザはHelloを送る())\n`)
+    const out = join(d, "diagrams")
+    const args = [scenes, "--source", src, "--out", out]
+    const svg = join(out, "hello.robustive.svg")
+    const warning = `警告: ${scenes}: HelloScenes: basics/ユーザはByeを送る: static authorizations の、どの並びにも無い（呼び出す所も無い。画面を作るときに、並びに足す）\n`
+    const errorLine = `警告: ${scenes}: HelloScenes: basics/ユーザはByeを送る: アクターが始めるシーンなのに、static authorizations の、どの並びにも無い（だれも始められない）\n`
+    const v = ioOf()
+    expect(run(["visualize", ...args], v.io)).toBe(0)
+    expect(v.err().split(warning).length - 1).toBe(1)
+    expect(v.err()).not.toContain(errorLine)
+    const drawn = readFileSync(svg, "utf8")
+    // 図は、今までどおり、赤い「呼び出し箇所なし」
+    const uncalled = readDiagramData(drawn)?.rows.find(
+      (r) => r.id === "boundary:呼び出し箇所なし@basics/ユーザはByeを送る"
+    )
+    expect(uncalled).toBeDefined()
+    for (const strict of [[], ["--strict"]]) {
+      const c = ioOf()
+      expect(run(["check", ...args, ...strict], c.io)).toBe(0)
+      expect(c.err().split(warning).length - 1).toBe(1)
+      expect(c.err()).not.toContain("だれも始められないシーン（")
+    }
+    expect(readFileSync(svg, "utf8")).toBe(drawn)
+
+    // 画面から呼ぶ所ができたのに、並びに無い: 誤りで 1
+    writeFileSync(join(src, "Bye.tsx"), `trigger(R.app.hello.basics.ユーザはByeを送る())\n`)
+    const c = ioOf()
+    expect(run(["check", ...args], c.io)).toBe(1)
+    expect(c.err()).toContain(errorLine)
+    expect(c.err()).not.toContain(warning)
+    expect(c.err()).toContain("誤り: 定義に、だれも始められないシーン（1）がある（上の警告）\n")
+  })
+
+  it("アクターの主語のシーン（サービスは…）は、呼び出す所が無くても、誤りで 1", () => {
+    const d = join(dir, "subject")
+    mkdirSync(d)
+    const scenes = join(d, "hello.ts")
+    writeFileSync(
+      scenes,
+      SIMPLE.replace("ユーザはByeを送る: empty", "サービスはByeを送る: empty") +
+        helloClass(`{ member: { basics: ["ユーザはHelloを送る"] } }`)
+    )
+    const src = join(d, "src")
+    mkdirSync(src)
+    writeFileSync(join(src, "Hello.tsx"), `trigger(R.app.hello.basics.ユーザはHelloを送る())\n`)
+    const args = [scenes, "--source", src, "--out", join(d, "diagrams")]
+    expect(run(["visualize", ...args], ioOf().io)).toBe(0)
+    const c = ioOf()
+    expect(run(["check", ...args], c.io)).toBe(1)
+    expect(c.err()).toContain(
+      `警告: ${scenes}: HelloScenes: basics/サービスはByeを送る: アクターが始めるシーンなのに、static authorizations の、どの並びにも無い（だれも始められない）\n`
+    )
+    expect(c.err()).not.toContain("呼び出す所も無い")
   })
 
   it("@actor の警告は、check を落とさない", () => {

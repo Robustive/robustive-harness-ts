@@ -23,6 +23,7 @@ import {
   definitionErrors,
   TWIN_SCENE_MARK,
   unstartableErrors,
+  unstartableWarnings,
   nextSceneMismatches,
   nextSceneMismatchText,
   scaffoldNextScenes,
@@ -552,6 +553,7 @@ function runDiagrams(command: DiagramsCommand, args: readonly string[], io: Io):
     unreadableAuthorizations: new Set(),
     actorAnnotations: new Set(),
     unstartable: new Set(),
+    uncalledUnstartable: new Set(),
     architecture: new Set()
   }
   if (command === "visualize" || command === "update") {
@@ -1163,7 +1165,7 @@ function reportAuthorizationErrors(
 }
 
 /**
- * だれも始められないシーン（SPEC 4.12.1 節）を、シーンの順に、標準エラーに言う。入口を見るので、コードから読んだこと（facts）
+ * だれも始められないシーン（SPEC 4.12.1 節。呼び出す所も無いものは、警告として）を、シーンの順に、標準エラーに言う。入口を見るので、コードから読んだこと（facts）
  * のあとに言う。reported にある行は、言わない
  */
 function reportUnstartable(
@@ -1177,6 +1179,13 @@ function reportUnstartable(
     const line = `警告: ${file}: ${usecase.typeName}: ${e}\n`
     if (reported.unstartable.has(line)) continue
     reported.unstartable.add(line)
+    io.stderr(line)
+  }
+  // 呼び出す所も無いものは、警告にとどめる（check は、落とさない。誤りの数にも入れない）
+  for (const w of unstartableWarnings(usecase, facts)) {
+    const line = `警告: ${file}: ${usecase.typeName}: ${w}\n`
+    if (reported.uncalledUnstartable.has(line)) continue
+    reported.uncalledUnstartable.add(line)
     io.stderr(line)
   }
 }
@@ -1206,6 +1215,8 @@ interface Reported {
   readonly actorAnnotations: Set<string>
   /** だれも始められないシーン（SPEC 4.12.1 節） */
   readonly unstartable: Set<string>
+  /** だれも始められないシーンのうち、呼び出す所も無いもの（SPEC 4.12.1 節。check は、落とさない） */
+  readonly uncalledUnstartable: Set<string>
   /** 主語が、設定の architecture と合わないシーン（SPEC 4.10 節） */
   readonly architecture: Set<string>
 }
@@ -2540,6 +2551,7 @@ function runScaffold(args: readonly string[], io: Io): number {
     unreadableAuthorizations: new Set(),
     actorAnnotations: new Set(),
     unstartable: new Set(),
+    uncalledUnstartable: new Set(),
     architecture: new Set()
   }
   const subjects = subjectListOf(config.subjects)

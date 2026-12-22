@@ -18,7 +18,8 @@ export {
   SAME_SCREEN,
   startersOf,
   TWIN_SCENE_MARK,
-  unstartableErrors
+  unstartableErrors,
+  unstartableWarnings
 } from "./diagram.js"
 export {
   DEFAULT_MAX_WIDTH,

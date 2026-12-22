@@ -146,6 +146,23 @@ export function subjectActorOf(scene: SceneDef, facts: UsecaseFacts): string | n
   return name === null ? null : actorNameOf(name)
 }
 
+/**
+ * 画面から呼ばれていない操作か（SPEC 5.2 節。図で、名前を「呼び出し箇所なし」とした、赤いバウンダリになるもの）: コード
+ * （--source）を読んだのに、`ユーザは` の、goals でないシーンで、`@boundary` が無く、始める呼び出し（画面からも、画面で
+ * ない所からも）が 1 つも無く、入口（entries）にも無いもの。図の組み立て（buildDiagram）と、だれも始められないシーンの
+ * 場合分け（SPEC 4.12.1 節）が、この 1 つの判定を使う
+ */
+export function isUncalledOperation(scene: SceneDef, facts: UsecaseFacts): boolean {
+  return (
+    facts.sourceRead === true &&
+    scene.subject === "user" &&
+    scene.course !== "goals" &&
+    scene.boundary === null &&
+    !facts.triggers.some((t) => t.scene === scene.key) &&
+    entriesOf(facts, scene).length === 0
+  )
+}
+
 /** シーンの鍵から、シーンを引く表。同じ鍵が 2 つのコースにあれば、basics、alternatives、goals の順で先のもの */
 export function scenesByKey(usecase: UsecaseDef): Map<string, SceneDef> {
   const byKey = new Map<string, SceneDef>()
@@ -290,17 +307,38 @@ export function grantedActorOf(
 
 /**
  * だれも始められないシーン（SPEC 4.12.1 節）の、定義の誤り（`<コース>/<シーン>: <文>`。シーンの順）: 中身を読めた
- * `authorizations` のある定義で、アクターを出すシーンなのに、どの鍵の並びにも無いもの。入口を見るので、コードから読んだこと
- * （facts）が要る。どの命令も言い、check は落とす
+ * `authorizations` のある定義で、アクターを出すシーンなのに、どの鍵の並びにも無いもの。ただし、呼び出す所も無いもの
+ * （isUncalledOperation）は、警告（unstartableWarnings）にとどめる。入口を見るので、コードから読んだこと（facts）が要る。
+ * どの命令も言い、check は落とす
  */
 export function unstartableErrors(usecase: UsecaseDef, facts: UsecaseFacts): string[] {
-  if (grantedClassesOf(usecase).length === 0) return []
-  return usecase.scenes
-    .filter((scene) => showsActor(scene, facts) && startersOf(usecase, scene)?.length === 0)
+  return unstartableScenes(usecase, facts)
+    .filter((scene) => !isUncalledOperation(scene, facts))
     .map(
       (scene) =>
         `${sceneLabel(scene)}: アクターが始めるシーンなのに、static authorizations の、どの並びにも無い（だれも始められない）`
     )
+}
+
+/**
+ * だれも始められないシーンのうち、呼び出す所も無いもの（SPEC 4.12.1 節）の警告（`<コース>/<シーン>: <文>`。シーンの順）:
+ * 図で、赤い「呼び出し箇所なし」のバウンダリになる操作（isUncalledOperation）。まだ実行されないので、check は落とさない
+ */
+export function unstartableWarnings(usecase: UsecaseDef, facts: UsecaseFacts): string[] {
+  return unstartableScenes(usecase, facts)
+    .filter((scene) => isUncalledOperation(scene, facts))
+    .map(
+      (scene) =>
+        `${sceneLabel(scene)}: static authorizations の、どの並びにも無い（呼び出す所も無い。画面を作るときに、並びに足す）`
+    )
+}
+
+/** 中身を読めた `authorizations` のある定義で、アクターを出すシーンなのに、どの鍵の並びにも無いもの（SPEC 4.12.1 節。シーンの順） */
+function unstartableScenes(usecase: UsecaseDef, facts: UsecaseFacts): SceneDef[] {
+  if (grantedClassesOf(usecase).length === 0) return []
+  return usecase.scenes.filter(
+    (scene) => showsActor(scene, facts) && startersOf(usecase, scene)?.length === 0
+  )
 }
 
 /**
@@ -459,7 +497,7 @@ export function buildDiagram(
       return { actor, list: [] }
     }
     // 画面から呼ばれていない操作: 名前を「呼び出し箇所なし」とした、赤いバウンダリ（SPEC 5.2 節）
-    if (facts.sourceRead === true) {
+    if (isUncalledOperation(scene, facts)) {
       return {
         actor,
         list: [{ name: fixed.uncalled, idName: `${UNCALLED}@${sceneLabel(scene)}`, error: true }]
