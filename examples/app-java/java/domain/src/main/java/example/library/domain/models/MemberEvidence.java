@@ -1,24 +1,32 @@
 package example.library.domain.models;
 
-import java.util.Objects;
+import example.library.domain.actors.LibraryActor;
+import io.github.robustive.Actor;
+import java.util.Optional;
 
 /**
  * 証拠の型（src/domain/models/memberEvidence.ts）の、実装と、作る関数（手で書く所。骨組みから書き始める）。
  *
  * <p>作る関数の引数と中身は、プロダクトが書く。証拠を作れるのは、このファイルの中だけ（証拠の interface は
- * {@code permits} で、実装は private のコンストラクタで、絞る）。証拠は、権限を確かめた所で作り、入口では作らない。
+ * {@code permits} で、実装は private のコンストラクタで、絞る）。作る関数は、生の id を受けず、アクターを受けて、自分で確かめる
+ * （だれでも、好きな id で作れる形にしない）。証拠は、権限を確かめた所で作り、入口では作らない。
  */
 public final class MemberEvidence {
 
   private MemberEvidence() {}
 
   /**
-   * {@link MemberReadAccess} を作る。会員を確かめた所（アクターから会員の id を引いた所）だけが呼ぶ
+   * {@link MemberReadAccess} を作る。アクターが会員か司書のときだけ、その会員の id で作る。ほかのアクター（だれでもない人、
+   * タイマー、知らないアクター）には、空を返す
    *
-   * @param memberId 確かめた会員の id
+   * @param actor ユースケースを始めたアクター
    */
-  public static MemberReadAccess memberReadAccessOf(MemberId memberId) {
-    return new MemberReadAccessValue(Objects.requireNonNull(memberId, "memberId"));
+  public static Optional<MemberReadAccess> memberReadAccessOf(Actor actor) {
+    return switch (actor) {
+      case LibraryActor.Member m -> Optional.of(new MemberReadAccessValue(m.memberId()));
+      case LibraryActor.Librarian l -> Optional.of(new MemberReadAccessValue(l.memberId()));
+      case null, default -> Optional.empty();
+    };
   }
 
   /** {@link MemberReadAccess} の実装（作れるのは、このファイルの中だけ。コンストラクタは private のまま） */

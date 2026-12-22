@@ -128,13 +128,25 @@ const WRITTEN: readonly (readonly [string, string])[] = [
   ]
 ]
 
-/** 書き入れた振る舞いと試験を除いた、中立の形と Java。除いたものは、骨組み（印を持つ）であることを確かめる */
+/** 見本で、プロダクトだけが手で書くファイル（scaffold は、骨組みも作らない）。比べるときは除く */
+const HAND_ONLY: readonly string[] = [
+  "java/domain/src/main/java/example/library/domain/actors/LibraryActor.java"
+]
+
+/**
+ * 書き入れた振る舞いと試験、プロダクトだけが書くファイルを除いた、中立の形と Java。除いた振る舞いと試験は、骨組み（印を
+ * 持つ）であることを確かめる。プロダクトだけが書くファイルは、見本にだけあることを確かめる
+ */
 function outputsBesidesWritten(d: string, fresh: boolean): Map<string, string> {
   const all = outputsOf(d)
   for (const [path, mark] of WRITTEN) {
     const text = all.get(path)
     expect(text, path).toBeDefined()
     expect(text?.includes(mark), path).toBe(fresh)
+    all.delete(path)
+  }
+  for (const path of HAND_ONLY) {
+    expect(all.has(path), path).toBe(!fresh)
     all.delete(path)
   }
   return all

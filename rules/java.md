@@ -982,21 +982,25 @@ Java は、フィールドの初めの値（3 つの欄の `new Scenes() { … }
 証拠の型（権限を確かめた証拠の値。定義では `Evidence<…>` で書く。`robustive-typescript.md` の決まり 14）は、「確かめた所だけが作れる」ことに意味がある。だれでも作れれば、確かめずに、証拠を求める関数を呼べてしまう。
 
 - **interface は、道具が作る**（`<base>.domain.models.<型>`。`sealed`。毎回、作り直す）。項目ごとのメソッドを持ち、実装してよいクラスを `permits` で名指しする。印を含む関係（書ける証拠は、読める証拠でもある）は、`extends` になる。手で直さない。
-- **実装と、作る関数は、手書きの 1 ファイルの中だけ**（定義のファイルの名前から。`accountEvidence.ts` → `AccountEvidence`。`code.java.domainMain` の下。無いときだけ、`scaffold` が骨組みを作る）。実装（`<型>Value`）は final のクラスで、コンストラクタは private のまま。作れるのは、同じファイルの中の作る関数（`<型の名前の頭を小文字に>Of`）だけ。引数と中身は、プロダクトが書く。
+- **実装と、作る関数は、手書きの 1 ファイルの中だけ**（定義のファイルの名前から。`accountEvidence.ts` → `AccountEvidence`。`code.java.domainMain` の下。無いときだけ、`scaffold` が骨組みを作る）。実装（`<型>Value`）は final のクラスで、コンストラクタは private のまま。作れるのは、同じファイルの中の作る関数（`<型の名前の頭を小文字に>Of`）だけ。引数と中身は、プロダクトが書く。作る関数は、生の id を受けず、アクターを受けて、中で確かめる（id を受けると、だれでも、好きな id で作れる）。
 - **証拠は、権限を確かめた所で作る。入口では作らない。** 入口の責務は、来た値の形のチェックだけ（決まり 9）。アクターから名義を引き、データを引いて確かめるのは、シーンの本体。そこで作った証拠を、次のシーン（入口の無いバックエンドのシーン）の値に渡す。証拠は、入口の値、入口のあるシーンの値、フロントエンドのシーンと goals の値に置けない（道具が、定義の誤りとして止める）。
 
 ### よい例
 
-手書きのクラス（`MemberEvidence.java`）。作る関数の引数と中身を書く。実装のコンストラクタは private のまま。
+手書きのクラス（`MemberEvidence.java`）。作る関数の引数と中身を書く。作る関数は、アクターを受けて、自分で確かめる（会員か司書のときだけ、その会員の id で作る。ほかは空）。実装のコンストラクタは private のまま。アクター（`LibraryActor`）は、プロダクトが手で書く sealed な interface（実行の仕組みの `Actor` を継ぎ、会員と司書は、会員の id を持つ）。
 
 ```java
 public final class MemberEvidence {
 
   private MemberEvidence() {}
 
-  /** 会員を確かめた所（アクターから会員の id を引いた所）だけが呼ぶ */
-  public static MemberReadAccess memberReadAccessOf(MemberId memberId) {
-    return new MemberReadAccessValue(Objects.requireNonNull(memberId, "memberId"));
+  /** アクターが会員か司書のときだけ、その会員の id で作る。ほかのアクターには、空を返す */
+  public static Optional<MemberReadAccess> memberReadAccessOf(Actor actor) {
+    return switch (actor) {
+      case LibraryActor.Member m -> Optional.of(new MemberReadAccessValue(m.memberId()));
+      case LibraryActor.Librarian l -> Optional.of(new MemberReadAccessValue(l.memberId()));
+      case null, default -> Optional.empty();
+    };
   }
 
   static final class MemberReadAccessValue implements MemberReadAccess {
@@ -1014,14 +1018,14 @@ public final class MemberEvidence {
 }
 ```
 
-シーンの本体で、確かめてから作り、次のシーンへ渡す。
+シーンの本体で、アクターを作る関数に渡して作り、次のシーンへ渡す。
 
 ```java
         @Override
         public Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する(BookId bookId) {
-          MemberId memberId = deps.members().memberIdOf(actor);
+          // ここに来るのは、権限の並び（static authorizations）にある会員と司書だけ。証拠は、作る関数が、アクターを見て作る
+          MemberReadAccess member = MemberEvidence.memberReadAccessOf(actor).orElseThrow();
           …
-          MemberReadAccess member = MemberEvidence.memberReadAccessOf(memberId);
           return just(
               new BorrowBook.Alternatives.貸し出し中の場合_バックエンドは予約を受け付ける(
                   bookId, member, availability));
@@ -1058,11 +1062,19 @@ final class FakeAccess implements MemberReadAccess {
         @Override
         public Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する(
             入口の値_バックエンドは貸し出しを記録する raw) {
-          MemberReadAccess member = MemberEvidence.memberReadAccessOf(deps.members().memberIdOf(actor));
+          MemberReadAccess member = MemberEvidence.memberReadAccessOf(actor).orElseThrow();
           …
         }
 ```
 
+(d) 作る関数が、生の id を受ける（だれでも、好きな id で作れる。アクターを受けて、中で確かめる）。
+
+```java
+  public static MemberReadAccess memberReadAccessOf(MemberId memberId) {
+    return new MemberReadAccessValue(Objects.requireNonNull(memberId, "memberId"));
+  }
+```
+
 ### 見る検査
 
-Java のコンパイル（ファイルの外の実装は `permits` が、ファイルの外からの `new` は private のコンストラクタが止める。定義に項目を足すと、道具が interface を直し、古い実装は、コンパイルが止める）。定義に証拠の型を足したのに、手書きのファイルに `<型>Value` が無ければ、`scaffold` が `[missing]: 足りない証拠の実装（このクラスに足す。作る関数も、足す）:` と、足す形を言う（書き換えない）。手書きのファイルが無ければ、`check` が `無い: <道>` と言って落とす（`scaffold` を流せば、骨組みができる）。コンストラクタを広げること（b）と、入口で作ること（c）は、文だけ（道具は、中身を見ない）。
+Java のコンパイル（ファイルの外の実装は `permits` が、ファイルの外からの `new` は private のコンストラクタが止める。定義に項目を足すと、道具が interface を直し、古い実装は、コンパイルが止める）。定義に証拠の型を足したのに、手書きのファイルに `<型>Value` が無ければ、`scaffold` が `[missing]: 足りない証拠の実装（このクラスに足す。作る関数も、足す）:` と、足す形を言う（書き換えない）。手書きのファイルが無ければ、`check` が `無い: <道>` と言って落とす（`scaffold` を流せば、骨組みができる）。コンストラクタを広げること（b）、入口で作ること（c）、作る関数が生の id を受けること（d）は、文だけ（道具は、中身を見ない）。

@@ -942,15 +942,15 @@ public final Scenes scenes =
     new Scenes() {
       @Override
       public Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する(BookId bookId) {
-        MemberId memberId = deps.members().memberIdOf(actor);
+        MemberReadAccess member = MemberEvidence.memberReadAccessOf(actor).orElseThrow();
         Availability availability = deps.shelf().availabilityOf(bookId);
         if (availability instanceof Availability.onShelf) {
-          Loan loan = deps.loans().lend(bookId, memberId);
+          Loan loan = deps.loans().lend(bookId, member.memberId());
           return just(new BorrowBook.Goals.フロントエンドは貸し出しを表示する(loan));
         }
         return just(
             new BorrowBook.Alternatives.貸し出し中の場合_バックエンドは予約を受け付ける(
-                bookId, memberId, availability));
+                bookId, member, availability));
       }
     };
 ```

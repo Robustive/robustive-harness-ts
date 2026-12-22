@@ -25,16 +25,11 @@ import java.util.Objects;
  * <p>注意: 欄の初期化は、コンストラクタの本体より先に走る。{@code deps} と {@code actor} は、メソッドの中で使う
  * （欄の初期化の式の中で、じかに読むと null）。
  *
- * <p>入口は、来た値（本の id）の形を確かめて、入るシーンを作るだけ。会員の id は、シーンの本体で、アクターから取る。
- * 棚にあれば、貸し出しを記録して、貸し出しを返す。貸し出し中なら、予約を受け付けて、予約の順番を返す。予約のシーンには、
- * 会員を確かめた証拠（{@link MemberReadAccess}）を渡す（証拠は、アクターから会員を引いた、記録のシーンの本体で作る）。
+ * <p>入口は、来た値（本の id）の形を確かめて、入るシーンを作るだけ。会員は、シーンの本体で、アクターを証拠の作る関数
+ * （{@link MemberEvidence#memberReadAccessOf}）に渡して確かめる。棚にあれば、貸し出しを記録して、貸し出しを返す。貸し出し中
+ * なら、予約を受け付けて、予約の順番を返す。予約のシーンには、確かめた証拠（{@link MemberReadAccess}）を渡す。
  */
 public final class BorrowBookBehavior {
-
-  /** 会員の口（アクター（実行の仕組みの Actor）から、会員の id を引く） */
-  public interface Members {
-    MemberId memberIdOf(Actor actor);
-  }
 
   /** 棚の口（本が、今どこにあるか） */
   public interface Shelf {
@@ -50,9 +45,8 @@ public final class BorrowBookBehavior {
   }
 
   /** この振る舞いが使う口 */
-  public record Deps(Members members, Shelf shelf, Loans loans) {
+  public record Deps(Shelf shelf, Loans loans) {
     public Deps {
-      Objects.requireNonNull(members, "members");
       Objects.requireNonNull(shelf, "shelf");
       Objects.requireNonNull(loans, "loans");
     }
@@ -83,13 +77,13 @@ public final class BorrowBookBehavior {
       new Scenes() {
         @Override
         public Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する(BookId bookId) {
-          MemberId memberId = deps.members().memberIdOf(actor);
+          // ここに来るのは、権限の並び（static authorizations）にある会員と司書だけ。証拠は、作る関数が、アクターを見て作る
+          MemberReadAccess member = MemberEvidence.memberReadAccessOf(actor).orElseThrow();
           Availability availability = deps.shelf().availabilityOf(bookId);
           if (availability instanceof Availability.onShelf) {
-            Loan loan = deps.loans().lend(bookId, memberId);
+            Loan loan = deps.loans().lend(bookId, member.memberId());
             return just(new BorrowBook.Goals.フロントエンドは貸し出しを表示する(loan));
           }
-          MemberReadAccess member = MemberEvidence.memberReadAccessOf(memberId);
           return just(
               new BorrowBook.Alternatives.貸し出し中の場合_バックエンドは予約を受け付ける(
                   bookId, member, availability));

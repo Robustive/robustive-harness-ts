@@ -190,6 +190,8 @@ function app(options: { authorization?: string | null } = {}): string {
   for (const p of [
     "src/lib/robustive.d.ts",
     "src/domain/actors/index.ts",
+    // アクターの型が、会員の id の型を読み込む
+    "src/domain/models/book.ts",
     "src/implementation/shared/handOverToBackend.ts",
     "src/implementation/shared/scenarioDelegate.ts",
     "src/implementation/frontend-shared/choreographies/context.ts"

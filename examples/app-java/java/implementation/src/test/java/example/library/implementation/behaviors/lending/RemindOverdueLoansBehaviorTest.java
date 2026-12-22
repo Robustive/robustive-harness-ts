@@ -2,7 +2,7 @@ package example.library.implementation.behaviors.lending;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import example.library.domain.actors.ActorKind;
+import example.library.domain.actors.LibraryActor;
 import example.library.domain.models.BookId;
 import example.library.domain.models.Loan;
 import example.library.domain.models.MemberId;
@@ -30,7 +30,7 @@ class RemindOverdueLoansBehaviorTest {
   private static final String TODAY = "2026-12-16";
 
   /** タイマー（定義の authorizations で、scheduler が始められる） */
-  private static final Actor SCHEDULER = () -> ActorKind.scheduler;
+  private static final Actor SCHEDULER = new LibraryActor.Scheduler();
 
   /** 確かめた日の記録（偽物の口が足す） */
   private final List<String> recorded = new ArrayList<>();
@@ -47,9 +47,6 @@ class RemindOverdueLoansBehaviorTest {
             new BehaviorDelegates.Deps(
                 new BehaviorDelegates.Deps.Lending(
                     new BorrowBookBehavior.Deps(
-                        actor -> {
-                          throw new IllegalStateException("この試験では使わない");
-                        },
                         bookId -> {
                           throw new IllegalStateException("この試験では使わない");
                         },

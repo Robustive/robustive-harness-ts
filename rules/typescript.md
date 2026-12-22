@@ -1134,7 +1134,7 @@ export class HoldBookScenario extends Scenario<HoldBookScenes, ResponseDirective
 
 - **道具が出す型 `Evidence<名前, 項目>` で書く**（`import type { Evidence } from "robustive-harness-ts"`。型だけ。実行時には残らない）。名前つきの型（`export type X = Evidence<…>`）にする。項目は、Java に直せる型（ほかの証拠の型を、項目に持ってよい）。
 - 印は、交わり（`&`）で重なる。書ける証拠を `AccountReadAccess & Evidence<"AccountWrite">` と書けば、読める証拠を求める所に渡せる（逆は、渡せない）。
-- 作る関数は、証拠の型と同じファイルに置き、`as` で作る。権限を確かめた所からだけ呼ぶ。
+- 作る関数は、証拠の型と同じファイルに置き、`as` で作る。権限を確かめた所からだけ呼ぶ。生の id を受けず、アクターを受けて、中で確かめる（id を受けると、だれでも、好きな id で作れる）。確かめられなければ、`null` を返す。
 - バックエンドが Java なら、`scaffold` が、証拠の型ごとに sealed な interface と、手書きのクラス（ファイルの名前から。`accountEvidence.ts` → `AccountEvidence`）の骨組みを作る（`robustive-java.md` の決まり 12）。道具が証拠と見るのは、`Evidence<…>` で書いた型だけ。自前の `unique symbol` の印は、Java に直せない型として止まる。
 - **置けない所**（バックエンドが Java のとき）: 入口の値（`<Usecase>Endpoints`。外から来る値）、入口のあるシーンの値（入口は、来た値の形のチェックだけで、証拠を作れない）、フロントエンドのシーンと goals の値（フロントエンドへ渡る）。置ける所は、入口の無いバックエンドのシーンの値と、指示。
 
@@ -1142,6 +1142,7 @@ export class HoldBookScenario extends Scenario<HoldBookScenes, ResponseDirective
 
 ```ts
 import type { Evidence } from "robustive-harness-ts"
+import type { Actor } from "@domain/actors"
 import type { AccountId } from "@domain/models/account"
 
 /** アクター本人のアカウントを読める証拠 */
@@ -1149,9 +1150,9 @@ export type AccountReadAccess = Evidence<"AccountRead", { readonly accountId: Ac
 /** 書ける証拠は、読める証拠でもある */
 export type AccountWriteAccess = AccountReadAccess & Evidence<"AccountWrite">
 
-/** 権限を確かめた所だけが呼ぶ */
-export const accountWriteAccessOf = (accountId: AccountId): AccountWriteAccess =>
-  ({ accountId }) as AccountWriteAccess
+/** アクターを受けて、自分で確かめる（サインインした人のときだけ、本人のアカウントで作る。ほかは null） */
+export const accountWriteAccessOf = (actor: Actor): AccountWriteAccess | null =>
+  actor.kind === "user" ? ({ accountId: actor.accountId } as AccountWriteAccess) : null
 ```
 
 ### 悪い例
@@ -1175,6 +1176,13 @@ export type AccountReadAccess = { readonly accountId: AccountId } & {
   }
 ```
 
+(d) 作る関数が、生の id を受ける（だれでも、好きな id で作れる。アクターを受けて、中で確かめる）。
+
+```ts
+export const accountWriteAccessOf = (accountId: AccountId): AccountWriteAccess =>
+  ({ accountId }) as AccountWriteAccess
+```
+
 ### 見る検査
 
-バックエンドが Java の `scaffold` と `check`。自前の印は、`記号（symbol）の鍵の項目 [<印>] は、Java に直せない。証拠の型は、robustive-harness-ts の Evidence<…> で書く（…）`。名前を付けない `Evidence<…>` は、`証拠の型（Evidence<…>）を、名前を付けずに書いている`。置けない所は、`証拠の型は、言語の境目を越える所に置けない（<型>。<どこ>）` と、シーンと項目を言って、1（何も書かない）。バックエンドが TypeScript のときは、型の検査だけ（道具は、見ない）。
+バックエンドが Java の `scaffold` と `check`。自前の印は、`記号（symbol）の鍵の項目 [<印>] は、Java に直せない。証拠の型は、robustive-harness-ts の Evidence<…> で書く（…）`。名前を付けない `Evidence<…>` は、`証拠の型（Evidence<…>）を、名前を付けずに書いている`。置けない所は、`証拠の型は、言語の境目を越える所に置けない（<型>。<どこ>）` と、シーンと項目を言って、1（何も書かない）。バックエンドが TypeScript のときは、型の検査だけ（道具は、見ない）。作る関数の引数と中身（d）は、文だけ（道具は、見ない）。

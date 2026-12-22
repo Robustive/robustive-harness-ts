@@ -2,7 +2,7 @@ package example.library.implementation.behaviors.lending;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import example.library.domain.actors.ActorKind;
+import example.library.domain.actors.LibraryActor;
 import example.library.domain.models.Availability;
 import example.library.domain.models.BookId;
 import example.library.domain.models.Loan;
@@ -36,16 +36,15 @@ class BorrowBookBehaviorTest {
   private static final String DUE = "2026-12-30";
 
   /** 会員（basics のシーンから始められる） */
-  private static final Actor MEMBER_ACTOR = () -> ActorKind.member;
+  private static final Actor MEMBER_ACTOR = new LibraryActor.Member(MEMBER);
 
   /** だれでもない人（定義の authorizations の並びに無い） */
-  private static final Actor NOBODY = () -> ActorKind.nobody;
+  private static final Actor NOBODY = new LibraryActor.Nobody();
 
   /** 本が {@code availability} のときの、振る舞いの表。予約の順番は、いつも 2 */
   private static DelegateMap delegates(Availability availability) {
     var deps =
         new BorrowBookBehavior.Deps(
-            actor -> MEMBER,
             bookId -> availability,
             new BorrowBookBehavior.Loans() {
               @Override
@@ -121,7 +120,6 @@ class BorrowBookBehaviorTest {
     List<MemberId> reservedFor = new ArrayList<>();
     var deps =
         new BorrowBookBehavior.Deps(
-            actor -> MEMBER,
             bookId -> new Availability.lent(DUE),
             new BorrowBookBehavior.Loans() {
               @Override
@@ -147,7 +145,31 @@ class BorrowBookBehaviorTest {
     assertThat(result).isInstanceOf(InteractResult.Success.class);
     // 予約のシーンは、記録のシーンが作った証拠（MemberEvidence の作る関数だけが作れる）の会員で受け付ける
     assertThat(reservedFor).containsExactly(MEMBER);
-    assertThat(MemberEvidence.memberReadAccessOf(MEMBER).memberId()).isEqualTo(MEMBER);
+  }
+
+  @Test
+  void 司書も_自分の会員の札で借りられる() {
+    var librarian = new MemberId("librarian-1");
+    var result =
+        run(
+            R.Lending.BorrowBook.Basics.バックエンドは貸し出しを記録する(BOOK),
+            delegates(new Availability.onShelf("A-1")),
+            new LibraryActor.Librarian(librarian));
+    assertThat(lastScene(result))
+        .isEqualTo(
+            new BorrowBook.Goals.フロントエンドは貸し出しを表示する(
+                new Loan(BOOK, librarian, DUE, null)));
+  }
+
+  @Test
+  void 証拠の作る関数は_会員と司書には証拠を返し_ほかには空を返す() {
+    assertThat(MemberEvidence.memberReadAccessOf(new LibraryActor.Member(MEMBER)))
+        .hasValueSatisfying(access -> assertThat(access.memberId()).isEqualTo(MEMBER));
+    var librarian = new MemberId("librarian-1");
+    assertThat(MemberEvidence.memberReadAccessOf(new LibraryActor.Librarian(librarian)))
+        .hasValueSatisfying(access -> assertThat(access.memberId()).isEqualTo(librarian));
+    assertThat(MemberEvidence.memberReadAccessOf(new LibraryActor.Nobody())).isEmpty();
+    assertThat(MemberEvidence.memberReadAccessOf(new LibraryActor.Scheduler())).isEmpty();
   }
 
   @Test

@@ -1,3 +1,5 @@
+import type { MemberId } from "@domain/models/book"
+
 /** アクターの種別（Scenario のクラスの static authorizations の鍵） */
 export const ActorKind = {
   nobody: "nobody",
@@ -11,5 +13,9 @@ export const ActorKind = {
 
 export type ActorKind = (typeof ActorKind)[keyof typeof ActorKind]
 
-/** ユースケースを始めるもの */
-export type Actor = { readonly kind: ActorKind }
+/** ユースケースを始めるもの（会員と司書は、会員の id（会員の札）を持つ） */
+export type Actor =
+  | { readonly kind: typeof ActorKind.nobody }
+  | { readonly kind: typeof ActorKind.member; readonly memberId: MemberId }
+  | { readonly kind: typeof ActorKind.librarian; readonly memberId: MemberId }
+  | { readonly kind: typeof ActorKind.scheduler }
