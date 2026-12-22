@@ -504,6 +504,74 @@ public final class PlaceHoldOnMobileBehavior {
     expect(read([helper]).unread).toEqual([])
   })
 
+  it("外したユースケース（excluded）の振る舞いのクラスの中は、名前を付けずに作る式（new Basics.X(、new X(）も、読まない。渡さなければ、今までどおり。手伝いのクラスと、今のユースケースの中は、今までどおり言う", () => {
+    // placeHoldOnMobile は、placeHold と同じ名前のシーンを持つが、今の environment から外した
+    const mobile = {
+      file: "PlaceHoldOnMobileBehavior.java",
+      text: `package x.implementation.behaviors.lending;
+
+public final class PlaceHoldOnMobileBehavior {
+  public final Scenes scenes =
+      new Scenes() {
+        public Context<PlaceHoldOnMobile, ResponseDirective> バックエンドは在庫を確かめる(String id) {
+          if (id.isEmpty()) return just(new バックエンドは本が無いことを伝える());
+          return just(new Basics.在庫がある場合_バックエンドは取り置きを記録する(id));
+        }
+      };
+}
+`
+    }
+    const excluded = ["placeHoldOnMobile"]
+    // (1) 渡せば、線にも、読めなかった式にも、警告にもしない
+    const skipped = readJavaBehaviors([mobile], USECASES, excluded)
+    expect([...skipped.transitions.keys()]).toEqual([])
+    expect(skipped.unread).toEqual([])
+    expect(skipped.warnings).toEqual([])
+    // (2) 渡さなければ、今までどおり（シーンの名前から、placeHold を当てて、振る舞いのクラスの外と言う）
+    expect(read([mobile]).unread.map((u) => [u.line, u.usecase, u.scene, u.reason])).toEqual([
+      [
+        lineOf(mobile.text, "new バックエンドは本が無い"),
+        "placeHold",
+        "バックエンドは本が無いことを伝える",
+        "outside-behavior"
+      ],
+      [
+        lineOf(mobile.text, "new Basics."),
+        "placeHold",
+        "在庫がある場合_バックエンドは取り置きを記録する",
+        "outside-behavior"
+      ]
+    ])
+    // (3) 設定のどのユースケースの振る舞いでもないクラス（手伝いのクラス）の中は、渡しても、今までどおり言う
+    const helper = {
+      file: "RetryBehavior.java",
+      text: `final class RetryBehavior {
+  Object f() {
+    return new Basics.在庫がある場合_バックエンドは取り置きを記録する("x");
+  }
+}
+`
+    }
+    expect(
+      readJavaBehaviors([helper], USECASES, excluded).unread.map((u) => [
+        u.line,
+        u.usecase,
+        u.reason
+      ])
+    ).toEqual([[3, "placeHold", "outside-behavior"]])
+    // (4) 今のユースケースの振る舞いの中の、名前の無い式は、渡しても、今までどおり言う
+    const own = behavior(`
+  public final Scenes scenes =
+      new Scenes() {
+        public Context<PlaceHold, ResponseDirective> 在庫がある場合_バックエンドは取り置きを記録する(String id) {
+          return just(new バックエンドは本が無いことを伝える());
+        }
+      };`)
+    expect(
+      readJavaBehaviors([own], USECASES, excluded).unread.map((u) => [u.usecase, u.scene, u.reason])
+    ).toEqual([["placeHold", "バックエンドは本が無いことを伝える", "no-usecase-name"]])
+  })
+
   it("前に名前の付いた形（new R.Lending.PlaceHold.Goals.X(、パッケージつき、new a.b.PlaceHoldDelegate.Scenes() {）も読む。注釈の引数は飛ばす", () => {
     const r = read([
       behavior(`

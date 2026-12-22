@@ -270,6 +270,21 @@ final class LoanReplies {
       const svg = readFileSync(join(d, `diagrams/${env}.robustive.svg`), "utf8")
       expect(edgesOf(svg), env).toContain(RECORD_TO_SHOW)
     }
+    // 外したユースケースの振る舞いの中の、名前を付けずに作る式（new Goals.<シーン>(）も、web は読まない。言うのは、mobile
+    edit(
+      join(d, MAIN, "lending/BorrowBookOnMobileBehavior.java"),
+      "return just(new BorrowBookOnMobile.Goals.フロントエンドは貸し出しを表示する(loan));",
+      "return just(new Goals.フロントエンドは貸し出しを表示する(loan));"
+    )
+    const web = ioOf(d)
+    expect(run(["check", "--env", "web"], web.io)).toBe(0)
+    expect(web.err()).not.toContain("名前を付けずに")
+    expect(web.err()).not.toContain("読めなかった、シーンを作る式")
+    const mobile = ioOf(d)
+    run(["check", "--env", "mobile"], mobile.io)
+    expect(mobile.err()).toContain(
+      "borrowBookOnMobile: goals/フロントエンドは貸し出しを表示する — ユースケースとコースの名前を付けずに"
+    )
   })
 
   it("名前を付けずに作るシーン（コースの型だけ）の直し方は、ユースケースとコースの名前を付けること", () => {

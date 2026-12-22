@@ -21,8 +21,15 @@ export function collectJavaFiles(dir: string): string[] {
   return found.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
 }
 
-/** Java の振る舞いを読む（SPEC 4.11 節）。読むのは、dir の下の `.java` の全部 */
-export function readJavaCode(dir: string, usecases: readonly UsecaseDef[]): JavaBehaviorResult {
+/**
+ * Java の振る舞いを読む（SPEC 4.11 節）。読むのは、dir の下の `.java` の全部。excluded は、設定にはあるが、今の
+ * environment に無いユースケースの名前（その振る舞いのクラスの中は、読まない）
+ */
+export function readJavaCode(
+  dir: string,
+  usecases: readonly UsecaseDef[],
+  excluded: readonly string[] = []
+): JavaBehaviorResult {
   const files = collectJavaFiles(dir).map((file) => ({ file, text: readFileSync(file, "utf8") }))
-  return readJavaBehaviors(files, usecases)
+  return readJavaBehaviors(files, usecases, excluded)
 }

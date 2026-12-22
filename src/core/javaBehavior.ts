@@ -125,11 +125,13 @@ interface Container {
 
 /**
  * Java の振る舞いを読む。files は、決まった順（道の順）で渡す。定義（usecases）にあるユースケースとシーンだけを見る
- * （ほかは、黙って飛ばす）
+ * （ほかは、黙って飛ばす）。excluded は、設定にはあるが、今の environment に無いユースケース（exclude で外したもの）の
+ * 名前。その振る舞いのクラスの中の式は、名前を付けていなくても、読まずに飛ばす（SPEC 4.11 節）
  */
 export function readJavaBehaviors(
   files: readonly JavaSource[],
-  usecases: readonly UsecaseDef[]
+  usecases: readonly UsecaseDef[],
+  excluded: readonly string[] = []
 ): JavaBehaviorResult {
   const byClass = new Map<string, UsecaseDef>()
   /** ユースケースから、コースごとのシーンの名前 */
@@ -140,6 +142,10 @@ export function readJavaBehaviors(
     for (const s of u.scenes) courses.get(s.course)?.add(s.key)
     scenesOf.set(u.name, courses)
   }
+  /** 外したユースケースの、振る舞いのクラスの名前（今のユースケースと同じ名前なら、今のほう） */
+  const excludedClasses = new Set(
+    excluded.map(javaUsecaseClassName).filter((name) => !byClass.has(name))
+  )
   const hasScene = (usecase: string, course: Course, scene: string): boolean =>
     scenesOf.get(usecase)?.get(course)?.has(scene) ?? false
   /** 名前だけから引く、シーンのコース（定義で、その名前を持つ初めのコース） */
@@ -155,6 +161,10 @@ export function readJavaBehaviors(
     const pair = matchBrackets(tokens)
     const creations = findCreations(tokens, pair)
     const classes = findBehaviorClasses(tokens, pair, byClass)
+    /** 外したユースケースの、振る舞いのクラスの本体 */
+    const skipped = findClassBodies(tokens, pair, (name) =>
+      excludedClasses.has(name.slice(0, -"Behavior".length))
+    )
     /** 読めた（線になった、か、自分へ戻る）`new` の位置 */
     const read = new Set<number>()
     /** 名前の付いたシーンの、無いシーンを言った位置 */
@@ -259,6 +269,8 @@ export function readJavaBehaviors(
     // 読めなかった、シーンを作る式（SPEC 4.8 節、4.11 節）
     for (const c of [...creations.values()].sort((a, b) => a.at - b.at)) {
       if (read.has(c.at) || warned.has(c.at)) continue
+      // 外したユースケースの、振る舞いのクラスの中: 名前を付けていなくても、読まない（ほかのユースケースを当てない）
+      if (skipped.some((b) => b.open < c.at && c.at < b.close)) continue
       const enclosing = classes.filter((k) => k.open < c.at && c.at < k.close)
       /** 名前を付けずに作るシーン: 囲む振る舞いのクラスのユースケースにあれば、それ。無ければ、そのシーンを持つユースケースが 1 つだけのとき、それ */
       const guess = (scene: string, course: Course | null): string | null => {
@@ -419,6 +431,32 @@ function findBehaviorClasses(
   byClass: ReadonlyMap<string, UsecaseDef>
 ): BehaviorClass[] {
   const out: BehaviorClass[] = []
+  for (const { name, open, close } of classBodies(tokens, pair)) {
+    if (!name.endsWith("Behavior")) continue
+    const usecase = byClass.get(name.slice(0, -"Behavior".length))
+    if (usecase === undefined) continue
+    out.push({ usecase: usecase.name, open, close })
+  }
+  return out
+}
+
+/** 名前が `…Behavior` で、wanted に合うクラスの本体 */
+function findClassBodies(
+  tokens: readonly JavaToken[],
+  pair: ReadonlyMap<number, number>,
+  wanted: (name: string) => boolean
+): Body[] {
+  return classBodies(tokens, pair)
+    .filter((c) => c.name.endsWith("Behavior") && wanted(c.name))
+    .map(({ open, close }) => ({ open, close }))
+}
+
+/** `class <名前> … { … }` の全部（名前と、本体の `{` と `}` の位置） */
+function classBodies(
+  tokens: readonly JavaToken[],
+  pair: ReadonlyMap<number, number>
+): { name: string; open: number; close: number }[] {
+  const out: { name: string; open: number; close: number }[] = []
   for (let i = 0; i < tokens.length; i++) {
     if (!isJavaName(tokens[i], "class") || isJavaPunct(tokens[i - 1], ".")) continue
     const nameToken = tokens[i + 1]
@@ -429,11 +467,7 @@ function findBehaviorClasses(
     while (j < tokens.length && !isJavaPunct(tokens[j], "{") && !isJavaPunct(tokens[j], ";")) j++
     const close = pair.get(j)
     if (!isJavaPunct(tokens[j], "{") || close === undefined) continue
-    const name = nameToken.text
-    if (!name.endsWith("Behavior")) continue
-    const usecase = byClass.get(name.slice(0, -"Behavior".length))
-    if (usecase === undefined) continue
-    out.push({ usecase: usecase.name, open: j, close })
+    out.push({ name: nameToken.text, open: j, close })
   }
   return out
 }

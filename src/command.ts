@@ -109,7 +109,8 @@ import {
   ConfigError,
   configGroups,
   excludedGroups,
-  loadConfig
+  loadConfig,
+  usecaseNameOf
 } from "./read/config.js"
 import type { RobustiveConfig, RobustiveEnvironment } from "./config.js"
 import { parseEntrySpec, readEntries, type EntrySpec } from "./read/entries.js"
@@ -360,6 +361,11 @@ interface GenerateOptions {
    * check が、Java の「まだ書いていない」の印を数える（SPEC 8.7 節）。Java でなければ null
    */
   readonly javaMain: string | null
+  /**
+   * 設定にはあるが、今の environment に無い（exclude で外した）ユースケースの名前（定義のファイルの名前。SPEC 8.2.1 節）。
+   * Java の読み手が、その振る舞いのクラスの中を読まない（SPEC 4.11 節）。environments を使わない流し方では、空
+   */
+  readonly javaExcluded: readonly string[]
 }
 
 class UsageError extends Error {}
@@ -470,6 +476,7 @@ function parseGenerateArgs(args: readonly string[]): GenerateOptions {
     subjects: DEFAULT_SUBJECTS,
     architecture: null,
     javaMain: null,
+    javaExcluded: [],
     project: single.get("--project") ?? null,
     trigger: single.get("--trigger") ?? "trigger",
     navigate: single.get("--navigate") ?? "navigateTo",
@@ -1067,6 +1074,9 @@ function configRuns(
   if (env?.exclude !== undefined) {
     groups = excludedGroups(groups, env.exclude, `${configPath}: environments.${env.name}`)
   }
+  // 外したユースケース（絞る前と、絞ったあとの差）。Scenes のファイルを渡して、さらに絞ったものは、含めない
+  const kept = new Set(groups.flatMap((g) => g.files.map((f) => resolve(f))))
+  const javaExcluded = [...all].filter((f) => !kept.has(f)).map(usecaseNameOf)
   // Scenes のファイルを渡せば、そのユースケースだけ（設定の usecases に無いファイルは、誤り）
   if (given.length > 0) {
     for (const f of given) {
@@ -1097,7 +1107,8 @@ function configRuns(
     partial: given.length > 0,
     subjects: subjectListOf(config.subjects),
     architecture: config.architecture ?? "standalone",
-    javaMain: java === null ? null : java.pathOf(java.target.layout.implementationMain)
+    javaMain: java === null ? null : java.pathOf(java.target.layout.implementationMain),
+    javaExcluded
   }))
 }
 
@@ -1341,7 +1352,7 @@ function load(options: GenerateOptions, io: Io, reported: Reported): LoadResult 
   if (options.javaMain !== null) {
     let java: JavaBehaviorResult
     try {
-      java = readJavaCode(options.javaMain, usecases)
+      java = readJavaCode(options.javaMain, usecases, options.javaExcluded)
     } catch (e) {
       io.stderr(`誤り: ${options.javaMain}: 読めない（${errorCode(e)}）\n`)
       return null
