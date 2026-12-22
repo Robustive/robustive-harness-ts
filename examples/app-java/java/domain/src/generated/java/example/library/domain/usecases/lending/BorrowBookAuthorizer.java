@@ -21,13 +21,13 @@ public final class BorrowBookAuthorizer {
     }
     return switch (kind) {
       case member ->
-          switch (course + "/" + sceneName) {
-            case "basics/ユーザは本を借りる", "basics/バックエンドは貸し出しを記録する" -> true;
+          switch (course + "." + sceneName) {
+            case "basics.ユーザは本を借りる", "basics.バックエンドは貸し出しを記録する" -> true;
             default -> false;
           };
       case librarian ->
-          switch (course + "/" + sceneName) {
-            case "basics/ユーザは本を借りる", "basics/バックエンドは貸し出しを記録する" -> true;
+          switch (course + "." + sceneName) {
+            case "basics.ユーザは本を借りる", "basics.バックエンドは貸し出しを記録する" -> true;
             default -> false;
           };
       case nobody, scheduler -> false;

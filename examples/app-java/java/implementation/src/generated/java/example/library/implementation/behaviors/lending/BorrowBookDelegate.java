@@ -157,8 +157,8 @@ public final class BorrowBookDelegate implements ScenarioDelegate<BorrowBook, Re
   @Override
   public Context<BorrowBook, ResponseDirective> validateEntry(
       Actor actor, String course, String sceneName, RawValues raw) throws Exception {
-    return switch (course + "/" + sceneName) {
-      case "basics/バックエンドは貸し出しを記録する" ->
+    return switch (course + "." + sceneName) {
+      case "basics.バックエンドは貸し出しを記録する" ->
           of(actor).endpoints.バックエンドは貸し出しを記録する(new Endpoints.入口の値_バックエンドは貸し出しを記録する(raw));
       default -> throw new SceneNotFound(Usecase.entryPathOf(DOMAIN, USECASE, course, sceneName));
     };
@@ -168,8 +168,8 @@ public final class BorrowBookDelegate implements ScenarioDelegate<BorrowBook, Re
   @Override
   public Context<BorrowBook, ResponseDirective> unauthorized(
       Actor actor, String course, String sceneName) throws Exception {
-    return switch (course + "/" + sceneName) {
-      case "basics/バックエンドは貸し出しを記録する" -> of(actor).unauthorized.バックエンドは貸し出しを記録する();
+    return switch (course + "." + sceneName) {
+      case "basics.バックエンドは貸し出しを記録する" -> of(actor).unauthorized.バックエンドは貸し出しを記録する();
       default -> null;
     };
   }

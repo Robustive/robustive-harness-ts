@@ -1,6 +1,6 @@
 # `scaffold`（バックエンドが Java の雛形）の細かい所
 
-最終更新: 2026-12-22（権限の行き先の注釈を、nobody が断られうるユースケースだけにし、証拠の実装の骨組みに equals、hashCode、toString を足した）
+最終更新: 2026-12-22（文字でシーンを引く switch を、コースと名前を「.」でつなぐ形にした）
 
 正は [`docs/SPEC.md`](../SPEC.md) の 8.7 節（と 1.2 節、8.4 節）。ここは、流れ、読むもの、中立の形の書式、止まる条件、Java に作るもの、言う文。根拠は [decisions/031](../decisions/031-scaffold-java.md) と [decisions/033](../decisions/033-java-runtime-shape.md)。見本は [examples/app-java](../../examples/app-java/)（設定、中立の形、作った Java をコミットしてある。試験が、作り直した結果と 1 バイトずつ比べる）。
 
@@ -344,8 +344,8 @@ public final class BorrowBookAuthorizer {
     }
     return switch (kind) {
       case member ->
-          switch (course + "/" + sceneName) {
-            case "basics/ユーザは本を借りる", "basics/バックエンドは貸し出しを記録する" -> true;
+          switch (course + "." + sceneName) {
+            case "basics.ユーザは本を借りる", "basics.バックエンドは貸し出しを記録する" -> true;
             default -> false;
           };
       case nobody -> false;
@@ -438,8 +438,8 @@ public final class BorrowBookDelegate implements ScenarioDelegate<BorrowBook, Re
   @Override
   public Context<BorrowBook, ResponseDirective> validateEntry(
       Actor actor, String course, String sceneName, RawValues raw) throws Exception {
-    return switch (course + "/" + sceneName) {
-      case "basics/バックエンドは貸し出しを記録する" ->
+    return switch (course + "." + sceneName) {
+      case "basics.バックエンドは貸し出しを記録する" ->
           of(actor).endpoints.バックエンドは貸し出しを記録する(
               new Endpoints.入口の値_バックエンドは貸し出しを記録する(raw));
       default -> throw new SceneNotFound(Usecase.entryPathOf(DOMAIN, USECASE, course, sceneName));
@@ -449,8 +449,8 @@ public final class BorrowBookDelegate implements ScenarioDelegate<BorrowBook, Re
   @Override
   public Context<BorrowBook, ResponseDirective> unauthorized(Actor actor, String course, String sceneName)
       throws Exception {
-    return switch (course + "/" + sceneName) {
-      case "basics/バックエンドは貸し出しを記録する" -> of(actor).unauthorized.バックエンドは貸し出しを記録する();
+    return switch (course + "." + sceneName) {
+      case "basics.バックエンドは貸し出しを記録する" -> of(actor).unauthorized.バックエンドは貸し出しを記録する();
       default -> null;
     };
   }
@@ -470,7 +470,7 @@ public final class BorrowBookDelegate implements ScenarioDelegate<BorrowBook, Re
   - 生成の interface `Scenes` は、実行の仕組みの `Scenes`（`<runtimePackage>.Scenes`）と、単純な名前が同じ。`<Usecase>Delegate` のファイルは、`Scenes` を、自分の中で宣言する名前として扱い、実行の仕組みの `Scenes` を使うときは、パッケージつきの名前で書く（今は使わない）。手書きの `<Usecase>Behavior` は、`<Usecase>Delegate.Scenes` を読み込む（実行の仕組みの `Scenes` は使わない）。
 - **手書きの持ち方**: コンストラクタが、手書きの作り方（`Function<Actor, <Usecase>Behavior>`）を受ける。`of(actor)` が、来たアクターが、持っているものと同じインスタンスでなければ、作り直す（持つのは、アクターと手書きの組 1 つ。欄は 1 回だけ読み、取り出したものを使う）。
 - **`next`**: `to.scene()` への `switch`（`default` を書かない）。バックエンドのシーンは、手書きの欄 `scenes` のメソッドへ（部品を、アクセサで取り出して渡す。部品が無ければ、引数なし）。フロントのシーンは `ShouldNotRunHere`、goals は `IllegalStateException`（場所の文字は `Usecase.pathOf(DOMAIN, USECASE, s)`）。
-- **`validateEntry`** と **`unauthorized`**: `course + "/" + sceneName` で引き（名前だけでも 1 つに決まるが、コースが合わなければ、無いシーン）、手書きの欄 `endpoints`（`of(actor).endpoints.<シーン>(new Endpoints.入口の値_<シーン>(raw))`）と `unauthorized`（`of(actor).unauthorized.<シーン>()`）のメソッドへ。`validateEntry` の無い組は `SceneNotFound(Usecase.entryPathOf(…))`、`unauthorized` の無い組は `null`。
+- **`validateEntry`** と **`unauthorized`**: `course + "." + sceneName` で引き（シーンの名前は、シナリオ全体で 1 つなので、名前だけでも引けるが、読みやすさのために、コースを残す。区切りは、印の文字 `NotImplementedYet("….<コース>.<シーン>")` と同じ「.」。コースが合わなければ、無いシーン）、手書きの欄 `endpoints`（`of(actor).endpoints.<シーン>(new Endpoints.入口の値_<シーン>(raw))`）と `unauthorized`（`of(actor).unauthorized.<シーン>()`）のメソッドへ。`validateEntry` の無い組は `SceneNotFound(Usecase.entryPathOf(…))`、`unauthorized` の無い組は `null`。
 - **`authorize` と `complete` は、書かない**（実行の仕組みの既定）。
 - **設定の `code.java.actorType`** を書いたとき: 手書きの作り方の型が `Function<プロダクトのアクターの型, <Usecase>Behavior>` になり、持つ組のアクターも、その型。`of` が、`instanceof` で狭める。違う型なら `IllegalStateException("このプロダクトのアクターでない: " + actor.getClass().getName())`。フロントのシーンと goals の枝は、狭めない。型の、終わりの名前が、実行の仕組みの `Actor` と同じなら、プロダクトの型を読み込み、実行の仕組みのほうを、パッケージつきで書く。名前の形の検査と、もうある骨組みを書き換えないことは、今までどおり。
 - `just`、`withDirective`、（指示に `responseWith { statusCode }` があれば）`withStatus` は、public static（手書きが、static に読み込む）。

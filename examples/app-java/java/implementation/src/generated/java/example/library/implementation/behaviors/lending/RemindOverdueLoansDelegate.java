@@ -130,8 +130,8 @@ public final class RemindOverdueLoansDelegate
   @Override
   public Context<RemindOverdueLoans, ResponseDirective> validateEntry(
       Actor actor, String course, String sceneName, RawValues raw) throws Exception {
-    return switch (course + "/" + sceneName) {
-      case "basics/サービスは延滞を確かめる" ->
+    return switch (course + "." + sceneName) {
+      case "basics.サービスは延滞を確かめる" ->
           of(actor).endpoints.サービスは延滞を確かめる(new Endpoints.入口の値_サービスは延滞を確かめる(raw));
       default -> throw new SceneNotFound(Usecase.entryPathOf(DOMAIN, USECASE, course, sceneName));
     };
@@ -141,8 +141,8 @@ public final class RemindOverdueLoansDelegate
   @Override
   public Context<RemindOverdueLoans, ResponseDirective> unauthorized(
       Actor actor, String course, String sceneName) throws Exception {
-    return switch (course + "/" + sceneName) {
-      case "basics/サービスは延滞を確かめる" -> of(actor).unauthorized.サービスは延滞を確かめる();
+    return switch (course + "." + sceneName) {
+      case "basics.サービスは延滞を確かめる" -> of(actor).unauthorized.サービスは延滞を確かめる();
       default -> null;
     };
   }

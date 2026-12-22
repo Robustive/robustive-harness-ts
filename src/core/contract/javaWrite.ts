@@ -567,7 +567,7 @@ interface UsecaseInfo {
   readonly label: string
 }
 
-const sceneKey = (course: Course, scene: string): string => `${course}/${scene}`
+const sceneKey = (course: Course, scene: string): string => `${course}.${scene}`
 
 /** 説明の 1 行目の、名前の所（`usecase: 発言する（…）。…` → `発言する`） */
 function titleOf(description: string | undefined): string {
@@ -799,7 +799,7 @@ function writeAuthorizer(info: UsecaseInfo, kinds: readonly string[], pkgs: Pack
       )
       lines.push(
         `      case ${kind} ->`,
-        `          switch (course + "/" + sceneName) {`,
+        `          switch (course + "." + sceneName) {`,
         ...caseLines("            ", labels, "true;"),
         "            default -> false;",
         "          };"
@@ -1863,7 +1863,7 @@ function writeDelegate(
         `${actor} actor, String course, String sceneName, ${rawValues} raw`,
         "throws Exception"
       ),
-      `    return switch (course + "/" + sceneName) {`
+      `    return switch (course + "." + sceneName) {`
     )
     for (const entry of info.entries) {
       lines.push(
@@ -1890,7 +1890,7 @@ function writeDelegate(
         `${actor} actor, String course, String sceneName`,
         "throws Exception"
       ),
-      `    return switch (course + "/" + sceneName) {`
+      `    return switch (course + "." + sceneName) {`
     )
     for (const entry of info.entries) {
       lines.push(

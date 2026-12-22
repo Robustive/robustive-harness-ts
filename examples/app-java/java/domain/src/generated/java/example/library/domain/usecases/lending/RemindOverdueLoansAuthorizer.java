@@ -21,8 +21,8 @@ public final class RemindOverdueLoansAuthorizer {
     }
     return switch (kind) {
       case scheduler ->
-          switch (course + "/" + sceneName) {
-            case "basics/サービスは延滞を確かめる" -> true;
+          switch (course + "." + sceneName) {
+            case "basics.サービスは延滞を確かめる" -> true;
             default -> false;
           };
       case nobody, member, librarian -> false;

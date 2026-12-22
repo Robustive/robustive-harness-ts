@@ -815,13 +815,13 @@ describe("始めてよいかを確かめる関数と、アクターの種別（s
         "    }",
         "    return switch (kind) {",
         "      case member ->",
-        '          switch (course + "/" + sceneName) {',
-        '            case "basics/ユーザは本を借りる", "basics/バックエンドは貸し出しを記録する" -> true;',
+        '          switch (course + "." + sceneName) {',
+        '            case "basics.ユーザは本を借りる", "basics.バックエンドは貸し出しを記録する" -> true;',
         "            default -> false;",
         "          };",
         "      case librarian ->",
-        '          switch (course + "/" + sceneName) {',
-        '            case "basics/ユーザは本を借りる", "basics/バックエンドは貸し出しを記録する" -> true;',
+        '          switch (course + "." + sceneName) {',
+        '            case "basics.ユーザは本を借りる", "basics.バックエンドは貸し出しを記録する" -> true;',
         "            default -> false;",
         "          };",
         "      case nobody, scheduler -> false;",
@@ -913,13 +913,13 @@ describe("振る舞いをつなぐクラス <Usecase>Delegate（scaffold-java.md
     )
     expect(text).toContain(
       [
-        '      case "basics/バックエンドは貸し出しを記録する" ->',
+        '      case "basics.バックエンドは貸し出しを記録する" ->',
         "          of(actor).endpoints.バックエンドは貸し出しを記録する(new Endpoints.入口の値_バックエンドは貸し出しを記録する(raw));",
         "      default -> throw new SceneNotFound(Usecase.entryPathOf(DOMAIN, USECASE, course, sceneName));"
       ].join("\n")
     )
     expect(text).toContain(
-      '      case "basics/バックエンドは貸し出しを記録する" -> of(actor).unauthorized.バックエンドは貸し出しを記録する();\n      default -> null;\n'
+      '      case "basics.バックエンドは貸し出しを記録する" -> of(actor).unauthorized.バックエンドは貸し出しを記録する();\n      default -> null;\n'
     )
     expect(text).toContain(
       "  public static Context<BorrowBook, ResponseDirective> just(BorrowBook scene) {\n"

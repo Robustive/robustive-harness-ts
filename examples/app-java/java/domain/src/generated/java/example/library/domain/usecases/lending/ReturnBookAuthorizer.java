@@ -21,13 +21,13 @@ public final class ReturnBookAuthorizer {
     }
     return switch (kind) {
       case member ->
-          switch (course + "/" + sceneName) {
-            case "basics/ユーザは本を返す" -> true;
+          switch (course + "." + sceneName) {
+            case "basics.ユーザは本を返す" -> true;
             default -> false;
           };
       case librarian ->
-          switch (course + "/" + sceneName) {
-            case "basics/ユーザは本を返す" -> true;
+          switch (course + "." + sceneName) {
+            case "basics.ユーザは本を返す" -> true;
             default -> false;
           };
       case nobody, scheduler -> false;
