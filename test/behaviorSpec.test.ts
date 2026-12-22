@@ -91,6 +91,13 @@ const RETURN_BOOK = `export const ReturnBookScenes = {
 export type ReturnBookScenes = typeof ReturnBookScenes
 `
 
+/** 仕様の文書の例（behavior-spec.md の 3 節）の、だれが始められるか */
+const RETURN_BOOK_SCENARIO = `export class ReturnBookScenario extends Scenario<ReturnBookScenes, ResponseDirective> {
+  static readonly scenes = ReturnBookScenes
+  static readonly authorizations = { member: { basics: ["ユーザは返却する"] } }
+}
+`
+
 describe("振る舞いの試験の骨組みの文（behavior-spec.md の 3 節）", () => {
   it("仕様の文書の例と、空白・改行まで同じ（初めのシーンが値を受ける。ゴールが 2 つ以上なら、終わりは置き物）", () => {
     const spec = readFileSync(
@@ -98,7 +105,45 @@ describe("振る舞いの試験の骨組みの文（behavior-spec.md の 3 節�
       "utf8"
     )
     const block = spec.split("## 3. 骨組みの文")[1]?.match(/```ts\n([\s\S]*?)```/)?.[1]
-    expect(behaviorSpecText(targetOf(RETURN_BOOK), "../../support/scenario")).toBe(block)
+    expect(
+      behaviorSpecText(targetOf(RETURN_BOOK + RETURN_BOOK_SCENARIO), "../../support/scenario")
+    ).toBe(block)
+  })
+
+  it("アクターの置き物は、初めのシーンを始められる人（authorizations の鍵。定義の順で初めの 1 人）の名前つき（SPEC 8.9 節）", () => {
+    const scenario = `export class ReturnBookScenario extends Scenario<ReturnBookScenes, ResponseDirective> {
+  static readonly scenes = ReturnBookScenes
+  static readonly authorizations = {
+    nobody: { basics: ["システムは貸出を確かめる"] },
+    librarian: { basics: ["ユーザは返却する"] },
+    member: { basics: ["ユーザは返却する"] }
+  }
+}
+`
+    const text = behaviorSpecText(targetOf(RETURN_BOOK + scenario), "./s")
+    expect(text).toContain(`          todo("アクター（librarian）")\n`)
+    expect(text).not.toContain(`todo("アクター")`)
+  })
+
+  it('初めのシーンを始められる人がいなければ（authorizations が無い、読めない、並びに無い）、todo("アクター") のまま', () => {
+    const cases = [
+      "",
+      `export class ReturnBookScenario extends Scenario<ReturnBookScenes, ResponseDirective> {
+  static readonly scenes = ReturnBookScenes
+  static readonly authorizations = grants
+}
+`,
+      `export class ReturnBookScenario extends Scenario<ReturnBookScenes, ResponseDirective> {
+  static readonly scenes = ReturnBookScenes
+  static readonly authorizations = { member: { basics: ["システムは貸出を確かめる"] } }
+}
+`
+    ]
+    for (const scenario of cases) {
+      const text = behaviorSpecText(targetOf(RETURN_BOOK + scenario), "./s")
+      expect(text).toContain(`          todo("アクター")\n`)
+      expect(text).not.toContain(`アクター（`)
+    }
   })
 
   it("初めのシーンが値を受けなければ、引数なしで呼ぶ。ゴールが 1 つなら、終わりにそのゴールを書く", () => {
@@ -601,7 +646,7 @@ describe(R.application.keys.hello, () => {
       it("should follow the basic course", async () => {
         const result = await scenario.run(
           U.basics.ユーザはHelloを送る(todo("初めのシーンの値")),
-          todo("アクター")
+          todo("アクター（member）")
         )
         expect(result.path).toEqual([
           U.keys.basics.ユーザはHelloを送る,
@@ -622,7 +667,7 @@ describe(R.application.keys.hello, () => {
         it(\`should reach \${U.keys.goals.Nobodyの場合_システムは返事をする}\`, async () => {
           const result = await scenario.run(
             U.basics.ユーザはHelloを送る(todo("初めのシーンの値")),
-            todo("アクター")
+            todo("アクター（member）")
           )
           expect(result.path).toEqual([
             U.keys.basics.ユーザはHelloを送る,
@@ -637,7 +682,7 @@ describe(R.application.keys.hello, () => {
         it(\`should reach \${U.keys.goals.Nobodyの場合_システムは返事をする}\`, async () => {
           const result = await scenario.run(
             U.basics.ユーザはHelloを送る(todo("初めのシーンの値")),
-            todo("アクター")
+            todo("アクター（member）")
           )
           expect(result.path).toEqual([
             U.keys.basics.ユーザはHelloを送る,
@@ -813,7 +858,7 @@ function app(options: { support?: boolean; config?: string; hello?: string } = {
   write(join(d, "src/domain/usecases/application/hello.ts"), head + (options.hello ?? HELLO))
   write(
     join(d, "src/domain/usecases/lending/returnBook.ts"),
-    `${head}${RETURN_BOOK}export class ReturnBookScenario extends Scenario<ReturnBookScenes, ResponseDirective> {\n  static readonly scenes = ReturnBookScenes\n  static readonly authorizations = { member: { basics: ["ユーザは返却する"] } }\n}\n`
+    head + RETURN_BOOK + RETURN_BOOK_SCENARIO
   )
   if (options.support !== false) write(join(d, SUPPORT_PATH), SUPPORT)
   write(
@@ -968,7 +1013,7 @@ describe("scaffold の、振る舞いの試験の骨組み（SPEC 8.9 節）", (
         "                    it(`should reach ${U.keys.goals.Nobodyの場合_システムは返事をする}`, async () => {",
         `                      const result = await scenario.run(`,
         `                        U.basics.ユーザはHelloを送る(todo("初めのシーンの値")),`,
-        `                        todo("アクター")`,
+        `                        todo("アクター（member）")`,
         `                      )`,
         `                      expect(result.path).toEqual([`,
         `                        U.keys.basics.ユーザはHelloを送る,`,
@@ -983,7 +1028,7 @@ describe("scaffold の、振る舞いの試験の骨組み（SPEC 8.9 節）", (
         "                    it(`should reach ${U.keys.goals.Nobodyの場合_システムは返事をする}`, async () => {",
         `                      const result = await scenario.run(`,
         `                        U.basics.ユーザはHelloを送る(todo("初めのシーンの値")),`,
-        `                        todo("アクター")`,
+        `                        todo("アクター（member）")`,
         `                      )`,
         `                      expect(result.path).toEqual([`,
         `                        U.keys.basics.ユーザはHelloを送る,`,

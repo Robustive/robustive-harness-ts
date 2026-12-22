@@ -1,6 +1,6 @@
 # 振る舞いの試験の骨組み（`<ユースケース>.behavior.spec.ts`）
 
-最終更新: 2026-12-17（骨組みを作るとき、定義の @next から、全部の道筋（Alternatives まで）を書く）
+最終更新: 2026-12-22（アクターの置き物が、初めのシーンを始められる人（authorizations の鍵）の名前を言う）
 
 正は [`docs/SPEC.md`](../SPEC.md) の 8.9 節。ここは、骨組みの文の形、支えの約束、道筋の数え方、言う文。根拠は [decisions/037](../decisions/037-behavior-spec.md)。見本にしたのは、Inspector の `hello.spec.ts`（ユースケースを初めのシーンから流し、通ったシーンの並びを確かめる試験）。
 
@@ -61,7 +61,7 @@ describe(R.lending.keys.returnBook, () => {
       it("should follow the basic course", async () => {
         const result = await scenario.run(
           U.basics.ユーザは返却する(todo("初めのシーンの値")),
-          todo("アクター")
+          todo("アクター（member）")
         )
         expect(result.path).toEqual([
           U.keys.basics.ユーザは返却する,
@@ -77,6 +77,7 @@ describe(R.lending.keys.returnBook, () => {
 
 - **名前の文字を、じかに書かない**（ユーザーの決定。2026-12-17）: `describe` の名前は `R.<ドメイン>.keys.<ユースケース>`。ユースケースは `const U = R.<ドメイン>.<ユースケース>` に受け、シーンを作るのは `U.<コース>.<シーン>(…)`、期待の並びの要素は `U.keys.<コース>.<シーン>`。名前を変えたとき、型の検査で分かる。
 - **まとまり**（ユーザーの決定。2026-12-17）: 基本コースの試験は、`describe("Basics", () => { … })` の中の、名前が初めのシーンの `keys`（`U.keys.basics.<初めのシーン>`）の `describe` の中の、`it("should follow the basic course", …)`。流すのと確かめるのは、`it` の中で行う（`describe` の中で流さない。失敗が、その試験の赤として出て、支えが、ファイルごとに 1 度だけ起こせる）。`describe` には、`async` を付けない。基本コースのほかの道筋は、`describe("Alternatives", () => { … })` の中に、外れる前のシーンと分岐のシーンの 2 段の `describe` と、道筋ごとの `it` で置く（4 節。雛形のときにも、定義の `@next` から分かる道筋は、書く）。`Basics`、`Alternatives`、`should follow the basic course`、`should reach` の文字は、シーンの名前の言葉によらず、この英語。
+- **アクターの置き物**（ユーザーの決定。2026-12-22。SPEC 8.9 節）: 基本コースの初めのシーン（どの道筋も、ここから流す）を始められる人（`static authorizations` の鍵。図のアクターと同じ求め方。SPEC 4.12.1 節）のうち、定義の順で初めの 1 人を、`todo("アクター（<鍵>）")` の形で書く（上の例は、`static authorizations = { member: { basics: ["ユーザは返却する"] } }` の定義のとき）。名前は、鍵そのまま（設定の `subjects.actors` の名前でなく。試験で書くのは、鍵のほう）。始められる人がいなければ（`authorizations` が無い、読めない、初めのシーンが、どの並びにも無い）、`todo("アクター")`。4 節の、足す文の `it` の中も、同じ。道筋は、増やさない（断られる試験も、人ごとの試験も、出さない）。もうある試験の置き物（前の `todo("アクター")` も）は、見分けに使わず、何も言わない。
 - 流すのは、基本コースの初めのシーン。そのシーンが値を受けなければ、引数なしで呼ぶ（置き物を渡すと、型の誤りになる）。
 - 期待の並びは、定義の basics の全部を、書いた順に。終わりは、ゴールが 1 つだけなら、そのゴール（`U.keys.goals.<名前>`）。2 つ以上か、無ければ、置き物 `todo("基本コースのゴール")`（どのゴールかは、定義からは決まらない）。
 - **定義の `@next` から、全部の道筋を書く**（ユーザーの決定。2026-12-17。SPEC 1.5 節、4.7 節）: 骨組みを作るとき、定義だけ（basics の並びと `@next`。behavior は、読まない）から、4 節と同じ数え方で道筋を数え、基本コースのほかの道筋があれば、`describe("Basics")` のあとに、`describe("Alternatives", () => { … })` を書く。中の形（2 段の `describe`、`it` の名前、並び、流し方、期待の並び）は、4 節の「置く所と名前」と同じ。`@next` が 1 つも無い定義では、ほかの道筋が出ないので、`Alternatives` を書かない（今までと同じ骨組み）。
@@ -106,7 +107,7 @@ describe(R.lending.keys.returnBook, () => {
                     it(`should reach ${U.keys.goals.Nobodyの場合_システムは返事をする}`, async () => {
                       const result = await scenario.run(
                         U.basics.ユーザはHelloを送る(todo("初めのシーンの値")),
-                        todo("アクター")
+                        todo("アクター（member）")
                       )
                       expect(result.path).toEqual([
                         U.keys.basics.ユーザはHelloを送る,

@@ -1,5 +1,5 @@
-import { sceneSources } from "./diagram.js"
-import { NO_FACTS, type Course, type UsecaseDef } from "./model.js"
+import { sceneSources, startersOf } from "./diagram.js"
+import { NO_FACTS, type Course, type SceneDef, type UsecaseDef } from "./model.js"
 
 /**
  * 振る舞いの試験の骨組み（`<ユースケース>.behavior.spec.ts`。SPEC 8.9 節）の文と、試験の無い道筋。文の処理だけ
@@ -54,6 +54,15 @@ const member = (obj: string, name: string): string =>
 /** 期待の並びの要素と、名前に使う式（`U.keys.<コース>.<シーン>`） */
 const keyExpression = (step: PathStep): string => member(`U.keys.${step.course}`, step.key)
 
+/**
+ * アクターの置き物（SPEC 8.9 節）: 道筋の初めのシーン（基本コースの初めのシーン）を始められる人（`static authorizations` の鍵。
+ * 図と同じ startersOf）のうち、定義の順で初めの 1 人の名前つき（`todo("アクター（member）")`）。いなければ `todo("アクター")`
+ */
+function actorPlaceholder(usecase: UsecaseDef, first: SceneDef): string {
+  const kind = startersOf(usecase, first)?.[0]
+  return `todo(${JSON.stringify(kind === undefined ? "アクター" : `アクター（${kind}）`)})`
+}
+
 /** 1 つの `it`（字下げなし。行の並び）。name は、`it` の名前の式 */
 function itLines(usecase: UsecaseDef, name: string, expected: readonly string[]): string[] {
   const first = usecase.scenes.find((s) => s.course === "basics")
@@ -63,7 +72,7 @@ function itLines(usecase: UsecaseDef, name: string, expected: readonly string[])
     `it(${name}, async () => {`,
     `  const result = await scenario.run(`,
     `    ${call},`,
-    `    todo("アクター")`,
+    `    ${actorPlaceholder(usecase, first)}`,
     `  )`,
     `  expect(result.path).toEqual([`,
     ...expected.map((e, i) => `    ${e}${i < expected.length - 1 ? "," : ""}`),

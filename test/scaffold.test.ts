@@ -923,7 +923,7 @@ export function createOrderBehavior() {
         `                  it("should follow the basic course", async () => {`,
         `                    const result = await scenario.run(`,
         `                      U.basics.ユーザは押す(),`,
-        `                      todo("アクター")`,
+        `                      todo("アクター（member）")`,
         `                    )`,
         `                    expect(result.path).toEqual([`,
         `                      U.keys.basics.ユーザは押す,`,

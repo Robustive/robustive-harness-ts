@@ -414,7 +414,7 @@ The skeleton text and the cases are covered in [docs/specifications/scaffold-typ
 
 #### Behavior tests
 
-For a TypeScript backend, `scaffold` creates `<u>.behavior.spec.ts` for every use case that has a domain (only when it doesn't exist yet). The test runs the use case from the first scene of the basic course, through the frontend and the backend as one run, and checks the sequence of scenes it passed (`result.path`). Scene and use case names are never written as strings: they come from Robustive-ts `keys`, so a rename shows up in the type check. Right after it is created the test is red: `todo(…)` placeholders (the actor, the first scene's values, and the basic course goal when the definition doesn't settle it) throw, and so do the behavior shells. Fill them in and implement, and it passes. Functional tests (permissions, limits, response shapes) are yours to write in other files.
+For a TypeScript backend, `scaffold` creates `<u>.behavior.spec.ts` for every use case that has a domain (only when it doesn't exist yet). The test runs the use case from the first scene of the basic course, through the frontend and the backend as one run, and checks the sequence of scenes it passed (`result.path`). Scene and use case names are never written as strings: they come from Robustive-ts `keys`, so a rename shows up in the type check. Right after it is created the test is red: `todo(…)` placeholders (the actor, the first scene's values, and the basic course goal when the definition doesn't settle it) throw, and so do the behavior shells. The actor placeholder names who may start the first scene of the basic course: the first `static authorizations` key, in definition order, whose list has that scene (`todo("アクター（member）")`; the examples below assume `member` may start the first scene). The name is the key itself, not its display name from `subjects.actors`. If nobody may start it (no readable `authorizations`, or the scene is in no list), it stays `todo("アクター")`. Fill them in and implement, and it passes. Functional tests (permissions, limits, response shapes) are yours to write in other files.
 
 ```ts
 import { describe, expect, it } from "vitest"
@@ -430,7 +430,7 @@ describe(R.lending.keys.returnBook, () => {
       it("should follow the basic course", async () => {
         const result = await scenario.run(
           U.basics.ユーザは返却する(todo("初めのシーンの値")),
-          todo("アクター")
+          todo("アクター（member）")
         )
         expect(result.path).toEqual([
           U.keys.basics.ユーザは返却する,
@@ -478,7 +478,7 @@ export const HelloScenes = {
         it(`should reach ${U.keys.goals.Nobodyの場合_システムは返事をする}`, async () => {
           const result = await scenario.run(
             U.basics.ユーザはHelloを送る(todo("初めのシーンの値")),
-            todo("アクター")
+            todo("アクター（member）")
           )
           expect(result.path).toEqual([
             U.keys.basics.ユーザはHelloを送る,
@@ -493,7 +493,7 @@ export const HelloScenes = {
         it(`should reach ${U.keys.goals.Nobodyの場合_システムは返事をする}`, async () => {
           const result = await scenario.run(
             U.basics.ユーザはHelloを送る(todo("初めのシーンの値")),
-            todo("アクター")
+            todo("アクター（member）")
           )
           expect(result.path).toEqual([
             U.keys.basics.ユーザはHelloを送る,
@@ -565,7 +565,7 @@ export function todo(what: string): never {
                     it(`should reach ${U.keys.goals.Nobodyの場合_システムは返事をする}`, async () => {
                       const result = await scenario.run(
                         U.basics.ユーザはHelloを送る(todo("初めのシーンの値")),
-                        todo("アクター")
+                        todo("アクター（member）")
                       )
                       expect(result.path).toEqual([
                         U.keys.basics.ユーザはHelloを送る,

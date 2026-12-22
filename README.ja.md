@@ -408,7 +408,7 @@ account
 
 #### 振る舞いの試験
 
-バックエンドが TypeScript なら、`scaffold` は、ドメインのある全部のユースケースに、`<u>.behavior.spec.ts` を作ります（無いときだけ）。ユースケースを、基本コースの初めのシーンから、フロントとバックエンドをつないで 1 本で流し、通ったシーンの並び（`result.path`）を確かめる試験です。ユースケースとシーンの名前は、文字でじかに書かず、Robustive-ts の `keys` で書きます（名前を変えれば、型の検査で分かります）。作った直後は、赤です: 置き物 `todo(…)`（アクター、初めのシーンの値、定義から基本コースのゴールが決まらないときのゴール）が投げ、behavior のガワも投げます。値を埋め、実装すると、通ります。機能の試験（権限、上限、応答の形）は、別のファイルに書きます。
+バックエンドが TypeScript なら、`scaffold` は、ドメインのある全部のユースケースに、`<u>.behavior.spec.ts` を作ります（無いときだけ）。ユースケースを、基本コースの初めのシーンから、フロントとバックエンドをつないで 1 本で流し、通ったシーンの並び（`result.path`）を確かめる試験です。ユースケースとシーンの名前は、文字でじかに書かず、Robustive-ts の `keys` で書きます（名前を変えれば、型の検査で分かります）。作った直後は、赤です: 置き物 `todo(…)`（アクター、初めのシーンの値、定義から基本コースのゴールが決まらないときのゴール）が投げ、behavior のガワも投げます。アクターの置き物は、基本コースの初めのシーンを始められる人（`static authorizations` の鍵のうち、そのシーンが並びにあるもの。定義の順で初めの 1 人）の名前つきです（`todo("アクター（member）")`。下の例は、`member` が初めのシーンを始められる定義のとき）。名前は、鍵そのまま（`subjects.actors` の名前でなく）。始められる人がいなければ（読める `authorizations` が無い、どの並びにも無い）、`todo("アクター")` のままです。値を埋め、実装すると、通ります。機能の試験（権限、上限、応答の形）は、別のファイルに書きます。
 
 ```ts
 import { describe, expect, it } from "vitest"
@@ -424,7 +424,7 @@ describe(R.lending.keys.returnBook, () => {
       it("should follow the basic course", async () => {
         const result = await scenario.run(
           U.basics.ユーザは返却する(todo("初めのシーンの値")),
-          todo("アクター")
+          todo("アクター（member）")
         )
         expect(result.path).toEqual([
           U.keys.basics.ユーザは返却する,
@@ -472,7 +472,7 @@ export const HelloScenes = {
         it(`should reach ${U.keys.goals.Nobodyの場合_システムは返事をする}`, async () => {
           const result = await scenario.run(
             U.basics.ユーザはHelloを送る(todo("初めのシーンの値")),
-            todo("アクター")
+            todo("アクター（member）")
           )
           expect(result.path).toEqual([
             U.keys.basics.ユーザはHelloを送る,
@@ -487,7 +487,7 @@ export const HelloScenes = {
         it(`should reach ${U.keys.goals.Nobodyの場合_システムは返事をする}`, async () => {
           const result = await scenario.run(
             U.basics.ユーザはHelloを送る(todo("初めのシーンの値")),
-            todo("アクター")
+            todo("アクター（member）")
           )
           expect(result.path).toEqual([
             U.keys.basics.ユーザはHelloを送る,
@@ -559,7 +559,7 @@ export function todo(what: string): never {
                     it(`should reach ${U.keys.goals.Nobodyの場合_システムは返事をする}`, async () => {
                       const result = await scenario.run(
                         U.basics.ユーザはHelloを送る(todo("初めのシーンの値")),
-                        todo("アクター")
+                        todo("アクター（member）")
                       )
                       expect(result.path).toEqual([
                         U.keys.basics.ユーザはHelloを送る,
