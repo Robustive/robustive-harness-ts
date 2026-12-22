@@ -13,11 +13,17 @@ export interface SubjectList {
   readonly backend: readonly string[]
   /** 動く側を言わない、システム */
   readonly system: readonly string[]
+  /**
+   * `static authorizations` の鍵（アクターの種別）に付ける、図の名前（SPEC 4.12.1 節。設定の `subjects.actors` の表。
+   * 書いた順）。名前は、アクターの主語にも足してある。省けば、無い
+   */
+  readonly actorNames?: readonly (readonly [string, string])[]
 }
 
 /** 設定のファイルの `subjects`（SPEC 8.2 節）。既定の一覧に、足す */
 export interface SubjectsSetting {
-  readonly actors?: readonly string[]
+  /** 主語の並びか、鍵 → 名前の表（SPEC 4.12.1 節。名前は、主語の並びに足す） */
+  readonly actors?: readonly string[] | Readonly<Record<string, string>>
   readonly frontend?: readonly string[]
   readonly backend?: readonly string[]
   /** 動く側を言わない、システム */
@@ -44,7 +50,25 @@ type Kind = (typeof KINDS)[number]
 /** 一覧の中で、同じ主語と見るための形（英語の形の主語は、大文字と小文字を区別しない） */
 const subjectKey = (s: string): string => (isEnglishName(s) ? s.toLowerCase() : s)
 
-/** 既定の一覧に、設定の `subjects` を足す（種類ごとに、既定のあとに、書いた順。重なりは 1 つ） */
+/** 設定の `subjects.actors` の、鍵 → 名前の表（SPEC 4.12.1 節。書いた順）。文字の並びで書いたなら、空 */
+export function actorNamesOf(
+  actors: SubjectsSetting["actors"] | undefined
+): (readonly [string, string])[] {
+  if (actors === undefined || Array.isArray(actors)) return []
+  return Object.entries(actors as Readonly<Record<string, string>>)
+}
+
+/** 設定の `subjects.actors` の、主語の並び（表で書いたなら、名前の並び。書いた順） */
+function actorSubjectsOf(actors: SubjectsSetting["actors"] | undefined): readonly string[] {
+  if (actors === undefined) return []
+  if (Array.isArray(actors)) return actors as readonly string[]
+  return actorNamesOf(actors).map(([, name]) => name)
+}
+
+/**
+ * 既定の一覧に、設定の `subjects` を足す（種類ごとに、既定のあとに、書いた順。重なりは 1 つ）。`subjects.actors` を表で
+ * 書いたなら、名前を、アクターの主語に足し、表を actorNames に持つ（SPEC 4.12.1 節）
+ */
 export function subjectListOf(setting: SubjectsSetting | undefined): SubjectList {
   const add = (base: readonly string[], extra: readonly string[] | undefined): string[] => {
     const out = [...base]
@@ -53,11 +77,13 @@ export function subjectListOf(setting: SubjectsSetting | undefined): SubjectList
     }
     return out
   }
+  const actorNames = actorNamesOf(setting?.actors)
   return {
-    actors: add(DEFAULT_SUBJECTS.actors, setting?.actors),
+    actors: add(DEFAULT_SUBJECTS.actors, actorSubjectsOf(setting?.actors)),
     frontend: add(DEFAULT_SUBJECTS.frontend, setting?.frontend),
     backend: add(DEFAULT_SUBJECTS.backend, setting?.backend),
-    system: add(DEFAULT_SUBJECTS.system, setting?.system)
+    system: add(DEFAULT_SUBJECTS.system, setting?.system),
+    ...(actorNames.length > 0 ? { actorNames } : {})
   }
 }
 

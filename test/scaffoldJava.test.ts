@@ -472,19 +472,19 @@ describe("シーンが動く側（名前の主語。SPEC 8.7 節）", () => {
 
   it("一覧に無い主語は、誤り。設定の subjects に足せば、読める", () => {
     const d = setup()
-    edit(join(d, USECASES, "catalog/searchBooks.ts"), "ユーザは本を探す", "司書は本を探す")
+    edit(join(d, USECASES, "catalog/searchBooks.ts"), "ユーザは本を探す", "店員は本を探す")
     edit(
       join(d, BEHAVIORS, "catalog/searchBooks.behavior.ts"),
       /ユーザは本を探す/g,
-      "司書は本を探す"
+      "店員は本を探す"
     )
     const r = scaffold(d)
     expect(r.code).toBe(1)
-    expect(r.err).toContain("主語「司書」が、主語の一覧に無い（")
+    expect(r.err).toContain("主語「店員」が、主語の一覧に無い（")
     edit(
       join(d, "robustive.config.ts"),
-      `project: "tsconfig.json",`,
-      `project: "tsconfig.json",\n  subjects: { actors: ["司書"] },`
+      `subjects: { actors: { member: "会員", librarian: "司書", scheduler: "タイマー" } },`,
+      `subjects: { actors: ["店員"] },`
     )
     expect(scaffold(d).code).toBe(0)
   })

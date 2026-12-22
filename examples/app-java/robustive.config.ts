@@ -9,6 +9,8 @@ export default defineConfig({
   out: "diagrams",
   // バックエンドが Java なら、client-server と書く（システムのシーンは、フロントエンドは…／バックエンドは… と書き分ける）
   architecture: "client-server",
+  // static authorizations の鍵に、図のアクターの名前を付ける（書かない鍵 nobody は、鍵のまま出る）
+  subjects: { actors: { member: "会員", librarian: "司書", scheduler: "タイマー" } },
   code: {
     backend: "java",
     java: { basePackage: "example.library" }

@@ -30,8 +30,12 @@ export interface RobustiveRules {
  * `frontend`。バックエンド: `バックエンド`、`backend`。システム: `システム`、`system`）に、足される
  */
 export interface RobustiveSubjects {
-  /** アクター（`エージェント`、`PMO`） */
-  readonly actors?: readonly string[]
+  /**
+   * アクター。主語の並び（`["エージェント", "PMO"]`）か、`static authorizations` の鍵 → 名前の表
+   * （`{ member: "会員", librarian: "司書" }`。SPEC 4.12.1 節）。表の名前は、図のアクターの名前になり（表に無い鍵は、
+   * 鍵のまま）、アクターの主語にも足される
+   */
+  readonly actors?: readonly string[] | Readonly<Record<string, string>>
   /** フロントエンド */
   readonly frontend?: readonly string[]
   /** バックエンド */

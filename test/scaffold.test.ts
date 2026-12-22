@@ -587,7 +587,7 @@ const scenesOf = (type: string): string => `export const ${type}Scenes = {
 export type ${type}Scenes = typeof ${type}Scenes
 export class ${type}Scenario extends Scenario<${type}Scenes, ResponseDirective> {
   static readonly scenes = ${type}Scenes
-  static readonly authorizations = { member: {} }
+  static readonly authorizations = { member: { basics: ["ユーザは押す"] } }
 }
 `
 

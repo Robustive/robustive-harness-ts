@@ -17,10 +17,12 @@ import {
   checkDiagram,
   checkDiagramFile,
   compareStrings,
+  actorAnnotationWarnings,
   authorizationErrors,
   authorizationWarnings,
   definitionErrors,
   TWIN_SCENE_MARK,
+  unstartableErrors,
   nextSceneMismatches,
   nextSceneMismatchText,
   scaffoldNextScenes,
@@ -548,6 +550,8 @@ function runDiagrams(command: DiagramsCommand, args: readonly string[], io: Io):
     next: new Set(),
     authorizations: new Set(),
     unreadableAuthorizations: new Set(),
+    actorAnnotations: new Set(),
+    unstartable: new Set(),
     architecture: new Set()
   }
   if (command === "visualize" || command === "update") {
@@ -615,6 +619,13 @@ function runDiagrams(command: DiagramsCommand, args: readonly string[], io: Io):
   if (reported.authorizations.size > 0) {
     io.stderr(
       `誤り: static authorizations の無い Scenario（${reported.authorizations.size}）がある（上の警告）\n`
+    )
+    code = Math.max(code, 1)
+  }
+  // だれも始められないシーンも、--strict でなくても、落とす（SPEC 4.12.1 節。@next の誤りとは別に数える）
+  if (reported.unstartable.size > 0) {
+    io.stderr(
+      `誤り: 定義に、だれも始められないシーン（${reported.unstartable.size}）がある（上の警告）\n`
     )
     code = Math.max(code, 1)
   }
@@ -1142,6 +1153,45 @@ function reportAuthorizationErrors(
     reported.unreadableAuthorizations.add(line)
     io.stderr(line)
   }
+  // static authorizations のある定義の @actor（SPEC 4.12.1 節）。シーンの順。check は、落とさない
+  for (const w of actorAnnotationWarnings(usecase)) {
+    const line = `警告: ${file}: ${usecase.typeName}: ${w}\n`
+    if (reported.actorAnnotations.has(line)) continue
+    reported.actorAnnotations.add(line)
+    io.stderr(line)
+  }
+}
+
+/**
+ * だれも始められないシーン（SPEC 4.12.1 節）を、シーンの順に、標準エラーに言う。入口を見るので、コードから読んだこと（facts）
+ * のあとに言う。reported にある行は、言わない
+ */
+function reportUnstartable(
+  file: string,
+  usecase: UsecaseDef,
+  facts: UsecaseFacts,
+  reported: Reported,
+  io: Io
+): void {
+  for (const e of unstartableErrors(usecase, facts)) {
+    const line = `警告: ${file}: ${usecase.typeName}: ${e}\n`
+    if (reported.unstartable.has(line)) continue
+    reported.unstartable.add(line)
+    io.stderr(line)
+  }
+}
+
+/** 入口から読んだ、入るシーン（scaffold が、だれも始められないシーンを言うのに使う）。読めなければ null（警告も言わない） */
+function quietEntriesOf(
+  specs: readonly EntrySpec[],
+  usecases: readonly UsecaseDef[]
+): ReturnType<typeof readEntries> | null {
+  if (specs.length === 0) return null
+  try {
+    return readEntries(specs, usecases)
+  } catch {
+    return null
+  }
 }
 
 /** 言った誤りの行（組と environment をまたいで、同じ行を 1 度だけ言い、check が数える） */
@@ -1152,6 +1202,10 @@ interface Reported {
   readonly authorizations: Set<string>
   /** static authorizations の中身を読めない Scenario のクラス（SPEC 4.12 節。check は、落とさない） */
   readonly unreadableAuthorizations: Set<string>
+  /** static authorizations のある定義の、@actor（SPEC 4.12.1 節。check は、落とさない） */
+  readonly actorAnnotations: Set<string>
+  /** だれも始められないシーン（SPEC 4.12.1 節） */
+  readonly unstartable: Set<string>
   /** 主語が、設定の architecture と合わないシーン（SPEC 4.10 節） */
   readonly architecture: Set<string>
 }
@@ -1329,6 +1383,8 @@ function load(options: GenerateOptions, io: Io, reported: Reported): LoadResult 
       sourceRead: tsRead !== null
     }
   }))
+  // だれも始められないシーン（SPEC 4.12.1 節）は、入口を読んでから言う
+  for (const item of items) reportUnstartable(item.file, item.usecase, item.facts, reported, io)
   return { items, code, sourceFiles }
 }
 
@@ -2405,6 +2461,8 @@ function runScaffold(args: readonly string[], io: Io): number {
   let allFiles: { file: string; domain: string | null }[]
   let registry: RegistrySetting | null
   let support: string
+  /** 設定の入口（頭と、全部の environment。だれも始められないシーンを言うのに使う。SPEC 4.12.1 節） */
+  let entrySpecs: EntrySpec[]
   try {
     const { configPath, rest } = findConfig(args, io)
     if (configPath === null) {
@@ -2434,6 +2492,14 @@ function runScaffold(args: readonly string[], io: Io): number {
     const pathOf = (p: string): string => (isAbsolute(p) ? p : join(base, p))
     pathsOf = scaffoldPathsOf(config, pathOf)
     support = scenarioSupportOf(config, pathOf)
+    entrySpecs = [
+      ...(config.entries ?? []),
+      ...Object.keys(config.environments ?? {})
+        .sort(compareStrings)
+        .flatMap((name) => config.environments?.[name]?.entries ?? [])
+    ].flatMap((e) =>
+      e.files.map((f) => ({ boundary: e.boundary, actor: e.actor, path: pathOf(f) }))
+    )
     const usecases =
       typeof config.usecases === "string" ? pathOf(config.usecases) : config.usecases.map(pathOf)
     // ドメインは、usecases のフォルダの直下のフォルダ（configGroups の、根のある組）
@@ -2472,6 +2538,8 @@ function runScaffold(args: readonly string[], io: Io): number {
     next: new Set(),
     authorizations: new Set(),
     unreadableAuthorizations: new Set(),
+    actorAnnotations: new Set(),
+    unstartable: new Set(),
     architecture: new Set()
   }
   const subjects = subjectListOf(config.subjects)
@@ -2513,6 +2581,14 @@ function runScaffold(args: readonly string[], io: Io): number {
       )
       code = 1
       continue
+    }
+    // だれも始められないシーン（SPEC 4.12.1 節）。入口は、設定の entries から読む（読めなければ、入口は無いものとして見る）
+    if (target) {
+      const entries = quietEntriesOf(entrySpecs, result.usecases)
+      for (const u of result.usecases) {
+        const facts = { ...NO_FACTS, entries: entries?.entries.get(u.name) ?? [] }
+        reportUnstartable(file, u, facts, reported, io)
+      }
     }
     const module = basename(file, ".ts")
     definitions.push({ file, domain, module, usecases: result.usecases })

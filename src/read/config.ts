@@ -286,8 +286,34 @@ export function validateConfig(value: unknown, path: string): RobustiveConfig {
       }
     }
     for (const key of SUBJECTS_FIELDS) {
+      // subjects.actors は、鍵 → 名前の表でも書ける（SPEC 4.12.1 節）
+      if (key === "actors" && isObject(subjects[key])) continue
       if (subjects[key] !== undefined && !isTextList(subjects[key])) {
-        throw fail(`subjects.${key} は、主語の並び（文字の配列）`)
+        throw fail(
+          key === "actors"
+            ? 'subjects.actors は、主語の並び（文字の配列）か、鍵 → 名前の表（{ member: "会員" }）'
+            : `subjects.${key} は、主語の並び（文字の配列）`
+        )
+      }
+    }
+    // 鍵 → 名前の表（SPEC 4.12.1 節）: 鍵は識別子の形、名前は空でない文字、同じ名前を 2 つの鍵に書かない
+    const actors = subjects.actors
+    if (isObject(actors)) {
+      const seen = new Map<string, string>()
+      for (const [kind, name] of Object.entries(actors)) {
+        if (!/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(kind)) {
+          throw fail(
+            `subjects.actors の鍵「${kind}」が、識別子の形でない（authorizations の鍵を書く）`
+          )
+        }
+        if (typeof name !== "string" || name.trim() === "") {
+          throw fail(`subjects.actors.${kind} は、空でない名前（文字）`)
+        }
+        const other = seen.get(name)
+        if (other !== undefined) {
+          throw fail(`subjects.actors の名前「${name}」が、2 つの鍵（${other}、${kind}）にある`)
+        }
+        seen.set(name, kind)
       }
     }
     // 同じ主語を、2 つの種類に書かない（既定の一覧を含めて。SPEC 4.10 節）

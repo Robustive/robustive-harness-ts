@@ -1,5 +1,7 @@
 # 設定のファイルの読み方の細かい所
 
+最終更新: 2026-12-22（subjects の節を足し、subjects.actors を、static authorizations の鍵 → 名前の表でも書けるようにした）
+
 正は [SPEC](../SPEC.md) の 8.2 節（細かい所は、案）。ここは、その手順と場合分けの詳しい説明。食い違ったら SPEC が正。根拠は [decisions/021](../decisions/021-exception-entry-and-config-file.md)。見本は [examples/app/robustive.config.ts](../../examples/app/robustive.config.ts)。
 
 ## 1. `usecases` の読み方
@@ -106,3 +108,29 @@ code: {
   - `--env` は 1 回だけ（`--env=<名前>` の形も読む）。
   - `check --strict` の「まだ書いていない」の数は、environment ごとに数えて足す（共通の層の印は、environment の数だけ重なる）。
 
+## subjects（SPEC の 4.10 節、4.12.1 節）
+
+主語の一覧と、アクターの名前。どの欄も省ける。書いた主語は、既定の一覧に足される。
+
+```ts
+subjects: {
+  actors: { member: "会員", librarian: "司書", scheduler: "タイマー" }, // か ["エージェント", "PMO"]
+  frontend: [],
+  backend: [],
+  system: []
+}
+```
+
+- `frontend`、`backend`、`system` は、主語の並び（文字の配列）。
+- `actors` は、主語の並びか、**`static authorizations` の鍵 → 名前の表**。
+  - 表の名前は、図のアクターの名前になる（鍵 `member` のアクターは `会員`。表に無い鍵は、鍵のまま。2 人以上なら ` / ` でつなぐ）。
+  - 表の名前は、並びで書いたときと同じに、アクターの主語にも足される（`会員は…` と書ける）。足す順は、表に書いた順。
+  - 既定の主語（`ユーザ`、`サービス`）は、どの鍵とも結び付けない。名前に、既定の主語と同じ文字を書いてもよい（`authenticatedUser: "ユーザ"`。主語の一覧では、1 つにまとまる）。
+  - 鍵の名前の表は、Scenario のクラスのある定義にだけ効く（図のアクターを、鍵から作るのは、中身を読めた `static authorizations` のある定義だけ）。
+- **誤り**（使い方の誤り、2）:
+  - `subjects` が物でない、知らない欄。
+  - `frontend`、`backend`、`system` が文字の並びでない。`actors` が、文字の並びでも、物（表）でもない: `subjects.actors は、主語の並び（文字の配列）か、鍵 → 名前の表（{ member: "会員" }）`。
+  - 表の鍵が識別子の形（`[A-Za-z_$][A-Za-z0-9_$]*`）でない: `subjects.actors の鍵「<鍵>」が、識別子の形でない（authorizations の鍵を書く）`。
+  - 表の名前が、空か、文字でない: `subjects.actors.<鍵> は、空でない名前（文字）`。
+  - 同じ名前を 2 つの鍵に書いた: `subjects.actors の名前「<名前>」が、2 つの鍵（<鍵>、<鍵>）にある`。
+  - 同じ主語が、2 つの種類にある（表の名前を含めて。既定の一覧も含めて）: `主語「<主語>」が、2 つの種類（<種類>、<種類>）にある`。

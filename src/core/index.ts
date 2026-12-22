@@ -7,13 +7,18 @@ import { planDiagrams, redScenesOf, type DiagramPart, type RedScene } from "./sp
 
 export * from "./model.js"
 export {
+  ACTOR_JOIN,
+  actorAnnotationWarnings,
   authorizationErrors,
   authorizationWarnings,
   buildDiagram,
   definitionErrors,
   DEFAULT_ACTOR,
+  grantedActorOf,
   SAME_SCREEN,
-  TWIN_SCENE_MARK
+  startersOf,
+  TWIN_SCENE_MARK,
+  unstartableErrors
 } from "./diagram.js"
 export {
   DEFAULT_MAX_WIDTH,

@@ -421,7 +421,9 @@ export default defineConfig({
       "c.ts: 主語「アプリ」が、2 つの種類（actors、system）にある"
     )
     expect(fails({ system: ["アプリ"] })).toBe("")
-    expect(fails({ actors: "PMO" })).toBe("c.ts: subjects.actors は、主語の並び（文字の配列）")
+    expect(fails({ actors: "PMO" })).toBe(
+      'c.ts: subjects.actors は、主語の並び（文字の配列）か、鍵 → 名前の表（{ member: "会員" }）'
+    )
     expect(fails({ frontend: [""] })).toBe("c.ts: subjects.frontend は、主語の並び（文字の配列）")
     expect(fails({ actors: ["PMO"], backend: ["PMO"] })).toBe(
       "c.ts: 主語「PMO」が、2 つの種類（actors、backend）にある"

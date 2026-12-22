@@ -11,16 +11,16 @@
 
 | 図 | 誤り | 作成 | ブランチ | コミット |
 | --- | --- | --- | --- | --- |
-| [borrowBook](borrowBook.robustive.svg) | NG: 呼び出し箇所の無い操作: basics/ユーザは本を借りる | 2026-12-15 21:53 +09:00 | main | 0988581+ |
+| [borrowBook](borrowBook.robustive.svg) | NG: 呼び出し箇所の無い操作: basics/ユーザは本を借りる | 2026-12-22 13:44 +09:00 | main | d541063+ |
 
 ## remindOverdueLoans
 
 | 図 | 誤り | 作成 | ブランチ | コミット |
 | --- | --- | --- | --- | --- |
-| [remindOverdueLoans](remindOverdueLoans.robustive.svg) | | 2026-12-15 21:53 +09:00 | main | 0988581+ |
+| [remindOverdueLoans](remindOverdueLoans.robustive.svg) | | 2026-12-22 13:44 +09:00 | main | d541063+ |
 
 ## returnBook
 
 | 図 | 誤り | 作成 | ブランチ | コミット |
 | --- | --- | --- | --- | --- |
-| [returnBook](returnBook.robustive.svg) | NG: 呼び出し箇所の無い操作: basics/ユーザは本を返す。入る線の無いシーン: goals/フロントエンドは返却を表示する | 2026-12-15 21:53 +09:00 | main | 0988581+ |
+| [returnBook](returnBook.robustive.svg) | NG: 呼び出し箇所の無い操作: basics/ユーザは本を返す。入る線の無いシーン: goals/フロントエンドは返却を表示する | 2026-12-22 13:44 +09:00 | main | d541063+ |

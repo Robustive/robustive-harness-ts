@@ -205,6 +205,47 @@ function entityOwnerOf(id: string): { name: string; owner: string } | null {
   return { name: m[1], owner: `control:${m[2]}` }
 }
 
+/**
+ * `static authorizations` の鍵から作ったアクター（SPEC 4.12.1 節）の、前の位置を、新しい id で引けるようにした、引き継ぐ位置。
+ * 新しい id が今のファイルに無く、前の決め方で付くはずだった id（diagram.formerIds）の記号が今のファイルにあり、新しい図に
+ * 無ければ、その位置（升、名前の側）と、その記号の線の文字の t を継ぐ。同じ前の id を 2 つ以上の新しい記号が指すなら、
+ * 初めの 1 つだけ。1 つの新しい記号に、前の id の候補が 2 つ以上あれば、今のファイルにある初めのもの
+ */
+export function withFormerIds(diagram: Diagram, previous: PreviousLayout): PreviousLayout {
+  const pairs = diagram.formerIds ?? []
+  if (pairs.length === 0) return previous
+  const now = new Set(diagram.nodes.map((n) => n.id))
+  /** 前の id から、新しい id */
+  const forward = new Map<string, string>()
+  const taken = new Set<string>()
+  for (const [n, o] of pairs) {
+    if (taken.has(n) || forward.has(o) || previous.nodes.has(n) || now.has(o)) continue
+    if (previous.nodes.get(o)?.kind !== "actor") continue
+    forward.set(o, n)
+    taken.add(n)
+  }
+  if (forward.size === 0) return previous
+  const re = (id: string): string => forward.get(id) ?? id
+  const nodes = new Map([...previous.nodes].map(([id, p]) => [re(id), p] as const))
+  const above = new Set([...previous.above].map(re))
+  const sides = new Map([...previous.sides].map(([id, side]) => [re(id), side] as const))
+  // 線の文字の id は `label:<元>-><先>`。アクターは、いつも線の元
+  const t = new Map<string, number>()
+  for (const [id, value] of previous.t) {
+    let key = id
+    for (const [o, n] of forward) {
+      if (id.startsWith(`label:${o}->`)) key = `label:${n}->${id.slice(`label:${o}->`.length)}`
+    }
+    if (!t.has(key)) t.set(key, value)
+  }
+  const edges = previous.edges?.map(([from, to, basics]): readonly [string, string, boolean] => [
+    re(from),
+    re(to),
+    basics === true
+  ])
+  return { ...previous, nodes, above, sides, t, ...(edges === undefined ? {} : { edges }) }
+}
+
 /** 入れ替わりを読み替えた、引き継ぐ位置と、当てた組（前の id と、新しい id。新しい id の順） */
 export interface RenamedLayout {
   readonly previous: PreviousLayout
@@ -216,7 +257,8 @@ export interface RenamedLayout {
  * （SPEC 6.3 節）。エンティティは、持ち主のコントロール（id の `@` の後ろ）の組が決まったものを、新しい持ち主の id
  * に読み替える（名前が同じもの）。入れ替わりが無ければ、そのまま
  */
-export function withRenames(diagram: Diagram, previous: PreviousLayout): RenamedLayout {
+export function withRenames(diagram: Diagram, given: PreviousLayout): RenamedLayout {
+  const previous = withFormerIds(diagram, given)
   const renames = renamedNodes(diagram, previous)
   if (renames.size === 0) return { previous, renames: [] }
   const back = (id: string): string => renames.get(id) ?? id

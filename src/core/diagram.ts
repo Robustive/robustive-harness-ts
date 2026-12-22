@@ -231,6 +231,92 @@ export function authorizationWarnings(usecase: UsecaseDef): string[] {
     .map((c) => `${c.name}: static authorizations を読めない（物の書き方で、じかに書く）`)
 }
 
+/** `static authorizations` の鍵から作るアクターの、名前のつなぎ（SPEC 4.12.1 節） */
+export const ACTOR_JOIN = " / "
+
+/** 中身を読めた `static authorizations` のある Scenario のクラス（SPEC 4.12.1 節。ファイルの順） */
+const grantedClassesOf = (usecase: UsecaseDef) =>
+  (usecase.scenarioClasses ?? []).filter((c) => c.grants !== undefined)
+
+/**
+ * そのシーンを始められる人（`static authorizations` の鍵。SPEC 4.12.1 節）: そのシーンのコースの並びに、そのシーンの名前が
+ * ある鍵。順は、書いた順（クラスが 2 つ以上あれば、クラスの順に、初めて出た順）。中身を読めた `authorizations` が無ければ
+ * null（今までどおり）。goals のシーンは、並びに書けないので、いつも空
+ */
+export function startersOf(usecase: UsecaseDef, scene: SceneDef): string[] | null {
+  const classes = grantedClassesOf(usecase)
+  if (classes.length === 0) return null
+  const out: string[] = []
+  if (scene.course === "goals") return out
+  for (const c of classes) {
+    for (const g of c.grants ?? []) {
+      const list = scene.course === "basics" ? g.basics : g.alternatives
+      if (list.includes(scene.key) && !out.includes(g.kind)) out.push(g.kind)
+    }
+  }
+  return out
+}
+
+/**
+ * 図で、アクターを出すシーンか（SPEC 4.12.1 節。4.4 節、4.4.1 節）: goals でない、画面から操作するシーン（操作）、
+ * 入口のあるシーン、アクターの主語のシーン
+ */
+export function showsActor(scene: SceneDef, facts: UsecaseFacts): boolean {
+  if (scene.course === "goals") return false
+  return (
+    isOperation(scene, facts) ||
+    entriesOf(facts, scene).length > 0 ||
+    subjectActorOf(scene, facts) !== null
+  )
+}
+
+/**
+ * `static authorizations` の鍵から作る、そのシーンのアクターの記号（名前と、id の名前。SPEC 4.12.1 節）。名前は、鍵ごとの
+ * 名前（設定の表。無ければ鍵）を ` / ` で、id は、鍵を `+` でつなぐ。中身を読めた `authorizations` が無いか、だれも
+ * 始められないシーンなら null（今までどおりのアクター）
+ */
+export function grantedActorOf(
+  usecase: UsecaseDef,
+  scene: SceneDef
+): { label: string; idName: string } | null {
+  const kinds = startersOf(usecase, scene)
+  if (kinds === null || kinds.length === 0) return null
+  const names = new Map(usecase.actorNames ?? [])
+  return {
+    label: kinds.map((k) => names.get(k) ?? k).join(ACTOR_JOIN),
+    idName: kinds.join("+")
+  }
+}
+
+/**
+ * だれも始められないシーン（SPEC 4.12.1 節）の、定義の誤り（`<コース>/<シーン>: <文>`。シーンの順）: 中身を読めた
+ * `authorizations` のある定義で、アクターを出すシーンなのに、どの鍵の並びにも無いもの。入口を見るので、コードから読んだこと
+ * （facts）が要る。どの命令も言い、check は落とす
+ */
+export function unstartableErrors(usecase: UsecaseDef, facts: UsecaseFacts): string[] {
+  if (grantedClassesOf(usecase).length === 0) return []
+  return usecase.scenes
+    .filter((scene) => showsActor(scene, facts) && startersOf(usecase, scene)?.length === 0)
+    .map(
+      (scene) =>
+        `${sceneLabel(scene)}: アクターが始めるシーンなのに、static authorizations の、どの並びにも無い（だれも始められない）`
+    )
+}
+
+/**
+ * 中身を読めた `authorizations` のある定義の、`@actor` の警告（SPEC 4.12.1 節。`<コース>/<シーン>: <文>`。シーンの順）。
+ * check は、落とさない
+ */
+export function actorAnnotationWarnings(usecase: UsecaseDef): string[] {
+  if (grantedClassesOf(usecase).length === 0) return []
+  return usecase.scenes
+    .filter((scene) => scene.actor !== null)
+    .map(
+      (scene) =>
+        `${sceneLabel(scene)}: @actor は、static authorizations のある定義では、使わない（アクターは、authorizations の鍵から作る）`
+    )
+}
+
 /**
  * 各シーンへ入る元: `@next`（元のシーンの、定義の順）と、behavior から読んだつながり（読んだ順）。重なれば 1 つ。
  * シーンの鍵から、シーンを引く。同じ鍵が 2 つのコースにあれば、basics、alternatives、goals の順で先のもの。
@@ -381,22 +467,50 @@ export function buildDiagram(
     }
     return { actor, list: [{ name: usecase.name, idName: usecase.name, error: false }] }
   }
-  /** 操作のシーンの、アクターの名前（画面のアクター、入口のアクターの順。重なり無し） */
-  const actorNamesOf = (scene: SceneDef): string[] => {
+  /**
+   * 操作のシーンの、前の決め方（主語、`@actor`、入口）のアクターの名前（画面のアクター、入口のアクターの順。重なり無し）
+   */
+  const legacyActorNamesOf = (scene: SceneDef): string[] => {
     const screens = screensOf(scene)
     const names = screens.list.length > 0 || startedElsewhere(scene) ? [screens.actor] : []
     for (const e of entriesOf(facts, scene)) if (!names.includes(e.actor)) names.push(e.actor)
     return names
   }
+  /** 操作のシーンの、アクターの記号の id の名前（`authorizations` の鍵から作れれば、その 1 つ。SPEC 4.12.1 節） */
+  const actorIdNamesOf = (scene: SceneDef): string[] => {
+    const legacy = legacyActorNamesOf(scene)
+    const granted = grantedActorOf(usecase, scene)
+    return granted === null || legacy.length === 0 ? legacy : [granted.idName]
+  }
 
   /** 基本コースの、図に入れる操作（行。SPEC 6.2 節） */
   const operations = basicsScenes.filter((s) => operation(s) && inc(s))
   /** アクターの記号の id の名前。分けた形では、2 つめからの行は `<名前>#<n>` */
-  const actorIdName = (scene: SceneDef, name: string): string => {
+  const rowIdName = (
+    scene: SceneDef,
+    name: string,
+    namesOf: (scene: SceneDef) => string[]
+  ): string => {
     const index = operations.indexOf(scene)
     if (!splitActors || index < 0) return name
-    const n = operations.slice(0, index).filter((s) => actorNamesOf(s).includes(name)).length + 1
+    const n = operations.slice(0, index).filter((s) => namesOf(s).includes(name)).length + 1
     return n >= 2 ? `${name}${ACTOR_ROW_MARK}${String(n)}` : name
+  }
+  /** 新しいアクターの id と、前の決め方で付くはずだった id（足した順。位置の引き継ぎに使う。SPEC 4.12.1 節） */
+  const formerIds: [string, string][] = []
+  /**
+   * アクターの記号を足して、id を返す。`authorizations` の鍵から作れれば、その組の記号（SPEC 4.12.1 節）。作れなければ、
+   * 前の決め方の名前（legacyName）。rowed なら、分けた形の行の番号を付ける（操作のシーンのアクター）
+   */
+  const addActor = (scene: SceneDef, legacyName: string, rowed: boolean): string => {
+    const legacyIdName = rowed ? rowIdName(scene, legacyName, legacyActorNamesOf) : legacyName
+    const granted = grantedActorOf(usecase, scene)
+    if (granted === null) return addNode("actor", legacyName, legacyName, legacyIdName)
+    const idName = rowed ? rowIdName(scene, granted.idName, actorIdNamesOf) : granted.idName
+    const id = addNode("actor", granted.label, granted.label, idName)
+    const former = `actor:${legacyIdName}`
+    if (!formerIds.some(([n, o]) => n === id && o === former)) formerIds.push([id, former])
+    return id
   }
 
   const ends = new Map<SceneDef, SceneEnds>()
@@ -415,12 +529,7 @@ export function buildDiagram(
         startedElsewhere(scene)
       ) {
         // 画面でない所からだけ始めている: バウンダリを出さず、アクターから直に（SPEC 4.4 節）
-        const actor = addNode(
-          "actor",
-          screens.actor,
-          screens.actor,
-          actorIdName(scene, screens.actor)
-        )
+        const actor = addActor(scene, screens.actor, true)
         ends.set(scene, {
           entries: [actor],
           exits: [actor],
@@ -448,7 +557,7 @@ export function buildDiagram(
       for (const b of named) {
         const boundary = addNode("boundary", b.name, b.name, b.idName)
         if (b.error) errorNodes.add(boundary)
-        const actor = addNode("actor", b.actor, b.actor, actorIdName(scene, b.actor))
+        const actor = addActor(scene, b.actor, true)
         addEdge(actor, boundary, shown, basicsLine)
         if (!pairs.some(([a, x]) => a === actor && x === boundary)) pairs.push([actor, boundary])
       }
@@ -485,7 +594,7 @@ export function buildDiagram(
     const starterActors: [string, string][] = []
     for (const e of entryList) {
       const boundary = addNode("boundary", e.boundary, e.boundary)
-      const actor = addNode("actor", e.actor, e.actor)
+      const actor = addActor(scene, e.actor, false)
       addEdge(actor, boundary, null, basicsLine)
       addEdge(boundary, id, scene.condition, basicsLine)
       if (!starters.includes(boundary)) starters.push(boundary)
@@ -495,7 +604,7 @@ export function buildDiagram(
     }
     // 主語のアクター（`PMOは…`）から、コントロールへ、直に（SPEC 4.4.1 節）
     if (subjectActor !== null) {
-      const actor = addNode("actor", subjectActor, subjectActor)
+      const actor = addActor(scene, subjectActor, false)
       addEdge(actor, id, scene.condition, basicsLine)
       starterActors.push([actor, id])
     }
@@ -643,7 +752,8 @@ export function buildDiagram(
       usecase: usecase.name,
       nodes: sortedNodes,
       edges: sortedEdges,
-      placementOrder
+      placementOrder,
+      ...(formerIds.length > 0 ? { formerIds } : {})
     },
     warnings,
     entries: new Map([...ends].map(([scene, e]) => [sceneLabel(scene), e.entries]))

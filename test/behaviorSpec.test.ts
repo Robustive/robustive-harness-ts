@@ -235,7 +235,7 @@ const HELLO = `export const HelloScenes = {
 export type HelloScenes = typeof HelloScenes
 export class HelloScenario extends Scenario<HelloScenes, ResponseDirective> {
   static readonly scenes = HelloScenes
-  static readonly authorizations = { member: {} }
+  static readonly authorizations = { member: { basics: ["ユーザはHelloを送る"] } }
 }
 `
 
@@ -583,7 +583,7 @@ const HELLO_NEXT = `export const HelloScenes = {
 export type HelloScenes = typeof HelloScenes
 export class HelloScenario extends Scenario<HelloScenes, ResponseDirective> {
   static readonly scenes = HelloScenes
-  static readonly authorizations = { member: {} }
+  static readonly authorizations = { member: { basics: ["ユーザはHelloを送る"] } }
 }
 `
 
@@ -813,7 +813,7 @@ function app(options: { support?: boolean; config?: string; hello?: string } = {
   write(join(d, "src/domain/usecases/application/hello.ts"), head + (options.hello ?? HELLO))
   write(
     join(d, "src/domain/usecases/lending/returnBook.ts"),
-    `${head}${RETURN_BOOK}export class ReturnBookScenario extends Scenario<ReturnBookScenes, ResponseDirective> {\n  static readonly scenes = ReturnBookScenes\n  static readonly authorizations = { member: {} }\n}\n`
+    `${head}${RETURN_BOOK}export class ReturnBookScenario extends Scenario<ReturnBookScenes, ResponseDirective> {\n  static readonly scenes = ReturnBookScenes\n  static readonly authorizations = { member: { basics: ["ユーザは返却する"] } }\n}\n`
   )
   if (options.support !== false) write(join(d, SUPPORT_PATH), SUPPORT)
   write(

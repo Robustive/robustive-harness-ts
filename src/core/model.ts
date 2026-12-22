@@ -90,6 +90,11 @@ export interface UsecaseDef {
    * 定義は、見ない）
    */
   readonly scenarioClasses?: readonly ScenarioClassDef[]
+  /**
+   * `static authorizations` の鍵に付ける、図の名前（SPEC 4.12.1 節。設定の `subjects.actors` の表。書いた順）。省けば、
+   * 無い（鍵のまま出す）
+   */
+  readonly actorNames?: readonly (readonly [string, string])[]
 }
 
 /**
@@ -198,6 +203,11 @@ export interface Diagram {
   readonly edges: readonly DiagramEdge[]
   /** 置く順（初めの置き方で使う。出力には出さない） */
   readonly placementOrder: readonly PlacementStep[]
+  /**
+   * `static authorizations` の鍵から作ったアクターの id と、前の決め方（主語、`@actor`、入口の名前）で付くはずだった id
+   * （足した順。SPEC 4.12.1 節）。今の図に新しい id が無ければ、前の id の位置を引き継ぐ。出力には出さない。省けば、無い
+   */
+  readonly formerIds?: readonly (readonly [string, string])[]
 }
 
 export type Direction = "right" | "rightDown" | "leftDown" | "down" | "left" | "up"

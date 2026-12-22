@@ -264,7 +264,7 @@ export type ${type}Scenes = typeof ${type}Scenes
 export class ${type}Scenario extends Scenario<${type}Scenes, ResponseDirective> {
   static readonly scenes = ${type}Scenes
   static readonly authorizations = {
-    member: { basics: ["バックエンドは確かめる"] }
+    member: { basics: ["ユーザは押す", "バックエンドは確かめる"] }
   } satisfies Authorizations<${type}Scenes>
 }
 `

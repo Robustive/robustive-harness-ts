@@ -243,7 +243,7 @@ describe("命令（visualize、update、check、scaffold）", () => {
       scenes,
       MISSING.replace(
         "  static readonly scenes = HelloScenes\n",
-        "  static readonly scenes = HelloScenes\n  static readonly authorizations = { member: {} }\n"
+        '  static readonly scenes = HelloScenes\n  static readonly authorizations = { member: { basics: ["ユーザはHelloを送る"] } }\n'
       )
     )
     const args = [scenes, "--out", join(d, "diagrams")]

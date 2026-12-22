@@ -218,10 +218,14 @@ export function parseScenesSource(
     const scenarioClasses = classes
       .filter((c) => c.scenes === typeName)
       .map((c): ScenarioClassDef => scenarioClassDef(c, scenes))
+    // 鍵に付ける名前（SPEC 4.12.1 節）は、Scenario のクラスのある定義にだけ持たせる
+    const actorNames = subjects.actorNames ?? []
     usecases.push(
-      scenarioClasses.length > 0
-        ? { name, typeName, scenes, scenarioClasses }
-        : { name, typeName, scenes }
+      scenarioClasses.length === 0
+        ? { name, typeName, scenes }
+        : actorNames.length > 0
+          ? { name, typeName, scenes, scenarioClasses, actorNames }
+          : { name, typeName, scenes, scenarioClasses }
     )
   }
   // 値の定義と並んで、型で書く形の定義があれば、読まないことを言う（型で書く形しか無ければ、呼ぶ側が誤りにする）
