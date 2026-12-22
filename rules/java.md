@@ -601,7 +601,7 @@ public final class BookRoomBehavior {
 
 - ガワの `throw` を、次のシーンへの return（決まり 3 と 4 の形）に書き換える。
 - 骨組みには、`scaffold` が、印の行の前に、そのメソッドから進む先を、コードの形の注釈で書いておく（定義の、基本コースの並びの次と `@next` から。TypeScript のガワと同じ決まり）。見出しは、進む先が 1 つなら `// 次のシーン:`、2 つ以上なら `// 次のシーン（条件を書いて、どれかへ進む）:`。その下に、`//   return just(new <Usecase>.<コース>.<シーン>(…));` の行（行き先が、フロントのシーンでも、同じ形）。入口のメソッドは、入口のシーンそのものへ進む 1 行。
-- `unauthorized` の欄の前には、入口のあるシーンのうち、定義の `static authorizations` の並びにあり、ゴールへの線があるものごとに、上書きの形を注釈で書いておく。書くときは、注釈を外して、その場で書くクラスの中に入れる。注釈は、候補のゴールを返すだけの形なので、だれでもない人のときだけゴールを返し、ほかは `null` を返す形に直す（決まり 11）。
+- `unauthorized` の欄の前には、入口のあるシーンのうち、定義の `static authorizations` の並びにあり、ゴールへの線があるものごとに、上書きの形を注釈で書いておく。書くときは、注釈を外して、その場で書くクラスの中に入れる。注釈は、決まり 11 の形（だれでもない人 `ActorKind.nobody` のときだけゴールを返し、ほかは `null`）。注釈の中の `ActorKind` は読み込んでいないので、外すときに、注釈にある `import` を足す。候補のゴールが 2 つ以上なら、1 つを選ぶ。アクターの種別に `nobody` が無いプロダクトでは、注釈は候補のゴールを返すだけの形に、決まり 11 の 1 行を添えたもの（だれでもない人に当たる種別のときだけゴールを返す形に直す）。
 - 書き換え方: 注釈を外し、条件と値を書いて、印の行を消す。行き先は、注釈にある（定義から書き写さなくてよい）。注釈を残したまま、印の行だけを消さない。
 
   ```java
@@ -681,9 +681,13 @@ public final class BookRoomBehavior {
           });
 
   // 権限で断られたときの行き先（書くときは、メソッドを上書きして、ゴールを返す。書かなければ、行き先なし）:
+  //   // import example.domain.actors.ActorKind; を足す
   //   @Override
   //   public Context<BookRoom, ResponseDirective> バックエンドは空きを確かめる() {
-  //     return just(new BookRoom.Goals.サインインしていない場合_フロントエンドはサインインを求める());
+  //     if (actor.kind() == ActorKind.nobody) {
+  //       return just(new BookRoom.Goals.サインインしていない場合_フロントエンドはサインインを求める());
+  //     }
+  //     return null;
   //   }
   public final Unauthorized unauthorized = new Unauthorized(new Unauthorized.Basics() {});
 

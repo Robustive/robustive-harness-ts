@@ -1,6 +1,6 @@
 # `scaffold`（バックエンドが Java の雛形）の細かい所
 
-最終更新: 2026-12-22（権限の行き先がゴールを返すのは、だれでもない人が断られたときだけ、を書き足した（規約の決まり 11））
+最終更新: 2026-12-22（骨組みの、権限の行き先の注釈を、規約の決まり 11 の形（nobody のときだけゴール、ほかは null）にした）
 
 正は [`docs/SPEC.md`](../SPEC.md) の 8.7 節（と 1.2 節、8.4 節）。ここは、流れ、読むもの、中立の形の書式、止まる条件、Java に作るもの、言う文。根拠は [decisions/031](../decisions/031-scaffold-java.md) と [decisions/033](../decisions/033-java-runtime-shape.md)。見本は [examples/app-java](../../examples/app-java/)（設定、中立の形、作った Java をコミットしてある。試験が、作り直した結果と 1 バイトずつ比べる）。
 
@@ -489,9 +489,13 @@ public final class BorrowBookBehavior {
           });
 
   // 権限で断られたときの行き先（書くときは、メソッドを上書きして、ゴールを返す。書かなければ、行き先なし）:
+  //   // import example.library.domain.actors.ActorKind; を足す
   //   @Override
   //   public Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する() {
-  //     return just(new BorrowBook.Goals.フロントエンドは貸し出しを表示する(…));
+  //     if (actor.kind() == ActorKind.nobody) {
+  //       return just(new BorrowBook.Goals.フロントエンドは貸し出しを表示する(…));
+  //     }
+  //     return null;
   //   }
   public final Unauthorized unauthorized = new Unauthorized(new Unauthorized.Basics() {});
 
@@ -513,7 +517,7 @@ public final class BorrowBookBehavior {
 - 欄の並びは、`endpoints`、`unauthorized`、`basics`、`alternatives`（無いものは、書かない）。欄の型（`Endpoints`、`Unauthorized`、`Basics`、`Alternatives`）と、入口の値の読み手は、`<Usecase>Delegate` の入れ子の型を、読み込んで書く。`just` などは、static に読み込む。シーンの型は、いつも `<Usecase>.<コース>.<シーン>` と書く（コースの型を、読み込まない。欄の型の `Basics` と、名前が同じなので）。
 - どのメソッドも `@Override` と、印（5 節）: シーンのメソッドは `throw new NotImplementedYet("<ドメイン>.<ユースケース>.<コース>.<シーン>")`、入口のメソッドは `throw new NotImplementedYet("<ドメイン>.<ユースケース>.endpoints.<コース>.<シーン>")`。権限の行き先には、印を置かない（書かなくてよいので）。
 - **次のシーンを、注釈で書いておく**（ユーザーの決定。2026-12-17。TypeScript の雛形と同じ決まり。`scaffold-typescript.md` の 1 節）: シーンのメソッドの、印の行の前に、進む先を、コードの形の注釈で並べる（`// 次のシーン:` か `// 次のシーン（条件を書いて、どれかへ進む）:` のあとに、`//   return just(new <Usecase>.<コース>.<シーン>(…));`。行き先が値を受けなければ `()`）。進む先は、定義だけから。入口のメソッドは、入口のシーンそのものへ進むので、その 1 行。入口のメソッドには、その前に、入口の責務の注釈を 1 行書く: `// 入口は、来た値の形のチェックだけ（アクターも deps も使わない。規約の決まり 9）`（`rules/java.md` の決まり 9）。
-- **権限で断られたときの行き先の注釈**（TypeScript の雛形と同じ決まり。`scaffold-typescript.md` の 1 節）: `unauthorized` の欄の前に、入口のあるシーンのうち、定義の `static authorizations` の並びにあり、定義にゴールへの線があるものごとに、上書きの形を注釈で書く（候補は、そのシーンから進めるゴールの全部）。載せるものが無ければ、注釈は書かない（欄は、書く）。注釈は、候補のゴールを返すだけの形。手で書くときは、だれでもない人（`ActorKind.nobody`）が断られたときだけゴールを返し、ほかの種別は `null` を返す形にする（`rules/java.md` の決まり 11。道具は、メソッドの中身を見ない）。
+- **権限で断られたときの行き先の注釈**（TypeScript の雛形と同じ決まり。`scaffold-typescript.md` の 1 節）: `unauthorized` の欄の前に、入口のあるシーンのうち、定義の `static authorizations` の並びにあり、定義にゴールへの線があるものごとに、上書きの形を注釈で書く（候補は、そのシーンから進めるゴールの全部）。載せるものが無ければ、注釈は書かない（欄は、書く）。注釈は、`rules/java.md` の決まり 11 の形: だれでもない人（`ActorKind.nobody`）が断られたときだけゴールを返し（`if (actor.kind() == ActorKind.nobody) { return just(…); }`）、ほかの種別は `return null;`。候補が 2 つ以上なら、`if` の中に `// 行き先のゴール（どれか）:` と並べる。`ActorKind` は注釈の中だけで使うので、読み込まない。見出しの次に `//   // import <basePackage>.domain.actors.ActorKind; を足す` の 1 行を置く。アクターの種別（中立の形の `actors.kinds`）に `nobody` が無いときは、だれでもない人の種別を決め打ちにせず、候補のゴールを返すだけの形に、`// ゴールを返すのは、だれでもない人が断られたときだけ。ほかは null（規約の決まり 11）` の 1 行を、メソッドの頭に添える（`import` の行は書かない）。道具は、メソッドの中身を見ない。
 - **試験の骨組み**: 初めの入口のメソッドを直に呼ぶと `NotImplementedYet` になることを確かめる試験 1 つ（振る舞いを書くと落ちるので、そのときに本物の試験に書き換える）: `new <Usecase>Behavior(new <Usecase>Behavior.Deps(), null).endpoints.<コース>.<シーン>(new Endpoints.<コース>.入口の値_<シーン>(RawValues.empty()))`（アクターは null。骨組みは、アクターに触る前に投げる。`actorType` を書いても、同じ形）。入口がまだ無ければ、流せる所が無いことを注釈で言う。
 
 ### 6.6 振る舞いの表（`BehaviorDelegates`）と、ユースケースの一覧

@@ -622,7 +622,20 @@ export function todo(what: string): never {
         };
   ```
 
-  骨組みは、`unauthorized` の欄の前に、権限で断られたときの行き先の書き方も、注釈で書いておきます（入口のあるシーンのうち、`static authorizations` の並びにあり、定義にゴールへの線があるものごと。候補は、そのゴール）。
+  骨組みは、`unauthorized` の欄の前に、権限で断られたときの行き先の書き方も、注釈で書いておきます（入口のあるシーンのうち、`static authorizations` の並びにあり、定義にゴールへの線があるものごと。候補は、そのゴール）。注釈は、`rules/java.md` の決まり 11 の形です（断られたのが、だれでもない人のときだけゴールを返し、ほかは `null`）。`ActorKind` は注釈の中でだけ使うので、外すときに、注釈にある `import` を足します。アクターの種別に `nobody` が無いときは、候補を返すだけの形に、決まり 11 の 1 行を添えます。
+
+  ```java
+    // 権限で断られたときの行き先（書くときは、メソッドを上書きして、ゴールを返す。書かなければ、行き先なし）:
+    //   // import example.library.domain.actors.ActorKind; を足す
+    //   @Override
+    //   public Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する() {
+    //     if (actor.kind() == ActorKind.nobody) {
+    //       return just(new BorrowBook.Goals.フロントエンドは貸し出しを表示する(…));
+    //     }
+    //     return null;
+    //   }
+    public final Unauthorized unauthorized = new Unauthorized(new Unauthorized.Basics() {});
+  ```
 - 作る Java は、実行の仕組み（robustive-java の組み直しの版）の形に合わせます。言語をまたぐユースケースごとに、入れ物の interface `<Usecase>Usecase` を作り、その中に、シーンの sealed interface `<Usecase>`、コースの interface（`<Usecase>.Basics`／`Alternatives`／`Goals`。シーンごとの record）、シーンごとの、流せる `Usecase` を作る static な口、定数 `FACTORY`（名前と、始めてよいかを確かめる関数）を置きます。`R` は名前の入れ物です（インスタンスを作りません）。ドメインごとの interface が入れ物を継ぐので、`R.<ドメイン>.<ユースケース>.<コース>.<シーン>(値)` で、流せるユースケースを作れます（`new` を付けると、シーンの値）。外から来た名前で引くのは `R.FACTORIES`（実行の仕組みの `UsecaseFactoryMap`）です: `R.FACTORIES.usecaseFrom(domain, usecase, course, sceneName, raw)`。
 - **だれが始められるか**は、Scenario のクラスの `static authorizations` から作ります。`ActorKind`（enum）は、全部の鍵を、定義の順に、初めて出た順で並べたものです。`<Usecase>Authorizer.canAuthorize(actor, course, sceneName)` は、`actor.kind()`（`ActorKind` でなければ断る）の並びに、そのコースとシーンがあるかを答えます。`FACTORY` が、これを持ちます。`static authorizations` の無い Scenario のクラスと、読めない形のクラスは、クラスの名前で全部言って、1 で終わります（何も書きません）。設定の `code.definitions.authorization`（前の権限の表）は、もう読みません（書いてあれば、1 行で言います）。
 - 振る舞いをつなぐクラス `<Usecase>Delegate`（道具が作る）は、実行の仕組みの `ScenarioDelegate` を実装します。手で書くクラスが埋める 4 つの欄の型（バックエンドのシーンの interface `Basics`／`Alternatives`。メソッドの引数は、シーンの項目。入口のシーンの、コースごとの interface を持つクラス `Endpoints`／`Unauthorized`）と、入口の値の読み手、`just`／`withDirective`／`withStatus` を持ちます。`next`、`validateEntry`、`unauthorized` を、手書きの欄へ、名前で振り分けます。`authorize` と `complete` は、実行の仕組みの既定のままです。手書きのクラスの作り方（`Function<Actor, <Usecase>Behavior>`）を受け、アクターが同じあいだ、1 つを使い回します（違うアクターのインスタンスが来たら、作り直す）。
@@ -1092,6 +1105,61 @@ export class BorrowBookScenario extends Scenario<BorrowBookScenes, ResponseDirec
 | --- | --- | --- |
 | `呼び出し箇所の無い操作` | `ユーザは` のシーンを始める画面が、コードに無い（`--source` のときだけ）。図では、「呼び出し箇所なし」の赤いバウンダリ | 画面から `trigger` で始めるか、`@boundary` で補う |
 | `入る線の無いシーン` | 代替コースか goals の `ユーザは` でないシーンへ来る元が読めない。図では、記号と名前が赤 | 元のシーンに `@next` を書くか、behavior に処理を書く |
+
+## 困ったとき
+
+### Java の入口で、来た値の形が悪いとき、実行が例外で止まる
+
+骨組みや見本の入口は、来た値を `raw.bookId().orElseThrow()` のように取り出します。値が無ければ、ここで例外（`NoSuchElementException`）が出ます。
+
+- **起きること**: 実行の仕組み（robustive-java）は、振る舞いの投げた例外を、投げ直さずに、失敗の結果にします。入口（`validateEntry`）の中の例外も同じで、`interactedBy` は `InteractResult.Failure`（理由は `FailureReason.BehaviorThrew`。もとの例外を持つ）を返します。権限は確かめず、通った並びは空です。この理由は、ふつう、500 として扱います（応答の番号を決めるのは、プロダクトの入口の側）。利用者には、何が悪かったかが伝わりません。
+- **直し方**: 入力の誤りを、利用者に見せる応答にしたいなら、次のようにします。
+  1. 定義に、入力エラーのゴール（例: `入力が正しくない場合_フロントエンドは入力の誤りを伝える`）と、入口のシーンからそのゴールへの `@next` を足します。
+
+  ```ts
+  basics: {
+    /**
+     * @next 入力が正しくない場合_フロントエンドは入力の誤りを伝える
+     * @next 貸し出し中の場合_バックエンドは予約を受け付ける
+     * @next フロントエンドは貸し出しを表示する
+     */
+    バックエンドは貸し出しを記録する: withValues<{ bookId: BookId }>()
+  },
+  // …
+  goals: {
+    入力が正しくない場合_フロントエンドは入力の誤りを伝える: empty,
+    // …
+  }
+  ```
+
+  2. `scaffold` で、生成物を作り直します（もうある振る舞いは、書き換えません）。
+  3. 入口で、形が悪いときに、そのゴールを返します。入口がゴールを返してよいのは、来た値の形が悪いときだけです（`rules/java.md` の決まり 9）。入口がゴールを返すと、実行は、権限を確かめずに、そのゴールで終わります（成功の結果）。
+
+  ```java
+  import static example.library.implementation.behaviors.lending.BorrowBookDelegate.just;
+  import static example.library.implementation.behaviors.lending.BorrowBookDelegate.withStatus;
+
+  import java.util.Optional;
+
+  // …
+
+  public final Endpoints endpoints =
+      new Endpoints(
+          new Endpoints.Basics() {
+            @Override
+            public Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する(
+                入口の値_バックエンドは貸し出しを記録する raw) {
+              Optional<String> bookId = raw.bookId();
+              if (bookId.isEmpty()) {
+                // 形が悪い: 入力エラーのゴールを、応答の状態の番号を添えて返す（規約の決まり 9）
+                return withStatus(
+                    new BorrowBook.Goals.入力が正しくない場合_フロントエンドは入力の誤りを伝える(), 400);
+              }
+              return just(
+                  new BorrowBook.Basics.バックエンドは貸し出しを記録する(new BookId(bookId.get())));
+            }
+          });
+  ```
 
 ## まだ決まっていないこと
 

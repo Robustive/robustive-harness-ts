@@ -1969,9 +1969,12 @@ function writeBehaviorSkeleton(
   directiveName: string,
   pkgs: Packages,
   sceneDecls: readonly SceneDecl[],
-  nexts: SkeletonNexts | undefined
+  nexts: SkeletonNexts | undefined,
+  kinds: readonly string[]
 ): string {
   const { usecase } = info
+  /** アクターの種別に、だれでもない人（`nobody`）があるか（権限の行き先の注釈の形。規約の決まり 11） */
+  const hasNobody = kinds.includes("nobody")
   const pkg = `${pkgs.behaviors}.${info.domain}`
   const name = info.behaviorClass
   const delegate = `${pkg}.${info.delegateClass}`
@@ -2074,14 +2077,24 @@ function writeBehaviorSkeleton(
       usesJust = true
       const courses = new Set(listed.map(({ entry }) => entry.course))
       lines.push("", `  ${UNAUTHORIZED_HEADING}`)
+      if (hasNobody) lines.push(`  //   // import ${pkgs.actors}.ActorKind; を足す`)
       listed.forEach(({ entry, goals }, i) => {
         if (i > 0) lines.push("  //")
         if (courses.size > 1) lines.push(`  //   // ${entry.course}:`)
+        // 規約の決まり 11: ゴールを返すのは、だれでもない人（種別 nobody）が断られたときだけ。種別に nobody が
+        // 無ければ、その形を決め打ちにせず、決まりを 1 行で添える
+        const inner = hasNobody ? "  //       " : "  //     "
         lines.push(
           "  //   @Override",
           `  //   public ${ctx} ${entry.scene}() {`,
-          ...(goals.length > 1 ? ["  //     // 行き先のゴール（どれか）:"] : []),
-          ...goals.map((goal) => `  //     return just(${sceneRefText(scenes, refOf(goal))});`),
+          ...(hasNobody
+            ? ["  //     if (actor.kind() == ActorKind.nobody) {"]
+            : [
+                "  //     // ゴールを返すのは、だれでもない人が断られたときだけ。ほかは null（規約の決まり 11）"
+              ]),
+          ...(goals.length > 1 ? [`${inner}// 行き先のゴール（どれか）:`] : []),
+          ...goals.map((goal) => `${inner}return just(${sceneRefText(scenes, refOf(goal))});`),
+          ...(hasNobody ? ["  //     }", "  //     return null;"] : []),
           "  //   }"
         )
       })
@@ -2313,7 +2326,7 @@ export function writeJava(
         layout.implementationMain,
         {
           path: `${dir}/${info.behaviorClass}.java`,
-          content: writeBehaviorSkeleton(info, directiveName, pkgs, decls, nexts),
+          content: writeBehaviorSkeleton(info, directiveName, pkgs, decls, nexts, kinds),
           kind: "skeleton"
         },
         info

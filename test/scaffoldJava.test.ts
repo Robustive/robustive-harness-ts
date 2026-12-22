@@ -340,18 +340,44 @@ describe("骨組みに、次のシーンを、注釈で書いておく（scaffol
     )
   })
 
-  it("権限で断られたときの行き先の注釈: 入口のあるシーンのうち、authorizations の並びにあり、ゴールへの線があるもの", () => {
-    const { borrow, remind } = fresh()
+  it("権限で断られたときの行き先の注釈: 種別に nobody が無ければ、決まり 11 を 1 行で添え、候補を返すだけの形", () => {
+    const d = setup()
+    edit(join(d, "src/domain/actors/index.ts"), 'nobody: "nobody"', 'guest: "guest"')
+    edit(join(d, USECASES, "catalog/searchBooks.ts"), "nobody: {", "guest: {")
+    expect(scaffold(d).code).toBe(0)
+    const borrow = readFileSync(join(d, MAIN, "lending/BorrowBookBehavior.java"), "utf8")
     expect(borrow).toContain(
       [
         "  // 権限で断られたときの行き先（書くときは、メソッドを上書きして、ゴールを返す。書かなければ、行き先なし）:",
         "  //   @Override",
         "  //   public Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する() {",
+        "  //     // ゴールを返すのは、だれでもない人が断られたときだけ。ほかは null（規約の決まり 11）",
         "  //     return just(new BorrowBook.Goals.フロントエンドは貸し出しを表示する(…));",
         "  //   }",
         "  public final Unauthorized unauthorized = new Unauthorized(new Unauthorized.Basics() {});"
       ].join("\n")
     )
+    expect(borrow).not.toContain("ActorKind")
+  })
+
+  it("権限で断られたときの行き先の注釈: 入口のあるシーンのうち、authorizations の並びにあり、ゴールへの線があるもの", () => {
+    const { borrow, remind } = fresh()
+    expect(borrow).toContain(
+      [
+        "  // 権限で断られたときの行き先（書くときは、メソッドを上書きして、ゴールを返す。書かなければ、行き先なし）:",
+        "  //   // import example.library.domain.actors.ActorKind; を足す",
+        "  //   @Override",
+        "  //   public Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する() {",
+        "  //     if (actor.kind() == ActorKind.nobody) {",
+        "  //       return just(new BorrowBook.Goals.フロントエンドは貸し出しを表示する(…));",
+        "  //     }",
+        "  //     return null;",
+        "  //   }",
+        "  public final Unauthorized unauthorized = new Unauthorized(new Unauthorized.Basics() {});"
+      ].join("\n")
+    )
+    // ActorKind は、注釈の中だけで使う（読み込まない）
+    expect(borrow).not.toContain("import example.library.domain.actors.ActorKind;\n")
     // 入口のシーンから、ゴールへ直に進まない: 注釈は書かない（欄は書く）
     expect(remind).not.toContain("権限で断られたときの行き先")
     expect(remind).toContain(

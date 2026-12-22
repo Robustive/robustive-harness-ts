@@ -628,7 +628,20 @@ For products whose frontend is TypeScript and whose backend is Java, set `code.b
         };
   ```
 
-  Above the `unauthorized` field, the skeleton also shows, as comments, how to write where a refused actor goes (for each entry scene that appears in `static authorizations` and has an edge to a goal in the definitions; the candidates are those goals).
+  Above the `unauthorized` field, the skeleton also shows, as comments, how to write where a refused actor goes (for each entry scene that appears in `static authorizations` and has an edge to a goal in the definitions; the candidates are those goals). The comment already follows rule 11 of `rules/java.md`: it returns the goal only when the refused actor is nobody, and `null` otherwise. `ActorKind` is used only in the comment, so add the `import` line the comment names when you uncomment it. If the actor kinds have no `nobody`, the comment only returns the candidates, with one line about rule 11.
+
+  ```java
+    // 権限で断られたときの行き先（書くときは、メソッドを上書きして、ゴールを返す。書かなければ、行き先なし）:
+    //   // import example.library.domain.actors.ActorKind; を足す
+    //   @Override
+    //   public Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する() {
+    //     if (actor.kind() == ActorKind.nobody) {
+    //       return just(new BorrowBook.Goals.フロントエンドは貸し出しを表示する(…));
+    //     }
+    //     return null;
+    //   }
+    public final Unauthorized unauthorized = new Unauthorized(new Unauthorized.Basics() {});
+  ```
 - The generated code follows the runtime's shape (robustive-java's restructured version). Each crossing use case gets a holder interface `<Usecase>Usecase` containing the sealed scene type `<Usecase>`, its course interfaces (`<Usecase>.Basics` / `Alternatives` / `Goals`) with one record per scene, a static method per scene that builds a runnable `Usecase`, and the constant `FACTORY` (the names and the authorizer). `R` is a name holder (never instantiated): one interface per domain that extends the holders, so `R.<Domain>.<Usecase>.<Course>.<scene>(values)` builds a runnable use case (`new …` gives the scene value), and `R.FACTORIES` (the runtime's `UsecaseFactoryMap`) looks a use case up by names from outside: `R.FACTORIES.usecaseFrom(domain, usecase, course, sceneName, raw)`.
 - **Who may start a use case** comes from each `Scenario` class's `static authorizations`. `ActorKind` (an enum) lists the keys of all of them, in definition order, first appearance first. `<Usecase>Authorizer.canAuthorize(actor, course, sceneName)` answers whether `actor.kind()` (refused unless it is an `ActorKind`) lists that course and scene; `FACTORY` holds it. A `Scenario` class without `static authorizations`, or with one the tool can't read, is reported by class name, and the run exits with 1 (nothing is written). `code.definitions.authorization` (the old permission table) is no longer read; if it is set, a one-line warning says so.
 - The delegate `<Usecase>Delegate` (generated) implements the runtime's `ScenarioDelegate`. It holds the types of the four fields the hand-written class fills in (interfaces `Basics` / `Alternatives` for backend scenes, whose methods take the scene's fields; classes `Endpoints` / `Unauthorized`, one interface per course, for entry scenes), the entry-value readers, and `just` / `withDirective` / `withStatus`. `next`, `validateEntry`, and `unauthorized` dispatch to the hand-written fields by name; `authorize` and `complete` are left to the runtime's defaults. It takes how to make the hand-written class (`Function<Actor, <Usecase>Behavior>`) and keeps one per actor (made again when another actor instance comes).
@@ -1108,6 +1121,61 @@ The red items (errors in the diagram; see [Reading a diagram](#reading-a-diagram
 | --- | --- | --- |
 | `呼び出し箇所の無い操作` ("operations with no call site") | No screen in the code starts the `ユーザは` scene (only with `--source`). In the diagram, a red `呼び出し箇所なし` ("no call site") boundary | Start it from a screen with `trigger`, or add `@boundary` |
 | `入る線の無いシーン` ("scenes with no incoming edge") | The tool can't tell where a non-`ユーザは` alternative-course or goal scene comes from. In the diagram, the symbol and name are red | Write `@next` on the source scene, or write a handler in the behavior |
+
+## Troubleshooting
+
+### A Java entry point stops with an exception when the incoming values are malformed
+
+The skeleton's and the example's entry points take the incoming values out like `raw.bookId().orElseThrow()`. When the value is missing, this throws (`NoSuchElementException`).
+
+- **What happens**: the runtime (robustive-java) does not rethrow what a behavior throws; it turns it into a failed result. The same goes for an exception inside the entry point (`validateEntry`): `interactedBy` returns `InteractResult.Failure` with the reason `FailureReason.BehaviorThrew` (holding the original exception). Permissions are not checked, and the performed scenes are empty. This reason is usually treated as 500 (the status code is chosen by your product's entry side). The user is not told what was wrong.
+- **How to fix it**: if you want a malformed input to become a response the user sees:
+  1. Add an input-error goal to the definitions (for example `入力が正しくない場合_フロントエンドは入力の誤りを伝える`, "if the input is not valid, the frontend tells the user what is wrong") and an `@next` from the entry scene to that goal.
+
+  ```ts
+  basics: {
+    /**
+     * @next 入力が正しくない場合_フロントエンドは入力の誤りを伝える
+     * @next 貸し出し中の場合_バックエンドは予約を受け付ける
+     * @next フロントエンドは貸し出しを表示する
+     */
+    バックエンドは貸し出しを記録する: withValues<{ bookId: BookId }>()
+  },
+  // …
+  goals: {
+    入力が正しくない場合_フロントエンドは入力の誤りを伝える: empty,
+    // …
+  }
+  ```
+
+  2. Run `scaffold` to regenerate the generated code (an existing behavior is not rewritten).
+  3. In the entry point, return that goal when the values are malformed. An entry point may return a goal only when the shape of the incoming values is wrong (rule 9 of `rules/java.md`). When the entry point returns a goal, the run ends at that goal without checking permissions (a successful result).
+
+  ```java
+  import static example.library.implementation.behaviors.lending.BorrowBookDelegate.just;
+  import static example.library.implementation.behaviors.lending.BorrowBookDelegate.withStatus;
+
+  import java.util.Optional;
+
+  // …
+
+  public final Endpoints endpoints =
+      new Endpoints(
+          new Endpoints.Basics() {
+            @Override
+            public Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する(
+                入口の値_バックエンドは貸し出しを記録する raw) {
+              Optional<String> bookId = raw.bookId();
+              if (bookId.isEmpty()) {
+                // malformed: return the input-error goal with a response status code (rule 9)
+                return withStatus(
+                    new BorrowBook.Goals.入力が正しくない場合_フロントエンドは入力の誤りを伝える(), 400);
+              }
+              return just(
+                  new BorrowBook.Basics.バックエンドは貸し出しを記録する(new BookId(bookId.get())));
+            }
+          });
+  ```
 
 ## Open questions
 
