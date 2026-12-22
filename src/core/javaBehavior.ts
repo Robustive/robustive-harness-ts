@@ -275,7 +275,10 @@ export function readJavaBehaviors(
       let usecase: string | null = null
       let course: Course | null = null
       let full = false
-      if (named !== null && byClass.has(named.usecaseClass)) {
+      // ユースケースの名前を付けて作っているのに、そのユースケースが、今読んでいる定義に無い（environments の exclude で
+      // 外したものなど）: 別のユースケースのシーンなので、読まない（同じ名前のシーンを持つ、ほかのユースケースに結ばない）
+      if (named !== null && !byClass.has(named.usecaseClass)) continue
+      if (named !== null) {
         // `new <Usecase>.<コース>.<シーン>(`: そのコースに、そのシーンがあるときだけ
         const owner = byClass.get(named.usecaseClass) as UsecaseDef
         if (!hasScene(owner.name, named.course, scene)) continue

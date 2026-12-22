@@ -456,6 +456,54 @@ final class HoldReplies {
     ])
   })
 
+  it("渡していないユースケース（environments の exclude で外したもの）の振る舞いのシーンは、同じ名前のシーンを持つ、渡したユースケースに結ばない（読めなかった式にも、線にもしない）", () => {
+    // placeHoldOnMobile は、placeHold と同じ名前のシーンを持つが、定義として渡さない
+    const own = behavior(`
+  public final Scenes scenes =
+      new Scenes() {
+        public Context<PlaceHold, ResponseDirective> バックエンドは在庫を確かめる(String id) {
+          return just(new PlaceHold.Basics.在庫がある場合_バックエンドは取り置きを記録する(id));
+        }
+      };`)
+    const other = {
+      file: "PlaceHoldOnMobileBehavior.java",
+      text: `package x.implementation.behaviors.lending;
+
+public final class PlaceHoldOnMobileBehavior {
+  public final Scenes scenes =
+      new Scenes() {
+        public Context<PlaceHoldOnMobile, ResponseDirective> バックエンドは在庫を確かめる(String id) {
+          if (id.isEmpty()) return just(new PlaceHoldOnMobile.Goals.バックエンドは本が無いことを伝える());
+          return just(new PlaceHoldOnMobile.Basics.在庫がある場合_バックエンドは取り置きを記録する(id));
+        }
+
+        public Context<PlaceHoldOnMobile, ResponseDirective> 在庫がある場合_バックエンドは取り置きを記録する(String id) {
+          return just(new PlaceHoldOnMobile.Goals.バックエンドは取り置きの期限を返す("2026-12-31"));
+        }
+      };
+}
+`
+    }
+    const r = read([own, other])
+    expect(edges(r)).toEqual([
+      "バックエンドは在庫を確かめる -> 在庫がある場合_バックエンドは取り置きを記録する"
+    ])
+    expect([...r.transitions.keys()]).toEqual(["placeHold"])
+    expect(r.unread).toEqual([])
+    expect(r.warnings).toEqual([])
+    // 振る舞いのクラスの外（手伝いのクラス）でも、同じ
+    const helper = {
+      file: "Helper.java",
+      text: `class Helper {
+  Object f() {
+    return new PlaceHoldOnMobile.Basics.在庫がある場合_バックエンドは取り置きを記録する("x");
+  }
+}
+`
+    }
+    expect(read([helper]).unread).toEqual([])
+  })
+
   it("前に名前の付いた形（new R.Lending.PlaceHold.Goals.X(、パッケージつき、new a.b.PlaceHoldDelegate.Scenes() {）も読む。注釈の引数は飛ばす", () => {
     const r = read([
       behavior(`

@@ -229,6 +229,49 @@ final class LoanReplies {
     expect(fixed.out()).toContain("resolved   borrowBook")
   })
 
+  it("environments の exclude で外したユースケースの振る舞いが、同じ名前のシーンを作っても、その environment のほかのユースケースの、読めなかった式にしない", () => {
+    const d = setup()
+    // borrowBook と同じ名前のシーンを持つ、borrowBookOnMobile（定義と、Java の振る舞い）
+    const DOMAIN = "src/domain/usecases/lending"
+    writeFileSync(
+      join(d, DOMAIN, "borrowBookOnMobile.ts"),
+      readFileSync(join(d, DOMAIN, "borrowBook.ts"), "utf8").replaceAll(
+        "BorrowBook",
+        "BorrowBookOnMobile"
+      )
+    )
+    writeFileSync(
+      join(d, MAIN, "lending/BorrowBookOnMobileBehavior.java"),
+      readFileSync(join(d, MAIN, "lending/BorrowBookBehavior.java"), "utf8").replaceAll(
+        "BorrowBook",
+        "BorrowBookOnMobile"
+      )
+    )
+    // web は borrowBookOnMobile を外し、mobile は borrowBook を外す
+    edit(
+      join(d, "robustive.config.ts"),
+      `  code: {`,
+      `  environments: {
+    web: { exclude: ["lending/borrowBookOnMobile"] },
+    mobile: { exclude: ["lending/borrowBook"] }
+  },
+  code: {`
+    )
+    expect(run(["scaffold"], ioOf(d).io)).toBe(0)
+    const u = ioOf(d)
+    expect(run(["update"], u.io)).toBe(0)
+    expect(u.err()).not.toContain("読めなかった、シーンを作る式")
+    const r = ioOf(d)
+    expect(run(["check"], r.io)).toBe(0)
+    expect(r.err()).not.toContain("読めなかった、シーンを作る式")
+    expect(r.out()).not.toContain("読めなかった式")
+    // それぞれの environment の図に、Java の線（記録する → 表示する）が入る
+    for (const env of ["web/lending/borrowBook", "mobile/lending/borrowBookOnMobile"]) {
+      const svg = readFileSync(join(d, `diagrams/${env}.robustive.svg`), "utf8")
+      expect(edgesOf(svg), env).toContain(RECORD_TO_SHOW)
+    }
+  })
+
   it("名前を付けずに作るシーン（コースの型だけ）の直し方は、ユースケースとコースの名前を付けること", () => {
     const d = setup()
     edit(
