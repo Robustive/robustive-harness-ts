@@ -913,6 +913,69 @@ const evidenceValueClass = (name: string): string => `${name}Value`
 const evidenceFactory = (name: string): string =>
   `${name.charAt(0).toLowerCase()}${name.slice(1)}Of`
 
+/**
+ * 証拠の実装（`<型>Value`）の `equals`、`hashCode`、`toString`（SPEC 8.7.1 節。record と同じ比べ方）。字下げは、実装の
+ * クラスの中（手書きのクラスの中では、さらに 2 つ足す。折り返しは、その字下げで測る）。項目の無い証拠は、同じクラスなら
+ * 等しく、`hashCode` は 0（record と同じ）。objects は、`java.util.Objects` を書く名前（項目が無ければ使わない）
+ */
+function evidenceValueObjectMethods(
+  name: string,
+  value: string,
+  fields: readonly string[],
+  objects: string
+): string[] {
+  /** 手書きのクラスの中の字下げ（2 つ）で折り返して、実装のクラスの字下げに戻す */
+  const shift = (lines: readonly string[]): string[] => lines.map((line) => line.slice(2))
+  /** `return a op b op c;` を、収まらなければ、演算子の前で折る（google-java-format の形） */
+  const operands = (indent: string, items: readonly string[], op: string): string[] => {
+    const one = `${indent}return ${items.join(` ${op} `)};`
+    if (one.length <= MAX_WIDTH) return [one]
+    return items.map((item, i) => {
+      const text = i === 0 ? `${indent}return ${item}` : `${indent}    ${op} ${item}`
+      return i === items.length - 1 ? `${text};` : text
+    })
+  }
+  const equalsBody =
+    fields.length === 0
+      ? [`      return other instanceof ${value};`]
+      : operands(
+          "      ",
+          [
+            `other instanceof ${value} that`,
+            ...fields.map((f) => `${objects}.equals(this.${f}, that.${f})`)
+          ],
+          "&&"
+        )
+  const hashBody =
+    fields.length === 0
+      ? ["      return 0;"]
+      : wrapCall("      ", `return ${objects}.hash`, fields, ";")
+  const stringParts =
+    fields.length === 0
+      ? [javaString(`${name}[]`)]
+      : [
+          ...fields.flatMap((f, i) => [javaString(`${i === 0 ? `${name}[` : ", "}${f}=`), f]),
+          javaString("]")
+        ]
+  return [
+    "",
+    "  @Override",
+    "  public boolean equals(Object other) {",
+    ...shift(equalsBody),
+    "  }",
+    "",
+    "  @Override",
+    "  public int hashCode() {",
+    ...shift(hashBody),
+    "  }",
+    "",
+    "  @Override",
+    "  public String toString() {",
+    ...shift(operands("      ", stringParts, "+")),
+    "  }"
+  ]
+}
+
 /** sealed な interface の頭（`public sealed interface 名前 extends … permits … {`）。収まらなければ、extends と permits の前で折る */
 function sealedInterfaceHeader(
   name: string,
@@ -1120,9 +1183,20 @@ function writeEvidences(
           "  }"
         )
       }
-      shell.push("}")
+      const objects = fields.length === 0 ? "" : imports.use("java.util.Objects")
+      shell.push(
+        ...evidenceValueObjectMethods(
+          name,
+          value,
+          fields.map((f) => f.name),
+          objects
+        ),
+        "}"
+      )
       lines.push("", ...shell.map((line) => (line === "" ? "" : `  ${line}`)))
-      required.push({ name: value, shell })
+      // 足りない実装を言うときは、もうあるファイルに import が無いかもしれないので、要る import を 1 行で添える
+      const importNote = objects === "Objects" ? ["// import java.util.Objects; が要る"] : []
+      required.push({ name: value, shell: [...importNote, ...shell] })
     }
     lines.push("}")
     holders.push({
@@ -2255,7 +2329,14 @@ function writeBehaviorSkeleton(
         .sort((a, b) => goalOrder(a) - goalOrder(b))
       return goals.length === 0 ? [] : [{ entry, goals }]
     })
-    if (listed.length > 0) {
+    // 種別に nobody があれば、注釈を出すのは、入口のあるシーンのうち、nobody が始められないものが 1 つでもあるときだけ
+    // （nobody が、どの入口も始められるなら、nobody が断られることが無い。SPEC 8.7 節）
+    const nobodyRefused =
+      !hasNobody ||
+      info.entries.some(
+        (entry) => !(usecase.authorizations["nobody"]?.[entry.course] ?? []).includes(entry.scene)
+      )
+    if (listed.length > 0 && nobodyRefused) {
       usesJust = true
       lines.push("", `  ${UNAUTHORIZED_HEADING}`)
       if (hasNobody) lines.push(`  //   // import ${pkgs.actors}.ActorKind; を足す`)

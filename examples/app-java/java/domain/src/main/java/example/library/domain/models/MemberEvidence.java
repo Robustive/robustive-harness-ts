@@ -2,6 +2,7 @@ package example.library.domain.models;
 
 import example.library.domain.actors.LibraryActor;
 import io.github.robustive.Actor;
+import java.util.Objects;
 import java.util.Optional;
 
 /**
@@ -40,6 +41,22 @@ public final class MemberEvidence {
     @Override
     public MemberId memberId() {
       return memberId;
+    }
+
+    @Override
+    public boolean equals(Object other) {
+      return other instanceof MemberReadAccessValue that
+          && Objects.equals(this.memberId, that.memberId);
+    }
+
+    @Override
+    public int hashCode() {
+      return Objects.hash(memberId);
+    }
+
+    @Override
+    public String toString() {
+      return "MemberReadAccess[memberId=" + memberId + "]";
     }
   }
 }

@@ -1,6 +1,6 @@
 # `scaffold`（バックエンドが Java の雛形）の細かい所
 
-最終更新: 2026-12-22（証拠の型（Evidence<…>。SPEC 8.7.1 節）の読み方、中立の形の evidences（版 7）、sealed な interface と手書きのクラスの骨組み、置けない所の誤りを足した）
+最終更新: 2026-12-22（権限の行き先の注釈を、nobody が断られうるユースケースだけにし、証拠の実装の骨組みに equals、hashCode、toString を足した）
 
 正は [`docs/SPEC.md`](../SPEC.md) の 8.7 節（と 1.2 節、8.4 節）。ここは、流れ、読むもの、中立の形の書式、止まる条件、Java に作るもの、言う文。根拠は [decisions/031](../decisions/031-scaffold-java.md) と [decisions/033](../decisions/033-java-runtime-shape.md)。見本は [examples/app-java](../../examples/app-java/)（設定、中立の形、作った Java をコミットしてある。試験が、作り直した結果と 1 バイトずつ比べる）。
 
@@ -531,7 +531,7 @@ public final class BorrowBookBehavior {
 - 欄は 3 つで、並びは、`endpoints`、`unauthorized`、`scenes`（コースで分けない）。入口の無いユースケースには、`endpoints` と `unauthorized` を、バックエンドのシーンの無いユースケースには、`scenes` を、書かない。どれも、その場で書くクラス（`new Endpoints() {…}`、`new Unauthorized() {}`、`new Scenes() {…}`）。`scenes` の中は、basics → alternatives、定義の順。欄の型（`Endpoints`、`Unauthorized`、`Scenes`）と、入口の値の読み手（`Endpoints.入口の値_<シーン>`）は、`<Usecase>Delegate` の入れ子の型を、読み込んで書く。`just` などは、static に読み込む。シーンの型は、いつも `<Usecase>.<コース>.<シーン>` と書く（コースの型を、読み込まない）。
 - どのメソッドも `@Override` と、印（5 節）: シーンのメソッドは `throw new NotImplementedYet("<ドメイン>.<ユースケース>.<コース>.<シーン>")`、入口のメソッドは `throw new NotImplementedYet("<ドメイン>.<ユースケース>.endpoints.<コース>.<シーン>")`（欄はコースで分けないが、印の文字は、コースつきのまま。実行の仕組みの `Usecase.pathOf`／`entryPathOf` の形で、TypeScript の印とも揃う）。権限の行き先には、印を置かない（書かなくてよいので）。
 - **次のシーンを、注釈で書いておく**（ユーザーの決定。2026-12-17。TypeScript の雛形と同じ決まり。`scaffold-typescript.md` の 1 節）: シーンのメソッドの、印の行の前に、進む先を、コードの形の注釈で並べる（`// 次のシーン:` か `// 次のシーン（条件を書いて、どれかへ進む）:` のあとに、`//   return just(new <Usecase>.<コース>.<シーン>(…));`。行き先が値を受けなければ `()`）。進む先は、定義だけから。入口のメソッドは、入口のシーンそのものへ進むので、その 1 行。入口のメソッドには、その前に、入口の責務の注釈を 1 行書く: `// 入口は、来た値の形のチェックだけ（アクターも deps も使わない。規約の決まり 9）`（`rules/java.md` の決まり 9）。
-- **権限で断られたときの行き先の注釈**（TypeScript の雛形と同じ決まり。`scaffold-typescript.md` の 1 節）: `unauthorized` の欄の前に、入口のあるシーンのうち、定義の `static authorizations` の並びにあり、定義にゴールへの線があるものごとに、上書きの形を注釈で書く（候補は、そのシーンから進めるゴールの全部）。載せるものが無ければ、注釈は書かない（欄は、書く）。注釈は、`rules/java.md` の決まり 11 の形: だれでもない人（`ActorKind.nobody`）が断られたときだけゴールを返し（`if (actor.kind() == ActorKind.nobody) { return just(…); }`）、ほかの種別は `return null;`。候補が 2 つ以上なら、`if` の中に `// 行き先のゴール（どれか）:` と並べる。`ActorKind` は注釈の中だけで使うので、読み込まない。見出しの次に `//   // import <basePackage>.domain.actors.ActorKind; を足す` の 1 行を置く。アクターの種別（中立の形の `actors.kinds`）に `nobody` が無いときは、だれでもない人の種別を決め打ちにせず、候補のゴールを返すだけの形に、`// ゴールを返すのは、だれでもない人が断られたときだけ。ほかは null（規約の決まり 11）` の 1 行を、メソッドの頭に添える（`import` の行は書かない）。道具は、メソッドの中身を見ない。
+- **権限で断られたときの行き先の注釈**（TypeScript の雛形と同じ決まり。`scaffold-typescript.md` の 1 節）: `unauthorized` の欄の前に、入口のあるシーンのうち、定義の `static authorizations` の並びにあり、定義にゴールへの線があるものごとに、上書きの形を注釈で書く（候補は、そのシーンから進めるゴールの全部）。載せるものが無ければ、注釈は書かない（欄は、書く）。アクターの種別に `nobody` があれば、注釈を書くのは、入口のあるシーンのうち、`nobody` が始められないもの（中立の形の `authorizations.nobody` の並びに無いもの）が 1 つでもあるユースケースだけ（SPEC 8.7 節）。`nobody` が、どの入口も始められるユースケース（サインインなど）には、書かない（`new Unauthorized() {}` だけ。`nobody` が断られることが無い）。判定は、ユースケースごと（注釈に載せるシーンを、`nobody` が始められないものに絞りはしない）。注釈は、`rules/java.md` の決まり 11 の形: だれでもない人（`ActorKind.nobody`）が断られたときだけゴールを返し（`if (actor.kind() == ActorKind.nobody) { return just(…); }`）、ほかの種別は `return null;`。候補が 2 つ以上なら、`if` の中に `// 行き先のゴール（どれか）:` と並べる。`ActorKind` は注釈の中だけで使うので、読み込まない。見出しの次に `//   // import <basePackage>.domain.actors.ActorKind; を足す` の 1 行を置く。アクターの種別（中立の形の `actors.kinds`）に `nobody` が無いときは、だれでもない人の種別を決め打ちにせず、候補のゴールを返すだけの形に、`// ゴールを返すのは、だれでもない人が断られたときだけ。ほかは null（規約の決まり 11）` の 1 行を、メソッドの頭に添える（`import` の行は書かない）。道具は、メソッドの中身を見ない。
 - **試験の骨組み**: 初めの入口のメソッドを直に呼ぶと `NotImplementedYet` になることを確かめる試験 1 つ（振る舞いを書くと落ちるので、そのときに本物の試験に書き換える）: `new <Usecase>Behavior(new <Usecase>Behavior.Deps(), null).endpoints.<シーン>(new Endpoints.入口の値_<シーン>(RawValues.empty()))`（アクターは null。骨組みは、アクターに触る前に投げる。`actorType` を書いても、同じ形）。入口がまだ無ければ、流せる所が無いことを注釈で言う。
 
 ### 6.6 振る舞いの表（`BehaviorDelegates`）と、ユースケースの一覧
@@ -556,6 +556,7 @@ public sealed interface MemberReadAccess permits MemberEvidence.MemberReadAccess
 package example.library.domain.models;
 
 import io.github.robustive.NotImplementedYet;
+import java.util.Objects;
 
 /** 証拠の型（src/domain/models/memberEvidence.ts）の、実装と、作る関数（手で書く所。骨組みから書き始める）。… */
 public final class MemberEvidence {
@@ -579,15 +580,32 @@ public final class MemberEvidence {
     public MemberId memberId() {
       return memberId;
     }
+
+    @Override
+    public boolean equals(Object other) {
+      return other instanceof MemberReadAccessValue that
+          && Objects.equals(this.memberId, that.memberId);
+    }
+
+    @Override
+    public int hashCode() {
+      return Objects.hash(memberId);
+    }
+
+    @Override
+    public String toString() {
+      return "MemberReadAccess[memberId=" + memberId + "]";
+    }
   }
 }
 ```
 
 - **interface**（道具が持つ層。毎回）: 証拠の型ごとに 1 つ。`public sealed interface <型> extends <じかの親…（名前の順）> permits <じかの子の interface…（名前の順）>, <手書きのクラス>.<型>Value`。1 行に収まらなければ、`extends` と `permits` の前で折る（字下げ 4）。メソッドは、親に無い項目ごと（項目の型の出し方は、record の部品と同じ。`null` を許すか省ける項目は、箱の型。`@Omittable` は付けない）。名前の無い入れ子の型は、interface の中の入れ子の型（`<型>.<項目の頭を大文字に>`）。中身が無ければ `{}`。説明は、`$defs` の説明。`$defs` の物から、record は作らない。
-- **手書きのクラス**（骨組み。無いときだけ）: 定義のファイルごとに 1 つ（中立の形の `holder`）。中の並びは、証拠の型の名前の順。private のコンストラクタ。証拠の型ごとに、作る関数のガワ `public static <型> <型の名前の頭を小文字に>Of()`（印は `throw new NotImplementedYet("<手書きのクラス>.<作る関数>")`）と、実装 `static final class <型>Value implements <型>`（項目の private final のフィールド、private のコンストラクタ、項目ごとの `@Override` のメソッド。項目は、親の項目も含めて全部。並びは `$defs` の物の順）。
+- **手書きのクラス**（骨組み。無いときだけ）: 定義のファイルごとに 1 つ（中立の形の `holder`）。中の並びは、証拠の型の名前の順。private のコンストラクタ。証拠の型ごとに、作る関数のガワ `public static <型> <型の名前の頭を小文字に>Of()`（印は `throw new NotImplementedYet("<手書きのクラス>.<作る関数>")`）と、実装 `static final class <型>Value implements <型>`（項目の private final のフィールド、private のコンストラクタ、項目ごとの `@Override` のメソッド、`equals`、`hashCode`、`toString`。項目は、親の項目も含めて全部。並びは `$defs` の物の順）。
+  - `equals`、`hashCode`、`toString`（SPEC 8.7.1 節。record と同じ比べ方）: `equals` は `return other instanceof <型>Value that && Objects.equals(this.<項目>, that.<項目>) && …;`（実装は final なので、`instanceof` が「同じクラス」。自分の項目に `this.` を付けて、引数 `other` と同じ名前の項目でも取り違えない）。`hashCode` は `return Objects.hash(<項目>, …);`。`toString` は `return "<型>[<項目>=" + <項目> + ", <項目>=" + <項目> + "]";`（型の名前は、証拠の interface の名前）。項目の無い証拠は、`return other instanceof <型>Value;`、`return 0;`（record と同じ）、`return "<型>[]";`。1 行に収まらなければ、`&&` と `+` の前で折る（字下げ 4。google-java-format の形）。`Objects.hash` の並びは、呼び出しの折り返し（`wrapCall`）。`java.util.Objects` は、項目のある証拠があるときだけ読み込む。
   - 印の文字は、振る舞いの印（`<ドメイン>.<ユースケース>.<コース>.<シーン>`）と別の形にした。シーンの道でないので、`check` の「まだ書いていない」は、数えない（`check` が読むのは、`implementationMain` だけ）。
   - 作れるのは、このファイルの中だけ（`permits` と、private のコンストラクタ）。定義に項目を足すと、interface が変わり、古い手書きのクラスは、Java のコンパイルが止める。
-- **足りない実装**: もうある手書きのクラスに、`<型>Value` の宣言が無ければ、`scaffold` が言う（4.3）。手書きのクラスのファイルが無ければ、`check` が言って 1（5 節）。
+- **足りない実装**: もうある手書きのクラスに、`<型>Value` の宣言が無ければ、`scaffold` が言う（4.3）。足す形は、骨組みの実装と同じ（`equals`、`hashCode`、`toString` を含む）。項目があれば、もうあるファイルに `import` が無いかもしれないので、形の頭に `// import java.util.Objects; が要る` の 1 行を添える。手書きのクラスのファイルが無ければ、`check` が言って 1（5 節）。
 - シーンの値・指示の record の部品の型に、証拠の interface が出る（`<base>.domain.models.<型>` を読み込む）。
 
 ## 7. 試作（robustive-java-poc）から変えた所

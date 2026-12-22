@@ -173,6 +173,16 @@ class BorrowBookBehaviorTest {
   }
 
   @Test
+  void 同じ会員の証拠は_等しい() {
+    var first = MemberEvidence.memberReadAccessOf(new LibraryActor.Member(MEMBER)).orElseThrow();
+    var second = MemberEvidence.memberReadAccessOf(new LibraryActor.Member(MEMBER)).orElseThrow();
+    assertThat(first).isEqualTo(second).hasSameHashCodeAs(second);
+    assertThat(first.toString()).isEqualTo("MemberReadAccess[memberId=" + MEMBER + "]");
+    var other = MemberEvidence.memberReadAccessOf(new LibraryActor.Member(new MemberId("member-2")));
+    assertThat(other).hasValueSatisfying(access -> assertThat(access).isNotEqualTo(first));
+  }
+
+  @Test
   void 並びに無い種別は_断られる() {
     var result = fromEntry(new Availability.onShelf("A-1"), NOBODY);
     assertThat(result).isInstanceOf(InteractResult.Failure.class);

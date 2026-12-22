@@ -364,9 +364,27 @@ describe("Java の書き手（証拠の型。SPEC 8.7.1 節）", () => {
         "    public MemberId memberId() {",
         "      return memberId;",
         "    }",
+        "",
+        "    @Override",
+        "    public boolean equals(Object other) {",
+        "      return other instanceof MemberReadAccessValue that",
+        "          && Objects.equals(this.memberId, that.memberId);",
+        "    }",
+        "",
+        "    @Override",
+        "    public int hashCode() {",
+        "      return Objects.hash(memberId);",
+        "    }",
+        "",
+        "    @Override",
+        "    public String toString() {",
+        '      return "MemberReadAccess[memberId=" + memberId + "]";',
+        "    }",
         "  }"
       ].join("\n")
     )
+    // 項目があれば、Objects を読み込む
+    expect(holder).toContain("import java.util.Objects;\n")
     expect(holder).toContain(
       "作る関数の引数と中身は、プロダクトが書く。証拠を作れるのは、このファイルの中だけ"
     )
@@ -412,8 +430,51 @@ describe("Java の書き手（証拠の型。SPEC 8.7.1 節）", () => {
       holder.indexOf(`${f}()`)
     )
     expect(order.every((at, i) => at > 0 && (i === 0 || at > (order[i - 1] as number)))).toBe(true)
+    // 項目の無い証拠は、同じクラスなら等しい（hashCode は 0、toString は <型>[]）
     expect(holder).toContain(
-      "  static final class AdminValue implements Admin {\n    private AdminValue() {}\n  }\n"
+      [
+        "  static final class AdminValue implements Admin {",
+        "    private AdminValue() {}",
+        "",
+        "    @Override",
+        "    public boolean equals(Object other) {",
+        "      return other instanceof AdminValue;",
+        "    }",
+        "",
+        "    @Override",
+        "    public int hashCode() {",
+        "      return 0;",
+        "    }",
+        "",
+        "    @Override",
+        "    public String toString() {",
+        '      return "Admin[]";',
+        "    }",
+        "  }",
+        ""
+      ].join("\n")
+    )
+    // 項目がいくつもあれば、すべてを比べる
+    expect(holder).toContain(
+      [
+        "    @Override",
+        "    public boolean equals(Object other) {",
+        "      return other instanceof SuperValue that",
+        "          && Objects.equals(this.memberId, that.memberId)",
+        "          && Objects.equals(this.note, that.note)",
+        "          && Objects.equals(this.tags, that.tags);",
+        "    }",
+        "",
+        "    @Override",
+        "    public int hashCode() {",
+        "      return Objects.hash(memberId, note, tags);",
+        "    }",
+        "",
+        "    @Override",
+        "    public String toString() {",
+        '      return "Super[memberId=" + memberId + ", note=" + note + ", tags=" + tags + "]";',
+        "    }"
+      ].join("\n")
     )
     expect(holder).toContain(
       "    private SuperValue(MemberId memberId, String note, List<MemberWriteAccess.TagsItem> tags) {\n"
@@ -445,6 +506,63 @@ describe("Java の書き手（証拠の型。SPEC 8.7.1 節）", () => {
       usecase: null
     })
     expect(holder?.requiredClasses?.map((c) => c.name)).toEqual(["MemberReadAccessValue"])
+    // 足りない実装を言う形は、要る import を 1 行で添え、equals、hashCode、toString も持つ
+    const shell = holder?.requiredClasses?.[0]?.shell ?? []
+    expect(shell[0]).toBe("// import java.util.Objects; が要る")
+    expect(shell).toContain("  public boolean equals(Object other) {")
+    expect(shell).toContain("  public int hashCode() {")
+    expect(shell).toContain("  public String toString() {")
+  })
+
+  it("項目の無い証拠だけなら、Objects を読み込まない（足りない実装を言う形にも、import の注釈を出さない）", () => {
+    const contract = parseContract(readFileSync(join(EXAMPLE, "contract/scenes.json"), "utf8"))
+    const empty = {
+      ...contract,
+      $defs: {
+        ...contract.$defs,
+        MemberReadAccess: { ...contract.$defs.MemberReadAccess, properties: {}, required: [] }
+      }
+    } as SceneContract
+    const result = writeJava(empty, {
+      layout: {
+        domainGenerated: "g",
+        domainMain: "m",
+        implementationGenerated: "ig",
+        implementationMain: "im",
+        implementationTest: "it"
+      },
+      basePackage: "example.library",
+      runtimePackage: "io.github.robustive",
+      contractFile: "contract/scenes.json"
+    })
+    if (!result.ok) throw new Error(result.problems.join("\n"))
+    const holder = result.files.find((f) => f.path.endsWith("/MemberEvidence.java"))
+    expect(holder?.content).not.toContain("Objects")
+    expect(holder?.content).toContain(
+      [
+        "  static final class MemberReadAccessValue implements MemberReadAccess {",
+        "    private MemberReadAccessValue() {}",
+        "",
+        "    @Override",
+        "    public boolean equals(Object other) {",
+        "      return other instanceof MemberReadAccessValue;",
+        "    }",
+        "",
+        "    @Override",
+        "    public int hashCode() {",
+        "      return 0;",
+        "    }",
+        "",
+        "    @Override",
+        "    public String toString() {",
+        '      return "MemberReadAccess[]";',
+        "    }",
+        "  }"
+      ].join("\n")
+    )
+    expect(holder?.requiredClasses?.[0]?.shell[0]).toBe(
+      "/** {@link MemberReadAccess} の実装（作れるのは、このファイルの中だけ。コンストラクタは private のまま） */"
+    )
   })
 })
 
@@ -464,6 +582,7 @@ describe("scaffold と check（証拠の型の、手書きのクラス）", () =
       [
         `      [exists]: ${shown}`,
         "            [missing]: 足りない証拠の実装（このクラスに足す。作る関数も、足す）:",
+        "              // import java.util.Objects; が要る",
         "              /** {@link MemberWriteAccess} の実装（作れるのは、このファイルの中だけ。コンストラクタは private のまま） */",
         "              static final class MemberWriteAccessValue implements MemberWriteAccess {",
         "                private final MemberId memberId;"

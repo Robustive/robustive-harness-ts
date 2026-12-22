@@ -402,6 +402,22 @@ describe("骨組みに、次のシーンを、注釈で書いておく（scaffol
     )
   })
 
+  it("権限の行き先の注釈: nobody が、どの入口も始められるユースケースには、出さない（欄だけ）", () => {
+    const d = setup()
+    edit(
+      join(d, USECASES, "lending/borrowBook.ts"),
+      "  static readonly authorizations = {\n",
+      '  static readonly authorizations = {\n    nobody: { basics: ["バックエンドは貸し出しを記録する"] },\n'
+    )
+    expect(scaffold(d).code).toBe(0)
+    const borrow = readFileSync(join(d, MAIN, "lending/BorrowBookBehavior.java"), "utf8")
+    expect(borrow).not.toContain("権限で断られたときの行き先")
+    expect(borrow).not.toContain("ActorKind")
+    expect(borrow).toContain(
+      "      };\n\n  public final Unauthorized unauthorized = new Unauthorized() {};\n"
+    )
+  })
+
   it("骨組みのクラスの javadoc に、欄の初期化の注意を書く", () => {
     const { borrow } = fresh()
     expect(borrow).toContain(

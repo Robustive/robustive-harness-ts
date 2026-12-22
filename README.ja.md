@@ -622,7 +622,7 @@ export function todo(what: string): never {
         };
   ```
 
-  骨組みは、`unauthorized` の欄の前に、権限で断られたときの行き先の書き方も、注釈で書いておきます（入口のあるシーンのうち、`static authorizations` の並びにあり、定義にゴールへの線があるものごと。候補は、そのゴール）。注釈は、`rules/java.md` の決まり 11 の形です（断られたのが、だれでもない人のときだけゴールを返し、ほかは `null`）。`ActorKind` は注釈の中でだけ使うので、外すときに、注釈にある `import` を足します。アクターの種別に `nobody` が無いときは、候補を返すだけの形に、決まり 11 の 1 行を添えます。
+  骨組みは、`unauthorized` の欄の前に、権限で断られたときの行き先の書き方も、注釈で書いておきます（入口のあるシーンのうち、`static authorizations` の並びにあり、定義にゴールへの線があるものごと。候補は、そのゴール）。注釈は、`rules/java.md` の決まり 11 の形です（断られたのが、だれでもない人のときだけゴールを返し、ほかは `null`）。`ActorKind` は注釈の中でだけ使うので、外すときに、注釈にある `import` を足します。種別に `nobody` があれば、注釈を書くのは、入口のあるシーンのうち、`nobody` が始められない（`static authorizations` の `nobody` の並びに無い）ものが 1 つでもあるユースケースだけです。`nobody` が、どの入口も始められるユースケース（サインインなど）は、`new Unauthorized() {}` だけです（`nobody` が断られることが無いので）。アクターの種別に `nobody` が無いときは、候補を返すだけの形に、決まり 11 の 1 行を添えます。
 
   ```java
     // 権限で断られたときの行き先（書くときは、メソッドを上書きして、ゴールを返す。書かなければ、行き先なし）:
@@ -729,8 +729,8 @@ export type AccountWriteAccess = AccountReadAccess & Evidence<"AccountWrite"> //
 ```
 
 - 型だけです（実行時には、何も残りません）。ふつうの物の文字からは作れません（作る関数が `as` で作ります）。印は `&` で重なり、`AccountWriteAccess` は `AccountReadAccess` を求める所に渡せます（逆は、渡せません）。
-- **バックエンドが Java なら**、`scaffold` が、証拠の型ごとに、道具が持つ層の `sealed interface`（`<basePackage>.domain.models`。毎回、作り直す。項目ごとのメソッド、`extends` はじかの親、`permits` はじかの子と `<手書きのクラス>.<型>Value`）と、TypeScript のファイルの名前の、手書きのクラスの骨組み（`accountEvidence.ts` → `AccountEvidence`。`code.java.domainMain` の下。無いときだけ作る）を作ります。骨組みは、private のコンストラクタ、`static final class <型>Value implements <型>`（コンストラクタは private）、作る関数のガワ `public static <型> <型の頭を小文字に>Of()`（`NotImplementedYet` を投げる）です。作る関数の引数と中身は、プロダクトが書きます。証拠を作れるのは、このファイルの中だけです。決まりは [rules/java.md](rules/java.md) の決まり 12 と、[rules/typescript.md](rules/typescript.md) の決まり 14 にあります。
-- 項目を足すと、interface が変わり、古い手書きのクラスは、Java のコンパイルが止めます。証拠の型を足すと、`scaffold` が、足りない `<型>Value` を言います（`[missing]`）。手書きのクラスのファイルが無ければ、`check` が落とします。
+- **バックエンドが Java なら**、`scaffold` が、証拠の型ごとに、道具が持つ層の `sealed interface`（`<basePackage>.domain.models`。毎回、作り直す。項目ごとのメソッド、`extends` はじかの親、`permits` はじかの子と `<手書きのクラス>.<型>Value`）と、TypeScript のファイルの名前の、手書きのクラスの骨組み（`accountEvidence.ts` → `AccountEvidence`。`code.java.domainMain` の下。無いときだけ作る）を作ります。骨組みは、private のコンストラクタ、`static final class <型>Value implements <型>`（コンストラクタは private）、作る関数のガワ `public static <型> <型の頭を小文字に>Of()`（`NotImplementedYet` を投げる）です。`<型>Value` は、`equals`、`hashCode`、`toString` も持ちます（record と同じ: 同じクラスで、項目がすべて `Objects.equals` なら等しい。`toString` は `<型>[<項目>=<値>, …]`。項目の無い証拠は、同じクラスなら等しい）。項目を足したときは、この 3 つも、手で直します。作る関数の引数と中身は、プロダクトが書きます。証拠を作れるのは、このファイルの中だけです。決まりは [rules/java.md](rules/java.md) の決まり 12 と、[rules/typescript.md](rules/typescript.md) の決まり 14 にあります。
+- 項目を足すと、interface が変わり、古い手書きのクラスは、Java のコンパイルが止めます。証拠の型を足すと、`scaffold` が、足りない `<型>Value` を、足す形（`equals`、`hashCode`、`toString` を含む。要れば `import java.util.Objects;` の 1 行を添える）と一緒に言います（`[missing]`）。手書きのクラスのファイルが無ければ、`check` が落とします。
 - **置けない所**: 入口の値（`<Usecase>Endpoints`）、入口のあるシーンの値（入口は、来た値の形のチェックだけなので、証拠を作れない）、フロントエンドのシーンと goals の値（フロントエンドへ渡る）。置くと、`証拠の型は、言語の境目を越える所に置けない` と、シーンと項目を言って止まります。置けるのは、入口の無いバックエンドのシーンの値と、指示です。
 - 道具が証拠と見るのは、`Evidence<…>` で書いた型だけです。自前の `unique symbol` の印は、`scaffold` が止まります（[困ったとき](#自前の-unique-symbol-の印でscaffold-が止まる)）。
 
