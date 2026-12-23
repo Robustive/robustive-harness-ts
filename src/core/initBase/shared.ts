@@ -267,6 +267,44 @@ export function sharedHandOverText({ language: l }: InitBaseOptions): string {
     `export type UsecaseResponse = { readonly status: number; readonly body: unknown }`,
     ``,
     `/**`,
+    ...(l === "ja"
+      ? [
+          ` * 外から来た値から捨てる鍵。\`scene\`、\`course\`、\`directive\` は、Robustive-ts がコンテキストの印として読む（とくに`,
+          ` * \`directive\` があると、どのシーンも動かさずに、その値が結果になる）。\`meta\` は、要求の控えの置き場として取っておく。`,
+          ` * \`__proto__\`、\`constructor\`、\`prototype\` は、値を写す所（\`Object.assign\` など）で、プロトタイプを変えうる`
+        ]
+      : [
+          ` * The keys dropped from values that come from outside. Robustive-ts reads \`scene\`, \`course\`, and \`directive\` as the`,
+          ` * marks of a context (with \`directive\`, the values become the result without running any scene). \`meta\` is kept free`,
+          ` * for the request's own record. \`__proto__\`, \`constructor\`, and \`prototype\` may change a prototype where values are`,
+          ` * copied (\`Object.assign\` and the like)`
+        ]),
+    ` */`,
+    `const DROPPED_KEYS: ReadonlySet<string> = new Set([`,
+    `  "meta",`,
+    `  "scene",`,
+    `  "course",`,
+    `  "directive",`,
+    `  "__proto__",`,
+    `  "constructor",`,
+    `  "prototype"`,
+    `])`,
+    ``,
+    pick(
+      l,
+      `/** 外から来た値（物）の、捨てる鍵を除いた写し。物でない（\`null\`、配列、文字など）なら undefined */`,
+      `/** A copy of values from outside (an object) without the dropped keys. undefined if it is not an object (\`null\`, an array, a string, …) */`
+    ),
+    `export function withoutDroppedKeys(values: unknown): Record<string, unknown> | undefined {`,
+    `  if (typeof values !== "object" || values === null || Array.isArray(values)) return undefined`,
+    `  const kept: Record<string, unknown> = {}`,
+    `  for (const [key, value] of Object.entries(values)) {`,
+    `    if (!DROPPED_KEYS.has(key)) kept[key] = value`,
+    `  }`,
+    `  return kept`,
+    `}`,
+    ``,
+    `/**`,
     pick(
       l,
       ` * フロントからバックエンドへ届ける口。届け方（HTTP、試験の中の直のつなぎ）は、プロダクトが決める。`,

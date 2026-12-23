@@ -37,18 +37,28 @@ export function frontendHandOverText({ language: l, paths }: InitBaseOptions): s
     `import {`,
     `  type BackendPort,`,
     `  type HandOverToBackend,`,
-    `  UsecaseApiError`,
+    `  UsecaseApiError,`,
+    `  withoutDroppedKeys`,
     `} from ${from(self, BASE_FILES.sharedHandOver)}`,
     `import type { Context } from ${from(self, BASE_FILES.scenarioDelegate)}`,
     ``,
+    `/**`,
     pick(
       l,
-      `/** 本文が、ゴールのコンテキストなら、その名前と値 */`,
-      `/** If the body is a goal context, its name and values */`
+      ` * 本文が、ゴールのコンテキストなら、その名前と値（値からは、印の鍵と \`__proto__\` などを捨てる）。\`constructor\` などの`,
+      ` * If the body is a goal context, its name and values (the marks, \`__proto__\`, and the like are dropped from the values).`
     ),
+    pick(
+      l,
+      ` * 名前は、シーンとして受け取らない`,
+      ` * A name like \`constructor\` is not taken as a scene`
+    ),
+    ` */`,
     `function goalOf(body: unknown): { scene: string; values: Record<string, unknown> } | undefined {`,
-    `  if (body === null || typeof body !== "object" || Array.isArray(body)) return undefined`,
-    `  const { scene, course, directive: _directive, ...values } = body as Record<string, unknown>`,
+    `  const values = withoutDroppedKeys(body)`,
+    `  if (values === undefined) return undefined`,
+    `  const scene: unknown = Object.getOwnPropertyDescriptor(body, "scene")?.value`,
+    `  const course: unknown = Object.getOwnPropertyDescriptor(body, "course")?.value`,
     `  if (course !== "goals" || typeof scene !== "string" || scene in Object.prototype) return undefined`,
     `  return { scene, values }`,
     `}`,

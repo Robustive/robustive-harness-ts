@@ -41,7 +41,11 @@ export function usecaseApiText({ language: l, paths }: InitBaseOptions): string 
     `  type UsecaseKeys`,
     `} from ${from(self, u.index)}`,
     `import { EndpointNotFound, endpointOf, InvalidEntryValues } from ${from(self, BASE_FILES.endpoints)}`,
-    `import type { UsecaseRequest, UsecaseResponse } from ${from(self, BASE_FILES.sharedHandOver)}`,
+    `import {`,
+    `  type UsecaseRequest,`,
+    `  type UsecaseResponse,`,
+    `  withoutDroppedKeys`,
+    `} from ${from(self, BASE_FILES.sharedHandOver)}`,
     `import { type Choreography, ScenarioDelegate } from ${from(self, BASE_FILES.scenarioDelegate)}`,
     ``,
     pick(
@@ -181,6 +185,14 @@ export function usecaseApiText({ language: l, paths }: InitBaseOptions): string 
     `  | { readonly type: "failure"; readonly error: Error }`,
     ``,
     `const notFound: UsecaseResponse = { status: 404, body: { error: "notFound" } }`,
+    `const invalid: UsecaseResponse = { status: 400, body: { error: "invalid" } }`,
+    ``,
+    pick(
+      l,
+      `/** 外から始められるコース（\`goals\` から始めると、どのシーンも動かさずに、渡した値が結果になる） */`,
+      `/** The courses a run may start in from outside (starting in \`goals\` makes the values the result without running any scene) */`
+    ),
+    `const ENTRY_COURSES: ReadonlySet<string> = new Set(["basics", "alternatives"])`,
     ``,
     pick(
       l,
@@ -195,7 +207,7 @@ export function usecaseApiText({ language: l, paths }: InitBaseOptions): string 
     ),
     `  const cause = error instanceof ActorNotAuthorizedToInteractIn ? error.cause : error`,
     `  if (cause instanceof EndpointNotFound) return notFound`,
-    `  if (cause instanceof InvalidEntryValues) return { status: 400, body: { error: "invalid" } }`,
+    `  if (cause instanceof InvalidEntryValues) return invalid`,
     pick(
       l,
       `  // 権限の断り: だれでもない人は 401（サインインすれば解ける）、ほかの種別は 403`,
@@ -214,13 +226,15 @@ export function usecaseApiText({ language: l, paths }: InitBaseOptions): string 
       ? [
           ` * フロントから届いた要求を流す（届け方とアクターの決め方は、プロダクトが決める。ここは、決まったアクターで流すだけ）。`,
           ` * 受けるのは、behavior の \`endpoints\` に書いた入口のシーンだけ。名前が定義に無いか、入口でなければ 404（だれが送っても）。`,
-          ` * 入口が値の形を断れば 400。だれでもない人の断りは 401（行き先のゴールがあれば、本文はそのゴール）。ほかの種別の断りは 403`
+          ` * コースが goals でも 404。来た値からは、印の鍵と \`__proto__\` などを捨てる。値が物でないか、入口が値の形を断れば 400。`,
+          ` * だれでもない人の断りは 401（行き先のゴールがあれば、本文はそのゴール）。ほかの種別の断りは 403`
         ]
       : [
           ` * Runs a request from the frontend (the product decides how it arrives and who the actor is; this only runs it with`,
           ` * that actor). It accepts only the scenes listed in a behavior's \`endpoints\`. A name not in the definitions, or not an`,
-          ` * endpoint, is 404 (whoever sends it). 400 when the endpoint refuses the shape of the values. A refusal of someone not`,
-          ` * signed in is 401 (the body is the goal to go to, if there is one). A refusal of any other kind is 403`
+          ` * endpoint, is 404 (whoever sends it); so is the course goals. The marks, \`__proto__\`, and the like are dropped from the`,
+          ` * values. 400 when the values are not an object or the endpoint refuses their shape. A refusal of someone not signed`,
+          ` * in is 401 (the body is the goal to go to, if there is one). A refusal of any other kind is 403`
         ]),
     ` */`,
     `export function createUsecaseApi(options: {`,
@@ -234,27 +248,48 @@ export function usecaseApiText({ language: l, paths }: InitBaseOptions): string 
     `    )`,
     ``,
     `  return async (request, actor) => {`,
+    `    const { domain, usecase: name, course, scene } = request as Record<keyof UsecaseRequest, unknown>`,
     pick(
       l,
-      `    // 来た値の \`directive\` は、捨てる（残すと、初めのシーンの前で止まる）`,
-      `    // Drop \`directive\` from the values (left in, it would stop before the first scene)`
+      `    // 名前は文字だけ。外から始められるのは basics と alternatives だけ（ほかは、だれが送っても 404）`,
+      `    // Names are strings only. A run may start from outside only in basics or alternatives (else 404, whoever sends it)`
     ),
-    `    const { directive: _directive, ...values } = request.values`,
+    `    if (`,
+    `      typeof domain !== "string" ||`,
+    `      typeof name !== "string" ||`,
+    `      typeof course !== "string" ||`,
+    `      typeof scene !== "string" ||`,
+    `      !ENTRY_COURSES.has(course)`,
+    `    ) {`,
+    `      return notFound`,
+    `    }`,
+    pick(
+      l,
+      `    // 来た値から、印の鍵（\`directive\` など）と \`__proto__\` などを捨てる（Robustive-ts は、値をそのまま初めのコンテキストに写す）`,
+      `    // Drop the marks (\`directive\` and so on) and \`__proto__\` and the like (Robustive-ts copies the values into the first context as is)`
+    ),
+    `    const values = withoutDroppedKeys(request.values)`,
     pick(
       l,
       `    // ユースケースが 0 個の間は、R.usecaseFrom の型が never になるので、使う形に受け直す`,
       `    // While there are no use cases the type of R.usecaseFrom is never, so take it as the form used here`
     ),
     `    const usecase = R.usecaseFrom(`,
-    `      request.domain,`,
-    `      request.usecase,`,
-    `      request.course,`,
-    `      request.scene,`,
-    `      values,`,
-    `      request.id,`,
+    `      domain,`,
+    `      name,`,
+    `      course,`,
+    `      scene,`,
+    `      values ?? {},`,
+    `      typeof request.id === "string" ? request.id : undefined,`,
     `      provider`,
     `    ) as { interactedBy(actor: Actor): Promise<Outcome> } | undefined`,
     `    if (usecase === undefined) return notFound`,
+    pick(
+      l,
+      `    // 値が物でない（\`null\`、配列、文字など）なら 400（名前の 404 が先）`,
+      `    // 400 when the values are not an object (\`null\`, an array, a string, …; the 404 for names comes first)`
+    ),
+    `    if (values === undefined) return invalid`,
     `    let outcome: Outcome`,
     `    try {`,
     `      outcome = await usecase.interactedBy(actor)`,

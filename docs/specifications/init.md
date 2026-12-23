@@ -1,6 +1,6 @@
 # `init`（robustive 駆動開発を始める）
 
-最終更新: 2026-12-24（`rules.paths.typescript` を、実装と画面に絞った。`CLAUDE.md` の節に、画面の側の `.ts` の案内）
+最終更新: 2026-12-24（土台の口が、外から来た値の印の鍵と `__proto__` などを捨て、goals と物でない値を断るようにした）
 
 正は [SPEC](../SPEC.md) の 8.10 節。ここは、引数、手順、置くファイルの形、言う文の細かい所（案）。決定と食い違ったら SPEC が正。
 
@@ -125,7 +125,8 @@ export default defineConfig({
 - 置き場のうち、設定で変わるのは、`usecases`（`index.ts`、`directive.ts`、表）、2 つの choreography の表、試験の支え。ほかは、既定の置き場に固定。土台どうしの読み込みは、実際の道から計算した相対の道。
 - `backend/dependencies.ts` は、依存の無いユースケースを書かなくても、型が通る（雛形のままのユースケースは、書かずに済む。依存の項目を足したユースケースだけ、書き忘れると、型の検査が止める）。
 - 試験の支えは、`run(usecase, actor, options?)` の `options.backendActor` で、バックエンドの側のアクターを、フロントと別にできる（権限で断られる道筋を、試験で流すため）。
-- バックエンドの口の応答: 入口のシーンは 200。入口でないシーン（フロントのシーン、流れの途中のシーン、goals、コースの違う入口）は、だれが送っても 404。形の悪い値は 400。行き先の無い断りは 401。
+- バックエンドの口の応答: 入口のシーンは 200。入口でないシーン（フロントのシーン、流れの途中のシーン、goals、コースの違う入口）は、だれが送っても 404。物でない値（`null`、配列、文字など）と、形の悪い値は 400。行き先の無い断りは 401。
+- 外から来た値: バックエンドの口は、`usecaseFrom` に渡す前に、フロントの渡す口は、応答の本文をゴールにする前に、`meta`、`scene`、`course`、`directive`、`__proto__`、`constructor`、`prototype` を捨てる（`shared/handOverToBackend.ts` の `withoutDroppedKeys`）。バックエンドの口は、名前が文字でないか、コースが `basics`／`alternatives` でなければ、`usecaseFrom` を呼ばずに 404。フロントの渡す口は、本文が物でないか、`course` が `goals` でないか、`scene` が `Object.prototype` にある名前なら、`UsecaseApiError`。
 - `init` が登録の表を置くので、そのあと、定義を置いただけで `scaffold` を流さないと、`check` が「登録の表が古い」で 1 になる（定義を足したら `scaffold`、の流れどおり）。
 
 ## 7. 見本のユースケース

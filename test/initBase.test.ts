@@ -179,6 +179,251 @@ describe("usecase API", () => {
 })
 `
 
+/**
+ * 外から来た悪い要求を、バックエンドの口に送る試験（プロダクトの中に置く）。入口とシーンの処理を覗き、混ぜた鍵が届かないこと、
+ * シーンを動かさずに値が返らないこと、名前の取り違えが無いこと、プロトタイプが汚れないことを見る
+ */
+const hostileApiSpec = (names: {
+  readonly write: string
+  readonly record: string
+  readonly show: string
+}): string => `import { describe, expect, it } from "vitest"
+import { AuthenticatedUser, Nobody } from "../../../domain/actors"
+import { R } from "../../../domain/usecases"
+import { createBackendChoreographyTable } from "../../backend/dependencies"
+import { type BackendChoreographies, createUsecaseApi } from "../../backend/usecaseApi"
+
+type Loose = Record<string, any>
+
+const keys = R.notes.addNote.keys
+const write = keys.basics.${names.write}
+const record = keys.basics.${names.record}
+const show = keys.goals.${names.show}
+
+const DROPPED = ["meta", "scene", "course", "directive", "__proto__", "constructor", "prototype"]
+
+/** 本物の choreography の、入口とシーンの処理に渡った値を、覗く */
+function spied(seen: { raw: Loose[]; scene: Loose[] }): BackendChoreographies {
+  const real = createBackendChoreographyTable()
+  return {
+    notes: {
+      addNote: () => {
+        const c = real.notes.addNote()
+        return {
+          ...c,
+          behavior: (actor, scenario) => {
+            const b = c.behavior(actor, scenario) as unknown as Loose
+            return {
+              ...b,
+              endpoints: {
+                basics: {
+                  [record]: (raw: Loose) => {
+                    seen.raw.push(raw)
+                    return b.endpoints.basics[record](raw)
+                  }
+                }
+              },
+              [record]: (values: Loose) => {
+                seen.scene.push(values)
+                return b[record](values)
+              }
+            } as never
+          }
+        }
+      }
+    }
+  }
+}
+
+const request = (fields: Loose) => ({
+  domain: "notes",
+  usecase: "addNote",
+  course: "basics",
+  scene: record,
+  values: { text: "x" },
+  id: "t-1",
+  ...fields
+}) as never
+
+/** JSON.parse が own の鍵として入れる __proto__ を含む値 */
+const hostileValues = (): Loose =>
+  JSON.parse(
+    '{"text":"x","meta":{"id":"m-1"},"scene":"' + show + '","course":"goals",' +
+      '"directive":{"case":"responseWith","statusCode":299},' +
+      '"__proto__":{"polluted":true},"constructor":{"polluted":true},"prototype":{"polluted":true}}'
+  )
+
+const expectClean = (value: Loose): void => {
+  expect(Object.getPrototypeOf(value)).toBe(Object.prototype)
+  for (const key of DROPPED.filter((k) => k !== "scene" && k !== "course")) {
+    expect(Object.prototype.hasOwnProperty.call(value, key), key).toBe(false)
+  }
+}
+
+describe("usecase API against hostile requests", () => {
+  const user = new AuthenticatedUser({ id: "u-1" })
+  const actors = [user, new Nobody()]
+
+  it("drops the marker keys before they reach the endpoint and the scene", async () => {
+    expect(JSON.parse(JSON.stringify(hostileValues()))).toHaveProperty("text")
+    expect(Object.prototype.hasOwnProperty.call(hostileValues(), "__proto__")).toBe(true)
+    const seen = { raw: [] as Loose[], scene: [] as Loose[] }
+    const api = createUsecaseApi({ choreographies: spied(seen) })
+    const response = await api(request({ values: hostileValues() }), user)
+    expect(response.status).toBe(200)
+    expect(response.body).toMatchObject({ course: "goals", scene: show, note: { text: "x" } })
+    expect(seen.raw).toHaveLength(1)
+    expect(seen.scene).toHaveLength(1)
+    for (const value of [...seen.raw, ...seen.scene]) {
+      expectClean(value)
+      expect(value.text).toBe("x")
+    }
+    expect(Object.keys(seen.raw[0] ?? {})).toEqual(["text"])
+    expect(Object.keys(seen.scene[0] ?? {})).toEqual(["text"])
+    expectClean(response.body as Loose)
+    expect(({} as Loose).polluted).toBeUndefined()
+  })
+
+  it("never answers with the sent values without running a scene", async () => {
+    for (const actor of actors) {
+      const seen = { raw: [] as Loose[], scene: [] as Loose[] }
+      const api = createUsecaseApi({ choreographies: spied(seen) })
+      const directive = { case: "responseWith", statusCode: 299 }
+      const sent = [
+        request({ values: { text: "x", directive } }),
+        request({ course: "goals", scene: show, values: { note: { text: "sent" } } }),
+        request({ course: "goals", scene: show, values: { note: { text: "sent" }, directive } })
+      ]
+      for (const r of sent) {
+        const response = await api(r, actor)
+        expect(JSON.stringify(response.body)).not.toContain("sent")
+        expect(response.status).not.toBe(299)
+      }
+      expect(seen.raw.length).toBe(seen.scene.length)
+    }
+  })
+
+  it("answers 404 for course goals, a scene not an endpoint, and names not in the definitions", async () => {
+    const odd = ["toString", "__proto__", "constructor", "hasOwnProperty", "valueOf", "then", "nope", ""]
+    for (const actor of actors) {
+      const seen = { raw: [] as Loose[], scene: [] as Loose[] }
+      const api = createUsecaseApi({ choreographies: spied(seen) })
+      const sent = [
+        request({ course: "goals", scene: show }),
+        request({ course: "goals", scene: record }),
+        request({ scene: write }),
+        request({ scene: show }),
+        request({ course: "alternatives" }),
+        ...odd.flatMap((name) => [
+          request({ domain: name }),
+          request({ usecase: name }),
+          request({ course: name }),
+          request({ scene: name }),
+          request({ course: "goals", scene: name })
+        ]),
+        request({ domain: 1 }),
+        request({ course: ["basics"] }),
+        request({ scene: [record] }),
+        request({ scene: { toString: () => record } })
+      ]
+      for (const r of sent) {
+        const response = await api(r, actor)
+        expect(response, JSON.stringify(r)).toEqual({ status: 404, body: { error: "notFound" } })
+      }
+      expect(seen.raw).toEqual([])
+      expect(seen.scene).toEqual([])
+    }
+  })
+
+  it("answers 400 for values that are not an object", async () => {
+    const seen = { raw: [] as Loose[], scene: [] as Loose[] }
+    const api = createUsecaseApi({ choreographies: spied(seen) })
+    for (const values of [null, undefined, [], ["x"], "x", 42, true]) {
+      const response = await api(request({ values }), user)
+      expect(response, JSON.stringify(values)).toEqual({ status: 400, body: { error: "invalid" } })
+    }
+    expect(seen.scene).toEqual([])
+  })
+
+  it("leaves Object.prototype alone", () => {
+    expect(({} as Loose).polluted).toBeUndefined()
+    expect(Object.prototype.hasOwnProperty.call(Object.prototype, "polluted")).toBe(false)
+  })
+})
+`
+
+/**
+ * フロントの渡す口に、悪い応答の本文を返す試験（プロダクトの中に置く）。ゴールでない本文は UsecaseApiError、
+ * 混ぜた鍵は、フロントのゴールのコンテキストに残らない
+ */
+const hostileHandOverSpec = (names: {
+  readonly record: string
+  readonly show: string
+}): string => `import { describe, expect, it } from "vitest"
+import { R } from "../../../domain/usecases"
+import { AddNoteScenario } from "../../../domain/usecases/notes/addNote"
+import { createHandOverToBackend } from "../../frontend-shared/handOverToBackend"
+import { UsecaseApiError, type UsecaseResponse } from "../../shared/handOverToBackend"
+
+type Loose = Record<string, any>
+
+const keys = R.notes.addNote.keys
+const record = keys.basics.${names.record}
+const show = keys.goals.${names.show}
+
+async function handOver(response: UsecaseResponse): Promise<Loose> {
+  const scenario = new AddNoteScenario("notes", "addNote", "t-1")
+  const port = createHandOverToBackend(async () => response)
+  const entry = scenario.basics[record]({ text: "x" })
+  return (await port(entry as never, scenario as never)) as Loose
+}
+
+describe("frontend hand-over against hostile bodies", () => {
+  it("drops the marker keys from a goal", async () => {
+    const body = JSON.parse(
+      '{"scene":"' + show + '","course":"goals","note":{"text":"x"},"meta":{"id":"m-1"},' +
+        '"directive":{"case":"responseWith","statusCode":299},' +
+        '"__proto__":{"polluted":true},"constructor":{"polluted":true},"prototype":{"polluted":true}}'
+    )
+    const context = await handOver({ status: 200, body })
+    expect(context.scene).toBe(show)
+    expect(context.course).toBe("goals")
+    expect(context.note).toEqual({ text: "x" })
+    expect(Object.getPrototypeOf(context)).toBe(Object.prototype)
+    for (const key of ["meta", "directive", "__proto__", "constructor", "prototype"]) {
+      expect(Object.prototype.hasOwnProperty.call(context, key), key).toBe(false)
+    }
+    expect(({} as Loose).polluted).toBeUndefined()
+  })
+
+  it("fails with UsecaseApiError for a body that is not a goal", async () => {
+    const bodies: unknown[] = [
+      null,
+      undefined,
+      "x",
+      42,
+      [],
+      [{ scene: show, course: "goals" }],
+      {},
+      { scene: show },
+      { scene: show, course: "basics" },
+      { scene: record, course: "basics" },
+      { scene: record, course: "goals" },
+      ...["constructor", "__proto__", "toString", "hasOwnProperty", "valueOf", "nope", ""].map(
+        (scene) => ({ scene, course: "goals" })
+      ),
+      JSON.parse('{"__proto__":{"scene":"' + show + '","course":"goals"}}'),
+      { scene: ["x"], course: "goals" }
+    ]
+    for (const body of bodies) {
+      await expect(handOver({ status: 200, body }), JSON.stringify(body)).rejects.toBeInstanceOf(
+        UsecaseApiError
+      )
+    }
+  })
+})
+`
+
 /** 見本のシーンの名前（言語ごと。口の試験に埋める） */
 const NAMES = {
   ja: {
@@ -210,6 +455,15 @@ describe("init の土台（本物の Robustive-ts に当てる）", { timeout: 1
         join(d, "src/implementation/test/backend/usecaseApi.spec.ts"),
         usecaseApiSpec(NAMES[lang])
       )
+      writeFileSync(
+        join(d, "src/implementation/test/backend/hostile.spec.ts"),
+        hostileApiSpec(NAMES[lang])
+      )
+      mkdirSync(join(d, "src/implementation/test/frontend"), { recursive: true })
+      writeFileSync(
+        join(d, "src/implementation/test/frontend/hostile.spec.ts"),
+        hostileHandOverSpec(NAMES[lang])
+      )
       expectTypeChecks(d)
       // init のあとに scaffold を流しても、何も作らず、足りないものも無い（登録の表も、1 バイトも同じ）
       const before = snapshot(d)
@@ -219,9 +473,9 @@ describe("init の土台（本物の Robustive-ts に当てる）", { timeout: 1
       expect(s.out).toContain("[gen] 0, [exists] 4, [missing] 0\n")
       expect(s.out).not.toContain("[rewrite]")
       expect(snapshot(d)).toEqual(before)
-      // 振る舞いの試験（見本の 4 つ）と、口の試験（4 つ）
+      // 振る舞いの試験（見本の 4 つ）、口の試験（4 つ）、悪い要求の試験（バックエンドの口に 5 つ、フロントの渡す口に 2 つ）
       const v = spawn(d, [VITEST, "run"])
-      expect(v.out).toMatch(/Tests\s+8 passed \(8\)/)
+      expect(v.out).toMatch(/Tests\s+15 passed \(15\)/)
       expect(v.code).toBe(0)
       const c = cli(d, ["check"])
       expect(c.err).not.toContain("[ERROR]")
@@ -242,7 +496,16 @@ describe("init の土台（本物の Robustive-ts に当てる）", { timeout: 1
         "--example"
       ])
       expect(existsSync(join(d, "src/implementation/backend"))).toBe(false)
+      // フロントの渡す口は、バックエンドが TypeScript のときと同じ。悪い本文の試験も、同じに通る
+      mkdirSync(join(d, "src/implementation/test/frontend"), { recursive: true })
+      writeFileSync(
+        join(d, "src/implementation/test/frontend/hostile.spec.ts"),
+        hostileHandOverSpec(NAMES[lang])
+      )
       expectTypeChecks(d)
+      const v = spawn(d, [VITEST, "run"])
+      expect(v.out).toMatch(/Tests\s+2 passed \(2\)/)
+      expect(v.code).toBe(0)
       const s = cli(d, ["scaffold"])
       expect(s.err).toBe("")
       expect(s.code).toBe(0)
