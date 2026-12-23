@@ -1,6 +1,6 @@
 # TASK-TREE
 
-最終更新: 2026-12-23（T-5.1: npm に出す準備が済んだ。名前は `@robustive/robustive-harness-ts`、版は 0.1.0）
+最終更新: 2026-12-23（T-5.1: `v0.1.0` のタグを push したが、npm に出す手順が 404 で落ちた）
 
 状態: `[ ]` 未着手、`[~]` 進行中、`[x]` 完了、`[?]` ユーザーの確かめ待ち。節の番号は、`docs/SPEC.md` の節。作業の仕方の学びは `docs/LESSONS.md`、直ったが説明できていないことは `docs/UNRESOLVED.md` に書く（ここには溜めない）。
 
@@ -84,7 +84,7 @@
 
 ## T-5 配る（T-0.2 の答えによる）
 
-- [ ] T-5.1 npm に登録する（2026-12-23 に決まった: 名前は `@robustive/robustive-harness-ts`、だれでも入れられる、Apache-2.0、初めの版は 0.1.0、`v<版>` のタグで GitHub Actions が出す。準備は済（サブエージェント。メインが、`package.json` の差分を読み、試験 819 件・lint・型の検査・見本の作り直し（図と Java の生成物の差分 0）・3 つの見本の `check`（0）を流した。配布物を空のフォルダに入れた試し（命令、型の import、`rules sync`、`check`、`scaffold`）と、定義の手順を手元で流したこと、`yarn npm publish --dry-run` は、サブエージェントの報告）。残り: `NPM_TOKEN` の秘密の値（ユーザー）、`v0.1.0` のタグ。気づき: 古い名前で `Evidence` を import した定義は、分かりにくい止まり方をする（`a type whose name cannot be resolved`）。見本の tsconfig の `baseUrl` は、TypeScript 7 が断る）。前の文: npm に登録する（ユーザーの決定: 登録し、プロダクトの依存として使う。SPEC の 1.1 節）。名前は、決まった（`robustive-harness-ts`。命令は `robustive`）。確かめ待ち: 公開の範囲、時期（SPEC の 10 節の 2）
+- [ ] T-5.1 npm に登録する（2026-12-23 に決まった: 名前は `@robustive/robustive-harness-ts`、だれでも入れられる、Apache-2.0、初めの版は 0.1.0、`v<版>` のタグで GitHub Actions が出す。準備は済（サブエージェント。メインが、`package.json` の差分を読み、試験 819 件・lint・型の検査・見本の作り直し（図と Java の生成物の差分 0）・3 つの見本の `check`（0）を流した。配布物を空のフォルダに入れた試し（命令、型の import、`rules sync`、`check`、`scaffold`）と、定義の手順を手元で流したこと、`yarn npm publish --dry-run` は、サブエージェントの報告）。`NPM_TOKEN` は、リポジトリの Secrets に置かれた（ユーザー）。`v0.1.0` のタグを push した（2026-12-23）が、GitHub Actions は `yarn npm publish` で落ちた（PUT が 404。lint・型の検査・組み立て・試験までは通過。npm には出ていない。Release も無い）。見立て: トークンが、新しいパッケージに出す権限を持たない。残り: トークンの範囲を直し（ユーザー）、同じ流れを流し直す。気づき: 古い名前で `Evidence` を import した定義は、分かりにくい止まり方をする（`a type whose name cannot be resolved`）。見本の tsconfig の `baseUrl` は、TypeScript 7 が断る）。前の文: npm に登録する（ユーザーの決定: 登録し、プロダクトの依存として使う。SPEC の 1.1 節）。名前は、決まった（`robustive-harness-ts`。命令は `robustive`）。確かめ待ち: 公開の範囲、時期（SPEC の 10 節の 2）
 - [~] T-5.2 Inspector で使い始める（ユーザーの決定: 手元の robustive-harness-ts で図を作る（依存は足さない）。置き場は `docs/robustness-diagrams/`（古い手描きの図は残す）。全部のユースケース。`check` は、手で流すスクリプトだけ）
   - [x] T-5.2.1 全部のユースケース（7 つのドメイン、40 ほど）で作って、読めない図と、読み方の拾い漏れを洗い出す（robustive-harness-ts の側）
   - [x] T-5.2.4 目次の日時、ブランチ、コミットを、図ごとの行に持つ（5.3 節。PR どうしが、1 行でぶつからないように）
