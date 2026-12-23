@@ -96,7 +96,13 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
   // 6. アクターを足す
   "actor-kind-added": { kind: "good" },
   // 9. 入口
-  "add-note-behavior": { kind: "good" }
+  "add-note-behavior": { kind: "good" },
+  // 11. 証拠の型（バックエンドが TypeScript なので、型の検査だけが見る）
+  "note-evidence": { kind: "good" },
+  // 12. @entity
+  "entity-type": { kind: "good" },
+  // 13. 画面の一覧
+  boundaries: { kind: "good" }
 }
 
 const TSC = join(ROOT, "node_modules", "typescript", "bin", "tsc")
@@ -274,7 +280,7 @@ describe("2 つの言葉の版が、ずれない（SPEC 8.10 節）", () => {
   it("見出しの数と並び（決まりの番号）、表の行の数、コードの例の数、例の印が同じ", () => {
     expect(shape(FILES.en)).toEqual(shape(FILES.ja))
     expect(shape(FILES.ja).headings.filter((h) => /\d/.test(h))).toEqual(
-      Array.from({ length: 10 }, (_, i) => `##${i + 1}.`)
+      Array.from({ length: 13 }, (_, i) => `##${i + 1}.`)
     )
   })
 })

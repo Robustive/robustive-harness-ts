@@ -217,6 +217,13 @@ describe("init: まっさらの形（package.json だけ。init.md の 3 節、1
     expect(claude).toContain(`.claude/rules/${RULES_FILE}`)
     // スキルは、init が置くので、いつも案内する
     expect(claude).toContain("`.claude/skills/robustive/`")
+    // 規約の写しを、役目（ドメインと実装）で案内し、どの paths にも当たらない画面の側の .ts は、実装の規約へ（init.md の 8 節）
+    expect(claude).toContain(
+      `ドメイン（\`src/domain\`）の規約は \`.claude/rules/${RULES_FILE_DEFINITIONS}\`、実装の規約は \`.claude/rules/${RULES_FILE}\`。`
+    )
+    expect(claude).toContain(
+      `- 画面の側の \`.ts\`（\`src/main.ts\`、ルーターなど。どの規約の \`paths\` にも当たらない）で、ユースケースを始める・画面を移るコードを書くときは、実装の規約の写し（\`.claude/rules/${RULES_FILE}\`）を読む。\n`
+    )
     // 定義のための規約の写しは、rules.paths.definitions の前書きつき
     expect(
       readFileSync(join(d, ".claude/rules", RULES_FILE_DEFINITIONS), "utf8").startsWith(
@@ -231,7 +238,7 @@ describe("init: まっさらの形（package.json だけ。init.md の 3 節、1
     const copy = readFileSync(join(d, ".claude/rules", RULES_FILE), "utf8")
     expect(
       copy.startsWith(
-        '---\npaths:\n  - "src/**/*.ts"\n  - "src/**/*.tsx"\n  - "src/**/*.vue"\n---\n'
+        '---\npaths:\n  - "src/implementation/**/*.ts"\n  - "src/presentation/**/*.ts"\n  - "src/**/*.tsx"\n  - "src/**/*.vue"\n---\n'
       )
     ).toBe(true)
   })
@@ -250,7 +257,12 @@ describe("init: まっさらの形（package.json だけ。init.md の 3 節、1
       subjects: { actors: { nobody: "ゲスト", authenticatedUser: "ユーザ" } },
       rules: {
         paths: {
-          typescript: ["src/**/*.ts", "src/**/*.tsx", "src/**/*.vue"],
+          typescript: [
+            "src/implementation/**/*.ts",
+            "src/presentation/**/*.ts",
+            "src/**/*.tsx",
+            "src/**/*.vue"
+          ],
           definitions: ["src/domain/**/*.ts"]
         }
       }
@@ -285,7 +297,12 @@ export default defineConfig({
   subjects: { actors: { nobody: "Guest", authenticatedUser: "User" } },
   rules: {
     paths: {
-      typescript: ["src/**/*.ts", "src/**/*.tsx", "src/**/*.vue"],
+      typescript: [
+        "src/implementation/**/*.ts",
+        "src/presentation/**/*.ts",
+        "src/**/*.tsx",
+        "src/**/*.vue"
+      ],
       definitions: ["src/domain/**/*.ts"]
     }
   }
@@ -295,6 +312,10 @@ export default defineConfig({
     const claude = readFileSync(join(d, "CLAUDE.md"), "utf8")
     expect(claude).toContain("\n## Robustive-driven development\n")
     expect(claude).not.toContain("robustive 駆動開発")
+    expect(claude).toContain(
+      `the domain (\`src/domain\`) rules are \`.claude/rules/${RULES_FILE_DEFINITIONS}\``
+    )
+    expect(claude).toContain("in a screen-side `.ts` file (`src/main.ts`, the router and the like;")
     expect(claude.startsWith(`${CLAUDE_BEGIN}\n`)).toBe(true)
     expect(claude.endsWith(`${CLAUDE_END}\n`)).toBe(true)
     // 規約の写しは、日本語のまま（rules sync と同じもの）
@@ -739,7 +760,12 @@ export default defineConfig({
   code: { backend: "java", java: { basePackage: "com.example.app" } },
   rules: {
     paths: {
-      typescript: ["src/**/*.ts", "src/**/*.tsx", "src/**/*.vue"],
+      typescript: [
+        "src/implementation/**/*.ts",
+        "src/presentation/**/*.ts",
+        "src/**/*.tsx",
+        "src/**/*.vue"
+      ],
       java: ["java/**/*.java"],
       definitions: ["src/domain/**/*.ts"]
     }

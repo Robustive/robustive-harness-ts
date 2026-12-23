@@ -257,9 +257,9 @@ export const USAGE = `Usage: robustive visualize <scenes file…> [--source <fol
   --strict                       check only. Exits 1 if anything is not unchanged (resolved, deviated, regressed), the
                                  table of contents differs (or is missing), or "not written yet" marks remain (for CI)
   rules sync                     Copies the rules text into the product (default .claude/rules/${RULES_FILES.typescript}
-                                 and ${RULES_FILES.definitions}, the rules for definitions; also ${RULES_FILES.java} if
+                                 and ${RULES_FILES.definitions}, the domain rules; also ${RULES_FILES.java} if
                                  code.backend is "java"), and the skill (${SKILL_DIR}/). The destination and paths: go
-                                 in the rules of the config. The rules for definitions and the skill follow language in
+                                 in the rules of the config. The domain rules and the skill follow language in
                                  the config
   rules check                    Checks that the rules copies and the skill match what rules sync would write (writes
                                  nothing)
@@ -275,7 +275,7 @@ export const USAGE = `Usage: robustive visualize <scenes file…> [--source <fol
                                  markers). Running it again gives the same result. In a terminal, asks what the
                                  arguments do not give
   --lang ja|en                   init only. The language (default ja): the actor names in the config, the robustive
-                                 section of CLAUDE.md, the rules for definitions and the skill. Kept in the config as
+                                 section of CLAUDE.md, the domain rules and the skill. Kept in the config as
                                  language
   --backend typescript|java      init only. The backend language (default typescript)
   --base-package <Java package>  init only. The Java base package (needed with --backend java)

@@ -1,6 +1,6 @@
 # TASK-TREE
 
-最終更新: 2026-12-24（T-10.7: 段 6 が済んだ。段 7（文の側）を始めた）
+最終更新: 2026-12-24（T-10.8: 段 7 が済んだ。残りは、渡す口の形の決定と、npm に出すこと）
 
 状態: `[ ]` 未着手、`[~]` 進行中、`[x]` 完了、`[?]` ユーザーの確かめ待ち。節の番号は、`docs/SPEC.md` の節。作業の仕方の学びは `docs/LESSONS.md`、直ったが説明できていないことは `docs/UNRESOLVED.md` に書く（ここには溜めない）。
 
@@ -382,7 +382,8 @@
 - [x] T-10.7 段 6（コードの側）: 済（サブエージェント。メインが確かめた: 試験 937 件、lint、型の検査、見本の差分は `examples/app-java` の置き物 3 つだけ、3 つの見本の `check` が 0、英語の通しのフォルダで、何も埋めない雛形の `tsc` が 0・`check` が 0・`src` に日本語の文字が無い。Java の試験 12 件と、日本語の通しは、サブエージェントの報告）。渡す口を雛形に（入口があり、フロントが関わるユースケース）、言語を `scaffold` の出すものに（`src/core/scaffoldWords.ts`、`contract/javaWords.ts`）、定義が 0 個のときの `visualize`／`update`／`scaffold` は `[INFO]` で 0、断られる道筋のアクターの置き物
   - [ ] 決めること: **prototype-boilerplate と、渡す口の形が違う**（先方の `HandOverToBackend` は引数が 3 つ `(actor, entry, scenario)`、choreography の context に `backend` が無い（`platform.backend`））。`imports: "alias"` の先方で、入口のある新しいユースケースを `scaffold` すると、フロントの choreography が型の検査で止まる。先方は npm の 0.1.0 なので、次の版に上げるまで、影響は無い
   - [ ] 残り: 英語の Java でも、型の名前 `入口の値_<シーン>` は日本語のまま（手書きの振る舞いが読み込む名前なので、言葉で変えると、途中で言葉を変えたプロダクトが壊れる）。英語の Java の題が少し不自然。日本語の断りの置き物の文が長い
-- [ ] T-10.8 段 7（文の側）: 定義の規約に、証拠の型・`@entity`・画面の一覧を足す（日本語と英語）、`rules.paths.typescript` を絞る、`CLAUDE.md` の節の案内、スキルの頭の断り、スキルの手順を段 6 の雛形に合わせる。`rules.paths.typescript` には `src/presentation/**/*.ts` も。作業中（サブエージェント）
+- [x] T-10.8 段 7（文の側）: 済（サブエージェント。メインが確かめた: 試験 943 件、lint、型の検査、見本の差分 0、3 つの見本の `check` が 0、足した 3 つの決まり（日本語）を読んだ。英語の版と、スキルの直しは、読んでいない）。定義の規約を `src/domain` の規約に広げた（決まり 11 証拠の型、12 `@entity`、13 画面の一覧 `Boundaries`。38 KB／34 KB）。`init` の書く `rules.paths.typescript` を、実装と画面に絞った。`CLAUDE.md` の節に、画面の側の `.ts` の案内。スキルの頭に、TypeScript の形だけ、の断り。手順を段 6 の雛形に合わせた
+  - [ ] 残り（気づき）: 見本 `examples/app`・`app-en` は `Boundaries` を `src/frontend/boundaries.ts` に置いている（規約は `src/domain`）。`typescript.md` の決まり 8 の例は `Views` を `src/screens/views.ts` に置いていて、`init` の `paths` に当たらない。prototype-boilerplate の `Views` の形は、規約の例と違う（読み手は、どちらも読む）。T-10.6 で、規約を整理するときに直す
   - [ ] 残り: ほかのセッションへの知らせは、出さない（ユーザー。2026-12-24。先方は npm の版を見ている）。npm に出す前に、README に「0.1.0 から上げるとき」の節を足す。`init` を含む版を npm に出す（版は、ユーザーに訊く）。画面が無い間、毎回 `Views` の警告が出る。`init` が `scripts` の鍵を名前の順に並べ直す（Vite の `dev`・`build`・`preview` の順が変わる）
 - [ ] T-10.6 あとで: 今ある 2 つの規約（`rules/typescript.md`、`rules/java.md`）の英語の版
 - 下調べで気づいた、道具の側の点（まだ決めていない）: 振る舞いの試験の骨組みのアクターの置き物は、断られる道筋でも「始められる初めの 1 人」になる（その道筋は、始められない人で流さないと通らない）。`unauthorized` の注釈が、ふつうのゴールも候補に並べる。Java の中立の形の読み手は、`tsconfig.json` の参照の先をたどらない（Vite の形の `tsconfig.json` で、型が読めない恐れ）

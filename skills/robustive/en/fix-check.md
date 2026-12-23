@@ -1,6 +1,6 @@
 # Fix what `robustive check` reports
 
-Always make the code fit the definitions. Do not bend the definitions or the diagrams to fit code the tool cannot read. Fix warnings too, even when nothing fails. Follow the rules copies (`robustive-definitions.md`, `robustive-typescript.md`) for how to write things.
+Always make the code fit the definitions. Do not bend the definitions or the diagrams to fit code the tool cannot read. Fix warnings too, even when nothing fails. Follow the rules copies (the domain (`src/domain`) rules `robustive-definitions.md`, the implementation rules `robustive-typescript.md`) for how to write things.
 
 ## Steps
 

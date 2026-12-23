@@ -1,6 +1,6 @@
 # `robustive check` の言ったことを直す
 
-直す向きは、いつも、コードを定義に合わせる。読めない書き方に合わせて、定義や図を曲げない。警告も、落ちなくても直す。書き方は、規約の写し（`robustive-definitions.md`、`robustive-typescript.md`）に従う。
+直す向きは、いつも、コードを定義に合わせる。読めない書き方に合わせて、定義や図を曲げない。警告も、落ちなくても直す。書き方は、規約の写し（ドメイン（`src/domain`）の `robustive-definitions.md`、実装の `robustive-typescript.md`）に従う。
 
 ## 手順
 

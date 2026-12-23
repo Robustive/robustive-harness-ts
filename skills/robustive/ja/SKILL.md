@@ -5,6 +5,8 @@ description: robustive 駆動開発（ユースケースの定義が正で、rob
 
 # robustive 駆動開発の手順
 
+この手順は、バックエンドが TypeScript の形。バックエンドが Java（設定の `code.backend` が `"java"`）のときは、Java の規約の写し（`robustive-java.md`）の「すすめる流れ」に従う。
+
 このプロダクトは、ユースケースの定義（Robustive-ts の Scenes と、`Scenario` を継ぐクラス）が正。道具 robustive-harness-ts が、定義から雛形とロバストネス図を作り、`robustive check` が、定義と、図と、コードが合っているかを確かめる。人は、図で流れを確かめる。コードを、定義に合う形に直す（定義や図を、コードに合わせて曲げない）。
 
 ## どの作業で、どのファイルを読むか
@@ -35,5 +37,5 @@ description: robustive 駆動開発（ユースケースの定義が正で、rob
 
 書き方は、このスキルでなく、規約の写しにある（合うファイルを触ると、読まれる）。手順の途中で書き方に迷ったら、その写しを読む。
 
-- 定義（Scenes、`@next`、`static authorizations`、アクター、入口）: 規約の写しのフォルダ（既定は `.claude/rules/`）の `robustive-definitions.md`
-- 実装（behavior、画面、入口のデータ）: 同じフォルダの `robustive-typescript.md`（バックエンドが Java なら `robustive-java.md` も）
+- ドメイン（`src/domain`。定義の Scenes、`@next`、`static authorizations`、アクター、入口、証拠の型、`@entity`、画面の一覧 `Boundaries`）: 規約の写しのフォルダ（既定は `.claude/rules/`）の `robustive-definitions.md`
+- 実装（behavior、画面、`Views`、入口のデータ）: 同じフォルダの `robustive-typescript.md`（バックエンドが Java なら `robustive-java.md` も）

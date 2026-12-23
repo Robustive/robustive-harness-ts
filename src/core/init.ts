@@ -6,7 +6,7 @@
 
 import { packageNameProblem } from "./contract/names.js"
 import { compareStrings } from "./model.js"
-import { COMMAND_NAME } from "./rules.js"
+import { COMMAND_NAME, RULES_FILE, RULES_FILE_DEFINITIONS } from "./rules.js"
 import { scaffoldFileLine, scaffoldLabel, type ScaffoldStyle } from "./scaffold.js"
 
 /** Robustive-ts のパッケージの名前 */
@@ -159,7 +159,8 @@ export const INIT_ACTOR_NAMES: Readonly<
 /**
  * init が作る robustive.config.ts（init.md の 5 節）。architecture と subjects は、いつも書く。言語が en なら
  * `language: "en"` を頭に足し、アクターの名前を英語にする。Java なら、code と rules.paths.java を足す。rules.paths には、
- * 定義のための規約の `definitions`（ドメインの層 `src/domain` の下）を、いつも書く
+ * 実装の規約の `typescript`（`src/implementation` と、画面の `src/presentation` の `.ts`、どこにあっても `.tsx` と `.vue`）と、
+ * ドメインの規約の `definitions`（ドメインの層 `src/domain` の下）を、いつも書く。触る層ごとに、1 つの規約だけが読まれる
  */
 export function initConfigText(
   backend: InitBackend,
@@ -187,7 +188,12 @@ export function initConfigText(
   lines.push(
     `  rules: {`,
     `    paths: {`,
-    `      typescript: ["src/**/*.ts", "src/**/*.tsx", "src/**/*.vue"],`,
+    `      typescript: [`,
+    `        "src/implementation/**/*.ts",`,
+    `        "src/presentation/**/*.ts",`,
+    `        "src/**/*.tsx",`,
+    `        "src/**/*.vue"`,
+    `      ],`,
     ...(backend === "java" ? [`      java: ["java/**/*.java"],`] : []),
     `      definitions: ["src/domain/**/*.ts"]`,
     `    }`,
@@ -311,7 +317,8 @@ interface ClaudeWords {
   readonly diagramsFolder: string
   readonly howTo: string
   readonly skillGuide: (dir: string) => string
-  readonly rulesGuide: (list: string) => string
+  readonly rulesGuide: (domain: string, implementation: string) => string
+  readonly screenSide: (implementation: string) => string
   readonly separator: string
 }
 
@@ -353,8 +360,10 @@ const CLAUDE_WORDS: Readonly<Record<InitLanguage, ClaudeWords>> = {
     howTo: "### 書き方と手順",
     skillGuide: (dir) =>
       `作業の手順（何を、どの順で行い、何を確かめるか）は、スキル（${dir}）にある。作業を始めるときに呼ぶ。`,
-    rulesGuide: (list) =>
-      `書き方の決まりは、規約の写し（${list}）にある。合うファイルを触るときに読まれる。`,
+    rulesGuide: (domain, implementation) =>
+      `書き方の決まりは、規約の写しにある。合うファイルを触るときに読まれる: ドメイン（\`src/domain\`）の規約は ${domain}、実装の規約は ${implementation}。`,
+    screenSide: (implementation) =>
+      `画面の側の \`.ts\`（\`src/main.ts\`、ルーターなど。どの規約の \`paths\` にも当たらない）で、ユースケースを始める・画面を移るコードを書くときは、実装の規約の写し（${implementation}）を読む。`,
     separator: "、"
   },
   en: {
@@ -395,8 +404,10 @@ const CLAUDE_WORDS: Readonly<Record<InitLanguage, ClaudeWords>> = {
     howTo: "### How to write, and the procedures",
     skillGuide: (dir) =>
       `The procedures for the work (what to do, in which order, and what to confirm) are in the skill (${dir}). Invoke it when you start working.`,
-    rulesGuide: (list) =>
-      `The writing rules are in the rules copies (${list}). They are read when you touch a matching file.`,
+    rulesGuide: (domain, implementation) =>
+      `The writing rules are in the rules copies, read when you touch a matching file: the domain (\`src/domain\`) rules are ${domain}, and the implementation rules are ${implementation}.`,
+    screenSide: (implementation) =>
+      `When you write code that starts a use case or moves between screens in a screen-side \`.ts\` file (\`src/main.ts\`, the router and the like; no rules \`paths\` match it), read the implementation rules copy (${implementation}).`,
     separator: ", "
   }
 }
@@ -409,6 +420,17 @@ export function claudeSection(input: ClaudeSectionInput): string {
   const w = CLAUDE_WORDS[input.language ?? "ja"]
   const run = (args: string): string => code(`${input.command} ${args}`)
   const rulesList = input.rules.map(code).join(w.separator)
+  // 規約の写しを、役目で分ける: ドメイン（src/domain）の規約と、実装の規約（TypeScript と、Java のときは Java）
+  const isDomain = (r: string): boolean => r.endsWith(RULES_FILE_DEFINITIONS)
+  const domainRules = input.rules.filter(isDomain).map(code).join(w.separator)
+  const implementationRules = input.rules
+    .filter((r) => !isDomain(r))
+    .map(code)
+    .join(w.separator)
+  const typescriptRules = input.rules
+    .filter((r) => r.endsWith(RULES_FILE))
+    .map(code)
+    .join(w.separator)
   const lines: string[] = [
     CLAUDE_BEGIN,
     w.generated(code(`${COMMAND_NAME} init`), code(`${COMMAND_NAME} rules sync`)),
@@ -473,7 +495,11 @@ export function claudeSection(input: ClaudeSectionInput): string {
   }
   lines.push(`| ${w.diagramsFolder} | ${code(input.out)} |`, "", w.howTo, "")
   lines.push(`- ${w.skillGuide(code(`${input.skill}/`))}`)
-  lines.push(`- ${w.rulesGuide(rulesList)}`, CLAUDE_END)
+  lines.push(
+    `- ${w.rulesGuide(domainRules, implementationRules)}`,
+    `- ${w.screenSide(typescriptRules)}`,
+    CLAUDE_END
+  )
   return lines.join("\n")
 }
 

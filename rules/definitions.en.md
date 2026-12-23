@@ -1,6 +1,6 @@
-# Rules for writing definitions (the use case definitions of robustive-driven development)
+# Rules for writing the domain (`src/domain`): the use case definitions of robustive-driven development, and the domain types
 
-These rules are for writing use case definitions (Robustive-ts Scenes and the class that extends `Scenario`). They are for the people and agents who write definitions. Read them before writing.
+These rules are for what you write in `src/domain` (the use case definitions, that is Robustive-ts Scenes and the class that extends `Scenario`, the actors, evidence types, entity types, and the list of screens). They are for the people and agents who write them. Read them before writing.
 
 - **The definitions are the source of truth.** robustive-harness-ts generates code skeletons (`scaffold`) and robustness diagrams (`visualize`, `update`) from the definitions, and `check` confirms that the definitions and the code agree. Branches, and who can start a use case, are written in the definitions too.
 - How to write behaviors, screens and entry data is in the implementation rules (`robustive-typescript.md`). The procedures are in the `robustive` skill.
@@ -20,6 +20,9 @@ These rules are for writing use case definitions (Robustive-ts Scenes and the cl
 | 8 | Do not write a delegate in the constructor of the `Scenario` class. Write the processing in the behavior's table | Text only |
 | 9 | A backend endpoint (`endpoints`) checks only the shape of the values it receives. If the shape is wrong, it throws | Types (missing or extra endpoints, the keys of `unauthorized`). The contents are text only |
 | 10 | Do not pass the scenario factories or `keys` to `await`, `JSON.stringify` or `toEqual`. Do not name a domain `keys`, `typeGuards` or `usecaseFrom` | Runtime exceptions |
+| 11 | Write the types of evidence that permissions were checked as named types with the tool's `Evidence<…>`. The function that makes one takes the actor and checks | `scaffold` and `check` when the backend is Java |
+| 12 | Put `@entity` on the entity types to show in diagrams | Text only |
+| 13 | Keep the list of screens, `Boundaries`, in `src/domain`, with only ids and names. `Views` belongs to the screen side | Text only |
 
 ## The example
 
@@ -586,3 +589,101 @@ expect(R.notes.addNote.keys.basics).toEqual({ userWritesNote: "userWritesNote" }
 ### Checked by
 
 Runtime exceptions (`UnknownScene`, `ReservedDomainName`).
+
+## 11. Write the types of evidence that permissions were checked as named types with `Evidence<…>`
+
+### Why
+
+A type mark sets apart the values that prove a permission was checked ("may write this note") from ordinary values. A marked type cannot be made from an ordinary object literal, so nobody can call a function that asks for the evidence without checking.
+
+- Write it with the tool's type `Evidence<name, fields>` (`import type { Evidence } from "@robustive/robustive-harness-ts"`; a type only). Make it a named type (`export type X = Evidence<…>`) and put it in a file under `src/domain`. The fields are types that can be turned into Java.
+- Marks stack with intersections (`NoteWriteAccess & Evidence<"NoteDelete">` can be passed where `NoteWriteAccess` is asked for; not the other way round).
+- Put the function that makes it in the same file, and make it with `as`. It does not take a raw id; it takes the actor and checks inside. If it cannot confirm, it returns `null`.
+- When the backend is Java, write in TypeScript only the evidence that Scenes carry (values of backend scenes, and directives). `scaffold` creates a sealed interface per evidence type and the skeleton of a class named after the file (`noteEvidence.ts` → `NoteEvidence`). Evidence that no scene carries is written by hand in Java. When the backend is TypeScript too, write all of it with `Evidence<…>`.
+- Where it cannot go (when the backend is Java): entry point values, values of scenes with an entry point, and values of frontend scenes and goals.
+
+### Good example
+
+<!-- example: note-evidence good src/domain/models/noteEvidence.ts -->
+```ts
+import type { Evidence } from "@robustive/robustive-harness-ts"
+import { type Actor, isAuthenticatedUser } from "../actors"
+
+/** Evidence that a signed-in user may write their own notes */
+export type NoteWriteAccess = Evidence<"NoteWrite", { readonly accountId: string }>
+
+/** Takes the actor and checks inside (made only for a signed-in user; otherwise null) */
+export const noteWriteAccessOf = (actor: Actor): NoteWriteAccess | null =>
+  isAuthenticatedUser(actor) ? ({ accountId: actor.account.id } as NoteWriteAccess) : null
+```
+
+### Bad example
+
+The mark is written with a home-made `unique symbol` (when the backend is Java, `scaffold` stops). Writing `Evidence<…>` without a name, or putting it in goal values (`frontendShowsNote: withValues<{ access: NoteWriteAccess }>()`), stops it the same way.
+
+```ts
+declare const noteWriteMark: unique symbol
+export type NoteWriteAccess = { readonly accountId: string } & { readonly [noteWriteMark]: true }
+```
+
+### Checked by
+
+`scaffold` and `check` when the backend is Java (types that cannot be turned into Java, evidence types without a name, errors for places where it cannot go). When the backend is TypeScript, only the type check. The parameters and body of the function that makes it are text only.
+
+## 12. Put `@entity` on the entity types to show in diagrams
+
+### Why
+
+The tool shows as entities only the types marked with `@entity`, and connects each to the controls that receive its values. Unmarked values (strings, numbers, ad hoc containers) are not shown.
+
+- Write `/** @entity <name> */` in the JSDoc of the type declaration (it applies to every scene that has the type in its values).
+- For an ad hoc type, write `/** @entity */` above the field in the type argument of `withValues`.
+- The mark on a type declaration is read across files through `project` in the config (`tsconfig.json`).
+
+### Good example
+
+Put it on the type declaration. The control of a scene that has this type in its values (`backendDeletesNote: withValues<{ note: StoredNote }>()`) is connected to the entity "Note".
+
+<!-- example: entity-type good src/domain/models/storedNote.ts -->
+```ts
+/** @entity Note */
+export type StoredNote = { readonly id: string; readonly text: string }
+```
+
+### Checked by
+
+Text only (without the mark, the entity just does not appear in the diagram).
+
+## 13. Keep the list of screens (`Boundaries`) in `src/domain`, with only ids and names
+
+### Why
+
+So that the boundary where a screen starts a use case and the screen a goal moves to get the same name. The source of truth for the names is `Boundaries` (the domain). `Views`, which maps paths to screen files, imports the screen files, so it cannot be in the domain; the screen side (`src/presentation` and the like) owns it (how to write it is rule 8 of the implementation rules).
+
+- `Boundaries` has, for each screen, only an id and a human-readable name (`name`; it becomes the boundary name in diagrams). It has no paths. Add `as const` (so the names can be read from the type).
+- To add a screen, add it to `Boundaries`, and list it in `Views` under the same key.
+
+### Good example
+
+<!-- example: boundaries good src/domain/boundaries.ts -->
+```ts
+/** The list of screens. Only ids and human-readable names (no paths) */
+export const Boundaries = {
+  notes: { id: "notes", name: "Notes" },
+  signIn: { id: "signIn", name: "Sign in" }
+} as const
+```
+
+### Bad example
+
+`Boundaries` holds paths and screen components (the domain imports the screen files).
+
+```ts
+export const Boundaries = {
+  notes: { id: "notes", name: "Notes", path: "/notes", component: NotesPage }
+} as const
+```
+
+### Checked by
+
+Text only.

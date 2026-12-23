@@ -5,6 +5,8 @@ description: Procedures for robustive-driven development (the use case definitio
 
 # Procedures for robustive-driven development
 
+These procedures are for a TypeScript backend. When the backend is Java (`code.backend` in the config is `"java"`), follow the "recommended flow" in the Java rules copy (`robustive-java.md`).
+
 In this product, the use case definitions (Robustive-ts Scenes and the classes that extend `Scenario`) are the source of truth. The tool robustive-harness-ts generates skeletons and robustness diagrams from the definitions, and `robustive check` confirms that the definitions, the diagrams and the code agree. People confirm the flow in the diagrams. Make the code fit the definitions (do not bend the definitions or the diagrams to fit the code).
 
 ## Which file to read for which task
@@ -35,5 +37,5 @@ Commands are written here as `robustive <command>`. Prefix them with `npx`, `yar
 
 How to write things is not in this skill but in the rules copies (they are read when you touch a matching file). If you are unsure how to write something during a procedure, read the copy.
 
-- Definitions (Scenes, `@next`, `static authorizations`, actors, endpoints): `robustive-definitions.md` in the rules copies folder (`.claude/rules/` by default)
-- Implementation (behaviors, screens, entry data): `robustive-typescript.md` in the same folder (and `robustive-java.md` if the backend is Java)
+- The domain (`src/domain`: the definitions' Scenes, `@next`, `static authorizations`, actors, endpoints, evidence types, `@entity`, and the list of screens `Boundaries`): `robustive-definitions.md` in the rules copies folder (`.claude/rules/` by default)
+- Implementation (behaviors, screens, `Views`, entry data): `robustive-typescript.md` in the same folder (and `robustive-java.md` if the backend is Java)

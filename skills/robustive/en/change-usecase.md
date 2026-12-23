@@ -1,6 +1,6 @@
 # Change an existing use case
 
-Follow the rules copies (`robustive-definitions.md`, `robustive-typescript.md`) for how to write things. This file gives only the order and what to confirm. The definition is the source of truth for branches, so change the definition before the code.
+These are the steps for a TypeScript backend (for Java, the "recommended flow" in `robustive-java.md`). Follow the rules copies (the domain's `robustive-definitions.md`, the implementation's `robustive-typescript.md`) for how to write things. This file gives only the order and what to confirm. The definition is the source of truth for branches, so change the definition before the code.
 
 ## Steps
 

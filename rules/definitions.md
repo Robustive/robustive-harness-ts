@@ -1,6 +1,6 @@
-# 定義の書き方の決まり（robustive 駆動開発のユースケースの定義）
+# ドメイン（`src/domain`）の書き方の決まり（robustive 駆動開発のユースケースの定義と、ドメインの型）
 
-この文は、ユースケースの定義（Robustive-ts の Scenes と、`Scenario` を継ぐクラス）を書くときの決まり。読み手は、定義を書く人と、エージェント。書く前に読む。
+この文は、`src/domain` に書くもの（ユースケースの定義 = Robustive-ts の Scenes と `Scenario` を継ぐクラス、アクター、証拠の型、エンティティの型、画面の一覧）の決まり。読み手は、それを書く人と、エージェント。書く前に読む。
 
 - **定義が正。** robustive-harness-ts は、定義から、コードの雛形（`scaffold`）とロバストネス図（`visualize`、`update`）を作り、`check` で、定義とコードが合っているかを確かめる。分岐も、だれが始められるかも、定義に書く。
 - behavior、画面、入口のデータの書き方は、実装の規約（`robustive-typescript.md`）。作業の手順は、スキル `robustive`。
@@ -20,6 +20,9 @@
 | 8 | delegate を、`Scenario` のクラスのコンストラクタに書かない。処理は behavior の表に書く | 文だけ |
 | 9 | バックエンドの入口（`endpoints`）は、来た値の形だけを確かめる。形が悪ければ投げる | 型（入口の表の抜けと余り、`unauthorized` の鍵）。中身は文だけ |
 | 10 | シナリオのファクトリと `keys` を、`await`、`JSON.stringify`、`toEqual` に渡さない。ドメインの名前に `keys`、`typeGuards`、`usecaseFrom` を使わない | 実行時の例外 |
+| 11 | 権限を確かめた証拠の型は、道具の `Evidence<…>` で、名前つきの型に書く。作る関数は、アクターを受けて確かめる | バックエンドが Java の `scaffold` と `check` |
+| 12 | 図に出すエンティティの型に、`@entity` を付ける | 文だけ |
+| 13 | 画面の一覧 `Boundaries` は、`src/domain` に、id と名前だけで持つ。`Views` は、画面の側 | 文だけ |
 
 ## 例の題材
 
@@ -585,3 +588,101 @@ expect(R.notes.addNote.keys.basics).toEqual({ ユーザはメモを書く: "ユ�
 ### 見る検査
 
 実行時の例外（`UnknownScene`、`ReservedDomainName`）。
+
+## 11. 権限を確かめた証拠の型は、`Evidence<…>` で、名前つきの型に書く
+
+### 理由
+
+権限を確かめた証拠の値（「このメモを書ける」）を、型の印で、ふつうの値と分ける。印のある型は、ふつうの物の文字から作れないので、確かめずに、証拠を求める関数を呼べない。
+
+- 道具の型 `Evidence<名前, 項目>` で書く（`import type { Evidence } from "@robustive/robustive-harness-ts"`。型だけ）。名前つきの型（`export type X = Evidence<…>`）にし、`src/domain` のファイルに置く。項目は、Java に直せる型。
+- 印は、交わりで重なる（`NoteWriteAccess & Evidence<"NoteDelete">` は、`NoteWriteAccess` を求める所に渡せる。逆は、渡せない）。
+- 作る関数は、同じファイルに置き、`as` で作る。生の id を受けず、アクターを受けて、中で確かめる。確かめられなければ `null`。
+- バックエンドが Java なら、TypeScript に書く証拠は、Scenes が運ぶもの（バックエンドのシーンの値と、指示）だけ。`scaffold` が、証拠の型ごとに sealed な interface と、ファイルの名前のクラス（`noteEvidence.ts` → `NoteEvidence`）の骨組みを作る。シーンに出ない証拠は、Java に手で書く。バックエンドも TypeScript なら、全部 `Evidence<…>` で書く。
+- 置けない所（バックエンドが Java のとき）: 入口の値、入口のあるシーンの値、フロントエンドのシーンと goals の値。
+
+### よい例
+
+<!-- example: note-evidence good src/domain/models/noteEvidence.ts -->
+```ts
+import type { Evidence } from "@robustive/robustive-harness-ts"
+import { type Actor, isAuthenticatedUser } from "../actors"
+
+/** サインインした人が、自分のメモを書ける証拠 */
+export type NoteWriteAccess = Evidence<"NoteWrite", { readonly accountId: string }>
+
+/** アクターを受けて、中で確かめる（サインインした人のときだけ作る。ほかは null） */
+export const noteWriteAccessOf = (actor: Actor): NoteWriteAccess | null =>
+  isAuthenticatedUser(actor) ? ({ accountId: actor.account.id } as NoteWriteAccess) : null
+```
+
+### 悪い例
+
+自前の `unique symbol` で印を書く（バックエンドが Java なら、`scaffold` が止まる）。名前を付けずに `Evidence<…>` を書く、goals の値に置く（`フロントエンドはメモを表示する: withValues<{ access: NoteWriteAccess }>()`）も、同じく止まる。
+
+```ts
+declare const noteWriteMark: unique symbol
+export type NoteWriteAccess = { readonly accountId: string } & { readonly [noteWriteMark]: true }
+```
+
+### 見る検査
+
+バックエンドが Java の `scaffold` と `check`（Java に直せない型、名前の無い証拠の型、置けない所の誤り）。バックエンドが TypeScript なら、型の検査だけ。作る関数の引数と中身は、文だけ。
+
+## 12. 図に出すエンティティの型に、`@entity` を付ける
+
+### 理由
+
+道具は、`@entity` の印が付いた型だけを、エンティティとして図に出し、その値を受けるコントロールと線でつなぐ。印の無い値（文字列、数、その場かぎりの入れ物）は、出さない。
+
+- 型の宣言の JSDoc に `/** @entity <名前> */` と書く（その型を値に持つ、全部のシーンに効く）。
+- その場かぎりの型は、`withValues` の型引数の項目の上に `/** @entity */` と書く。
+- 型の宣言の印は、設定の `project`（`tsconfig.json`）で、ファイルをまたいで読む。
+
+### よい例
+
+型の宣言に付ける。この型を値に持つシーン（`バックエンドはメモを消す: withValues<{ note: StoredNote }>()`）のコントロールと、エンティティ「メモ」が、線でつながる。
+
+<!-- example: entity-type good src/domain/models/storedNote.ts -->
+```ts
+/** @entity メモ */
+export type StoredNote = { readonly id: string; readonly text: string }
+```
+
+### 見る検査
+
+文だけ（印が無いと、図に、エンティティが出ないだけ）。
+
+## 13. 画面の一覧（`Boundaries`）は、`src/domain` に、id と名前だけで持つ
+
+### 理由
+
+画面を始めるバウンダリと、goals の移る先を、同じ名前にそろえるため。名前の正は `Boundaries`（ドメイン）。道と、画面のファイルとの対応 `Views` は、画面のファイルを読み込むので、ドメインに置けず、画面の側（`src/presentation` など）が持つ（書き方は、実装の規約の決まり 8）。
+
+- `Boundaries` は、画面ごとに、id と、人が読む名前（`name`。図のバウンダリの名前になる）だけを持つ。道は、持たない。`as const` を付ける（名前を、型から読むため）。
+- 画面を足すときは、`Boundaries` に足し、`Views` に、同じ鍵で載せる。
+
+### よい例
+
+<!-- example: boundaries good src/domain/boundaries.ts -->
+```ts
+/** 画面の一覧。id と、人が読む名前だけを持つ（道は、持たない） */
+export const Boundaries = {
+  notes: { id: "notes", name: "メモの一覧" },
+  signIn: { id: "signIn", name: "サインイン" }
+} as const
+```
+
+### 悪い例
+
+道や画面の部品を、`Boundaries` に持つ（ドメインが、画面のファイルを読み込む）。
+
+```ts
+export const Boundaries = {
+  notes: { id: "notes", name: "メモの一覧", path: "/notes", component: NotesPage }
+} as const
+```
+
+### 見る検査
+
+文だけ。

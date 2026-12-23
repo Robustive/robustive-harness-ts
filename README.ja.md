@@ -105,7 +105,7 @@ robustive init [--lang ja|en] [--backend typescript|java] [--base-package <Java 
 | Java のパッケージの根 | `Java base package? (e.g. com.example.app)` | 無い（端末でなく、引数も無ければ 2） | TypeScript のとき。`--base-package` がある。設定のファイルがもうある |
 | 見本のユースケース | `Add an example use case? [y/N]` | 置かない | `--example`／`--no-example` がある |
 
-選んだ言語（設定の `language`）は、アクターの図の名前、見本のユースケースのシーンの名前、土台の注釈、`CLAUDE.md` の節、スキル、定義の規約、`scaffold` の作るものの注釈と置き物に及びます。実装の規約（`robustive-typescript.md`、`robustive-java.md`）は、英語を選んでも、今は日本語のまま写します（そう言います）。
+選んだ言語（設定の `language`）は、アクターの図の名前、見本のユースケースのシーンの名前、土台の注釈、`CLAUDE.md` の節、スキル、ドメインの規約、`scaffold` の作るものの注釈と置き物に及びます。実装の規約（`robustive-typescript.md`、`robustive-java.md`）は、英語を選んでも、今は日本語のまま写します（そう言います）。
 
 置くもの（既定の置き場。無いものだけ作ります）:
 
@@ -126,7 +126,7 @@ robustive init [--lang ja|en] [--backend typescript|java] [--base-package <Java 
 | `CLAUDE.md` | 印（`<!-- robustive:begin -->`〜`<!-- robustive:end -->`）で囲んだ節 |
 
 - **持ち主を 2 つに分けます**: 道具が持つもの（規約の写し、スキル、`CLAUDE.md` の印の節）は、`rules sync` が作り直し、`rules check` と `check` が古さを見ます。プロダクトが持つもの（設定、`tsconfig.json`、土台、見本）は、無いときだけ作り、あとは触りません。登録の表は、`scaffold` が毎回作り直します。
-- **エージェントに渡る文は 3 つ**（読まれる時が違います）: `CLAUDE.md` の節（いつも読まれる。robustive 駆動開発であること、流す命令、触らないファイル、フォルダの形、書く言語）、規約の写し（合うファイルを触る時に読まれる。どう書くか。定義の規約は `rules.paths.definitions`、実装の規約は `rules.paths.typescript` に合うファイル）、スキル（作業を始める時に呼ばれる。何を、どの順で行い、何を確かめるか）。
+- **エージェントに渡る文は 3 つ**（読まれる時が違います）: `CLAUDE.md` の節（いつも読まれる。robustive 駆動開発であること、流す命令、触らないファイル、フォルダの形、書く言語）、規約の写し（合うファイルを触る時に読まれる。どう書くか。ドメイン（`src/domain`）の規約は `rules.paths.definitions`、実装の規約は `rules.paths.typescript` に合うファイル）、スキル（作業を始める時に呼ばれる。何を、どの順で行い、何を確かめるか）。
 - **何度流しても、同じ結果**です。2 度めは、全部 `[exists]` です。
 - **もうあるプロダクトで流したとき**: `package.json` にもうある依存は、版を含めて触りません。`scripts.test` がほかの中身なら触りません（`scripts` に足したときは、`scripts` の鍵を名前の順に並べ直します。Vite のスケルトンの `dev`、`build`、`preview` の順も変わります）。`tsconfig.json`（Vite の、参照だけの形も）、`vite.config.ts`、画面のファイルには触りません。設定のファイルがあれば、言語とバックエンドは設定から読み、`--lang`、`--backend`、`--base-package` は使いません。`CLAUDE.md` は、印の間だけを置き換え（印が無ければ、終わりに足す）、印の外は 1 バイトも変えません。印が壊れていれば、何も書かずに 1 です。
 - 置いた直後に、型の検査と試験が通ります（見本を置かなければ、試験は 0 件で 0）。見本を置いたときは、`check` も 0 です。
@@ -351,7 +351,7 @@ export default defineConfig({
 
 | 欄 | 中身 | 当たる引数 |
 | --- | --- | --- |
-| `language` | `"ja"`（既定）か `"en"`。`init` が書く。`init` が書くアクターの名前、見本、土台の注釈、`CLAUDE.md` の robustive の節、定義の規約の写し、スキル、`scaffold` の作るもの（雛形、振る舞いの試験、登録の表、Java の層）の注釈と置き物の言語。印 `NotImplementedYet: …`、シーンの名前、型の名前は、変わらない | （引数は無い） |
+| `language` | `"ja"`（既定）か `"en"`。`init` が書く。`init` が書くアクターの名前、見本、土台の注釈、`CLAUDE.md` の robustive の節、ドメインの規約の写し、スキル、`scaffold` の作るもの（雛形、振る舞いの試験、登録の表、Java の層）の注釈と置き物の言語。印 `NotImplementedYet: …`、シーンの名前、型の名前は、変わらない | （引数は無い） |
 | `usecases` | 定義のある所（必須）。フォルダか、ファイルの並び | Scenes のファイル |
 | `out` | 図を出すフォルダ（必須） | `--out`（ドメインがあれば `--root`） |
 | `source` | behavior、choreography、画面のコードのフォルダかファイル（文字の並び） | `--source` |
@@ -432,19 +432,31 @@ rules: {
 ```ts
 rules: {
   paths: {
-    typescript: ["src/**/*.ts", "src/**/*.tsx", "src/**/*.vue"],
+    typescript: [
+      "src/implementation/**/*.ts",
+      "src/presentation/**/*.ts",
+      "src/**/*.tsx",
+      "src/**/*.vue"
+    ],
     java: ["java/**/*.java"] // code.backend が "java" のときだけ使います
   }
 }
 ```
 
-定義のための規約（[rules/definitions.md](rules/definitions.md)。英語の版は [rules/definitions.en.md](rules/definitions.en.md)）も、いつも、同じフォルダの `robustive-definitions.md` に写します。ユースケースの定義（Scenes、`@next`、`static authorizations`、アクター、入口）の書き方です。設定の `language` が `"en"` なら、英語の版を写します（実装の書き方の 2 つの規約は、英語を選んでも、日本語のまま写します）。その `paths:` は、`rules.paths.definitions` です。書かなければ、設定の `usecases` がフォルダなら、その下の全部の `.ts`（`src/domain/usecases/**/*.ts`）、ファイルの並びなら、その並びです。
+ドメイン（`src/domain`）の規約（[rules/definitions.md](rules/definitions.md)。英語の版は [rules/definitions.en.md](rules/definitions.en.md)）も、いつも、同じフォルダの `robustive-definitions.md` に写します。`src/domain` に書くもの（ユースケースの定義の Scenes、`@next`、`static authorizations`、アクター、入口、証拠の型、エンティティの型の `@entity`、画面の一覧 `Boundaries`）の書き方です。設定の `language` が `"en"` なら、英語の版を写します（実装の書き方の 2 つの規約は、英語を選んでも、日本語のまま写します）。その `paths:` は、`rules.paths.definitions` です。書かなければ、設定の `usecases` がフォルダなら、その下の全部の `.ts`（`src/domain/usecases/**/*.ts`）、ファイルの並びなら、その並びです。
+
+`init` は、上の形（実装の規約は、`src/implementation` と、画面の `src/presentation` の `.ts`、どこにあっても `.tsx` と `.vue`）で書きます。触る層ごとに、1 つの規約だけが読まれます。画面の側の `.ts`（`src/main.ts`、ルーターなど）は、どちらにも当たらないので、`CLAUDE.md` の節が、実装の規約の写しを読むように案内します。もうある設定は、書き換えません。
 
 ```ts
 rules: {
   paths: {
-    typescript: ["src/**/*.ts", "src/**/*.tsx", "src/**/*.vue"],
-    definitions: ["src/domain/**/*.ts"] // 定義のための規約
+    typescript: [
+      "src/implementation/**/*.ts",
+      "src/presentation/**/*.ts",
+      "src/**/*.tsx",
+      "src/**/*.vue"
+    ],
+    definitions: ["src/domain/**/*.ts"] // ドメインの規約
   }
 }
 ```
@@ -1437,8 +1449,6 @@ scenes with no incoming edge (1):
 ## まだ決まっていないこと
 
 まだ決まっていないこと（エディタの配り方、`gen:code` の細かい所、ユースケースをまたぐつながりを図に出すか、など）は、[docs/SPEC.md](docs/SPEC.md) の 10 節にあります。
-
-`init` の書く `rules.paths.typescript`（`src/**/*.ts` など）は、今は定義のファイル（`src/domain/**`）にも当たるので、定義を触ると、実装の規約も読まれます。分け方は、決めているところです。
 
 ## ライセンス
 

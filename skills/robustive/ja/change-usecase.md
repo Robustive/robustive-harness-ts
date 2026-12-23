@@ -1,6 +1,6 @@
 # 今あるユースケースを変える
 
-書き方は、規約の写し（`robustive-definitions.md`、`robustive-typescript.md`）に従う。この文は、順番と、確かめることだけ。分岐の正は定義なので、コードより先に、定義を直す。
+バックエンドが TypeScript のときの手順（Java なら、`robustive-java.md` の「すすめる流れ」）。書き方は、規約の写し（ドメインの `robustive-definitions.md`、実装の `robustive-typescript.md`）に従う。この文は、順番と、確かめることだけ。分岐の正は定義なので、コードより先に、定義を直す。
 
 ## 手順
 

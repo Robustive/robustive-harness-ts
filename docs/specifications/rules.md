@@ -1,6 +1,6 @@
 # 規約の文と、規約を配る命令の細かい所
 
-最終更新: 2026-12-24（段 5: スキルの、ユースケースを足す手順が名指しする土台の名前を、試験で確かめる）
+最終更新: 2026-12-24（段 7: 定義のための規約を `src/domain` の規約に広げ（決まり 13）、スキルに、バックエンドが TypeScript の手順だという断りを足した）
 
 正は [SPEC](../SPEC.md) の 4.9 節（規約の文）と 8.3 節（規約を配る命令。細かい所は、案）、Java の分は 4.11 節、定義のための規約とスキルは 8.10 節。ここは、その手順と場合分けの詳しい説明。食い違ったら SPEC が正。根拠は [decisions/022](../decisions/022-copy-rules-into-product.md)、Java の分は [decisions/032](../decisions/032-java-reader.md)。規約の文そのものは [`rules/typescript.md`](../../rules/typescript.md) と [`rules/java.md`](../../rules/java.md)（5 節）、[`rules/definitions.md`](../../rules/definitions.md) と [`rules/definitions.en.md`](../../rules/definitions.en.md)（6 節）。スキルの文は [`skills/robustive/`](../../skills/robustive/)（7 節）。
 
@@ -103,11 +103,13 @@ rules: {
 - 言う文は、言語ごとに 1 行（TypeScript、Java の順）。終わりの符号は、全部を流してから、いちばん重いもの。
 - 試験が規約の文を差し替える口（`Io.rulesSource`）は、言語を引数に取る。
 
-## 6. 定義のための規約（SPEC の 8.10 節）
+## 6. 定義のための規約（ドメイン `src/domain` の規約。SPEC の 8.10 節）
 
 ### 6.1 文と、例と試験
 
-- 置き場は `rules/definitions.md`（日本語）と `rules/definitions.en.md`（英語）。節の形は、`rules/typescript.md` と同じ（頭、決まりの一覧、例の題材、決まりごとに、理由／よい例／悪い例／見る検査）。決まりは 10。
+- 置き場は `rules/definitions.md`（日本語）と `rules/definitions.en.md`（英語）。節の形は、`rules/typescript.md` と同じ（頭、決まりの一覧、例の題材、決まりごとに、理由／よい例／悪い例／見る検査）。決まりは 13。
+- 範囲は、`src/domain` に書くもの: 定義（決まり 1〜10）と、証拠の型（11。`typescript.md` の決まり 14 と、SPEC の 8.7.1 節）、エンティティの型の `@entity`（12。SPEC の 4.5 節と、`typescript.md` の決まり 10）、画面の一覧 `Boundaries`（13。SPEC の 4.6 節と、`typescript.md` の決まり 8 のうち、ドメインの分。`Views` は、画面の側なので、実装の規約に残す）。中身は、SPEC と `typescript.md` にあることだけ。ファイルの名前、写しの名前（`robustive-definitions.md`）、設定の鍵（`rules.paths.definitions`）は、変えない。
+- 決まり 11〜13 のよい例（`src/domain/models/noteEvidence.ts`、`src/domain/models/storedNote.ts`、`src/domain/boundaries.ts`）も、印つきで、型の検査と `check` に流す。悪い例は、印の無いブロック（バックエンドが TypeScript の土台では止まらないもの、ドメインの外を読み込むもの）。
 - 例の印は、1 節と同じ形。試験は `test/rules-definitions.test.ts`。言語ごとに、`init --lang <言語> --example` を流したプロダクト（`node_modules` は、このリポジトリのものへのリンク。本物の `@robustive/robustive-ts`）を作り、例ごとに写して、例のファイル（と `common`）を書き、`scaffold`（登録の表を作り直す）、型の検査（`tsc -p tsconfig.json`）、`check` を流す。
   - よい例: `scaffold`、型の検査、`check` が、どれも 0（`check` の出力に `[ERROR]` が無い）。
   - 悪い例: 表の「止まる所」で止まる。`type` は型の検査が 0 でなく、出力に表の文字がある。`check` は `check` が 0 でなく、出力に表の文字がある。
@@ -120,12 +122,12 @@ rules: {
 - 作りで決めた細かい所（案）:
   - 悪い例の題材は、メモを消すユースケース `notes.deleteNote`（見本の `notes.addNote` の隣に置く、小さなもの）。悪い例ごとに、ファイルの全部を載せる。
   - 文の長さを抑えるため、`check` が止める悪い例のうち、主語（`システムは…`）と同じ名前のシーンは、印の無いブロック（Scenes の部分だけ）で見せる（道具の試験が、別に確かめている）。
-  - 今の `rules/typescript.md` の決まり 10、11、13 と重なる所（注記、主語と名前、`static authorizations`）は、定義の規約に全文を書き、`typescript.md` は変えない（番号が、ほかの文書から引かれているため）。
+  - 今の `rules/typescript.md` の決まり 8、10、11、13、14 と重なる所（画面の一覧、注記、主語と名前、`static authorizations`、証拠の型）は、定義の規約に全文を書き（8 は、ドメインの分だけ）、`typescript.md` は変えない（番号が、ほかの文書から引かれているため。重なりは、今ある規約を英語にするときに整理する）。
 
 ### 6.2 写し方
 
 - `rules sync` が、いつも（バックエンドが Java でも）、写し先のフォルダ（`rules.out`）の `robustive-definitions.md` に写す。写しの形は 2 節と同じ。設定の `language` が `"en"` なら `rules/definitions.en.md` を写し、生成物のコメントも英語にする（`` <!-- A copy of the rules from <パッケージ> <版> (generated). Do not edit it by hand. To change it, change the rules text in <パッケージ> and run `robustive rules sync` --> ``）。
-- `paths:` は `rules.paths.definitions`。書かなければ（案）: 設定の `usecases` がフォルダなら `<usecases>/**/*.ts`（終わりの `/` は除く）。ファイルの並びなら、その並び。設定のファイルが無ければ、`paths:` 無し。`init` は、設定に `definitions: ["src/domain/**/*.ts"]` を書く。
+- `paths:` は `rules.paths.definitions`。書かなければ（案）: 設定の `usecases` がフォルダなら `<usecases>/**/*.ts`（終わりの `/` は除く）。ファイルの並びなら、その並び。設定のファイルが無ければ、`paths:` 無し。`init` は、設定に `definitions: ["src/domain/**/*.ts"]` を書き、実装の規約の `typescript` は `["src/implementation/**/*.ts", "src/presentation/**/*.ts", "src/**/*.tsx", "src/**/*.vue"]` に絞る（触る層ごとに、1 つの規約だけが読まれる。バックエンドが Java でも同じ。[init.md](init.md) の 5 節）。`rules.paths.typescript` を書かないときの既定（`paths:` 無し）は、変えない。
 - `rules check` と `check` が見る条件は、TypeScript の写しと同じ（設定に欄 `rules` があるか、写しのファイルがあるとき）。言う文も同じ。
 - 言う順は、TypeScript、Java（Java のときだけ）、定義のための規約。
 - 試験が規約の文を差し替える口（`Io.rulesSource`）は、種類と、文の言語を引数に取る。
@@ -136,7 +138,10 @@ rules: {
 ### 7.1 文と、試験
 
 - 置き場は `skills/robustive/ja/` と `skills/robustive/en/`。ファイルは、どちらも同じ 5 つ: `SKILL.md`（入口）、`add-usecase.md`、`change-usecase.md`、`fix-check.md`、`diagram.md`（手順）。パッケージに入れる（`package.json` の `files` の `skills`）。
-- `SKILL.md` は、初めの行から前書き（`name: robustive`、`description:`）。本文は、短い入口（考え方、作業ごとの手順のファイル、流す命令、規約の写しへの案内）。手順のファイルは、どれも「手順」（番号つき）と「確かめること」。書き方の決まりは、書かずに、規約の写しを案内する。
+- `SKILL.md` は、初めの行から前書き（`name: robustive`、`description:`）。本文は、短い入口（バックエンドが TypeScript の手順であることの断り、考え方、作業ごとの手順のファイル、流す命令、規約の写しへの案内）。
+- **手順は、バックエンドが TypeScript の形だけ**（SPEC の 8.10 節）。`SKILL.md` の頭で、バックエンドが Java（設定の `code.backend` が `"java"`）のときは、Java の規約の写し（`robustive-java.md`）の「すすめる流れ」に従う、と断る。`add-usecase.md` と `change-usecase.md` の頭にも、短く。
+- 規約の写しへの案内は、役目で分ける: ドメイン（`src/domain`。定義、アクター、入口、証拠の型、`@entity`、`Boundaries`）は `robustive-definitions.md`、実装（behavior、画面、`Views`、入口のデータ）は `robustive-typescript.md`。
+- ユースケースを足す手順は、`scaffold` の今の雛形に合わせる（[scaffold-typescript.md](scaffold-typescript.md)、[behavior-spec.md](behavior-spec.md)）: フロントからバックエンドへ渡す口は、雛形が済ませているので、手順は、注釈の形（`frontend.handOverToBackend(…)`）で入口へ渡し、引数の `_dependencies` などを使う形に直す、だけ。試験のアクターの置き物は、道筋ごとに流せる種別を言うので、その種別のアクターに置き換え、「…では nobody として断られる」道筋は `backendActor` で流す。手順のファイルは、どれも「手順」（番号つき）と「確かめること」。書き方の決まりは、書かずに、規約の写しを案内する。
 - 命令は `robustive <命令>` と書き、頭の `npx`／`yarn`／`pnpm` は、`CLAUDE.md` の節の形に合わせる、と 1 行で案内する（パッケージマネージャで、スキルの中身が変わらないように）。
 - 試験は `test/skills.test.ts`: ファイルの組（言語ごとに、余りも無い）、前書きの形、2 つの言葉の版のずれ（ファイルごとに、見出しの数と並び、番号つきの手順の数、表の行の数、コードのかたまりの数、手順のファイルへの案内）、書いた命令と引数が本当にあること（`robustive <命令>` の名前と、`--` の引数が、使い方の文にあり、`--help` が 0）、ユースケースを足す手順（`add-usecase.md`）が名指しする土台の名前（`createHandOverToBackend`、`ScenarioOptions` など）が、`init` の置くファイル（見本つき）に本当にあること、写しの形。
 
