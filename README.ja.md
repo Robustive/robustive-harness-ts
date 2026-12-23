@@ -393,7 +393,7 @@ code: {
         throw new Error("NotImplementedYet: application.hello.basics.システムはActorを確認する")
       },
   ```
-- **behavior の返す物の、終わりのガワのあとに、権限で断られたときの行き先を、注釈で書いておきます**（Robustive-ts 1.5.0 の `unauthorized`。`unauthorized:` の行も注釈です。プロダクトの型は、Scenario の宣言の型を渡したユースケースにだけこの欄を許すので、本物の項目にすると、雛形がコンパイルできません）。載せるのは、Scenario のクラスの `static authorizations` のどれかの種別の並びにあるシーン（だれかが始められるシーン）のうち、次のシーンの注釈と同じ線で、ゴールへ進むものです（コースは basics、alternatives の順、中は定義の順）。行き先の候補は、そのシーンから進むゴールの全部（定義の順）です。道具には、どのゴールが権限の行き先かは分からないので、2 つ以上なら `// 行き先のゴール（どれか）:` のあとに並べます。載せるシーンが無い、Scenario のクラスが無い、`static authorizations` が無いか読めない、のどれかなら、書きません。もうある behavior には、何も言いません。書くときは、注釈を外し、行き先を 1 つ選び、返りの型に、Scenario の宣言の型を渡します。
+- **behavior の返す物の、終わりのガワのあとに、権限で断られたときの行き先を、注釈で書いておきます**（Robustive-ts 1.5.0 の `unauthorized`。`unauthorized:` の行も注釈です。行き先の候補が 2 つ以上のことがあり、値を受けるゴールの引数が `{ … }` なので、本物の項目にすると、雛形がコンパイルできません）。載せるのは、Scenario のクラスの `static authorizations` のどれかの種別の並びにあるシーン（だれかが始められるシーン）のうち、次のシーンの注釈と同じ線で、ゴールへ進むものです（コースは basics、alternatives の順、中は定義の順）。行き先の候補は、そのシーンから進むゴールの全部（定義の順）です。道具には、どのゴールが権限の行き先かは分からないので、2 つ以上なら `// 行き先のゴール（どれか）:` のあとに並べます。載せるシーンが無い、Scenario のクラスが無い、`static authorizations` が無いか読めない、のどれかなら、書きません。もうある behavior には、何も言いません。書くときは、注釈を外し、行き先を 1 つ選び、注釈にある 2 つの読み込みを足します（閉じの `satisfies UnauthorizedGoals<…>` が、鍵の過不足を型の検査で止めます。`UnauthorizedGoals` は、`init` が置く土台の型です）。
 
   ```ts
       [B.バックエンドは貸し出しを記録する]: () => {
@@ -402,17 +402,42 @@ code: {
         //   return scenario.just(scenario.goals.サインインしていない場合_フロントエンドはサインインを求める())
         throw new Error("NotImplementedYet: lending.borrowBook.basics.バックエンドは貸し出しを記録する")
       }
-      // 権限で断られたときの行き先（書くときは、注釈を外し、返りの型に、Scenario の宣言の型を渡す）:
+      // 権限で断られたときの行き先（書くときは、注釈を外し、ゴールを 1 つ選び、次の 2 つを読み込む）:
+      //   import type { BorrowBookScenario } from "../../../../domain/usecases/lending/borrowBook"
+      //   import type { UnauthorizedGoals } from "../../scenarioDelegate"
       // unauthorized: {
       //   basics: {
-      //     [B.バックエンドは貸し出しを記録する]: (actor: Actor) =>
+      //     [B.バックエンドは貸し出しを記録する]: () =>
       //       // 行き先のゴール（どれか）:
-      //       scenario.just(scenario.goals.フロントエンドは貸し出しを表示する({ … }))
-      //       scenario.just(scenario.goals.サインインしていない場合_フロントエンドはサインインを求める())
+      //       scenario.goals.フロントエンドは貸し出しを表示する({ … })
+      //       scenario.goals.サインインしていない場合_フロントエンドはサインインを求める()
       //   }
-      // }
+      // } satisfies UnauthorizedGoals<typeof BorrowBookScenario.authorizations, BorrowBookScenes>
   ```
-- 入口と、読むだけの入口（GET）、画面の呼び出し（`trigger(…)`）は、作りません。
+- **バックエンドの入口（`endpoints`）のガワを出します**。入口の候補は、basics と alternatives のシーンのうち、主語がバックエンド（`バックエンド`／`backend` と、設定で足したバックエンドの主語）で、Scenario のクラスの `static authorizations` のどれかの種別の並びにあるものです。候補があれば、入口の型 `<Usecase>Endpoints`（値の形は、同じ名前のシーンの値の型から `Pick` で導きます）と、返す物の頭の `endpoints` の表（コースで分けます）を出し、返りの型を `WithEndpoints<Behavior<Z>, Z, <Usecase>Endpoints>` にします。入口の関数は、確かめる前の値を受け、アクターを受けません（責務は、来た値の形のチェックだけ。形が悪ければ `InvalidEntryValues` を投げます）。印は `NotImplementedYet: <d>.<u>.endpoints.<コース>.<シーン>` で、`check` が `[pending]: entry of …` と数えます。アクターが主語のシーン（`サービスは…`）は、主語から側が決まらないので、出しません。候補が無ければ、入口の型もガワも出しません。
+
+  ```ts
+  const { basics: EB } = R.lending.borrowBook.keys
+
+  /** 入口（バックエンドが外から受けるシーンと、来る値の形） */
+  export type BorrowBookEndpoints = Endpoints<
+    BorrowBookScenes,
+    Pick<BorrowBookScenes["basics"], typeof EB.バックエンドは貸し出しを記録する>
+  >
+  …
+    return (_actor: Actor, _scenario: Scenario<BorrowBookScenes>) => ({
+      endpoints: {
+        basics: {
+          [EB.バックエンドは貸し出しを記録する]: async (_raw) => {
+            // 入口は、来た値の形のチェックだけ（形が悪ければ throw new InvalidEntryValues("<項目>")）
+            // 次のシーン:
+            //   return scenario.just(scenario.basics.バックエンドは貸し出しを記録する())
+            throw new Error("NotImplementedYet: lending.borrowBook.endpoints.basics.バックエンドは貸し出しを記録する")
+          }
+        }
+      },
+  ```
+- 読むだけの入口（GET）と、画面の呼び出し（`trigger(…)`）は、作りません。
 - **登録の表は、道具が作ります**（下の[登録の表](#登録の表)）。ユースケースの表と、choreography の表は、毎回作り直します。権限の表（`USECASE_AUTHORIZATION`）には、触りません（Robustive-ts 1.5.0 から、だれが始められるかは、Scenario のクラスに書きます。[だれが始められるか](#だれが始められるかstatic-authorizations)）。
 - **フロントが関わらないユースケース**（主語が `バックエンド` と、`ユーザ` のほかのアクター（`サービス` など。設定の `subjects` で足したものも）のシーンだけのもの）は、フロントの choreography を、behavior を返すだけの形で作り（`mutation` と `keys` の取り出しが無い）、フロントの試験の骨組みは作りません。もうあるフロントの choreography は、「もうある」と言うだけです。`システムは…` のシーンがあれば、見分けられないので、ふつうの形です。
 - **もうあるファイルは、書き換えません。** behavior がもうあれば、鍵（`[B.X]`、`[A.X]`）の無いシーンのガワを、フロントの choreography がもうあれば、鍵（`[G.X]`）の無い goals の `mutation` のガワを、標準出力に言います。鍵が読めない書き方のファイルは、言えないことを 1 行で言います。

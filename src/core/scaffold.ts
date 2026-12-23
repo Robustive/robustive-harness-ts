@@ -124,7 +124,7 @@ function nextSceneComment(nexts: readonly SceneDef[]): string[] {
 
 /** 権限で断られたときの行き先の、注釈の見出し（scaffold-typescript.md の 1 節） */
 const UNAUTHORIZED_HEADING =
-  "// 権限で断られたときの行き先（書くときは、注釈を外し、返りの型に、Scenario の宣言の型を渡す）:"
+  "// 権限で断られたときの行き先（書くときは、注釈を外し、ゴールを 1 つ選び、次の 2 つを読み込む）:"
 
 /**
  * behavior の、終わりのガワのあとに置く、権限で断られたときの行き先の注釈（scaffold-typescript.md の 1 節。字下げなし）。
@@ -132,9 +132,12 @@ const UNAUTHORIZED_HEADING =
  * 同じ線で、ゴールへ進むもの（コースは basics、alternatives の順、中は定義の順）。行き先の候補は、そのシーンから進む
  * ゴールの全部（定義の順）。載せるシーンが無い、クラスが無い、authorizations が無いか読めない、なら、空
  */
-function unauthorizedComment(usecase: UsecaseDef): string[] {
+function unauthorizedComment(target: ScaffoldTarget): string[] {
+  const usecase = target.usecase
   const grants = (usecase.scenarioClasses ?? []).flatMap((c) => c.grants ?? [])
-  if (grants.length === 0) return []
+  // 型で鍵を確かめるための、Scenario のクラス（`satisfies UnauthorizedGoals<typeof <クラス>.authorizations, …>`）
+  const scenarioClass = (usecase.scenarioClasses ?? []).find((c) => (c.grants ?? []).length > 0)
+  if (grants.length === 0 || scenarioClass === undefined) return []
   const nexts = scaffoldNextScenes(usecase)
   const order = (scene: SceneDef): number => usecase.scenes.indexOf(scene)
   const blocks: string[][] = []
@@ -169,12 +172,96 @@ function unauthorizedComment(usecase: UsecaseDef): string[] {
     blocks.push(lines)
   }
   if (blocks.length === 0) return []
+  const scenes = `${stemOf(usecase)}Scenes`
   return [
     UNAUTHORIZED_HEADING,
+    `//   import type { ${scenarioClass.name} } from ${from(target, "behavior", definitionAlias(target))}`,
+    `//   import type { UnauthorizedGoals } from ${from(target, "behavior", "@shared/scenarioDelegate")}`,
     "// unauthorized: {",
     ...blocks.flatMap((b, i) => (i < blocks.length - 1 ? [...b.slice(0, -1), "//   },"] : b)),
-    "// }"
+    `// } satisfies UnauthorizedGoals<typeof ${scenarioClass.name}.authorizations, ${scenes}>`
   ]
+}
+
+/** 入口の鍵を取り出す別名（basics: EB、alternatives: EA。SPEC 8.6 節） */
+const ENTRY_ALIAS: Readonly<Record<"basics" | "alternatives", string>> = {
+  basics: "EB",
+  alternatives: "EA"
+}
+
+/**
+ * 入口の候補（SPEC 1.2 節、8.6 節）: basics と alternatives のシーンのうち、主語がバックエンド（`バックエンド`／`backend` と、
+ * 設定で足したバックエンドの主語）で、Scenario のクラスの `static authorizations` の、どれかの種別の並びにあるもの。
+ * 並びは、定義の順（basics、alternatives）。アクターが主語のシーンは、主語から側が決まらないので、出さない
+ */
+export function endpointCandidates(
+  usecase: UsecaseDef
+): { readonly course: "basics" | "alternatives"; readonly scene: SceneDef }[] {
+  const grants = (usecase.scenarioClasses ?? []).flatMap((c) => c.grants ?? [])
+  return (["basics", "alternatives"] as const).flatMap((course) => {
+    const granted = new Set(grants.flatMap((g) => g[course]))
+    return usecase.scenes
+      .filter((s) => s.course === course && s.subject === "backend" && granted.has(s.key))
+      .map((scene) => ({ course, scene }))
+  })
+}
+
+/** 入口の候補のあるコース（定義の順） */
+const entryCourses = (candidates: ReturnType<typeof endpointCandidates>) =>
+  (["basics", "alternatives"] as const).filter((c) => candidates.some((e) => e.course === c))
+
+/**
+ * 入口の型（`export type <Usecase>Endpoints = Endpoints<…>`。scaffold-typescript.md の 1 節）。値の形は、同じ名前のシーンの
+ * 値の型から導く（`Pick<<Usecase>Scenes["basics"], typeof EB.<シーン>>`。コースが 2 つなら `&` でつなぐ）
+ */
+function endpointsTypeLines(
+  target: ScaffoldTarget,
+  candidates: ReturnType<typeof endpointCandidates>
+): string[] {
+  const stem = stemOf(target.usecase)
+  const picks = entryCourses(candidates).map((course) => {
+    const names = candidates
+      .filter((e) => e.course === course)
+      .map((e) => `typeof ${member(ENTRY_ALIAS[course], e.scene.key)}`)
+      .join(" | ")
+    return `Pick<${stem}Scenes[${JSON.stringify(course)}], ${names}>`
+  })
+  return [
+    "/** 入口（バックエンドが外から受けるシーンと、来る値の形） */",
+    `export type ${stem}Endpoints = Endpoints<`,
+    `  ${stem}Scenes,`,
+    `  ${picks.join(" & ")}`,
+    ">"
+  ]
+}
+
+/**
+ * 入口のガワ（`endpoints: { <コース>: { [EB.X]: async (_raw) => { … } } }`。scaffold-typescript.md の 1 節）。返す物の頭に置く。
+ * 終わりの行に `,` を付ける（あとに、シーンのガワが続く）
+ */
+function endpointShellLines(
+  target: ScaffoldTarget,
+  candidates: ReturnType<typeof endpointCandidates>
+): string[] {
+  const courses = entryCourses(candidates)
+  const lines = ["    endpoints: {"]
+  courses.forEach((course, c) => {
+    lines.push(`      ${course}: {`)
+    const entries = candidates.filter((e) => e.course === course)
+    entries.forEach(({ scene }, i) => {
+      lines.push(
+        `        [${member(ENTRY_ALIAS[course], scene.key)}]: async (_raw) => {`,
+        `          // 入口は、来た値の形のチェックだけ（形が悪ければ throw new InvalidEntryValues("<項目>")）`,
+        `          ${nextSceneHeading(1)}`,
+        `          //   return scenario.just(${member(`scenario.${course}`, scene.key)}(${scene.takesValues === true ? "{ … }" : ""}))`,
+        `          throw new Error(${JSON.stringify(`${NOT_IMPLEMENTED}: ${target.domain}.${target.usecase.name}.${ENDPOINTS_SEGMENT}.${course}.${scene.key}`)})`,
+        `        }${i < entries.length - 1 ? "," : ""}`
+      )
+    })
+    lines.push(`      }${c < courses.length - 1 ? "," : ""}`)
+  })
+  lines.push("    },")
+  return lines
 }
 
 /** コースの並びの、全部のシーン（定義の順） */
@@ -189,6 +276,12 @@ export function behaviorText(target: ScaffoldTarget): string {
   const scenes = `${stem}Scenes`
   const deps = `${stem}Dependencies`
   const courses = coursesWithScenes(target.usecase, ["basics", "alternatives"])
+  // 入口の候補が無ければ、入口の型もガワも出さない（今までの形。SPEC 8.6 節）
+  const candidates = endpointCandidates(target.usecase)
+  const entries = candidates.length > 0
+  const entryKeys = entryCourses(candidates)
+    .map((c) => `${c}: ${ENTRY_ALIAS[c]}`)
+    .join(", ")
   const lines = [
     `import type { Actor } from ${from(target, "behavior", "@domain/actors")}`,
     // シーンが 1 つも無ければ、鍵を取り出さないので、R を読み込まない
@@ -196,8 +289,21 @@ export function behaviorText(target: ScaffoldTarget): string {
       ? [`import { R } from ${from(target, "behavior", "@domain/usecases")}`]
       : []),
     `import type { ${scenes} } from ${from(target, "behavior", definitionAlias(target))}`,
+    ...(entries
+      ? [
+          `import type { Endpoints, WithEndpoints } from ${from(target, "behavior", "@shared/endpoints")}`
+        ]
+      : []),
     `import type { Behavior, Scenario } from ${from(target, "behavior", "@shared/scenarioDelegate")}`,
     ``,
+    ...(entries
+      ? [
+          `const { ${entryKeys} } = ${member(member("R", target.domain), target.usecase.name)}.keys`,
+          ``,
+          ...endpointsTypeLines(target, candidates),
+          ``
+        ]
+      : []),
     `export type ${deps} = {`,
     `  frontend: Record<never, never>`,
     `  backend: Record<never, never>`,
@@ -208,15 +314,18 @@ export function behaviorText(target: ScaffoldTarget): string {
     `): (`,
     `  actor: Actor,`,
     `  scenario: Scenario<${scenes}>`,
-    `) => Behavior<${scenes}> {`
+    entries
+      ? `) => WithEndpoints<Behavior<${scenes}>, ${scenes}, ${stem}Endpoints> {`
+      : `) => Behavior<${scenes}> {`
   ]
   const head = `  return (_actor: Actor, _scenario: Scenario<${scenes}>) => ({`
   if (courses.length === 0) {
     lines.push(`${head}})`)
   } else {
     lines.push(keysLine(target, courses), ``, head)
+    if (entries) lines.push(...endpointShellLines(target, candidates))
     lines.push(...shellLines(target, scenesOf(target.usecase, courses), "    "))
-    lines.push(...unauthorizedComment(target.usecase).map((l) => `    ${l}`))
+    lines.push(...unauthorizedComment(target).map((l) => `    ${l}`))
     lines.push(`  })`)
   }
   lines.push(`}`)

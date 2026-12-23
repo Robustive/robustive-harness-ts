@@ -266,6 +266,12 @@ export interface ClaudeSectionInput {
   readonly backendChoreographies: string | null
   /** バックエンドが Java のときの置き場。TypeScript なら null */
   readonly java: ClaudeSectionJava | null
+  /** 土台の置き場（init.md の 6 節）: アクター、入口の型 */
+  readonly actors: string
+  readonly endpoints: string
+  /** バックエンドの口と、振る舞いの試験の支え（バックエンドが TypeScript のときだけ。Java なら null） */
+  readonly usecaseApi: string | null
+  readonly scenarioSupport: string | null
   /** 規約の写しのファイル（言語の順） */
   readonly rules: readonly string[]
   /** スキルのフォルダ（あるときだけ。無ければ null で、スキルの行を出さない） */
@@ -279,6 +285,7 @@ interface ClaudeWords {
   readonly generated: (init: string, sync: string) => string
   readonly heading: string
   readonly intro: (check: string) => string
+  readonly language: string
   readonly commands: string
   readonly whenWhat: string
   readonly scaffold: string
@@ -299,6 +306,10 @@ interface ClaudeWords {
   readonly frontend: string
   readonly backend: string
   readonly javaMain: string
+  readonly actors: string
+  readonly endpoints: string
+  readonly usecaseApi: string
+  readonly scenarioSupport: string
   readonly diagramsFolder: string
   readonly howTo: string
   readonly skillGuide: (dir: string) => string
@@ -314,6 +325,7 @@ const CLAUDE_WORDS: Readonly<Record<InitLanguage, ClaudeWords>> = {
     intro: (check) =>
       "このプロダクトは、robustive 駆動開発で作る。ユースケースの定義（Robustive-ts の Scenes）が正。定義から、コードの雛形とロバストネス図を作り、" +
       `${check} で、定義とコードが合っているかを確かめる。`,
+    language: "シーンの名前と、コードの注釈は、日本語で書く。",
     commands: "### 流す命令",
     whenWhat: "| いつ | 命令 |",
     scaffold: "定義を足した・変えたとき",
@@ -335,6 +347,10 @@ const CLAUDE_WORDS: Readonly<Record<InitLanguage, ClaudeWords>> = {
     frontend: "フロントの choreography",
     backend: "バックエンドの choreography",
     javaMain: "バックエンドの振る舞い（Java。手で書く）",
+    actors: "アクター",
+    endpoints: "入口（バックエンドが外から受けるシーン）の型",
+    usecaseApi: "バックエンドの口",
+    scenarioSupport: "振る舞いの試験の支え",
     diagramsFolder: "図",
     howTo: "### 書き方と手順",
     skillGuide: (dir) =>
@@ -350,6 +366,7 @@ const CLAUDE_WORDS: Readonly<Record<InitLanguage, ClaudeWords>> = {
     intro: (check) =>
       "This product is built with robustive-driven development. The use case definitions (Robustive-ts Scenes) are the source of truth. Code skeletons and robustness diagrams are generated from the definitions, and " +
       `${check} confirms that the definitions and the code agree.`,
+    language: "Write scene names and code comments in English.",
     commands: "### Commands to run",
     whenWhat: "| When | Command |",
     scaffold: "After adding or changing a definition",
@@ -372,6 +389,10 @@ const CLAUDE_WORDS: Readonly<Record<InitLanguage, ClaudeWords>> = {
     frontend: "Frontend choreography",
     backend: "Backend choreography",
     javaMain: "Backend behavior (Java, written by hand)",
+    actors: "Actors",
+    endpoints: "Endpoint types (the scenes the backend accepts from outside)",
+    usecaseApi: "Backend API",
+    scenarioSupport: "Behavior test support",
     diagramsFolder: "Diagrams",
     howTo: "### How to write, and the procedures",
     skillGuide: (dir) =>
@@ -397,6 +418,8 @@ export function claudeSection(input: ClaudeSectionInput): string {
     w.heading,
     "",
     w.intro(run("check")),
+    "",
+    w.language,
     "",
     w.commands,
     "",
@@ -441,6 +464,14 @@ export function claudeSection(input: ClaudeSectionInput): string {
   }
   if (input.java !== null) {
     lines.push(`| ${w.javaMain} | ${code(input.java.implementationMain)} |`)
+  }
+  lines.push(
+    `| ${w.actors} | ${code(input.actors)} |`,
+    `| ${w.endpoints} | ${code(input.endpoints)} |`
+  )
+  if (input.usecaseApi !== null) lines.push(`| ${w.usecaseApi} | ${code(input.usecaseApi)} |`)
+  if (input.scenarioSupport !== null) {
+    lines.push(`| ${w.scenarioSupport} | ${code(input.scenarioSupport)} |`)
   }
   lines.push(`| ${w.diagramsFolder} | ${code(input.out)} |`, "", w.howTo, "")
   if (input.skill !== null) lines.push(`- ${w.skillGuide(code(`${input.skill}/`))}`)

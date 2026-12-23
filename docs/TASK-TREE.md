@@ -1,6 +1,6 @@
 # TASK-TREE
 
-最終更新: 2026-12-24（T-10.2: 段 2 が済んだ。`endpoints` の決定を SPEC に書き、段 3 を始めた）
+最終更新: 2026-12-24（T-10.3: 段 3 が済んだ。段 4（定義のための規約とスキル）を始めた）
 
 状態: `[ ]` 未着手、`[~]` 進行中、`[x]` 完了、`[?]` ユーザーの確かめ待ち。節の番号は、`docs/SPEC.md` の節。作業の仕方の学びは `docs/LESSONS.md`、直ったが説明できていないことは `docs/UNRESOLVED.md` に書く（ここには溜めない）。
 
@@ -371,7 +371,8 @@
 - [x] T-10.1a 段 3 の下調べのあとの決定（ユーザー。2026-12-24）: 雛形の読み込みは相対の道（既定。別名は `code.imports: "alias"`）、土台は流せる所まで、vitest を用意する、アクターは `nobody` と `authenticatedUser`、`architecture: "client-server"`、`endpoints` を土台に入れる、`unauthorized` の表は pb の形、言語（`--lang ja|en`。設定の `language`。新しく書くものは全部 2 つの言葉で。今ある 2 つの規約は日本語のまま）。SPEC 8.10 節、8.6 節、`specifications/init.md` に書いた
 - [x] T-10.2 段 2: `scaffold` の読み込みを相対の道に（`code.imports`。`src/core/importPath.ts`）、`unauthorized` の注釈を pb の形に、ユースケースが 0 個のときの `check`（`[INFO]` で 0）、言語（`--lang`、設定の `language`、`CLAUDE.md` の節の英語の版）、vitest と `scripts.test`。済（サブエージェント。メインが確かめた: 試験 877 件、lint、型の検査、見本の差分は設定の 3 ファイルだけ、3 つの見本の `check` が 0、空のフォルダで `init --lang en` → `check` が 0）
   - [ ] 残り: 別名の根が固定（`R` と指示の型の読み込みは、`src/domain/usecases` から数える。設定の `usecases` を変えたプロダクトでは合わない）。段 3 で、設定の `usecases` から数えるように直す。README の「`check` も、定義が無ければ 2」の古い文（段 5 で README を書くときに直す）
-- [ ] T-10.3 段 3: 土台のファイル（2 つの言葉の注釈）、vitest、TypeScript の雛形の `endpoints`、見本のユースケース。道具の試験で、本物の Robustive-ts に当てる。`endpoints` の形は、調べて決まった（2026-12-24。ユーザー: 雛形に入口のガワを出す（SPEC 1.2 節を変えた）、表はコースで分ける、形が悪いときは投げるのが基本。メインの案: 入口はアクターを受けない、`unauthorized` の鍵は pb のまま、404 と 401、Java のときも同じ型。案を当てた土台は `/private/tmp/claude-501/s/476261596076/scratchpad/endpoints-try`、報告の全文は `~/.claude/projects/-Users-yusuke-Workspaces-jibunstyle-robustive-d/60ace0bb-ced1-4762-ba9f-78c67dd73ba3/tool-results/toolu_01XibeTQNa4UFqNqsz3bg5Eu.txt`）。作業中（サブエージェント）。下調べの土台の案は `/private/tmp/claude-501/s/476261596076/scratchpad/initbase`
+- [x] T-10.3 段 3: 土台のファイル（`src/core/initBase/`。日本語と英語の注釈。TypeScript は 15 ファイル、Java は 11）、TypeScript の雛形の `endpoints`（候補に、入口の型とガワ）、見本のユースケース（`notes.addNote`。埋めた behavior・choreography・試験まで）、`R` と指示の型の読み込みを設定の `usecases` から数える、見本 `examples/app-java` の入口をコースで分けた形に。済（サブエージェント。`devDependencies` に `@robustive/robustive-ts` を足し、`test/initBase.test.ts` で本物に当てる。メインが確かめた: 試験 893 件、lint、型の検査、見本の図と Java の生成物の差分 0、3 つの見本の `check` が 0、通しで試したフォルダ（英語。`/private/tmp/claude-501/s/476261596076/scratchpad/e2e/s3-en`）で `tsc` 0・vitest 4 件・`check` 0、見本の図の中身（`show`）。サブエージェントの報告で、メインは流していないもの: 日本語の通し、Java の形、口の応答の試験の中身、見本の Java の試験 12 件）
+  - [ ] 残り: `scripts.test` を `vitest run --passWithNoTests` に（見本を置かない `init` の直後に、試験が無くて 1 になる。段 4 で直す）。雛形の注釈と、登録の表の頭の 1 行は、英語のプロダクトでも日本語のまま。Java で `init` のあとに足りないもの（Gradle の設定、robustive-java への依存、HTTP の入口）。SPEC 8.7 節と `scaffold-java.md` の「入口がまだ無いのは、雛形を流した直後のふつうの状態」の文（今は、アクターが主語のユースケースと、候補の無いユースケースだけ）。画面が無い間、`check` が「Views が無い」と言い続ける
 - [ ] T-10.4 段 4: 定義のための規約（`rules/definitions.md`。日本語と英語）と、スキル（`.claude/skills/robustive/`。入口と、手順ごとのファイル。日本語と英語）。`rules sync` が作り直し、`check` が古さを見る
 - [ ] T-10.5 段 5: まっさらのフォルダ（`npm init` だけ、Vite のスケルトン）で、`init` → 入れる → 定義を 1 つ → `scaffold` → 試験 → `check` を、通しで確かめる。README（英語と日本語）に書く。prototype-boilerplate と Inspector へ、既定が相対の道になったこと（`code.imports: "alias"`）を知らせる（訊いてから）
 - [ ] T-10.6 あとで: 今ある 2 つの規約（`rules/typescript.md`、`rules/java.md`）の英語の版

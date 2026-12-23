@@ -139,7 +139,7 @@ describe("雛形の文（SPEC 8.6 節。scaffold-typescript.md の 1〜4 節）"
     // 箇条の中の塊（次のシーンの注釈の例、権限で断られたときの行き先の注釈の例と、フロントが関わらないユースケースの
     // 形の目安）は、別に見る
     expect(SPEC_BLOCKS).toHaveLength(6)
-    expect(SPEC_ITEM_BLOCKS).toHaveLength(3)
+    expect(SPEC_ITEM_BLOCKS).toHaveLength(4)
     const t = targetOf(SPEC_SCENES)
     // 1 節の例は、次のシーンの注釈（1 節の箇条）を、まだ書いていない。書いてあれば、そのまま比べる
     const shell = `    [B.ユーザは公開のプロフィールを開く]: () => {\n`
@@ -197,7 +197,118 @@ export type HelloScenes = typeof HelloScenes
     expect(text).toContain(
       `      throw new Error("NotImplementedYet: lending.borrowBook.basics.バックエンドは貸し出しを記録する")\n    }\n    // 権限で断られたときの行き先`
     )
-    expect(text.endsWith("    // }\n  })\n}\n")).toBe(true)
+    expect(
+      text.endsWith(
+        "    // } satisfies UnauthorizedGoals<typeof BorrowBookScenario.authorizations, BorrowBookScenes>\n  })\n}\n"
+      )
+    ).toBe(true)
+  })
+
+  it("入口のガワ（1 節の箇条の例と、空白・改行まで同じ）: 候補は、主語がバックエンドで、だれかの並びにある basics と alternatives のシーン", () => {
+    const text = behaviorText(targetOf(BORROW_BOOK, "lending", "borrowBook"))
+    expect(text.startsWith(SPEC_ITEM_BLOCKS[2] ?? "-")).toBe(true)
+    // 候補が無い（主語がバックエンドのシーンが、どの並びにも無い）なら、入口の型もガワも出さない
+    const none = behaviorText(
+      targetOf(
+        BORROW_BOOK.replace(
+          `["ユーザは本を借りる", "バックエンドは貸し出しを記録する"]`,
+          `["ユーザは本を借りる"]`
+        ),
+        "lending",
+        "borrowBook"
+      )
+    )
+    expect(none).not.toContain("endpoints")
+    expect(none).not.toContain("Endpoints")
+    expect(none).toContain(") => Behavior<BorrowBookScenes> {\n")
+  })
+
+  it("入口のガワ: 2 つのコース、同じコースに 2 つ、値を受けないシーン、アクターが主語のシーンは出さない", () => {
+    const t = targetOf(
+      `export const SyncScenes = {
+  basics: {
+    サービスは同期を始める: empty,
+    バックエンドは取り込む: withValues<{ id: string }>(),
+    バックエンドは確かめる: empty
+  },
+  alternatives: {
+    /** @next フロントエンドは出す */
+    古い場合_バックエンドは捨てる: empty
+  },
+  goals: { フロントエンドは出す: empty }
+} satisfies Scenes
+export type SyncScenes = typeof SyncScenes
+export class SyncScenario extends Scenario<SyncScenes, ResponseDirective> {
+  static readonly scenes = SyncScenes
+  static readonly authorizations = {
+    service: { basics: ["サービスは同期を始める", "バックエンドは取り込む"] },
+    member: { basics: ["バックエンドは確かめる"], alternatives: ["古い場合_バックエンドは捨てる"] }
+  }
+}
+`,
+      "data",
+      "sync"
+    )
+    const text = behaviorText(t)
+    expect(text).toContain(`const { basics: EB, alternatives: EA } = R.data.sync.keys
+
+/** 入口（バックエンドが外から受けるシーンと、来る値の形） */
+export type SyncEndpoints = Endpoints<
+  SyncScenes,
+  Pick<SyncScenes["basics"], typeof EB.バックエンドは取り込む | typeof EB.バックエンドは確かめる> & Pick<SyncScenes["alternatives"], typeof EA.古い場合_バックエンドは捨てる>
+>
+`)
+    expect(text).toContain(`  return (_actor: Actor, _scenario: Scenario<SyncScenes>) => ({
+    endpoints: {
+      basics: {
+        [EB.バックエンドは取り込む]: async (_raw) => {
+          // 入口は、来た値の形のチェックだけ（形が悪ければ throw new InvalidEntryValues("<項目>")）
+          // 次のシーン:
+          //   return scenario.just(scenario.basics.バックエンドは取り込む({ … }))
+          throw new Error("NotImplementedYet: data.sync.endpoints.basics.バックエンドは取り込む")
+        },
+        [EB.バックエンドは確かめる]: async (_raw) => {
+          // 入口は、来た値の形のチェックだけ（形が悪ければ throw new InvalidEntryValues("<項目>")）
+          // 次のシーン:
+          //   return scenario.just(scenario.basics.バックエンドは確かめる())
+          throw new Error("NotImplementedYet: data.sync.endpoints.basics.バックエンドは確かめる")
+        }
+      },
+      alternatives: {
+        [EA.古い場合_バックエンドは捨てる]: async (_raw) => {
+          // 入口は、来た値の形のチェックだけ（形が悪ければ throw new InvalidEntryValues("<項目>")）
+          // 次のシーン:
+          //   return scenario.just(scenario.alternatives.古い場合_バックエンドは捨てる())
+          throw new Error("NotImplementedYet: data.sync.endpoints.alternatives.古い場合_バックエンドは捨てる")
+        }
+      }
+    },
+    [B.サービスは同期を始める]: () => {
+`)
+    // アクターが主語のシーン（サービスは…）は、並びにあっても、入口の候補にしない
+    expect(text).not.toContain("[EB.サービスは同期を始める]")
+    // 印は、check が「入口の、まだ書いていない」に数える
+    expect(
+      pendingMarks(
+        [
+          {
+            file: "f.ts",
+            line: 1,
+            text: "NotImplementedYet: data.sync.endpoints.alternatives.古い場合_バックエンドは捨てる"
+          }
+        ],
+        [{ domain: "data", usecase: t.usecase }]
+      )
+    ).toEqual([
+      {
+        usecase: "sync",
+        course: "alternatives",
+        scene: "古い場合_バックエンドは捨てる",
+        entry: true,
+        file: "f.ts",
+        line: 1
+      }
+    ])
   })
 
   it("権限の注釈: 載せるシーンが 2 つ、候補が 1 つ、alternatives のシーン、値を受けるゴール", () => {
@@ -239,7 +350,9 @@ export class LendScenario extends Scenario<LendScenes, ResponseDirective> {
     const text = behaviorText(t)
     // システムは記録する は、どの並びにも無いので載せない。並びは、定義の順（書いた順でない）
     expect(text).toContain(`    }
-    // 権限で断られたときの行き先（書くときは、注釈を外し、返りの型に、Scenario の宣言の型を渡す）:
+    // 権限で断られたときの行き先（書くときは、注釈を外し、ゴールを 1 つ選び、次の 2 つを読み込む）:
+    //   import type { LendScenario } from "@domain/usecases/lending/lend"
+    //   import type { UnauthorizedGoals } from "@shared/scenarioDelegate"
     // unauthorized: {
     //   basics: {
     //     [B.ユーザは借りる]: () => scenario.goals.システムは貸し出しを見せる({ … }),
@@ -251,7 +364,7 @@ export class LendScenario extends Scenario<LendScenes, ResponseDirective> {
     //       scenario.goals.システムは貸し出しを見せる({ … })
     //       scenario.goals.延滞の場合_システムは断る()
     //   }
-    // }
+    // } satisfies UnauthorizedGoals<typeof LendScenario.authorizations, LendScenes>
   })
 }
 `)
@@ -317,7 +430,7 @@ export class NoneScenario extends Scenario<NoneScenes, D> {
     const options = { ...(await resolveConfig(join(ROOT, "x.ts"))), parser: "typescript" }
     // 名前の長さで折り方が変わる所（関数の型、長い印の行）が、Prettier の折り方と合う見本は、ファイルの全部が通る
     const english = targetOf(
-      `export const BorrowBookFromCityLibraryScenes = {
+      `export const BorrowBookScenes = {
   basics: {
     userBorrows: empty,
     /**
@@ -335,16 +448,16 @@ export class NoneScenario extends Scenario<NoneScenes, D> {
     noSession_frontendAsks: empty
   }
 } satisfies Scenes
-export type BorrowBookFromCityLibraryScenes = typeof BorrowBookFromCityLibraryScenes
-export class BorrowBookFromCityLibraryScenario extends Scenario<BorrowBookFromCityLibraryScenes, D> {
-  static readonly scenes = BorrowBookFromCityLibraryScenes
+export type BorrowBookScenes = typeof BorrowBookScenes
+export class BorrowBookScenario extends Scenario<BorrowBookScenes, D> {
+  static readonly scenes = BorrowBookScenes
   static readonly authorizations = {
     member: { basics: ["userBorrows", "backendRecords"], alternatives: ["late_seen"] }
   }
 }
 `,
       "l",
-      "borrowBookFromCityLibrary"
+      "borrowBook"
     )
     const englishText = behaviorText(english)
     expect(englishText).toContain("    // unauthorized: {")
@@ -355,7 +468,7 @@ export class BorrowBookFromCityLibraryScenario extends Scenario<BorrowBookFromCi
       japanese.indexOf("    // 権限で断られた"),
       japanese.indexOf("  })\n}")
     )
-    expect(comment).toContain("    // }\n")
+    expect(comment).toContain("    // } satisfies UnauthorizedGoals<")
     const formatted = await format(japanese, options)
     expect(formatted).toContain(`    }\n${comment}  })\n}\n`)
   })
@@ -670,14 +783,14 @@ describe("robustive scaffold（SPEC 8.6 節）", () => {
     // 色なしのときは、エスケープの文字が 1 つも無い
     expect(r.out()).not.toContain("\u001b")
     // 雛形の文は、core の文と同じ。読み込みは、既定（code.imports が "relative"）なので、behavior の置き場からの相対の道。
-    // 定義は、設定の usecases（uc）の実際の道から。ほかは、別名の根の既定の置き場（src/domain など）から
+    // 定義と R は、設定の usecases（uc）の実際の道から。ほかは、別名の根の既定の置き場（src/domain など）から
     const t = targetOf(scenesOf("Order"), "shop", "order")
     expect(
       readFileSync(join(d, "src/implementation/shared/behaviors/shop/order.behavior.ts"), "utf8")
     ).toBe(
       behaviorText(t)
         .replace('"@domain/actors"', '"../../../../domain/actors"')
-        .replace('"@domain/usecases"', '"../../../../domain/usecases"')
+        .replace('"@domain/usecases"', '"../../../../../uc"')
         .replace('"@domain/usecases/shop/order"', '"../../../../../uc/shop/order"')
         .replace('"@shared/scenarioDelegate"', '"../../scenarioDelegate"')
     )

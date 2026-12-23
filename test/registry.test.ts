@@ -194,6 +194,8 @@ function app(options: { authorization?: string | null } = {}): string {
     "src/domain/models/book.ts",
     "src/implementation/shared/handOverToBackend.ts",
     "src/implementation/shared/scenarioDelegate.ts",
+    // 雛形の behavior が、入口の型を読み込む（SPEC 8.6 節）
+    "src/implementation/shared/endpoints.ts",
     "src/implementation/frontend-shared/choreographies/context.ts"
   ]) {
     mkdirSync(join(d, p, ".."), { recursive: true })

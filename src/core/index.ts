@@ -336,3 +336,16 @@ export {
   type PathStep,
   type SceneLine
 } from "./behaviorSpec.js"
+export {
+  BASE_FILES,
+  EXAMPLE_DOMAIN,
+  EXAMPLE_SCENARIO_CLASS,
+  EXAMPLE_USECASE,
+  exampleDefinitionPath,
+  exampleFiles,
+  initBaseFiles,
+  type InitBaseOptions,
+  type InitBasePaths,
+  type InitExamplePaths,
+  type InitFile
+} from "./initBase/index.js"

@@ -1,6 +1,6 @@
 # 登録の表を、道具が作る
 
-最終更新: 2026-12-24（定義が 1 つも無いときの check を、止めない形にした）
+最終更新: 2026-12-24（init が、無いときだけ、scaffold と同じ文の表（空か、見本を載せたもの）を置くことを書いた）
 
 正は [`docs/SPEC.md`](../SPEC.md) の 8.8 節。ここは、作るファイルの形、言う文、止まる条件。根拠は [decisions/036](../decisions/036-registration-tables.md)。
 
@@ -22,6 +22,7 @@
 - **定義が 1 つも無いとき**（ユーザーの決定。2026-12-17）: `scaffold` は、設定の誤りにせず、空の表（`export const requirements = {}`、引数なしの作り手の表）を作って、0 で終わる（見本のユースケースを全部消した直後のプロダクトが、コンパイルできるように）。TypeScript の節は、見出しと、数の行（全部 0）だけ。バックエンドが Java なら、Java の側も、ユースケースが 0 のまま流す。**指示の型は、0 件のときだけ、指示の型のファイル（`code.definitions.directive`）が書き出す型から読む**（ユーザーの決定。2026-12-17。ふだんは、ユースケースの `Scenario<シーンの型, 指示の型>` から読むので、0 件だと手がかりが無い）。書き出す型が 1 つなら、それを指示の型として、`R.java`（ユースケースなし）、指示の型、`BehaviorDelegates.java`（空）を作る。1 つでなければ（無い、2 つ以上）、今までどおり、作らない（`[INFO]: 指示の型が決まらないので、R を作らない（<道> が書き出す型が、1 つでない）` と言う）。`visualize` と `update` の、定義が無いときの誤り（2）は、変えない。`check` は、止めずに言い、空の表と比べる（[check.md](check.md) の 4 節。2026-12-24）。
 - **2 つの choreography の表が、同じファイルになる設定**（`code.frontendChoreographies` と `code.backendChoreographies` の親が同じ。バックエンドが TypeScript のとき）は、設定の誤り（ユーザーの決定。2026-12-17）: `[ERROR]: the frontend and backend choreography tables would be the same file (<道>); put code.frontendChoreographies and code.backendChoreographies under different parent folders` と言って、何も書かずに 2。`scaffold` と `check`。
 - 定義の読み手は、`*.generated.ts` を、定義として読まない。
+- **`init` も、表を置く**（SPEC 8.10 節。[init.md](init.md) の 6 節）: 無いときだけ。文は、`scaffold` と同じ所（`src/core/registry.ts`）で作る（文を 2 か所に持たない）。見本のユースケースを置かないなら、0 個のときの表（上の箇条）。置くなら、見本（`notes.addNote`）を載せた表（`init` のあとに `scaffold` を流すと、全部 `[exists]`。1 バイトも同じ）。もうある表は、`init` は書き換えない（作り直すのは、`scaffold`）。
 
 ## 2. ユースケースの表
 

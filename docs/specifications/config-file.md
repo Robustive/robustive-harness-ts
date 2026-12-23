@@ -1,6 +1,6 @@
 # 設定のファイルの読み方の細かい所
 
-最終更新: 2026-12-24（欄 language と code.imports を足し、定義が 1 つも無いときの check を、止めない形にした）
+最終更新: 2026-12-24（usecases のフォルダに、一覧（index.ts）と指示の型（directive.ts）を置き、雛形がそこから読み込むことを書いた）
 
 正は [SPEC](../SPEC.md) の 8.2 節（細かい所は、案）。ここは、その手順と場合分けの詳しい説明。食い違ったら SPEC が正。根拠は [decisions/021](../decisions/021-exception-entry-and-config-file.md)。見本は [examples/app/robustive.config.ts](../../examples/app/robustive.config.ts)。
 
@@ -27,6 +27,7 @@
 
 - **フォルダのとき**: 直下の `.ts` のうち、定義（`<名前>Scenes` の型）のあるものを、`out` に出す。直下のフォルダ（1 段だけ）は、**ドメイン**: その直下の `.ts` のうち、定義のあるものを、`out/<ドメイン>` に出し、`out` に、全体の目次を書く（ドメインごとに `--out` と `--root` を渡して流すのと同じ）。定義の無いファイル（`index.ts` など）は、黙って飛ばす。並びは、名前の符号の順（D-5）。
 - **ファイルの並びのとき**: その全部を、`out` に出す（定義の無いファイルは、誤り）。
+- **一覧と指示の型の置き場**: フォルダのとき、`init` は、その直下に、ユースケースの一覧（`index.ts`。`R`）、指示の型（`directive.ts`）、登録の表（`requirements.generated.ts`）を置く（無いときだけ。SPEC 8.10 節）。`scaffold` の雛形は、`R` と指示の型を、このフォルダから読み込む（相対の道のとき。[scaffold-typescript.md](scaffold-typescript.md) の 0.1 節）。ファイルの並びのときは、既定の置き場（`src/domain/usecases`）から読み込む。
 - 道は、**設定のファイルのあるフォルダから見たもの**。
 
 ## 2. 読み込み

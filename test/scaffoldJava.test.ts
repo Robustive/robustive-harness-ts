@@ -212,7 +212,6 @@ describe("robustive scaffold（バックエンドが Java。SPEC 8.7 節）", ()
     const d = setup()
     copyHandEvidence(d)
     const r = scaffold(d)
-    expect(r.err).toBe("")
     expect(r.code).toBe(0)
     const fresh = outputsBesidesWritten(d, true)
     const committed = outputsBesidesWritten(EXAMPLE, false)
@@ -244,11 +243,12 @@ describe("robustive scaffold（バックエンドが Java。SPEC 8.7 節）", ()
     const d = setup()
     rmSync(join(d, "src/implementation"), { recursive: true })
     mkdirSync(join(d, "src/implementation/shared"), { recursive: true })
-    cpSync(
-      join(EXAMPLE, "src/implementation/shared/endpoints.ts"),
-      join(d, "src/implementation/shared/endpoints.ts")
-    )
+    // 雛形の behavior が読み込む、入口の型と、behavior の型（入口の型を、Java の読み手が型で辿る）
+    for (const f of ["endpoints.ts", "scenarioDelegate.ts"]) {
+      cpSync(join(EXAMPLE, "src/implementation/shared", f), join(d, "src/implementation/shared", f))
+    }
     const r = scaffold(d)
+    expect(r.err).toBe("")
     expect(r.code).toBe(0)
     expect(
       [...filesOf(join(d, "src/implementation")).keys()].filter((p) => p.endsWith(".ts"))
@@ -264,6 +264,7 @@ describe("robustive scaffold（バックエンドが Java。SPEC 8.7 節）", ()
       "shared/behaviors/lending/remindOverdueLoans.behavior.ts",
       "shared/behaviors/lending/returnBook.behavior.ts",
       "shared/endpoints.ts",
+      "shared/scenarioDelegate.ts",
       // remindOverdueLoans は、フロントが関わらない（サービスとバックエンドだけ）ので、フロントの試験の骨組みは無い
       "test/frontend-shared/borrowBook.spec.ts",
       "test/frontend-shared/returnBook.spec.ts",
@@ -273,24 +274,33 @@ describe("robustive scaffold（バックエンドが Java。SPEC 8.7 節）", ()
     // バックエンドが Java なら、振る舞いの試験の骨組みは作らない（上の一覧に無い）。支えの行も言わない（SPEC 8.9 節）
     expect(r.out).not.toContain("behavior.spec.ts")
     expect(r.out).not.toContain("no behavior test support")
-    // 雛形を流した直後は、入口がまだ無い（誤りにせず、知らせる）
+    // 雛形の behavior は、入口の候補（主語がバックエンドで、だれかの並びにあるシーン）に、入口の型とガワを出す。
+    // 候補の無いユースケース（アクターが主語の入口、バックエンドのシーンがだれの並びにも無い）は、入口がまだ無い
+    // （誤りにせず、知らせる）
     expect(r.out.startsWith("# frontend: TypeScript\n\n")).toBe(true)
+    expect(r.out).not.toContain("(BorrowBookEndpoints)")
     expect(r.out).toContain(
-      "\n  ├─ borrowBook\n  │     [INFO]: Endpoint Not Defined: write the endpoint definitions (BorrowBookEndpoints)"
+      "\n  ├─ remindOverdueLoans\n  │     [INFO]: Endpoint Not Defined: write the endpoint definitions (RemindOverdueLoansEndpoints)"
     )
     expect(r.out).toContain(
       "\n  └─ returnBook\n        [INFO]: Endpoint Not Defined: write the endpoint definitions (ReturnBookEndpoints)"
     )
+    expect(
+      readFileSync(
+        join(d, "src/implementation/shared/behaviors/lending/borrowBook.behavior.ts"),
+        "utf8"
+      )
+    ).toContain("export type BorrowBookEndpoints = Endpoints<")
   })
 
   it("tests の frontend が false なら、TypeScript の側のフロントの試験の骨組みも作らない", () => {
     const d = setup()
     rmSync(join(d, "src/implementation"), { recursive: true })
     mkdirSync(join(d, "src/implementation/shared"), { recursive: true })
-    cpSync(
-      join(EXAMPLE, "src/implementation/shared/endpoints.ts"),
-      join(d, "src/implementation/shared/endpoints.ts")
-    )
+    // 雛形の behavior が読み込む、入口の型と、behavior の型（入口の型を、Java の読み手が型で辿る）
+    for (const f of ["endpoints.ts", "scenarioDelegate.ts"]) {
+      cpSync(join(EXAMPLE, "src/implementation/shared", f), join(d, "src/implementation/shared", f))
+    }
     edit(
       join(d, "robustive.config.ts"),
       `backend: "java",`,

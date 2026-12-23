@@ -398,7 +398,7 @@ code: {
         throw new Error("NotImplementedYet: application.hello.basics.システムはActorを確認する")
       },
   ```
-- **After the last shell in the object the behavior returns, the skeleton lists where a refused start goes, as comments** (Robustive-ts 1.5.0's `unauthorized`; the `unauthorized:` line is a comment too, because your product's types allow this field only for use cases given the type of the Scenario declaration, so a real field would keep the skeleton from compiling). It lists the scenes some actor kind may start (in some list of the `Scenario` class's `static authorizations`) that go on to a goal along the same edges as the next-scene comments (courses in the order basics, alternatives; scenes in the order they are defined). The candidates are all the goals that scene goes to (in the order they are defined). The tool can't tell which goal is meant for a refusal, so two or more are listed after `// 行き先のゴール（どれか）:` ("goal to go to (one of these)"). Nothing is written when no scene qualifies, there is no `Scenario` class, or its `static authorizations` is missing or can't be read. Nothing is said about an existing behavior. When implementing, uncomment it, pick one goal, and pass the type of the Scenario declaration to the return type.
+- **After the last shell in the object the behavior returns, the skeleton lists where a refused start goes, as comments** (Robustive-ts 1.5.0's `unauthorized`; the `unauthorized:` line is a comment too, because there may be two or more candidate goals and a goal that takes values gets `{ … }`, so a real field would keep the skeleton from compiling). It lists the scenes some actor kind may start (in some list of the `Scenario` class's `static authorizations`) that go on to a goal along the same edges as the next-scene comments (courses in the order basics, alternatives; scenes in the order they are defined). The candidates are all the goals that scene goes to (in the order they are defined). The tool can't tell which goal is meant for a refusal, so two or more are listed after `// 行き先のゴール（どれか）:` ("goal to go to (one of these)"). Nothing is written when no scene qualifies, there is no `Scenario` class, or its `static authorizations` is missing or can't be read. Nothing is said about an existing behavior. When implementing, uncomment it, pick one goal, and add the two imports in the comment (the closing `satisfies UnauthorizedGoals<…>` stops missing or extra keys in the type check; `UnauthorizedGoals` is a type in the base that `init` places).
 
   ```ts
       [B.バックエンドは貸し出しを記録する]: () => {
@@ -407,17 +407,42 @@ code: {
         //   return scenario.just(scenario.goals.サインインしていない場合_フロントエンドはサインインを求める())
         throw new Error("NotImplementedYet: lending.borrowBook.basics.バックエンドは貸し出しを記録する")
       }
-      // 権限で断られたときの行き先（書くときは、注釈を外し、返りの型に、Scenario の宣言の型を渡す）:
+      // 権限で断られたときの行き先（書くときは、注釈を外し、ゴールを 1 つ選び、次の 2 つを読み込む）:
+      //   import type { BorrowBookScenario } from "../../../../domain/usecases/lending/borrowBook"
+      //   import type { UnauthorizedGoals } from "../../scenarioDelegate"
       // unauthorized: {
       //   basics: {
-      //     [B.バックエンドは貸し出しを記録する]: (actor: Actor) =>
+      //     [B.バックエンドは貸し出しを記録する]: () =>
       //       // 行き先のゴール（どれか）:
-      //       scenario.just(scenario.goals.フロントエンドは貸し出しを表示する({ … }))
-      //       scenario.just(scenario.goals.サインインしていない場合_フロントエンドはサインインを求める())
+      //       scenario.goals.フロントエンドは貸し出しを表示する({ … })
+      //       scenario.goals.サインインしていない場合_フロントエンドはサインインを求める()
       //   }
-      // }
+      // } satisfies UnauthorizedGoals<typeof BorrowBookScenario.authorizations, BorrowBookScenes>
   ```
-- Entry points, read-only entry points (GET), and screen calls (`trigger(…)`) are not generated.
+- **The skeleton has shells for the backend endpoints (`endpoints`).** The candidates are the basics and alternatives scenes whose subject is the backend (`バックエンド`/`backend`, and backend subjects added in the config) and that are in some list of the `Scenario` class's `static authorizations`. If there are any, the behavior gets the endpoint type `<Usecase>Endpoints` (the value shapes are derived with `Pick` from the values of the scenes of the same names), an `endpoints` table at the head of the returned object (split by course), and the return type `WithEndpoints<Behavior<Z>, Z, <Usecase>Endpoints>`. An endpoint function takes the unchecked values and no actor (its only job is to check the shape of the values; if the shape is wrong, it throws `InvalidEntryValues`). The marker is `NotImplementedYet: <d>.<u>.endpoints.<course>.<scene>`, which `check` counts as `[pending]: entry of …`. Scenes whose subject is an actor (`サービスは…`) are left out, because the subject doesn't tell which side runs them. With no candidates, neither the type nor the shells are written.
+
+  ```ts
+  const { basics: EB } = R.lending.borrowBook.keys
+
+  /** 入口（バックエンドが外から受けるシーンと、来る値の形） */
+  export type BorrowBookEndpoints = Endpoints<
+    BorrowBookScenes,
+    Pick<BorrowBookScenes["basics"], typeof EB.バックエンドは貸し出しを記録する>
+  >
+  …
+    return (_actor: Actor, _scenario: Scenario<BorrowBookScenes>) => ({
+      endpoints: {
+        basics: {
+          [EB.バックエンドは貸し出しを記録する]: async (_raw) => {
+            // 入口は、来た値の形のチェックだけ（形が悪ければ throw new InvalidEntryValues("<項目>")）
+            // 次のシーン:
+            //   return scenario.just(scenario.basics.バックエンドは貸し出しを記録する())
+            throw new Error("NotImplementedYet: lending.borrowBook.endpoints.basics.バックエンドは貸し出しを記録する")
+          }
+        }
+      },
+  ```
+- Read-only entry points (GET) and screen calls (`trigger(…)`) are not generated.
 - **The tool writes the registries** (see [Registration tables](#registration-tables) below): the use case table and the choreography tables are regenerated every time. The permission table (`USECASE_AUTHORIZATION`) is not touched (since Robustive-ts 1.5.0, who may start a use case is written in the `Scenario` class: see [Who may start a use case](#who-may-start-a-use-case-static-authorizations)).
 - **A use case the frontend doesn't take part in** (only scenes whose subject is `バックエンド`/backend or an actor other than `ユーザ`/user, such as `サービス` or actors added in `subjects`) gets a frontend choreography that only returns the behavior (no `mutation`, no `keys`), and no frontend test skeleton. An existing frontend choreography for it is only reported as existing. If any scene says `システムは…`, the tool can't tell, so it uses the usual form.
 - **Existing files are never rewritten.** If the behavior already exists, the tool prints the shells for scenes that have no key (`[B.X]`, `[A.X]`) in it; if the frontend choreography exists, it prints the `mutation` shells for goals that have no key (`[G.X]`). For a file whose keys it can't read, it says so in one line.

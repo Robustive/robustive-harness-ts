@@ -47,7 +47,9 @@ export function createRemindOverdueLoansBehavior(
     [B.バックエンドは督促を送る]: onBackend,
     [A.延滞が無い場合_バックエンドは確かめた日を記録する]: onBackend,
     endpoints: {
-      [EB.サービスは延滞を確かめる]: async () => onBackend()
+      basics: {
+        [EB.サービスは延滞を確かめる]: async () => onBackend()
+      }
     }
   })
 }

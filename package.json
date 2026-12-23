@@ -55,6 +55,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@robustive/robustive-ts": "^1.5.0",
     "@types/node": "^26.6.11",
     "@types/vscode": "~1.95.0",
     "esbuild": "^0.28.2",

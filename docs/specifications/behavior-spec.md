@@ -1,6 +1,6 @@
 # 振る舞いの試験の骨組み（`<ユースケース>.behavior.spec.ts`）
 
-最終更新: 2026-12-24（R の読み込みが、設定 code.imports に従う（既定は相対の道）ことを書いた）
+最終更新: 2026-12-24（R を設定の usecases のフォルダから読み込むこと、init が置く支えの形（options の backendActor、入口の書き漏れの文）を書いた）
 
 正は [`docs/SPEC.md`](../SPEC.md) の 8.9 節。ここは、骨組みの文の形、支えの約束、道筋の数え方、言う文。根拠は [decisions/037](../decisions/037-behavior-spec.md)。見本にしたのは、Inspector の `hello.spec.ts`（ユースケースを初めのシーンから流し、通ったシーンの並びを確かめる試験）。
 
@@ -43,6 +43,7 @@ export function todo(what: string): never
 
 - **並びの要素**は、シーンの名前（`R.<ドメイン>.<ユースケース>.keys.<コース>.<シーン>` の値。Robustive-ts の `keys`）。コースの名前は、付けない。`path` は、シナリオの順: フロントで通ったシーンに、バックエンドで通ったシーンを、渡した所に差し込み、渡す前後で重なるシーン（渡した先の初めと、戻ってきた終わり）は、1 つにする。入口の印（`endpoints.<名前>`）は、`path` に入れない（`backend` の形は、プロダクトが決めてよい）。
 - 道具が確かめるのは `path` だけ（ユーザーの決定。フロントとバックエンドの分け目は、定義からは分からず、受け渡しの作りで変わる）。`frontend` と `backend` は、人が、側ごとに確かめたいときに使う。
+- **`init` が置く支え**（SPEC 8.10 節。バックエンドが TypeScript のとき）は、この約束の形に、次を足したもの: `options` は `{ backend?: <バックエンドの choreography の表>; backendActor?: <アクター> }`（`backendActor` は、バックエンドが見るアクター。既定は、フロントと同じ。フロントではサインインしているのに、バックエンドではセッションが切れている、などの道筋を流すため。見本のユースケースの、バックエンドの権限の行き先の道筋は、これで流す）。バックエンドが 404（入口に無いシーン）を返して失敗したら、`the backend has no endpoint <d>.<u>.endpoints.<コース>.<シーン> (write it in endpoints of the behavior, and in <Usecase>Endpoints)` と言って投げ直す（もとの誤りは `cause`）。バックエンドの記録の、入口で同じ名前のシーンが 2 度続くもの（来た値と、入口が返したもの）は、1 つにする（`path` は変わらない）。
 - 支えのファイルが無ければ、骨組みは作り、`# Registry` の節のあとでなく、TypeScript の節の終わり（数の行の前）に `[required]: no behavior test support: <道> (export useScenarioRunner and todo; see the README for the form)` と言う（ラベルは、ユーザーの決定。2026-12-18。前は `[config required]`。設定の話でないので、替えた）。骨組みを作らない設定（`code.tests.behavior: false`）なら、支えは見ず、言わない。
 
 ## 3. 骨組みの文
@@ -82,7 +83,7 @@ describe(R.lending.keys.returnBook, () => {
 - 期待の並びは、定義の basics の全部を、書いた順に。終わりは、ゴールが 1 つだけなら、そのゴール（`U.keys.goals.<名前>`）。2 つ以上か、無ければ、置き物 `todo("基本コースのゴール")`（どのゴールかは、定義からは決まらない）。
 - **定義の `@next` から、全部の道筋を書く**（ユーザーの決定。2026-12-17。SPEC 1.5 節、4.7 節）: 骨組みを作るとき、定義だけ（basics の並びと `@next`。behavior は、読まない）から、4 節と同じ数え方で道筋を数え、基本コースのほかの道筋があれば、`describe("Basics")` のあとに、`describe("Alternatives", () => { … })` を書く。中の形（2 段の `describe`、`it` の名前、並び、流し方、期待の並び）は、4 節の「置く所と名前」と同じ。`@next` が 1 つも無い定義では、ほかの道筋が出ないので、`Alternatives` を書かない（今までと同じ骨組み）。
 - **基本コースのゴール**: 定義から数えた道筋に、基本コース（basics の全部を順に通り、ゴールに着く、初めの道筋）があれば、期待の並びの終わりは、そのゴール。無ければ（basics の終わりのシーンに、ゴールへの `@next` が無い）、上の決まり（ゴールが 1 つならそれ、ほかは置き物）。
-- `R` の読み込みの道と、識別子でないシーンの名前の書き方は、behavior の雛形と同じ決まり。上の例は、別名の形（`code.imports: "alias"`）。既定（`"relative"`）は、骨組みの置き場からの相対の道（既定の置き場なら `import { R } from "../../../../domain/usecases"`。[scaffold-typescript.md](scaffold-typescript.md) の 0.1 節）。
+- `R` の読み込みの道と、識別子でないシーンの名前の書き方は、behavior の雛形と同じ決まり。上の例は、別名の形（`code.imports: "alias"`）。既定（`"relative"`）は、骨組みの置き場からの相対の道（`R` は、設定の `usecases` のフォルダの `index.ts`。既定の置き場なら `import { R } from "../../../../domain/usecases"`。[scaffold-typescript.md](scaffold-typescript.md) の 0.1 節）。
 - 作った直後は、**赤**（ユーザーの決定）: 置き物が投げ、behavior のガワも投げる。値を埋め、実装すると、通る。
 - 決まった 1 つの形で出す（D-5）。使わない読み込みを、書かない。`any` を、書かない。
 

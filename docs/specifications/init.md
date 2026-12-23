@@ -1,6 +1,6 @@
 # `init`（robustive 駆動開発を始める）
 
-最終更新: 2026-12-24（段 2 で決めた細かい所、言語をはっきり書く行、2 つの言葉のずれを見る試験）
+最終更新: 2026-12-24（段 3: 土台の細かい所、見本のユースケース、バックエンドの口の応答）
 
 正は [SPEC](../SPEC.md) の 8.10 節。ここは、引数、手順、置くファイルの形、言う文の細かい所（案）。決定と食い違ったら SPEC が正。
 
@@ -38,7 +38,7 @@ robustive init [--lang ja|en] [--backend typescript|java] [--base-package <Java 
    - `dependencies` に `"@robustive/robustive-ts": "^1.5.0"`（道具が確かめている版の範囲。道具の中の定数）。
    - `devDependencies` に `"typescript": "^5.9.0"`。
    - `devDependencies` に `"vitest": "^5.1.0"`。
-   - `scripts.test` が無いか、`npm init` の置き物（`echo \"Error: no test specified\" && exit 1`）なら、`"vitest run"` にする。ほかの中身なら、触らない。`scripts` が無ければ作る。足すときは、`scripts` の鍵を、名前の順に並べ直す。
+   - `scripts.test` が無いか、`npm init` の置き物（`echo \"Error: no test specified\" && exit 1`）なら、`"vitest run --passWithNoTests"` にする（見本を置かない `init` の直後は、試験が 1 つも無い。そこで落とさない）。ほかの中身なら、触らない。`scripts` が無ければ作る。足すときは、`scripts` の鍵を、名前の順に並べ直す。
    - 書くときは、足した欄の鍵を名前の順に並べ直し、ファイル全体を、元の字下げ（頭の字下げの幅を見る。分からなければ 2 つの空白）と、終わりの改行 1 つで書く。ほかの欄の順と中身は、変えない。JSON として読めなければ、書かずに 2。
 2. **`tsconfig.json`**: 無ければ、小さいものを作る（4 節）。あれば、触らない。
 3. **`robustive.config.ts`**: 無ければ作る（5 節）。あれば、触らない（バックエンドは、その設定から読む）。
@@ -103,17 +103,28 @@ export default defineConfig({
 | `src/domain/usecases/requirements.generated.ts` と、フロント・バックエンドの `choreographies.generated.ts` | 空の登録の表（`scaffold` が 0 個のときに作る文と、1 バイトも同じ。あとは `scaffold` が作り直す） |
 | `src/implementation/shared/scenarioDelegate.ts` | behavior を Robustive-ts の delegate につなぐ（`Behavior`、`Scenario`、`Choreography`、`Mutation`） |
 | `src/implementation/shared/handOverToBackend.ts` | フロントからバックエンドへの口の型（`BackendPort`）と、`notImplemented` |
-| `src/implementation/shared/endpoints.ts` | 入口の型（バックエンドが受けるシーンの絞り。形は、段 3 で決める） |
+| `src/implementation/shared/endpoints.ts` | バックエンドの入口の型（`Endpoints`、`WithEndpoints`）と、形の悪い値を断る `InvalidEntryValues`（SPEC 8.6 節） |
 | `src/implementation/frontend-shared/choreographies/context.ts` | フロントの choreography が受けるもの |
 | `src/implementation/frontend-shared/handOverToBackend.ts`、`service.ts` | 口の実装と、フロントの `trigger` |
 | `src/implementation/backend/usecaseApi.ts`、`dependencies.ts` | 要求を流す口と、バックエンドの依存の組み立て（バックエンドが TypeScript のときだけ） |
 | `src/implementation/test/support/scenario.ts` | 振る舞いの試験の支え（バックエンドが TypeScript のときだけ） |
 
-ユースケースが 0 個でも、型の検査が通ること（道具の試験で、本物の Robustive-ts に当てて確かめる）。
+ユースケースが 0 個でも、型の検査が通ること（道具の試験 `test/initBase.test.ts` で、本物の Robustive-ts に当てて確かめる。`init` の作る `tsconfig.json` と、Vite のスケルトンに近い厳しい設定の両方）。
+
+- 文は、道具の中に持つ（`src/core/initBase/`。言語・バックエンド・置き場を受ける純粋な関数）。空の登録の表は、`scaffold` の表を作る関数を呼んで作る（文は 1 か所）。
+- 置き場のうち、設定で変わるのは、`usecases`（`index.ts`、`directive.ts`、表）、2 つの choreography の表、試験の支え。ほかは、既定の置き場に固定。土台どうしの読み込みは、実際の道から計算した相対の道。
+- `backend/dependencies.ts` は、依存の無いユースケースを書かなくても、型が通る（雛形のままのユースケースは、書かずに済む。依存の項目を足したユースケースだけ、書き忘れると、型の検査が止める）。
+- 試験の支えは、`run(usecase, actor, options?)` の `options.backendActor` で、バックエンドの側のアクターを、フロントと別にできる（権限で断られる道筋を、試験で流すため）。
+- バックエンドの口の応答: 入口のシーンは 200。入口でないシーン（フロントのシーン、流れの途中のシーン、goals、コースの違う入口）は、だれが送っても 404。形の悪い値は 400。行き先の無い断りは 401。
+- `init` が登録の表を置くので、そのあと、定義を置いただけで `scaffold` を流さないと、`check` が「登録の表が古い」で 1 になる（定義を足したら `scaffold`、の流れどおり）。
 
 ## 7. 見本のユースケース
 
-段 3 で決める。
+題材は、メモを足す（`notes.addNote`。英語のときは、シーンの名前も英語: `userWritesNote`、`backendRecordsNote`、`tooLong_backendTruncatesNote`、`frontendShowsAddedNote`、`notSignedIn_frontendAsksToSignIn`）。基本コース、代替コース、ゴール 2 つ、権限（サインインした人だけ）を含み、フロントとバックエンドの両方を通る。
+
+- 置くのは、定義、埋めた behavior（入口つき）、2 つの choreography、振る舞いの試験、見本を載せた登録の表。`init --example` → 入れる → 試験が通り、`check` が 0 になる。`init` のあと `scaffold` を流すと、全部 `[exists]`。
+- 図は、置かない（`visualize` が作る）。
+- バックエンドが Java のときは、定義、behavior（入口の型つき）、フロントの choreography まで（`scaffold` が、Java を作れる形）。
 
 ## 8. `CLAUDE.md` の節
 
@@ -149,11 +160,13 @@ export default defineConfig({
 [gen]: tsconfig.json
 [gen]: robustive.config.ts
 [gen]: src/domain/usecases/
+[gen]: src/domain/actors/index.ts
+…（土台のファイルを、1 つ 1 行。見本を置くときは、合わせて 25 行ほど）
 [gen]: .claude/rules/robustive-typescript.md
 [gen]: .claude/skills/robustive/SKILL.md
 [rewrite]: CLAUDE.md
 
-[gen] 5, [rewrite] 2, [exists] 0
+[gen] 20, [rewrite] 2, [exists] 0
 [INFO]: Run "yarn install" to install the added dependencies
 ```
 

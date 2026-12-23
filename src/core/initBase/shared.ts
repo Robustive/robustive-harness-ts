@@ -1,0 +1,531 @@
+import { BASE_FILES, from, type InitBaseOptions, pick, text, usecasesFiles } from "./common.js"
+
+/**
+ * 土台: behavior を Robustive-ts の delegate につなぐ所（`shared/scenarioDelegate.ts`。init.md の 6 節）。
+ * `unauthorized` の表の型（`UnauthorizedGoals`）は、prototype-boilerplate の形（鍵は、サインインした人が始められるシーン）
+ */
+export function scenarioDelegateText({ language: l, paths }: InitBaseOptions): string {
+  const self = BASE_FILES.scenarioDelegate
+  const u = usecasesFiles(paths)
+  return text([
+    `import { type Actor, isNobody } from ${from(self, BASE_FILES.actors)}`,
+    `import type {`,
+    `  Directive as DirectiveOf,`,
+    `  DomainKeys,`,
+    `  Scenes as ScenesOf,`,
+    `  UsecaseKeys`,
+    `} from ${from(self, u.index)}`,
+    `import type { ResponseDirective } from ${from(self, u.directive)}`,
+    `import {`,
+    `  type Context as ContextOrg,`,
+    `  type Courses,`,
+    `  type DomainRequirements,`,
+    `  type IActor,`,
+    `  type InteractResult,`,
+    `  type IScenarioDelegate,`,
+    `  InteractResultType,`,
+    `  type NOCARE,`,
+    `  type Scenario as ScenarioOrg,`,
+    `  type Scenes`,
+    `} from "@robustive/robustive-ts"`,
+    ``,
+    `/*`,
+    pick(
+      l,
+      ` * シナリオを流す所（フロントとバックエンドで共通）。behavior（シーンごとの処理の表）を、Robustive-ts の delegate につなぐ`,
+      ` * Runs scenarios (shared by the frontend and the backend). Connects a behavior (the handlers per scene) to a Robustive-ts`
+    ),
+    ...(l === "ja" ? [] : [` * delegate`]),
+    ` */`,
+    ``,
+    `export type Context<Z extends Scenes> = ContextOrg<Z, ResponseDirective>`,
+    `export type Scenario<Z extends Scenes> = ScenarioOrg<Z, ResponseDirective>`,
+    ``,
+    `type IsEmpty<T> = keyof T extends never ? true : false`,
+    ``,
+    pick(
+      l,
+      `/** コースが空（\`empty\`）のときの、文字の添字を落とす */`,
+      `/** Drops the string index of an empty course (\`empty\`) */`
+    ),
+    `type SceneName<S> = string extends S ? never : S`,
+    ``,
+    `type SceneAction<Z extends Scenes, V, Directive> =`,
+    `  IsEmpty<V> extends true`,
+    `    ? () => Promise<ContextOrg<Z, Directive>>`,
+    `    : (values: V) => Promise<ContextOrg<Z, Directive>>`,
+    ``,
+    pick(
+      l,
+      `/** 委譲が引く、権限で断られたときの行き先の表の形（コースごと。鍵はシーンの名前。値は、ゴールを返す関数） */`,
+      `/** The table of where a refused start goes, as the delegate reads it (per course; keys are scene names; values return a goal) */`
+    ),
+    `export type UnauthorizedTable<Z extends Scenes, Directive = ResponseDirective> = {`,
+    `  readonly basics?: Readonly<Partial<Record<string, () => ContextOrg<Z, Directive>>>>`,
+    `  readonly alternatives?: Readonly<Partial<Record<string, () => ContextOrg<Z, Directive>>>>`,
+    `}`,
+    ``,
+    pick(
+      l,
+      `/** \`static authorizations\` の型 T で、サインインした人（\`authenticatedUser\`）が、コース C で始められるシーンの名前 */`,
+      `/** In the \`static authorizations\` type T, the scenes a signed-in user (\`authenticatedUser\`) may start in course C */`
+    ),
+    `type AuthenticatedEntries<T, C extends "basics" | "alternatives"> = T extends {`,
+    `  readonly authenticatedUser: { readonly [P in C]: readonly (infer N)[] }`,
+    `}`,
+    `  ? N`,
+    `  : never`,
+    ``,
+    `/**`,
+    pick(
+      l,
+      ` * behavior が書く、行き先の表の形。鍵は、サインインした人が始められるシーンの、ちょうど全部（多くても、少なくても、型の`,
+      ` * The form of the table a behavior writes. The keys are exactly the scenes a signed-in user may start (more or fewer is a`
+    ),
+    pick(
+      l,
+      ` * 誤り）。\`unauthorized: { … } satisfies UnauthorizedGoals<typeof XxxScenario.authorizations, XxxScenes>\` で書く。`,
+      ` * type error). Write \`unauthorized: { … } satisfies UnauthorizedGoals<typeof XxxScenario.authorizations, XxxScenes>\`.`
+    ),
+    pick(
+      l,
+      ` * 値は、ゴールを返すだけの関数（\`() => scenario.goals.<ゴール>()\`）。使うのは、だれでもない人が断られたときだけ。応答の`,
+      ` * Each value just returns a goal (\`() => scenario.goals.<goal>()\`). It is used only when someone not signed in is refused.`
+    ),
+    pick(
+      l,
+      ` * 番号（401）は、バックエンドの口が決める`,
+      ` * The backend API decides the status code (401)`
+    ),
+    ` */`,
+    `export type UnauthorizedGoals<T, Z extends Scenes, Directive = ResponseDirective> = {`,
+    `  readonly [C in "basics" | "alternatives" as [AuthenticatedEntries<T, C>] extends [never]`,
+    `    ? never`,
+    `    : C]: {`,
+    `    readonly [S in AuthenticatedEntries<T, C> & string]: () => ContextOrg<Z, Directive>`,
+    `  }`,
+    `} & {`,
+    pick(
+      l,
+      `  // サインインした人が始めるシーンの無いコースは、書けない（鍵の無い物には、余る項目の誤りが出ないので、never で塞ぐ）`,
+      `  // A course with no scene a signed-in user starts can't be written (an object with no keys reports no excess property)`
+    ),
+    `  readonly [C in "basics" | "alternatives" as [AuthenticatedEntries<T, C>] extends [never]`,
+    `    ? C`,
+    `    : never]?: never`,
+    `}`,
+    ``,
+    pick(
+      l,
+      `/** basics と alternatives の、全部のシーンの処理（書き漏れは、型の検査で止まる） */`,
+      `/** The handlers of every basics and alternatives scene (a missing one stops the type check) */`
+    ),
+    `export type Behavior<Z extends Scenes, Directive = ResponseDirective> = {`,
+    `  [S in keyof Z["basics"] as SceneName<S>]: SceneAction<Z, Z["basics"][S], Directive>`,
+    `} & {`,
+    `  [S in keyof Z["alternatives"] as SceneName<S>]: SceneAction<Z, Z["alternatives"][S], Directive>`,
+    `} & {`,
+    `  readonly unauthorized?: UnauthorizedTable<Z, Directive>`,
+    `}`,
+    ``,
+    `type Mutator<V> = IsEmpty<V> extends true ? () => void : (values: V) => void`,
+    ``,
+    pick(
+      l,
+      `/** goals のシーンごとの、状態を変える処理（フロント） */`,
+      `/** The handlers that change the state, per goals scene (frontend) */`
+    ),
+    `export type Mutation<Z extends Scenes> = {`,
+    `  [S in keyof Z["goals"] as SceneName<S>]: Mutator<Z["goals"][S]>`,
+    `}`,
+    ``,
+    pick(
+      l,
+      `/** ユースケース 1 つの、behavior と、goals の処理の組 */`,
+      `/** One use case's behavior and goals handlers */`
+    ),
+    `export type Choreography<`,
+    `  D extends DomainKeys,`,
+    `  U extends UsecaseKeys<D>,`,
+    `  Z extends ScenesOf<D, U>,`,
+    `  V extends DirectiveOf<D, U>`,
+    `> = {`,
+    `  behavior: (actor: Actor, scenario: ScenarioOrg<Z, V>) => Behavior<Z, V>`,
+    `  mutation?: (actor: Actor) => Mutation<Z>`,
+    `  rewind?: (error: Error) => void`,
+    `}`,
+    ``,
+    pick(
+      l,
+      `/** 項目が、その物そのものにあるか（\`constructor\` などを、プロトタイプから拾わない） */`,
+      `/** Whether the object itself has the key (\`constructor\` and the like are not picked up from the prototype) */`
+    ),
+    `const hasOwn = (target: object, key: string): boolean =>`,
+    `  Object.prototype.hasOwnProperty.call(target, key)`,
+    ``,
+    `export class ScenarioDelegate<`,
+    `  D extends DomainKeys,`,
+    `  U extends UsecaseKeys<D>,`,
+    `  Z extends ScenesOf<D, U>,`,
+    `  V extends DirectiveOf<D, U>`,
+    `> implements IScenarioDelegate<Z, V> {`,
+    `  protected readonly choreography: Choreography<D, U, Z, V>`,
+    ``,
+    `  constructor(choreography: Choreography<D, U, Z, V>) {`,
+    `    this.choreography = choreography`,
+    `  }`,
+    ``,
+    `  next<A extends IActor<NOCARE>>(`,
+    `    to: ContextOrg<Z, V>,`,
+    `    actor: A,`,
+    `    scenario: ScenarioOrg<Z, V>`,
+    `  ): Promise<ContextOrg<Z, V>> {`,
+    `    const { scene, course: _course, directive: _directive, ...values } = to`,
+    `    const behavior = this.choreography.behavior(actor as unknown as Actor, scenario) as Record<`,
+    `      string,`,
+    `      unknown`,
+    `    >`,
+    `    const action = hasOwn(behavior, String(scene)) ? behavior[String(scene)] : undefined`,
+    `    if (typeof action !== "function") {`,
+    `      return Promise.reject(`,
+    `        new Error(\`no behavior for \${scenario.domain}.\${scenario.usecase}.\${String(scene)}\`)`,
+    `      )`,
+    `    }`,
+    `    return (action as (values: NOCARE) => Promise<ContextOrg<Z, V>>)(values)`,
+    `  }`,
+    ``,
+    `  unauthorized<A extends IActor<NOCARE>, S extends ScenarioOrg<Z, V>>(`,
+    `    actor: A,`,
+    `    course: Courses,`,
+    `    scene: string,`,
+    `    scenario: S`,
+    `  ): Promise<ContextOrg<Z, V>> | undefined {`,
+    pick(
+      l,
+      `    // ゴールで終えるのは、だれでもない人が断られたときだけ（ほかの種別は undefined。ライブラリが断りで reject する）`,
+      `    // End with a goal only when someone not signed in is refused (other kinds: undefined, and the library rejects)`
+    ),
+    `    if (!isNobody(actor as unknown as Actor)) return undefined`,
+    `    const table = this.choreography.behavior(actor as unknown as Actor, scenario).unauthorized`,
+    `    const byCourse = course === "basics" || course === "alternatives" ? table?.[course] : undefined`,
+    `    const goal = byCourse !== undefined && hasOwn(byCourse, scene) ? byCourse[scene] : undefined`,
+    `    return typeof goal === "function" ? scenario.just(goal()) : undefined`,
+    `  }`,
+    ``,
+    `  complete<`,
+    `    A extends IActor<NOCARE>,`,
+    `    R extends DomainRequirements,`,
+    `    RD extends keyof R,`,
+    `    RU extends keyof R[RD]`,
+    `  >(withResult: InteractResult<R, RD, RU, A, Z, V>): void {`,
+    `    if (withResult.type === InteractResultType.success) {`,
+    `      const { scene, course: _course, directive: _directive, ...values } =`,
+    `        withResult.lastSceneContext`,
+    `      const mutation = this.choreography.mutation?.(withResult.actor as unknown as Actor) as`,
+    `        | Record<string, ((values: NOCARE) => void) | undefined>`,
+    `        | undefined`,
+    `      mutation?.[String(scene)]?.(values)`,
+    `    } else {`,
+    `      this.choreography.rewind?.(withResult.error)`,
+    `    }`,
+    `  }`,
+    `}`
+  ])
+}
+
+/** 土台: フロントからバックエンドへの口の型と、`notImplemented`（`shared/handOverToBackend.ts`。init.md の 6 節） */
+export function sharedHandOverText({ language: l }: InitBaseOptions): string {
+  const self = BASE_FILES.sharedHandOver
+  return text([
+    `import type { Scenes } from "@robustive/robustive-ts"`,
+    `import type { Context, Scenario } from ${from(self, BASE_FILES.scenarioDelegate)}`,
+    ``,
+    pick(
+      l,
+      `/** フロントからバックエンドへ渡す要求（入口のシーンと、その値） */`,
+      `/** A request from the frontend to the backend (the endpoint scene and its values) */`
+    ),
+    `export type UsecaseRequest = {`,
+    `  readonly domain: string`,
+    `  readonly usecase: string`,
+    `  readonly course: string`,
+    `  readonly scene: string`,
+    `  readonly values: Readonly<Record<string, unknown>>`,
+    pick(
+      l,
+      `  /** シナリオの id（フロントとバックエンドの記録を結ぶ） */`,
+      `  /** The scenario id (ties the frontend and backend records together) */`
+    ),
+    `  readonly id: string`,
+    `}`,
+    ``,
+    pick(
+      l,
+      `/** バックエンドの応答（本文は、ゴールのコンテキストか、誤りの形） */`,
+      `/** A backend response (the body is a goal context, or an error) */`
+    ),
+    `export type UsecaseResponse = { readonly status: number; readonly body: unknown }`,
+    ``,
+    `/**`,
+    pick(
+      l,
+      ` * フロントからバックエンドへ届ける口。届け方（HTTP、試験の中の直のつなぎ）は、プロダクトが決める。`,
+      ` * The port from the frontend to the backend. The product decides how it is delivered (HTTP, a direct call in tests).`
+    ),
+    pick(
+      l,
+      ` * アクターは渡さない（バックエンドが、要求から決める）`,
+      ` * The actor is not sent (the backend decides it from the request)`
+    ),
+    ` */`,
+    `export type BackendPort = (request: UsecaseRequest) => Promise<UsecaseResponse>`,
+    ``,
+    `/**`,
+    pick(
+      l,
+      ` * behavior が、入口のシーンを、バックエンドへ渡す口の型（\`frontend.handOverToBackend(scenario.basics.<シーン>({ … }), scenario)\`）。`,
+      ` * The port a behavior uses to hand an endpoint scene to the backend (\`frontend.handOverToBackend(scenario.basics.<scene>({ … }), scenario)\`).`
+    ),
+    pick(
+      l,
+      ` * 受けるのは、入口の型 E の名前のシーンだけ（入口でないシーンとゴールは、型の検査で止まる）。`,
+      ` * It takes only the scenes named in the endpoint type E (other scenes and goals stop the type check).`
+    ),
+    pick(
+      l,
+      ` * バックエンドが返したゴールで、フロントのシナリオを続ける`,
+      ` * The frontend scenario goes on with the goal the backend returns`
+    ),
+    ` */`,
+    `export type HandOverToBackend<Z extends Scenes, E> = (`,
+    `  entry: Extract<Context<Z>, { readonly scene: keyof E }>,`,
+    `  scenario: Scenario<Z>`,
+    `) => Promise<Context<Z>>`,
+    ``,
+    pick(
+      l,
+      `/** 本文がゴールでない応答（\`status\` は、応答の状態の番号） */`,
+      `/** A response whose body is not a goal (\`status\` is the response status code) */`
+    ),
+    `export class UsecaseApiError extends Error {`,
+    `  override readonly name = "UsecaseApiError"`,
+    `  readonly status: number`,
+    ``,
+    `  constructor(status: number) {`,
+    `    super(\`the backend answered without a goal (status \${status})\`)`,
+    `    this.status = status`,
+    `  }`,
+    `}`,
+    ``,
+    `/**`,
+    pick(
+      l,
+      ` * この側では使わない依存（バックエンドでの \`frontend\`、フロントでの \`backend\`）。触ると、何でも返し、呼ぶと投げる`,
+      ` * Dependencies not used on this side (\`frontend\` on the backend, \`backend\` on the frontend). Reading returns anything;`
+    ),
+    ...(l === "ja" ? [] : [` * calling throws`]),
+    ` */`,
+    `export function notImplemented<T extends object>(): T {`,
+    `  const proxy = (path: string): T =>`,
+    `    new Proxy(() => {}, {`,
+    `      get(_target, prop) {`,
+    `        if (prop === "then") return undefined`,
+    `        return proxy(path === "" ? String(prop) : \`\${path}.\${String(prop)}\`)`,
+    `      },`,
+    `      apply() {`,
+    `        throw new Error(\`not available on this side: \${path}\`)`,
+    `      }`,
+    `    }) as T`,
+    `  return proxy("")`,
+    `}`
+  ])
+}
+
+/** 土台: 入口の型（`shared/endpoints.ts`。init.md の 6 節。SPEC 8.6 節の、入口の形） */
+export function endpointsText({ language: l }: InitBaseOptions): string {
+  const self = BASE_FILES.endpoints
+  return text([
+    `import type { Scenes } from "@robustive/robustive-ts"`,
+    `import type { Context } from ${from(self, BASE_FILES.scenarioDelegate)}`,
+    ``,
+    `/*`,
+    ...(l === "ja"
+      ? [
+          ` * 入口（\`endpoints\`）。バックエンドの口が、外から受けるシーンを、behavior が書いた入口だけに絞る。`,
+          ` * 口は、最初の 1 歩だけ、シーンの処理ではなく、\`endpoints\` の、同じコースの表の、同じ名前の関数を、確かめる前の値で呼ぶ。`,
+          ` * 入口は、来た値の形だけを確かめて、同じ名前のシーンへ進む（データを読まない、書かない、アクターを見ない）。`,
+          ` * 形が悪ければ、\`InvalidEntryValues\` を投げる（口は 400）。名義と権限は、同じ名前のシーンの処理が確かめる。`,
+          ` * 入口に無いシーンは、だれが送っても、無いシーン（口は 404）`
+        ]
+      : [
+          ` * Endpoints (\`endpoints\`). The backend API accepts from outside only the scenes a behavior lists as endpoints.`,
+          ` * For the first step only, the API calls the function of the same name in the same course of \`endpoints\`, with the`,
+          ` * unchecked values, instead of the scene handler. An endpoint only checks the shape of the values and goes on to the`,
+          ` * scene of the same name (it reads no data, writes nothing, and does not look at the actor). If the shape is wrong, it`,
+          ` * throws \`InvalidEntryValues\` (the API answers 400). The handler of that scene checks identity and permissions.`,
+          ` * A scene that is not an endpoint is not found, whoever sends it (the API answers 404)`
+        ]),
+    ` */`,
+    ``,
+    pick(l, `/** 入口になれるコース */`, `/** The courses an endpoint can be in */`),
+    `export type EntryCourse = "basics" | "alternatives"`,
+    ``,
+    pick(
+      l,
+      `/** コース C のシーンの名前（シーンの無いコース \`empty\` には、名前が無い） */`,
+      `/** The scene names of course C (an empty course has none) */`
+    ),
+    `type SceneNamesIn<Z extends Scenes, C extends EntryCourse> = string extends keyof Z[C]`,
+    `  ? never`,
+    `  : Extract<keyof Z[C], string>`,
+    ``,
+    pick(
+      l,
+      `/** 入口になれる名前（basics と alternatives のシーンの名前） */`,
+      `/** The names that can be endpoints (the basics and alternatives scenes) */`
+    ),
+    `export type EntryNames<Z extends Scenes> =`,
+    `  | SceneNamesIn<Z, "basics">`,
+    `  | SceneNamesIn<Z, "alternatives">`,
+    ``,
+    `/**`,
+    pick(
+      l,
+      ` * 入口の型（入口のシーンの名前 → 外から来る値の形）。値の形は、同じ名前のシーンの値の型から導く`,
+      ` * The endpoint type (endpoint scene name → the shape of the values from outside). Derive the shapes from the values of`
+    ),
+    pick(
+      l,
+      ` * （\`Pick<XxxScenes["basics"], typeof EB.<シーン>>\`）。シーンに無い名前は、値が \`never\` になり、書けない。`,
+      ` * the scenes of the same names (\`Pick<XxxScenes["basics"], typeof EB.<scene>>\`). A name that is not a scene can't be written.`
+    ),
+    pick(
+      l,
+      ` * 名前は \`<ユースケース（頭を大文字）>Endpoints\`（robustive-harness-ts が、この名前と、\`WithEndpoints\` の 3 つめの型引数で読む）`,
+      ` * Name it \`<UseCase>Endpoints\` (robustive-harness-ts reads this name and the third type argument of \`WithEndpoints\`)`
+    ),
+    ` */`,
+    `export type Endpoints<`,
+    `  Z extends Scenes,`,
+    `  E extends { [K in keyof E]: K extends EntryNames<Z> ? object : never }`,
+    `> = E`,
+    ``,
+    pick(
+      l,
+      `/** 確かめる前の値（項目の名前は、入口の型のとおり。値は、まだ信頼しない） */`,
+      `/** The unchecked values (the field names follow the endpoint type; the values are not trusted yet) */`
+    ),
+    `export type RawOf<V> = { readonly [K in keyof V]?: unknown }`,
+    ``,
+    pick(
+      l,
+      `/** 入口の型 E の名前のうち、コース C にあるもの */`,
+      `/** The names in the endpoint type E that are in course C */`
+    ),
+    `type EntryNamesIn<Z extends Scenes, E, C extends EntryCourse> = string extends keyof Z[C]`,
+    `  ? never`,
+    `  : Extract<keyof E, keyof Z[C]>`,
+    ``,
+    pick(l, `/** 1 つのコースの、入口の関数の表 */`, `/** The endpoint functions of one course */`),
+    `type CourseHandlers<Z extends Scenes, E, C extends EntryCourse> = {`,
+    `  readonly [K in EntryNamesIn<Z, E, C>]: (raw: RawOf<E[K]>) => Promise<Context<Z>>`,
+    `}`,
+    ``,
+    pick(
+      l,
+      `/** 入口の関数の表（コースごと。入口の無いコースは、書かない） */`,
+      `/** The endpoint functions per course (a course with no endpoint is not written) */`
+    ),
+    `export type EndpointHandlers<Z extends Scenes, E> = {`,
+    `  readonly [C in EntryCourse as [EntryNamesIn<Z, E, C>] extends [never]`,
+    `    ? never`,
+    `    : C]: CourseHandlers<Z, E, C>`,
+    `}`,
+    ``,
+    pick(
+      l,
+      `/** \`endpoints\` を持つ behavior（\`create…Behavior\` の返り値の型。書き漏れと、余りは、型の検査で止まる） */`,
+      `/** A behavior with \`endpoints\` (the return type of \`create…Behavior\`; a missing or extra one stops the type check) */`
+    ),
+    `export type WithEndpoints<B, Z extends Scenes, E> = B & {`,
+    `  readonly endpoints: EndpointHandlers<Z, E>`,
+    `}`,
+    ``,
+    pick(
+      l,
+      `/** 入力の無い入口: 値を読まずに進む（\`[EB.<シーン>]: noInput(() => scenario.just(scenario.basics.<シーン>()))\`） */`,
+      `/** An endpoint with no input: goes on without reading values (\`[EB.<scene>]: noInput(() => scenario.just(scenario.basics.<scene>()))\`) */`
+    ),
+    `export function noInput<C>(next: () => Promise<C>): (raw: unknown) => Promise<C> {`,
+    `  return () => next()`,
+    `}`,
+    ``,
+    pick(
+      l,
+      `/** 入口が、来た値の形を断った（口は 400。\`what\` は、どの項目か） */`,
+      `/** An endpoint refused the shape of the values (the API answers 400; \`what\` names the field) */`
+    ),
+    `export class InvalidEntryValues extends Error {`,
+    `  override readonly name = "InvalidEntryValues"`,
+    `  readonly what: string`,
+    ``,
+    `  constructor(what: string) {`,
+    `    super(\`invalid entry values: \${what}\`)`,
+    `    this.what = what`,
+    `  }`,
+    `}`,
+    ``,
+    pick(
+      l,
+      `/** 入口に無いシーンを、外から始めようとした（口は 404） */`,
+      `/** Someone tried to start, from outside, a scene that is not an endpoint (the API answers 404) */`
+    ),
+    `export class EndpointNotFound extends Error {`,
+    `  override readonly name = "EndpointNotFound"`,
+    `  readonly path: string`,
+    ``,
+    pick(
+      l,
+      `  /** path は \`<ドメイン>.<ユースケース>.endpoints.<コース>.<シーン>\` */`,
+      `  /** path is \`<domain>.<usecase>.endpoints.<course>.<scene>\` */`
+    ),
+    `  constructor(path: string) {`,
+    `    super(\`no endpoint: \${path}\`)`,
+    `    this.path = path`,
+    `  }`,
+    `}`,
+    ``,
+    `const hasOwn = (target: object, key: string): boolean =>`,
+    `  Object.prototype.hasOwnProperty.call(target, key)`,
+    ``,
+    pick(
+      l,
+      `/** behavior の \`endpoints\` から、コースと名前で、入口の関数を引く（無ければ undefined） */`,
+      `/** Looks up an endpoint function in a behavior's \`endpoints\` by course and name (undefined if there is none) */`
+    ),
+    `export function endpointOf(`,
+    `  behavior: object,`,
+    `  course: string,`,
+    `  scene: string`,
+    `): ((raw: Readonly<Record<string, unknown>>) => Promise<unknown>) | undefined {`,
+    `  if (!hasOwn(behavior, "endpoints")) return undefined`,
+    `  const endpoints: unknown = Reflect.get(behavior, "endpoints")`,
+    `  if (typeof endpoints !== "object" || endpoints === null || !hasOwn(endpoints, course)) {`,
+    `    return undefined`,
+    `  }`,
+    `  const table: unknown = Reflect.get(endpoints, course)`,
+    `  if (typeof table !== "object" || table === null || !hasOwn(table, scene)) return undefined`,
+    `  const endpoint: unknown = Reflect.get(table, scene)`,
+    `  return typeof endpoint === "function"`,
+    `    ? (endpoint as (raw: Readonly<Record<string, unknown>>) => Promise<unknown>)`,
+    `    : undefined`,
+    `}`
+  ])
+}
+
+/** 土台のうち、フロントとバックエンドで共通のファイル */
+export const sharedFiles = (o: InitBaseOptions) => [
+  { path: BASE_FILES.scenarioDelegate, text: scenarioDelegateText(o) },
+  { path: BASE_FILES.sharedHandOver, text: sharedHandOverText(o) },
+  { path: BASE_FILES.endpoints, text: endpointsText(o) }
+]

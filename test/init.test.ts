@@ -104,7 +104,46 @@ const ORDER_SCENES = `export const OrderScenes = {
   goals: { フロントエンドは出す: empty }
 } satisfies Scenes
 export type OrderScenes = typeof OrderScenes
+export class OrderScenario extends Scenario<OrderScenes, ResponseDirective> {
+  static readonly scenes = OrderScenes
+  static readonly authorizations = {
+    authenticatedUser: { basics: ["ユーザは押す", "バックエンドは確かめる"] }
+  }
+}
 `
+
+/**
+ * init のあと、定義を 1 つ置き、scaffold を流す（init の置いた登録の表があるので、check は、表の古さを見る。scaffold が
+ * 作り直す）
+ */
+function addOrder(d: string): void {
+  write(join(d, "src/domain/usecases/shop/order.ts"), ORDER_SCENES)
+  expect(runIn(d, ["scaffold"]).code).toBe(0)
+}
+
+/** init が置く土台のファイル（init.md の 6 節の表の順。バックエンドが TypeScript のとき） */
+const BASE_FILES_TS = [
+  "src/domain/actors/index.ts",
+  "src/domain/usecases/index.ts",
+  "src/domain/usecases/directive.ts",
+  "src/domain/usecases/requirements.generated.ts",
+  "src/implementation/frontend-shared/choreographies.generated.ts",
+  "src/implementation/backend/choreographies.generated.ts",
+  "src/implementation/shared/scenarioDelegate.ts",
+  "src/implementation/shared/handOverToBackend.ts",
+  "src/implementation/shared/endpoints.ts",
+  "src/implementation/frontend-shared/choreographies/context.ts",
+  "src/implementation/frontend-shared/handOverToBackend.ts",
+  "src/implementation/frontend-shared/service.ts",
+  "src/implementation/backend/usecaseApi.ts",
+  "src/implementation/backend/dependencies.ts",
+  "src/implementation/test/support/scenario.ts"
+]
+
+/** バックエンドが Java のときの土台（バックエンドの表、口、依存の組み立て、試験の支えを置かない） */
+const BASE_FILES_JAVA = BASE_FILES_TS.filter(
+  (p) => !p.startsWith("src/implementation/backend/") && !p.includes("/test/")
+)
 
 const NPM_PACKAGE = `{
   "name": "app",
@@ -132,10 +171,11 @@ describe("init: まっさらの形（package.json だけ。init.md の 3 節、1
         `[gen]: ${shown(d, "tsconfig.json")}`,
         `[gen]: ${shown(d, "robustive.config.ts")}`,
         `[gen]: ${shown(d, "src/domain/usecases")}/`,
+        ...BASE_FILES_TS.map((p) => `[gen]: ${shown(d, p)}`),
         `[gen]: ${shown(d, `.claude/rules/${RULES_FILE}`)}`,
         `[gen]: ${shown(d, "CLAUDE.md")}`,
         "",
-        "[gen] 5, [rewrite] 1, [exists] 0",
+        "[gen] 20, [rewrite] 1, [exists] 0",
         '[INFO]: Run "npm install" to install the added dependencies',
         ""
       ].join("\n")
@@ -269,6 +309,10 @@ export default defineConfig({
         implementationGenerated: "ig",
         implementationMain: "im"
       },
+      actors: "src/domain/actors/index.ts",
+      endpoints: "src/implementation/shared/endpoints.ts",
+      usecaseApi: "api.ts",
+      scenarioSupport: "support.ts",
       rules: [".claude/rules/a.md", ".claude/rules/b.md"],
       skill: ".claude/skills/robustive"
     }
@@ -294,10 +338,17 @@ export default defineConfig({
       "`contract/scenes.json`",
       "`im`",
       "`.claude/skills/robustive/`",
-      "`.claude/rules/a.md`"
+      "`.claude/rules/a.md`",
+      "`src/domain/actors/index.ts`",
+      "`src/implementation/shared/endpoints.ts`",
+      "`api.ts`",
+      "`support.ts`"
     ]) {
       expect(en.join("\n")).toContain(token)
     }
+    // プロダクトの言語を、はっきり書く（init.md の 8 節）
+    expect(ja).toContain("シーンの名前と、コードの注釈は、日本語で書く。")
+    expect(en).toContain("Write scene names and code comments in English.")
   })
 
   it("2 度流しても同じ結果（2 度めは全部 [exists]、ファイルは 1 バイトも変わらない）", () => {
@@ -315,10 +366,11 @@ export default defineConfig({
         `[exists]: ${shown(d, "tsconfig.json")}`,
         `[exists]: ${shown(d, "robustive.config.ts")}`,
         `[exists]: ${shown(d, "src/domain/usecases")}/`,
+        ...BASE_FILES_TS.map((p) => `[exists]: ${shown(d, p)}`),
         `[exists]: ${shown(d, `.claude/rules/${RULES_FILE}`)}`,
         `[exists]: ${shown(d, "CLAUDE.md")}`,
         "",
-        "[gen] 0, [rewrite] 0, [exists] 6",
+        "[gen] 0, [rewrite] 0, [exists] 21",
         ""
       ].join("\n")
     )
@@ -357,18 +409,76 @@ export default defineConfig({
     }
   })
 
-  it("init のあと、定義を 1 つ置けば、check が 0 で通る（実物の規約の文でも）", () => {
+  it("init のあと、定義を 1 つ置き、scaffold を流せば、check が 0 で通る（実物の規約の文でも）", () => {
     for (const real of [false, true]) {
       const d = freshDir()
       write(join(d, "package.json"), NPM_PACKAGE)
       expect(runIn(d, ["init"], {}, real).code).toBe(0)
       write(join(d, "src/domain/usecases/shop/order.ts"), ORDER_SCENES)
+      // 定義を置いただけでは、init の置いた登録の表が古い（check が言う）
+      const stale = runIn(d, ["check"], {}, real)
+      expect(stale.code).toBe(1)
+      expect(stale.stderr).toContain("the registry table is out of date")
+      expect(runIn(d, ["scaffold"], {}, real).code).toBe(0)
       const c = runIn(d, ["check"], {}, real)
       expect(c.stderr).not.toContain("[ERROR]")
       expect(c.code).toBe(0)
       expect(c.stdout).toContain(`[ok]: ${shown(d, `.claude/rules/${RULES_FILE}`)}\n`)
       expect(c.stdout).toContain(`[ok]: ${shown(d, "CLAUDE.md")}\n`)
     }
+  })
+})
+
+describe("init: 見本のユースケース（init.md の 7 節）", () => {
+  const EXAMPLE_TS = [
+    "src/domain/usecases/notes/addNote.ts",
+    "src/implementation/shared/behaviors/notes/addNote.behavior.ts",
+    "src/implementation/backend/choreographies/notes/addNote.choreography.ts",
+    "src/implementation/frontend-shared/choreographies/notes/addNote.choreography.ts",
+    "src/implementation/test/behavior/notes/addNote.behavior.spec.ts"
+  ]
+
+  it("--example: 土台のあとに、見本のファイルを 1 つ 1 行で言う。登録の表は、見本を載せた形", () => {
+    const d = freshDir()
+    write(join(d, "package.json"), NPM_PACKAGE)
+    const r = runIn(d, ["init", "--example"])
+    expect(r.code).toBe(0)
+    const lines = [...BASE_FILES_TS, ...EXAMPLE_TS].map((p) => `[gen]: ${shown(d, p)}`)
+    expect(r.stdout).toContain(
+      `${lines.join("\n")}\n[gen]: ${shown(d, `.claude/rules/${RULES_FILE}`)}`
+    )
+    expect(r.stdout).toContain("[gen] 25, [rewrite] 1, [exists] 0\n")
+    expect(
+      readFileSync(join(d, "src/domain/usecases/requirements.generated.ts"), "utf8")
+    ).toContain('import { AddNoteScenario } from "./notes/addNote"')
+    // init のあとの scaffold は、何も作らず、表も書き換えない
+    const s = runIn(d, ["scaffold"])
+    expect(s.code).toBe(0)
+    expect(s.stdout).toContain("[gen] 0, [exists] 4, [missing] 0\n")
+    expect(s.stdout).not.toContain("[rewrite]")
+  })
+
+  it("端末で y と答えれば、見本を置く。Java なら、定義、behavior、フロントの choreography だけ", () => {
+    const d = freshDir()
+    write(join(d, "package.json"), NPM_PACKAGE)
+    const a = asker(["", "java", "com.example.app", "y"])
+    const r = runIn(d, ["init"], { ask: a.ask })
+    expect(r.code).toBe(0)
+    for (const p of EXAMPLE_TS) {
+      expect(existsSync(join(d, p)), p).toBe(!p.includes("/backend/") && !p.includes("/test/"))
+    }
+  })
+
+  it("英語なら、見本のシーンの名前は英語（主語の決まり）", () => {
+    const d = freshDir()
+    write(join(d, "package.json"), NPM_PACKAGE)
+    expect(runIn(d, ["init", "--lang", "en", "--example"]).code).toBe(0)
+    const definition = readFileSync(join(d, "src/domain/usecases/notes/addNote.ts"), "utf8")
+    expect(definition).toContain("    userWritesNote: withValues<{ text: string }>(),\n")
+    expect(definition).toContain(
+      'authenticatedUser: { basics: ["userWritesNote", "backendRecordsNote"] }'
+    )
+    expect(definition).not.toMatch(/[぀-ヿ一-鿿]/)
   })
 })
 
@@ -401,7 +511,7 @@ describe("init: Vite に似た形（init.md の 3 節）", () => {
     expect(r.code).toBe(0)
     expect(r.stdout).toContain(`[exists]: ${shown(d, "tsconfig.json")}\n`)
     expect(r.stdout).toContain(`[rewrite]: ${shown(d, "CLAUDE.md")}\n`)
-    expect(r.stdout).toContain("[gen] 3, [rewrite] 2, [exists] 1\n")
+    expect(r.stdout).toContain("[gen] 18, [rewrite] 2, [exists] 1\n")
     expect(r.stdout).toContain(
       '(added @robustive/robustive-ts ^1.5.0, typescript ^5.9.0, vitest ^5.1.0; set scripts.test to "vitest run")'
     )
@@ -554,7 +664,11 @@ describe("init: Java（init.md の 5 節）", () => {
     expect(r.stderr).toBe("")
     expect(r.code).toBe(0)
     expect(r.stdout).toContain(`[gen]: ${shown(d, `.claude/rules/${RULES_FILE_JAVA}`)}\n`)
-    expect(r.stdout).toContain("[gen] 6, [rewrite] 1, [exists] 0\n")
+    expect(r.stdout).toContain("[gen] 17, [rewrite] 1, [exists] 0\n")
+    // 土台は、バックエンドの口、依存の組み立て、試験の支えを置かない（init.md の 6 節）
+    for (const p of BASE_FILES_TS) {
+      expect(existsSync(join(d, p)), p).toBe(BASE_FILES_JAVA.includes(p))
+    }
     expect(readFileSync(join(d, "robustive.config.ts"), "utf8"))
       .toBe(`import { defineConfig } from "@robustive/robustive-harness-ts"
 
@@ -586,7 +700,7 @@ export default defineConfig({
     const again = runIn(d, ["init"])
     expect(again.code).toBe(0)
     expect(again.stdout).toContain(`[exists]: ${shown(d, `.claude/rules/${RULES_FILE_JAVA}`)}\n`)
-    expect(again.stdout).toContain("[gen] 0, [rewrite] 0, [exists] 7\n")
+    expect(again.stdout).toContain("[gen] 0, [rewrite] 0, [exists] 18\n")
   })
 
   it("--backend java で --base-package が無く、端末でなければ、使い方の誤り（2）", () => {
@@ -760,6 +874,10 @@ describe("init: CLAUDE.md の節（init.md の 8 節）", () => {
     frontendChoreographies: "f",
     backendChoreographies: "k",
     java: null,
+    actors: "src/domain/actors/index.ts",
+    endpoints: "src/implementation/shared/endpoints.ts",
+    usecaseApi: null,
+    scenarioSupport: null,
     rules: [".claude/rules/robustive-typescript.md"],
     skill: null
   }
@@ -858,7 +976,7 @@ describe("init: CLAUDE.md の節（init.md の 8 節）", () => {
     const d = freshDir()
     write(join(d, "package.json"), NPM_PACKAGE)
     expect(runIn(d, ["init"]).code).toBe(0)
-    write(join(d, "src/domain/usecases/shop/order.ts"), ORDER_SCENES)
+    addOrder(d)
     const fresh = readFileSync(join(d, "CLAUDE.md"), "utf8")
     write(join(d, "CLAUDE.md"), fresh.replace("robustive 駆動開発", "手で変えた"))
     const expected = `[ERROR]: ${shown(d, "CLAUDE.md")}: the robustive section differs from what rules sync would write\n[HINT]: run robustive rules sync\n`
@@ -886,7 +1004,7 @@ describe("init: CLAUDE.md の節（init.md の 8 節）", () => {
     const d = freshDir()
     write(join(d, "package.json"), NPM_PACKAGE)
     expect(runIn(d, ["init"]).code).toBe(0)
-    write(join(d, "src/domain/usecases/shop/order.ts"), ORDER_SCENES)
+    addOrder(d)
     write(join(d, "CLAUDE.md"), "# mine\n")
     const c = runIn(d, ["check"])
     expect(c.code).toBe(0)

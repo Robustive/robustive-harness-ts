@@ -106,13 +106,17 @@ export class OrderScenario extends Scenario<OrderScenes, never> {
 }
 `
 
-/** 読み込む先（別名の根の、既定の置き場）に、空のファイルを並べる */
-function placeTargets(d: string): void {
+/**
+ * 読み込む先（別名の根の、既定の置き場）に、空のファイルを並べる。一覧（`R`）と指示の型は、設定の usecases のフォルダ
+ * （usecases。既定は src/domain/usecases）に置く
+ */
+function placeTargets(d: string, usecases = "src/domain/usecases"): void {
   for (const p of [
     "src/domain/actors/index.ts",
-    "src/domain/usecases/index.ts",
-    "src/domain/usecases/directive.ts",
+    `${usecases}/index.ts`,
+    `${usecases}/directive.ts`,
     "src/implementation/shared/scenarioDelegate.ts",
+    "src/implementation/shared/endpoints.ts",
     "src/implementation/shared/handOverToBackend.ts",
     "src/implementation/frontend-shared/choreographies/context.ts",
     "src/implementation/test/support/scenario.ts"
@@ -228,9 +232,9 @@ describe("scaffold の、相対の道の雛形（SPEC 8.6 節）", () => {
     ).toEqual(["vitest", "../../../../domain/usecases", "../../support/scenario"])
   })
 
-  it("置き場を変えた設定（usecases と code の置き場）: 定義は usecases から、behavior は code.behaviors から数える", () => {
+  it("置き場を変えた設定（usecases と code の置き場）: 定義、R、指示の型は usecases から、behavior は code.behaviors から数える", () => {
     const d = freshDir()
-    placeTargets(d)
+    placeTargets(d, "app/usecases")
     write(join(d, "app/usecases/shop/order.ts"), ORDER)
     write(
       join(d, "robustive.config.ts"),
@@ -256,20 +260,21 @@ describe("scaffold の、相対の道の雛形（SPEC 8.6 節）", () => {
     for (const f of [behavior, back, front, spec]) expect(unresolved(f)).toEqual([])
     expect(importsOf(behavior)).toContain("../../../../../app/usecases/shop/order")
     expect(importsOf(back)).toContain("../../../src/features/logic/behaviors/shop/order.behavior")
-    expect(importsOf(back)).toContain("../../../src/domain/usecases/directive")
+    expect(importsOf(behavior)).toContain("../../../../../app/usecases")
+    expect(importsOf(back)).toContain("../../../app/usecases/directive")
     expect(importsOf(front)).toContain(
       "../../../../src/implementation/frontend-shared/choreographies/context"
     )
     expect(importsOf(spec)).toEqual([
       "vitest",
-      "../../../src/domain/usecases",
+      "../../../app/usecases",
       "../../../src/implementation/test/support/scenario"
     ])
   })
 
   it("深さの違うドメインのフォルダ（usecases が根のすぐ下）でも、置き場のファイルを指す", () => {
     const d = freshDir()
-    placeTargets(d)
+    placeTargets(d, "uc")
     write(join(d, "uc/shop/order.ts"), ORDER)
     write(join(d, "uc/account/deep.ts"), ORDER.replaceAll("Order", "Deep"))
     write(join(d, "robustive.config.ts"), `export default { usecases: "uc", out: "diagrams" }\n`)

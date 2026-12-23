@@ -129,7 +129,16 @@ import {
   type InitLanguage,
   type InitLine,
   japaneseOnlyNotice,
-  languageAnswer
+  languageAnswer,
+  EXAMPLE_DOMAIN,
+  EXAMPLE_USECASE,
+  exampleFiles,
+  INIT_USECASES,
+  initBaseFiles,
+  normalizePath,
+  type InitBaseOptions,
+  type InitExamplePaths,
+  BASE_FILES
 } from "./core/index.js"
 import {
   DIAGRAM_COMMANDS,
@@ -952,8 +961,61 @@ function claudeTargetOf(configPath: string, config: RobustiveConfig): ClaudeTarg
                 java.implementationGenerated ?? JAVA_DEFAULTS.implementationGenerated,
               implementationMain: java.implementationMain ?? JAVA_DEFAULTS.implementationMain
             },
+      // 土台の置き場（init.md の 6 節。設定で変わらない。試験の支えは、設定の code.tests.scenarioSupport）
+      actors: BASE_FILES.actors,
+      endpoints: BASE_FILES.endpoints,
+      usecaseApi: java !== null ? null : BASE_FILES.usecaseApi,
+      scenarioSupport:
+        java !== null
+          ? null
+          : ((code.tests === undefined || code.tests === "beside"
+              ? undefined
+              : code.tests.scenarioSupport) ?? CODE_DEFAULTS.scenarioSupport),
       rules: languages.map((l) => `${rulesOut}/${RULES_FILES[l]}`),
       skill: existsSync(join(root, SKILL_DIR)) ? SKILL_DIR : null
+    }
+  }
+}
+
+/**
+ * init が置く土台と見本の置き場（init.md の 6 節、7 節）。道は、プロダクトの根（設定のファイルのあるフォルダ）から見た、
+ * `/` 区切りのもの。設定の usecases がフォルダでなければ、一覧と指示の型は、既定の置き場（`src/domain/usecases`）
+ */
+function initBaseOf(
+  root: string,
+  config: RobustiveConfig
+): { options: InitBaseOptions; example: InitExamplePaths } {
+  const fromRoot = (p: string): string =>
+    normalizePath(isAbsolute(p) ? relative(root, p).split(sep).join("/") : p)
+  const code = config.code ?? {}
+  const tests = code.tests
+  const support = tests === undefined || tests === "beside" ? undefined : tests.scenarioSupport
+  const usecases = typeof config.usecases === "string" ? config.usecases : INIT_USECASES
+  const options: InitBaseOptions = {
+    language: config.language ?? "ja",
+    backend: code.backend ?? "typescript",
+    paths: {
+      usecases: fromRoot(usecases),
+      frontendChoreographies: fromRoot(
+        code.frontendChoreographies ?? CODE_DEFAULTS.frontendChoreographies
+      ),
+      backendChoreographies: fromRoot(
+        code.backendChoreographies ?? CODE_DEFAULTS.backendChoreographies
+      ),
+      scenarioSupport: fromRoot(support ?? CODE_DEFAULTS.scenarioSupport)
+    }
+  }
+  const paths = scaffoldPathsOf(config, (p) => (isAbsolute(p) ? p : join(root, p)))(
+    EXAMPLE_DOMAIN,
+    EXAMPLE_USECASE
+  )
+  return {
+    options,
+    example: {
+      behavior: fromRoot(paths.behavior),
+      frontendChoreography: fromRoot(paths.frontendChoreography),
+      backendChoreography: fromRoot(paths.backendChoreography),
+      behaviorSpec: fromRoot(paths.behaviorSpec)
     }
   }
 }
@@ -1270,8 +1332,8 @@ function runInit(args: readonly string[], io: Io): number {
       }
     }
   }
-  // 見本のユースケース（init.md の 7 節）。置く中身は、段 3 で決める。今は、答えを受け取るだけで、何も置かない
-  exampleWanted(given, io)
+  // 見本のユースケース（init.md の 7 節）
+  const example = exampleWanted(given, io)
 
   // 3. 書く（どれも、何度流しても同じ結果）。書けなければ、言って 1 にし、残りを続ける
   const lines: InitLine[] = []
@@ -1315,7 +1377,7 @@ function runInit(args: readonly string[], io: Io): number {
     return 1
   }
 
-  // 4. フォルダ（設定の usecases がフォルダのとき。土台のファイルは、段 3）
+  // 4. フォルダ（設定の usecases がフォルダのとき）と、土台のファイル（init.md の 6 節。無いものだけ）
   const usecasesDir = typeof config.usecases === "string" ? config.usecases : null
   if (usecasesDir !== null) {
     const abs = isAbsolute(usecasesDir) ? usecasesDir : join(root, usecasesDir)
@@ -1331,6 +1393,13 @@ function runInit(args: readonly string[], io: Io): number {
       }
     }
   }
+  const { options: baseOptions, example: examplePaths } = initBaseOf(root, config)
+  const files = [
+    ...initBaseFiles(baseOptions, example),
+    // 5. 見本のユースケース（init.md の 7 節。置くと決まったときだけ）
+    ...(example ? exampleFiles(baseOptions, examplePaths) : [])
+  ]
+  for (const file of files) once(join(root, file.path), file.text)
 
   // 6. 規約の写し（rules sync と同じ。設定を読み直して、同じ写し先へ）。スキルは、段 2
   const rulesTargets = rulesTargetsOf(configAbs, config, io)
@@ -3113,10 +3182,20 @@ function scaffoldImportsOf(
     Object.entries(ALIAS_ROOTS).map(([alias, p]) => [alias, slashed(resolve(root, p))])
   )
   const noExtension = (p: string): string => slashed(p).replace(/\.ts$/, "")
+  // R と指示の型は、設定の usecases のフォルダから数える（init が、そこに index.ts と directive.ts を置く）。
+  // usecases がフォルダでなければ、別名の根の既定の置き場（src/domain/usecases）
+  const usecases =
+    typeof config.usecases === "string" ? slashed(resolve(root, config.usecases)) : null
   return (target, file, paths) => ({
     style,
     roots,
     exact: {
+      ...(usecases === null
+        ? {}
+        : {
+            "@domain/usecases": usecases,
+            "@domain/usecases/directive": `${usecases}/directive`
+          }),
       [definitionAlias(target)]: noExtension(file),
       [behaviorAlias(target)]: noExtension(paths.behavior)
     },

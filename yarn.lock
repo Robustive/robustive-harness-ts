@@ -388,6 +388,7 @@ __metadata:
   resolution: "@robustive/robustive-harness-ts@workspace:."
   dependencies:
     "@eslint/js": "npm:^10.0.1"
+    "@robustive/robustive-ts": "npm:^1.5.0"
     "@types/node": "npm:^26.6.11"
     "@types/vscode": "npm:~1.95.0"
     esbuild: "npm:^0.28.2"
@@ -401,6 +402,13 @@ __metadata:
     robustive: dist/cli.js
   languageName: unknown
   linkType: soft
+
+"@robustive/robustive-ts@npm:^1.5.0":
+  version: 1.5.0
+  resolution: "@robustive/robustive-ts@npm:1.5.0"
+  checksum: 10c0/6f3be478eebb7d9284c2a2aac3a671709c5b528934739f1687cd58dc027a3a7d2b6f14279623493c345f69886466ac608747f626d5aab6dff8edc08cdc366a95
+  languageName: node
+  linkType: hard
 
 "@rolldown/binding-android-arm-eabi@npm:1.4.0":
   version: 1.4.0

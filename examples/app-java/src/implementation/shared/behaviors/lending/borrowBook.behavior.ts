@@ -44,7 +44,9 @@ export function createBorrowBookBehavior(
     [B.バックエンドは貸し出しを記録する]: onBackend,
     [A.貸し出し中の場合_バックエンドは予約を受け付ける]: onBackend,
     endpoints: {
-      [EB.バックエンドは貸し出しを記録する]: async () => onBackend()
+      basics: {
+        [EB.バックエンドは貸し出しを記録する]: async () => onBackend()
+      }
     }
   })
 }

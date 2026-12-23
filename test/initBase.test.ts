@@ -1,0 +1,423 @@
+import { execFileSync } from "node:child_process"
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync
+} from "node:fs"
+import { tmpdir } from "node:os"
+import { join, relative } from "node:path"
+import { afterAll, describe, expect, it } from "vitest"
+import { run, type Io } from "../src/command.js"
+import {
+  exampleFiles,
+  initBaseFiles,
+  type InitBaseOptions,
+  type InitExamplePaths
+} from "../src/core/index.js"
+import { ROOT } from "./helpers.js"
+
+/*
+ * init が置く土台と見本（SPEC 8.10 節、specifications/init.md の 6 節、7 節）を、本物の Robustive-ts（devDependencies の
+ * @robustive/robustive-ts）に当てて確かめる。一時のフォルダに init を流し、node_modules を、このリポジトリのものへの
+ * リンクで用意して、型の検査（tsc）と、振る舞いの試験（vitest を子のプロセスで）を流す。土台の文はテンプレートの文字なので、
+ * このリポジトリの yarn typecheck では型を見られない。その役を、この試験が受け持つ
+ */
+
+const dir = mkdtempSync(join(tmpdir(), "robustive-init-base-"))
+afterAll(() => rmSync(dir, { recursive: true, force: true }))
+
+let count = 0
+
+const TSC = join(ROOT, "node_modules", "typescript", "bin", "tsc")
+const VITEST = join(ROOT, "node_modules", "vitest", "vitest.mjs")
+
+/** 厳しい設定（Vite のスケルトンの tsconfig.app.json に近いもの。コンストラクタの引数の欄、enum などを断る） */
+const STRICT_TSCONFIG = `{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "verbatimModuleSyntax": true,
+    "erasableSyntaxOnly": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUncheckedSideEffectImports": true,
+    "allowImportingTsExtensions": true,
+    "moduleDetection": "force",
+    "noImplicitOverride": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true
+  }
+}
+`
+
+/** node_modules を、このリポジトリのものへのリンクで用意する（道具は、src を指す型の宣言だけ） */
+function linkModules(d: string): void {
+  const modules = join(d, "node_modules")
+  mkdirSync(join(modules, "@robustive"), { recursive: true })
+  symlinkSync(join(ROOT, "node_modules", "typescript"), join(modules, "typescript"), "dir")
+  symlinkSync(join(ROOT, "node_modules", "vitest"), join(modules, "vitest"), "dir")
+  symlinkSync(
+    join(ROOT, "node_modules", "@robustive", "robustive-ts"),
+    join(modules, "@robustive", "robustive-ts"),
+    "dir"
+  )
+  const tool = join(modules, "@robustive", "robustive-harness-ts")
+  mkdirSync(tool)
+  writeFileSync(
+    join(tool, "package.json"),
+    '{ "name": "@robustive/robustive-harness-ts", "types": "index.d.ts" }\n'
+  )
+  writeFileSync(
+    join(tool, "index.d.ts"),
+    `export * from ${JSON.stringify(join(ROOT, "src", "index.js"))}\n`
+  )
+}
+
+/** 一時のフォルダの、まっさらのプロダクト（package.json だけ） */
+function product(): string {
+  const d = join(dir, `case${++count}`)
+  mkdirSync(d, { recursive: true })
+  writeFileSync(join(d, "package.json"), '{ "name": "app", "private": true, "type": "module" }\n')
+  return d
+}
+
+/** 命令を、そのフォルダで流す（規約の文は、パッケージの中の実物） */
+function cli(d: string, argv: readonly string[]) {
+  const stdout: string[] = []
+  const stderr: string[] = []
+  const io: Io = {
+    stdout: (t) => stdout.push(t),
+    stderr: (t) => stderr.push(t),
+    now: () => "2026-12-24 00:00 +09:00",
+    git: () => null,
+    cwd: () => d
+  }
+  const code = run(argv, io)
+  return { code, out: stdout.join(""), err: stderr.join("") }
+}
+
+/** init を流し、node_modules と、厳しい tsconfig を用意する */
+function initialized(argv: readonly string[]): string {
+  const d = product()
+  const r = cli(d, ["init", ...argv])
+  expect(r.err).toBe("")
+  expect(r.code).toBe(0)
+  linkModules(d)
+  writeFileSync(join(d, "tsconfig.strict.json"), STRICT_TSCONFIG)
+  return d
+}
+
+/** 子のプロセスを流す（符号と、出力） */
+function spawn(d: string, args: readonly string[]): { code: number; out: string } {
+  // 親の vitest の印を、子に渡さない（子が、自分を、親の作業者と取り違えないように）
+  const env = Object.fromEntries(
+    Object.entries(process.env).filter(([k]) => !k.startsWith("VITEST") && k !== "NODE_OPTIONS")
+  )
+  try {
+    const out = execFileSync(process.execPath, args, {
+      cwd: d,
+      env,
+      encoding: "utf8",
+      stdio: "pipe"
+    })
+    return { code: 0, out }
+  } catch (e) {
+    const x = e as { status?: number; stdout?: string; stderr?: string }
+    return { code: x.status ?? 1, out: `${x.stdout ?? ""}${x.stderr ?? ""}` }
+  }
+}
+
+/** init の作る tsconfig.json と、厳しい設定の、両方で、型の検査が通る */
+function expectTypeChecks(d: string): void {
+  for (const project of ["tsconfig.json", "tsconfig.strict.json"]) {
+    const r = spawn(d, [TSC, "-p", project])
+    expect(r.out, project).toBe("")
+    expect(r.code, project).toBe(0)
+  }
+}
+
+/**
+ * バックエンドの口を、直に叩く試験（プロダクトの中に置く）。入口でないシーンは 404、形の悪い値は 400、だれでもない人は 401。
+ * シーンの名前は、言語で変わるので、言語ごとに埋める（試験の中では、keys で引く）
+ */
+const usecaseApiSpec = (names: {
+  readonly write: string
+  readonly record: string
+  readonly truncate: string
+  readonly show: string
+}): string => `import { describe, expect, it } from "vitest"
+import { AuthenticatedUser, Nobody } from "../../../domain/actors"
+import { R } from "../../../domain/usecases"
+import { createBackendChoreographyTable } from "../../backend/dependencies"
+import { createUsecaseApi } from "../../backend/usecaseApi"
+
+const keys = R.notes.addNote.keys
+const write = keys.basics.${names.write}
+const record = keys.basics.${names.record}
+const truncate = keys.alternatives.${names.truncate}
+const show = keys.goals.${names.show}
+
+const request = (course: string, scene: string, values: Record<string, unknown>) => ({
+  domain: "notes",
+  usecase: "addNote",
+  course,
+  scene,
+  values,
+  id: "t-1"
+})
+
+describe("usecase API", () => {
+  const api = createUsecaseApi({ choreographies: createBackendChoreographyTable() })
+  const user = new AuthenticatedUser({ id: "u-1" })
+
+  it("accepts an endpoint", async () => {
+    const response = await api(request("basics", record, { text: "x" }), user)
+    expect(response.status).toBe(200)
+    expect(response.body).toMatchObject({ course: "goals", scene: show })
+  })
+
+  it("answers 404 for a scene that is not an endpoint, whoever sends it", async () => {
+    for (const actor of [user, new Nobody()]) {
+      expect((await api(request("basics", write, { text: "x" }), actor)).status).toBe(404)
+      expect((await api(request("alternatives", truncate, { text: "x" }), actor)).status).toBe(404)
+      expect((await api(request("goals", show, {}), actor)).status).toBe(404)
+      expect((await api(request("basics", "constructor", {}), actor)).status).toBe(404)
+      expect((await api(request("alternatives", record, { text: "x" }), actor)).status).toBe(404)
+    }
+  })
+
+  it("answers 400 for values of the wrong shape", async () => {
+    expect((await api(request("basics", record, { text: 42 }), user)).status).toBe(400)
+  })
+
+  it("answers 401 with the goal for someone not signed in", async () => {
+    const response = await api(request("basics", record, { text: "x" }), new Nobody())
+    expect(response.status).toBe(401)
+    expect(response.body).toMatchObject({ course: "goals" })
+  })
+})
+`
+
+/** 見本のシーンの名前（言語ごと。口の試験に埋める） */
+const NAMES = {
+  ja: {
+    write: "ユーザはメモを書く",
+    record: "バックエンドはメモを記録する",
+    truncate: "長すぎる場合_バックエンドはメモを切り詰める",
+    show: "フロントエンドは足したメモを表示する"
+  },
+  en: {
+    write: "userWritesNote",
+    record: "backendRecordsNote",
+    truncate: "tooLong_backendTruncatesNote",
+    show: "frontendShowsAddedNote"
+  }
+} as const
+
+describe("init の土台（本物の Robustive-ts に当てる）", { timeout: 120_000 }, () => {
+  for (const lang of ["ja", "en"] as const) {
+    it(`${lang}: ユースケースが 0 個でも、型の検査が通り、check は 0`, () => {
+      const d = initialized(["--lang", lang])
+      expectTypeChecks(d)
+      expect(cli(d, ["check"]).code).toBe(0)
+    })
+
+    it(`${lang}: --example で、型の検査、scaffold（全部 [exists]）、振る舞いの試験、口の応答（404、400、401）、check が通る`, () => {
+      const d = initialized(["--lang", lang, "--example"])
+      mkdirSync(join(d, "src/implementation/test/backend"), { recursive: true })
+      writeFileSync(
+        join(d, "src/implementation/test/backend/usecaseApi.spec.ts"),
+        usecaseApiSpec(NAMES[lang])
+      )
+      expectTypeChecks(d)
+      // init のあとに scaffold を流しても、何も作らず、足りないものも無い（登録の表も、1 バイトも同じ）
+      const before = snapshot(d)
+      const s = cli(d, ["scaffold"])
+      expect(s.err).toBe("")
+      expect(s.code).toBe(0)
+      expect(s.out).toContain("[gen] 0, [exists] 4, [missing] 0\n")
+      expect(s.out).not.toContain("[rewrite]")
+      expect(snapshot(d)).toEqual(before)
+      // 振る舞いの試験（見本の 4 つ）と、口の試験（4 つ）
+      const v = spawn(d, [VITEST, "run"])
+      expect(v.out).toMatch(/Tests\s+8 passed \(8\)/)
+      expect(v.code).toBe(0)
+      const c = cli(d, ["check"])
+      expect(c.err).not.toContain("[ERROR]")
+      expect(c.code).toBe(0)
+      // 図を作ってからの check も 0
+      expect(cli(d, ["visualize"]).code).toBe(0)
+      expect(cli(d, ["check"]).code).toBe(0)
+    })
+
+    it(`${lang}: バックエンドが Java で --example: 型の検査と、scaffold（中立の形と Java）が通る`, () => {
+      const d = initialized([
+        "--lang",
+        lang,
+        "--backend",
+        "java",
+        "--base-package",
+        "com.example.app",
+        "--example"
+      ])
+      expect(existsSync(join(d, "src/implementation/backend"))).toBe(false)
+      expectTypeChecks(d)
+      const s = cli(d, ["scaffold"])
+      expect(s.err).toBe("")
+      expect(s.code).toBe(0)
+      expect(readFileSync(join(d, "contract/scenes.json"), "utf8")).toContain(
+        '"typeName": "AddNoteEndpoints"'
+      )
+      const behavior = join(
+        d,
+        "java/implementation/src/main/java/com/example/app/implementation/behaviors/notes/AddNoteBehavior.java"
+      )
+      expect(readFileSync(behavior, "utf8")).toContain("notes.addNote.endpoints.basics.")
+      // 入口の型があるので、入口がまだ無いという知らせは出ない
+      expect(s.out).not.toContain("Endpoint Not Defined")
+      expectTypeChecks(d)
+      expect(cli(d, ["check"]).code).toBe(0)
+    })
+
+    it(`${lang}: 見本を置かずに、定義を 1 つ手で置き、scaffold の雛形のままで、型の検査が通る`, () => {
+      const d = initialized(["--lang", lang])
+      const options: InitBaseOptions = {
+        language: lang,
+        backend: "typescript",
+        paths: {
+          usecases: "src/domain/usecases",
+          frontendChoreographies: "src/implementation/frontend-shared/choreographies",
+          backendChoreographies: "src/implementation/backend/choreographies",
+          scenarioSupport: "src/implementation/test/support/scenario.ts"
+        }
+      }
+      const [definition] = exampleFiles(options, EXAMPLE_PATHS)
+      if (definition === undefined) throw new Error("見本の定義が無い")
+      mkdirSync(join(d, "src/domain/usecases/notes"), { recursive: true })
+      writeFileSync(join(d, definition.path), definition.text)
+      const s = cli(d, ["scaffold"])
+      expect(s.code).toBe(0)
+      expect(s.out).toContain("[gen] 4, [exists] 0, [missing] 0\n")
+      const behavior = readFileSync(
+        join(d, "src/implementation/shared/behaviors/notes/addNote.behavior.ts"),
+        "utf8"
+      )
+      expect(behavior).toContain("export type AddNoteEndpoints = Endpoints<")
+      expectTypeChecks(d)
+      // 雛形のままの check は 0（まだ書いていない印を数える。入口の印も）
+      const c = cli(d, ["check"])
+      expect(c.code).toBe(0)
+      expect(c.out).toContain("[pending]: entry of basics/")
+    })
+  }
+
+  it("2 度流しても、同じ結果（見本も、土台も、もうあれば触らない）", () => {
+    const d = initialized(["--example"])
+    const before = snapshot(d)
+    const r = cli(d, ["init", "--example"])
+    expect(r.code).toBe(0)
+    expect(r.out).toMatch(/\[gen\] 0, \[rewrite\] 0, \[exists\] \d+\n/)
+    expect(snapshot(d)).toEqual(before)
+  })
+})
+
+/** 見本の置き場（既定の設定のとき） */
+const EXAMPLE_PATHS: InitExamplePaths = {
+  behavior: "src/implementation/shared/behaviors/notes/addNote.behavior.ts",
+  frontendChoreography:
+    "src/implementation/frontend-shared/choreographies/notes/addNote.choreography.ts",
+  backendChoreography: "src/implementation/backend/choreographies/notes/addNote.choreography.ts",
+  behaviorSpec: "src/implementation/test/behavior/notes/addNote.behavior.spec.ts"
+}
+
+describe("init の土台の文（core）", () => {
+  it("土台の読み込みは、相対の道で、置くファイルを指す（別名は 1 つも無い）", () => {
+    for (const backend of ["typescript", "java"] as const) {
+      const options: InitBaseOptions = {
+        language: "ja",
+        backend,
+        paths: {
+          usecases: "app/usecases",
+          frontendChoreographies: "web/choreographies",
+          backendChoreographies: "server/choreographies",
+          scenarioSupport: "tests/support/scenario.ts"
+        }
+      }
+      const files = [
+        ...initBaseFiles(options, true),
+        ...exampleFiles(options, {
+          behavior: "logic/behaviors/notes/addNote.behavior.ts",
+          frontendChoreography: "web/choreographies/notes/addNote.choreography.ts",
+          backendChoreography: "server/choreographies/notes/addNote.choreography.ts",
+          behaviorSpec: "tests/behavior/notes/addNote.behavior.spec.ts"
+        })
+      ]
+      const paths = new Set(files.map((f) => f.path))
+      for (const f of files) {
+        for (const m of f.text.matchAll(/from "([^"]+)"/g)) {
+          const spec = m[1] ?? ""
+          if (spec.startsWith("@robustive/") || spec === "vitest") continue
+          expect(spec.startsWith("."), `${f.path}: ${spec}`).toBe(true)
+          const target = relative(".", join(f.path, "..", spec))
+          expect(
+            paths.has(`${target}.ts`) || paths.has(`${target}/index.ts`),
+            `${f.path}: ${spec}`
+          ).toBe(true)
+        }
+      }
+    }
+  })
+
+  it("日本語と英語の土台は、注釈のほかは同じ（コードの行が同じ）", () => {
+    const of = (language: "ja" | "en") =>
+      initBaseFiles(
+        {
+          language,
+          backend: "typescript",
+          paths: {
+            usecases: "src/domain/usecases",
+            frontendChoreographies: "src/implementation/frontend-shared/choreographies",
+            backendChoreographies: "src/implementation/backend/choreographies",
+            scenarioSupport: "src/implementation/test/support/scenario.ts"
+          }
+        },
+        false
+      )
+    const code = (text: string): string =>
+      text
+        .replace(/\/\*[\s\S]*?\*\//g, "")
+        .split("\n")
+        .map((l) => l.replace(/\/\/.*$/, "").trimEnd())
+        .filter((l) => l !== "")
+        .join("\n")
+    const ja = of("ja")
+    const en = of("en")
+    expect(en.map((f) => f.path)).toEqual(ja.map((f) => f.path))
+    ja.forEach((f, i) => expect(code(en[i]?.text ?? ""), f.path).toBe(code(f.text)))
+    // 英語の土台に、日本語の文字は無い
+    // （道具が作る登録の表の頭の 1 行は、scaffold の文のまま）
+    for (const f of en.filter((f) => !f.path.endsWith(".generated.ts"))) {
+      expect(f.text, f.path).not.toMatch(/[぀-ヿ一-鿿]/)
+    }
+  })
+})
+
+/** フォルダの下の全部のファイル（道 → 中身。node_modules を除く） */
+function snapshot(root: string): Map<string, string> {
+  const out = new Map<string, string>()
+  const walk = (d: string): void => {
+    for (const e of readdirSync(d, { withFileTypes: true })) {
+      if (e.name === "node_modules") continue
+      const p = join(d, e.name)
+      if (e.isDirectory()) walk(p)
+      else out.set(relative(root, p), readFileSync(p, "utf8"))
+    }
+  }
+  walk(root)
+  return out
+}

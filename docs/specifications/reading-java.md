@@ -1,6 +1,6 @@
 # Java の振る舞いの読み方の細かい所
 
-最終更新: 2026-12-23（SPEC から、細かい所を受け取った）
+最終更新: 2026-12-24（TypeScript の入口の表を、コースで分けた形（endpoints: { basics: { … } }）に直した）
 
 正は [SPEC](../SPEC.md) の 4.11 節（と 4.8 節、8.3 節）。ここは、その手順と場合分けの詳しい説明。食い違ったら SPEC が正。根拠は [decisions/032](../decisions/032-java-reader.md)。書き手が守る書き方の決まりは、[`rules/java.md`](../../rules/java.md)。TypeScript の読み方は [reading-code.md](reading-code.md)。
 
@@ -85,7 +85,7 @@
 
 ### 4.1 入口と、権限の行き先（TypeScript に合わせる）
 
-TypeScript の読み手は、`endpoints: { [EB.X]: … }` の中の入口の関数と、`unauthorized: { basics: { [B.X]: … } }` の中の権限の行き先の関数を、鍵の別名を通した処理の鍵として、ほかの処理と同じに読む（`src/read/code.ts` の `collectHandlers` は、入れ子のオブジェクトの中の鍵も拾う）。入口の関数は、シーン X の処理になり、X 自身を作る式は、線にならず、読めた式になる。値が読めずにゴールへ行く式、行き先のゴールを作る式は、「X からゴールへ」の線になる。
+TypeScript の読み手は、`endpoints: { basics: { [EB.X]: … } }` の中の入口の関数（表は、コースで分ける。SPEC 8.6 節。前の平らな表も、同じに読む）と、`unauthorized: { basics: { [B.X]: … } }` の中の権限の行き先の関数を、鍵の別名を通した処理の鍵として、ほかの処理と同じに読む（`src/read/code.ts` の `collectHandlers` は、入れ子のオブジェクトの中の鍵も拾う）。入口の関数は、シーン X の処理になり、X 自身を作る式は、線にならず、読めた式になる。値が読めずにゴールへ行く式、行き先のゴールを作る式は、「X からゴールへ」の線になる。
 
 Java の `endpoints` と `unauthorized` の欄の中のメソッドも、同じに読む: シーン X の処理。`new <Usecase>.<コース>.X(` は線にしない。`BorrowBookBehavior.this::notFound` などでゴールへ行けば、「X からゴールへ」の線。`unauthorized` の欄に書かなかったシーン（`new Unauthorized() {}`）は、線が無い。権限の行き先がゴールを返すのは、だれでもない人（`ActorKind.nobody`）が断られたときだけ、ほかの種別は `null`（`rules/java.md` の決まり 11）だが、読み手は、メソッドの中身の条件を見ない（流れを見ないので、条件の中のゴールも線になり、`return null` は線にならない）。
 
