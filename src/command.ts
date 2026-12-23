@@ -100,7 +100,28 @@ import {
   type ScaffoldFileResult,
   type ScaffoldKind,
   type ScaffoldTarget,
-  type ScaffoldUsecaseResult
+  type ScaffoldUsecaseResult,
+  addDependencies,
+  addedNote,
+  backendAnswer,
+  basePackageProblem,
+  CLAUDE_BROKEN_MESSAGE,
+  CLAUDE_FILE,
+  claudeMarkersState,
+  claudeSection,
+  exampleAnswer,
+  formatInit,
+  INIT_QUESTIONS,
+  INIT_TSCONFIG,
+  initConfigText,
+  installCommandOf,
+  mergeClaudeSection,
+  packageManagerOf,
+  SKILL_DIR,
+  toolCommandOf,
+  type ClaudeSectionInput,
+  type InitBackend,
+  type InitLine
 } from "./core/index.js"
 import {
   DIAGRAM_COMMANDS,
@@ -185,6 +206,7 @@ export const USAGE = `Usage: robustive visualize <scenes file…> [--source <fol
                    [--relayout, --accept-regressed (update only)] [--strict (check only)]
         robustive rules sync|check [--config <config file>]
         robustive scaffold [<scenes file…>] [--config <config file>]
+        robustive init [--backend typescript|java] [--base-package <Java package>] [--example|--no-example]
 
   visualize                      Creates diagrams only for scenarios that have none yet. If a scenario that already has
                                  a diagram is named (its scenes file is passed), refuses (1); if not named, skips it (0).
@@ -220,6 +242,14 @@ export const USAGE = `Usage: robustive visualize <scenes file…> [--source <fol
                                  files as they are and reports the missing scene shells. If code.backend is "java", the
                                  backend gets the neutral contract, the Java types (regenerated every time) and the
                                  behavior skeletons (only when missing)
+  init                           Sets up the product in the current folder (it needs package.json) for robustive-driven
+                                 development: adds the dependencies to package.json (installs nothing), creates
+                                 tsconfig.json, robustive.config.ts and the use case folder if missing, copies the
+                                 rules, and writes the robustive section of CLAUDE.md (between its markers). Running it
+                                 again gives the same result. In a terminal, asks what the arguments do not give
+  --backend typescript|java      init only. The backend language (default typescript)
+  --base-package <Java package>  init only. The Java base package (needed with --backend java)
+  --example, --no-example        init only. Whether to add an example use case
 
   <scenes file…>                 TypeScript files with Robustive-ts Scenes definitions (the value form, from 1.3.0; one
                                  scenario per file)
@@ -531,6 +561,7 @@ export function run(argv: readonly string[], io: Io): number {
   }
   if (command === "rules") return runRules(rest, io)
   if (command === "scaffold") return runScaffold(rest, io)
+  if (command === "init") return runInit(rest, io)
   if (command !== "visualize" && command !== "update" && command !== "check") {
     io.stderr(command === undefined ? USAGE : `[ERROR]: unknown command: ${command}\n\n${USAGE}`)
     return 2
@@ -702,6 +733,8 @@ function runDiagrams(command: DiagramsCommand, args: readonly string[], io: Io):
       if (!checkRules(target, io)) code = Math.max(code, 1)
     }
   }
+  // CLAUDE.md の節も、規約の写しと同じ強さで見る（init.md の 8 節。印があるときだけ）
+  if (parsed.claude !== null && !checkClaude(parsed.claude, io)) code = Math.max(code, 1)
   // 登録の表（SPEC 8.8 節）。生成の表は、ファイルがあるときだけ見る
   if (parsed.registry !== null && !checkRegistry(parsed.registry, io)) code = Math.max(code, 1)
   // バックエンドが Java なら、中立の形と、Java の道具が持つ層と骨組みも見る（SPEC 8.7 節。規約の写しと同じ強さ）
@@ -840,22 +873,148 @@ function checkRules(target: RulesTarget, io: Io): boolean {
   return true
 }
 
-/** 規約を写す。中身が同じなら、書かない */
-function syncRules(target: RulesTarget, io: Io): number {
+/**
+ * 規約を写す。中身が同じなら、書かない。作ったら "gen"、今あるものを書き換えたら "rewrite"、同じなら "exists"。書けなければ、
+ * 誤りを言って null（rules sync と init が使う）
+ */
+function writeRules(target: RulesTarget, io: Io): "gen" | "rewrite" | "exists" | null {
   const expected = rulesTextOf(target, io)
-  if (existsSync(target.file) && readFileSync(target.file, "utf8") === expected) {
-    io.stdout(`[exists]: ${target.file}\n`)
-    return 0
-  }
+  const before = existsSync(target.file)
+  if (before && readFileSync(target.file, "utf8") === expected) return "exists"
   try {
     mkdirSync(dirname(target.file), { recursive: true })
     writeFileSync(target.file, expected, "utf8")
   } catch (e) {
     io.stderr(`[ERROR]: ${target.file}: cannot write (${errorCode(e)})\n`)
+    return null
+  }
+  return before ? "rewrite" : "gen"
+}
+
+/** rules sync の、規約の写し 1 つ（書いたら [gen]、同じなら [exists]） */
+function syncRules(target: RulesTarget, io: Io): number {
+  const label = writeRules(target, io)
+  if (label === null) return 1
+  io.stdout(`[${label === "exists" ? "exists" : "gen"}]: ${target.file}\n`)
+  return 0
+}
+
+/** CLAUDE.md の節（init.md の 8 節）の置き場と、中身の材料 */
+interface ClaudeTarget {
+  /** CLAUDE.md（流したフォルダから見た道。外なら、絶対の道） */
+  readonly file: string
+  readonly input: ClaudeSectionInput
+}
+
+/**
+ * CLAUDE.md の節の置き場（設定のファイルのあるフォルダの CLAUDE.md）と、中身の材料（設定と、その根のパッケージマネージャ、
+ * スキルのフォルダの有無）。道は、設定のファイルのあるフォルダから見たもの（設定に書いたとおり）
+ */
+function claudeTargetOf(configPath: string, config: RobustiveConfig): ClaudeTarget {
+  const root = dirname(resolve(configPath))
+  const code = config.code ?? {}
+  const java = code.backend === "java" ? (code.java ?? {}) : null
+  const rulesOut = (config.rules?.out ?? DEFAULT_RULES_OUT).replace(/\/+$/, "")
+  const languages: RulesLanguage[] = java !== null ? ["typescript", "java"] : ["typescript"]
+  const abs = join(root, CLAUDE_FILE)
+  return {
+    file: relative(process.cwd(), abs) || abs,
+    input: {
+      command: toolCommandOf(packageManagerAt(root)),
+      usecases: typeof config.usecases === "string" ? [config.usecases] : [...config.usecases],
+      out: config.out,
+      behaviors: code.behaviors ?? CODE_DEFAULTS.behaviors,
+      frontendChoreographies: code.frontendChoreographies ?? CODE_DEFAULTS.frontendChoreographies,
+      backendChoreographies:
+        java !== null ? null : (code.backendChoreographies ?? CODE_DEFAULTS.backendChoreographies),
+      java:
+        java === null
+          ? null
+          : {
+              contract: java.contract ?? JAVA_DEFAULTS.contract,
+              domainGenerated: java.domainGenerated ?? JAVA_DEFAULTS.domainGenerated,
+              implementationGenerated:
+                java.implementationGenerated ?? JAVA_DEFAULTS.implementationGenerated,
+              implementationMain: java.implementationMain ?? JAVA_DEFAULTS.implementationMain
+            },
+      rules: languages.map((l) => `${rulesOut}/${RULES_FILES[l]}`),
+      skill: existsSync(join(root, SKILL_DIR)) ? SKILL_DIR : null
+    }
+  }
+}
+
+/** フォルダの、パッケージマネージャ（init.md の 9 節）。package.json が読めなければ、ロックのファイルだけで見る */
+function packageManagerAt(root: string): ReturnType<typeof packageManagerOf> {
+  let field: unknown
+  try {
+    const json: unknown = JSON.parse(readFileSync(join(root, "package.json"), "utf8"))
+    if (typeof json === "object" && json !== null) {
+      field = (json as Record<string, unknown>).packageManager
+    }
+  } catch {
+    field = undefined
+  }
+  return packageManagerOf(field, {
+    yarn: existsSync(join(root, "yarn.lock")),
+    pnpm: existsSync(join(root, "pnpm-lock.yaml")),
+    npm: existsSync(join(root, "package-lock.json"))
+  })
+}
+
+/** CLAUDE.md の、今の文。無ければ null */
+function readClaude(target: ClaudeTarget): string | null {
+  return existsSync(target.file) ? readFileSync(target.file, "utf8") : null
+}
+
+/**
+ * rules sync の、CLAUDE.md の節（init.md の 8 節）: 印があるときだけ、節を作り直す。印が無い（か、CLAUDE.md が無い）ときは、
+ * 何もしない。印が壊れていれば、書かずに 1
+ */
+function syncClaude(target: ClaudeTarget, io: Io): number {
+  const current = readClaude(target)
+  if (current === null) return 0
+  const state = claudeMarkersState(current)
+  if (state === "none") return 0
+  const merged = mergeClaudeSection(current, claudeSection(target.input))
+  if (merged.kind === "broken") {
+    io.stderr(`[ERROR]: ${CLAUDE_BROKEN_MESSAGE}\n`)
     return 1
   }
-  io.stdout(`[gen]: ${target.file}\n`)
+  if (merged.text === current) {
+    io.stdout(`[exists]: ${target.file}\n`)
+    return 0
+  }
+  try {
+    writeFileSync(target.file, merged.text, "utf8")
+  } catch (e) {
+    io.stderr(`[ERROR]: ${target.file}: cannot write (${errorCode(e)})\n`)
+    return 1
+  }
+  io.stdout(`[rewrite]: ${target.file}\n`)
   return 0
+}
+
+/**
+ * rules check と check の、CLAUDE.md の節: 印があるときだけ、節が rules sync の作るものと 1 バイトも違わないかを見る
+ * （規約の写しの古さと同じ言い方・強さ）。印が無ければ、見ない（true）
+ */
+function checkClaude(target: ClaudeTarget, io: Io): boolean {
+  const current = readClaude(target)
+  if (current === null || claudeMarkersState(current) === "none") return true
+  const merged = mergeClaudeSection(current, claudeSection(target.input))
+  if (merged.kind === "broken") {
+    io.stderr(`[ERROR]: ${CLAUDE_BROKEN_MESSAGE}\n`)
+    return false
+  }
+  if (merged.text !== current) {
+    io.stderr(
+      `[ERROR]: ${target.file}: the robustive section differs from what rules sync would write\n`
+    )
+    io.stderr(`[HINT]: run robustive rules sync\n`)
+    return false
+  }
+  io.stdout(`[ok]: ${target.file}\n`)
+  return true
 }
 
 /** `robustive rules sync|check [--config <ファイル>]`（SPEC 8.3 節）。ほかの引数は、使い方の誤り（2） */
@@ -866,6 +1025,7 @@ function runRules(args: readonly string[], io: Io): number {
   }
   const [sub, ...rest] = args
   let targets: RulesTarget[]
+  let claude: ClaudeTarget | null = null
   try {
     if (sub !== "sync" && sub !== "check") {
       throw new UsageError(
@@ -879,11 +1039,11 @@ function runRules(args: readonly string[], io: Io): number {
     }
     if (other !== undefined)
       throw new UsageError(`unknown argument: ${other} (rules takes only --config)`)
-    targets = rulesTargetsOf(
-      found.configPath,
-      found.configPath === null ? null : loadConfig(found.configPath),
-      io
-    )
+    const config = found.configPath === null ? null : loadConfig(found.configPath)
+    targets = rulesTargetsOf(found.configPath, config, io)
+    if (found.configPath !== null && config !== null) {
+      claude = claudeTargetOf(found.configPath, config)
+    }
   } catch (e) {
     if (e instanceof UsageError || e instanceof ConfigError) {
       io.stderr(`[ERROR]: ${e.message}\n\n${USAGE}`)
@@ -897,6 +1057,270 @@ function runRules(args: readonly string[], io: Io): number {
     const one = sub === "sync" ? syncRules(target, io) : checkRules(target, io) ? 0 : 1
     code = Math.max(code, one)
   }
+  // CLAUDE.md の節（init.md の 8 節。印があるときだけ）。規約の写しのあと
+  if (claude !== null) {
+    const one = sub === "sync" ? syncClaude(claude, io) : checkClaude(claude, io) ? 0 : 1
+    code = Math.max(code, one)
+  }
+  return code
+}
+
+/** init の引数（init.md の 1 節）。渡さなかったものは null */
+interface InitArgs {
+  readonly backend: InitBackend | null
+  readonly basePackage: string | null
+  readonly example: boolean | null
+}
+
+/** init の引数を読む（init.md の 1 節）。知らない引数、値の無い引数、2 度の引数、読めない値は、使い方の誤り */
+function parseInitArgs(args: readonly string[]): InitArgs {
+  const values = new Map<string, string>()
+  let example: boolean | null = null
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i] ?? ""
+    if (arg === "--example" || arg === "--no-example") {
+      const value = arg === "--example"
+      if (example !== null) {
+        throw new UsageError(
+          example === value ? `${arg} given twice` : "--example and --no-example cannot go together"
+        )
+      }
+      example = value
+      continue
+    }
+    const eq = arg.indexOf("=")
+    const name = arg.startsWith("--") && eq > 0 ? arg.slice(0, eq) : arg
+    if (name !== "--backend" && name !== "--base-package") {
+      throw new UsageError(`unknown argument: ${arg}`)
+    }
+    let value: string | undefined
+    if (eq > 0 && name !== arg) {
+      value = arg.slice(eq + 1)
+    } else {
+      value = args[i + 1]
+      i++
+    }
+    if (value === undefined || value === "" || value.startsWith("--")) {
+      throw new UsageError(`${name} has no value`)
+    }
+    if (values.has(name)) throw new UsageError(`${name} given twice`)
+    values.set(name, value)
+  }
+  const backend = values.get("--backend") ?? null
+  if (backend !== null && backend !== "typescript" && backend !== "java") {
+    throw new UsageError(`--backend must be typescript or java: ${backend}`)
+  }
+  const basePackage = values.get("--base-package") ?? null
+  if (basePackage !== null) {
+    const problem = basePackageProblem(basePackage)
+    if (problem !== undefined) throw new UsageError(`--base-package ${basePackage}: ${problem}`)
+    if (backend === "typescript") {
+      throw new UsageError("--base-package goes only with --backend java")
+    }
+  }
+  return { backend, basePackage, example }
+}
+
+/**
+ * 訊く（init.md の 2 節）。答えが読めなければ、もう 1 度だけ訊く。2 度めも読めなければ undefined。読めなかった（null。端末が
+ * 閉じた）ときは、空の答え（既定）と同じに扱う
+ */
+function askTwice<T>(
+  ask: (question: string) => string | null,
+  question: string,
+  read: (answer: string) => T | undefined
+): T | undefined {
+  for (let i = 0; i < 2; i++) {
+    const value = read(ask(question) ?? "")
+    if (value !== undefined) return value
+  }
+  return undefined
+}
+
+/** 見本のユースケースを置くか（init.md の 2 節）。引数があれば、それ。端末なら訊く。どちらでもなければ、置かない */
+function exampleWanted(given: InitArgs, io: Io): boolean {
+  if (given.example !== null) return given.example
+  if (io.ask === undefined) return false
+  return askTwice(io.ask, INIT_QUESTIONS.example, exampleAnswer) ?? false
+}
+
+/**
+ * `robustive init [--backend typescript|java] [--base-package <パッケージ>] [--example|--no-example]`（SPEC 8.10 節、
+ * init.md）。流したフォルダを、プロダクトの根とする。外の命令は呼ばず、ネットワークも使わない
+ */
+function runInit(args: readonly string[], io: Io): number {
+  if (args.includes("-h") || args.includes("--help")) {
+    io.stdout(USAGE)
+    return 0
+  }
+  const root = resolve(io.cwd?.() ?? process.cwd())
+  const show = (abs: string): string => relative(process.cwd(), abs) || abs
+  const usage = (message: string): number => {
+    io.stderr(`[ERROR]: ${message}\n\n${USAGE}`)
+    return 2
+  }
+  let given: InitArgs
+  try {
+    given = parseInitArgs(args)
+  } catch (e) {
+    if (e instanceof UsageError) return usage(e.message)
+    throw e
+  }
+
+  // 1. package.json（無い、読めない、JSON として読めない、は、何も書かずに 2）
+  const packagePath = join(root, "package.json")
+  if (!existsSync(packagePath)) {
+    io.stderr(`[ERROR]: package.json not found (run "npm init" or "yarn init" first)\n`)
+    return 2
+  }
+  let packageText: string
+  try {
+    packageText = readFileSync(packagePath, "utf8")
+  } catch (e) {
+    io.stderr(`[ERROR]: package.json: cannot read (${errorCode(e)})\n`)
+    return 2
+  }
+  const packageEdit = addDependencies(packageText)
+  if (packageEdit.kind === "error") {
+    io.stderr(`[ERROR]: ${packageEdit.message}\n`)
+    return 2
+  }
+
+  // 設定のファイルがもうあれば、バックエンドは、その設定から読む（訊かない。引数も使わない）
+  const configAbs = join(root, CONFIG_FILE)
+  const configExisted = existsSync(configAbs)
+  let config: RobustiveConfig | null = null
+  if (configExisted) {
+    try {
+      config = loadConfig(show(configAbs))
+    } catch (e) {
+      if (e instanceof ConfigError) return usage(e.message)
+      throw e
+    }
+  }
+
+  // CLAUDE.md の印が壊れていれば、何も書かずに 1（訊く前に見る）
+  const claudeAbs = join(root, CLAUDE_FILE)
+  const claudeBefore = existsSync(claudeAbs) ? readFileSync(claudeAbs, "utf8") : null
+  if (claudeBefore !== null && claudeMarkersState(claudeBefore) === "broken") {
+    io.stderr(`[ERROR]: ${CLAUDE_BROKEN_MESSAGE}\n`)
+    return 1
+  }
+
+  // 2. 訊く（端末のときだけ。引数で渡したもの、設定から決まるものは、訊かない）
+  let backend: InitBackend
+  let basePackage: string | null = null
+  if (config !== null) {
+    backend = config.code?.backend ?? "typescript"
+  } else {
+    backend =
+      given.backend ??
+      (io.ask === undefined
+        ? "typescript"
+        : (askTwice(io.ask, INIT_QUESTIONS.backend, backendAnswer) ?? "typescript"))
+    if (backend === "typescript" && given.basePackage !== null) {
+      return usage("--base-package goes only with --backend java")
+    }
+    if (backend === "java") {
+      basePackage =
+        given.basePackage ??
+        (io.ask === undefined
+          ? null
+          : (askTwice(io.ask, INIT_QUESTIONS.basePackage, (a) => {
+              const name = a.trim()
+              return name !== "" && basePackageProblem(name) === undefined ? name : undefined
+            }) ?? null))
+      if (basePackage === null) {
+        return usage(
+          io.ask === undefined
+            ? "--backend java needs --base-package <Java package>"
+            : "no Java base package was given (e.g. com.example.app)"
+        )
+      }
+    }
+  }
+  // 見本のユースケース（init.md の 7 節）。置く中身は、段 3 で決める。今は、答えを受け取るだけで、何も置かない
+  exampleWanted(given, io)
+
+  // 3. 書く（どれも、何度流しても同じ結果）。書けなければ、言って 1 にし、残りを続ける
+  const lines: InitLine[] = []
+  let code = 0
+  const write = (abs: string, text: string): boolean => {
+    try {
+      mkdirSync(dirname(abs), { recursive: true })
+      writeFileSync(abs, text, "utf8")
+      return true
+    } catch (e) {
+      io.stderr(`[ERROR]: ${show(abs)}: cannot write (${errorCode(e)})\n`)
+      code = 1
+      return false
+    }
+  }
+  const once = (abs: string, text: string): void => {
+    if (existsSync(abs)) lines.push({ label: "exists", path: show(abs) })
+    else if (write(abs, text)) lines.push({ label: "gen", path: show(abs) })
+  }
+
+  if (packageEdit.text === null) lines.push({ label: "exists", path: show(packagePath) })
+  else if (write(packagePath, packageEdit.text)) {
+    lines.push({ label: "rewrite", path: show(packagePath), note: addedNote(packageEdit.added) })
+  }
+  once(join(root, "tsconfig.json"), INIT_TSCONFIG)
+  once(configAbs, initConfigText(backend, basePackage))
+  if (config === null && existsSync(configAbs)) {
+    try {
+      config = loadConfig(show(configAbs))
+    } catch (e) {
+      if (e instanceof ConfigError) return usage(e.message)
+      throw e
+    }
+  }
+  if (config === null) {
+    io.stdout(formatInit(lines, null, scaffoldStyleOf(io)))
+    return 1
+  }
+
+  // 4. フォルダ（設定の usecases がフォルダのとき。土台のファイルは、段 3）
+  const usecasesDir = typeof config.usecases === "string" ? config.usecases : null
+  if (usecasesDir !== null) {
+    const abs = isAbsolute(usecasesDir) ? usecasesDir : join(root, usecasesDir)
+    const path = `${show(abs)}/`
+    if (existsSync(abs)) lines.push({ label: "exists", path })
+    else {
+      try {
+        mkdirSync(abs, { recursive: true })
+        lines.push({ label: "gen", path })
+      } catch (e) {
+        io.stderr(`[ERROR]: ${path}: cannot write (${errorCode(e)})\n`)
+        code = 1
+      }
+    }
+  }
+
+  // 6. 規約の写し（rules sync と同じ。設定を読み直して、同じ写し先へ）。スキルは、段 2
+  for (const target of rulesTargetsOf(configAbs, config, io)) {
+    const label = writeRules(target, io)
+    if (label === null) code = 1
+    else lines.push({ label, path: target.file })
+  }
+
+  // 7. CLAUDE.md の節
+  const claude = claudeTargetOf(configAbs, config)
+  const merged = mergeClaudeSection(claudeBefore, claudeSection(claude.input))
+  if (merged.kind === "broken") {
+    io.stderr(`[ERROR]: ${CLAUDE_BROKEN_MESSAGE}\n`)
+    code = 1
+  } else if (merged.text === claudeBefore) {
+    lines.push({ label: "exists", path: claude.file })
+  } else if (write(claudeAbs, merged.text)) {
+    lines.push({ label: claudeBefore === null ? "gen" : "rewrite", path: claude.file })
+  }
+
+  const install =
+    packageEdit.text !== null && packageEdit.added.length > 0
+      ? installCommandOf(packageManagerAt(root))
+      : null
+  io.stdout(formatInit(lines, install, scaffoldStyleOf(io)))
   return code
 }
 
@@ -953,6 +1377,8 @@ interface ParsedOptions {
   /** environment の無いときの、流す組（environment のあるときは、空） */
   readonly runs: readonly GenerateOptions[]
   readonly rules: readonly RulesTarget[]
+  /** CLAUDE.md の節（init.md の 8 節。check が、印があれば古さを見る）。設定のファイルが無ければ null */
+  readonly claude: ClaudeTarget | null
   readonly named: boolean
   readonly java: JavaSetting | null
   /** 登録の表（SPEC 8.8 節。check が、ファイルがあれば見る）。設定が無いか、usecases がフォルダでなければ null */
@@ -1010,6 +1436,7 @@ function optionsOf(args: readonly string[], io: Io): ParsedOptions {
     return {
       runs: [parseGenerateArgs(rest)],
       rules: rulesTargetsOf(null, null, io),
+      claude: null,
       named: true,
       java: null,
       registry: null,
@@ -1048,6 +1475,7 @@ function optionsOf(args: readonly string[], io: Io): ParsedOptions {
     return {
       runs: configRuns(configPath, config, given, relayout, java),
       rules: rulesTargetsOf(configPath, config, io),
+      claude: claudeTargetOf(configPath, config),
       named: given.length > 0,
       java,
       registry: registrySettingOf(configPath, config),
@@ -1081,6 +1509,7 @@ function optionsOf(args: readonly string[], io: Io): ParsedOptions {
   return {
     runs: [],
     rules: rulesTargetsOf(configPath, config, io),
+    claude: claudeTargetOf(configPath, config),
     named: given.length > 0,
     java,
     registry: registrySettingOf(configPath, config),

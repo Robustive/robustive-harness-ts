@@ -1,6 +1,6 @@
 # TASK-TREE
 
-最終更新: 2026-12-23（T-10: `init` を始めた。決定を SPEC 8.10 節に書いた）
+最終更新: 2026-12-24（T-10.1: `init` の段 1 が済んだ。段 3 の調べが済み、決めることを訊いている）
 
 状態: `[ ]` 未着手、`[~]` 進行中、`[x]` 完了、`[?]` ユーザーの確かめ待ち。節の番号は、`docs/SPEC.md` の節。作業の仕方の学びは `docs/LESSONS.md`、直ったが説明できていないことは `docs/UNRESOLVED.md` に書く（ここには溜めない）。
 
@@ -366,9 +366,10 @@
 ## T-10 `init`（robustive 駆動開発を始める命令。SPEC の 8.10 節。ユーザーの案と決定、2026-12-23）
 
 - [x] T-10.0 決めること（ユーザーに訊いた）: 持ち主（スキルは道具、`CLAUDE.md` は印の節）、依存（`package.json` に書き、命令を言う。`tsconfig.json` は無ければ作る）、置くコード（土台まで。見本は `--example`、端末では訊く）、バックエンド（端末では訊く。引数も）、スキルの分け方（1 つと、手順ごとのファイル）、Robustive-ts の書き方（定義のための規約 `rules/definitions.md` を足す）。SPEC 8.10 節と `specifications/init.md` に書いた
-- [ ] T-10.1 段 1: `init` の骨（`package.json`、`tsconfig.json`、設定のファイル、フォルダ、`CLAUDE.md` の節、規約の写し、訊く所、言う文）。作業中（サブエージェント）
+- [x] T-10.1 段 1: `init` の骨（`package.json`、`tsconfig.json`、設定のファイル、フォルダ、`CLAUDE.md` の節、規約の写し、訊く所、言う文）。済（サブエージェント。`src/core/init.ts`、`src/command.ts` の `runInit`。`rules sync` が節を作り直し、`rules check` と `check` が節の古さを見る。メインが確かめた: 試験 862 件、lint、型の検査、もうある `CLAUDE.md`（改行で終わらない）と yarn の形で流して、印の外が変わらないこと、2 度めが全部 `[exists]`）
+  - [ ] 残り: `init` の直後（ユースケースが 0 個）の `check` が 2 で止まる（`usecases … has no files with definitions`。今の決まり）。0 個のときの扱いを、段 3 で決める
 - [ ] T-10.2 段 2: スキル（`.claude/skills/robustive/`。入口と、手順ごとのファイル）。`rules sync` が作り直し、`check` が古さを見る
-- [ ] T-10.3 段 3: 定義のための規約（`rules/definitions.md`）、土台のファイル、見本のユースケース。先に調べる: Robustive-ts の今の版の形と、prototype-boilerplate の土台の形（このリポジトリの見本は、置き物の `src/lib/robustive.ts` を使っていて、本物の Robustive-ts では動いていない）。調べ中（サブエージェント。読むだけ）
+- [ ] T-10.3 段 3: 定義のための規約（`rules/definitions.md`）、土台のファイル、見本のユースケース。先に調べる: Robustive-ts の今の版の形と、prototype-boilerplate の土台の形（このリポジトリの見本は、置き物の `src/lib/robustive.ts` を使っていて、本物の Robustive-ts では動いていない）。調べは済（2026-12-24。本物の Robustive-ts 1.5.0 で、ユースケース 0 個で `tsc` が通り、定義 1 つ → `scaffold` → 埋める → 試験 3 件 → `check` が通る最小の土台を、スクラッチで組んで確かめた。約 590 行。置き場 `/private/tmp/claude-501/s/476261596076/scratchpad/initbase`）。決めること（ユーザーに訊く。深い順）: 読み込みの書き方（雛形は `@domain/*` などの別名を前提にしているが、`init` の `tsconfig.json` には `paths` が無い）、置く範囲、アクターと指示の既定、バックエンドが受けるシーンの絞り方、`unauthorized` の表の形（道具の注釈と pb が食い違う）、vitest、設定の `architecture`
 - [ ] T-10.4 まっさらのフォルダ（`npm init` だけ、Vite のスケルトン）で、`init` → 入れる → 定義を 1 つ → `scaffold` → `check` を、通しで確かめる。README（英語と日本語）に書く
 
 ## T-7 書き方の決まりの正を、robustive-harness-ts に置く（robustive-java-poc の申し送り）

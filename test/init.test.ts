@@ -1,0 +1,703 @@
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync
+} from "node:fs"
+import { tmpdir } from "node:os"
+import { join, relative } from "node:path"
+import { afterAll, describe, expect, it } from "vitest"
+import { run, type Io } from "../src/command.js"
+import {
+  addDependencies,
+  CLAUDE_BEGIN,
+  CLAUDE_BROKEN_MESSAGE,
+  CLAUDE_END,
+  claudeSection,
+  INIT_QUESTIONS,
+  INIT_TSCONFIG,
+  mergeClaudeSection,
+  packageManagerOf,
+  RULES_FILE,
+  RULES_FILE_JAVA,
+  type ClaudeSectionInput,
+  type RulesSource
+} from "../src/core/index.js"
+import { loadConfig } from "../src/read/config.js"
+
+const dir = mkdtempSync(join(tmpdir(), "robustive-init-"))
+afterAll(() => rmSync(dir, { recursive: true, force: true }))
+
+let count = 0
+function freshDir(): string {
+  const d = join(dir, `case${++count}`)
+  mkdirSync(d, { recursive: true })
+  return d
+}
+
+function write(path: string, text: string): string {
+  mkdirSync(join(path, ".."), { recursive: true })
+  writeFileSync(path, text)
+  return path
+}
+
+/** 試験の規約の文（実物の rules/*.md は、変わりうるので、差し替える） */
+const SOURCE: RulesSource = {
+  name: "@robustive/robustive-harness-ts",
+  version: "9.9.9",
+  text: "# 決まり\n\n- 1 つ目\n"
+}
+
+/** 端末のふり: 答えを順に返し、訊いた文を覚える */
+function asker(answers: readonly (string | null)[]) {
+  const asked: string[] = []
+  let i = 0
+  return { asked, ask: (q: string) => (asked.push(q), answers[i++] ?? null) }
+}
+
+/** real なら、規約の文を差し替えない（パッケージの中の実物を読む） */
+function runIn(cwd: string, argv: string[], extra: Partial<Io> = {}, real = false) {
+  const stdout: string[] = []
+  const stderr: string[] = []
+  const io: Io = {
+    stdout: (t) => stdout.push(t),
+    stderr: (t) => stderr.push(t),
+    now: () => "2026-12-15 00:00 +09:00",
+    git: () => null,
+    cwd: () => cwd,
+    ...(real ? {} : { rulesSource: () => SOURCE }),
+    ...extra
+  }
+  const code = run(argv, io)
+  return { code, stdout: stdout.join(""), stderr: stderr.join("") }
+}
+
+/** 流したフォルダから見た道を、出力の道（今のフォルダから見た道）にする */
+const shown = (d: string, p: string): string => relative(process.cwd(), join(d, p))
+
+/** フォルダの下の全部のファイル（道 → 中身） */
+function snapshot(root: string): Map<string, string> {
+  const out = new Map<string, string>()
+  const walk = (d: string): void => {
+    for (const e of readdirSync(d, { withFileTypes: true })) {
+      const p = join(d, e.name)
+      if (e.isDirectory()) {
+        out.set(`${relative(root, p)}/`, "")
+        walk(p)
+      } else out.set(relative(root, p), readFileSync(p, "utf8"))
+    }
+  }
+  walk(root)
+  return out
+}
+
+/** 試験の定義（このリポジトリのために書いた、小さなもの） */
+const ORDER_SCENES = `export const OrderScenes = {
+  basics: { ユーザは押す: empty, システムは確かめる: empty },
+  alternatives: {},
+  goals: { システムは出す: empty }
+} satisfies Scenes
+export type OrderScenes = typeof OrderScenes
+`
+
+const NPM_PACKAGE = `{
+  "name": "app",
+  "version": "1.0.0",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \\"Error: no test specified\\" && exit 1"
+  },
+  "license": "ISC"
+}
+`
+
+describe("init: まっさらの形（package.json だけ。init.md の 3 節、10 節）", () => {
+  it("依存を足し、tsconfig、設定、フォルダ、規約の写し、CLAUDE.md を作る", () => {
+    const d = freshDir()
+    write(join(d, "package.json"), NPM_PACKAGE)
+    const r = runIn(d, ["init"])
+    expect(r.stderr).toBe("")
+    expect(r.code).toBe(0)
+    expect(r.stdout).toBe(
+      [
+        "# init",
+        "",
+        `[rewrite]: ${shown(d, "package.json")} (added @robustive/robustive-ts ^1.5.0, typescript ^5.9.0)`,
+        `[gen]: ${shown(d, "tsconfig.json")}`,
+        `[gen]: ${shown(d, "robustive.config.ts")}`,
+        `[gen]: ${shown(d, "src/domain/usecases")}/`,
+        `[gen]: ${shown(d, `.claude/rules/${RULES_FILE}`)}`,
+        `[gen]: ${shown(d, "CLAUDE.md")}`,
+        "",
+        "[gen] 5, [rewrite] 1, [exists] 0",
+        '[INFO]: Run "npm install" to install the added dependencies',
+        ""
+      ].join("\n")
+    )
+    const pkg = readFileSync(join(d, "package.json"), "utf8")
+    expect(pkg).toBe(`{
+  "name": "app",
+  "version": "1.0.0",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \\"Error: no test specified\\" && exit 1"
+  },
+  "license": "ISC",
+  "dependencies": {
+    "@robustive/robustive-ts": "^1.5.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.0"
+  }
+}
+`)
+    expect(readFileSync(join(d, "tsconfig.json"), "utf8")).toBe(INIT_TSCONFIG)
+    expect(statSync(join(d, "src/domain/usecases")).isDirectory()).toBe(true)
+    const claude = readFileSync(join(d, "CLAUDE.md"), "utf8")
+    expect(claude.startsWith(`${CLAUDE_BEGIN}\n`)).toBe(true)
+    expect(claude.endsWith(`${CLAUDE_END}\n`)).toBe(true)
+    expect(claude).toContain("`npx robustive check`")
+    expect(claude).toContain(`.claude/rules/${RULES_FILE}`)
+    // スキルのフォルダが無いので、スキルの行は出さない（段 2 で置く）
+    expect(claude).not.toContain(".claude/skills/robustive")
+    // 写しは、設定の rules.paths の前書きつき
+    const copy = readFileSync(join(d, ".claude/rules", RULES_FILE), "utf8")
+    expect(
+      copy.startsWith(
+        '---\npaths:\n  - "src/**/*.ts"\n  - "src/**/*.tsx"\n  - "src/**/*.vue"\n---\n'
+      )
+    ).toBe(true)
+  })
+
+  it("作った robustive.config.ts を、道具の設定の読み手が読める", () => {
+    const d = freshDir()
+    write(join(d, "package.json"), NPM_PACKAGE)
+    expect(runIn(d, ["init"]).code).toBe(0)
+    const config = loadConfig(join(d, "robustive.config.ts"))
+    expect(config).toEqual({
+      usecases: "src/domain/usecases",
+      source: ["src"],
+      project: "tsconfig.json",
+      out: "diagrams",
+      rules: { paths: { typescript: ["src/**/*.ts", "src/**/*.tsx", "src/**/*.vue"] } }
+    })
+  })
+
+  it("2 度流しても同じ結果（2 度めは全部 [exists]、ファイルは 1 バイトも変わらない）", () => {
+    const d = freshDir()
+    write(join(d, "package.json"), NPM_PACKAGE)
+    expect(runIn(d, ["init"]).code).toBe(0)
+    const before = snapshot(d)
+    const r = runIn(d, ["init"])
+    expect(r.code).toBe(0)
+    expect(r.stdout).toBe(
+      [
+        "# init",
+        "",
+        `[exists]: ${shown(d, "package.json")}`,
+        `[exists]: ${shown(d, "tsconfig.json")}`,
+        `[exists]: ${shown(d, "robustive.config.ts")}`,
+        `[exists]: ${shown(d, "src/domain/usecases")}/`,
+        `[exists]: ${shown(d, `.claude/rules/${RULES_FILE}`)}`,
+        `[exists]: ${shown(d, "CLAUDE.md")}`,
+        "",
+        "[gen] 0, [rewrite] 0, [exists] 6",
+        ""
+      ].join("\n")
+    )
+    expect(snapshot(d)).toEqual(before)
+  })
+
+  it("init のあと: rules check は 0。check は、定義が 1 つも無いあいだは、今の決まり（config-file.md）どおり 2", () => {
+    const d = freshDir()
+    write(join(d, "package.json"), NPM_PACKAGE)
+    expect(runIn(d, ["init"]).code).toBe(0)
+    const rc = runIn(d, ["rules", "check"])
+    expect(rc.code).toBe(0)
+    expect(rc.stdout).toBe(
+      `[ok]: ${shown(d, `.claude/rules/${RULES_FILE}`)}\n[ok]: ${shown(d, "CLAUDE.md")}\n`
+    )
+    const c = runIn(d, ["check"])
+    expect(c.code).toBe(2)
+    expect(c.stderr).toContain("has no files with definitions")
+  })
+
+  it("init のあと、定義を 1 つ置けば、check が 0 で通る（実物の規約の文でも）", () => {
+    for (const real of [false, true]) {
+      const d = freshDir()
+      write(join(d, "package.json"), NPM_PACKAGE)
+      expect(runIn(d, ["init"], {}, real).code).toBe(0)
+      write(join(d, "src/domain/usecases/shop/order.ts"), ORDER_SCENES)
+      const c = runIn(d, ["check"], {}, real)
+      expect(c.stderr).not.toContain("[ERROR]")
+      expect(c.code).toBe(0)
+      expect(c.stdout).toContain(`[ok]: ${shown(d, `.claude/rules/${RULES_FILE}`)}\n`)
+      expect(c.stdout).toContain(`[ok]: ${shown(d, "CLAUDE.md")}\n`)
+    }
+  })
+})
+
+describe("init: Vite に似た形（init.md の 3 節）", () => {
+  it("もうある tsconfig と画面は触らない。もうある CLAUDE.md の終わりに、空行 1 つを置いて節を足す", () => {
+    const d = freshDir()
+    write(
+      join(d, "package.json"),
+      `{
+    "name": "vite-app",
+    "private": true,
+    "type": "module",
+    "packageManager": "yarn@4.12.0",
+    "dependencies": {
+        "vue": "^3.5.0"
+    },
+    "devDependencies": {
+        "vite": "^8.0.0",
+        "@vitejs/plugin-vue": "^6.0.0"
+    }
+}`
+    )
+    const tsconfig = '{ "files": [], "references": [{ "path": "./tsconfig.app.json" }] }\n'
+    write(join(d, "tsconfig.json"), tsconfig)
+    write(join(d, "src/App.vue"), "<template><div /></template>\n")
+    const own = "# vite-app\n\nこのプロダクトの決まり。\n"
+    write(join(d, "CLAUDE.md"), own)
+    const r = runIn(d, ["init"])
+    expect(r.stderr).toBe("")
+    expect(r.code).toBe(0)
+    expect(r.stdout).toContain(`[exists]: ${shown(d, "tsconfig.json")}\n`)
+    expect(r.stdout).toContain(`[rewrite]: ${shown(d, "CLAUDE.md")}\n`)
+    expect(r.stdout).toContain("[gen] 3, [rewrite] 2, [exists] 1\n")
+    expect(r.stdout).toContain('[INFO]: Run "yarn install" to install the added dependencies\n')
+    // 字下げは元の 4 つ。足した欄だけ、鍵を名前の順に並べ直す。ほかの欄の順と中身は、そのまま
+    expect(readFileSync(join(d, "package.json"), "utf8")).toBe(`{
+    "name": "vite-app",
+    "private": true,
+    "type": "module",
+    "packageManager": "yarn@4.12.0",
+    "dependencies": {
+        "@robustive/robustive-ts": "^1.5.0",
+        "vue": "^3.5.0"
+    },
+    "devDependencies": {
+        "@vitejs/plugin-vue": "^6.0.0",
+        "typescript": "^5.9.0",
+        "vite": "^8.0.0"
+    }
+}
+`)
+    expect(readFileSync(join(d, "tsconfig.json"), "utf8")).toBe(tsconfig)
+    expect(readFileSync(join(d, "src/App.vue"), "utf8")).toBe("<template><div /></template>\n")
+    const claude = readFileSync(join(d, "CLAUDE.md"), "utf8")
+    expect(claude.startsWith(`${own}\n${CLAUDE_BEGIN}\n`)).toBe(true)
+    expect(claude).toContain("`yarn robustive scaffold`")
+  })
+
+  it("依存がもうあれば、版を触らない（dependencies にも devDependencies にもあれば、package.json を書かない）", () => {
+    const d = freshDir()
+    const pkg = `{
+  "name": "app",
+  "dependencies": { "@robustive/robustive-ts": "1.4.0" },
+  "devDependencies": { "typescript": "~5.8.0" }
+}
+`
+    write(join(d, "package.json"), pkg)
+    const r = runIn(d, ["init"])
+    expect(r.code).toBe(0)
+    expect(r.stdout).toContain(`[exists]: ${shown(d, "package.json")}\n`)
+    expect(r.stdout).not.toContain("[INFO]")
+    expect(readFileSync(join(d, "package.json"), "utf8")).toBe(pkg)
+  })
+
+  it("typescript が dependencies にあれば、devDependencies に足さない", () => {
+    const r = addDependencies('{"dependencies":{"typescript":"^5.0.0"}}')
+    expect(r).toEqual({
+      kind: "ok",
+      text: `{
+  "dependencies": {
+    "@robustive/robustive-ts": "^1.5.0",
+    "typescript": "^5.0.0"
+  }
+}
+`,
+      added: [{ name: "@robustive/robustive-ts", range: "^1.5.0" }]
+    })
+  })
+})
+
+describe("init: package.json が無い・読めない（init.md の 1 節、3 節）", () => {
+  it("無ければ、何も書かずに 2", () => {
+    const d = freshDir()
+    const r = runIn(d, ["init"])
+    expect(r.code).toBe(2)
+    expect(r.stderr).toBe('[ERROR]: package.json not found (run "npm init" or "yarn init" first)\n')
+    expect(readdirSync(d)).toEqual([])
+  })
+
+  it("JSON として読めなければ、何も書かずに 2", () => {
+    const d = freshDir()
+    write(join(d, "package.json"), "{ name: app }\n")
+    const r = runIn(d, ["init"])
+    expect(r.code).toBe(2)
+    expect(r.stderr).toBe("[ERROR]: package.json is not valid JSON\n")
+    expect(readdirSync(d)).toEqual(["package.json"])
+  })
+
+  it("dependencies が物でなければ、何も書かずに 2", () => {
+    const d = freshDir()
+    write(join(d, "package.json"), '{ "dependencies": [] }\n')
+    const r = runIn(d, ["init"])
+    expect(r.code).toBe(2)
+    expect(r.stderr).toBe("[ERROR]: package.json: dependencies is not an object\n")
+  })
+})
+
+describe("init: Java（init.md の 5 節）", () => {
+  it("--backend java --base-package で、Java の設定と、Java の規約の写しを作る", () => {
+    const d = freshDir()
+    write(join(d, "package.json"), NPM_PACKAGE)
+    const r = runIn(d, ["init", "--backend", "java", "--base-package", "com.example.app"])
+    expect(r.stderr).toBe("")
+    expect(r.code).toBe(0)
+    expect(r.stdout).toContain(`[gen]: ${shown(d, `.claude/rules/${RULES_FILE_JAVA}`)}\n`)
+    expect(r.stdout).toContain("[gen] 6, [rewrite] 1, [exists] 0\n")
+    expect(readFileSync(join(d, "robustive.config.ts"), "utf8"))
+      .toBe(`import { defineConfig } from "@robustive/robustive-harness-ts"
+
+export default defineConfig({
+  usecases: "src/domain/usecases",
+  source: ["src"],
+  project: "tsconfig.json",
+  out: "diagrams",
+  architecture: "client-server",
+  code: { backend: "java", java: { basePackage: "com.example.app" } },
+  rules: {
+    paths: {
+      typescript: ["src/**/*.ts", "src/**/*.tsx", "src/**/*.vue"],
+      java: ["java/**/*.java"]
+    }
+  }
+})
+`)
+    expect(loadConfig(join(d, "robustive.config.ts")).code).toEqual({
+      backend: "java",
+      java: { basePackage: "com.example.app" }
+    })
+    const claude = readFileSync(join(d, "CLAUDE.md"), "utf8")
+    expect(claude).toContain("java/implementation/src/main/java")
+    expect(claude).toContain("contract/scenes.json")
+    expect(claude).not.toContain("バックエンドの choreography")
+    // 2 度めは、設定から Java と読む（引数が無くても、Java の写しを見る）
+    const again = runIn(d, ["init"])
+    expect(again.code).toBe(0)
+    expect(again.stdout).toContain(`[exists]: ${shown(d, `.claude/rules/${RULES_FILE_JAVA}`)}\n`)
+    expect(again.stdout).toContain("[gen] 0, [rewrite] 0, [exists] 7\n")
+  })
+
+  it("--backend java で --base-package が無く、端末でなければ、使い方の誤り（2）", () => {
+    const d = freshDir()
+    write(join(d, "package.json"), NPM_PACKAGE)
+    const r = runIn(d, ["init", "--backend", "java"])
+    expect(r.code).toBe(2)
+    expect(r.stderr).toMatch(
+      /^\[ERROR\]: --backend java needs --base-package <Java package>\n\nUsage:/
+    )
+    expect(readdirSync(d)).toEqual(["package.json"])
+  })
+})
+
+describe("init: 使い方の誤り（init.md の 1 節）", () => {
+  const cases: [string[], string][] = [
+    [["--bogus"], "unknown argument: --bogus"],
+    [["--backend"], "--backend has no value"],
+    [["--backend", "--example"], "--backend has no value"],
+    [["--backend", "go"], "--backend must be typescript or java: go"],
+    [["--backend=java", "--backend=java"], "--backend given twice"],
+    [["--base-package", "com.1x"], "--base-package com.1x: not a Java package name"],
+    [
+      ["--base-package", "com.class.app"],
+      "--base-package com.class.app: contains a Java reserved word (class)"
+    ],
+    [
+      ["--backend", "typescript", "--base-package", "com.example"],
+      "--base-package goes only with --backend java"
+    ],
+    [["--base-package", "com.example"], "--base-package goes only with --backend java"],
+    [["--example", "--no-example"], "--example and --no-example cannot go together"],
+    [["--example", "--example"], "--example given twice"]
+  ]
+  for (const [args, message] of cases) {
+    it(`${args.join(" ")} → 2`, () => {
+      const d = freshDir()
+      write(join(d, "package.json"), NPM_PACKAGE)
+      const r = runIn(d, ["init", ...args])
+      expect(r.code).toBe(2)
+      expect(r.stderr.startsWith(`[ERROR]: ${message}\n\nUsage:`)).toBe(true)
+      expect(readdirSync(d)).toEqual(["package.json"])
+    })
+  }
+
+  it("--help の使い方の文に init がある", () => {
+    const r = runIn(freshDir(), ["--help"])
+    expect(r.stdout).toContain(
+      "robustive init [--backend typescript|java] [--base-package <Java package>] [--example|--no-example]"
+    )
+    expect(runIn(freshDir(), ["init", "--help"]).stdout).toBe(r.stdout)
+  })
+})
+
+describe("init: 訊く所（init.md の 2 節）", () => {
+  it("端末なら、バックエンドと見本を訊く。空の答えは既定（TypeScript、置かない）", () => {
+    const d = freshDir()
+    write(join(d, "package.json"), NPM_PACKAGE)
+    const a = asker(["", ""])
+    const r = runIn(d, ["init"], { ask: a.ask })
+    expect(r.code).toBe(0)
+    expect(a.asked).toEqual([INIT_QUESTIONS.backend, INIT_QUESTIONS.example])
+    expect(INIT_QUESTIONS).toEqual({
+      backend: "Backend language? [typescript/java] (typescript) ",
+      basePackage: "Java base package? (e.g. com.example.app) ",
+      example: "Add an example use case? [y/N] "
+    })
+    expect(readFileSync(join(d, "robustive.config.ts"), "utf8")).not.toContain("java")
+  })
+
+  it("java と答えれば、パッケージの根を訊く", () => {
+    const d = freshDir()
+    write(join(d, "package.json"), NPM_PACKAGE)
+    const a = asker(["Java", "com.example.shop", "y"])
+    const r = runIn(d, ["init"], { ask: a.ask })
+    expect(r.stderr).toBe("")
+    expect(r.code).toBe(0)
+    expect(a.asked).toEqual([
+      INIT_QUESTIONS.backend,
+      INIT_QUESTIONS.basePackage,
+      INIT_QUESTIONS.example
+    ])
+    expect(readFileSync(join(d, "robustive.config.ts"), "utf8")).toContain(
+      'basePackage: "com.example.shop"'
+    )
+  })
+
+  it("読めない答えは、もう 1 度だけ訊く。2 度めも読めなければ、既定", () => {
+    const d = freshDir()
+    write(join(d, "package.json"), NPM_PACKAGE)
+    const a = asker(["kotlin", "go", "maybe", "perhaps"])
+    const r = runIn(d, ["init"], { ask: a.ask })
+    expect(r.code).toBe(0)
+    expect(a.asked).toEqual([
+      INIT_QUESTIONS.backend,
+      INIT_QUESTIONS.backend,
+      INIT_QUESTIONS.example,
+      INIT_QUESTIONS.example
+    ])
+    expect(readFileSync(join(d, "robustive.config.ts"), "utf8")).not.toContain("java")
+  })
+
+  it("読めない答えのあと、2 度めに読めれば、それを使う", () => {
+    const d = freshDir()
+    write(join(d, "package.json"), NPM_PACKAGE)
+    const a = asker(["kotlin", "java", "com.example", "n"])
+    expect(runIn(d, ["init"], { ask: a.ask }).code).toBe(0)
+    expect(a.asked).toHaveLength(4)
+    expect(readFileSync(join(d, "robustive.config.ts"), "utf8")).toContain("java")
+  })
+
+  it("パッケージの根が 2 度とも読めなければ、使い方の誤り（2）。何も書かない", () => {
+    const d = freshDir()
+    write(join(d, "package.json"), NPM_PACKAGE)
+    const a = asker(["java", "", "com.class"])
+    const r = runIn(d, ["init"], { ask: a.ask })
+    expect(r.code).toBe(2)
+    expect(a.asked).toEqual([
+      INIT_QUESTIONS.backend,
+      INIT_QUESTIONS.basePackage,
+      INIT_QUESTIONS.basePackage
+    ])
+    expect(
+      r.stderr.startsWith("[ERROR]: no Java base package was given (e.g. com.example.app)\n")
+    ).toBe(true)
+    expect(readdirSync(d)).toEqual(["package.json"])
+  })
+
+  it("引数で渡したものは、訊かない。設定のファイルがもうあれば、バックエンドを訊かない", () => {
+    const d = freshDir()
+    write(join(d, "package.json"), NPM_PACKAGE)
+    const a = asker([])
+    expect(runIn(d, ["init", "--backend", "typescript", "--no-example"], { ask: a.ask }).code).toBe(
+      0
+    )
+    expect(a.asked).toEqual([])
+    const b = asker([""])
+    expect(runIn(d, ["init"], { ask: b.ask }).code).toBe(0)
+    expect(b.asked).toEqual([INIT_QUESTIONS.example])
+  })
+})
+
+describe("init: CLAUDE.md の節（init.md の 8 節）", () => {
+  const input: ClaudeSectionInput = {
+    command: "npx robustive",
+    usecases: ["src/domain/usecases"],
+    out: "diagrams",
+    behaviors: "b",
+    frontendChoreographies: "f",
+    backendChoreographies: "k",
+    java: null,
+    rules: [".claude/rules/robustive-typescript.md"],
+    skill: null
+  }
+  const section = claudeSection(input)
+
+  it("無ければ、節だけのファイル", () => {
+    expect(mergeClaudeSection(null, section)).toEqual({ kind: "ok", text: `${section}\n` })
+  })
+
+  it("印が無ければ、終わりに、空行 1 つを置いて足す（終わりに改行が無くても）", () => {
+    expect(mergeClaudeSection("# A\n", section)).toEqual({
+      kind: "ok",
+      text: `# A\n\n${section}\n`
+    })
+    expect(mergeClaudeSection("# A", section)).toEqual({ kind: "ok", text: `# A\n\n${section}\n` })
+  })
+
+  it("印があれば、その間だけを置き換える。印の外は、1 バイトも変えない", () => {
+    const current = `# A\r\n\r\n${CLAUDE_BEGIN}\r\nold\r\n${CLAUDE_END}\r\n\r\n## after\r\n`
+    expect(mergeClaudeSection(current, section)).toEqual({
+      kind: "ok",
+      text: `# A\r\n\r\n${section}\r\n\r\n## after\r\n`
+    })
+  })
+
+  it("壊れた印（終わりが無い、2 組、逆順）は broken", () => {
+    for (const bad of [
+      `${CLAUDE_BEGIN}\nx\n`,
+      `${CLAUDE_END}\nx\n`,
+      `${CLAUDE_BEGIN}\n${CLAUDE_END}\n${CLAUDE_BEGIN}\n${CLAUDE_END}\n`,
+      `${CLAUDE_END}\nx\n${CLAUDE_BEGIN}\n`
+    ]) {
+      expect(mergeClaudeSection(bad, section)).toEqual({ kind: "broken" })
+    }
+  })
+
+  it("init: 壊れた印なら、何も書かずに 1", () => {
+    const d = freshDir()
+    write(join(d, "package.json"), NPM_PACKAGE)
+    write(join(d, "CLAUDE.md"), `# A\n${CLAUDE_BEGIN}\n`)
+    const r = runIn(d, ["init"])
+    expect(r.code).toBe(1)
+    expect(r.stderr).toBe(`[ERROR]: ${CLAUDE_BROKEN_MESSAGE}\n`)
+    expect(readdirSync(d).sort()).toEqual(["CLAUDE.md", "package.json"])
+    expect(readFileSync(join(d, "package.json"), "utf8")).toBe(NPM_PACKAGE)
+  })
+
+  it("init: 印があれば、その間を置き換える（印の外は変えない）", () => {
+    const d = freshDir()
+    write(join(d, "package.json"), NPM_PACKAGE)
+    write(join(d, "CLAUDE.md"), `# A\n\n${CLAUDE_BEGIN}\n古い節\n${CLAUDE_END}\n\n## B\n`)
+    const r = runIn(d, ["init"])
+    expect(r.code).toBe(0)
+    expect(r.stdout).toContain(`[rewrite]: ${shown(d, "CLAUDE.md")}\n`)
+    const text = readFileSync(join(d, "CLAUDE.md"), "utf8")
+    expect(text.startsWith(`# A\n\n${CLAUDE_BEGIN}\n<!-- `)).toBe(true)
+    expect(text.endsWith(`${CLAUDE_END}\n\n## B\n`)).toBe(true)
+    expect(text).not.toContain("古い節")
+  })
+
+  it("スキルのフォルダがあれば、スキルの行を出す", () => {
+    const withSkill = claudeSection({ ...input, skill: ".claude/skills/robustive" })
+    expect(withSkill).toContain("スキル（`.claude/skills/robustive/`）")
+    expect(section).not.toContain("スキル")
+  })
+
+  it("rules sync が、印があれば節を作り直す。印が無ければ触らない。壊れていれば 1", () => {
+    const d = freshDir()
+    write(join(d, "package.json"), NPM_PACKAGE)
+    expect(runIn(d, ["init"]).code).toBe(0)
+    const fresh = readFileSync(join(d, "CLAUDE.md"), "utf8")
+    // 節の中を手で変える → rules sync が戻す
+    write(join(d, "CLAUDE.md"), `# mine\n\n${fresh.replace("robustive 駆動開発", "手で変えた")}`)
+    const r = runIn(d, ["rules", "sync"])
+    expect(r.code).toBe(0)
+    expect(r.stdout).toBe(
+      `[exists]: ${shown(d, `.claude/rules/${RULES_FILE}`)}\n[rewrite]: ${shown(d, "CLAUDE.md")}\n`
+    )
+    expect(readFileSync(join(d, "CLAUDE.md"), "utf8")).toBe(`# mine\n\n${fresh}`)
+    expect(runIn(d, ["rules", "sync"]).stdout).toContain(`[exists]: ${shown(d, "CLAUDE.md")}\n`)
+    // 印が無い CLAUDE.md は、触らない
+    write(join(d, "CLAUDE.md"), "# mine\n")
+    const none = runIn(d, ["rules", "sync"])
+    expect(none.code).toBe(0)
+    expect(none.stdout).not.toContain("CLAUDE.md")
+    expect(readFileSync(join(d, "CLAUDE.md"), "utf8")).toBe("# mine\n")
+    // 壊れた印
+    write(join(d, "CLAUDE.md"), `# mine\n${CLAUDE_END}\n`)
+    const broken = runIn(d, ["rules", "sync"])
+    expect(broken.code).toBe(1)
+    expect(broken.stderr).toBe(`[ERROR]: ${CLAUDE_BROKEN_MESSAGE}\n`)
+    expect(readFileSync(join(d, "CLAUDE.md"), "utf8")).toBe(`# mine\n${CLAUDE_END}\n`)
+  })
+
+  it("check と rules check が、節の古さを言う（1）。直し方は rules sync", () => {
+    const d = freshDir()
+    write(join(d, "package.json"), NPM_PACKAGE)
+    expect(runIn(d, ["init"]).code).toBe(0)
+    write(join(d, "src/domain/usecases/shop/order.ts"), ORDER_SCENES)
+    const fresh = readFileSync(join(d, "CLAUDE.md"), "utf8")
+    write(join(d, "CLAUDE.md"), fresh.replace("robustive 駆動開発", "手で変えた"))
+    const expected = `[ERROR]: ${shown(d, "CLAUDE.md")}: the robustive section differs from what rules sync would write\n[HINT]: run robustive rules sync\n`
+    const rc = runIn(d, ["rules", "check"])
+    expect(rc.code).toBe(1)
+    expect(rc.stderr).toBe(expected)
+    const c = runIn(d, ["check"])
+    expect(c.code).toBe(1)
+    expect(c.stderr.endsWith(expected)).toBe(true)
+    // パッケージマネージャが変われば（yarn.lock を置く）、節も古くなる
+    write(join(d, "CLAUDE.md"), fresh)
+    write(join(d, "yarn.lock"), "")
+    expect(runIn(d, ["rules", "check"]).code).toBe(1)
+    expect(runIn(d, ["rules", "sync"]).code).toBe(0)
+    expect(readFileSync(join(d, "CLAUDE.md"), "utf8")).toContain("`yarn robustive check`")
+    expect(runIn(d, ["check"]).code).toBe(0)
+    // 壊れた印は、check も 1
+    write(join(d, "CLAUDE.md"), `${CLAUDE_BEGIN}\n`)
+    const b = runIn(d, ["check"])
+    expect(b.code).toBe(1)
+    expect(b.stderr).toContain(`[ERROR]: ${CLAUDE_BROKEN_MESSAGE}\n`)
+  })
+
+  it("印の無い CLAUDE.md は、check が見ない", () => {
+    const d = freshDir()
+    write(join(d, "package.json"), NPM_PACKAGE)
+    expect(runIn(d, ["init"]).code).toBe(0)
+    write(join(d, "src/domain/usecases/shop/order.ts"), ORDER_SCENES)
+    write(join(d, "CLAUDE.md"), "# mine\n")
+    const c = runIn(d, ["check"])
+    expect(c.code).toBe(0)
+    expect(c.stdout).not.toContain("CLAUDE.md")
+  })
+})
+
+describe("init: パッケージマネージャの見分け（init.md の 9 節）", () => {
+  it("packageManager が先、無ければロックのファイル、どれも無ければ npm", () => {
+    const none = { yarn: false, pnpm: false, npm: false }
+    expect(packageManagerOf("pnpm@9.0.0", { ...none, yarn: true })).toBe("pnpm")
+    expect(packageManagerOf("npm@10.0.0", none)).toBe("npm")
+    expect(packageManagerOf("bun@1.0.0", { ...none, pnpm: true })).toBe("pnpm")
+    expect(packageManagerOf(undefined, { ...none, yarn: true, npm: true })).toBe("yarn")
+    expect(packageManagerOf(undefined, { ...none, npm: true })).toBe("npm")
+    expect(packageManagerOf(undefined, none)).toBe("npm")
+  })
+
+  it("pnpm-lock.yaml があれば、言う文と節は pnpm の形", () => {
+    const d = freshDir()
+    write(join(d, "package.json"), NPM_PACKAGE)
+    write(join(d, "pnpm-lock.yaml"), "")
+    const r = runIn(d, ["init"])
+    expect(r.stdout).toContain('[INFO]: Run "pnpm install" to install the added dependencies\n')
+    expect(readFileSync(join(d, "CLAUDE.md"), "utf8")).toContain("`pnpm robustive check`")
+    expect(existsSync(join(d, ".claude/skills"))).toBe(false)
+  })
+})

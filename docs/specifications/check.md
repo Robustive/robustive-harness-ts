@@ -1,6 +1,6 @@
 # `check` の比べ方と出し方の細かい所
 
-最終更新: 2026-12-23（SPEC から、細かい所を受け取った）
+最終更新: 2026-12-24（CLAUDE.md の robustive の節の古さを見ることを足した）
 
 正は [SPEC](../SPEC.md) の 8.4 節（細かい所は、案）と 1.3 節。ここは、その手順と場合分けの詳しい説明。食い違ったら SPEC が正。根拠は [decisions/025](../decisions/025-check-compares-with-baseline.md)。
 
@@ -73,13 +73,15 @@ shop
 | 符号 | 当たるもの |
 | --- | --- |
 | 0 | `regressed` が無い（`resolved` と `deviated` だけなら、0） |
-| 1 | `regressed` がある。記号、名前、線の文字の重なり（R2。基準の図の、今の位置で見る）。規約の写しが古い・無い（SPEC の 8.3 節）。読めない図のファイル（図のデータが読めない、形の版が違う）。定義の誤り（違いが無くても。`@next` の誤り、同じ名前のシーン、`static authorizations` の無い Scenario、だれも始められないシーン — SPEC の 4.7 節、4.12 節、4.12.1 節）。定義とコードの、次のシーンの食い違い（SPEC の 4.7 節）。主語が、設定の `architecture` と合わないシーン（SPEC の 4.10 節。設定のファイルを使うときだけ）。登録の表が古い（[registration-tables.md](registration-tables.md)）。バックエンドが Java のときの、中立の形と Java の違い（8 節） |
+| 1 | `regressed` がある。記号、名前、線の文字の重なり（R2。基準の図の、今の位置で見る）。規約の写しが古い・無い（SPEC の 8.3 節）。`CLAUDE.md` の robustive の節が古い・印が壊れている（印があるときだけ。[init.md](init.md) の 8 節）。読めない図のファイル（図のデータが読めない、形の版が違う）。定義の誤り（違いが無くても。`@next` の誤り、同じ名前のシーン、`static authorizations` の無い Scenario、だれも始められないシーン — SPEC の 4.7 節、4.12 節、4.12.1 節）。定義とコードの、次のシーンの食い違い（SPEC の 4.7 節）。主語が、設定の `architecture` と合わないシーン（SPEC の 4.10 節。設定のファイルを使うときだけ）。登録の表が古い（[registration-tables.md](registration-tables.md)）。バックエンドが Java のときの、中立の形と Java の違い（8 節） |
 | 2 | 使い方の誤り |
 
 - **だれも始められないシーン**（SPEC の 4.12.1 節）: 中身を読めた `static authorizations` のある定義で、図でアクターを出すシーン（画面から操作するシーン、入口のあるシーン、アクターの主語のシーン）が、どの鍵の並びにも無いもの。入口を見るので、コード（`--source`）と入口（`entries`）を読んだあとに、シーンの順に言う（`[WARN]: <ファイル>: <定義>: <コース>/<シーン>: an actor starts this scene, but it is in no list of static authorizations (nobody can start it)`。組と environment をまたいで、同じ行は 1 度だけ）。終わりに `[ERROR]: the definitions have scenes nobody can start (<数>; see the warnings above)`（`static authorizations` の無い Scenario の行のあと。`[HINT]:` の行は、足さない）。違いの数には、入れない。ただし、呼び出す所も無いもの（画面から操作するシーンで、図で、バウンダリが赤い「呼び出し箇所なし」になるもの。SPEC の 5.2 節。図の組み立てと、同じ判定 `isUncalledOperation` を使う）は、警告にとどめる: `[WARN]: <ファイル>: <定義>: <コース>/<シーン>: in no list of static authorizations (nothing calls it either; add it to a list when you build the screen)`（誤りの行のあとに、シーンの順。同じ行は 1 度だけ）。落とさない（`--strict` でも）。終わりの `[ERROR]:` の行の数にも、入れない。コード（`--source`）を読まない流し方では、図が「呼び出し箇所なし」を出さない（ユースケースの名前のバウンダリ）ので、誤りのまま。`@actor` の警告（`… @actor is not used in a definition with static authorizations …`）は、落とさない。
 - **アクターの記号の入れ替わり**（SPEC の 4.12.1 節）: 定義に `static authorizations` を足すと、図のアクターが、鍵から作る記号（`actor:member+librarian`）に変わる。`check` は、これを、アクターの記号と線の違い（`deviated`）として言う。プロダクトは、1 度 `update` を流す（位置は、前の記号から引き継ぐ。[layout.md](layout.md) の 2.5 節）。
 - 余る図（今の定義では作らない、分けた図の残り）、目次（`README.md`）が無い・違うことは、違いから出るものなので、落とさない（目次だけが違うときは、`[INFO]:` の 1 行で言う）。
 - 線の交わり、線が名前や記号の上を通る所、線の文字が矢印を隠す所、横幅の上限を超えていること、記号がつながる相手から遠いこと、記号の無い行が続くことも、警告だけで、落とさない（警告は `show` と同じもの。SPEC の 8.1 節）。
+
+- **`CLAUDE.md` の節**（[init.md](init.md) の 8 節）: 設定のファイルを使うときだけ、設定のファイルのあるフォルダの `CLAUDE.md` に印があれば、印の間が `rules sync` の作るものと 1 バイトも違わないかを、規約の写しのあとに見る。違えば `[ERROR]: <道>: the robustive section differs from what rules sync would write` と `[HINT]: run robustive rules sync`（標準エラー）で 1。合えば `[ok]: <道>`（標準出力）。印が壊れていれば、`init` と同じ誤りの文で 1。印が無い `CLAUDE.md` と、無い `CLAUDE.md` は、見ない。
 
 ## 5. `--strict`
 
