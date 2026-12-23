@@ -21,13 +21,27 @@ Robustive-ts の Scenes の定義（`const XxxScenes = { basics: …, alternativ
 
 ## 入れ方
 
-npm のパッケージの名前は `robustive-harness-ts`、命令は `robustive` です。まだ npm には公開していません。今は、リポジトリを取ってきて作ります。Node 20 以上と yarn 4 が要ります。
+プロダクトに、パッケージ `@robustive/robustive-harness-ts` を、開発の依存として入れます。命令は `robustive` です。Node 20 以上が要ります。`typescript` は、パッケージと一緒に入ります（定義を読むのに使います）。
 
 ```bash
-yarn install && yarn build
+yarn add -D @robustive/robustive-harness-ts
+# か
+npm install --save-dev @robustive/robustive-harness-ts
 ```
 
-`dist/cli.js` ができます。このリポジトリの直下では、`robustive` の代わりに `node dist/cli.js` として流します。パッケージ（`robustive-harness-ts`）として入れれば、命令の名前は `robustive` です。以下の例は、`robustive <命令>` の形で書きます。
+設定のファイル（[下](#設定のファイル-robustiveconfigts)）があれば、`package.json` の `scripts` に、命令を置けます。
+
+```json
+{
+  "scripts": {
+    "gen:code": "robustive scaffold",
+    "gen:diagram": "robustive update",
+    "check": "robustive check"
+  }
+}
+```
+
+ソースから作るときは、リポジトリを取ってきて、`yarn install && yarn build`（yarn 4）を流します。`dist/cli.js` ができます。このリポジトリの直下では、`robustive` の代わりに `node dist/cli.js` として流します。以下の例は、`robustive <命令>` の形で書きます。
 
 ## 使い方
 
@@ -221,7 +235,7 @@ account
 プロダクトの根に `robustive.config.ts` を置くと、引数の全部と、画面の外の入口を、ファイルに書けます。`robustive visualize`、`robustive update`、`robustive check` を、引数なしで流せます（プロダクトの `package.json` は、`"gen:diagram": "robustive visualize"`、`"check": "robustive check"` と書くだけです）。見本: [examples/app/robustive.config.ts](examples/app/robustive.config.ts)
 
 ```ts
-import { defineConfig } from "robustive-harness-ts"
+import { defineConfig } from "@robustive/robustive-harness-ts"
 
 export default defineConfig({
   usecases: "src/domain/usecases",
@@ -259,7 +273,7 @@ export default defineConfig({
 - 入口の例外: `entries` に渡したファイルの中では、処理の外でシーンを作ってよい（`R.<domain>.<usecase>.<コース>.<シーン>(…)` を、その入口から入るシーンとして読みます）。理由を、コメントで書いておけます。
 - 設定のファイルがあるとき、Scenes のファイルを渡すと、そのユースケースだけを流します。一緒に渡せる引数は、`visualize` が Scenes のファイルと `--config`、`update` がそれに `--relayout` と `--accept-regressed`、`check` が Scenes のファイル、`--config`、`--strict` です。`environments` があれば、`--env <名前>` も渡せます。ほかの引数を渡すと、引数の誤り（2）です。
 - 知らない欄、型の違う値、必須の欄の不足、読めない設定のファイルも、引数の誤り（2）です。どの欄かを言います。`subjects` で、同じ主語を 2 つの種類に書いたとき（既定の一覧を含めて）と、`subjects.actors` の表の、識別子の形でない鍵、空の名前、2 つの鍵に書いた同じ名前も、同じです。`architecture` に、ほかの値を書いたときと、`code.backend` が `"java"` なのに `architecture: "client-server"` が無いときも、同じです。
-- 設定のファイルからの import は、`robustive-harness-ts` からのものだけにしてください。
+- 設定のファイルからの import は、`@robustive/robustive-harness-ts` からのものだけにしてください。
 - 同じ意味の引数で流したときと、図も目次も、1 バイトも違いません。
 
 細かい所は [docs/specifications/config-file.md](docs/specifications/config-file.md) にあります。
@@ -755,7 +769,7 @@ code: {
 権限を確かめた証拠の値（「この会員を確かめた」「このアカウントに書ける」）を、確かめた所だけが作れる型にできます。道具が出す型 `Evidence<名前, 項目>` で、名前つきの型に書きます。
 
 ```ts
-import type { Evidence } from "robustive-harness-ts"
+import type { Evidence } from "@robustive/robustive-harness-ts"
 
 export type AccountReadAccess = Evidence<"AccountRead", { readonly accountId: AccountId }>
 export type AccountWriteAccess = AccountReadAccess & Evidence<"AccountWrite"> // 書ける証拠は、読める証拠でもある
@@ -1226,10 +1240,14 @@ scenes with no incoming edge (1):
 
 ### 自前の unique symbol の印で、scaffold が止まる
 
-バックエンドが Java のとき、`{ readonly accountId: AccountId } & { readonly [accountReadMark]: true }`（`declare const accountReadMark: unique symbol`）のような型があると、`scaffold` が `the field [accountReadMark] has a symbol key, which cannot be turned into Java; write evidence types with Evidence<…> from robustive-harness-ts (…)` と言って止まります。
+バックエンドが Java のとき、`{ readonly accountId: AccountId } & { readonly [accountReadMark]: true }`（`declare const accountReadMark: unique symbol`）のような型があると、`scaffold` が `the field [accountReadMark] has a symbol key, which cannot be turned into Java; write evidence types with Evidence<…> from @robustive/robustive-harness-ts (…)` と言って止まります。
 
-- **直し方**: 型を `Evidence<…>` で書き直します（`import type { Evidence } from "robustive-harness-ts"`。道具を依存に入れる）。`declare const …: unique symbol` の行は、消します。ほかの証拠に印を足す型（`AccountReadAccess & { readonly [accountWriteMark]: true }`）は、`AccountReadAccess & Evidence<"AccountWrite">` にします。そのあと、`scaffold` を流し直します（[証拠の型](#証拠の型evidence)）。
+- **直し方**: 型を `Evidence<…>` で書き直します（`import type { Evidence } from "@robustive/robustive-harness-ts"`。道具を依存に入れる）。`declare const …: unique symbol` の行は、消します。ほかの証拠に印を足す型（`AccountReadAccess & { readonly [accountWriteMark]: true }`）は、`AccountReadAccess & Evidence<"AccountWrite">` にします。そのあと、`scaffold` を流し直します（[証拠の型](#証拠の型evidence)）。
 
 ## まだ決まっていないこと
 
-まだ決まっていないこと（公開の範囲と時期、`gen:code` の細かい所、ユースケースをまたぐつながりを図に出すか、など）は、[docs/SPEC.md](docs/SPEC.md) の 10 節にあります。
+まだ決まっていないこと（エディタの配り方、`gen:code` の細かい所、ユースケースをまたぐつながりを図に出すか、など）は、[docs/SPEC.md](docs/SPEC.md) の 10 節にあります。
+
+## ライセンス
+
+Apache License 2.0 です。[LICENSE.txt](LICENSE.txt) を見てください。

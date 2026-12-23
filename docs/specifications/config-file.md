@@ -32,7 +32,7 @@
 
 - 設定のファイルは、実行して読む（プロダクトのコードは、読むだけで実行しない — D-7 — が、設定は別）。依存している `typescript` で、JavaScript に直してから、読み込む（依存は、足さない）。
 - `defineConfig` は、値をそのまま返すだけ（型の検査のため）。
-- **設定のファイルからの import は、`robustive-harness-ts` からのものだけ**（ほかのファイルやパッケージの import は、初めの版では、誤りにする）。
+- **設定のファイルからの import は、`@robustive/robustive-harness-ts` からのものだけ**（ほかのファイルやパッケージの import は、初めの版では、誤りにする）。
 - 探し方: 流したフォルダの `robustive.config.ts`。`--config <ファイル>` で、場所を渡せる。
 - パッケージは、`defineConfig` と、設定の型を、外へ出す（`package.json` の `exports`。`bin` は、今のまま）。
 
@@ -107,7 +107,7 @@ code: {
 - `index.ts` も、定義があれば、読む（名前では、飛ばさない。Inspector の `profile/index.ts` には、`ProfileScenes` の定義があり、今のスクリプトは、名前で飛ばしている）。
 - `source` と、`entries` の `files` は、文字の並びだけ（文字 1 つは、型の違い）。
 - 設定のファイルが読めない（`--config` のファイルが無い、構文の誤り、実行中の例外、`export default` が無い、ほかの import）のも、使い方の誤り（2）。
-- 読み込みは、プロダクトのフォルダに、一時のファイルを書かない。`robustive-harness-ts` の import は、読み込む前に、`defineConfig` の差し込みに置き換える（プロダクトに、パッケージが入っていなくても、読める。パッケージの名前は、自分の `package.json` から取る）。
+- 読み込みは、プロダクトのフォルダに、一時のファイルを書かない。`@robustive/robustive-harness-ts` の import は、読み込む前に、`defineConfig` の差し込みに置き換える（プロダクトに、パッケージが入っていなくても、読める。パッケージの名前は、自分の `package.json` から取る）。
 
 ## environment（SPEC の 8.2.1 節）
 

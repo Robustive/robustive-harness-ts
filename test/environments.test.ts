@@ -43,7 +43,11 @@ export class ${type}Scenario extends Scenario<${type}Scenes, ResponseDirective> 
 `
 
 /** 試験の規約の文（実物の rules/typescript.md は、読まない） */
-const RULES: RulesSource = { name: "robustive-harness-ts", version: "9.9.9", text: "# 決まり\n" }
+const RULES: RulesSource = {
+  name: "@robustive/robustive-harness-ts",
+  version: "9.9.9",
+  text: "# 決まり\n"
+}
 
 /** 決まった値の io。cwd は、設定を探すフォルダ。ask を渡せば、端末として訊く */
 function ioOf(cwd: string, ask?: (q: string) => string | null) {
@@ -123,7 +127,7 @@ function setup(environments = DEFAULT_ENVS, extra = ""): string {
   )
   write(
     join(app, "robustive.config.ts"),
-    `import { defineConfig } from "robustive-harness-ts"
+    `import { defineConfig } from "@robustive/robustive-harness-ts"
 export default defineConfig({
   usecases: "uc",
   source: ["src/shared"],

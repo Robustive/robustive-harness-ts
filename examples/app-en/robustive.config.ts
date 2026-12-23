@@ -1,4 +1,4 @@
-import { defineConfig } from "robustive-harness-ts"
+import { defineConfig } from "@robustive/robustive-harness-ts"
 
 // The sample app with English scene names. `yarn examples` runs it with this config
 export default defineConfig({

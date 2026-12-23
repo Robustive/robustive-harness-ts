@@ -1,4 +1,4 @@
-import { defineConfig } from "robustive-harness-ts"
+import { defineConfig } from "@robustive/robustive-harness-ts"
 
 // 見本のアプリ（フロントが TypeScript、バックエンドが Java）の設定。package.json の examples のスクリプトは、
 // これで scaffold を流す（中立の形と、Java の生成物と骨組みを作り直す）

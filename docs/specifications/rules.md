@@ -37,7 +37,7 @@ paths:
   - "src/**/*.ts"
 ---
 
-<!-- robustive-harness-ts 0.0.0 の規約の写し（生成物）。手で直さない。直すときは、robustive-harness-ts の規約の文を直し、`robustive rules sync` を流す -->
+<!-- @robustive/robustive-harness-ts 0.1.0 の規約の写し（生成物）。手で直さない。直すときは、@robustive/robustive-harness-ts の規約の文を直し、`robustive rules sync` を流す -->
 
 # TypeScript の書き方の決まり…
 ```

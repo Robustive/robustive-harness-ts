@@ -1,6 +1,6 @@
 # robustive-harness-ts の仕様
 
-最終更新: 2026-12-23（細かい所を `docs/specifications/` に移した。SPEC には、決定と、その理由と、案内を残す）
+最終更新: 2026-12-23（1.1 節: npm のパッケージの名前は `@robustive/robustive-harness-ts`。タグで npm に出す。Apache-2.0。初めの版は 0.1.0）
 
 Robustive-ts の Scenes の定義から、ロバストネス図を作る CLI の、仕様と決定。「案」は、まだユーザーに確かめていない設計。「未確定」は、確かめるまで作らない所（10 節）。
 
@@ -23,9 +23,9 @@ robustive-harness-ts は、**npm に登録し、プロダクトが、依存と�
 | `check` | シナリオとコードが合っているかを、検査する | `check`（1.3 節、8.4 節）。基準の図と比べ、違いを種類に分けて言う |
 
 - 設計の判断は、この前提に合わせる: プロダクトの `node_modules` から動く。プロダクトの版の `typescript` と食い違わない。CI で流せる（終了の符号で、落とせる）。
-- 今は、まだ登録していない（`package.json` は `private`）。Inspector は、手元の robustive-harness-ts を、依存に足さずに使っている。登録したら、依存に切り替える。
+- **出し方**（ユーザーの決定）: robustive-ts と同じに、`v<版>` のタグを push すると、GitHub Actions（`.github/workflows/publish.yml`）が、lint・型の検査・組み立て・試験を通してから、npm に出し、GitHub の Release を作る。タグと `package.json` の版が違えば、出さない。だれでも入れられる（`publishConfig.access` は `public`）。ライセンスは Apache-2.0（robustive-ts と同じ）。初めの版は 0.1.0。プロダクトは、登録のあと、手元の道具から、依存に切り替える。
 
-- **名前**（ユーザーの決定）: npm のパッケージは `robustive-harness-ts`。CLI の命令は `robustive`（`robustive check`）。リポジトリは `github.com/Robustive/robustive-harness-ts`。`-ts` は、フロントが TypeScript のプロダクト向け、の意味: この 1 つのパッケージに、バックエンドが TypeScript の分も、Java の分（読み手、雛形）も入れる。設定のファイル（`robustive.config.ts`）と、図のファイル（`*.robustive.svg`）の名前は、変えない。規約の写しは `robustive-typescript.md`。目次の印は、古いもの（`<!-- robustive-d: …`）も、目次として読み続ける。根拠は [decisions/027](decisions/027-name-and-distribution.md)。
+- **名前**（ユーザーの決定）: npm のパッケージは `@robustive/robustive-harness-ts`（robustive-ts の `@robustive/robustive-ts` と同じ、組織の名前の下）。道具とリポジトリの名前は `robustive-harness-ts`。CLI の命令は `robustive`（`robustive check`）。リポジトリは `github.com/Robustive/robustive-harness-ts`。`-ts` は、フロントが TypeScript のプロダクト向け、の意味: この 1 つのパッケージに、バックエンドが TypeScript の分も、Java の分（読み手、雛形）も入れる。設定のファイル（`robustive.config.ts`）と、図のファイル（`*.robustive.svg`）の名前は、変えない。規約の写しは `robustive-typescript.md`。目次の印は、古いもの（`<!-- robustive-d: …`）も、目次として読み続ける。根拠は [decisions/027](decisions/027-name-and-distribution.md)。
 - **配る単位**（案）: リポジトリは 1 つ。配るのは、npm のパッケージ 1 つと、VS Code の拡張（エディタ）1 つ。
 
 ### 1.2 `gen:code`（ユーザーの決定）
@@ -567,7 +567,7 @@ export class BorrowBookScenario extends Scenario<BorrowBookScenes, ResponseDirec
 プロダクトの根に、`robustive.config.ts` を置く。今の引数の全部と、入口（例外を含む）を書く。`robustive visualize`、`robustive check` を、引数なしで流せる（プロダクトの `package.json` は、`"gen:diagram": "robustive visualize"`、`"check": "robustive check"` と書くだけ）。根拠は [decisions/021](decisions/021-exception-entry-and-config-file.md)。
 
 ```ts
-import { defineConfig } from "robustive-harness-ts"
+import { defineConfig } from "@robustive/robustive-harness-ts"
 
 export default defineConfig({
   usecases: "src/domain/usecases",
@@ -746,7 +746,7 @@ robustive scaffold [<Scenes のファイル…>] [--config <ファイル>]
 
 細かい所（見分け方、止まる条件と言う文、中立の形の `evidences`、Java の interface と手書きのクラスの形、手書きの子の読み方）は [specifications/scaffold-java.md](specifications/scaffold-java.md) の 2.2 節、3 節、4.1 節、6.7 節。
 
-- **TypeScript: 道具が出す型 `Evidence<名前, 項目>` で書く**（`import type { Evidence } from "robustive-harness-ts"`。型だけ。実行時には、残らない）。
+- **TypeScript: 道具が出す型 `Evidence<名前, 項目>` で書く**（`import type { Evidence } from "@robustive/robustive-harness-ts"`。型だけ。実行時には、残らない）。
 
   ```ts
   export type AccountReadAccess = Evidence<"AccountRead", { readonly accountId: AccountId }>
@@ -806,7 +806,7 @@ robustive scaffold [<Scenes のファイル…>] [--config <ファイル>]
 
 ## 10. 未確定（ユーザーに確かめる）
 
-2. **配り方**（npm に登録し、プロダクトの依存として使う。1.1 節）の残り: 公開の範囲（だれでも入れられるか、組織の中だけか）、登録する時期、エディタ（VS Code の拡張）の配り方。
+2. **配り方**（npm に登録し、プロダクトの依存として使う。1.1 節）の残り: エディタ（VS Code の拡張）の配り方。
 6. **Java の残り**: 定期の仕事などの、画面の外の入口（4.4.1 節）を、Java の側から読むか（`R.<ドメイン>.<ユースケース>.<コース>.<シーン>(値)` で始める所）。robustive-java が Maven Central に出たあとの、版の合わせ方。
 11. **`check` の細かい所**（8.4 節の案）: 違いの分け方の境目（バウンダリやエンティティの入れ替わりを `deviated` と見ること）、出し方の文、基準と比べる警告の範囲（今は、読めなかった式だけ）、`update` が、もう作らない図を消すこと、CI で色を出す切り替え。
 12. **`フロントエンドは`／`バックエンドは` の細かい所**（4.10 節）: 動く側ごとの、図での描き分け。入口との食い違いの検査。名前を変える道具を持つか。

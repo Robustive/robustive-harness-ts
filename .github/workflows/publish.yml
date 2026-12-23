@@ -1,0 +1,57 @@
+name: Publish to npm
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  # Release の作成に write が要る（publish 自体は NPM_TOKEN で認証する）
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+
+      - run: corepack enable
+      - run: corepack prepare yarn@4.12.0 --activate
+      - run: yarn install --immutable
+
+      # タグ（v<版>）と、package.json の版が違えば、出さない
+      - name: Check that the tag matches the package version
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          if [ "v${version}" != "${GITHUB_REF_NAME}" ]; then
+            echo "tag ${GITHUB_REF_NAME} does not match package.json version ${version}" >&2
+            exit 1
+          fi
+
+      - run: yarn lint
+      - run: yarn typecheck
+      - run: yarn build
+      - run: yarn test
+
+      # Yarn 4 は npm の .npmrc を読まないため、setup-node の registry-url ではなく
+      # YARN_NPM_AUTH_TOKEN で認証する
+      - run: yarn npm publish
+        env:
+          YARN_NPM_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+      # タグを push しただけでは Release は作られないので、publish が通った後に作る。
+      # ノートは --generate-notes に任せる（前の Release 以降のコミットを GitHub が並べる）
+      - name: Create GitHub Release
+        run: |
+          gh release create "${GITHUB_REF_NAME}" \
+            --title "${GITHUB_REF_NAME}" \
+            --generate-notes \
+            --verify-tag
+        env:
+          GH_TOKEN: ${{ github.token }}

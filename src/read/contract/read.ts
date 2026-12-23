@@ -186,7 +186,7 @@ const isEmptyObject = (schema: Schema): boolean =>
   !("description" in schema)
 
 /** 証拠の型を、書き分ける直し方（SPEC 8.7.1 節） */
-const EVIDENCE_HOW = `write evidence types with Evidence<…> from robustive-harness-ts (import type { Evidence } from "robustive-harness-ts"; export type X = Evidence<"<mark name>", { <fields> }>; SPEC 8.7.1)`
+const EVIDENCE_HOW = `write evidence types with Evidence<…> from @robustive/robustive-harness-ts (import type { Evidence } from "@robustive/robustive-harness-ts"; export type X = Evidence<"<mark name>", { <fields> }>; SPEC 8.7.1)`
 
 /** 証拠の型を置ける所（SPEC 8.7.1 節） */
 const EVIDENCE_PLACES =

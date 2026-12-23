@@ -285,7 +285,7 @@ export type TripleScenes = typeof TripleScenes
     const config = join(d, "robustive.config.ts")
     writeFileSync(
       config,
-      `import { defineConfig } from "robustive-harness-ts"
+      `import { defineConfig } from "@robustive/robustive-harness-ts"
 export default defineConfig({ usecases: "uc", out: "diagrams" })
 `
     )
@@ -417,7 +417,7 @@ export class HelloScenario extends Scenario<HelloScenes, ResponseDirective> {}
     const config = join(d, "robustive.config.ts")
     writeFileSync(
       config,
-      `import { defineConfig } from "robustive-harness-ts"
+      `import { defineConfig } from "@robustive/robustive-harness-ts"
 export default defineConfig({
   usecases: "uc",
   out: "diagrams",

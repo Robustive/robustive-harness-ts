@@ -16,7 +16,7 @@ declare const evidenceMark: unique symbol
  *   手書きのクラスの骨組みを作る
  *
  * ```ts
- * import type { Evidence } from "robustive-harness-ts"
+ * import type { Evidence } from "@robustive/robustive-harness-ts"
  *
  * export type AccountReadAccess = Evidence<"AccountRead", { readonly accountId: AccountId }>
  * export type AccountWriteAccess = AccountReadAccess & Evidence<"AccountWrite">

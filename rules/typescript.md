@@ -358,7 +358,7 @@ export async function onMailBounced(body: { loanId: string }): Promise<void> {
 
 <!-- example: entry-file-makes-scene good robustive.config.ts -->
 ```ts
-import { defineConfig } from "robustive-harness-ts"
+import { defineConfig } from "@robustive/robustive-harness-ts"
 
 export default defineConfig({
   usecases: ["src/domain/usecases/library/remindOverdue.ts"],
@@ -572,7 +572,7 @@ export const overdueJob = {
 
 <!-- example: entry-data good robustive.config.ts -->
 ```ts
-import { defineConfig } from "robustive-harness-ts"
+import { defineConfig } from "@robustive/robustive-harness-ts"
 
 export default defineConfig({
   usecases: ["src/domain/usecases/library/remindOverdue.ts"],
@@ -601,7 +601,7 @@ export const overdueJob = {
 
 <!-- example: entry-scene-lookup bad robustive.config.ts -->
 ```ts
-import { defineConfig } from "robustive-harness-ts"
+import { defineConfig } from "@robustive/robustive-harness-ts"
 
 export default defineConfig({
   usecases: ["src/domain/usecases/library/remindOverdue.ts"],
@@ -787,7 +787,7 @@ export const shelveBookBehavior = (scenario: Scenario<ShelveBookScenes>) => {
 
 <!-- example: subjects-in-config good robustive.config.ts -->
 ```ts
-import { defineConfig } from "robustive-harness-ts"
+import { defineConfig } from "@robustive/robustive-harness-ts"
 
 export default defineConfig({
   usecases: ["src/domain/usecases/library/shelveBook.ts"],
@@ -1132,7 +1132,7 @@ export class HoldBookScenario extends Scenario<HoldBookScenes, ResponseDirective
 
 権限を確かめた証拠の値（「この会員を確かめた」「このアカウントに書ける」）を、型の印で、ふつうの値と分ける。印のある型は、ふつうの物の文字から作れないので、確かめずに、証拠を求める関数を呼べない。
 
-- **道具が出す型 `Evidence<名前, 項目>` で書く**（`import type { Evidence } from "robustive-harness-ts"`。型だけ。実行時には残らない）。名前つきの型（`export type X = Evidence<…>`）にする。項目は、Java に直せる型（ほかの証拠の型を、項目に持ってよい）。
+- **道具が出す型 `Evidence<名前, 項目>` で書く**（`import type { Evidence } from "@robustive/robustive-harness-ts"`。型だけ。実行時には残らない）。名前つきの型（`export type X = Evidence<…>`）にする。項目は、Java に直せる型（ほかの証拠の型を、項目に持ってよい）。
 - 印は、交わり（`&`）で重なる。書ける証拠を `AccountReadAccess & Evidence<"AccountWrite">` と書けば、読める証拠を求める所に渡せる（逆は、渡せない）。
 - 作る関数は、証拠の型と同じファイルに置き、`as` で作る。権限を確かめた所からだけ呼ぶ。生の id を受けず、アクターを受けて、中で確かめる（id を受けると、だれでも、好きな id で作れる）。確かめられなければ、`null` を返す。
 - バックエンドが Java なら、`scaffold` が、証拠の型ごとに sealed な interface と、手書きのクラス（ファイルの名前から。`accountEvidence.ts` → `AccountEvidence`）の骨組みを作る（`robustive-java.md` の決まり 12）。道具が証拠と見るのは、`Evidence<…>` で書いた型だけ。自前の `unique symbol` の印は、Java に直せない型として止まる。
@@ -1142,7 +1142,7 @@ export class HoldBookScenario extends Scenario<HoldBookScenes, ResponseDirective
 ### よい例
 
 ```ts
-import type { Evidence } from "robustive-harness-ts"
+import type { Evidence } from "@robustive/robustive-harness-ts"
 import type { Actor } from "@domain/actors"
 import type { AccountId } from "@domain/models/account"
 
@@ -1186,4 +1186,4 @@ export const accountWriteAccessOf = (accountId: AccountId): AccountWriteAccess =
 
 ### 見る検査
 
-バックエンドが Java の `scaffold` と `check`。自前の印は、`the field [<印>] has a symbol key, which cannot be turned into Java; write evidence types with Evidence<…> from robustive-harness-ts (…)`。名前を付けない `Evidence<…>` は、`an evidence type (Evidence<…>) is written without a name`。置けない所は、`evidence types cannot be placed where values cross the language boundary (<型>; <どこ>)` と、シーンと項目を言って、1（何も書かない）。バックエンドが TypeScript のときは、型の検査だけ（道具は、見ない）。作る関数の引数と中身（d）は、文だけ（道具は、見ない）。
+バックエンドが Java の `scaffold` と `check`。自前の印は、`the field [<印>] has a symbol key, which cannot be turned into Java; write evidence types with Evidence<…> from @robustive/robustive-harness-ts (…)`。名前を付けない `Evidence<…>` は、`an evidence type (Evidence<…>) is written without a name`。置けない所は、`evidence types cannot be placed where values cross the language boundary (<型>; <どこ>)` と、シーンと項目を言って、1（何も書かない）。バックエンドが TypeScript のときは、型の検査だけ（道具は、見ない）。作る関数の引数と中身（d）は、文だけ（道具は、見ない）。

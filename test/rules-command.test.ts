@@ -41,7 +41,7 @@ function write(path: string, text: string): string {
 
 /** 試験の規約の文（実物の rules/typescript.md は、書き換えない） */
 const SOURCE: RulesSource = {
-  name: "robustive-harness-ts",
+  name: "@robustive/robustive-harness-ts",
   version: "9.9.9",
   text: "# 決まり\n\n- 1 つ目\n"
 }
@@ -85,7 +85,7 @@ describe("rules sync と rules check（SPEC 8.3 節）", () => {
     }
     const rules = readFileSync(join(ROOT, "rules/typescript.md"), "utf8")
     expect(text).toBe(
-      `<!-- robustive-harness-ts ${pkg.version} の規約の写し（生成物）。手で直さない。直すときは、robustive-harness-ts の規約の文を直し、\`robustive rules sync\` を流す -->\n\n${rules}`
+      `<!-- @robustive/robustive-harness-ts ${pkg.version} の規約の写し（生成物）。手で直さない。直すときは、@robustive/robustive-harness-ts の規約の文を直し、\`robustive rules sync\` を流す -->\n\n${rules}`
     )
     expect(packageRules().text).toBe(rules)
     expect(runIn(d, ["rules", "check"], null).code).toBe(0)
@@ -130,7 +130,7 @@ describe("rules sync と rules check（SPEC 8.3 節）", () => {
 
   it("paths を渡さなければ、頭は、生成物のコメント 1 行だけ", () => {
     expect(rulesCopy(SOURCE)).toBe(
-      "<!-- robustive-harness-ts 9.9.9 の規約の写し（生成物）。手で直さない。直すときは、robustive-harness-ts の規約の文を直し、`robustive rules sync` を流す -->\n\n# 決まり\n\n- 1 つ目\n"
+      "<!-- @robustive/robustive-harness-ts 9.9.9 の規約の写し（生成物）。手で直さない。直すときは、@robustive/robustive-harness-ts の規約の文を直し、`robustive rules sync` を流す -->\n\n# 決まり\n\n- 1 つ目\n"
     )
   })
 
@@ -138,7 +138,7 @@ describe("rules sync と rules check（SPEC 8.3 節）", () => {
     const d = freshDir()
     write(
       join(d, "robustive.config.ts"),
-      `import { defineConfig } from "robustive-harness-ts"
+      `import { defineConfig } from "@robustive/robustive-harness-ts"
 export default defineConfig({
   usecases: "src",
   out: "docs",
@@ -156,7 +156,7 @@ paths:
   - "a\\"b\\\\c"
 ---
 
-<!-- robustive-harness-ts 9.9.9 の規約の写し（生成物）。手で直さない。直すときは、robustive-harness-ts の規約の文を直し、\`robustive rules sync\` を流す -->
+<!-- @robustive/robustive-harness-ts 9.9.9 の規約の写し（生成物）。手で直さない。直すときは、@robustive/robustive-harness-ts の規約の文を直し、\`robustive rules sync\` を流す -->
 
 # 決まり
 

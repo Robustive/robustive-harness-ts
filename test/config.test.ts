@@ -76,7 +76,7 @@ describe("設定のファイルを読む（SPEC 8.2 節）", () => {
     const d = freshDir()
     const a = write(
       join(d, "a.config.ts"),
-      `import { defineConfig } from "robustive-harness-ts"
+      `import { defineConfig } from "@robustive/robustive-harness-ts"
 export default defineConfig({ usecases: "src", out: "docs" })
 `
     )
@@ -85,8 +85,8 @@ export default defineConfig({ usecases: "src", out: "docs" })
     expect(loadConfig(b)).toEqual({ usecases: ["a.ts"], out: "docs" })
     const c = write(
       join(d, "c.config.ts"),
-      `import type { RobustiveConfig } from "robustive-harness-ts"
-import { defineConfig as dc, type RobustiveEntry } from "robustive-harness-ts"
+      `import type { RobustiveConfig } from "@robustive/robustive-harness-ts"
+import { defineConfig as dc, type RobustiveEntry } from "@robustive/robustive-harness-ts"
 const entry: RobustiveEntry = { boundary: "MCP", actor: "エージェント", files: ["mcp"] }
 // 例外の理由を、コメントで書ける
 export default dc({
@@ -105,7 +105,7 @@ export default dc({
     })
     const ns = write(
       join(d, "ns.config.ts"),
-      `import * as rd from "robustive-harness-ts"
+      `import * as rd from "@robustive/robustive-harness-ts"
 export default rd.defineConfig({ usecases: "src", out: "docs" })
 `
     )
@@ -235,7 +235,7 @@ describe("usecases（SPEC 8.2 節）", () => {
     write(join(app, "src", "Order.tsx"), `trigger(R.shop.order.basics.ユーザは押す())\n`)
     write(
       join(app, "robustive.config.ts"),
-      `import { defineConfig } from "robustive-harness-ts"
+      `import { defineConfig } from "@robustive/robustive-harness-ts"
 export default defineConfig({ usecases: "uc", source: ["src"], out: "docs/diagrams" })
 `
     )

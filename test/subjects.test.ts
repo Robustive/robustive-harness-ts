@@ -382,7 +382,7 @@ export type ReportScenes = typeof ReportScenes
     ])
     write(
       join(d, "robustive.config.ts"),
-      `import { defineConfig } from "robustive-harness-ts"
+      `import { defineConfig } from "@robustive/robustive-harness-ts"
 export default defineConfig({
   usecases: ["uc/stock.ts"],
   out: "diagrams",
@@ -511,7 +511,7 @@ export type CloseEnScenes = typeof CloseEnScenes
     const scenes = "uc/close.ts"
     write(
       join(d, "robustive.config.ts"),
-      `import { defineConfig } from "robustive-harness-ts"
+      `import { defineConfig } from "@robustive/robustive-harness-ts"
 export default defineConfig({
   usecases: ["uc/close.ts"],
   out: "diagrams",

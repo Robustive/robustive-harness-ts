@@ -14,7 +14,7 @@
       "@domain/*": ["src/domain/*"],
       "@lib/*": ["src/lib/*"],
       "@frontend/*": ["src/frontend/*"],
-      "robustive-harness-ts": ["../../src/index.ts"]
+      "@robustive/robustive-harness-ts": ["../../src/index.ts"]
     }
   },
   "include": ["src/**/*.ts", "robustive.config.ts"]

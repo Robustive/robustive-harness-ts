@@ -1,4 +1,4 @@
-import { defineConfig } from "robustive-harness-ts"
+import { defineConfig } from "@robustive/robustive-harness-ts"
 
 // 見本のアプリの設定。package.json の examples のスクリプトは、これで流す
 export default defineConfig({

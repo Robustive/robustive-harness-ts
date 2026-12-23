@@ -383,6 +383,25 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@robustive/robustive-harness-ts@workspace:.":
+  version: 0.0.0-use.local
+  resolution: "@robustive/robustive-harness-ts@workspace:."
+  dependencies:
+    "@eslint/js": "npm:^10.0.1"
+    "@types/node": "npm:^26.6.11"
+    "@types/vscode": "npm:~1.95.0"
+    esbuild: "npm:^0.28.2"
+    eslint: "npm:^10.16.0"
+    prettier: "npm:^3.10.2"
+    typescript: "npm:^5.9.3"
+    typescript-eslint: "npm:^8.75.0"
+    vite: "npm:^8.4.2"
+    vitest: "npm:^5.1.2"
+  bin:
+    robustive: dist/cli.js
+  languageName: unknown
+  linkType: soft
+
 "@rolldown/binding-android-arm-eabi@npm:1.4.0":
   version: 1.4.0
   resolution: "@rolldown/binding-android-arm-eabi@npm:1.4.0"
@@ -1625,25 +1644,6 @@ __metadata:
   checksum: 10c0/4a39d45492c65a4b9795381acede1bd566028ce9764ead5b41d776b391a898bf0855dd2b59d724a6711fe253ba3cacf7c9a8832887cf9dc6d48a2c5e4997c82d
   languageName: node
   linkType: hard
-
-"robustive-harness-ts@workspace:.":
-  version: 0.0.0-use.local
-  resolution: "robustive-harness-ts@workspace:."
-  dependencies:
-    "@eslint/js": "npm:^10.0.1"
-    "@types/node": "npm:^26.6.11"
-    "@types/vscode": "npm:~1.95.0"
-    esbuild: "npm:^0.28.2"
-    eslint: "npm:^10.16.0"
-    prettier: "npm:^3.10.2"
-    typescript: "npm:^5.9.3"
-    typescript-eslint: "npm:^8.75.0"
-    vite: "npm:^8.4.2"
-    vitest: "npm:^5.1.2"
-  bin:
-    robustive: dist/cli.js
-  languageName: unknown
-  linkType: soft
 
 "rolldown@npm:~1.4.0":
   version: 1.4.0

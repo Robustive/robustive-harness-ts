@@ -23,13 +23,27 @@ The specification and design decisions are in [docs/SPEC.md](docs/SPEC.md) (Japa
 
 ## Installation
 
-The npm package is `robustive-harness-ts` and the command is `robustive`. It is not published to npm yet; for now, clone the repository and build it. You need Node 20 or later and yarn 4.
+Install the package `@robustive/robustive-harness-ts` into your product as a dev dependency. The command is `robustive`. You need Node 20 or later. `typescript` comes with the package (it reads your definitions with it).
 
 ```bash
-yarn install && yarn build
+yarn add -D @robustive/robustive-harness-ts
+# or
+npm install --save-dev @robustive/robustive-harness-ts
 ```
 
-This produces `dist/cli.js`. At the root of this repository, run `node dist/cli.js` in place of `robustive`. When you install the package (`robustive-harness-ts`), the command is `robustive`. The examples below use the form `robustive <command>`.
+With a config file ([below](#config-file-robustiveconfigts)), you can put the commands in the `scripts` of your `package.json`:
+
+```json
+{
+  "scripts": {
+    "gen:code": "robustive scaffold",
+    "gen:diagram": "robustive update",
+    "check": "robustive check"
+  }
+}
+```
+
+To build from source, clone the repository and run `yarn install && yarn build` (yarn 4). This produces `dist/cli.js`; at the root of this repository, run `node dist/cli.js` in place of `robustive`. The examples below use the form `robustive <command>`.
 
 ## Usage
 
@@ -226,7 +240,7 @@ The detailed rules are in [docs/specifications/toc.md](docs/specifications/toc.m
 Put `robustive.config.ts` at the root of your product to keep all the arguments, and the entry points outside the screens, in a file. Then you can run `robustive visualize`, `robustive update`, and `robustive check` without arguments (your product's `package.json` only needs `"gen:diagram": "robustive visualize"` and `"check": "robustive check"`). Sample: [examples/app/robustive.config.ts](examples/app/robustive.config.ts)
 
 ```ts
-import { defineConfig } from "robustive-harness-ts"
+import { defineConfig } from "@robustive/robustive-harness-ts"
 
 export default defineConfig({
   usecases: "src/domain/usecases",
@@ -264,7 +278,7 @@ export default defineConfig({
 - Exception for entry points: inside the files listed in `entries`, you may create scenes outside a handler (`R.<domain>.<usecase>.<course>.<scene>(…)` is read as a scene entered from that entry point). You can leave a comment explaining why.
 - When a config file is present and you pass Scenes files, only those use cases run. The other arguments you may pass are: for `visualize`, Scenes files and `--config`; for `update`, those plus `--relayout` and `--accept-regressed`; for `check`, Scenes files, `--config`, and `--strict`. With `environments`, `--env <name>` too. Any other argument is an argument error (2).
 - Unknown fields, values of the wrong type, missing required fields, and a config file that can't be read are also argument errors (2). The message names the field. So is a subject written under two kinds in `subjects` (including the defaults), a key in the `subjects.actors` table that isn't an identifier, an empty name, the same name for two keys, any other value in `architecture`, and `code.backend: "java"` without `architecture: "client-server"`.
-- In the config file, import only from `robustive-harness-ts`.
+- In the config file, import only from `@robustive/robustive-harness-ts`.
 - The diagrams and the index are byte-for-byte identical to what you get by running with the equivalent arguments.
 
 Details are in [docs/specifications/config-file.md](docs/specifications/config-file.md) (Japanese).
@@ -760,7 +774,7 @@ A small example is in [examples/app-java](examples/app-java/) (its contract, Jav
 A value that proves a permission was checked ("this member was verified", "this account may be written") can be typed so that only the code that checked it can make one. Write it with the tool's type `Evidence<name, fields>`, as a named type:
 
 ```ts
-import type { Evidence } from "robustive-harness-ts"
+import type { Evidence } from "@robustive/robustive-harness-ts"
 
 export type AccountReadAccess = Evidence<"AccountRead", { readonly accountId: AccountId }>
 export type AccountWriteAccess = AccountReadAccess & Evidence<"AccountWrite"> // a write access is also a read access
@@ -1241,10 +1255,14 @@ The skeleton's and the example's entry points take the incoming values out like 
 
 ### scaffold stops on a mark made with your own unique symbol
 
-With a Java backend, a type like `{ readonly accountId: AccountId } & { readonly [accountReadMark]: true }` (with `declare const accountReadMark: unique symbol`) stops `scaffold` with `the field [accountReadMark] has a symbol key, which cannot be turned into Java; write evidence types with Evidence<…> from robustive-harness-ts (…)`.
+With a Java backend, a type like `{ readonly accountId: AccountId } & { readonly [accountReadMark]: true }` (with `declare const accountReadMark: unique symbol`) stops `scaffold` with `the field [accountReadMark] has a symbol key, which cannot be turned into Java; write evidence types with Evidence<…> from @robustive/robustive-harness-ts (…)`.
 
-- **How to fix it**: rewrite the type with `Evidence<…>` (`import type { Evidence } from "robustive-harness-ts"`; add the tool as a dependency), and remove the `declare const …: unique symbol` lines. A type that adds marks to another one (`AccountReadAccess & { readonly [accountWriteMark]: true }`) becomes `AccountReadAccess & Evidence<"AccountWrite">`. Then run `scaffold` again ([Evidence types](#evidence-types-evidence)).
+- **How to fix it**: rewrite the type with `Evidence<…>` (`import type { Evidence } from "@robustive/robustive-harness-ts"`; add the tool as a dependency), and remove the `declare const …: unique symbol` lines. A type that adds marks to another one (`AccountReadAccess & { readonly [accountWriteMark]: true }`) becomes `AccountReadAccess & Evidence<"AccountWrite">`. Then run `scaffold` again ([Evidence types](#evidence-types-evidence)).
 
 ## Open questions
 
-Questions not yet decided (the scope and timing of publication, the details of `gen:code`, whether to show connections across use cases, and so on) are in section 10 of [docs/SPEC.md](docs/SPEC.md) (Japanese).
+Questions not yet decided (how the editor is distributed, the details of `gen:code`, whether to show connections across use cases, and so on) are in section 10 of [docs/SPEC.md](docs/SPEC.md) (Japanese).
+
+## License
+
+Apache License 2.0. See [LICENSE.txt](LICENSE.txt).

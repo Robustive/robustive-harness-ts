@@ -1,4 +1,4 @@
-import type { Evidence } from "robustive-harness-ts"
+import type { Evidence } from "@robustive/robustive-harness-ts"
 import type { Actor } from "@domain/actors"
 import type { MemberId } from "@domain/models/book"
 

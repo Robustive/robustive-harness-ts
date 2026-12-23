@@ -85,7 +85,7 @@ const contractOf = (d: string): SceneContract =>
 const read = (d: string, p: string): string => readFileSync(join(d, p), "utf8")
 
 /** 証拠の型のファイルを、書き直す（見本の MemberReadAccess に、親子と、項目の無いものを足す） */
-const HIERARCHY = `import type { Evidence } from "robustive-harness-ts"
+const HIERARCHY = `import type { Evidence } from "@robustive/robustive-harness-ts"
 import type { MemberId } from "@domain/models/book"
 
 export type MemberReadAccess = Evidence<"MemberRead", { readonly memberId: MemberId }>
@@ -242,7 +242,7 @@ describe("中立の形の読み手（証拠の型。SPEC 8.7.1 節）", () => {
     write(
       join(d, EVIDENCE_TS),
       `import type { MemberId } from "@domain/models/book"
-import type { Evidence } from "robustive-harness-ts"
+import type { Evidence } from "@robustive/robustive-harness-ts"
 
 declare const memberReadMark: unique symbol
 export type MemberReadAccess = { readonly memberId: MemberId } & { readonly [memberReadMark]: true }
@@ -258,7 +258,7 @@ export type Inline = { readonly x: Evidence<"X", { readonly a: string }> }
     const r = scaffold(d)
     expect(r.code).toBe(1)
     expect(r.err).toContain(
-      `  ${EVIDENCE_TS}:5: the field [memberReadMark] has a symbol key, which cannot be turned into Java; write evidence types with Evidence<…> from robustive-harness-ts (import type { Evidence } from "robustive-harness-ts"; export type X = Evidence<"<mark name>", { <fields> }>; SPEC 8.7.1) — named type MemberReadAccess`
+      `  ${EVIDENCE_TS}:5: the field [memberReadMark] has a symbol key, which cannot be turned into Java; write evidence types with Evidence<…> from @robustive/robustive-harness-ts (import type { Evidence } from "@robustive/robustive-harness-ts"; export type X = Evidence<"<mark name>", { <fields> }>; SPEC 8.7.1) — named type MemberReadAccess`
     )
     expect(r.err).toContain(
       `  ${EVIDENCE_TS}:6: an evidence type (Evidence<…>) is written without a name (field [evidenceMark]); `
@@ -273,7 +273,7 @@ export type Inline = { readonly x: Evidence<"X", { readonly a: string }> }
     write(
       join(d, "src/domain/models/memberReadAccess.ts"),
       `import type { MemberId } from "@domain/models/book"
-import type { Evidence } from "robustive-harness-ts"
+import type { Evidence } from "@robustive/robustive-harness-ts"
 export type MemberReadAccess = Evidence<"MemberRead", { readonly memberId: MemberId }>
 export type Twin = Evidence<"MemberRead">
 export type Holder = { readonly twin: Twin }
