@@ -27,8 +27,8 @@ export const VITEST_RANGE = "^5.1.0"
 /** `npm init` が置く `scripts.test`（これなら、置き換える） */
 export const NPM_TEST_PLACEHOLDER = 'echo "Error: no test specified" && exit 1'
 
-/** init が置く `scripts.test` */
-export const TEST_SCRIPT = "vitest run"
+/** init が置く `scripts.test`（見本を置かない init の直後は、試験が 1 つも無い。そこで落とさない。init.md の 3 節） */
+export const TEST_SCRIPT = "vitest run --passWithNoTests"
 
 /** init が作るユースケースの定義のフォルダ（init.md の 5 節、6 節） */
 export const INIT_USECASES = "src/domain/usecases"
@@ -51,7 +51,7 @@ export type PackageJsonEdit =
       readonly kind: "ok"
       readonly text: string | null
       readonly added: readonly AddedDependency[]
-      /** `scripts.test` を `vitest run` にしたか */
+      /** `scripts.test` を `vitest run --passWithNoTests` にしたか */
       readonly testScript: boolean
     }
   | { readonly kind: "error"; readonly message: string }
@@ -68,7 +68,7 @@ function indentOf(text: string): string {
 /**
  * package.json に、要る依存を足す（init.md の 3 節の 1）。`dependencies` にも `devDependencies` にも無いときだけ足す。
  * もうあれば、版を含めて触らない。足したら、足した欄の鍵を名前の順に並べ直し、ファイル全体を、元の字下げと、終わりの改行 1 つで
- * 書く（text）。`scripts.test` が無いか、`npm init` の置き物なら、`vitest run` にする（置き物は、その場で置き換え、無ければ
+ * 書く（text）。`scripts.test` が無いか、`npm init` の置き物なら、`vitest run --passWithNoTests` にする（置き物は、その場で置き換え、無ければ
  * 足して、鍵を名前の順に並べ直す。`scripts` が無ければ作る）。足すものが無ければ text は null（書かない）
  */
 export function addDependencies(text: string): PackageJsonEdit {
@@ -158,7 +158,8 @@ export const INIT_ACTOR_NAMES: Readonly<
 
 /**
  * init が作る robustive.config.ts（init.md の 5 節）。architecture と subjects は、いつも書く。言語が en なら
- * `language: "en"` を頭に足し、アクターの名前を英語にする。Java なら、code と rules.paths.java を足す
+ * `language: "en"` を頭に足し、アクターの名前を英語にする。Java なら、code と rules.paths.java を足す。rules.paths には、
+ * 定義のための規約の `definitions`（ドメインの層 `src/domain` の下）を、いつも書く
  */
 export function initConfigText(
   backend: InitBackend,
@@ -178,20 +179,20 @@ export function initConfigText(
     `  architecture: "client-server",`,
     `  subjects: { actors: { nobody: ${JSON.stringify(names.nobody)}, authenticatedUser: ${JSON.stringify(names.authenticatedUser)} } },`
   ]
-  const tsPaths = `typescript: ["src/**/*.ts", "src/**/*.tsx", "src/**/*.vue"]`
   if (backend === "java") {
     lines.push(
-      `  code: { backend: "java", java: { basePackage: ${JSON.stringify(basePackage ?? "")} } },`,
-      `  rules: {`,
-      `    paths: {`,
-      `      ${tsPaths},`,
-      `      java: ["java/**/*.java"]`,
-      `    }`,
-      `  }`
+      `  code: { backend: "java", java: { basePackage: ${JSON.stringify(basePackage ?? "")} } },`
     )
-  } else {
-    lines.push(`  rules: { paths: { ${tsPaths} } }`)
   }
+  lines.push(
+    `  rules: {`,
+    `    paths: {`,
+    `      typescript: ["src/**/*.ts", "src/**/*.tsx", "src/**/*.vue"],`,
+    ...(backend === "java" ? [`      java: ["java/**/*.java"],`] : []),
+    `      definitions: ["src/domain/**/*.ts"]`,
+    `    }`,
+    `  }`
+  )
   lines.push("})", "")
   return lines.join("\n")
 }
@@ -228,9 +229,6 @@ export function toolCommandOf(pm: PackageManager): string {
 
 /** 依存を入れる命令 */
 export const installCommandOf = (pm: PackageManager): string => `${pm} install`
-
-/** スキルのフォルダ（SPEC 8.10 節。置くのは段 2。あるときだけ、CLAUDE.md の節がスキルを案内する） */
-export const SKILL_DIR = ".claude/skills/robustive"
 
 /** CLAUDE.md の節の始めの印（init.md の 8 節） */
 export const CLAUDE_BEGIN = "<!-- robustive:begin -->"
@@ -274,8 +272,8 @@ export interface ClaudeSectionInput {
   readonly scenarioSupport: string | null
   /** 規約の写しのファイル（言語の順） */
   readonly rules: readonly string[]
-  /** スキルのフォルダ（あるときだけ。無ければ null で、スキルの行を出さない） */
-  readonly skill: string | null
+  /** スキルのフォルダ（init と rules sync が置く。SPEC 8.10 節） */
+  readonly skill: string
 }
 
 const code = (s: string): string => `\`${s}\``
@@ -437,7 +435,7 @@ export function claudeSection(input: ClaudeSectionInput): string {
     `- ${w.diagrams(code(`${input.out}/**/*.robustive.svg`), run("move"))}`,
     `- ${w.rulesCopies(rulesList)}`
   ]
-  if (input.skill !== null) lines.push(`- ${w.skill(code(`${input.skill}/`))}`)
+  lines.push(`- ${w.skill(code(`${input.skill}/`))}`)
   if (input.java !== null) {
     lines.push(
       `- ${w.java(
@@ -474,7 +472,7 @@ export function claudeSection(input: ClaudeSectionInput): string {
     lines.push(`| ${w.scenarioSupport} | ${code(input.scenarioSupport)} |`)
   }
   lines.push(`| ${w.diagramsFolder} | ${code(input.out)} |`, "", w.howTo, "")
-  if (input.skill !== null) lines.push(`- ${w.skillGuide(code(`${input.skill}/`))}`)
+  lines.push(`- ${w.skillGuide(code(`${input.skill}/`))}`)
   lines.push(`- ${w.rulesGuide(rulesList)}`, CLAUDE_END)
   return lines.join("\n")
 }
@@ -540,7 +538,7 @@ export interface InitLine {
 
 /**
  * package.json の行の括弧書き（`added @robustive/robustive-ts ^1.5.0, typescript ^5.9.0, vitest ^5.1.0`）。`scripts.test`
- * を置いたら、`set scripts.test to "vitest run"` を `; ` でつなぐ（依存を足さなければ、それだけ）
+ * を置いたら、`set scripts.test to "vitest run --passWithNoTests"` を `; ` でつなぐ（依存を足さなければ、それだけ）
  */
 export const addedNote = (added: readonly AddedDependency[], testScript = false): string =>
   [

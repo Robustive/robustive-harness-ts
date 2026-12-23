@@ -578,11 +578,14 @@ describe("check と update（SPEC 8.2.1 節）", () => {
     expect(run(["visualize"], ioOf(app).io)).toBe(0)
     const missing = ioOf(app)
     expect(run(["check"], missing.io)).toBe(1)
-    expect(missing.err().match(/no rules copy/g)?.length).toBe(1)
+    // 規約の写し 2 つ（TypeScript と、定義のための規約）と、スキル。どれも 1 度だけ
+    expect(missing.err().match(/no rules copy/g)?.length).toBe(2)
+    expect(missing.err().match(/no skill copy/g)?.length).toBe(5)
     expect(run(["rules", "sync"], ioOf(app).io)).toBe(0)
     const r = ioOf(app)
     expect(run(["check"], r.io)).toBe(0)
-    expect(r.out().match(/\[ok\]: /g)?.length).toBe(1)
+    // 規約の写し 2 つ（TypeScript と、定義のための規約）と、スキル。どれも 1 度だけ
+    expect(r.out().match(/\[ok\]: /g)?.length).toBe(3)
     // 規約の行は、終わりの environment の出力のあと
     expect(r.out().indexOf("[ok]: ")).toBeGreaterThan(r.out().indexOf("# environment: mobile"))
   })

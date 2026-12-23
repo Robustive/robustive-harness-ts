@@ -1,6 +1,6 @@
 # `init`（robustive 駆動開発を始める）
 
-最終更新: 2026-12-24（段 3: 土台の細かい所、見本のユースケース、バックエンドの口の応答）
+最終更新: 2026-12-24（段 4: 定義の規約とスキルを置く。設定の `rules.paths.definitions`）
 
 正は [SPEC](../SPEC.md) の 8.10 節。ここは、引数、手順、置くファイルの形、言う文の細かい所（案）。決定と食い違ったら SPEC が正。
 
@@ -44,7 +44,7 @@ robustive init [--lang ja|en] [--backend typescript|java] [--base-package <Java 
 3. **`robustive.config.ts`**: 無ければ作る（5 節）。あれば、触らない（バックエンドは、その設定から読む）。
 4. **フォルダと、土台のファイル**: 無いものだけ作る（6 節）。
 5. **見本のユースケース**: 置く、と決まったときだけ。無いものだけ作る（7 節）。
-6. **規約の写しと、スキル**: `rules sync` と同じ動き（[rules.md](rules.md)）。
+6. **規約の写しと、スキル**: `rules sync` と同じ動き（[rules.md](rules.md) の 6 節、7 節）。実装の規約（`robustive-typescript.md`。Java なら `robustive-java.md` も）、定義の規約（`robustive-definitions.md`。設定の `language` の版）、スキル（`.claude/skills/robustive/` の `SKILL.md` と、手順 4 つ。設定の `language` の版。置き場は、設定のフォルダの下に固定）。
 7. **`CLAUDE.md` の節**: 8 節。
 
 外の命令（npm、yarn、pnpm）は、呼ばない。ネットワークは、使わない。
@@ -80,7 +80,12 @@ export default defineConfig({
   out: "diagrams",
   architecture: "client-server",
   subjects: { actors: { nobody: "ゲスト", authenticatedUser: "ユーザ" } },
-  rules: { paths: { typescript: ["src/**/*.ts", "src/**/*.tsx", "src/**/*.vue"] } }
+  rules: {
+    paths: {
+      typescript: ["src/**/*.ts", "src/**/*.tsx", "src/**/*.vue"],
+      definitions: ["src/domain/**/*.ts"]
+    }
+  }
 })
 ```
 
@@ -139,7 +144,7 @@ export default defineConfig({
   - スキル（`.claude/skills/robustive/`）と、規約の写しへの案内。
 - 節には、道具の版を入れない（道具を上げただけでは、節は古くならない。中身が変わったときだけ、古くなる）。パッケージマネージャは、命令の形として中身に入る。
 - 節は、設定のファイルのあるフォルダの `CLAUDE.md` に置き、設定から作る。設定のファイルが無ければ、`rules sync`、`rules check`、`check` は、節を見ない。
-- スキルへの案内の行は、スキルのフォルダ（`.claude/skills/robustive/`）があるときだけ出す。
+- スキルへの案内の行は、いつも出す（`init` と `rules sync` が、スキルを置くため）。「触らないファイル」に、スキルと、定義の規約の写しも並べる。
 - 印は、行の全体が印のときだけ、印と見る（終わりの `\r` は許す）。
 - **プロダクトの言語を、はっきり書く**（Anthropic の多言語の手引きの「入力と出力の言語を、はっきり書く」に沿う）: 「シーンの名前、コードの注釈は、<言語> で書く」の 1 行。規約の写しがどちらの言葉でも、エージェントが書くものの言葉は、ここで決まる。
 - **2 つの言葉の版が、ずれないことを、試験で見る**（この節、スキル、定義のための規約）: 見出しの数と並び、表の行の数、コードの例の数が、同じ。

@@ -1,17 +1,46 @@
 import { readFileSync } from "node:fs"
-import type { RulesLanguage, RulesSource } from "../core/index.js"
+import {
+  rulesSourceFile,
+  SKILL_FILES,
+  type RulesLanguage,
+  type RulesSource,
+  type SkillSource,
+  type TextLanguage
+} from "../core/index.js"
 
-/**
- * パッケージの中の、規約の文（`rules/typescript.md`、`rules/java.md`）と、自分の package.json の名前と版（SPEC 8.3 節）。
- * src/read と dist/read の、2 つ上がパッケージの根
- */
-export function packageRules(language: RulesLanguage = "typescript"): RulesSource {
+/** 自分の package.json の名前と版。src/read と dist/read の、2 つ上がパッケージの根 */
+function packageId(): { readonly name: string; readonly version: string } {
   const json = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as {
     name?: unknown
     version?: unknown
   }
   if (typeof json.name !== "string") throw new Error("package.json has no name")
   if (typeof json.version !== "string") throw new Error("package.json has no version")
-  const text = readFileSync(new URL(`../../rules/${language}.md`, import.meta.url), "utf8")
-  return { name: json.name, version: json.version, text }
+  return { name: json.name, version: json.version }
+}
+
+/**
+ * パッケージの中の、規約の文（`rules/typescript.md`、`rules/java.md`、`rules/definitions.md`／`definitions.en.md`）と、
+ * 自分の package.json の名前と版（SPEC 8.3 節、8.10 節）。text は、文の言語（英語の版があるのは、定義のための規約だけ）
+ */
+export function packageRules(
+  language: RulesLanguage = "typescript",
+  text: TextLanguage = "ja"
+): RulesSource {
+  const body = readFileSync(
+    new URL(`../../rules/${rulesSourceFile(language, text)}`, import.meta.url),
+    "utf8"
+  )
+  return { ...packageId(), text: body }
+}
+
+/** パッケージの中の、スキルの文（`skills/robustive/<言語>/` の、SKILL_FILES の全部。SPEC 8.10 節） */
+export function packageSkill(text: TextLanguage = "ja"): SkillSource {
+  const files = Object.fromEntries(
+    SKILL_FILES.map((file) => [
+      file,
+      readFileSync(new URL(`../../skills/robustive/${text}/${file}`, import.meta.url), "utf8")
+    ])
+  ) as Record<(typeof SKILL_FILES)[number], string>
+  return { ...packageId(), files }
 }

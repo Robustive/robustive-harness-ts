@@ -6,7 +6,6 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
-  symlinkSync,
   writeFileSync
 } from "node:fs"
 import { tmpdir } from "node:os"
@@ -19,7 +18,7 @@ import {
   type InitBaseOptions,
   type InitExamplePaths
 } from "../src/core/index.js"
-import { ROOT } from "./helpers.js"
+import { linkModules, ROOT } from "./helpers.js"
 
 /*
  * init が置く土台と見本（SPEC 8.10 節、specifications/init.md の 6 節、7 節）を、本物の Robustive-ts（devDependencies の
@@ -54,29 +53,6 @@ const STRICT_TSCONFIG = `{
   }
 }
 `
-
-/** node_modules を、このリポジトリのものへのリンクで用意する（道具は、src を指す型の宣言だけ） */
-function linkModules(d: string): void {
-  const modules = join(d, "node_modules")
-  mkdirSync(join(modules, "@robustive"), { recursive: true })
-  symlinkSync(join(ROOT, "node_modules", "typescript"), join(modules, "typescript"), "dir")
-  symlinkSync(join(ROOT, "node_modules", "vitest"), join(modules, "vitest"), "dir")
-  symlinkSync(
-    join(ROOT, "node_modules", "@robustive", "robustive-ts"),
-    join(modules, "@robustive", "robustive-ts"),
-    "dir"
-  )
-  const tool = join(modules, "@robustive", "robustive-harness-ts")
-  mkdirSync(tool)
-  writeFileSync(
-    join(tool, "package.json"),
-    '{ "name": "@robustive/robustive-harness-ts", "types": "index.d.ts" }\n'
-  )
-  writeFileSync(
-    join(tool, "index.d.ts"),
-    `export * from ${JSON.stringify(join(ROOT, "src", "index.js"))}\n`
-  )
-}
 
 /** 一時のフォルダの、まっさらのプロダクト（package.json だけ） */
 function product(): string {

@@ -25,7 +25,10 @@ import {
   addedNote,
   NPM_TEST_PLACEHOLDER,
   RULES_FILE,
+  RULES_FILE_DEFINITIONS,
   RULES_FILE_JAVA,
+  SKILL_DIR,
+  SKILL_FILES,
   type ClaudeSectionInput,
   type RulesSource
 } from "../src/core/index.js"
@@ -140,6 +143,13 @@ const BASE_FILES_TS = [
   "src/implementation/test/support/scenario.ts"
 ]
 
+/** init と rules sync が置く、規約の写しとスキル（流したフォルダから見た道。TypeScript のとき） */
+const COPIES_TS = [
+  `.claude/rules/${RULES_FILE}`,
+  `.claude/rules/${RULES_FILE_DEFINITIONS}`,
+  ...SKILL_FILES.map((f) => `${SKILL_DIR}/${f}`)
+]
+
 /** バックエンドが Java のときの土台（バックエンドの表、口、依存の組み立て、試験の支えを置かない） */
 const BASE_FILES_JAVA = BASE_FILES_TS.filter(
   (p) => !p.startsWith("src/implementation/backend/") && !p.includes("/test/")
@@ -167,15 +177,15 @@ describe("init: まっさらの形（package.json だけ。init.md の 3 節、1
       [
         "# init",
         "",
-        `[rewrite]: ${shown(d, "package.json")} (added @robustive/robustive-ts ^1.5.0, typescript ^5.9.0, vitest ^5.1.0; set scripts.test to "vitest run")`,
+        `[rewrite]: ${shown(d, "package.json")} (added @robustive/robustive-ts ^1.5.0, typescript ^5.9.0, vitest ^5.1.0; set scripts.test to "vitest run --passWithNoTests")`,
         `[gen]: ${shown(d, "tsconfig.json")}`,
         `[gen]: ${shown(d, "robustive.config.ts")}`,
         `[gen]: ${shown(d, "src/domain/usecases")}/`,
         ...BASE_FILES_TS.map((p) => `[gen]: ${shown(d, p)}`),
-        `[gen]: ${shown(d, `.claude/rules/${RULES_FILE}`)}`,
+        ...COPIES_TS.map((p) => `[gen]: ${shown(d, p)}`),
         `[gen]: ${shown(d, "CLAUDE.md")}`,
         "",
-        "[gen] 20, [rewrite] 1, [exists] 0",
+        "[gen] 26, [rewrite] 1, [exists] 0",
         '[INFO]: Run "npm install" to install the added dependencies',
         ""
       ].join("\n")
@@ -186,7 +196,7 @@ describe("init: まっさらの形（package.json だけ。init.md の 3 節、1
   "version": "1.0.0",
   "main": "index.js",
   "scripts": {
-    "test": "vitest run"
+    "test": "vitest run --passWithNoTests"
   },
   "license": "ISC",
   "dependencies": {
@@ -205,8 +215,18 @@ describe("init: まっさらの形（package.json だけ。init.md の 3 節、1
     expect(claude.endsWith(`${CLAUDE_END}\n`)).toBe(true)
     expect(claude).toContain("`npx robustive check`")
     expect(claude).toContain(`.claude/rules/${RULES_FILE}`)
-    // スキルのフォルダが無いので、スキルの行は出さない（段 2 で置く）
-    expect(claude).not.toContain(".claude/skills/robustive")
+    // スキルは、init が置くので、いつも案内する
+    expect(claude).toContain("`.claude/skills/robustive/`")
+    // 定義のための規約の写しは、rules.paths.definitions の前書きつき
+    expect(
+      readFileSync(join(d, ".claude/rules", RULES_FILE_DEFINITIONS), "utf8").startsWith(
+        '---\npaths:\n  - "src/domain/**/*.ts"\n---\n'
+      )
+    ).toBe(true)
+    // スキルの入口は、前書きが初めの行で、その下に生成物のコメント
+    const skill = readFileSync(join(d, SKILL_DIR, "SKILL.md"), "utf8")
+    expect(skill.startsWith("---\nname: robustive\ndescription: ")).toBe(true)
+    expect(skill).toContain("---\n\n<!-- @robustive/robustive-harness-ts ")
     // 写しは、設定の rules.paths の前書きつき
     const copy = readFileSync(join(d, ".claude/rules", RULES_FILE), "utf8")
     expect(
@@ -228,7 +248,12 @@ describe("init: まっさらの形（package.json だけ。init.md の 3 節、1
       out: "diagrams",
       architecture: "client-server",
       subjects: { actors: { nobody: "ゲスト", authenticatedUser: "ユーザ" } },
-      rules: { paths: { typescript: ["src/**/*.ts", "src/**/*.tsx", "src/**/*.vue"] } }
+      rules: {
+        paths: {
+          typescript: ["src/**/*.ts", "src/**/*.tsx", "src/**/*.vue"],
+          definitions: ["src/domain/**/*.ts"]
+        }
+      }
     })
   })
 
@@ -258,7 +283,12 @@ export default defineConfig({
   out: "diagrams",
   architecture: "client-server",
   subjects: { actors: { nobody: "Guest", authenticatedUser: "User" } },
-  rules: { paths: { typescript: ["src/**/*.ts", "src/**/*.tsx", "src/**/*.vue"] } }
+  rules: {
+    paths: {
+      typescript: ["src/**/*.ts", "src/**/*.tsx", "src/**/*.vue"],
+      definitions: ["src/domain/**/*.ts"]
+    }
+  }
 })
 `)
     expect(loadConfig(join(d, "robustive.config.ts")).language).toBe("en")
@@ -269,12 +299,19 @@ export default defineConfig({
     expect(claude.endsWith(`${CLAUDE_END}\n`)).toBe(true)
     // 規約の写しは、日本語のまま（rules sync と同じもの）
     expect(readFileSync(join(d, ".claude/rules", RULES_FILE), "utf8")).toContain(SOURCE.text)
+    // 定義のための規約と、スキルは、英語の版（生成物のコメントも英語）
+    expect(readFileSync(join(d, ".claude/rules", RULES_FILE_DEFINITIONS), "utf8")).toContain(
+      "<!-- A copy of the rules from @robustive/robustive-harness-ts 9.9.9 (generated)."
+    )
+    expect(readFileSync(join(d, SKILL_DIR, "SKILL.md"), "utf8")).toContain(
+      "# Procedures for robustive-driven development"
+    )
     // rules sync も、同じ知らせを言う。check は 0（英語の節も、古くない）
     const sync = runIn(d, ["rules", "sync"])
     expect(sync.code).toBe(0)
     expect(sync.stdout).toBe(
       [
-        `[exists]: ${shown(d, `.claude/rules/${RULES_FILE}`)}`,
+        ...COPIES_TS.map((p) => `[exists]: ${shown(d, p)}`),
         `[exists]: ${shown(d, "CLAUDE.md")}`,
         `[INFO]: the implementation rules (${RULES_FILE}) are available in Japanese only for now`,
         ""
@@ -367,10 +404,10 @@ export default defineConfig({
         `[exists]: ${shown(d, "robustive.config.ts")}`,
         `[exists]: ${shown(d, "src/domain/usecases")}/`,
         ...BASE_FILES_TS.map((p) => `[exists]: ${shown(d, p)}`),
-        `[exists]: ${shown(d, `.claude/rules/${RULES_FILE}`)}`,
+        ...COPIES_TS.map((p) => `[exists]: ${shown(d, p)}`),
         `[exists]: ${shown(d, "CLAUDE.md")}`,
         "",
-        "[gen] 0, [rewrite] 0, [exists] 21",
+        "[gen] 0, [rewrite] 0, [exists] 27",
         ""
       ].join("\n")
     )
@@ -383,22 +420,39 @@ export default defineConfig({
     expect(runIn(d, ["init"]).code).toBe(0)
     const rc = runIn(d, ["rules", "check"])
     expect(rc.code).toBe(0)
-    expect(rc.stdout).toBe(
-      `[ok]: ${shown(d, `.claude/rules/${RULES_FILE}`)}\n[ok]: ${shown(d, "CLAUDE.md")}\n`
-    )
+    const oks = [
+      `[ok]: ${shown(d, `.claude/rules/${RULES_FILE}`)}`,
+      `[ok]: ${shown(d, `.claude/rules/${RULES_FILE_DEFINITIONS}`)}`,
+      `[ok]: ${shown(d, SKILL_DIR)}/`,
+      `[ok]: ${shown(d, "CLAUDE.md")}`
+    ]
+    expect(rc.stdout).toBe(`${oks.join("\n")}\n`)
     const c = runIn(d, ["check"])
     // 画面の一覧が無い、という警告も出さない（図を読まない）
     expect(c.stderr).toBe("")
     expect(c.stdout).toBe(
-      [
-        `[INFO]: no use case definitions yet (${shown(d, "src/domain/usecases")})`,
-        `[ok]: ${shown(d, `.claude/rules/${RULES_FILE}`)}`,
-        `[ok]: ${shown(d, "CLAUDE.md")}`,
-        ""
-      ].join("\n")
+      [`[INFO]: no use case definitions yet (${shown(d, "src/domain/usecases")})`, ...oks, ""].join(
+        "\n"
+      )
     )
     expect(c.code).toBe(0)
-    // 定義が無くても、規約の写しの古さは見る（1）
+    // 定義が無くても、規約の写しとスキルの古さは見る（1）
+    write(join(d, SKILL_DIR, "diagram.md"), "x")
+    const skill = runIn(d, ["check"])
+    expect(skill.code).toBe(1)
+    expect(skill.stderr).toBe(
+      `[ERROR]: ${shown(d, `${SKILL_DIR}/diagram.md`)}: the skill copy differs from the current skill text\n[HINT]: run robustive rules sync\n`
+    )
+    expect(runIn(d, ["rules", "check"]).code).toBe(1)
+    // 写し先にある、道具の知らないファイルは、rules sync が消さない
+    write(join(d, SKILL_DIR, "mine.md"), "mine")
+    expect(runIn(d, ["rules", "sync"]).stdout).toContain(
+      `[gen]: ${shown(d, `${SKILL_DIR}/diagram.md`)}\n`
+    )
+    expect(readFileSync(join(d, SKILL_DIR, "mine.md"), "utf8")).toBe("mine")
+    expect(runIn(d, ["check"]).code).toBe(0)
+    rmSync(join(d, SKILL_DIR, "SKILL.md"))
+    expect(runIn(d, ["check"]).stderr).toContain(`${SKILL_DIR}/SKILL.md: no skill copy`)
     write(join(d, ".claude/rules", RULES_FILE), "x")
     expect(runIn(d, ["check"]).code).toBe(1)
     // visualize と update は、今までどおり 2
@@ -447,7 +501,7 @@ describe("init: 見本のユースケース（init.md の 7 節）", () => {
     expect(r.stdout).toContain(
       `${lines.join("\n")}\n[gen]: ${shown(d, `.claude/rules/${RULES_FILE}`)}`
     )
-    expect(r.stdout).toContain("[gen] 25, [rewrite] 1, [exists] 0\n")
+    expect(r.stdout).toContain("[gen] 31, [rewrite] 1, [exists] 0\n")
     expect(
       readFileSync(join(d, "src/domain/usecases/requirements.generated.ts"), "utf8")
     ).toContain('import { AddNoteScenario } from "./notes/addNote"')
@@ -511,9 +565,9 @@ describe("init: Vite に似た形（init.md の 3 節）", () => {
     expect(r.code).toBe(0)
     expect(r.stdout).toContain(`[exists]: ${shown(d, "tsconfig.json")}\n`)
     expect(r.stdout).toContain(`[rewrite]: ${shown(d, "CLAUDE.md")}\n`)
-    expect(r.stdout).toContain("[gen] 18, [rewrite] 2, [exists] 1\n")
+    expect(r.stdout).toContain("[gen] 24, [rewrite] 2, [exists] 1\n")
     expect(r.stdout).toContain(
-      '(added @robustive/robustive-ts ^1.5.0, typescript ^5.9.0, vitest ^5.1.0; set scripts.test to "vitest run")'
+      '(added @robustive/robustive-ts ^1.5.0, typescript ^5.9.0, vitest ^5.1.0; set scripts.test to "vitest run --passWithNoTests")'
     )
     expect(r.stdout).toContain('[INFO]: Run "yarn install" to install the added dependencies\n')
     // 字下げは元の 4 つ。足した欄だけ、鍵を名前の順に並べ直す。ほかの欄の順と中身は、そのまま
@@ -533,7 +587,7 @@ describe("init: Vite に似た形（init.md の 3 節）", () => {
         "vitest": "^5.1.0"
     },
     "scripts": {
-        "test": "vitest run"
+        "test": "vitest run --passWithNoTests"
     }
 }
 `)
@@ -592,14 +646,14 @@ describe("init: Vite に似た形（init.md の 3 節）", () => {
     expect(none.kind === "ok" && none.testScript).toBe(true)
     expect(none.kind === "ok" ? none.added : null).toEqual([])
     expect(none.kind === "ok" ? JSON.parse(none.text ?? "{}").scripts : null).toEqual({
-      test: "vitest run"
+      test: "vitest run --passWithNoTests"
     })
     const other = addDependencies(`{"scripts":{"z":"1","build":"tsc"},${deps}}`)
     expect(
       other.kind === "ok" ? Object.entries(JSON.parse(other.text ?? "{}").scripts) : null
     ).toEqual([
       ["build", "tsc"],
-      ["test", "vitest run"],
+      ["test", "vitest run --passWithNoTests"],
       ["z", "1"]
     ])
     const placeholder = addDependencies(
@@ -611,7 +665,7 @@ describe("init: Vite に似た形（init.md の 3 節）", () => {
         : null
     ).toEqual([
       ["z", "1"],
-      ["test", "vitest run"],
+      ["test", "vitest run --passWithNoTests"],
       ["a", "2"]
     ])
     expect(addDependencies(`{"scripts":{"test":"jest"},${deps}}`)).toEqual({
@@ -625,7 +679,7 @@ describe("init: Vite に似た形（init.md の 3 節）", () => {
       message: "package.json: scripts is not an object"
     })
     // 言う文: scripts だけを変えたときは、それだけ
-    expect(addedNote([], true)).toBe('set scripts.test to "vitest run"')
+    expect(addedNote([], true)).toBe('set scripts.test to "vitest run --passWithNoTests"')
   })
 })
 
@@ -664,7 +718,7 @@ describe("init: Java（init.md の 5 節）", () => {
     expect(r.stderr).toBe("")
     expect(r.code).toBe(0)
     expect(r.stdout).toContain(`[gen]: ${shown(d, `.claude/rules/${RULES_FILE_JAVA}`)}\n`)
-    expect(r.stdout).toContain("[gen] 17, [rewrite] 1, [exists] 0\n")
+    expect(r.stdout).toContain("[gen] 23, [rewrite] 1, [exists] 0\n")
     // 土台は、バックエンドの口、依存の組み立て、試験の支えを置かない（init.md の 6 節）
     for (const p of BASE_FILES_TS) {
       expect(existsSync(join(d, p)), p).toBe(BASE_FILES_JAVA.includes(p))
@@ -683,7 +737,8 @@ export default defineConfig({
   rules: {
     paths: {
       typescript: ["src/**/*.ts", "src/**/*.tsx", "src/**/*.vue"],
-      java: ["java/**/*.java"]
+      java: ["java/**/*.java"],
+      definitions: ["src/domain/**/*.ts"]
     }
   }
 })
@@ -700,7 +755,7 @@ export default defineConfig({
     const again = runIn(d, ["init"])
     expect(again.code).toBe(0)
     expect(again.stdout).toContain(`[exists]: ${shown(d, `.claude/rules/${RULES_FILE_JAVA}`)}\n`)
-    expect(again.stdout).toContain("[gen] 0, [rewrite] 0, [exists] 18\n")
+    expect(again.stdout).toContain("[gen] 0, [rewrite] 0, [exists] 24\n")
   })
 
   it("--backend java で --base-package が無く、端末でなければ、使い方の誤り（2）", () => {
@@ -878,8 +933,8 @@ describe("init: CLAUDE.md の節（init.md の 8 節）", () => {
     endpoints: "src/implementation/shared/endpoints.ts",
     usecaseApi: null,
     scenarioSupport: null,
-    rules: [".claude/rules/robustive-typescript.md"],
-    skill: null
+    rules: [".claude/rules/robustive-typescript.md", ".claude/rules/robustive-definitions.md"],
+    skill: ".claude/skills/robustive"
   }
   const section = claudeSection(input)
 
@@ -938,10 +993,11 @@ describe("init: CLAUDE.md の節（init.md の 8 節）", () => {
     expect(text).not.toContain("古い節")
   })
 
-  it("スキルのフォルダがあれば、スキルの行を出す", () => {
-    const withSkill = claudeSection({ ...input, skill: ".claude/skills/robustive" })
-    expect(withSkill).toContain("スキル（`.claude/skills/robustive/`）")
-    expect(section).not.toContain("スキル")
+  it("スキルの行を、いつも出す（触らないファイルと、手順の案内。init と rules sync が置くので）", () => {
+    expect(section).toContain("- スキル（`.claude/skills/robustive/`）\n")
+    expect(section).toContain(
+      "作業の手順（何を、どの順で行い、何を確かめるか）は、スキル（`.claude/skills/robustive/`）にある。"
+    )
   })
 
   it("rules sync が、印があれば節を作り直す。印が無ければ触らない。壊れていれば 1", () => {
@@ -954,7 +1010,7 @@ describe("init: CLAUDE.md の節（init.md の 8 節）", () => {
     const r = runIn(d, ["rules", "sync"])
     expect(r.code).toBe(0)
     expect(r.stdout).toBe(
-      `[exists]: ${shown(d, `.claude/rules/${RULES_FILE}`)}\n[rewrite]: ${shown(d, "CLAUDE.md")}\n`
+      `${COPIES_TS.map((p) => `[exists]: ${shown(d, p)}\n`).join("")}[rewrite]: ${shown(d, "CLAUDE.md")}\n`
     )
     expect(readFileSync(join(d, "CLAUDE.md"), "utf8")).toBe(`# mine\n\n${fresh}`)
     expect(runIn(d, ["rules", "sync"]).stdout).toContain(`[exists]: ${shown(d, "CLAUDE.md")}\n`)
@@ -1030,6 +1086,5 @@ describe("init: パッケージマネージャの見分け（init.md の 9 節�
     const r = runIn(d, ["init"])
     expect(r.stdout).toContain('[INFO]: Run "pnpm install" to install the added dependencies\n')
     expect(readFileSync(join(d, "CLAUDE.md"), "utf8")).toContain("`pnpm robustive check`")
-    expect(existsSync(join(d, ".claude/skills"))).toBe(false)
   })
 })

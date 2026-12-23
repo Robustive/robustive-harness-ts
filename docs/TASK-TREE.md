@@ -1,6 +1,6 @@
 # TASK-TREE
 
-最終更新: 2026-12-24（T-10.3: 段 3 が済んだ。段 4（定義のための規約とスキル）を始めた）
+最終更新: 2026-12-24（T-10.4: 段 4 が済んだ。段 5（通しの確かめと README）を始めた）
 
 状態: `[ ]` 未着手、`[~]` 進行中、`[x]` 完了、`[?]` ユーザーの確かめ待ち。節の番号は、`docs/SPEC.md` の節。作業の仕方の学びは `docs/LESSONS.md`、直ったが説明できていないことは `docs/UNRESOLVED.md` に書く（ここには溜めない）。
 
@@ -373,7 +373,10 @@
   - [ ] 残り: 別名の根が固定（`R` と指示の型の読み込みは、`src/domain/usecases` から数える。設定の `usecases` を変えたプロダクトでは合わない）。段 3 で、設定の `usecases` から数えるように直す。README の「`check` も、定義が無ければ 2」の古い文（段 5 で README を書くときに直す）
 - [x] T-10.3 段 3: 土台のファイル（`src/core/initBase/`。日本語と英語の注釈。TypeScript は 15 ファイル、Java は 11）、TypeScript の雛形の `endpoints`（候補に、入口の型とガワ）、見本のユースケース（`notes.addNote`。埋めた behavior・choreography・試験まで）、`R` と指示の型の読み込みを設定の `usecases` から数える、見本 `examples/app-java` の入口をコースで分けた形に。済（サブエージェント。`devDependencies` に `@robustive/robustive-ts` を足し、`test/initBase.test.ts` で本物に当てる。メインが確かめた: 試験 893 件、lint、型の検査、見本の図と Java の生成物の差分 0、3 つの見本の `check` が 0、通しで試したフォルダ（英語。`/private/tmp/claude-501/s/476261596076/scratchpad/e2e/s3-en`）で `tsc` 0・vitest 4 件・`check` 0、見本の図の中身（`show`）。サブエージェントの報告で、メインは流していないもの: 日本語の通し、Java の形、口の応答の試験の中身、見本の Java の試験 12 件）
   - [ ] 残り: `scripts.test` を `vitest run --passWithNoTests` に（見本を置かない `init` の直後に、試験が無くて 1 になる。段 4 で直す）。雛形の注釈と、登録の表の頭の 1 行は、英語のプロダクトでも日本語のまま。Java で `init` のあとに足りないもの（Gradle の設定、robustive-java への依存、HTTP の入口）。SPEC 8.7 節と `scaffold-java.md` の「入口がまだ無いのは、雛形を流した直後のふつうの状態」の文（今は、アクターが主語のユースケースと、候補の無いユースケースだけ）。画面が無い間、`check` が「Views が無い」と言い続ける
-- [ ] T-10.4 段 4: 定義のための規約（`rules/definitions.md`。日本語と英語）と、スキル（`.claude/skills/robustive/`。入口と、手順ごとのファイル。日本語と英語）。`rules sync` が作り直し、`check` が古さを見る
+- [x] T-10.4 段 4: 定義のための規約（`rules/definitions.md` 32 KB と `definitions.en.md` 28 KB。決まり 10 個。例は、見本と同じ題材で、本物の Robustive-ts に当ててコンパイル）と、スキル（`skills/robustive/{ja,en}/`。`SKILL.md` と、手順 4 つ）。`rules sync` が写し、`rules check` と `check` が古さを見る。`scripts.test` は `vitest run --passWithNoTests`。済（サブエージェント。メインが確かめた: 試験 930 件、lint、型の検査、見本の差分 0、3 つの見本の `check` が 0、規約の見出しと、スキルの手順（ユースケースを足す）を読んだ。規約の全文と、ほかの 3 つの手順は、読んでいない）
+  - 手順の順は、SPEC 1.5 節に従う（定義 → `visualize`（人が図を確かめる）→ `scaffold` → … → `update` → `check`）
+  - [ ] 残り: 定義のファイルを触ると、実装の規約（`src/**/*.ts` に当たる）も読まれる（SPEC 8.10 節の「定義を触る時は、定義の規約だけ」と合わない）。`init` が書く `rules.paths.typescript` を、どう絞るか。今ある `typescript.md` の決まり 10・11・13 と、定義の規約の決まり 4・3・5 が重なる（T-10.6 で整理）。pb の例外（画面が無く、バックエンドで終わる流れの goals の主語）は、SPEC に無いので、規約に書いていない
+  - 影響: 設定に `rules` があるプロダクト（prototype-boilerplate）は、手元の `dist` が新しいので、`rules sync` を流すまで `check` が 1 になる（定義の規約とスキルの写しが無いため）
 - [ ] T-10.5 段 5: まっさらのフォルダ（`npm init` だけ、Vite のスケルトン）で、`init` → 入れる → 定義を 1 つ → `scaffold` → 試験 → `check` を、通しで確かめる。README（英語と日本語）に書く。prototype-boilerplate と Inspector へ、既定が相対の道になったこと（`code.imports: "alias"`）を知らせる（訊いてから）
 - [ ] T-10.6 あとで: 今ある 2 つの規約（`rules/typescript.md`、`rules/java.md`）の英語の版
 - 下調べで気づいた、道具の側の点（まだ決めていない）: 振る舞いの試験の骨組みのアクターの置き物は、断られる道筋でも「始められる初めの 1 人」になる（その道筋は、始められない人で流さないと通らない）。`unauthorized` の注釈が、ふつうのゴールも候補に並べる。Java の中立の形の読み手は、`tsconfig.json` の参照の先をたどらない（Vite の形の `tsconfig.json` で、型が読めない恐れ）

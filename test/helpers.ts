@@ -1,4 +1,11 @@
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  symlinkSync,
+  writeFileSync
+} from "node:fs"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { parseScenesSource } from "../src/read/scenes.js"
@@ -35,4 +42,27 @@ export function linkTool(dir: string): void {
     `"@robustive/robustive-harness-ts": [${JSON.stringify(join(ROOT, "src", "index.ts"))}]`
   )
   if (next !== text) writeFileSync(path, next)
+}
+
+/** node_modules を、このリポジトリのものへのリンクで用意する（道具は、src を指す型の宣言だけ） */
+export function linkModules(d: string): void {
+  const modules = join(d, "node_modules")
+  mkdirSync(join(modules, "@robustive"), { recursive: true })
+  symlinkSync(join(ROOT, "node_modules", "typescript"), join(modules, "typescript"), "dir")
+  symlinkSync(join(ROOT, "node_modules", "vitest"), join(modules, "vitest"), "dir")
+  symlinkSync(
+    join(ROOT, "node_modules", "@robustive", "robustive-ts"),
+    join(modules, "@robustive", "robustive-ts"),
+    "dir"
+  )
+  const tool = join(modules, "@robustive", "robustive-harness-ts")
+  mkdirSync(tool)
+  writeFileSync(
+    join(tool, "package.json"),
+    '{ "name": "@robustive/robustive-harness-ts", "types": "index.d.ts" }\n'
+  )
+  writeFileSync(
+    join(tool, "index.d.ts"),
+    `export * from ${JSON.stringify(join(ROOT, "src", "index.js"))}\n`
+  )
 }

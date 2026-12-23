@@ -71,7 +71,13 @@ import {
   RULES_FILES,
   type RulesLanguage,
   rulesCopy,
+  rulesTextLanguage,
   type RulesSource,
+  SKILL_DIR,
+  SKILL_FILES,
+  skillCopy,
+  type SkillSource,
+  type TextLanguage,
   NOT_IMPLEMENTED,
   SCAFFOLD_KINDS,
   missingPaths,
@@ -122,7 +128,6 @@ import {
   installCommandOf,
   mergeClaudeSection,
   packageManagerOf,
-  SKILL_DIR,
   toolCommandOf,
   type ClaudeSectionInput,
   type InitBackend,
@@ -160,7 +165,7 @@ import type { RobustiveConfig, RobustiveEnvironment } from "./config.js"
 import { parseEntrySpec, readEntries, type EntrySpec } from "./read/entries.js"
 import { readTypeEntities } from "./read/entities.js"
 import { loadProject, type Project } from "./read/project.js"
-import { packageRules } from "./read/rules.js"
+import { packageRules, packageSkill } from "./read/rules.js"
 import { readHandlerKeys, readNotImplementedMarks } from "./read/scaffold.js"
 import { readSpecArrays } from "./read/behaviorSpec.js"
 import { readExportedArity, readScenarioClasses } from "./read/registry.js"
@@ -239,9 +244,9 @@ export const USAGE = `Usage: robustive visualize <scenes file…> [--source <fol
                                  diagrams, @next errors in the definitions (even with no diagram difference), Scenario
                                  classes with no static authorizations, next-scene mismatches between the definitions
                                  (the basics order and @next) and the code, and scenes whose subject does not match the
-                                 architecture in the config (only with a config file). If a rules copy exists, or the
-                                 config has rules, also checks that the copy is up to date. Counts and reports the
-                                 "not written yet" marks (NotImplementedYet) in the --source code. If code.backend in
+                                 architecture in the config (only with a config file). If a rules copy or the skill
+                                 exists, or the config has rules, also checks that they are up to date. Counts and
+                                 reports the "not written yet" marks (NotImplementedYet) in the --source code. If code.backend in
                                  the config is "java", also checks that the neutral contract and the Java generated
                                  files are up to date, and counts the Java marks too
                                  (for visualize, update and check alike, if code.backend is "java", also reads edges
@@ -251,10 +256,13 @@ export const USAGE = `Usage: robustive visualize <scenes file…> [--source <fol
   --accept-regressed             update only. Writes regressed scenarios too (when you pass them knowingly)
   --strict                       check only. Exits 1 if anything is not unchanged (resolved, deviated, regressed), the
                                  table of contents differs (or is missing), or "not written yet" marks remain (for CI)
-  rules sync                     Copies the rules text into the product (default .claude/rules/${RULES_FILES.typescript};
-                                 also ${RULES_FILES.java} if code.backend is "java"). The destination and paths: go in
-                                 the rules of the config
-  rules check                    Checks that the rules copy matches what rules sync would write (writes nothing)
+  rules sync                     Copies the rules text into the product (default .claude/rules/${RULES_FILES.typescript}
+                                 and ${RULES_FILES.definitions}, the rules for definitions; also ${RULES_FILES.java} if
+                                 code.backend is "java"), and the skill (${SKILL_DIR}/). The destination and paths: go
+                                 in the rules of the config. The rules for definitions and the skill follow language in
+                                 the config
+  rules check                    Checks that the rules copies and the skill match what rules sync would write (writes
+                                 nothing)
   scaffold                       Creates code skeletons (behavior, choreography, tests) for use cases that have a
                                  domain. Needs a config file (locations come from code in the config). Leaves existing
                                  files as they are and reports the missing scene shells. If code.backend is "java", the
@@ -263,10 +271,12 @@ export const USAGE = `Usage: robustive visualize <scenes file…> [--source <fol
   init                           Sets up the product in the current folder (it needs package.json) for robustive-driven
                                  development: adds the dependencies to package.json (installs nothing), creates
                                  tsconfig.json, robustive.config.ts and the use case folder if missing, copies the
-                                 rules, and writes the robustive section of CLAUDE.md (between its markers). Running it
-                                 again gives the same result. In a terminal, asks what the arguments do not give
-  --lang ja|en                   init only. The language (default ja): the actor names in the config and the
-                                 robustive section of CLAUDE.md. Kept in the config as language
+                                 rules and the skill, and writes the robustive section of CLAUDE.md (between its
+                                 markers). Running it again gives the same result. In a terminal, asks what the
+                                 arguments do not give
+  --lang ja|en                   init only. The language (default ja): the actor names in the config, the robustive
+                                 section of CLAUDE.md, the rules for definitions and the skill. Kept in the config as
+                                 language
   --backend typescript|java      init only. The backend language (default typescript)
   --base-package <Java package>  init only. The Java base package (needed with --backend java)
   --example, --no-example        init only. Whether to add an example use case
@@ -318,10 +328,14 @@ export interface Io {
   /** 設定のファイル（robustive.config.ts）を探す、流したフォルダ。無ければ、今のフォルダ（試験が渡す） */
   readonly cwd?: () => string
   /**
-   * 規約の文と、パッケージの名前と版（SPEC 8.3 節）。引数は、言語（typescript か java）。無ければ、パッケージの中から読む
-   * （試験が差し替える）
+   * 規約の文と、パッケージの名前と版（SPEC 8.3 節）。引数は、規約の種類（typescript、java、definitions）と、文の言語（英語の
+   * 版があるのは definitions だけ）。無ければ、パッケージの中から読む（試験が差し替える）
    */
-  readonly rulesSource?: (language: RulesLanguage) => RulesSource
+  readonly rulesSource?: (language: RulesLanguage, text: TextLanguage) => RulesSource
+  /**
+   * スキルの文と、パッケージの名前と版（SPEC 8.10 節）。引数は、文の言語。無ければ、パッケージの中から読む（試験が差し替える）
+   */
+  readonly skillSource?: (text: TextLanguage) => SkillSource
   /**
    * `check` のラベル（resolved など）に、ANSI の色を付けるか（SPEC 8.4 節）。無ければ、付けない。
    * CLI（cli.ts）は、標準出力が端末で、NO_COLOR が無いときに true を渡す（colorOf）
@@ -756,6 +770,8 @@ function runDiagrams(command: DiagramsCommand, args: readonly string[], io: Io):
       if (!checkRules(target, io)) code = Math.max(code, 1)
     }
   }
+  // スキルの写しも、同じ強さで見る（SPEC 8.10 節。設定に rules があるか、スキルのフォルダがあるときだけ）
+  if (skillWanted(parsed.skill) && !checkSkill(parsed.skill, io)) code = Math.max(code, 1)
   // CLAUDE.md の節も、規約の写しと同じ強さで見る（init.md の 8 節。印があるときだけ）
   if (parsed.claude !== null && !checkClaude(parsed.claude, io)) code = Math.max(code, 1)
   // 登録の表（SPEC 8.8 節）。生成の表は、ファイルがあるときだけ見る
@@ -838,37 +854,63 @@ function checkRuns(
   }
 }
 
-/** 規約の写し先（SPEC 8.3 節）。言語ごとに 1 つ */
+/** 規約の写し先（SPEC 8.3 節）。種類ごとに 1 つ */
 interface RulesTarget {
   readonly language: RulesLanguage
+  /** 写す文の言語（英語の版があるのは、定義のための規約だけ。ほかは、いつも日本語） */
+  readonly text: TextLanguage
   /** 写しのファイル（流したフォルダから見た道。外なら、絶対の道） */
   readonly file: string
-  /** 写しの頭の paths:（その言語の rules.paths）。無ければ undefined */
+  /** 写しの頭の paths:（その種類の rules.paths。定義のための規約は、書かなければ usecases から）。無ければ undefined */
   readonly paths: readonly string[] | undefined
   /** 設定に欄 rules があるか（あれば、check は、写しが無くても見る） */
   readonly required: boolean
 }
 
+/** 写し先と、スキルの置き場の根（設定のファイルのあるフォルダ。無ければ、流したフォルダ） */
+const rulesBaseOf = (configPath: string | null, io: Io): string =>
+  configPath !== null ? dirname(resolve(configPath)) : resolve(io.cwd?.() ?? process.cwd())
+
+/** 流したフォルダから見た道（外なら、絶対の道） */
+const shown = (abs: string): string => relative(process.cwd(), abs) || abs
+
+/**
+ * 定義のための規約の、書かなかったときの paths:（SPEC 8.10 節。案）。設定の usecases がフォルダなら、その下の全部の `.ts`。
+ * ファイルの並びなら、その並び。設定が無ければ、無し（いつも読まれる）
+ */
+function definitionsPathsOf(config: RobustiveConfig | null): readonly string[] | undefined {
+  if (config === null) return undefined
+  const { usecases } = config
+  if (typeof usecases !== "string") return usecases.length > 0 ? usecases : undefined
+  const folder = usecases.replace(/\/+$/, "")
+  return [`${folder === "" ? "." : folder}/**/*.ts`]
+}
+
 /**
  * 写し先を決める。設定のファイルのあるフォルダ（無ければ、流したフォルダ）から見た、rules.out（既定は .claude/rules）。
- * TypeScript の写しは、いつも。Java の写しは、設定の code.backend が "java" のときだけ（SPEC 8.3 節、4.11 節）
+ * TypeScript の写しと、定義のための規約の写しは、いつも。Java の写しは、設定の code.backend が "java" のときだけ
+ * （SPEC 8.3 節、4.11 節、8.10 節）。定義のための規約は、設定の language の版を写す
  */
 function rulesTargetsOf(
   configPath: string | null,
   config: RobustiveConfig | null,
   io: Io
 ): RulesTarget[] {
-  const base =
-    configPath !== null ? dirname(resolve(configPath)) : resolve(io.cwd?.() ?? process.cwd())
+  const base = rulesBaseOf(configPath, io)
   const out = config?.rules?.out ?? DEFAULT_RULES_OUT
   const languages: RulesLanguage[] =
-    config?.code?.backend === "java" ? ["typescript", "java"] : ["typescript"]
+    config?.code?.backend === "java"
+      ? ["typescript", "java", "definitions"]
+      : ["typescript", "definitions"]
+  const text = config?.language ?? "ja"
   return languages.map((language) => {
     const abs = join(isAbsolute(out) ? out : join(base, out), RULES_FILES[language])
+    const given = config?.rules?.paths?.[language]
     return {
       language,
-      file: relative(process.cwd(), abs) || abs,
-      paths: config?.rules?.paths?.[language],
+      text: rulesTextLanguage(language, text),
+      file: shown(abs),
+      paths: language === "definitions" && given === undefined ? definitionsPathsOf(config) : given,
       required: config?.rules !== undefined
     }
   })
@@ -876,8 +918,16 @@ function rulesTargetsOf(
 
 /** 写しの、あるべき中身 */
 function rulesTextOf(target: RulesTarget, io: Io): string {
-  return rulesCopy((io.rulesSource ?? packageRules)(target.language), target.paths)
+  return rulesCopy(
+    (io.rulesSource ?? packageRules)(target.language, target.text),
+    target.paths,
+    target.text
+  )
 }
+
+/** 英語を選んでも日本語のまま写す、実装の書き方の規約の写し（SPEC 8.10 節。定義のための規約は、英語がある） */
+const japaneseOnlyCopies = (targets: readonly RulesTarget[]): string[] =>
+  targets.filter((t) => t.language !== "definitions").map((t) => basename(t.file))
 
 /** 規約の写しを見る。無い、違う、は、落とす（書き換えない） */
 function checkRules(target: RulesTarget, io: Io): boolean {
@@ -922,6 +972,99 @@ function syncRules(target: RulesTarget, io: Io): number {
   return 0
 }
 
+/** スキルの写し（SPEC 8.10 節） */
+interface SkillTarget {
+  /** スキルのフォルダ（流したフォルダから見た道。外なら、絶対の道） */
+  readonly dir: string
+  /** 写す文の言語（設定の language） */
+  readonly text: TextLanguage
+  /** 設定に欄 rules があるか（あれば、check は、写しが無くても見る） */
+  readonly required: boolean
+}
+
+/**
+ * スキルの置き場（SPEC 8.10 節。案）: 設定のファイルのあるフォルダ（無ければ、流したフォルダ）の `.claude/skills/robustive`。
+ * 決まった置き場（Claude Code が読むのは `.claude/skills/` の下なので、規約の写し先 rules.out には合わせない）
+ */
+function skillTargetOf(
+  configPath: string | null,
+  config: RobustiveConfig | null,
+  io: Io
+): SkillTarget {
+  return {
+    dir: shown(join(rulesBaseOf(configPath, io), SKILL_DIR)),
+    text: config?.language ?? "ja",
+    required: config?.rules !== undefined
+  }
+}
+
+/** スキルのファイルごとの、道と、あるべき中身（SKILL_FILES の順） */
+function skillFilesOf(target: SkillTarget, io: Io): { file: string; text: string }[] {
+  const source = (io.skillSource ?? packageSkill)(target.text)
+  return SKILL_FILES.map((name) => ({
+    file: join(target.dir, name),
+    text: skillCopy(source, source.files[name], target.text)
+  }))
+}
+
+/**
+ * スキルを写す（rules sync と init）。ファイルごとに、中身が同じなら書かない。写し先にある、道具の知らないファイルは、消さない。
+ * ファイルごとの結果（作った gen、書き換えた rewrite、同じ exists）。書けなければ、誤りを言って、その行は null
+ */
+function writeSkill(
+  target: SkillTarget,
+  io: Io
+): { file: string; label: "gen" | "rewrite" | "exists" | null }[] {
+  return skillFilesOf(target, io).map(({ file, text }) => {
+    const before = existsSync(file)
+    if (before && readFileSync(file, "utf8") === text) return { file, label: "exists" }
+    try {
+      mkdirSync(dirname(file), { recursive: true })
+      writeFileSync(file, text, "utf8")
+    } catch (e) {
+      io.stderr(`[ERROR]: ${file}: cannot write (${errorCode(e)})\n`)
+      return { file, label: null }
+    }
+    return { file, label: before ? "rewrite" : "gen" }
+  })
+}
+
+/** rules sync の、スキルの写し（ファイルごとに、書いたら [gen]、同じなら [exists]。規約の写しと同じ言い方） */
+function syncSkill(target: SkillTarget, io: Io): number {
+  let code = 0
+  for (const { file, label } of writeSkill(target, io)) {
+    if (label === null) code = 1
+    else io.stdout(`[${label === "exists" ? "exists" : "gen"}]: ${file}\n`)
+  }
+  return code
+}
+
+/**
+ * rules check と check の、スキルの写し: ファイルごとに、rules sync の作るものと 1 バイトも違わないかを見る（規約の写しと同じ
+ * 言い方・強さ。無い、違う、は、落とす）。全部が合えば、フォルダを 1 行で言う。書き換えない
+ */
+function checkSkill(target: SkillTarget, io: Io): boolean {
+  let ok = true
+  for (const { file, text } of skillFilesOf(target, io)) {
+    if (!existsSync(file)) {
+      io.stderr(`[ERROR]: ${file}: no skill copy\n`)
+      ok = false
+    } else if (readFileSync(file, "utf8") !== text) {
+      io.stderr(`[ERROR]: ${file}: the skill copy differs from the current skill text\n`)
+      ok = false
+    }
+  }
+  if (!ok) {
+    io.stderr(`[HINT]: run robustive rules sync\n`)
+    return false
+  }
+  io.stdout(`[ok]: ${target.dir}/\n`)
+  return true
+}
+
+/** check が、スキルの写しを見るか（設定に rules があるか、スキルのフォルダがあるとき。規約の写しと同じ考え方） */
+const skillWanted = (target: SkillTarget): boolean => target.required || existsSync(target.dir)
+
 /** CLAUDE.md の節（init.md の 8 節）の置き場と、中身の材料 */
 interface ClaudeTarget {
   /** CLAUDE.md（流したフォルダから見た道。外なら、絶対の道） */
@@ -930,15 +1073,15 @@ interface ClaudeTarget {
 }
 
 /**
- * CLAUDE.md の節の置き場（設定のファイルのあるフォルダの CLAUDE.md）と、中身の材料（設定と、その根のパッケージマネージャ、
- * スキルのフォルダの有無）。道は、設定のファイルのあるフォルダから見たもの（設定に書いたとおり）
+ * CLAUDE.md の節の置き場（設定のファイルのあるフォルダの CLAUDE.md）と、中身の材料（設定と、その根のパッケージマネージャ）。道は、設定のファイルのあるフォルダから見たもの（設定に書いたとおり）
  */
 function claudeTargetOf(configPath: string, config: RobustiveConfig): ClaudeTarget {
   const root = dirname(resolve(configPath))
   const code = config.code ?? {}
   const java = code.backend === "java" ? (code.java ?? {}) : null
   const rulesOut = (config.rules?.out ?? DEFAULT_RULES_OUT).replace(/\/+$/, "")
-  const languages: RulesLanguage[] = java !== null ? ["typescript", "java"] : ["typescript"]
+  const languages: RulesLanguage[] =
+    java !== null ? ["typescript", "java", "definitions"] : ["typescript", "definitions"]
   const abs = join(root, CLAUDE_FILE)
   return {
     file: relative(process.cwd(), abs) || abs,
@@ -972,7 +1115,7 @@ function claudeTargetOf(configPath: string, config: RobustiveConfig): ClaudeTarg
               ? undefined
               : code.tests.scenarioSupport) ?? CODE_DEFAULTS.scenarioSupport),
       rules: languages.map((l) => `${rulesOut}/${RULES_FILES[l]}`),
-      skill: existsSync(join(root, SKILL_DIR)) ? SKILL_DIR : null
+      skill: SKILL_DIR
     }
   }
 }
@@ -1102,6 +1245,7 @@ function runRules(args: readonly string[], io: Io): number {
   }
   const [sub, ...rest] = args
   let targets: RulesTarget[]
+  let skill: SkillTarget
   let claude: ClaudeTarget | null = null
   try {
     if (sub !== "sync" && sub !== "check") {
@@ -1118,6 +1262,7 @@ function runRules(args: readonly string[], io: Io): number {
       throw new UsageError(`unknown argument: ${other} (rules takes only --config)`)
     const config = found.configPath === null ? null : loadConfig(found.configPath)
     targets = rulesTargetsOf(found.configPath, config, io)
+    skill = skillTargetOf(found.configPath, config, io)
     if (found.configPath !== null && config !== null) {
       claude = claudeTargetOf(found.configPath, config)
     }
@@ -1128,12 +1273,14 @@ function runRules(args: readonly string[], io: Io): number {
     }
     throw e
   }
-  // 言語ごとに、写す（見る）。全部を流してから、符号を決める
+  // 種類ごとに、写す（見る）。全部を流してから、符号を決める
   let code = 0
   for (const target of targets) {
     const one = sub === "sync" ? syncRules(target, io) : checkRules(target, io) ? 0 : 1
     code = Math.max(code, one)
   }
+  // スキル（SPEC 8.10 節）。規約の写しのあと
+  code = Math.max(code, sub === "sync" ? syncSkill(skill, io) : checkSkill(skill, io) ? 0 : 1)
   // CLAUDE.md の節（init.md の 8 節。印があるときだけ）。規約の写しのあと
   if (claude !== null) {
     const one = sub === "sync" ? syncClaude(claude, io) : checkClaude(claude, io) ? 0 : 1
@@ -1141,7 +1288,7 @@ function runRules(args: readonly string[], io: Io): number {
   }
   // 英語を選んだプロダクトに、今ある規約（実装の書き方）は日本語のまま写したことを言う（SPEC 8.10 節）
   if (sub === "sync" && claude?.input.language === "en") {
-    io.stdout(`[INFO]: ${japaneseOnlyNotice(targets.map((t) => basename(t.file)))}\n`)
+    io.stdout(`[INFO]: ${japaneseOnlyNotice(japaneseOnlyCopies(targets))}\n`)
   }
   return code
 }
@@ -1401,12 +1548,16 @@ function runInit(args: readonly string[], io: Io): number {
   ]
   for (const file of files) once(join(root, file.path), file.text)
 
-  // 6. 規約の写し（rules sync と同じ。設定を読み直して、同じ写し先へ）。スキルは、段 2
+  // 6. 規約の写しと、スキル（rules sync と同じ。設定を読み直して、同じ写し先へ）
   const rulesTargets = rulesTargetsOf(configAbs, config, io)
   for (const target of rulesTargets) {
     const label = writeRules(target, io)
     if (label === null) code = 1
     else lines.push({ label, path: target.file })
+  }
+  for (const { file, label } of writeSkill(skillTargetOf(configAbs, config, io), io)) {
+    if (label === null) code = 1
+    else lines.push({ label, path: file })
   }
 
   // 7. CLAUDE.md の節
@@ -1427,9 +1578,7 @@ function runInit(args: readonly string[], io: Io): number {
       : null
   // 英語を選んだら、今ある規約（実装の書き方）は、日本語のまま写したことを言う（SPEC 8.10 節）
   const infos =
-    (config.language ?? "ja") === "en"
-      ? [japaneseOnlyNotice(rulesTargets.map((t) => basename(t.file)))]
-      : []
+    (config.language ?? "ja") === "en" ? [japaneseOnlyNotice(japaneseOnlyCopies(rulesTargets))] : []
   io.stdout(formatInit(lines, install, scaffoldStyleOf(io), infos))
   return code
 }
@@ -1487,6 +1636,8 @@ interface ParsedOptions {
   /** environment の無いときの、流す組（environment のあるときは、空） */
   readonly runs: readonly GenerateOptions[]
   readonly rules: readonly RulesTarget[]
+  /** スキルの写し（SPEC 8.10 節。check が、写しがあるか、設定に rules があれば、古さを見る） */
+  readonly skill: SkillTarget
   /** CLAUDE.md の節（init.md の 8 節。check が、印があれば古さを見る）。設定のファイルが無ければ null */
   readonly claude: ClaudeTarget | null
   readonly named: boolean
@@ -1551,6 +1702,7 @@ function optionsOf(args: readonly string[], io: Io, allowEmpty = false): ParsedO
     return {
       runs: [parseGenerateArgs(rest)],
       rules: rulesTargetsOf(null, null, io),
+      skill: skillTargetOf(null, null, io),
       claude: null,
       named: true,
       java: null,
@@ -1603,6 +1755,7 @@ function optionsOf(args: readonly string[], io: Io, allowEmpty = false): ParsedO
     return {
       runs: [],
       rules: rulesTargetsOf(configPath, config, io),
+      skill: skillTargetOf(configPath, config, io),
       claude: claudeTargetOf(configPath, config),
       named: false,
       java,
@@ -1618,6 +1771,7 @@ function optionsOf(args: readonly string[], io: Io, allowEmpty = false): ParsedO
     return {
       runs: configRuns(configPath, config, given, relayout, java),
       rules: rulesTargetsOf(configPath, config, io),
+      skill: skillTargetOf(configPath, config, io),
       claude: claudeTargetOf(configPath, config),
       named: given.length > 0,
       java,
@@ -1653,6 +1807,7 @@ function optionsOf(args: readonly string[], io: Io, allowEmpty = false): ParsedO
   return {
     runs: [],
     rules: rulesTargetsOf(configPath, config, io),
+    skill: skillTargetOf(configPath, config, io),
     claude: claudeTargetOf(configPath, config),
     named: given.length > 0,
     java,

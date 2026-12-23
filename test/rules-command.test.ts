@@ -15,8 +15,11 @@ import { afterAll, describe, expect, it } from "vitest"
 import { run, type Io } from "../src/command.js"
 import {
   RULES_FILE,
+  RULES_FILE_DEFINITIONS,
   RULES_FILE_JAVA,
   rulesCopy,
+  SKILL_DIR,
+  SKILL_FILES,
   type RulesLanguage,
   type RulesSource
 } from "../src/core/index.js"
@@ -215,7 +218,7 @@ paths:
   it("設定の rules の知らない欄、知らない言語、型の違いは、使い方の誤り（2）", () => {
     for (const [rules, message] of [
       [`{ dir: "x" }`, "unknown field: rules.dir"],
-      [`{ paths: { kotlin: ["src/**/*.kt"] } }`, "unknown language: rules.paths.kotlin"],
+      [`{ paths: { kotlin: ["src/**/*.kt"] } }`, "unknown kind of rules: rules.paths.kotlin"],
       [`{ paths: { java: "src" } }`, "rules.paths.java must"],
       [`{ out: 1 }`, "rules.out must"],
       [`{ paths: { typescript: "src" } }`, "rules.paths.typescript must"],
@@ -358,7 +361,14 @@ describe('Java の規約の写し（code.backend が "java" のときだけ。SP
       rulesCopy(SOURCE_JAVA, ["java/**/*.java"])
     )
     expect(r.stdout).toBe(
-      `[gen]: ${relative(process.cwd(), copyIn(d))}\n[gen]: ${relative(process.cwd(), join(d, ".claude/rules", RULES_FILE_JAVA))}\n`
+      [
+        copyIn(d),
+        join(d, ".claude/rules", RULES_FILE_JAVA),
+        join(d, ".claude/rules", RULES_FILE_DEFINITIONS),
+        ...SKILL_FILES.map((f) => join(d, SKILL_DIR, f))
+      ]
+        .map((p) => `[gen]: ${relative(process.cwd(), p)}\n`)
+        .join("")
     )
     // 2 度目は、書かない
     expect(runWith(d, ["rules", "sync"]).stdout).toContain("[exists]: ")
@@ -420,5 +430,96 @@ describe('Java の規約の写し（code.backend が "java" のときだけ。SP
     expect(packageRules().text).toBe(readFileSync(join(ROOT, "rules", "typescript.md"), "utf8"))
     const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as { files: string[] }
     expect(pkg.files).toContain("rules")
+  })
+})
+
+describe("定義のための規約の写し（SPEC 8.10 節。rules.paths.definitions）", () => {
+  /** 種類ごとに、規約の文を差し替える（定義のための規約は、言語の版ごと） */
+  const bySource = (language: RulesLanguage, text: "ja" | "en"): RulesSource =>
+    language === "definitions" ? { ...SOURCE, text: `# 定義 ${text}\n` } : SOURCE
+
+  function runDefs(cwd: string, argv: string[]) {
+    const stdout: string[] = []
+    const stderr: string[] = []
+    const code = run(argv, {
+      stdout: (t) => stdout.push(t),
+      stderr: (t) => stderr.push(t),
+      now: () => "2026-12-24 00:00 +09:00",
+      git: () => null,
+      cwd: () => cwd,
+      rulesSource: bySource
+    })
+    return { code, stdout: stdout.join(""), stderr: stderr.join("") }
+  }
+
+  const defsCopy = (d: string): string =>
+    readFileSync(join(d, ".claude/rules", RULES_FILE_DEFINITIONS), "utf8")
+
+  function product(fields: string): string {
+    const d = freshDir()
+    write(
+      join(d, "robustive.config.ts"),
+      `export default { out: "docs", project: "tsconfig.json", ${fields} }\n`
+    )
+    return d
+  }
+
+  it("rules.paths.definitions があれば、それを paths: に写す", () => {
+    const d = product(`usecases: "src/usecases", rules: { paths: { definitions: ["a/**/*.ts"] } }`)
+    expect(runDefs(d, ["rules", "sync"]).code).toBe(0)
+    expect(defsCopy(d)).toBe(rulesCopy({ ...SOURCE, text: "# 定義 ja\n" }, ["a/**/*.ts"]))
+  })
+
+  it("書かなければ、usecases のフォルダの下の全部の .ts。ファイルの並びなら、その並び", () => {
+    const folder = product(`usecases: "src/usecases/"`)
+    expect(runDefs(folder, ["rules", "sync"]).code).toBe(0)
+    expect(defsCopy(folder).startsWith('---\npaths:\n  - "src/usecases/**/*.ts"\n---\n')).toBe(true)
+    const files = product(`usecases: ["src/a.ts", "src/b.ts"]`)
+    expect(runDefs(files, ["rules", "sync"]).code).toBe(0)
+    expect(defsCopy(files).startsWith('---\npaths:\n  - "src/a.ts"\n  - "src/b.ts"\n---\n')).toBe(
+      true
+    )
+  })
+
+  it("設定が無ければ、paths: 無しで写す", () => {
+    const d = freshDir()
+    expect(runDefs(d, ["rules", "sync"]).code).toBe(0)
+    expect(defsCopy(d)).toBe(rulesCopy({ ...SOURCE, text: "# 定義 ja\n" }))
+  })
+
+  it('language が "en" なら、英語の版を、英語のコメントで写す。日本語だけと言うのは、実装の書き方の規約だけ', () => {
+    const d = product(`language: "en", usecases: "src/usecases"`)
+    const r = runDefs(d, ["rules", "sync"])
+    expect(r.code).toBe(0)
+    expect(defsCopy(d)).toBe(
+      rulesCopy({ ...SOURCE, text: "# 定義 en\n" }, ["src/usecases/**/*.ts"], "en")
+    )
+    expect(defsCopy(d)).toContain(
+      "<!-- A copy of the rules from @robustive/robustive-harness-ts 9.9.9 (generated)."
+    )
+    expect(r.stdout).toContain(
+      `[INFO]: the implementation rules (${RULES_FILE}) are available in Japanese only for now\n`
+    )
+    expect(runDefs(d, ["rules", "check"]).code).toBe(0)
+  })
+
+  it("rules.paths の、知らない鍵は、使い方の誤り（2）。definitions は、文字の並び", () => {
+    const d = product(`usecases: "src", rules: { paths: { definitions: "src" } }`)
+    const r = runDefs(d, ["rules", "sync"])
+    expect(r.code).toBe(2)
+    expect(r.stderr).toContain("rules.paths.definitions must be a list of paths")
+  })
+
+  it("パッケージの中の、定義のための規約（日本語と英語）を読む", () => {
+    expect(packageRules("definitions").text).toBe(
+      readFileSync(join(ROOT, "rules", "definitions.md"), "utf8")
+    )
+    expect(packageRules("definitions", "en").text).toBe(
+      readFileSync(join(ROOT, "rules", "definitions.en.md"), "utf8")
+    )
+    // 実装の書き方の規約は、英語を選んでも、日本語の文
+    expect(packageRules("typescript", "en").text).toBe(
+      readFileSync(join(ROOT, "rules", "typescript.md"), "utf8")
+    )
   })
 })

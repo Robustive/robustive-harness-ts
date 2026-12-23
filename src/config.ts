@@ -17,11 +17,16 @@ export interface RobustiveEntry {
 export interface RobustiveRules {
   /** 写し先のフォルダ（設定のファイルのあるフォルダから見た道）。既定は `.claude/rules` */
   readonly out?: string
-  /** 言語ごとの、写しの頭の `paths:` の指定。書いたとおりに写す */
+  /** 規約の種類ごとの、写しの頭の `paths:` の指定。書いたとおりに写す */
   readonly paths?: {
     readonly typescript?: readonly string[]
     /** Java の規約の写し（`robustive-java.md`）の `paths:`。code.backend が "java" のときだけ使う */
     readonly java?: readonly string[]
+    /**
+     * 定義のための規約の写し（`robustive-definitions.md`）の `paths:`。書かなければ、`usecases` がフォルダなら、その下の
+     * 全部の `.ts`、ファイルの並びなら、その並び
+     */
+    readonly definitions?: readonly string[]
   }
 }
 

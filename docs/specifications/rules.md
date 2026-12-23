@@ -1,8 +1,8 @@
 # 規約の文と、規約を配る命令の細かい所
 
-最終更新: 2026-12-24（設定の language が en なら、rules sync が、規約は日本語だけだと言うことを足した）
+最終更新: 2026-12-24（定義のための規約（日本語と英語）と、スキルの写し、rules.paths.definitions、言語での版の選び方を足した）
 
-正は [SPEC](../SPEC.md) の 4.9 節（規約の文）と 8.3 節（規約を配る命令。細かい所は、案）、Java の分は 4.11 節。ここは、その手順と場合分けの詳しい説明。食い違ったら SPEC が正。根拠は [decisions/022](../decisions/022-copy-rules-into-product.md)、Java の分は [decisions/032](../decisions/032-java-reader.md)。規約の文そのものは [`rules/typescript.md`](../../rules/typescript.md) と [`rules/java.md`](../../rules/java.md)（5 節）。
+正は [SPEC](../SPEC.md) の 4.9 節（規約の文）と 8.3 節（規約を配る命令。細かい所は、案）、Java の分は 4.11 節、定義のための規約とスキルは 8.10 節。ここは、その手順と場合分けの詳しい説明。食い違ったら SPEC が正。根拠は [decisions/022](../decisions/022-copy-rules-into-product.md)、Java の分は [decisions/032](../decisions/032-java-reader.md)。規約の文そのものは [`rules/typescript.md`](../../rules/typescript.md) と [`rules/java.md`](../../rules/java.md)（5 節）、[`rules/definitions.md`](../../rules/definitions.md) と [`rules/definitions.en.md`](../../rules/definitions.en.md)（6 節）。スキルの文は [`skills/robustive/`](../../skills/robustive/)（7 節）。
 
 ## 1. 例と、試験を、1 つの源にする（SPEC の 4.9 節）
 
@@ -70,7 +70,7 @@ rules: {
 - 書けなければ、1。
 - `check` は、図の読み込みに失敗して 1 になるときも、写しを見る。
 - robustive-harness-ts を上げて規約の文が変わったときも、`rules check` は 1 になる。
-- **言語**（SPEC の 8.10 節）: 設定の `language` が `"en"` でも、規約の写しは、日本語のまま写す（訳すのは、別のタスク）。`rules sync` は、終わりに `[INFO]: the implementation rules (<写しのファイルの名前>, …) are available in Japanese only for now` を 1 行言う（ファイルの名前は、言語の順。`init` も、同じ行を言う）。`rules check` は、言わない。`CLAUDE.md` の節は、`language` で、日本語か英語の版を作る（項目は同じ。印も同じ）。
+- **言語**（SPEC の 8.10 節）: 設定の `language` が `"en"` でも、実装の書き方の 2 つの規約（`robustive-typescript.md`、`robustive-java.md`）は、日本語のまま写す（訳すのは、別のタスク）。`rules sync` は、終わりに `[INFO]: the implementation rules (<写しのファイルの名前>, …) are available in Japanese only for now` を 1 行言う（ファイルの名前は、その 2 つだけを、言語の順。定義のための規約とスキルは、英語の版があるので、言わない。`init` も、同じ行を言う）。`rules check` は、言わない。`CLAUDE.md` の節は、`language` で、日本語か英語の版を作る（項目は同じ。印も同じ）。
 - **`CLAUDE.md` の節**（[init.md](init.md) の 8 節）: 設定のファイルがあるときだけ、そのフォルダの `CLAUDE.md` に印があれば、`rules sync` は、規約の写しのあとに、印の間を作り直す（変われば `[rewrite]: <道>`、同じなら `[exists]: <道>`）。`rules check` は、古さを見る（`[ERROR]: <道>: the robustive section differs from what rules sync would write` と `[HINT]: run robustive rules sync` で 1。合えば `[ok]: <道>`）。印が無い（か、`CLAUDE.md` が無い）ときは、どちらも、何もしない。印が壊れていれば、書かずに 1（誤りの文は、`init` と同じ）。
 
 ## 4. 合格の条件（申し送り）
@@ -102,3 +102,50 @@ rules: {
 - `rules.paths` の鍵は `typescript` と `java`。ほかの鍵は、使い方の誤り（2）。
 - 言う文は、言語ごとに 1 行（TypeScript、Java の順）。終わりの符号は、全部を流してから、いちばん重いもの。
 - 試験が規約の文を差し替える口（`Io.rulesSource`）は、言語を引数に取る。
+
+## 6. 定義のための規約（SPEC の 8.10 節）
+
+### 6.1 文と、例と試験
+
+- 置き場は `rules/definitions.md`（日本語）と `rules/definitions.en.md`（英語）。節の形は、`rules/typescript.md` と同じ（頭、決まりの一覧、例の題材、決まりごとに、理由／よい例／悪い例／見る検査）。決まりは 10。
+- 例の印は、1 節と同じ形。試験は `test/rules-definitions.test.ts`。言語ごとに、`init --lang <言語> --example` を流したプロダクト（`node_modules` は、このリポジトリのものへのリンク。本物の `@robustive/robustive-ts`）を作り、例ごとに写して、例のファイル（と `common`）を書き、`scaffold`（登録の表を作り直す）、型の検査（`tsc -p tsconfig.json`）、`check` を流す。
+  - よい例: `scaffold`、型の検査、`check` が、どれも 0（`check` の出力に `[ERROR]` が無い）。
+  - 悪い例: 表の「止まる所」で止まる。`type` は型の検査が 0 でなく、出力に表の文字がある。`check` は `check` が 0 でなく、出力に表の文字がある。
+  - 例の名前と、試験の表の名前が、過不足なく合うことも見る。
+  - 例の題材（`common` の定義と、決まり 9 のよい例の behavior）は、`init --example` の見本と、1 バイトも同じ（試験が見る。規約と見本が、同じ形を見せる）。
+  - 印の無いブロック（略した形、`robustive.config.ts` の一部、文だけの悪い形）は、試験は読まない。
+  - 決まり 9 の「見る検査」（入口の表の抜けと、`unauthorized` の鍵の不足は、型で止まる）は、よい例の behavior から項目を外して、型の検査が止まることを確かめる（規約には、例として載せない）。
+  - 決まり 10 の落とし穴（`keys` などを `JSON.stringify`、`await`、`Promise.resolve`、`toEqual` に渡すと例外。予約されたドメインの名前）は、本物の Robustive-ts で、そうなることを確かめる。
+- **2 つの言葉の版が、ずれないこと**を、試験が見る: 見出しの数と並び（`#` の数と、決まりの番号）、表の行の数、コードの例の数、例の印（名前、種類、道）が同じ。
+- 作りで決めた細かい所（案）:
+  - 悪い例の題材は、メモを消すユースケース `notes.deleteNote`（見本の `notes.addNote` の隣に置く、小さなもの）。悪い例ごとに、ファイルの全部を載せる。
+  - 文の長さを抑えるため、`check` が止める悪い例のうち、主語（`システムは…`）と同じ名前のシーンは、印の無いブロック（Scenes の部分だけ）で見せる（道具の試験が、別に確かめている）。
+  - 今の `rules/typescript.md` の決まり 10、11、13 と重なる所（注記、主語と名前、`static authorizations`）は、定義の規約に全文を書き、`typescript.md` は変えない（番号が、ほかの文書から引かれているため）。
+
+### 6.2 写し方
+
+- `rules sync` が、いつも（バックエンドが Java でも）、写し先のフォルダ（`rules.out`）の `robustive-definitions.md` に写す。写しの形は 2 節と同じ。設定の `language` が `"en"` なら `rules/definitions.en.md` を写し、生成物のコメントも英語にする（`` <!-- A copy of the rules from <パッケージ> <版> (generated). Do not edit it by hand. To change it, change the rules text in <パッケージ> and run `robustive rules sync` --> ``）。
+- `paths:` は `rules.paths.definitions`。書かなければ（案）: 設定の `usecases` がフォルダなら `<usecases>/**/*.ts`（終わりの `/` は除く）。ファイルの並びなら、その並び。設定のファイルが無ければ、`paths:` 無し。`init` は、設定に `definitions: ["src/domain/**/*.ts"]` を書く。
+- `rules check` と `check` が見る条件は、TypeScript の写しと同じ（設定に欄 `rules` があるか、写しのファイルがあるとき）。言う文も同じ。
+- 言う順は、TypeScript、Java（Java のときだけ）、定義のための規約。
+- 試験が規約の文を差し替える口（`Io.rulesSource`）は、種類と、文の言語を引数に取る。
+- 設定の欄 `rules.paths` の鍵は `typescript`、`java`、`definitions`。ほかの鍵は、使い方の誤り（2。`unknown kind of rules: rules.paths.<鍵> (typescript, java or definitions)`）。
+
+## 7. スキル（SPEC の 8.10 節）
+
+### 7.1 文と、試験
+
+- 置き場は `skills/robustive/ja/` と `skills/robustive/en/`。ファイルは、どちらも同じ 5 つ: `SKILL.md`（入口）、`add-usecase.md`、`change-usecase.md`、`fix-check.md`、`diagram.md`（手順）。パッケージに入れる（`package.json` の `files` の `skills`）。
+- `SKILL.md` は、初めの行から前書き（`name: robustive`、`description:`）。本文は、短い入口（考え方、作業ごとの手順のファイル、流す命令、規約の写しへの案内）。手順のファイルは、どれも「手順」（番号つき）と「確かめること」。書き方の決まりは、書かずに、規約の写しを案内する。
+- 命令は `robustive <命令>` と書き、頭の `npx`／`yarn`／`pnpm` は、`CLAUDE.md` の節の形に合わせる、と 1 行で案内する（パッケージマネージャで、スキルの中身が変わらないように）。
+- 試験は `test/skills.test.ts`: ファイルの組（言語ごとに、余りも無い）、前書きの形、2 つの言葉の版のずれ（ファイルごとに、見出しの数と並び、番号つきの手順の数、表の行の数、コードのかたまりの数、手順のファイルへの案内）、書いた命令と引数が本当にあること（`robustive <命令>` の名前と、`--` の引数が、使い方の文にあり、`--help` が 0）、写しの形。
+
+### 7.2 写し方
+
+- 置き場（案）: 設定のファイルのあるフォルダ（無ければ、流したフォルダ）の `.claude/skills/robustive/`。決まった置き場（Claude Code が読むのは `.claude/skills/` の下なので、規約の写し先 `rules.out` には寄らない）。
+- 設定の `language` の版を写す。写しの形: 生成物であることを言うコメント 1 行（言語は、文の言語。`` <!-- <パッケージ> <版> のスキルの写し（生成物）。手で直さない。直すときは、<パッケージ> のスキルの文を直し、`robustive rules sync` を流す --> ``）を、`SKILL.md` は前書きの下（前書きと本文の間。前書きが初めの行のまま）に、ほかのファイルは頭に置く。時刻は入れない。
+- `rules sync` と `init` が、ファイルごとに書く（中身が同じなら書かない）。言う文は、ファイルごとに 1 行（`rules sync` は `[gen]`／`[exists]`、`init` は `[gen]`／`[rewrite]`／`[exists]`）。言う順は、規約の写しのあと、`CLAUDE.md` の節の前。写し先にある、道具の知らないファイルは、消さない。
+- `rules check` と `check`: ファイルごとに、`rules sync` の作るものと 1 バイトも違わないかを見る。無ければ `[ERROR]: <道>: no skill copy`、違えば `[ERROR]: <道>: the skill copy differs from the current skill text`（標準エラー。ファイルごと）のあとに `[HINT]: run robustive rules sync` を 1 行、で 1。全部が合えば `[ok]: <スキルのフォルダ>/`（標準出力。1 行）。書き換えない。
+- `check` が見る条件は、規約の写しと同じ考え方（設定に欄 `rules` があるか、スキルのフォルダがあるとき）。言う順は、規約の写しのあと、`CLAUDE.md` の節の前。
+- 試験がスキルの文を差し替える口は `Io.skillSource`（文の言語を引数に取る）。
+- `CLAUDE.md` の節は、スキルの行（触らないファイルと、手順の案内）を、いつも出す（[init.md](init.md) の 8 節の「スキルのフォルダがあるときだけ」は、やめた）。

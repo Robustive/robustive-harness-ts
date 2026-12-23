@@ -1,6 +1,6 @@
 # robustive-harness-ts の仕様
 
-最終更新: 2026-12-24（1.2 節、8.6 節: バックエンドの入口（`endpoints`）のガワを、雛形に出す。表の形、形が悪いときの断り方）
+最終更新: 2026-12-24（8.3 節: 定義の規約とスキルも、`rules sync` で配る）
 
 Robustive-ts の Scenes の定義から、ロバストネス図を作る CLI の、仕様と決定。「案」は、まだユーザーに確かめていない設計。「未確定」は、確かめるまで作らない所（10 節）。
 
@@ -629,6 +629,7 @@ export default defineConfig({
 - 言語は、TypeScript と、Java（設定の `code.backend` が `"java"` のときだけ。4.11 節）。
 
 細かい所（命令ごとの動き、欄 `rules` と既定の値、写しの形、`check` が写しを見る条件、言う文、合格の条件）は [specifications/rules.md](specifications/rules.md) の 2 節、3 節、4 節、5.2 節。
+- **定義のための規約と、スキルも、同じ命令で配る**（ユーザーの決定。8.10 節）: `rules sync` が、定義の規約（`robustive-definitions.md`）と、スキル（`.claude/skills/robustive/`）を、設定の `language` の版で写し、`CLAUDE.md` の印の節を作り直す。`rules check` と `check` が、それらの古さを見る。細かい所は [specifications/rules.md](specifications/rules.md) の 6 節、7 節。
 
 ### 8.4 `check` が、違いを、種類に分けて言う（ユーザーの決定。細かい所は、案）
 

@@ -337,7 +337,7 @@ rules: {
 
 If there is no config file, or it has no `rules` field, the rules are copied without `paths:` to `.claude/rules` in the folder you run from (or in the config file's folder, if there is one).
 
-When `code.backend` in the config file is `"java"`, the Java coding rules ([rules/java.md](rules/java.md), Japanese) are also copied to `robustive-java.md` in the same folder, and checked the same way. Their `paths:` comes from `rules.paths.java`. The keys of `rules.paths` are `typescript` and `java`; any other key is a usage error (2). With a TypeScript backend (the default), the Java rules are neither copied nor checked.
+When `code.backend` in the config file is `"java"`, the Java coding rules ([rules/java.md](rules/java.md), Japanese) are also copied to `robustive-java.md` in the same folder, and checked the same way. Their `paths:` comes from `rules.paths.java`. The keys of `rules.paths` are `typescript`, `java` and `definitions`; any other key is a usage error (2). With a TypeScript backend (the default), the Java rules are neither copied nor checked.
 
 ```ts
 rules: {
@@ -348,9 +348,22 @@ rules: {
 }
 ```
 
-`rules check` exits with 1 if the copy is missing or differs, and prints `[HINT]: run robustive rules sync`. It also exits with 1 when an upgrade of robustive-harness-ts changed the coding rules.
+The rules for definitions ([rules/definitions.md](rules/definitions.md); the English version is [rules/definitions.en.md](rules/definitions.en.md)) are always copied to `robustive-definitions.md` in the same folder. They say how to write use case definitions (Scenes, `@next`, `static authorizations`, actors, endpoints). When `language` in the config is `"en"`, the English version is copied (the two sets of implementation rules are copied in Japanese even then). Their `paths:` comes from `rules.paths.definitions`. Without it, it is every `.ts` under `usecases` in the config when that is a folder (`src/domain/usecases/**/*.ts`), or the list itself when it is a list of files.
 
-`check` looks at the copy too. If the config has a `rules` field, or a copy exists at the default destination, it runs the same check as `rules check` and exits with 1 if they differ. If neither is true, it doesn't look. `visualize` and `update` neither look at nor write the copy.
+```ts
+rules: {
+  paths: {
+    typescript: ["src/**/*.ts", "src/**/*.tsx", "src/**/*.vue"],
+    definitions: ["src/domain/**/*.ts"] // The rules for definitions
+  }
+}
+```
+
+The skill (the procedures for the work, which Claude Code invokes when it starts a task) is copied too, to `.claude/skills/robustive/` in the config file's folder (`SKILL.md` and one file per procedure; the location is fixed and does not follow `rules.out`). The version for `language` in the config is copied. Files in that folder that the tool doesn't know are not deleted.
+
+`rules check` exits with 1 if a copy (of the rules or the skill) is missing or differs, and prints `[HINT]: run robustive rules sync`. It also exits with 1 when an upgrade of robustive-harness-ts changed the rules or the skill.
+
+`check` looks at the copies too. If the config has a `rules` field, or a copy exists at the default destination (for the skill, its folder), it runs the same check as `rules check` and exits with 1 if they differ. If neither is true, it doesn't look. `visualize` and `update` neither look at nor write the copy.
 
 ### scaffold: create code skeletons
 

@@ -332,7 +332,7 @@ rules: {
 
 設定のファイルが無いか、欄 `rules` が無ければ、流したフォルダ（設定があれば、そのフォルダ）の `.claude/rules` に、`paths:` 無しで写します。
 
-設定の `code.backend` が `"java"` のときは、Java の規約の文（[rules/java.md](rules/java.md)）も、同じフォルダの `robustive-java.md` に写し、同じように見ます。その `paths:` は、`rules.paths.java` です。`rules.paths` の鍵は、`typescript` と `java` です（ほかの鍵は、使い方の誤り 2）。バックエンドが TypeScript（既定）なら、Java の規約は、写しませんし、見ません。
+設定の `code.backend` が `"java"` のときは、Java の規約の文（[rules/java.md](rules/java.md)）も、同じフォルダの `robustive-java.md` に写し、同じように見ます。その `paths:` は、`rules.paths.java` です。`rules.paths` の鍵は、`typescript`、`java`、`definitions` です（ほかの鍵は、使い方の誤り 2）。バックエンドが TypeScript（既定）なら、Java の規約は、写しませんし、見ません。
 
 ```ts
 rules: {
@@ -343,9 +343,22 @@ rules: {
 }
 ```
 
-`rules check` は、写しが無いか、違えば 1 で終わり、`[HINT]: run robustive rules sync` と出します。robustive-harness-ts を上げて規約の文が変わったときも、1 になります。
+定義のための規約（[rules/definitions.md](rules/definitions.md)。英語の版は [rules/definitions.en.md](rules/definitions.en.md)）も、いつも、同じフォルダの `robustive-definitions.md` に写します。ユースケースの定義（Scenes、`@next`、`static authorizations`、アクター、入口）の書き方です。設定の `language` が `"en"` なら、英語の版を写します（実装の書き方の 2 つの規約は、英語を選んでも、日本語のまま写します）。その `paths:` は、`rules.paths.definitions` です。書かなければ、設定の `usecases` がフォルダなら、その下の全部の `.ts`（`src/domain/usecases/**/*.ts`）、ファイルの並びなら、その並びです。
 
-`check` も、写しを見ます。設定に欄 `rules` があるか、既定の写し先に写しがあるときに、`rules check` と同じことを見て、違えば 1 で終わります。どちらも無ければ、見ません。`visualize` と `update` は、写しを見ませんし、書きません。
+```ts
+rules: {
+  paths: {
+    typescript: ["src/**/*.ts", "src/**/*.tsx", "src/**/*.vue"],
+    definitions: ["src/domain/**/*.ts"] // 定義のための規約
+  }
+}
+```
+
+スキル（作業の手順。Claude Code が、作業を始めるときに呼ぶ）も、設定のファイルのあるフォルダの `.claude/skills/robustive/` に写します（`SKILL.md` と、手順ごとのファイル。置き場は決まりで、`rules.out` には寄りません）。設定の `language` の版を写します。写し先にある、道具の知らないファイルは、消しません。
+
+`rules check` は、写し（規約とスキル）が無いか、違えば 1 で終わり、`[HINT]: run robustive rules sync` と出します。robustive-harness-ts を上げて規約やスキルの文が変わったときも、1 になります。
+
+`check` も、写しを見ます。設定に欄 `rules` があるか、既定の写し先に写し（スキルは、そのフォルダ）があるときに、`rules check` と同じことを見て、違えば 1 で終わります。どちらも無ければ、見ません。`visualize` と `update` は、写しを見ませんし、書きません。
 
 ### scaffold: コードの雛形を作る
 

@@ -221,7 +221,7 @@ const CODE_JAVA_PACKAGES = ["basePackage", "runtimePackage"] as const
 /** Java の、パッケージつきの型の名前の欄 */
 const CODE_JAVA_TYPES = ["actorType"] as const
 /** 規約の写しの、知っている言語（SPEC 8.3 節） */
-const RULES_LANGUAGES = ["typescript", "java"] as const
+const RULES_LANGUAGES = ["typescript", "java", "definitions"] as const
 
 const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v)
@@ -274,13 +274,13 @@ export function validateConfig(value: unknown, path: string): RobustiveConfig {
     if (rules.paths !== undefined) {
       if (!isObject(rules.paths)) {
         throw fail(
-          "rules.paths must be lists of paths per language ({ typescript: [...], java: [...] })"
+          "rules.paths must be lists of paths per kind of rules ({ typescript: [...], java: [...], definitions: [...] })"
         )
       }
       const paths = rules.paths
       for (const key of Object.keys(paths).sort()) {
         if (!(RULES_LANGUAGES as readonly string[]).includes(key)) {
-          throw fail(`unknown language: rules.paths.${key} (typescript or java)`)
+          throw fail(`unknown kind of rules: rules.paths.${key} (typescript, java or definitions)`)
         }
       }
       for (const key of RULES_LANGUAGES) {

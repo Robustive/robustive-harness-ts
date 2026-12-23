@@ -132,11 +132,20 @@ export {
   COMMAND_NAME,
   DEFAULT_RULES_OUT,
   RULES_FILE,
+  RULES_FILE_DEFINITIONS,
   RULES_FILE_JAVA,
   RULES_FILES,
+  RULES_LANGUAGES,
   rulesCopy,
+  rulesSourceFile,
+  rulesTextLanguage,
+  SKILL_DIR,
+  SKILL_FILES,
+  skillCopy,
   type RulesLanguage,
-  type RulesSource
+  type RulesSource,
+  type SkillSource,
+  type TextLanguage
 } from "./rules.js"
 export {
   diagramWarnings,
@@ -296,7 +305,6 @@ export {
   packageManagerOf,
   ROBUSTIVE_TS_PACKAGE,
   ROBUSTIVE_TS_RANGE,
-  SKILL_DIR,
   toolCommandOf,
   TEST_SCRIPT,
   TYPESCRIPT_RANGE,
