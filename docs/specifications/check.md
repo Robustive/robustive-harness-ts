@@ -1,6 +1,6 @@
 # `check` の比べ方と出し方の細かい所
 
-最終更新: 2026-12-23（比べの文を、ドメインごとの木と英語の文にした（SPEC 8 節、8.4 節））
+最終更新: 2026-12-23（SPEC から、細かい所を受け取った）
 
 正は [SPEC](../SPEC.md) の 8.4 節（細かい所は、案）と 1.3 節。ここは、その手順と場合分けの詳しい説明。食い違ったら SPEC が正。根拠は [decisions/025](../decisions/025-check-compares-with-baseline.md)。
 
@@ -65,7 +65,7 @@ shop
 | `edge changed: <元> → <先> (<何が>; …)` | `deviated` | 線の文字が変わった（`label: <前> → <今>`。文字が無ければ `none`。複数は ` / ` でつなぐ）、基本コースの線になった（`now on the basic course`）・でなくなった（`no longer on the basic course`） |
 | `entity edge added: <コントロール> → <エンティティ>`、`entity edge removed: …` | `deviated` | エンティティの組が増えた・減った |
 
-- 色は、ラベルの文字（角括弧を含む）だけに付ける（`resolved` 緑、`deviated` 黄、`regressed` 赤、`unchanged` 水色。`[pending]` には付けない）。標準出力が端末のときだけ（パイプやファイルへは、付けない。`NO_COLOR` があれば、付けない）。
+- 色は、ラベルの文字（角括弧を含む）だけに付ける（`resolved` 緑、`deviated` 黄、`regressed` 赤、`unchanged` 水色。`[pending]` には付けない）。標準出力が端末のときだけ（パイプやファイルへは、付けない。`NO_COLOR` があれば、付けない）。意味は、いつも、ラベルの文字で言う（色だけに、持たせない）。図と目次のファイルには、入れない（D-5）。
 - 赤の一覧（SPEC の 5.2 節）と、読めなかった式の一覧（行の番号つき）、図の見た目の警告は、標準エラーに出す。赤の一覧は、終わりの符号を変えない（基準に無い赤を `regressed` として落とすのは、標準出力の、基準との違いのほう）。
 
 ## 4. 終わりの符号
@@ -73,7 +73,7 @@ shop
 | 符号 | 当たるもの |
 | --- | --- |
 | 0 | `regressed` が無い（`resolved` と `deviated` だけなら、0） |
-| 1 | `regressed` がある。記号、名前、線の文字の重なり（R2。基準の図の、今の位置で見る）。規約の写しが古い・無い（SPEC の 8.3 節）。読めない図のファイル（図のデータが読めない、形の版が違う）。定義の誤り（違いが無くても。`@next` の誤り、同じ名前のシーン、`static authorizations` の無い Scenario、だれも始められないシーン — SPEC の 4.7 節、4.12 節、4.12.1 節）。ほかに、SPEC の 8.4 節の並び |
+| 1 | `regressed` がある。記号、名前、線の文字の重なり（R2。基準の図の、今の位置で見る）。規約の写しが古い・無い（SPEC の 8.3 節）。読めない図のファイル（図のデータが読めない、形の版が違う）。定義の誤り（違いが無くても。`@next` の誤り、同じ名前のシーン、`static authorizations` の無い Scenario、だれも始められないシーン — SPEC の 4.7 節、4.12 節、4.12.1 節）。定義とコードの、次のシーンの食い違い（SPEC の 4.7 節）。主語が、設定の `architecture` と合わないシーン（SPEC の 4.10 節。設定のファイルを使うときだけ）。登録の表が古い（[registration-tables.md](registration-tables.md)）。バックエンドが Java のときの、中立の形と Java の違い（8 節） |
 | 2 | 使い方の誤り |
 
 - **だれも始められないシーン**（SPEC の 4.12.1 節）: 中身を読めた `static authorizations` のある定義で、図でアクターを出すシーン（画面から操作するシーン、入口のあるシーン、アクターの主語のシーン）が、どの鍵の並びにも無いもの。入口を見るので、コード（`--source`）と入口（`entries`）を読んだあとに、シーンの順に言う（`[WARN]: <ファイル>: <定義>: <コース>/<シーン>: an actor starts this scene, but it is in no list of static authorizations (nobody can start it)`。組と environment をまたいで、同じ行は 1 度だけ）。終わりに `[ERROR]: the definitions have scenes nobody can start (<数>; see the warnings above)`（`static authorizations` の無い Scenario の行のあと。`[HINT]:` の行は、足さない）。違いの数には、入れない。ただし、呼び出す所も無いもの（画面から操作するシーンで、図で、バウンダリが赤い「呼び出し箇所なし」になるもの。SPEC の 5.2 節。図の組み立てと、同じ判定 `isUncalledOperation` を使う）は、警告にとどめる: `[WARN]: <ファイル>: <定義>: <コース>/<シーン>: in no list of static authorizations (nothing calls it either; add it to a list when you build the screen)`（誤りの行のあとに、シーンの順。同じ行は 1 度だけ）。落とさない（`--strict` でも）。終わりの `[ERROR]:` の行の数にも、入れない。コード（`--source`）を読まない流し方では、図が「呼び出し箇所なし」を出さない（ユースケースの名前のバウンダリ）ので、誤りのまま。`@actor` の警告（`… @actor is not used in a definition with static authorizations …`）は、落とさない。
@@ -84,6 +84,7 @@ shop
 ## 5. `--strict`
 
 - `unchanged` でないもの（`resolved`、`deviated`、`regressed`）が 1 つでもあれば、1。目次（フォルダの目次、全体の目次）だけが違う・無いときも、1。
+- 図を作り直さずに出された PR を、CI で止めるため。手元では、引数なしで流す（落とすのは `regressed` だけ）。設定のファイルがあるときも、一緒に渡せる（[config-file.md](config-file.md) の 3 節）。
 - 落ちた理由の 2 行（`[ERROR]: --strict: …` と、直し方（`[HINT]:`） — `update` を流して、図と目次をコミットする —）は、標準エラーに、全部を流したあと 1 度だけ。
 - 印の無い `README.md`（人の文書）は、`--strict` でも落とさない。
 - `visualize` と `update` には渡せない（2）。`check` には、`--relayout` と `--accept-regressed` を渡せない（2）。
@@ -92,7 +93,7 @@ shop
 
 SPEC の 8.4 節と、[scaffold-typescript.md](scaffold-typescript.md) の 7 節。
 
-- 探すのは、`--source`（設定の `source`）から集めたファイル（図の読み手と同じ。試験のファイルは読まない）の中の、`throw new Error("NotImplementedYet: <d>.<u>.<コース>.<シーン>")`（コースは `basics`／`alternatives`／`goals`）。`Error` の引数は、文字のリテラル 1 つ（埋め込みの無いテンプレートの文字も読む）。`throw` でないもの、引数が 2 つ以上のもの、埋め込みのあるものは、数えない。
+- 探すのは、`--source`（設定の `source`）から集めたファイル（図の読み手と同じ。試験のファイルは読まない）の中の、`throw new Error("NotImplementedYet: <d>.<u>.<コース>.<シーン>")`（コースは `basics`／`alternatives`／`goals`）。`Error` の引数は、文字のリテラル 1 つ（埋め込みの無いテンプレートの文字も読む）。`throw` でないもの、引数が 2 つ以上のもの、埋め込みのあるものは、数えない。形の違うもの（もとからある「Not implemented」など）も、数えない。
 - 数えるのは、`<d>.<u>` が流したユースケースの定義にあり、そのコースに、その `<シーン>` があるものだけ。前の形（`<d>.<u>/<シーン>`）は、読まない（まだ配っていないので。案）。ドメイン `<d>` は、定義のファイルのあるフォルダの名前（設定の `usecases` がフォルダなら、ドメインのフォルダ）。どの関数の中にあるかは、見ない。
 - 出し方（標準出力）: ユースケースの下の、違いの行（か `[unchanged]`）のあとに、`[pending]: <コース>/<シーン> (<ファイル>)`。コースは、印の文字から取る。Java の入口の印（8 節）は `[pending]: entry of <コース>/<シーン> (<ファイル>)`。ファイルは、流したフォルダから見た道。並びは、シーンの定義の順、（同じシーンなら）入口が先、ファイル、行の順。数の行の終わりに `, [pending] <数>`（印の数）。
 - ラベル（`resolved` など）と、終わりの符号は、変えない。`--strict` のときだけ、1 つでもあれば 1（`[ERROR]: --strict: "not written yet" marks (NotImplementedYet) remain (<数>)` と、直し方の 1 行。図の直し方の行は、図か目次の違いもあるときだけ）。

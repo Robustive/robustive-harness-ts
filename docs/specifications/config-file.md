@@ -1,8 +1,26 @@
 # 設定のファイルの読み方の細かい所
 
-最終更新: 2026-12-23（`update` と `check` の、environment ごとの木と数の行を書いた）
+最終更新: 2026-12-23（SPEC から、細かい所を受け取った）
 
 正は [SPEC](../SPEC.md) の 8.2 節（細かい所は、案）。ここは、その手順と場合分けの詳しい説明。食い違ったら SPEC が正。根拠は [decisions/021](../decisions/021-exception-entry-and-config-file.md)。見本は [examples/app/robustive.config.ts](../../examples/app/robustive.config.ts)。
+
+## 欄の一覧（SPEC の 8.2 節）
+
+| 欄 | 中身 | 当たる引数 |
+| --- | --- | --- |
+| `usecases` | 定義のある所。フォルダか、ファイルの並び（1 節） | Scenes のファイル、`--out`、`--root` |
+| `out` | 図を出すフォルダ（必須） | `--out`（ドメインがあれば `--root`） |
+| `source` | behavior、choreography、画面のコードのフォルダかファイル | `--source` |
+| `project` | 使う側の `tsconfig.json` | `--project` |
+| `entries` | 画面の外の入口（SPEC の 4.4.1 節）。`{ boundary, actor, files }` の並び | `--entry` |
+| `maxWidth`、`trigger`、`navigate`、`views` | 同じ名前の引数と同じ | `--max-width` など |
+| `rules` | 規約の写し先と、`paths:` の指定（SPEC の 8.3 節。[rules.md](rules.md) の 2 節） | （引数は無い） |
+| `architecture` | プロダクトの作り（SPEC の 4.10 節）。`"client-server"` か `"standalone"`。省ける（`"standalone"`）。システムのシーンの主語の書き方を決める。`code.backend` が `"java"` なら、`"client-server"` と書く（違えば、使い方の誤り 2） | （引数は無い） |
+| `subjects` | 主語の一覧に足すもの（SPEC の 4.10 節）。`{ actors, frontend, backend, system }`（どれも、文字の並び。省ける。`actors` は、アクターの鍵 → 名前の表でも書ける。4.12.1 節。下の subjects の節） | （引数は無い） |
+| `code` | 雛形の置き場と、バックエンドの言語（SPEC の 8.6 節、8.7 節。5 節）。省ける（既定の道を使う。バックエンドは TypeScript） | （引数は無い） |
+| `environments` | 画面のまとまり（Web、スマホなど）ごとの、図の読み方（下の environment の節）。省ける | `--env`（1 つだけを流す） |
+
+- `robustive visualize`、`robustive check` を、引数なしで流せる（プロダクトの `package.json` は、`"gen:diagram": "robustive visualize"`、`"check": "robustive check"` と書くだけ）。
 
 ## 1. `usecases` の読み方
 
@@ -93,13 +111,14 @@ code: {
 
 ## environment（SPEC の 8.2.1 節）
 
+- **environment に書ける欄**は、図を読むためのものだけ: `source`、`entries`（どちらも、頭の欄に**足す**）、`views`、`trigger`、`navigate`（頭の欄の代わりに使う）、`exclude`。ほかの欄は、使い方の誤り（2）。`usecases`、`project`、`out`、`maxWidth`、`rules`、`subjects`、`code` は、頭だけ。
 - **名前**: `environments` の鍵。小文字の英字で始まり、小文字の英字、数字、`-` だけ（フォルダの名前になる）。1 つ以上。空の `environments: {}` は、使い方の誤り（2）。
 - **読むもの**（environment `e` の図）: `source` は、頭の `source` のあとに `e.source` を続けたもの。`entries` も同じ。`views`、`trigger`、`navigate` は、`e` にあればそれ、無ければ頭のもの（それも無ければ、既定）。`project`、`maxWidth`、主語、Java の振る舞いの読み（`code.backend` が `"java"` のとき）は、頭のものを、どの environment でも使う。
-- **`exclude`**: 文字の並び。`"<ドメイン>"` は、そのドメインの全部。`"<ドメイン>/<ユースケース>"` は、その 1 つ（ユースケースの名前は、定義のファイルの名前から拡張子を除いたもの。ドメインの無いユースケースは、名前だけ）。定義に無いドメイン、ユースケース、同じものを 2 度書くことは、使い方の誤り（2。どれかを言う）。全部を外した environment も、誤り。
-- **出し先**: environment `e` の根は `<out>/<e>`。その下は、environment の無い設定で `out` を `<out>/<e>` にしたときと、1 バイトも違わない（ドメインのフォルダ、フォルダの目次、全体の目次）。外したユースケースの図は、作らず、もうあれば、余る図として扱う（今ある決まりのまま）。
+- **`exclude`**: この environment の図に出さないもの。**書かなければ、全部が出る**（ユースケースを足したとき、何もしなくても、全部の environment に出る）。文字の並び。`"<ドメイン>"` は、そのドメインの全部。`"<ドメイン>/<ユースケース>"` は、その 1 つ（ユースケースの名前は、定義のファイルの名前から拡張子を除いたもの。ドメインの無いユースケースは、名前だけ）。定義に無いドメイン、ユースケース、同じものを 2 度書くことは、使い方の誤り（2。どれかを言う）。全部を外した environment も、誤り。
+- **出し先**: environment `e` の根は `<out>/<e>`。その下は、environment の無い設定で `out` を `<out>/<e>` にしたときと、1 バイトも違わない（ドメインのフォルダ、フォルダの目次、全体の目次。`diagrams/web/messaging/…`、全体の目次は `diagrams/web/README.md`）。外したユースケースの図は、作らず、もうあれば、余る図として扱う（今ある決まりのまま）。
 - **まとめの目次**（`<out>/README.md`）: 1 行めは、道具が作った印（フォルダの目次と同じ形の注釈）。見出し `# ロバストネス図` と、environment ごとの 1 行 `- [<名前>](<名前>/README.md)`（設定に書いた順）。日時などは、書かない（同じ設定から、1 バイトも違わない）。`visualize` と `update` が書く（`--env` で 1 つだけを流したときも、全部の environment を並べる）。`check` は、違えば知らせ（落とさない。`--strict` は 1）。
-- **命令**: `visualize`、`update`、`check` は、environment ごとに、見出しの 1 行（`# environment: <名前>`）を出してから、今までの出力を出す（`visualize` は、environment ごとの木と数の行。[visualize-update-check.md](visualize-update-check.md) の 1.1。`update` と `check` も、environment ごとに、ドメインごとの木と、数の行を 1 度。[check.md](check.md) の 3 節）。見出しは、`scaffold` の `# backend: Java` と同じ形で、見出しのあとに空行を 1 つ。2 つめからの見出しは、前にも空行を 1 つ。3 つの命令とも同じ。終わりの符号は、いちばん大きいもの。1 つが誤りで止まっても、残りを流す（`update` の、端末での「書く前に訊く」は、environment ごと）。`--env <名前>` は、1 つだけ（設定に無い名前、`environments` の無い設定での `--env` は、使い方の誤り 2）。Scenes のファイルを渡したときは、そのユースケースを、外していない environment の全部で流す。
-- **`scaffold`、`rules sync`、`rules check`**: environment を見ない。`check` が見る、規約の写しと、中立の形と Java の生成物は、1 回だけ見る（environment ごとに繰り返さない）。
+- **命令**: `visualize`、`update`、`check` は、全部の environment を、設定に書いた順に流す。environment ごとに、見出しの 1 行（`# environment: <名前>`）を出してから、今までの出力を出す（`visualize` は、environment ごとの木と数の行。[visualize-update-check.md](visualize-update-check.md) の 1.1。`update` と `check` も、environment ごとに、ドメインごとの木と、数の行を 1 度。[check.md](check.md) の 3 節）。見出しは、`scaffold` の `# backend: Java` と同じ形で、見出しのあとに空行を 1 つ。2 つめからの見出しは、前にも空行を 1 つ。3 つの命令とも同じ。終わりの符号は、いちばん大きいもの。1 つが誤りで止まっても、残りを流す（`update` の、端末での「書く前に訊く」は、environment ごと）。`--env <名前>` は、1 つだけ（設定に無い名前、`environments` の無い設定での `--env` は、使い方の誤り 2）。Scenes のファイルを渡したときは、そのユースケースを、外していない environment の全部で流す。
+- **`scaffold`、`rules sync`、`rules check`**: environment を見ない（頭の欄だけ。`--env` を渡せば、使い方の誤り 2）。`check` が見る、規約の写しと、中立の形と Java の生成物は、1 回だけ見る（environment ごとに繰り返さない）。
 - **移すとき**: `environments` を足す前に `<out>` の直下にあった図と目次は、道具は消さない。人が消す（`<out>/README.md` は、まとめの目次に置き換わる）。
 - **作りで決めた細かい所（案）**:
   - まとめの目次は、全部の environment を流したあとに書く。`<out>` に、印の無い `README.md` があれば、書き換えずに警告する（全体の目次と同じ）。`check` の知らせは、`no environments table of contents`／`the environments table of contents differs from the environments in the config`。端末の `update` で、全部の environment の書き換えを断ったときは、まとめの目次も書かない。

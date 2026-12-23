@@ -1,6 +1,6 @@
 # `scaffold`（TypeScript の雛形）の細かい所
 
-最終更新: 2026-12-23（数の行の区切りを `, ` にし、`check` の印の行を英語にした（5 節、7 節））
+最終更新: 2026-12-23（SPEC から、細かい所を受け取った）
 
 正は [`docs/SPEC.md`](../SPEC.md) の 1.2 節と 8.6 節。ここは、雛形の文の形、言う文、場合分け。文の形は、案（prototype-boilerplate の作りで、型の検査と lint が通ることを、手元で確かめて、固める）。
 
@@ -109,6 +109,7 @@ export function createViewPublicProfileBehavior(
   - もうある behavior には、何も言わない（足りない行き先を、数えない）。Java の骨組みには、まだ書かない（Java の層を合わせるとき。T-8.18）。
 - 印の文字は、`NotImplementedYet: <ドメイン>.<ユースケース>.<コース>.<シーンの鍵>`（コースは `basics`／`alternatives`／`goals`。Java の実行の仕組みが作る道と同じ形。SPEC 1.2 節）。鍵は、定義のまま（条件つきの名前は、`_` を含む全部）。
 - basics と alternatives に、シーンが 1 つも無ければ、behavior は、空の物を返す。
+- シーンの引数の型は、雛形に書かない（型は、`Behavior<Z>` から付く）。
 
 ## 2. バックエンドの choreography
 
@@ -235,7 +236,7 @@ authentication
 ```
 
 - **見出し**: 初めの行は、設定の `code.backend` が `"java"` なら `# frontend: TypeScript`、そうでなければ `# TypeScript`（案）。見出しのあとに、空行を 1 つ。
-- **木**: ドメインの名前（字下げなし）の下に、そのドメインのユースケースを、名前の順に並べる（ドメインも、名前の順）。終わりでないユースケースは `  ├─ <名前>`、終わりは `  └─ <名前>`。ユースケースの下の行は、`  │     `（終わりのユースケースは、空白 8 つ）のあとに書く。その下に付く行（足りないガワ、鍵の知らせ）は、さらに空白 6 つ。足りないガワのコードは、`[missing]:` の行から、空白 2 つ下げる。ドメインとドメインの間、木と数の行の間に、空行を 1 つ。
+- **木**: ドメインの名前（字下げなし）の下に、そのドメインのユースケースを、名前の順に並べる（ドメインも、名前の順）。ユースケースの下のファイルは、9 節の表の順（D-5）。終わりでないユースケースは `  ├─ <名前>`、終わりは `  └─ <名前>`。ユースケースの下の行は、`  │     `（終わりのユースケースは、空白 8 つ）のあとに書く。その下に付く行（足りないガワ、鍵の知らせ）は、さらに空白 6 つ。足りないガワのコードは、`[missing]:` の行から、空白 2 つ下げる。ドメインとドメインの間、木と数の行の間に、空行を 1 つ。
 - **ラベルと色**（色は、標準出力が端末で、`NO_COLOR` が無いときだけ。`check` と同じ決まり。色が付くのは、角括弧を含むラベルの文字だけ）:
 
   | ラベル | 意味 | 色 |
@@ -254,7 +255,7 @@ authentication
 
 - 道は、流したフォルダから見たもの。
 - 「登録が要る」の行は、やめた（2026-12-17。登録は、道具が作る。SPEC 8.8 節）。TypeScript の節のあとに、登録の表の節（`# Registry`）が続く（[registration-tables.md](registration-tables.md) の 7 節）。権限の表には、もう行を足さない（SPEC 8.8 節）ので、`# Registry` の節に `[config required]` は出ない。
-- **フロントが関わらないユースケース**（SPEC 8.6 節の見分け方。主語は、設定の `subjects` を足した一覧で引く）のフロントの choreography は、次の形（`keys` の取り出しと `mutation` が無い。ほかは、ふつうの形と同じ）。フロントの試験の骨組みは、作らず、行も出さない。もうあるフロントの choreography は、`[exists]:` と言うだけ（足りないガワと「鍵が読めない」は、言わない）。
+- **フロントが関わらないユースケース**（どのコースにも、主語が `ユーザ`／`user`、`フロントエンド`／`frontend`、`システム`／`system`、一覧に無い主語、読めない主語のシーンが、1 つも無いもの。残るのは、`バックエンド` と、`ユーザ` のほかのアクター。主語は、設定の `subjects` を足した一覧で引く。`システムは` で書いた定義では、見分けられないので、ふつうの形（goals のガワつき）で作る）のフロントの choreography は、次の形（`keys` の取り出しと `mutation` が無い。ほかは、ふつうの形と同じ）。フロントの試験の骨組みは、作らず、行も出さない。もうあるフロントの choreography は、`[exists]:` と言うだけ（足りないガワと「鍵が読めない」は、言わない）。
 
   ```ts
   export function createFrontendReplyAsChatMasterChoreography(
@@ -281,7 +282,7 @@ authentication
 
 - behavior: そのファイルの中の、そのユースケースの鍵（`R.<d>.<u>.keys` から取り出した別名の `[B.X]`、`[A.X]`。図の読み手と同じ読み方。4.3 節）に無い、basics と alternatives のシーン。
 - フロントの choreography: 同じく、`[G.X]` に無い goals。
-- 鍵が読めない書き方（文字で直に書いた鍵など）のファイルは、「読めないので、足りないガワを言えない」と 1 行で言う（落とさない）。
+- 鍵が読めない書き方（文字で直に書いた鍵など）のファイルは、「読めないので、足りないガワを言えない」と 1 行で言う（落とさない）。フロントの choreography は、`keys` の別名（`[G.X]`）だけを読み、素の名前の鍵（`X: () => …`）があるファイルは、見ずに、`[INFO]: cannot read the keys, so missing shells cannot be listed (write keys with the aliases taken from keys)` と言う（5 節の例）。
 
 ## 7. `check` が数える印
 
@@ -292,5 +293,24 @@ authentication
 
 ## 8. 分かっている限り
 
-- 設定の `code.tests` の `backend` か `frontend` が `false` なら、その側の試験の骨組みは、作らない（SPEC 8.6 節）。その側の行（`[gen]:`、`[exists]:`）は、出ない。数の行（作った、もうあった）にも、入らない。`true` や、文字と `false` のほかの値は、設定の誤り（2）。
+- 設定の `code.tests` の `backend` か `frontend` が `false` なら、その側の試験の骨組みは、作らない（SPEC 8.6 節。`tests: { frontend: false }`。両方 `false` なら、どちらも作らない）。書かない側は、既定のフォルダ。`"beside"` と一緒には、書けない（側ごとに選ぶなら、フォルダの組で書く）。作らない側は、もうあるファイルも見ない。その側の行（`[gen]:`、`[exists]:`）は、出ない。数の行（作った、もうあった）にも、入らない。`true` や、文字と `false` のほかの値は、設定の誤り（2）。
 - 試験の置き場（`tests.backend/<u>.spec.ts`）には、ドメインのフォルダが無い（prototype-boilerplate の作り）。ドメインが違って、名前が同じユースケースは、同じ道になり、後のほうが「もうある」になる。
+
+## 9. 出すファイルと、対象の選び方
+
+- **設定のファイルが要る**（無ければ、使い方の誤り 2）。Scenes のファイルを渡せば、そのユースケースだけ。渡さなければ、設定の `usecases` の全部。
+- **ドメインの無い定義**（`usecases` の直下のフォルダの中に無い定義）は、`[skip]: <道>: no domain (not in a folder directly under the usecases folder)` と 1 行で言って飛ばす。名指ししたら、使い方の誤り（2）。
+- **出すファイル**（ユースケース 1 つに。`<d>` はドメイン、`<u>` はユースケース）。道は、設定のファイルのあるフォルダから見たもの。既定は、prototype-boilerplate の作り。
+
+| ファイル | 置き場（設定の `code` の欄と、既定） | 中身 |
+| --- | --- | --- |
+| behavior | `behaviors`（`src/implementation/shared/behaviors`）`/<d>/<u>.behavior.ts` | basics と alternatives のシーンごとの、ガワ。依存の型（空）（1 節） |
+| バックエンドの choreography | `backendChoreographies`（`src/implementation/backend/choreographies`）`/<d>/<u>.choreography.ts` | behavior を作るだけの、決まった形（2 節） |
+| フロントの choreography | `frontendChoreographies`（`src/implementation/frontend-shared/choreographies`）`/<d>/<u>.choreography.ts` | behavior と、goals ごとの `mutation` のガワ（3 節） |
+| バックエンドの試験 | `tests.backend`（`src/implementation/test/backend`）`/<u>.spec.ts` | `it.todo` だけ（4 節） |
+| フロントの試験 | `tests.frontend`（`src/implementation/test/frontend-shared`）`/<u>.spec.ts` | `it.todo` だけ（4 節） |
+
+- バックエンドが TypeScript のときは、表の、バックエンドの試験とフロントの試験を作らず、振る舞いの試験（[behavior-spec.md](behavior-spec.md)）を作る。フロントの試験を作るのは、バックエンドが Java のときだけ（SPEC 8.7 節）。試験の置き場の欄（`tests.backend`、`tests.frontend`、`"beside"`）は、その骨組みと、振る舞いの試験の置き場に効く。
+- **試験の置き場**: `tests` に、フォルダの組（上の表）か、`"beside"`（choreography の隣。`<u>.choreography.spec.ts`）を書く。
+- **もうあるファイル**: behavior は、鍵（`[B.X]`、`[A.X]`）の無いシーンのガワを言う。フロントの choreography は、鍵（`[G.X]`）の無い goals の `mutation` のガワを言う（6 節）。ほかのファイルは、「もうある」（`[exists]`）と言うだけ。
+- **終わりの符号**: 0。使い方の誤り（設定の誤りを含む）は 2。読めない定義、書けないファイルは 1。

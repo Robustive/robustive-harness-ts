@@ -1,5 +1,7 @@
 # 規約の文と、規約を配る命令の細かい所
 
+最終更新: 2026-12-23（SPEC から、細かい所を受け取った）
+
 正は [SPEC](../SPEC.md) の 4.9 節（規約の文）と 8.3 節（規約を配る命令。細かい所は、案）、Java の分は 4.11 節。ここは、その手順と場合分けの詳しい説明。食い違ったら SPEC が正。根拠は [decisions/022](../decisions/022-copy-rules-into-product.md)、Java の分は [decisions/032](../decisions/032-java-reader.md)。規約の文そのものは [`rules/typescript.md`](../../rules/typescript.md) と [`rules/java.md`](../../rules/java.md)（5 節）。
 
 ## 1. 例と、試験を、1 つの源にする（SPEC の 4.9 節）
@@ -40,12 +42,25 @@ paths:
 # TypeScript の書き方の決まり…
 ```
 
+写し先と `paths:` は、設定のファイル（SPEC の 8.2 節）の欄 `rules` だけから渡す（引数は、`--config` だけ。ほかの引数は、使い方の誤り 2）:
+
+```ts
+rules: {
+  out: ".claude/rules", // 写し先のフォルダ。既定は .claude/rules
+  paths: { typescript: ["src/**/*.ts", "src/**/*.tsx", "src/**/*.vue"] } // 言語ごとの、paths: の指定
+}
+```
+
 - `rules.out` は、設定のファイルのあるフォルダから見た道。`paths` の道は、書いたとおりに写す（読まない）。どちらも、省ける。
 - 設定のファイルが無いか、欄 `rules` が無ければ、流したフォルダ（設定があれば、そのフォルダ）の `.claude/rules` に、`paths:` 無しで写す。
 - 名前を改める前の古い写し（`robustive-d-typescript.md`）は、読まないし、消さない（プロダクトの側で消して、`rules sync` し直す）。
 
 ## 3. 作りで決めた細かい所（案）
 
+- `robustive rules sync [--config <ファイル>]`: パッケージの中の `rules/typescript.md` を、写し先のフォルダの `robustive-typescript.md` に写す。フォルダが無ければ、作る。中身が同じなら、書かない。書いた（か、もう同じだった）ファイルを、1 行で言う。
+- `robustive rules check [--config <ファイル>]`: 写しが、`rules sync` の作るものと、1 バイトも違わないかを見る。違うか、写しが無ければ、1。直し方（`robustive rules sync` を流す）を、1 行で添える。書き換えない。
+- **`check` も、写しを見る**: 設定に欄 `rules` があるか、既定の写し先に写しのファイルがあるとき、`check` は、`rules check` と同じことを見て、違えば 1 で終わる（図の検査の結果も、全部出す）。どちらでもなければ、見ない（写しをまだ持たないプロダクトを、落とさない）。Scenes のファイルを渡して絞ったときも、見る。`visualize` は、写しを見ないし、書かない。
+- パッケージに、`rules/` を入れる（`package.json` の `files`）。
 - 言う文:
   - 標準出力: `[gen]:`、`[exists]:`、`[ok]:`。
   - 標準エラー: `[ERROR]: <道>: no rules copy`／`[ERROR]: <道>: the rules copy differs from the current rules text` と `[HINT]: run robustive rules sync`。
@@ -66,7 +81,7 @@ paths:
 
 ### 5.1 文と、例と試験
 
-- 置き場は `rules/java.md`（日本語）。節の形は、`rules/typescript.md` と同じ（決まりの一覧、決まりごとに、理由／よい例／悪い例／見る検査）。決まりは 7 つ（試作の 6 つと、雛形のガワの書き換え）。
+- 置き場は `rules/java.md`（日本語）。節の形は、`rules/typescript.md` と同じ（決まりの一覧、決まりごとに、理由／よい例／悪い例／見る検査）。決まりは 12（一覧は [reading-java.md](reading-java.md) の 9 節）。
 - 例の印は、TypeScript と同じ形（1 節）。試験は `test/rules-java.test.ts`。`common` の Scenes の定義（TypeScript）を読み、例ごとの `.java` を、Java の読み手（`readJavaBehaviors`）に、そのまま流す（命令は通さない）。
   - よい例: 読めなかった式と警告が 0。読んだ線が、表の線と、ちょうど同じ。
   - 悪い例: 表の理由の読めなかった式が、出る順に出る。読めなかった式のシーンへの線は無い。

@@ -4,9 +4,9 @@ Robustive-ts の Scenes の定義から、ロバストネス図を作る CLI。�
 
 ## ドキュメント運用
 
-- `docs/SPEC.md` — 仕様と決定。What と Why。食い違ったら SPEC が正。
+- `docs/SPEC.md` — 決定と、その理由。What と Why。決定と理由は、SPEC が正。細かい所は書かず、節ごとに `docs/specifications/` を案内する。
 - `docs/decisions/` — 決定ごとの根拠（比べた案と選んだ理由）。
-- `docs/specifications/` — 込み入った仕組みの詳しい説明（手順、場合分け、止まったときの結果）。正は SPEC。初めの 1 件を書くときに作る。
+- `docs/specifications/` — 細かい所（言う文の全文、文の形、場合分け、並びの順、手順、止まったときの結果、欄や引数ごとの説明）。細かい所は、ここが正。決定と食い違ったら、SPEC が正。
 - `docs/TASK-TREE.md` — 現在地。階層タスクとステータス。
 - `docs/deploy/` — 配置の手順書（0 から作る手順）。
 - `docs/LESSONS.md` — 作業の仕方の学び（追記のみ。同じ穴を踏みかけたときに引く）。`docs/UNRESOLVED.md` — 直ったが、説明できていないこと（追記のみ）。学びを、TASK-TREE に溜めない。
@@ -15,8 +15,8 @@ Robustive-ts の Scenes の定義から、ロバストネス図を作る CLI。�
 
 守ること:
 
-1. 実装に着手する前に、`docs/SPEC.md` の該当節を読む。
-2. 仕様が変わったら、コードより先に `docs/SPEC.md` を直す。
+1. 実装に着手する前に、`docs/SPEC.md` の該当節と、そこが案内する `docs/specifications/` の文書を読む。
+2. 仕様が変わったら、コードより先に、文書を直す。決定と理由は `docs/SPEC.md`、細かい所は `docs/specifications/`。細かい所を、SPEC に書き足さない。
 3. タスクの状態が変わったら、そのターンのうちに `docs/TASK-TREE.md` を更新する。
 4. `docs/SPEC.md` に無い判断を迫られたら、実装せずに、ユーザーに確かめる。「未確定」と書いた所は、確かめるまで作らない。
 5. README を直すときは、`README.md`（英語）と `README.ja.md`（日本語）の両方を、同じ変更で直す。片方だけを直さない。

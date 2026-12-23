@@ -1,5 +1,7 @@
 # `visualize`、`update` の動きの細かい所
 
+最終更新: 2026-12-23（SPEC から、細かい所を受け取った）
+
 正は [SPEC](../SPEC.md) の 8.5 節（細かい所は、案）。`check` の比べ方は [check.md](check.md)。ここは、手順と場合分けの詳しい説明。食い違ったら SPEC が正。根拠は [decisions/026](../decisions/026-separate-generate-update-check.md)。
 
 言葉: **シナリオ**は、Scenes のファイル 1 つ（= ユースケース 1 つ）。絞れる単位は、シナリオ（Scenes のファイルを、引数に渡す）。1 つのファイルに Scenes の定義が 2 つ以上あれば、それぞれ図にする。
@@ -44,8 +46,8 @@ authentication
 
 ## 2. `update`
 
-- `check` と同じに比べ、同じログ（ドメインごとの木、違いの行、数の行。色の付け方も同じ。[check.md](check.md) の 3 節）を標準出力に出してから、書き換える。全部の組を比べてから、1 つの木で言い、数の行は 1 度だけ（environment のある設定では、environment ごと）。直し方の 1 行（`[INFO]: Run "robustive update" …`）と、`[pending]` の行は、出さない。ログは、書き換える前に出す（そのあとに、赤の一覧と読めなかった式の一覧（標準エラー）、訊く文、`作った:`、`消した:` の行）。
-- **`regressed` のシナリオは、書き換えない**（そのシナリオだけを止める。ほかは、書き換える）。1 つでも止めたら、終わりの符号は 1。標準エラーに、`[ERROR]: regressed scenarios were not written: <名前…>` と `[HINT]: fix the implementation; to pass them knowingly, run with --accept-regressed` を出す。分かっていて通すときは、`--accept-regressed`（ログには、`regressed` の行が残る）。
+- `check` と同じに比べ、同じログ（ドメインごとの木、違いの行、数の行。色の付け方も同じ。[check.md](check.md) の 3 節）を標準出力に出してから、書き換える。全部の組を比べてから、1 つの木で言い、数の行は 1 度だけ（environment のある設定では、environment ごと）。直し方の 1 行（`[INFO]: Run "robustive update" …`）と、`[pending]` の行は、出さない。ログは、書き換える前に出す（そのあとに、赤の一覧と読めなかった式の一覧（標準エラー）、訊く文、`[gen]:`、`[delete]:` の行）。
+- **`regressed` のシナリオは、書き換えない**（そのシナリオだけを止める。ほかは、書き換える）。1 つでも止めたら、終わりの符号は 1。標準エラーに、`[ERROR]: regressed scenarios were not written: <名前…>` と `[HINT]: fix the implementation; to pass them knowingly, run with --accept-regressed` を出す。分かっていて通すときは、`--accept-regressed`（シナリオを変えて、未実装の赤が出た図を、人のレビューに出すとき。ログには、`regressed` の行が残る）。
 - **作り直しても、必須の重なりが残る図は、書き換えない**（その図のファイルだけを止める。ほかは、書き換える。消しもしない）。終わりの符号は 1。標準エラーに、`[ERROR]: <図>: the regenerated diagram still has overlaps, so it was not written: overlaps (n): …` と `[HINT]: lay it out again with --relayout (positions fixed by hand are lost), or move symbols with robustive move and run robustive update again` を出す（SPEC の 6.3 節）。
 - **端末（標準入力と標準出力が、どちらも端末）では、書き換える前に訊く**: `Regenerate the diagrams? [Y/n] `。Y（か、そのまま Enter）で、書き換える。n なら、書き換えずに 0（`regressed` があっても 0。何も書かないので）。書き換えるものが無ければ、訊かない。訊くのは、全部のログを出したあとに、1 度だけ。
 - **端末でないとき（エージェント、CI、パイプ）は、訊かずに書く**。

@@ -1,6 +1,6 @@
 # 登録の表を、道具が作る
 
-最終更新: 2026-12-21（Java の振る舞いの表が、実行の仕組みの DelegateMap を返す形にした（6 節））
+最終更新: 2026-12-23（SPEC から、細かい所を受け取った）
 
 正は [`docs/SPEC.md`](../SPEC.md) の 8.8 節。ここは、作るファイルの形、言う文、止まる条件。根拠は [decisions/036](../decisions/036-registration-tables.md)。
 
@@ -123,7 +123,7 @@ export function createBackendChoreographies(deps: BackendChoreographyDependencie
 
 - 道具は、このファイルを、書き換えない。`# Registry` の節に、権限の表の行は、出さない（足した行の `[config required]`、定義に無い行の `[INFO]`、ファイルが無いときの `[config required]` も、やめる）。
 - `check` は、権限の表の行の足りなさを、見ない。
-- バックエンドが Java のときも、この表は読まない（2026-12-21 から。中立の形の読み手は、Scenario のクラスの `static authorizations` を読む。[scaffold-java.md](scaffold-java.md) の 2 節）。設定に `code.definitions.authorization` が書いてあれば、読まなくなったことを 1 行で知らせる。
+- バックエンドが Java のときも、この表は読まない（2026-12-21 から。中立の形の読み手は、Scenario のクラスの `static authorizations` を読む。[scaffold-java.md](scaffold-java.md) の 2 節）。設定に `code.definitions.authorization` が書いてあれば、読まなくなったことを 1 行で知らせる（`[WARN]: code.definitions.authorization in the config (the authorization table file) is no longer read (who can start a scene is read from static authorizations on the Scenario class; remove the field)`）。
 - 代わりに、`static authorizations` の無い Scenario を、定義の誤りとして言う（SPEC 4.12 節）。
 
 ## 6. Java の振る舞いの表

@@ -1,6 +1,6 @@
 # `scaffold`（バックエンドが Java の雛形）の細かい所
 
-最終更新: 2026-12-23（数の行の区切りを `, ` にし、`check` の印の行を英語にした（4.3、5 節））
+最終更新: 2026-12-23（SPEC から、細かい所を受け取った）
 
 正は [`docs/SPEC.md`](../SPEC.md) の 8.7 節（と 1.2 節、8.4 節）。ここは、流れ、読むもの、中立の形の書式、止まる条件、Java に作るもの、言う文。根拠は [decisions/031](../decisions/031-scaffold-java.md) と [decisions/033](../decisions/033-java-runtime-shape.md)。見本は [examples/app-java](../../examples/app-java/)（設定、中立の形、作った Java をコミットしてある。試験が、作り直した結果と 1 バイトずつ比べる）。
 
@@ -63,6 +63,7 @@ basics と alternatives のシーンの動く側を、**名前の主語**で決�
 
 - **見分け方**: 名前つきの型（`export type X = …`）の型が、計算された鍵の項目を持ち、その鍵（`unique symbol`）の宣言が、道具の `Evidence` の宣言の中の鍵（`src/evidence.ts` の `evidenceMark`）であるもの。道具の宣言は、ユースケースの一覧のファイルから、道具のパッケージの名前（`robustive-harness-ts`）を、プロダクトの tsconfig で解いて引く（プロダクトは、`import type { Evidence } from "robustive-harness-ts"`。見本は、tsconfig の `paths` で、このリポジトリの `src/index.ts` に向ける。試験は、写した先の tsconfig の `paths` を、`src/index.ts` の絶対の道に直す）。道具の型を読み込んでいなければ、どの型も、証拠の型でない。
 - **読むもの**: 型の名前、印の名前（印の項目の値の物の鍵。文字の順）、項目（印の項目を除く、全部。交わりで重なった親の項目を含む。読み方は、物の型と同じ）、定義のファイル。交わり（`A & Evidence<…>`）に書いた、ほかの証拠の型（親）も、名前つきの型として読む（使う所が無くても、中立の形に載る）。
+- **TypeScript の型の意味**: `Evidence<N, T>` は、`T` に、道具の印（`unique symbol` の鍵。値は、名前 `N` を鍵に持つ物）を足した型（`import type { Evidence } from "robustive-harness-ts"`。型だけで、実行時には残らない）。ふつうの物の文字からは作れない（作る関数が、`as` で作る）。印は、交わり（`&`）で重なる（`AccountWriteAccess = AccountReadAccess & Evidence<"AccountWrite">` は、`AccountRead` と `AccountWrite` の 2 つの印を持ち、`AccountReadAccess` を求める所に渡せる。逆は、渡せない）。証拠の型は、名前つきの型（`export type X = …`）で書く。項目は、Java に直せる型（ほかの証拠の型を、項目に持てる）。
 - **項目の無い証拠の型**も、その場に置かず、`$defs` に置いて、名前で指す（ふつうの、中身の空の名前つきの型は、その場に置く）。
 - **じかの親**: 印の集まりを真に含む、ほかの証拠の型のうち、それを真に含む、ほかの候補が無いもの（名前の順）。
 - **手書きのクラスの名前**: 定義のファイルの名前（拡張子を除く）を、`-`、`_`、`.` で区切り、それぞれの頭を大文字にして、つなぐ（`accountEvidence.ts` → `AccountEvidence`）。
@@ -74,6 +75,7 @@ basics と alternatives のシーンの動く側を、**名前の主語**で決�
 
 根の鍵（この順）: `formatVersion`（**1**。リリースまで 1。形を変えても上げない。リリースのあとは、変えるたびに 1 つ上げる。SPEC 8.7 節）、`domains`、`directive`、`actors`、`evidences`、`$defs`。
 
+- `formatVersion` は、中立の形の書き方の決まりの版（プロダクトの版ではない。道具のコードの、決まった数）。古い形のファイルは、`check` が中身の違いとして言い（5 節）、`scaffold` が作り直す。
 - **`evidences`**（証拠の型。SPEC 8.7.1 節）: 名前（名前の順）→ `{ "holder": 手書きのクラスの名前, "definedAt": { "file" }, "marks": [印の名前…（文字の順）], "extends": [じかの親…（名前の順）] }`。項目は、同じ名前の `$defs` の物（親の項目も含めた全部）。読む所は、`$defs` に同じ名前の物が無いこと、印が文字の順でないこと、親が証拠の型でないか、その印を真に含まないことを、問題として止まる。
 
 - 試作（robustive-java-poc）との違い: アクターの種別の `sceneName`（呼び名）を外した。言語をまたぐユースケースの `endpoints` に、null（入口の型が無い）を許した。`frontendOnly` は、「入口の型が無い」でなく「バックエンドのシーンが無い」の意味になった。
@@ -285,6 +287,40 @@ lending
 
 道は、設定の `code.java`（既定は、robustive-java-poc の作り）。パッケージは、`<basePackage>.domain.…` と `<basePackage>.implementation.behaviors`。実行の仕組みの型（`Scenes`、`Usecase`、`UsecaseFactory`、`UsecaseFactoryMap`、`DelegateMap`、`ScenarioDelegate`、`Authorizer`、`Actor`、`Context`、`Course`、`RawValue`、`RawValues`、`ShouldNotRunHere`、`SceneNotFound`、`NotImplementedYet`、`Omittable`、`Discriminator`）は、`<runtimePackage>.…`（既定は `io.github.robustive`。robustive-java が配る。SPEC 8.7 節）。型の名前と形は、robustive-java の、組み直しの版（そちらの `docs/handoff/to-robustive-harness-ts-restructure.md`、`docs/specifications/robustive-flow.md`）に合わせる。手で書く振る舞いの形の根拠は [decisions/041](../decisions/041-java-behavior-nested-by-course.md)。
 
+設定の欄（案）:
+
+```ts
+code: {
+  backend: "java",
+  definitions: {
+    requirements: "src/domain/usecases/requirements.generated.ts", // 既定は、道具が作る表（SPEC 8.8 節）
+    directive: "src/domain/usecases/directive.ts"
+  },
+  java: {
+    contract: "contract/scenes.json",
+    basePackage: "prototype",
+    runtimePackage: "io.github.robustive",
+    actorType: "example.library.domain.actors.Actor", // 書けば、振る舞いをつなぐクラスが、アクターをこの型に狭めて渡す（6.4）。既定は、無し
+    domainGenerated: "java/domain/src/generated/java",
+    domainMain: "java/domain/src/main/java", // 証拠の型の、手で書くクラス（6.7）
+    implementationGenerated: "java/implementation/src/generated/java",
+    implementationMain: "java/implementation/src/main/java",
+    implementationTest: "java/implementation/src/test/java"
+  }
+}
+```
+
+**層の名前**（ユーザーの決定。SPEC 8.7 節）。Java の生成物と骨組みの、フォルダとパッケージは、層を次の名前で呼ぶ。
+
+| 層 | 名前 | 道具が作るもの |
+| --- | --- | --- |
+| Domain | `domain` | 型、アクターの種別、ユースケース（`<base>.domain.…`。`java/domain/…`） |
+| Infrastructure | `dependencies` | 作らない（プロダクトが書く） |
+| Application | `implementation` | 道具の作るクラスと、手で書く振る舞い、試験（`<base>.implementation.behaviors.…`。`java/implementation/…`） |
+| Presentation | `presentation` | 作らない（プロダクトが書く） |
+
+設定の欄も、`implementationGenerated`、`implementationMain`、`implementationTest`。`application` の名前の欄（`applicationGenerated`、`applicationMain`、`applicationTest`）を書いた設定は、新しい名前を言って、誤り（`src/read/config.ts` の `CODE_JAVA_RENAMED`）。
+
 | 種類 | 置き場 | 作り直し |
 | --- | --- | --- |
 | シーンの型と `FACTORY`（入れ物 `<Usecase>Usecase`。言語をまたぐユースケースごと） | `domainGenerated/<base>/domain/usecases/<ドメイン>/<Usecase>Usecase.java` | 毎回、上書き |
@@ -302,7 +338,7 @@ lending
 
 - 道具が持つ層は、頭に `// 生成物。手で直さない（robustive scaffold で作り直す）。定義: <定義のファイル>` を書く。整形の検査（Spotless など）の対象から外す前提で、道具が決まった形で出す。骨組みは、google-java-format の形に寄せて出す（行の幅 100。UTF-16 の単位で数える）。
 - 生成のフォルダの中の、道具が作らないファイルは、`scaffold` が消す（前の形の `<Usecase>.java`、`<Usecase>Courses.java`、`<Usecase>BehaviorBase.java`、`FrontendOnlyDelegate.java`、`UsecaseAuthorization.java` も、これで消える）。生成のフォルダの外は、消さない。
-- **作るのは、言語をまたぐユースケースの分だけ**。フロントの中だけのユースケースは、`UsecaseCatalog` に載るだけ（`R` にも、`FACTORIES` にも、載せない）。
+- **作るのは、言語をまたぐユースケースの分だけ**。フロントの中だけのユースケースは、`UsecaseCatalog` に載るだけ（`R` にも、`FACTORIES` にも、載せない）。`FrontendOnlyDelegate` は、作らない。フロントの中だけのユースケースが叩かれたら、定義に無い名前と同じ（`R.FACTORIES` が、見つけない）。
 
 ### 6.1 シーンの型と `FACTORY`（`<Usecase>Usecase`）
 
@@ -374,6 +410,7 @@ public final class R {
 }
 ```
 
+- 使い方: `R.<ドメイン>.<ユースケース>.<コース>.<シーン>(値)` で、流せる `Usecase` を作る（`new` を付けると、シーンの値）。外から来た名前で引くのは、`R.FACTORIES`（実行の仕組みの `UsecaseFactoryMap`。6.6）。`R` はインスタンスを作らない。
 - 言語をまたぐユースケースのあるドメインごとに、interface（名前は、ドメインの名前の頭を大文字に）。並びは、定義の順。言語をまたぐユースケースが 1 つも無ければ、interface は無く、`FACTORIES` は `UsecaseFactoryMap.of()`。
 - 名前のぶつかり（止まる）: ドメインの interface の名前どうし、`FACTORIES`、`R` が読み込む型の名前。ドメインをまたいで、同じ名前のユースケースがあっても、`R.<ドメイン>.<Usecase>` でたどれる（ファイルは、ドメインのパッケージごと）。
 
@@ -472,7 +509,7 @@ public final class BorrowBookDelegate implements ScenarioDelegate<BorrowBook, Re
 - **手書きの持ち方**: コンストラクタが、手書きの作り方（`Function<Actor, <Usecase>Behavior>`）を受ける。`of(actor)` が、来たアクターが、持っているものと同じインスタンスでなければ、作り直す（持つのは、アクターと手書きの組 1 つ。欄は 1 回だけ読み、取り出したものを使う）。
 - **`next`**: `to.scene()` への `switch`（`default` を書かない）。バックエンドのシーンは、手書きの欄 `scenes` のメソッドへ（部品を、アクセサで取り出して渡す。部品が無ければ、引数なし）。フロントのシーンは `ShouldNotRunHere`、goals は `IllegalStateException`（場所の文字は `Usecase.pathOf(DOMAIN, USECASE, s)`）。
 - **`validateEntry`** と **`unauthorized`**: `course + "." + sceneName` で引き（シーンの名前は、シナリオ全体で 1 つなので、名前だけでも引けるが、読みやすさのために、コースを残す。区切りは、印の文字 `NotImplementedYet("….<コース>.<シーン>")` と同じ「.」。コースが合わなければ、無いシーン）、手書きの欄 `endpoints`（`of(actor).endpoints.<シーン>(new Endpoints.入口の値_<シーン>(raw))`）と `unauthorized`（`of(actor).unauthorized.<シーン>()`）のメソッドへ。`validateEntry` の無い組は `SceneNotFound(Usecase.entryPathOf(…))`、`unauthorized` の無い組は `null`。
-- **`authorize` と `complete` は、書かない**（実行の仕組みの既定）。
+- **`authorize` と `complete` は、書かない**（実行の仕組みの既定）。プロダクトが足したければ、実行の仕組みの `ScenarioDelegateWrapper` で包む。
 - **設定の `code.java.actorType`** を書いたとき: 手書きの作り方の型が `Function<プロダクトのアクターの型, <Usecase>Behavior>` になり、持つ組のアクターも、その型。`of` が、`instanceof` で狭める。違う型なら `IllegalStateException("このプロダクトのアクターでない: " + actor.getClass().getName())`。フロントのシーンと goals の枝は、狭めない。型の、終わりの名前が、実行の仕組みの `Actor` と同じなら、プロダクトの型を読み込み、実行の仕組みのほうを、パッケージつきで書く。名前の形の検査と、もうある骨組みを書き換えないことは、今までどおり。
 - `just`、`withDirective`、（指示に `responseWith { statusCode }` があれば）`withStatus` は、public static（手書きが、static に読み込む）。
 - 名前のぶつかり（止まる）: シーンの名前（バックエンドのシーンと、入口のシーン）が、`Object` のメソッドの名前（`toString`、`equals`、`hashCode`、`getClass`、`notify`、`notifyAll`、`wait`、`clone`、`finalize`）と同じ（その場で書くクラスの中で、ぶつかる）。
@@ -528,8 +565,8 @@ public final class BorrowBookBehavior {
 ```
 
 - 何も継がない、final のクラス。空の口の束（`public record Deps() {}`）と、コンストラクタ `(Deps deps, Actor actor)`（`actorType` を書けば、その型）。
-- クラスの javadoc に、注意を 1 つ書く: 欄の初期化は、コンストラクタの本体より先に走る。`deps` と `actor` は、メソッドの中で使う（欄の初期化の式の中で、じかに読むと null）。
-- 欄は 3 つで、並びは、`endpoints`、`unauthorized`、`scenes`（コースで分けない）。入口の無いユースケースには、`endpoints` と `unauthorized` を、バックエンドのシーンの無いユースケースには、`scenes` を、書かない。どれも、その場で書くクラス（`new Endpoints() {…}`、`new Unauthorized() {}`、`new Scenes() {…}`）。`scenes` の中は、basics → alternatives、定義の順。欄の型（`Endpoints`、`Unauthorized`、`Scenes`）と、入口の値の読み手（`Endpoints.入口の値_<シーン>`）は、`<Usecase>Delegate` の入れ子の型を、読み込んで書く。`just` などは、static に読み込む。シーンの型は、いつも `<Usecase>.<コース>.<シーン>` と書く（コースの型を、読み込まない）。
+- クラスの javadoc に、注意を 1 つ書く: 欄の初期化は、コンストラクタの本体より先に走る。`deps` と `actor` は、メソッドの中で使う（欄の初期化の式の中で、じかに読むと null）。その場で書くクラスの中からは、外の `deps`、`actor`、クラスの助けのメソッドを使える。
+- 欄は 3 つで、並びは、`endpoints`、`unauthorized`、`scenes`（コースで分けない）。入口の無いユースケースには、`endpoints` と `unauthorized` を、バックエンドのシーンの無いユースケースには、`scenes` を、書かない。どれも、その場で書くクラス（`new Endpoints() {…}`、`new Unauthorized() {}`、`new Scenes() {…}`）。`scenes` の中は、basics → alternatives、定義の順。欄の型（`Endpoints`、`Unauthorized`、`Scenes`）と、入口の値の読み手（`Endpoints.入口の値_<シーン>`）は、`<Usecase>Delegate` の入れ子の型を、読み込んで書く。`just` などは、static に読み込む。シーンの型は、いつも `<Usecase>.<コース>.<シーン>` と書く（コースの型を、読み込まない。シーンを作る式 `new <Usecase>.<コース>.<シーン>(…)` は、TypeScript の `scenario.<コース>.<シーン>(…)` と同じ形）。
 - どのメソッドも `@Override` と、印（5 節）: シーンのメソッドは `throw new NotImplementedYet("<ドメイン>.<ユースケース>.<コース>.<シーン>")`、入口のメソッドは `throw new NotImplementedYet("<ドメイン>.<ユースケース>.endpoints.<コース>.<シーン>")`（欄はコースで分けないが、印の文字は、コースつきのまま。実行の仕組みの `Usecase.pathOf`／`entryPathOf` の形で、TypeScript の印とも揃う）。権限の行き先には、印を置かない（書かなくてよいので）。
 - **次のシーンを、注釈で書いておく**（ユーザーの決定。2026-12-17。TypeScript の雛形と同じ決まり。`scaffold-typescript.md` の 1 節）: シーンのメソッドの、印の行の前に、進む先を、コードの形の注釈で並べる（`// 次のシーン:` か `// 次のシーン（条件を書いて、どれかへ進む）:` のあとに、`//   return just(new <Usecase>.<コース>.<シーン>(…));`。行き先が値を受けなければ `()`）。進む先は、定義だけから。入口のメソッドは、入口のシーンそのものへ進むので、その 1 行。入口のメソッドには、その前に、入口の責務の注釈を 1 行書く: `// 入口は、来た値の形のチェックだけ（アクターも deps も使わない。規約の決まり 9）`（`rules/java.md` の決まり 9）。
 - **権限で断られたときの行き先の注釈**（TypeScript の雛形と同じ決まり。`scaffold-typescript.md` の 1 節）: `unauthorized` の欄の前に、入口のあるシーンのうち、定義の `static authorizations` の並びにあり、定義にゴールへの線があるものごとに、上書きの形を注釈で書く（候補は、そのシーンから進めるゴールの全部）。載せるものが無ければ、注釈は書かない（欄は、書く）。アクターの種別に `nobody` があれば、注釈を書くのは、入口のあるシーンのうち、`nobody` が始められないもの（中立の形の `authorizations.nobody` の並びに無いもの）が 1 つでもあるユースケースだけ（SPEC 8.7 節）。`nobody` が、どの入口も始められるユースケース（サインインなど）には、書かない（`new Unauthorized() {}` だけ。`nobody` が断られることが無い）。判定は、ユースケースごと（注釈に載せるシーンを、`nobody` が始められないものに絞りはしない）。注釈は、`rules/java.md` の決まり 11 の形: だれでもない人（`ActorKind.nobody`）が断られたときだけゴールを返し（`if (actor.kind() == ActorKind.nobody) { return just(…); }`）、ほかの種別は `return null;`。候補が 2 つ以上なら、`if` の中に `// 行き先のゴール（どれか）:` と並べる。`ActorKind` は注釈の中だけで使うので、読み込まない。見出しの次に `//   // import <basePackage>.domain.actors.ActorKind; を足す` の 1 行を置く。アクターの種別（中立の形の `actors.kinds`）に `nobody` が無いときは、だれでもない人の種別を決め打ちにせず、候補のゴールを返すだけの形に、`// ゴールを返すのは、だれでもない人が断られたときだけ。ほかは null（規約の決まり 11）` の 1 行を、メソッドの頭に添える（`import` の行は書かない）。道具は、メソッドの中身を見ない。
@@ -537,7 +574,7 @@ public final class BorrowBookBehavior {
 
 ### 6.6 振る舞いの表（`BehaviorDelegates`）と、ユースケースの一覧
 
-- **`BehaviorDelegates`**（[registration-tables.md](registration-tables.md) の 6 節）: `Deps`（ドメインごとの入れ子の record。ユースケースごとに `<Usecase>Behavior.Deps`）は、今までどおり。`of(Deps deps)` が、実行の仕組みの `DelegateMap` を返す: `DelegateMap.builder().put(BorrowBook.FACTORY, () -> new BorrowBookDelegate(actor -> new BorrowBookBehavior(deps.lending().borrowBook(), actor))).….build()`。`Supplier` は、呼ばれるたびに、新しい `<Usecase>Delegate` を作る。
+- **`BehaviorDelegates`**（[registration-tables.md](registration-tables.md) の 6 節）: `Deps`（ドメインごとの入れ子の record。ユースケースごとに `<Usecase>Behavior.Deps`）は、今までどおり。`of(Deps deps)` が、実行の仕組みの `DelegateMap` を返す: `DelegateMap.builder().put(BorrowBook.FACTORY, () -> new BorrowBookDelegate(actor -> new BorrowBookBehavior(deps.lending().borrowBook(), actor))).….build()`。`Supplier` は、呼ばれるたびに、新しい `<Usecase>Delegate` を作る。ユースケースの依存の入れ忘れは、コンパイルで止まる（`Deps` の record の部品なので）。
 - **ユースケースの一覧**（`UsecaseCatalog`）: 今までどおり（`Item(String domain, String usecase, boolean frontendOnly, List<Entry> entries)`、`Entry(Course course, String scene)`、`ALL`、`find(domain, usecase)`）。フロントの中だけのユースケースも載る。
 - 書く所の形（プロダクトが、手で書く）: `DelegateMap delegateMap = BehaviorDelegates.of(deps); delegateMap.requireAll(R.FACTORIES);`、`usecase.set(delegateMap.get(usecase)).interactedBy(actor)`、外から来た名前は `R.FACTORIES.usecaseFrom(domain, usecase, course, sceneName, raw)`。
 
@@ -606,9 +643,22 @@ public final class MemberEvidence {
   - 読み方: 構文木は作らず、5 節の「まだ書いていない印」と同じ字句の分け方で読む（注釈と文字のリテラルの中は、読まない）。波括弧の深さで、頭とじかの中を見分ける。`extends` は、型の引数（`<…>`）を除いて、`,` で区切った名前を、書いたとおりに比べる（別のパッケージの同じ名前 `other.<型>` は、拾わない）。注釈の型（`@interface`）は、数えない。
   - 形は見ない（`sealed` か、`non-sealed` か、`permits` があるかは、人が書く。Java のコンパイルが見る）。中立の形には、載せない（TypeScript だけから作る）。
   - 例（見本の `MemberEvidence.java` に、`MemberWriteAccess extends MemberReadAccess` を手で書いたとき）: `public sealed interface MemberReadAccess`（改行）`    permits MemberEvidence.MemberWriteAccess, MemberEvidence.MemberReadAccessValue {`。
+  - 例（TypeScript に書かない `AccountWriteAccess` を、手書きの子にしたとき）:
+
+    ```java
+    // 手書き（AccountEvidence.java の中）。TypeScript には、書かない
+    public sealed interface AccountWriteAccess extends AccountReadAccess
+        permits AccountWriteAccessValue {}
+
+    // 道具が作る（AccountReadAccess は、シーンに出るので、TypeScript にある）
+    public sealed interface AccountReadAccess
+        permits AccountEvidence.AccountWriteAccess, AccountEvidence.AccountReadAccessValue { … }
+    ```
+
+  - 親も子もシーンに出ない証拠は、道具と関わらない（TypeScript に書かず、Java に、interface ごと手で書く。sealed と、private のコンストラクタも、人が書く）。
   - 手書きの子を足したあと、`scaffold` を流す前は、`check` が、ほかの生成物と同じに `differs: <interface の道>` と言って、1（5 節）。
 - **手書きのクラス**（骨組み。無いときだけ）: 定義のファイルごとに 1 つ（中立の形の `holder`）。中の並びは、証拠の型の名前の順。private のコンストラクタ。証拠の型ごとに、作る関数のガワ `public static <型> <型の名前の頭を小文字に>Of()`（印は `throw new NotImplementedYet("<手書きのクラス>.<作る関数>")`）と、実装 `static final class <型>Value implements <型>`（項目の private final のフィールド、private のコンストラクタ、項目ごとの `@Override` のメソッド、`equals`、`hashCode`、`toString`。項目は、親の項目も含めて全部。並びは `$defs` の物の順）。
-  - `equals`、`hashCode`、`toString`（SPEC 8.7.1 節。record と同じ比べ方）: `equals` は `return other instanceof <型>Value that && Objects.equals(this.<項目>, that.<項目>) && …;`（実装は final なので、`instanceof` が「同じクラス」。自分の項目に `this.` を付けて、引数 `other` と同じ名前の項目でも取り違えない）。`hashCode` は `return Objects.hash(<項目>, …);`。`toString` は `return "<型>[<項目>=" + <項目> + ", <項目>=" + <項目> + "]";`（型の名前は、証拠の interface の名前）。項目の無い証拠は、`return other instanceof <型>Value;`、`return 0;`（record と同じ）、`return "<型>[]";`。1 行に収まらなければ、`&&` と `+` の前で折る（字下げ 4。google-java-format の形）。`Objects.hash` の並びは、呼び出しの折り返し（`wrapCall`）。`java.util.Objects` は、項目のある証拠があるときだけ読み込む。
+  - `equals`、`hashCode`、`toString`（SPEC 8.7.1 節。record と同じ比べ方）: `equals` は `return other instanceof <型>Value that && Objects.equals(this.<項目>, that.<項目>) && …;`（実装は final なので、`instanceof` が「同じクラス」。自分の項目に `this.` を付けて、引数 `other` と同じ名前の項目でも取り違えない）。`hashCode` は `return Objects.hash(<項目>, …);`。`toString` は `return "<型>[<項目>=" + <項目> + ", <項目>=" + <項目> + "]";`（型の名前は、証拠の interface の名前）。項目の無い証拠は、`return other instanceof <型>Value;`、`return 0;`（record と同じ）、`return "<型>[]";`。1 行に収まらなければ、`&&` と `+` の前で折る（字下げ 4。google-java-format の形）。`Objects.hash` の並びは、呼び出しの折り返し（`wrapCall`）。`java.util.Objects` は、項目のある証拠があるときだけ読み込む。手書きの所なので、定義に項目を足したときは、人が直す（忘れても、Java のコンパイルは通る。道具は、見ない）。
   - 印の文字は、振る舞いの印（`<ドメイン>.<ユースケース>.<コース>.<シーン>`）と別の形にした。シーンの道でないので、`check` の「まだ書いていない」は、数えない（`check` が読むのは、`implementationMain` だけ）。
   - 作れるのは、このファイルの中だけ（`permits` と、private のコンストラクタ）。定義に項目を足すと、interface が変わり、古い手書きのクラスは、Java のコンパイルが止める。
 - **足りない実装**: もうある手書きのクラスに、`<型>Value` の宣言が無ければ、`scaffold` が言う（4.3）。足す形は、骨組みの実装と同じ（`equals`、`hashCode`、`toString` を含む）。項目があれば、もうあるファイルに `import` が無いかもしれないので、形の頭に `// import java.util.Objects; が要る` の 1 行を添える。手書きのクラスのファイルが無ければ、`check` が言って 1（5 節）。
