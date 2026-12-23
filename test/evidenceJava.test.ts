@@ -202,7 +202,9 @@ describe("中立の形の読み手（証拠の型。SPEC 8.7.1 節）", () => {
     const head = "証拠の型は、言語の境目を越える所に置けない（MemberReadAccess。"
     const tail =
       "）。証拠は、入口の無いバックエンドのシーンの値か、指示に置く（権限を確かめた所で作る。SPEC 8.7.1 節）"
-    expect(r.err).toContain("誤り: Java に直せない型か、名前の問題がある（4 件）:\n")
+    expect(r.err).toContain(
+      "[ERROR]: types that cannot be turned into Java, or name problems (4):\n"
+    )
     expect(r.err).toContain(
       `${head}フロントエンドのシーンの値${tail} — lending.borrowBook.basics.ユーザは本を借りる（項目 who）\n`
     )
@@ -616,9 +618,9 @@ describe("scaffold と check（証拠の型の、手書きのクラス）", () =
     const r = runIn(d, ["check"])
     expect(r.code).toBe(1)
     expect(r.err).toContain(
-      `誤り: 骨組みが無い:\n  無い: ${relative(process.cwd(), join(d, HOLDER))}\n`
+      `[ERROR]: missing skeletons:\n  missing: ${relative(process.cwd(), join(d, HOLDER))}\n`
     )
-    expect(r.err).toContain("直し方: robustive scaffold を流す\n")
+    expect(r.err).toContain("[HINT]: run robustive scaffold\n")
   })
 
   it("domain の生成物と同じ名前の手書きのファイルは、言って 1", () => {
@@ -631,7 +633,7 @@ describe("scaffold と check（証拠の型の、手書きのクラス）", () =
     const r = scaffold(d)
     expect(r.code).toBe(1)
     expect(r.err).toContain(
-      "  手書き: " +
+      "  hand-written: " +
         relative(
           process.cwd(),
           join(d, "java/domain/src/main/java/example/library/domain/models/MemberId.java")
@@ -757,11 +759,13 @@ describe("手書きの子を、生成物の permits につなぐ（SPEC 8.7.1 �
     appendToHolder(d, NESTED_CHILD)
     const before = runIn(d, ["check"])
     expect(before.code).toBe(1)
-    expect(before.err).toContain("誤り: Java の道具が持つ層が、今の定義と違う:\n")
     expect(before.err).toContain(
-      `  違う: ${relative(process.cwd(), join(d, MODELS, "MemberReadAccess.java"))}\n`
+      "[ERROR]: the Java layer owned by the tool differs from the current definitions:\n"
     )
-    expect(before.err).toContain("直し方: robustive scaffold を流す\n")
+    expect(before.err).toContain(
+      `  differs: ${relative(process.cwd(), join(d, MODELS, "MemberReadAccess.java"))}\n`
+    )
+    expect(before.err).toContain("[HINT]: run robustive scaffold\n")
     expect(scaffold(d).code).toBe(0)
     const once = read(d, `${MODELS}/MemberReadAccess.java`)
     expect(once).toContain("MemberEvidence.MemberWriteAccess, MemberEvidence.MemberReadAccessValue")

@@ -4,7 +4,7 @@ import { compareStrings, type Cell, type Diagram, type Layout } from "./model.js
 
 /**
  * 図の警告（SPEC 8.1 節）。`check`、`show`、`update`（位置を引き継いだ図の、遠い記号と空いた行）が、同じものを出す。
- * 落とさない。直し方の手がかりを添える（手がかりの `<図>` は、出す側が、図のファイルの道に置き換える）
+ * 落とさない。直し方の手がかりを添える（手がかりの `<diagram>` は、出す側が、図のファイルの道に置き換える）
  */
 
 export type WarningKind =
@@ -16,7 +16,7 @@ export interface DiagramWarning {
   readonly items: readonly string[]
   /** 1 行の文（数と、当てはまるもの） */
   readonly text: string
-  /** 直し方の手がかり（`<図>` は、図のファイル） */
+  /** 直し方の手がかり（`<diagram>` は、図のファイル） */
   readonly hint: string
   /** 遠い記号の、動かす先の案（この順に動かす）。遠い記号の警告だけ */
   readonly moves?: readonly { readonly id: string; readonly cell: Cell }[]
@@ -32,9 +32,9 @@ export function shellQuote(text: string): string {
   return `'${text.replace(/'/g, `'\\''`)}'`
 }
 
-/** 警告の手がかり。file は、手がかりの `<図>` に入れる図のファイル */
+/** 警告の手がかり。file は、手がかりの `<diagram>` に入れる図のファイル */
 export function warningHint(warning: DiagramWarning, file: string): string {
-  return warning.hint.split("<図>").join(shellQuote(file))
+  return warning.hint.split("<diagram>").join(shellQuote(file))
 }
 
 /** 警告を 1 行にする（文と、手がかり） */
@@ -218,29 +218,29 @@ export function diagramWarnings(
     out.push({
       kind: "covered-end",
       items: issues.coveredEnds,
-      text: `線の文字が、矢印を隠す（${issues.coveredEnds.length}）: ${issues.coveredEnds.join("、")}`,
-      hint: "直し方: robustive label <図> '<線の id>' <t> で、文字を線に沿ってずらす"
+      text: `edge labels hide arrowheads (${issues.coveredEnds.length}): ${issues.coveredEnds.join(", ")}`,
+      hint: "hint: move the label along the edge with robustive label <diagram> '<edge id>' <t>"
     })
   }
   const crossings = pairs(
     [...issues.edgeCrossings, ...issues.labelCrossings, ...issues.symbolCrossings],
-    "×"
+    "x"
   )
   if (crossings.length > 0) {
     out.push({
       kind: "crossing",
       items: crossings,
-      text: `線の交わり（${crossings.length}）: ${crossings.join("、")}`,
-      hint: "直し方: robustive move で記号を、label で線の文字を動かす。全部を置き直すなら update --relayout"
+      text: `edge crossings (${crossings.length}): ${crossings.join(", ")}`,
+      hint: "hint: move symbols with robustive move and edge labels with label; to lay out everything again, update --relayout"
     })
   }
-  const names = pairs([...issues.nameCrossings, ...issues.ownNameCrossings], "が")
+  const names = pairs([...issues.nameCrossings, ...issues.ownNameCrossings], "crosses")
   if (names.length > 0) {
     out.push({
       kind: "name-crossing",
       items: names,
-      text: `線が名前の上を通る（${names.length}）: ${names.join("、")}`,
-      hint: "直し方: robustive name <図> '<記号の id>' above|left|right で名前の側を変えるか、move で記号を動かす"
+      text: `edges cross names (${names.length}): ${names.join(", ")}`,
+      hint: "hint: change the name side with robustive name <diagram> '<symbol id>' above|left|right, or move the symbol with move"
     })
   }
   const width = layout.size[0] * layout.cell[0]
@@ -248,34 +248,36 @@ export function diagramWarnings(
     out.push({
       kind: "over-width",
       items: [String(width)],
-      text: `図の横幅（${width}）が、上限（${maxWidth}）を超える`,
-      hint: "直し方: robustive move で記号を左へ寄せるか、update --relayout で置き直す"
+      text: `diagram width (${width}) exceeds the limit (${maxWidth})`,
+      hint: "hint: move symbols to the left with robustive move, or lay out again with update --relayout"
     })
   }
   const far = farNodes(diagram, layout.at)
   if (far.length > 0) {
     const moves = suggestMoves(diagram, layout, tryMove)
-    const list = far.map((f) => `${f.id}（${f.nearest} から ${String(f.distance)}）`)
-    const steps = moves.map((m) => `robustive move <図> ${shellQuote(m.id)} ${cellText(m.cell)}`)
+    const list = far.map((f) => `${f.id} (${String(f.distance)} from ${f.nearest})`)
+    const steps = moves.map(
+      (m) => `robustive move <diagram> ${shellQuote(m.id)} ${cellText(m.cell)}`
+    )
     out.push({
       kind: "far",
       items: far.map((f) => f.id),
-      text: `記号が、つながる相手から遠い（${far.length}）: ${list.join("、")}`,
+      text: `symbols far from what they connect to (${far.length}): ${list.join(", ")}`,
       hint:
         steps.length > 0
-          ? `直し方: ${steps.join("、そのあと ")}（相手の近くの空いた升）。全部を置き直すなら update --relayout`
-          : "直し方: robustive move で相手の近くへ動かすか、update --relayout で置き直す",
+          ? `hint: ${steps.join(", then ")} (free cells near what they connect to); to lay out everything again, update --relayout`
+          : "hint: move them near what they connect to with robustive move, or lay out again with update --relayout",
       moves
     })
   }
   const bands = emptyRowBands(diagram, layout.at)
   if (bands.length > 0) {
-    const list = bands.map(([a, b]) => `行 ${String(a)}〜${String(b)}（${String(b - a + 1)} 行）`)
+    const list = bands.map(([a, b]) => `rows ${String(a)}-${String(b)} (${String(b - a + 1)} rows)`)
     out.push({
       kind: "empty-rows",
       items: list,
-      text: `図の中に、記号の無い行が続く（${bands.length}）: ${list.join("、")}`,
-      hint: "直し方: 下の記号を robustive move で上へ詰める（遠い記号を動かすと、消えることが多い）か、update --relayout で置き直す"
+      text: `runs of rows with no symbols inside the diagram (${bands.length}): ${list.join(", ")}`,
+      hint: "hint: move the symbols below up with robustive move (moving far symbols often removes it), or lay out again with update --relayout"
     })
   }
   return out

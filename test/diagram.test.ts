@@ -172,7 +172,7 @@ describe("buildDiagram", () => {
 
   it("見つからない @next を、警告する。入る線の無い代替コースは、赤くするだけ（警告は、実行の終わりの一覧）", () => {
     expect(warnings).toEqual([
-      "alternatives/NGの場合_システムは断る: @next のシーン「無いシーン」が見つからない"
+      'alternatives/NGの場合_システムは断る: the @next scene "無いシーン" is not found'
     ])
   })
 
@@ -187,8 +187,8 @@ describe("buildDiagram", () => {
       ]
     })
     expect(built.warnings).toEqual([
-      "alternatives/NGの場合_システムは断る: @from は、やめた（元のシーン「システムは始める」に、@next NGの場合_システムは断る と書く）",
-      "goals/システムは終える: goals のシーンに、@next は書けない"
+      'alternatives/NGの場合_システムは断る: @from is no longer supported (write @next NGの場合_システムは断る on the source scene "システムは始める")',
+      "goals/システムは終える: @next cannot be written on a goals scene"
     ])
     expect(built.diagram.edges.map((e) => e.id)).toEqual([
       "control:basics/システムは始める->control:goals/システムは終える",

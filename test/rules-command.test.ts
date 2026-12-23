@@ -77,7 +77,7 @@ describe("rules sync と rules check（SPEC 8.3 節）", () => {
     const d = freshDir()
     const r = runIn(d, ["rules", "sync"], null)
     expect(r.code).toBe(0)
-    expect(r.stdout).toContain("作った: ")
+    expect(r.stdout).toContain("[gen]: ")
     expect(r.stdout).toContain(RULES_FILE)
     const text = readFileSync(copyIn(d), "utf8")
     const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as {
@@ -96,14 +96,14 @@ describe("rules sync と rules check（SPEC 8.3 節）", () => {
     expect(runIn(d, ["rules", "sync"]).code).toBe(0)
     const ok = runIn(d, ["rules", "check"])
     expect(ok.code).toBe(0)
-    expect(ok.stdout).toContain("合っている: ")
+    expect(ok.stdout).toContain("[ok]: ")
     const path = copyIn(d)
     const changed = readFileSync(path, "utf8").replace("1 つ目", "1 つめ")
     writeFileSync(path, changed)
     const r = runIn(d, ["rules", "check"])
     expect(r.code).toBe(1)
-    expect(r.stderr).toContain("規約の写しが、今の規約の文と違う")
-    expect(r.stderr).toContain("直し方: robustive rules sync を流す")
+    expect(r.stderr).toContain("the rules copy differs from the current rules text")
+    expect(r.stderr).toContain("[HINT]: run robustive rules sync")
     expect(readFileSync(path, "utf8")).toBe(changed)
   })
 
@@ -114,7 +114,7 @@ describe("rules sync と rules check（SPEC 8.3 節）", () => {
     expect(runIn(d, ["rules", "check"], next).code).toBe(1)
     const synced = runIn(d, ["rules", "sync"], next)
     expect(synced.code).toBe(0)
-    expect(synced.stdout).toContain("作った: ")
+    expect(synced.stdout).toContain("[gen]: ")
     expect(runIn(d, ["rules", "check"], next).code).toBe(0)
     expect(readFileSync(copyIn(d), "utf8")).toBe(rulesCopy(next))
   })
@@ -123,8 +123,8 @@ describe("rules sync と rules check（SPEC 8.3 節）", () => {
     const d = freshDir()
     const r = runIn(d, ["rules", "check"])
     expect(r.code).toBe(1)
-    expect(r.stderr).toContain("規約の写しが無い")
-    expect(r.stderr).toContain("直し方: robustive rules sync を流す")
+    expect(r.stderr).toContain("no rules copy")
+    expect(r.stderr).toContain("[HINT]: run robustive rules sync")
     expect(existsSync(copyIn(d))).toBe(false)
   })
 
@@ -190,7 +190,7 @@ paths:
     utimesSync(path, old, old)
     const r = runIn(d, ["rules", "sync"])
     expect(r.code).toBe(0)
-    expect(r.stdout).toContain("変わっていない: ")
+    expect(r.stdout).toContain("[exists]: ")
     expect(statSync(path).mtimeMs).toBe(old.getTime())
   })
 
@@ -206,7 +206,7 @@ paths:
     ]) {
       const r = runIn(d, argv)
       expect(r.code, argv.join(" ")).toBe(2)
-      expect(r.stderr).toContain("使い方")
+      expect(r.stderr).toContain("Usage")
     }
     expect(runIn(d, ["rules", "sync", "--config", join(d, "none.ts")]).code).toBe(2)
     expect(existsSync(copyIn(d))).toBe(false)
@@ -214,13 +214,13 @@ paths:
 
   it("設定の rules の知らない欄、知らない言語、型の違いは、使い方の誤り（2）", () => {
     for (const [rules, message] of [
-      [`{ dir: "x" }`, "知らない欄: rules.dir"],
-      [`{ paths: { kotlin: ["src/**/*.kt"] } }`, "知らない言語: rules.paths.kotlin"],
-      [`{ paths: { java: "src" } }`, "rules.paths.java は"],
-      [`{ out: 1 }`, "rules.out は"],
-      [`{ paths: { typescript: "src" } }`, "rules.paths.typescript は"],
-      [`{ paths: ["src"] }`, "rules.paths は"],
-      [`"x"`, "rules は"]
+      [`{ dir: "x" }`, "unknown field: rules.dir"],
+      [`{ paths: { kotlin: ["src/**/*.kt"] } }`, "unknown language: rules.paths.kotlin"],
+      [`{ paths: { java: "src" } }`, "rules.paths.java must"],
+      [`{ out: 1 }`, "rules.out must"],
+      [`{ paths: { typescript: "src" } }`, "rules.paths.typescript must"],
+      [`{ paths: ["src"] }`, "rules.paths must"],
+      [`"x"`, "rules must"]
     ] as const) {
       const d = freshDir()
       write(
@@ -272,13 +272,13 @@ describe("check も、規約の写しを見る（SPEC 8.3 節）", () => {
     expect(runIn(d, ["rules", "sync"]).code).toBe(0)
     const ok = runIn(d, ["check"])
     expect(ok.code).toBe(0)
-    expect(ok.stdout).toContain(`合っている: `)
+    expect(ok.stdout).toContain(`[ok]: `)
     expect(ok.stdout).toContain(RULES_FILE)
     const next: RulesSource = { ...SOURCE, version: "10.0.0" }
     const r = runIn(d, ["check"], next)
     expect(r.code).toBe(1)
     expect(r.stdout).toContain("[unchanged]")
-    expect(r.stderr).toContain("規約の写しが、今の規約の文と違う")
+    expect(r.stderr).toContain("the rules copy differs from the current rules text")
     // Scenes のファイルを渡して絞ったときも、見る
     expect(runIn(d, ["check", join(d, "src/order.ts")], next).code).toBe(1)
     // visualize は、見ないし、書かない
@@ -293,7 +293,7 @@ describe("check も、規約の写しを見る（SPEC 8.3 節）", () => {
     const d = product(`{ out: "rules-copy" }`)
     const r = runIn(d, ["check"])
     expect(r.code).toBe(1)
-    expect(r.stderr).toContain("規約の写しが無い")
+    expect(r.stderr).toContain("no rules copy")
     expect(runIn(d, ["rules", "sync"]).code).toBe(0)
     expect(existsSync(copyIn(d, "rules-copy"))).toBe(true)
     expect(runIn(d, ["check"]).code).toBe(0)
@@ -310,7 +310,7 @@ describe("check も、規約の写しを見る（SPEC 8.3 節）", () => {
     writeFileSync(copyIn(d), "x")
     const r = runIn(d, ["check", file, "--out", out])
     expect(r.code).toBe(1)
-    expect(r.stderr).toContain("規約の写しが、今の規約の文と違う")
+    expect(r.stderr).toContain("the rules copy differs from the current rules text")
   })
 })
 
@@ -358,10 +358,10 @@ describe('Java の規約の写し（code.backend が "java" のときだけ。SP
       rulesCopy(SOURCE_JAVA, ["java/**/*.java"])
     )
     expect(r.stdout).toBe(
-      `作った: ${relative(process.cwd(), copyIn(d))}\n作った: ${relative(process.cwd(), join(d, ".claude/rules", RULES_FILE_JAVA))}\n`
+      `[gen]: ${relative(process.cwd(), copyIn(d))}\n[gen]: ${relative(process.cwd(), join(d, ".claude/rules", RULES_FILE_JAVA))}\n`
     )
     // 2 度目は、書かない
-    expect(runWith(d, ["rules", "sync"]).stdout).toContain("変わっていない: ")
+    expect(runWith(d, ["rules", "sync"]).stdout).toContain("[exists]: ")
     expect(runWith(d, ["rules", "check"]).code).toBe(0)
   })
 
@@ -385,12 +385,12 @@ describe('Java の規約の写し（code.backend が "java" のときだけ。SP
     writeFileSync(javaCopy, "x")
     const r = runWith(d, ["rules", "check"])
     expect(r.code).toBe(1)
-    expect(r.stdout).toContain(`合っている: ${relative(process.cwd(), copyIn(d))}`)
+    expect(r.stdout).toContain(`[ok]: ${relative(process.cwd(), copyIn(d))}`)
     expect(r.stderr).toContain(
-      `誤り: ${relative(process.cwd(), javaCopy)}: 規約の写しが、今の規約の文と違う\n直し方: robustive rules sync を流す\n`
+      `[ERROR]: ${relative(process.cwd(), javaCopy)}: the rules copy differs from the current rules text\n[HINT]: run robustive rules sync\n`
     )
     rmSync(javaCopy)
-    expect(runWith(d, ["rules", "check"]).stderr).toContain("規約の写しが無い")
+    expect(runWith(d, ["rules", "check"]).stderr).toContain("no rules copy")
     // Java の規約の文が変わっても、1 → sync で 0
     expect(runWith(d, ["rules", "sync"]).code).toBe(0)
     const next = { ...SOURCE_JAVA, text: "# Java の決まり\n\n- 2 つ目\n" }
@@ -411,7 +411,7 @@ describe('Java の規約の写し（code.backend が "java" のときだけ。SP
     writeFileSync(join(d, ".claude/rules", RULES_FILE_JAVA), "x")
     const r = runWith(d, ["check"])
     expect(r.code).toBe(1)
-    expect(r.stderr).toContain("規約の写しが、今の規約の文と違う")
+    expect(r.stderr).toContain("the rules copy differs from the current rules text")
   })
 
   it("パッケージの中の、Java の規約の文（rules/java.md）を読む。package.json の files に rules/ がある", () => {

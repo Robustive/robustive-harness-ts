@@ -102,15 +102,15 @@ Java の `endpoints` と `unauthorized` の欄の中のメソッドも、同じ�
 - **外したユースケースの、振る舞いのクラスの中は、読まない**（SPEC 4.11 節）: 設定にはあるが、今の environment に無いユースケース（`exclude` で外したもの。名前は、定義のファイルの名前）の `class <Usecase>Behavior` の本体の中の式は、名前を付けていなくても、上の決め方に入る前に飛ばす（シーンの名前から、ほかのユースケースを当てない）。`<Usecase>` が今のユースケースと同じ名前なら、今のほう（3.1）。どの設定のユースケースでもない `…Behavior`（手伝いのクラス）の中は、今までどおり読む。environments を使わない流し方では、外したユースケースは無い。
 - **理由の符号**（TypeScript の `no-table`、`unreached`、`unreadable-key` に並べて、名詞を `-` でつないだ形で付けた）。上から順に当てる:
 
-| 符号 | 当たるもの | 一覧の文（目次の短い形） |
+| 符号 | 当たるもの | 一覧の文（目次の短い形／端末の比べの行の短い形） |
 | --- | --- | --- |
-| `outside-behavior` | そのユースケースの振る舞いのクラスの外（手伝いのクラス、親のクラス、ほかのユースケースの振る舞いのクラス） | 振る舞いのクラス（`<Usecase>Behavior`）の外（振る舞いのクラスの外） |
-| `no-usecase-name` | クラスの中で、名前を付けた形でないもの（`new <シーン>(`、`new <コース>.<シーン>(`、`new <Usecase>.<シーン>(`） | ユースケースとコースの名前を付けずに、シーンを作っている（ユースケースとコースの名前が無い） |
-| `field-lambda` | クラスの中の、フィールドの所（3.2）の中で、入れ物の中のメソッドの中でない所（3 つの欄のほかのフィールド、3 つの欄の中でも、入れ物の外のラムダ、前の形のコースごとの欄の中など） | 振る舞いのクラスの、フィールド（ラムダなど）の中（フィールドの中） |
-| `unreached-method` | クラスの中の、ほかの所（どのシーンの処理からも、たどれないメソッド、入れ物の中の、たどれないメソッド、コンストラクタ、初めの処理のブロック、入れ子の型） | 振る舞いのクラスの中だが、どのシーンのメソッドからも、たどれないメソッドの中（どのシーンのメソッドからも、たどれないメソッドの中） |
+| `outside-behavior` | そのユースケースの振る舞いのクラスの外（手伝いのクラス、親のクラス、ほかのユースケースの振る舞いのクラス） | `outside the behavior class (<Usecase>Behavior)`（振る舞いのクラスの外／`outside the behavior class`） |
+| `no-usecase-name` | クラスの中で、名前を付けた形でないもの（`new <シーン>(`、`new <コース>.<シーン>(`、`new <Usecase>.<シーン>(`） | `the scene is made without the use case and course names (not written as new <Usecase>.<course>.<scene>(…))`（ユースケースとコースの名前が無い／`no use case and course names`） |
+| `field-lambda` | クラスの中の、フィールドの所（3.2）の中で、入れ物の中のメソッドの中でない所（3 つの欄のほかのフィールド、3 つの欄の中でも、入れ物の外のラムダ、前の形のコースごとの欄の中など） | `inside a field (a lambda, for example) of the behavior class`（フィールドの中／`inside a field`） |
+| `unreached-method` | クラスの中の、ほかの所（どのシーンの処理からも、たどれないメソッド、入れ物の中の、たどれないメソッド、コンストラクタ、初めの処理のブロック、入れ子の型） | `inside the behavior class, but in a method that no scene method reaches`（どのシーンのメソッドからも、たどれないメソッドの中／`inside a method no scene method reaches`） |
 
-- 直し方の 1 行: `no-usecase-name` は `new <Usecase>.<コースの型>.<シーン>(…) と、ユースケースとコースの名前を付けて作る`。ほかは `<Usecase>Behavior の、欄（scenes など）のシーンのメソッドの中か、そこから呼ぶ、<Usecase>Behavior のメソッドの中に移す`。
-- 出し方、目次の基準、`check` の比べは、TypeScript の読めなかった式と同じ（[check.md](check.md)）。照らす鍵は、ユースケース、コース、シーン、ファイル、理由（行は鍵にしない）。ファイルは、目次のフォルダから見た道（端末に出す違いの行では、流したフォルダから見た道。[check.md](check.md) の 7 節）。
+- 直し方の 1 行（`[HINT]: `）: `no-usecase-name` は `make it with the use case and course names: new <Usecase>.<コースの型>.<シーン>(…)`。ほかは `move it into a scene method in a field of <Usecase>Behavior (scenes, for example), or into a <Usecase>Behavior method called from one`。
+- 出し方、目次の基準、`check` の比べは、TypeScript の読めなかった式と同じ（[check.md](check.md)）。照らす鍵は、ユースケース、コース、シーン、ファイル、理由（行は鍵にしない。理由は、目次の短い形）。ファイルは、目次のフォルダから見た道（端末に出す違いの行では、流したフォルダから見た道で、理由は英語の短い形。[check.md](check.md) の 7 節）。
 - 並びは、TypeScript の読めなかった式のあと。Java の中は、ファイルの順、行の順。
 
 ## 6. 足し合わせ
@@ -118,7 +118,7 @@ Java の `endpoints` と `unauthorized` の欄の中のメソッドも、同じ�
 - ユースケースごとに、TypeScript から読んだ線（`--source` の behavior）の後ろに、Java から読んだ線のうち、まだ無いものを足す（同じ元と先の線は 1 本）。
 - 始める呼び出し、goals の行き先、エンティティ、入口は、TypeScript から読んだものだけ。
 - `--source` が無く、Java だけを読んだときも、Java の線と、読めなかった式は出す。ただし、「コードを読んだか」（画面から呼ばれていない操作を、赤で見せるか。SPEC 5.2 節）は、TypeScript を読んだときだけ真にする（Java は、画面を読まないので）。
-- Java のフォルダが読めない（権限など）ときは、`誤り: <フォルダ>: 読めない（<符号>）` と言って 1。
+- Java のフォルダが読めない（権限など）ときは、`[ERROR]: <フォルダ>: cannot read (<符号>)` と言って 1。
 
 ## 7. 作りで決めた細かい所（案）
 

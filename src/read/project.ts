@@ -51,7 +51,7 @@ export function loadProject(tsconfigPath: string): ProjectResult {
     for (const ref of parsed.projectReferences ?? []) visit(ref.path, depth + 1)
   }
   visit(tsconfigPath, 0)
-  if (configs.length === 0) warnings.push(`${tsconfigPath}: 読むファイルが無い`)
+  if (configs.length === 0) warnings.push(`${tsconfigPath}: no files to read`)
 
   const programs = configs.map((c) =>
     ts.createProgram({ rootNames: c.fileNames, options: { ...c.options, noEmit: true } })

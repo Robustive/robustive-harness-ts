@@ -376,9 +376,9 @@ export type ReportScenes = typeof ReportScenes
     )
     const r = cli(["visualize", scenes, "--out", join(d, "out")])
     expect(r.code).toBe(0)
-    expect(r.stderr.split("\n").filter((l) => l.includes("一覧に無い"))).toEqual([
-      `警告: ${scenes}: StockScenes: basics/倉庫係は数える: 主語「倉庫係」が、一覧に無い。設定の subjects に足す`,
-      `警告: ${scenes}: ReportScenes: basics/clerkCountsStock: 主語「clerk」が、一覧に無い。設定の subjects に足す`
+    expect(r.stderr.split("\n").filter((l) => l.includes("is not in the list"))).toEqual([
+      `[WARN]: ${scenes}: StockScenes: basics/倉庫係は数える: the subject "倉庫係" is not in the list; add it to subjects in the config`,
+      `[WARN]: ${scenes}: ReportScenes: basics/clerkCountsStock: the subject "clerk" is not in the list; add it to subjects in the config`
     ])
     write(
       join(d, "robustive.config.ts"),
@@ -392,7 +392,7 @@ export default defineConfig({
     )
     const c = cli(["visualize", "--config", join(d, "robustive.config.ts")])
     expect(c.code).toBe(0)
-    expect(c.stderr).not.toContain("一覧に無い")
+    expect(c.stderr).not.toContain("is not in the list")
     // 英語の主語のアクターの名前は、一覧に書いた文字の頭を大文字に
     const svg = readFileSync(join(d, "diagrams", "report.robustive.svg"), "utf8")
     expect(readDiagramData(svg)?.rows.map((x) => x.id)).toContain("actor:Clerk")
@@ -409,27 +409,31 @@ export default defineConfig({
       }
       return ""
     }
-    expect(fails({ systems: ["x"] })).toBe("c.ts: 知らない欄: subjects.systems")
+    expect(fails({ systems: ["x"] })).toBe("c.ts: unknown field: subjects.systems")
     expect(fails(["x"])).toBe(
-      "c.ts: subjects は、{ actors, frontend, backend, system } のオブジェクト"
+      "c.ts: subjects must be an object { actors, frontend, backend, system }"
     )
-    expect(fails({ system: "アプリ" })).toBe("c.ts: subjects.system は、主語の並び（文字の配列）")
+    expect(fails({ system: "アプリ" })).toBe(
+      "c.ts: subjects.system must be a list of subjects (an array of strings)"
+    )
     expect(fails({ system: ["フロントエンド"] })).toBe(
-      "c.ts: 主語「フロントエンド」が、2 つの種類（frontend、system）にある"
+      'c.ts: the subject "フロントエンド" is in two kinds (frontend, system)'
     )
     expect(fails({ actors: ["アプリ"], system: ["アプリ"] })).toBe(
-      "c.ts: 主語「アプリ」が、2 つの種類（actors、system）にある"
+      'c.ts: the subject "アプリ" is in two kinds (actors, system)'
     )
     expect(fails({ system: ["アプリ"] })).toBe("")
     expect(fails({ actors: "PMO" })).toBe(
-      'c.ts: subjects.actors は、主語の並び（文字の配列）か、鍵 → 名前の表（{ member: "会員" }）'
+      'c.ts: subjects.actors must be a list of subjects (an array of strings) or a key → name table ({ member: "Member" })'
     )
-    expect(fails({ frontend: [""] })).toBe("c.ts: subjects.frontend は、主語の並び（文字の配列）")
+    expect(fails({ frontend: [""] })).toBe(
+      "c.ts: subjects.frontend must be a list of subjects (an array of strings)"
+    )
     expect(fails({ actors: ["PMO"], backend: ["PMO"] })).toBe(
-      "c.ts: 主語「PMO」が、2 つの種類（actors、backend）にある"
+      'c.ts: the subject "PMO" is in two kinds (actors, backend)'
     )
     expect(fails({ actors: ["バックエンド"] })).toBe(
-      "c.ts: 主語「バックエンド」が、2 つの種類（actors、backend）にある"
+      'c.ts: the subject "バックエンド" is in two kinds (actors, backend)'
     )
     expect(fails({ actors: ["PMO"], frontend: [], backend: [] })).toBe("")
 
@@ -445,7 +449,7 @@ export type AScenes = typeof AScenes\n`
     )
     const r = cli(["visualize", "--config", join(d, "robustive.config.ts")])
     expect(r.code).toBe(2)
-    expect(r.stderr).toContain("知らない欄: subjects.actor")
+    expect(r.stderr).toContain("unknown field: subjects.actor")
   })
 })
 
@@ -481,9 +485,9 @@ export type CloseEnScenes = typeof CloseEnScenes
   const goalWarnings = (stderr: string): string[] =>
     stderr
       .split("\n")
-      .filter((l) => l.includes("goals のシーンの主語が、アクター"))
+      .filter((l) => l.includes("the subject of a goals scene is an actor"))
       // 設定で流すと、ファイルの道は、流したフォルダからの相対の道になる
-      .map((l) => l.replace(/^警告: \S*uc\/close\.ts: /, "警告: uc/close.ts: "))
+      .map((l) => l.replace(/^\[WARN\]: \S*uc\/close\.ts: /, "[WARN]: uc/close.ts: "))
 
   it("シーンごとに、渡した順。basics／alternatives のアクターと、システムの側の goals は、含めない", () => {
     const list = subjectListOf({ actors: ["倉庫係"] })
@@ -519,14 +523,14 @@ export default defineConfig({
     const g = cli(["visualize", "--config", config])
     expect(g.code).toBe(0)
     // architecture を書かない（standalone）ので、直す先は システムは
-    const tail = "システムは に直す"
+    const tail = 'change it to "システムは"'
     expect(goalWarnings(g.stderr)).toEqual([
-      `警告: ${scenes}: CloseScenes: goals/サービスは注文を取り消す: goals のシーンの主語が、アクター（サービス）。${tail}`,
-      `警告: ${scenes}: CloseScenes: goals/取り消せない場合_ユーザは結果を見る: goals のシーンの主語が、アクター（ユーザ）。${tail}`,
-      `警告: ${scenes}: CloseScenes: goals/倉庫係は棚を閉じる: goals のシーンの主語が、アクター（倉庫係）。${tail}`,
-      `警告: ${scenes}: CloseEnScenes: goals/serviceCancelsOrder: goals のシーンの主語が、アクター（service）。${tail}`,
-      `警告: ${scenes}: CloseEnScenes: goals/userSeesResult: goals のシーンの主語が、アクター（user）。${tail}`,
-      `警告: ${scenes}: CloseEnScenes: goals/failed_serviceRetries: goals のシーンの主語が、アクター（service）。${tail}`
+      `[WARN]: ${scenes}: CloseScenes: goals/サービスは注文を取り消す: the subject of a goals scene is an actor (サービス); ${tail}`,
+      `[WARN]: ${scenes}: CloseScenes: goals/取り消せない場合_ユーザは結果を見る: the subject of a goals scene is an actor (ユーザ); ${tail}`,
+      `[WARN]: ${scenes}: CloseScenes: goals/倉庫係は棚を閉じる: the subject of a goals scene is an actor (倉庫係); ${tail}`,
+      `[WARN]: ${scenes}: CloseEnScenes: goals/serviceCancelsOrder: the subject of a goals scene is an actor (service); ${tail}`,
+      `[WARN]: ${scenes}: CloseEnScenes: goals/userSeesResult: the subject of a goals scene is an actor (user); ${tail}`,
+      `[WARN]: ${scenes}: CloseEnScenes: goals/failed_serviceRetries: the subject of a goals scene is an actor (service); ${tail}`
     ])
     const ids = readDiagramData(
       readFileSync(join(d, "diagrams", "close.robustive.svg"), "utf8")
@@ -536,20 +540,20 @@ export default defineConfig({
     expect(ids).not.toContain("actor:倉庫係->control:goals/倉庫係は棚を閉じる")
 
     // client-server と、設定のファイルを使わない流し方では、直す先は バックエンドは／フロントエンドは
-    const split = "バックエンドは／フロントエンドは に直す"
+    const split = 'change it to "バックエンドは" or "フロントエンドは"'
     write(
       config,
       `export default { usecases: ["uc/close.ts"], out: "diagrams", architecture: "client-server", subjects: { actors: ["倉庫係"] } }\n`
     )
     const cs = goalWarnings(cli(["check", "--config", config]).stderr)
     expect(cs).toHaveLength(6)
-    expect(cs.every((l) => l.endsWith(`。${split}`))).toBe(true)
+    expect(cs.every((l) => l.endsWith(`; ${split}`))).toBe(true)
     const plain = goalWarnings(
       cli(["visualize", join(d, "uc", "close.ts"), "--out", join(d, "plain")]).stderr
     )
     // 引数だけでは、倉庫係は一覧に無い（アクターでない）ので、5 つ
     expect(plain).toHaveLength(5)
-    expect(plain.every((l) => l.endsWith(`。${split}`))).toBe(true)
+    expect(plain.every((l) => l.endsWith(`; ${split}`))).toBe(true)
     write(
       config,
       `export default { usecases: ["uc/close.ts"], out: "diagrams", subjects: { actors: ["倉庫係"] } }\n`
@@ -562,10 +566,10 @@ export default defineConfig({
     expect(goalWarnings(c.stderr)).toHaveLength(6)
     expect(c.stdout).toContain("  ├─ close\n  │     [unchanged]\n")
     expect(
-      c.stderr.split("\n").filter((l) => l.startsWith("誤り: ") || l.startsWith("直し方: "))
+      c.stderr.split("\n").filter((l) => l.startsWith("[ERROR]: ") || l.startsWith("[HINT]: "))
     ).toEqual([
-      "誤り: 主語が、設定の architecture と合わないシーン（4）がある（上の警告）",
-      "直し方: シーンの名前の主語を直す（か、設定の architecture を直す）"
+      "[ERROR]: some scenes have a subject that does not match the architecture in the config (4; see the warnings above)",
+      "[HINT]: fix the subject in the scene name (or fix the architecture in the config)"
     ])
   })
 
@@ -575,7 +579,7 @@ export default defineConfig({
     const r = cli(["visualize", scenes, "--out", join(d, "out")])
     expect(r.code).toBe(0)
     expect(goalWarnings(r.stderr).some((l) => l.includes("倉庫係"))).toBe(false)
-    expect(r.stderr).toContain("主語「倉庫係」が、一覧に無い")
+    expect(r.stderr).toContain('the subject "倉庫係" is not in the list')
   })
 })
 
@@ -760,27 +764,27 @@ export type MixEnScenes = typeof MixEnScenes
   const usecases = (system: string[] = []) =>
     parseScenesSource("m.ts", MIXED, subjectListOf({ system })).usecases
   const CS =
-    "は、architecture が client-server のプロダクトでは、書けない（フロントエンドは…／バックエンドは… に直す）"
+    ' cannot be used in a product whose architecture is client-server (change it to "フロントエンドは…" or "バックエンドは…")'
   const SA =
-    'は、architecture が standalone のプロダクトでは、書けない（設定に architecture: "client-server" と書くか、システムは… に直す）'
+    ' cannot be used in a product whose architecture is standalone (write architecture: "client-server" in the config, or change it to "システムは…")'
 
   it("client-server では、システムの主語が誤り。standalone では、フロントエンドとバックエンドの主語が誤り。アクターと、読めない主語は言わない", () => {
     const [ja, en] = usecases()
     if (!ja || !en) throw new Error("定義が無い")
     expect(architectureErrors(ja, "client-server")).toEqual([
-      `basics/システムは確かめる: 主語「システム」${CS}`
+      `basics/システムは確かめる: the subject "システム"${CS}`
     ])
     expect(architectureErrors(ja, "standalone")).toEqual([
-      `basics/バックエンドは記録する: 主語「バックエンド」${SA}`,
-      `alternatives/無い場合_フロントエンドは断る: 主語「フロントエンド」${SA}`
+      `basics/バックエンドは記録する: the subject "バックエンド"${SA}`,
+      `alternatives/無い場合_フロントエンドは断る: the subject "フロントエンド"${SA}`
     ])
     // 英語は、名前に書かれた頭の語
     expect(architectureErrors(en, "client-server")).toEqual([
-      `basics/systemChecks: 主語「system」${CS}`
+      `basics/systemChecks: the subject "system"${CS}`
     ])
     expect(architectureErrors(en, "standalone")).toEqual([
-      `alternatives/failed_backendRejects: 主語「backend」${SA}`,
-      `goals/frontendShows: 主語「frontend」${SA}`
+      `alternatives/failed_backendRejects: the subject "backend"${SA}`,
+      `goals/frontendShows: the subject "frontend"${SA}`
     ])
   })
 
@@ -788,8 +792,8 @@ export type MixEnScenes = typeof MixEnScenes
     const [ja] = usecases(["アプリ"])
     if (!ja) throw new Error("定義が無い")
     expect(architectureErrors(ja, "client-server")).toEqual([
-      `basics/システムは確かめる: 主語「システム」${CS}`,
-      `alternatives/アプリは数える: 主語「アプリ」${CS}`
+      `basics/システムは確かめる: the subject "システム"${CS}`,
+      `alternatives/アプリは数える: the subject "アプリ"${CS}`
     ])
     expect(architectureErrors(ja, "standalone")).toHaveLength(2)
   })
@@ -805,16 +809,16 @@ export type MixEnScenes = typeof MixEnScenes
       return ""
     }
     expect(fails({ architecture: "split" })).toBe(
-      'c.ts: architecture は、"client-server" か "standalone"'
+      'c.ts: architecture must be "client-server" or "standalone"'
     )
     expect(fails({ architecture: "client-server" })).toBe("")
     expect(fails({ architecture: "standalone" })).toBe("")
     const java = { project: "t.json", code: { backend: "java" } }
     expect(fails(java)).toBe(
-      'c.ts: code.backend が "java" のときは、architecture: "client-server" と書く（architecture が無い）'
+      'c.ts: code.backend "java" needs architecture: "client-server" (architecture is missing)'
     )
     expect(fails({ ...java, architecture: "standalone" })).toBe(
-      'c.ts: code.backend が "java" のときは、architecture: "client-server" と書く（architecture が "standalone"）'
+      'c.ts: code.backend "java" needs architecture: "client-server" (architecture is "standalone")'
     )
     expect(fails({ ...java, architecture: "client-server" })).toBe("")
   })
@@ -840,16 +844,16 @@ export class OrderScenario extends Scenario<OrderScenes, ResponseDirective> {}
     stderr
       .split("\n")
       .filter((l) => l.includes("architecture"))
-      .map((l) => l.replace(/^警告: \S*uc\/shop\/order\.ts: /, "警告: uc/shop/order.ts: "))
+      .map((l) => l.replace(/^\[WARN\]: \S*uc\/shop\/order\.ts: /, "[WARN]: uc/shop/order.ts: "))
   const TAIL = [
-    "誤り: 主語が、設定の architecture と合わないシーン（1）がある（上の警告）",
-    "直し方: シーンの名前の主語を直す（か、設定の architecture を直す）"
+    "[ERROR]: some scenes have a subject that does not match the architecture in the config (1; see the warnings above)",
+    "[HINT]: fix the subject in the scene name (or fix the architecture in the config)"
   ]
 
   it("visualize、update、check が言う。check は 1（--strict でなくても）。図は作る。違いの数には入れない", () => {
     const d = product(`, architecture: "client-server"`)
     const config = join(d, "robustive.config.ts")
-    const warn = `警告: uc/shop/order.ts: OrderScenes: basics/システムは在庫を確かめる: 主語「システム」${CS}`
+    const warn = `[WARN]: uc/shop/order.ts: OrderScenes: basics/システムは在庫を確かめる: the subject "システム"${CS}`
     const v = cli(["visualize", "--config", config])
     expect(v.code).toBe(0)
     expect(archLines(v.stderr)).toEqual([warn])
@@ -869,7 +873,7 @@ export class OrderScenario extends Scenario<OrderScenes, ResponseDirective> {}
     const d = product("")
     const c = cli(["check", "--config", join(d, "robustive.config.ts")])
     expect(archLines(c.stderr)).toEqual([
-      `警告: uc/shop/order.ts: OrderScenes: goals/フロントエンドは注文を見せる: 主語「フロントエンド」${SA}`,
+      `[WARN]: uc/shop/order.ts: OrderScenes: goals/フロントエンドは注文を見せる: the subject "フロントエンド"${SA}`,
       ...TAIL
     ])
   })
@@ -898,7 +902,7 @@ export class OrderScenario extends Scenario<OrderScenes, ResponseDirective> {}
     const s = cli(["scaffold", "--config", join(d, "robustive.config.ts")])
     expect(s.code).toBe(0)
     expect(archLines(s.stderr)).toEqual([
-      `警告: uc/shop/order.ts: OrderScenes: basics/システムは在庫を確かめる: 主語「システム」${CS}`
+      `[WARN]: uc/shop/order.ts: OrderScenes: basics/システムは在庫を確かめる: the subject "システム"${CS}`
     ])
   })
 })

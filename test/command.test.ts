@@ -18,7 +18,7 @@ describe("run", () => {
     for (const arg of ["--behavior", "--presentation", "-x"]) {
       const r = runCapture(["visualize", "a.ts", arg])
       expect(r.code).toBe(2)
-      expect(r.stderr).toContain(`知らない引数: ${arg}`)
+      expect(r.stderr).toContain(`unknown argument: ${arg}`)
     }
   })
 
@@ -30,7 +30,7 @@ describe("run", () => {
   it("古い名前 generate は、知らないコマンド（別名にしない。SPEC 8.5 節）", () => {
     const r = runCapture(["generate", "a.ts"])
     expect(r.code).toBe(2)
-    expect(r.stderr).toContain("知らないコマンド: generate")
+    expect(r.stderr).toContain("unknown command: generate")
   })
 
   it("ファイルが無い、値を取る引数に値が無いときは、符号 2", () => {
@@ -52,9 +52,9 @@ describe("run", () => {
   it("--trigger、--navigate、--views は、--source が無ければ断る", () => {
     const r = runCapture(["visualize", "a.ts", "--trigger", "start"])
     expect(r.code).toBe(2)
-    expect(r.stderr).toContain("--source と一緒に使う")
+    expect(r.stderr).toContain("go with --source")
     expect(runCapture(["visualize", "a.ts", "--views", "Pages"]).code).toBe(2)
-    expect(runCapture(["visualize", "a.ts", "--views"]).stderr).toContain("--views に、値が無い")
+    expect(runCapture(["visualize", "a.ts", "--views"]).stderr).toContain("--views has no value")
   })
 
   it("読めないファイルは、符号 1", () => {
@@ -93,7 +93,7 @@ export type OrderScenes = {
       const r = runCapture([command, typeForm, "--out", out])
       expect(r.code, command).toBe(1)
       expect(r.stderr, command).toContain(
-        `誤り: ${typeForm}: OrderScenes: 型で書く形の定義（type XxxScenes = { basics: … }）は、読まない。値で書く形（export const XxxScenes = { basics: { … }, alternatives: …, goals: … } satisfies Scenes と、export type XxxScenes = typeof XxxScenes。シーンの値は withValues<{ … }>() か empty。Robustive-ts 1.3.0 から）に直す\n`
+        `[ERROR]: ${typeForm}: OrderScenes: definitions in the type form (type XxxScenes = { basics: … }) are not read. Rewrite them in the value form (export const XxxScenes = { basics: { … }, alternatives: …, goals: … } satisfies Scenes, and export type XxxScenes = typeof XxxScenes; scene values are withValues<{ … }>() or empty; from Robustive-ts 1.3.0)\n`
       )
       expect(existsSync(out), command).toBe(false)
     }
@@ -103,7 +103,7 @@ export type OrderScenes = {
     const r = runCapture(["visualize", none, "--out", join(dir, "out-none")])
     expect(r.code).toBe(1)
     expect(r.stderr).toContain(
-      `誤り: ${none}: Scenes の定義（export const XxxScenes = { basics: … } satisfies Scenes）が無い\n`
+      `[ERROR]: ${none}: no Scenes definition (export const XxxScenes = { basics: … } satisfies Scenes)\n`
     )
   })
 })
@@ -148,11 +148,11 @@ export const behavior = {
   const out = join(dir, "diagrams")
   const args = [scenes, "--source", src, "--out", out]
   const list = [
-    "読めなかった、シーンを作る式（2）:\n",
-    `  ${helpers}:1: order: goals/システムは出す — このファイルに、order の処理の表が無い\n`,
-    "    直し方: order の振る舞いの処理（鍵のある処理）の中に移す\n",
-    `  ${helpers}:2: order: alternatives/システムは断る — このファイルに、order の処理の表が無い\n`,
-    "    直し方: order の振る舞いの処理（鍵のある処理）の中に移す\n"
+    "unread scene expressions (2):\n",
+    `  ${helpers}:1: order: goals/システムは出す — this file has no handler table for order\n`,
+    "    [HINT]: move it into a behavior handler of order (a handler with a key)\n",
+    `  ${helpers}:2: order: alternatives/システムは断る — this file has no handler table for order\n`,
+    "    [HINT]: move it into a behavior handler of order (a handler with a key)\n"
   ].join("")
 
   it("visualize と check の終わりに、一覧を出す（@next の行き先のシーンも言う）。警告なので、終わりの符号は変えない", () => {
@@ -167,16 +167,17 @@ export const behavior = {
   it("--source が無ければ、一覧を出さない", () => {
     const r = runCapture(["visualize", scenes, "--out", join(dir, "plain")])
     expect(r.code).toBe(0)
-    expect(r.stderr).not.toContain("読めなかった、シーンを作る式")
+    expect(r.stderr).not.toContain("unread scene expressions")
   })
 })
 
 describe("同じ名前のシーン（SPEC 4.7 節。decisions/042）は、定義の誤りとして、どの命令でも言い、check を 1 にする", () => {
   const dir = mkdtempSync(join(tmpdir(), "robustive-twin-scenes-"))
   afterAll(() => rmSync(dir, { recursive: true, force: true }))
-  const RULE = "（シーンの名前は、シナリオ全体で 1 つ。処理が違うなら、名前を書き分ける）"
+  const RULE =
+    " (a scene name is unique across the scenario; if the processing differs, give them different names)"
   const FIX =
-    "直し方: 処理が違うなら、シーンの名前を書き分ける（同じ処理なら、1 つのシーンにして、@next でつなぐ）\n"
+    "[HINT]: if the processing differs, give the scenes different names (if it is the same, make it one scene and connect it with @next)\n"
   /** basics と alternatives に、同じ名前のシーン（TypeScript だけのユースケース） */
   const withAlternatives = `export const SaveScenes = {
   basics: {
@@ -228,12 +229,12 @@ export class SaveScenario extends Scenario<SaveScenes, ResponseDirective> {}
     const scenes = join(d, "save.ts")
     writeFileSync(scenes, withAlternatives)
     const args = [scenes, "--out", join(d, "diagrams")]
-    const line = `警告: ${scenes}: SaveScenes: alternatives/システムはデータを保存する: 同じ名前のシーンが、basics にもある${RULE}\n`
+    const line = `[WARN]: ${scenes}: SaveScenes: alternatives/システムはデータを保存する: a scene with the same name is also in basics${RULE}\n`
 
     const v = ioOf()
     expect(run(["visualize", ...args], v.io)).toBe(0)
     expect(count(v.err(), line)).toBe(1)
-    expect(v.err()).not.toContain("誤り: 定義に、同じ名前のシーン")
+    expect(v.err()).not.toContain("[ERROR]: the definitions have scenes with the same name")
 
     const u = ioOf()
     expect(run(["update", ...args], u.io)).toBe(0)
@@ -242,8 +243,10 @@ export class SaveScenario extends Scenario<SaveScenes, ResponseDirective> {}
     const c = ioOf()
     expect(run(["check", ...args], c.io)).toBe(1)
     expect(count(c.err(), line)).toBe(1)
-    expect(c.err()).toContain(`誤り: 定義に、同じ名前のシーン（1）がある（上の警告）\n${FIX}`)
-    expect(c.err()).not.toContain("誤り: 定義の @next の誤り")
+    expect(c.err()).toContain(
+      `[ERROR]: the definitions have scenes with the same name (1; see the warnings above)\n${FIX}`
+    )
+    expect(c.err()).not.toContain("[ERROR]: the definitions have @next errors")
     expect(c.out()).toBe(
       "  └─ save\n        [unchanged]\n\n[resolved] 0, [deviated] 0, [regressed] 0, [unchanged] 1\n"
     )
@@ -269,9 +272,9 @@ export type TripleScenes = typeof TripleScenes
 `
     ).usecases
     expect(definitionErrors(usecase!)).toEqual([
-      "basics/システムは保存する: @next のシーン「無いシーン」が見つからない",
-      `alternatives/システムは保存する: 同じ名前のシーンが、basics にもある${RULE}`,
-      `goals/システムは保存する: 同じ名前のシーンが、basics にもある${RULE}`
+      'basics/システムは保存する: the @next scene "無いシーン" is not found',
+      `alternatives/システムは保存する: a scene with the same name is also in basics${RULE}`,
+      `goals/システムは保存する: a scene with the same name is also in basics${RULE}`
     ])
   })
 
@@ -287,13 +290,15 @@ export default defineConfig({ usecases: "uc", out: "diagrams" })
 `
     )
     const shown = join(relative(process.cwd(), d), "uc", "shop", "save.ts")
-    const line = `警告: ${shown}: SaveScenes: goals/システムはデータを保存する: 同じ名前のシーンが、basics にもある${RULE}\n`
+    const line = `[WARN]: ${shown}: SaveScenes: goals/システムはデータを保存する: a scene with the same name is also in basics${RULE}\n`
     for (const command of ["visualize", "check", "scaffold"]) {
       const r = ioOf()
       expect(run([command, "--config", config], r.io), command).toBe(command === "check" ? 1 : 0)
       expect(count(r.err(), line), command).toBe(1)
       if (command === "check") {
-        expect(r.err()).toContain(`誤り: 定義に、同じ名前のシーン（1）がある（上の警告）\n${FIX}`)
+        expect(r.err()).toContain(
+          `[ERROR]: the definitions have scenes with the same name (1; see the warnings above)\n${FIX}`
+        )
       }
     }
   })
@@ -324,11 +329,11 @@ export type HelloScenes = typeof HelloScenes
 export class HelloScenario extends Scenario<HelloScenes, ResponseDirective> {}
 `
   const errorsOf = (file: string): string[] => [
-    `警告: ${file}: HelloScenes: basics/システムは確かめる: @next のシーン「無いシーン」が見つからない\n`,
-    `警告: ${file}: HelloScenes: alternatives/NGの場合_システムは断る: @from は、やめた（元のシーン「システムは確かめる」に、@next NGの場合_システムは断る と書く）\n`,
-    `警告: ${file}: HelloScenes: goals/システムは終える: goals のシーンに、@next は書けない\n`
+    `[WARN]: ${file}: HelloScenes: basics/システムは確かめる: the @next scene "無いシーン" is not found\n`,
+    `[WARN]: ${file}: HelloScenes: alternatives/NGの場合_システムは断る: @from is no longer supported (write @next NGの場合_システムは断る on the source scene "システムは確かめる")\n`,
+    `[WARN]: ${file}: HelloScenes: goals/システムは終える: @next cannot be written on a goals scene\n`
   ]
-  const FAILED = "誤り: 定義の @next の誤り（3）がある（上の警告）\n"
+  const FAILED = "[ERROR]: the definitions have @next errors (3; see the warnings above)\n"
   /** 誤りの行が、それぞれ 1 度だけ、この順に出ているか */
   const expectOnce = (stderr: string, lines: readonly string[], label: string): void => {
     let at = -1
@@ -382,7 +387,7 @@ export class HelloScenario extends Scenario<HelloScenes, ResponseDirective> {}
     const strict = ioOf()
     expect(run(["check", ...args, "--strict"], strict.io)).toBe(1)
     expectOnce(strict.err(), [...errorsOf(scenes), FAILED], "check --strict")
-    expect(strict.err()).not.toContain("誤り: --strict")
+    expect(strict.err()).not.toContain("[ERROR]: --strict")
   })
 
   it("誤りが無ければ、check は 0 で、誤りの行を出さない", () => {

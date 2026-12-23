@@ -130,7 +130,7 @@ export const routes = [{ ...Views.Main, children: [Views.A, Views.B, Views.C, Vi
       { name: "A", key: null }
     ])
     expect(missing.warnings).toEqual([
-      "画面の一覧「Pages」が、--source の中に見つからない。操作を受けるバウンダリは、ファイルの名前にする"
+      'the screen list "Pages" is not found in --source; boundaries that receive operations are named after their files'
     ])
   })
 })

@@ -50,7 +50,7 @@ export type ReadFileResult =
 export function readDiagramFile(svg: string): ReadFileResult {
   const data = readDiagramData(svg)
   if (data === null)
-    return { ok: false, reason: "robustive-harness-ts の図のデータ（metadata）が読めない" }
+    return { ok: false, reason: "cannot read the robustive-harness-ts diagram data (metadata)" }
   return modelOfData(data)
 }
 
@@ -59,7 +59,7 @@ export function modelOfData(data: DiagramData): ReadFileResult {
   if (data.format !== FORMAT_VERSION || data.size === null) {
     return {
       ok: false,
-      reason: `図の形の版（${data.format}）が、今の版（${FORMAT_VERSION}）と違う。robustive update で作り直す`
+      reason: `the diagram format version (${data.format}) differs from the current version (${FORMAT_VERSION}); regenerate it with robustive update`
     }
   }
   const nodes: DiagramNode[] = []
@@ -194,9 +194,10 @@ export function previewMove(model: DiagramFileModel, id: string, cell: Cell): Di
  * つながる線の文字が、動かしたせいで重なるのは、断らない（放したときに、その文字の t を選び直す）
  */
 export function canPlace(model: DiagramFileModel, id: string, cell: Cell): PlaceCheck {
-  if (!model.layout.at.has(id)) return { ok: false, reason: "図に無い記号", with: [] }
+  if (!model.layout.at.has(id))
+    return { ok: false, reason: "no such symbol in the diagram", with: [] }
   if (cell[0] < 0 || cell[1] < 0) {
-    return { ok: false, reason: "図の左か上にはみ出す", with: [] }
+    return { ok: false, reason: "sticks out to the left or top of the diagram", with: [] }
   }
   const before = new Set(layoutIssues(model.diagram, model.layout).overlaps.map(overlapKey))
   const own = new Set(
@@ -212,7 +213,7 @@ export function canPlace(model: DiagramFileModel, id: string, cell: Cell): Place
     hits.add(other)
   }
   if (hits.size > 0) {
-    return { ok: false, reason: "ほかのものと重なる", with: [...hits].sort(compareStrings) }
+    return { ok: false, reason: "overlaps something else", with: [...hits].sort(compareStrings) }
   }
   return { ok: true }
 }
@@ -245,13 +246,13 @@ export function moveNode(
   for (const [nodeId, want] of moved.layout.at) {
     const got = layout.at.get(nodeId)
     if (!got || got[0] !== want[0] || got[1] !== want[1]) {
-      return { ok: false, reason: `置けない（${nodeId} が重なる）` }
+      return { ok: false, reason: `cannot place it (${nodeId} would overlap)` }
     }
   }
   const before = new Set(layoutIssues(model.diagram, model.layout).overlaps.map(overlapKey))
   const after = layoutIssues(diagram, layout).overlaps.filter((p) => !before.has(overlapKey(p)))
   if (after.length > 0) {
-    return { ok: false, reason: `重なる: ${after.map(([a, b]) => `${a} と ${b}`).join("、")}` }
+    return { ok: false, reason: `overlaps: ${after.map(([a, b]) => `${a} and ${b}`).join(", ")}` }
   }
   const svg = renderSvg(diagram, layout, model.start)
   const reread = readDiagramFile(svg)
@@ -358,15 +359,16 @@ function newOverlaps(
  * ほかの記号の絵か名前、ほかの線の文字と重なる、線の両端（矢印）を隠す（R2）
  */
 export function canMoveLabel(model: DiagramFileModel, labelId: string, t: number): PlaceCheck {
-  if (!edgeOfLabel(model, labelId)) return { ok: false, reason: "図に無い線の文字", with: [] }
-  if (snapT(t) !== t) return { ok: false, reason: "線の文字の位置の範囲の外", with: [] }
+  if (!edgeOfLabel(model, labelId))
+    return { ok: false, reason: "no such edge label in the diagram", with: [] }
+  if (snapT(t) !== t) return { ok: false, reason: "label position out of range", with: [] }
   const moved = previewLabel(model, labelId, t)
   const before = new Set(layoutIssues(model.diagram, model.layout).coveredEnds)
   if (layoutIssues(moved.diagram, moved.layout).coveredEnds.some((id) => !before.has(id))) {
-    return { ok: false, reason: "線の両端（矢印）を隠す", with: [] }
+    return { ok: false, reason: "would hide an end of the edge (an arrowhead)", with: [] }
   }
   const hits = newOverlaps(model, moved, labelId)
-  if (hits.length > 0) return { ok: false, reason: "ほかのものと重なる", with: hits }
+  if (hits.length > 0) return { ok: false, reason: "overlaps something else", with: hits }
   return { ok: true }
 }
 
@@ -385,13 +387,13 @@ function relayout(
   for (const [nodeId, want] of shown.layout.at) {
     const got = layout.at.get(nodeId)
     if (!got || got[0] !== want[0] || got[1] !== want[1]) {
-      return { ok: false, reason: `置けない（${nodeId} が重なる）` }
+      return { ok: false, reason: `cannot place it (${nodeId} would overlap)` }
     }
   }
   const before = new Set(layoutIssues(model.diagram, model.layout).overlaps.map(overlapKey))
   const after = layoutIssues(diagram, layout).overlaps.filter((p) => !before.has(overlapKey(p)))
   if (after.length > 0) {
-    return { ok: false, reason: `重なる: ${after.map(([a, b]) => `${a} と ${b}`).join("、")}` }
+    return { ok: false, reason: `overlaps: ${after.map(([a, b]) => `${a} and ${b}`).join(", ")}` }
   }
   const svg = renderSvg(diagram, layout, model.start)
   const reread = readDiagramFile(svg)
@@ -417,7 +419,7 @@ export function moveLabel(
   const result = relayout(model, previewLabel(model, labelId, t), rows, maxWidth)
   if (!result.ok) return result
   if (result.model.layout.t.get(labelId) !== t) {
-    return { ok: false, reason: "置けない（線の文字が、ほかのものと重なる）" }
+    return { ok: false, reason: "cannot place it (an edge label would overlap something else)" }
   }
   return result
 }
@@ -478,19 +480,20 @@ export function canSetNameSide(
 ): PlaceCheck {
   const node = model.diagram.nodes.find((n) => n.id === nodeId)
   const cell = model.layout.at.get(nodeId)
-  if (!node || !cell) return { ok: false, reason: "図に無い記号", with: [] }
+  if (!node || !cell) return { ok: false, reason: "no such symbol in the diagram", with: [] }
   const moved = previewNameSide(model, nodeId, side)
   const shown = moved.diagram.nodes.find((n) => n.id === nodeId)
-  if (!shown) return { ok: false, reason: "図に無い記号", with: [] }
+  if (!shown) return { ok: false, reason: "no such symbol in the diagram", with: [] }
   const box = nodeBoxes(shown, cell, model.layout.cell[1]).label
-  if (box.x < 0 || box.y < 0) return { ok: false, reason: "図の左か上にはみ出す", with: [] }
+  if (box.x < 0 || box.y < 0)
+    return { ok: false, reason: "sticks out to the left or top of the diagram", with: [] }
   const own = new Set(
     model.diagram.edges
       .filter((e) => e.from === nodeId || e.to === nodeId)
       .map((e) => edgeLabelId(e))
   )
   const hits = newOverlaps(model, moved, nodeId, own)
-  if (hits.length > 0) return { ok: false, reason: "ほかのものと重なる", with: hits }
+  if (hits.length > 0) return { ok: false, reason: "overlaps something else", with: hits }
   return { ok: true }
 }
 
@@ -518,7 +521,7 @@ export function setNameSide(
   const result = relayout(model, previewNameSide(model, nodeId, side), rows, maxWidth)
   if (!result.ok) return result
   if (nameSide(result.model, nodeId) !== side) {
-    return { ok: false, reason: "置けない（名前が、ほかのものと重なる）" }
+    return { ok: false, reason: "cannot place it (the name would overlap something else)" }
   }
   return result
 }
@@ -691,10 +694,11 @@ export function splitActor(
   id: string,
   maxWidth: number = DEFAULT_MAX_WIDTH
 ): MoveResult {
-  if (actorToggle(model, id) !== "split") return { ok: false, reason: "分けられるアクターでない" }
+  if (actorToggle(model, id) !== "split")
+    return { ok: false, reason: "not an actor that can be split" }
   const node = model.diagram.nodes.find((n) => n.id === id)
   const origin = model.layout.at.get(id)
-  if (!node || !origin) return { ok: false, reason: "図に無い記号" }
+  if (!node || !origin) return { ok: false, reason: "no such symbol in the diagram" }
   let shown: DiagramFileModel = model
   let rows: DataRow[] = [...model.data.rows]
   const rowEdges = rowEdgesOf(model, id)
@@ -705,7 +709,7 @@ export function splitActor(
     const newId = `${id}${ACTOR_ROW_MARK}${String(i + 1)}`
     const cell = rowActorCell(shown, newId, node.label, target, origin[0])
     if (cell === null) {
-      return { ok: false, reason: `${edge.to} の左に、アクターを置く空いた升が無い` }
+      return { ok: false, reason: `no free cell to the left of ${edge.to} for the actor` }
     }
     const added: DiagramNode = { id: newId, kind: "actor", label: node.label }
     shown = previewMove(
@@ -738,9 +742,10 @@ export function mergeActor(
   /** 残る 1 つめのアクターの升（重ねて放したとき、重ねられた側の升）。無ければ、今の升 */
   cell?: Cell
 ): MoveResult {
-  if (actorToggle(model, id) !== "merge") return { ok: false, reason: "まとめられるアクターでない" }
+  if (actorToggle(model, id) !== "merge")
+    return { ok: false, reason: "not an actor that can be merged" }
   const base = actorBaseOf(id) ?? id
-  if (!model.layout.at.has(base)) return { ok: false, reason: `${base} が図に無い` }
+  if (!model.layout.at.has(base)) return { ok: false, reason: `${base} is not in the diagram` }
   const extra = rowActorsOf(model, base)
   let shown: DiagramFileModel = model
   let rows: DataRow[] = model.data.rows.filter((r) => !extra.includes(r.id))
@@ -808,7 +813,7 @@ export function mergeActorOnto(
   const base = actorBaseOf(id) ?? id
   const cell = model.layout.at.get(target)
   if (target === id || (actorBaseOf(target) ?? target) !== base || !cell) {
-    return { ok: false, reason: "同じ名前の、別のアクターでない" }
+    return { ok: false, reason: "not a separate actor with the same name" }
   }
   return mergeActor(model, id, maxWidth, cell)
 }
@@ -854,7 +859,7 @@ export function toggleNode(
   const node = model.diagram.nodes.find((n) => n.id === id)
   const toggle = toggleOf(model, id)
   if (!node || toggle === null)
-    return { ok: false, reason: "分けることも、まとめることもできない記号" }
+    return { ok: false, reason: "this symbol can be neither split nor merged" }
   if (node.kind === "actor") {
     return toggle === "split" ? splitActor(model, id, maxWidth) : mergeActor(model, id, maxWidth)
   }
@@ -874,12 +879,12 @@ export function mergeOnto(
   const node = model.diagram.nodes.find((n) => n.id === id)
   const other = model.diagram.nodes.find((n) => n.id === target)
   if (!node || !other || node.kind !== other.kind) {
-    return { ok: false, reason: "同じ名前の、別の記号でない" }
+    return { ok: false, reason: "not a separate symbol with the same name" }
   }
   if (node.kind === "actor") return mergeActorOnto(model, id, target, maxWidth)
   const cell = model.layout.at.get(target)
   if (target === id || splitBaseOf(other) !== splitBaseOf(node) || !cell) {
-    return { ok: false, reason: "同じ名前の、別の記号でない" }
+    return { ok: false, reason: "not a separate symbol with the same name" }
   }
   return mergeEnd(model, id, maxWidth, cell)
 }
@@ -945,11 +950,12 @@ export function splitEnd(
   id: string,
   maxWidth: number = DEFAULT_MAX_WIDTH
 ): MoveResult {
-  if (endToggle(model, id) !== "split") return { ok: false, reason: "分けられる記号でない" }
+  if (endToggle(model, id) !== "split")
+    return { ok: false, reason: "not a symbol that can be split" }
   const group = endGroupOf(model, id)
   const node = model.diagram.nodes.find((n) => n.id === id)
   const origin = model.layout.at.get(id)
-  if (!group || !node || !origin) return { ok: false, reason: "図に無い記号" }
+  if (!group || !node || !origin) return { ok: false, reason: "no such symbol in the diagram" }
   const cellOf = (x: string): Cell => model.layout.at.get(x) ?? [0, 0]
   const distance = (x: string): number =>
     Math.abs(cellOf(x)[0] - origin[0]) + Math.abs(cellOf(x)[1] - origin[1])
@@ -973,7 +979,7 @@ export function splitEnd(
     const near: Cell = [cellOf(o)[0] + 2 * NODE_SPAN, cellOf(o)[1]]
     const copy: DiagramNode = { id: copyId, kind: "control", label: node.label }
     const cell = freeCellNear(shown, copy, near)
-    if (cell === null) return { ok: false, reason: `${o} の近くに、記号を置く空いた升が無い` }
+    if (cell === null) return { ok: false, reason: `no free cell near ${o} for the symbol` }
     let next = withNodeAt(shown, rows, copy, cell)
     next = rewire(next.model, next.rows, into, o, copyId)
     if (boundary && out && group.boundary !== null) {
@@ -981,7 +987,7 @@ export function splitEnd(
       const bNode: DiagramNode = { ...boundary, id: bId }
       const bCell = freeCellNear(next.model, bNode, [cell[0] + 2 * NODE_SPAN, cell[1]])
       if (bCell === null)
-        return { ok: false, reason: `${copyId} の近くに、バウンダリを置く空いた升が無い` }
+        return { ok: false, reason: `no free cell near ${copyId} for the boundary` }
       next = withNodeAt(next.model, next.rows, bNode, bCell)
       const edge: DiagramEdge = {
         id: `${copyId}->${bId}`,
@@ -1054,9 +1060,10 @@ export function mergeEnd(
   maxWidth: number = DEFAULT_MAX_WIDTH,
   cell?: Cell
 ): MoveResult {
-  if (endToggle(model, id) !== "merge") return { ok: false, reason: "まとめられる記号でない" }
+  if (endToggle(model, id) !== "merge")
+    return { ok: false, reason: "not a symbol that can be merged" }
   const base = endBaseOf(id) ?? id
-  if (!model.layout.at.has(base)) return { ok: false, reason: `${base} が図に無い` }
+  if (!model.layout.at.has(base)) return { ok: false, reason: `${base} is not in the diagram` }
   const copies = endCopiesOf(model, base)
   const outEdges = model.diagram.edges.filter((e) => copies.includes(e.from))
   const removed = new Set<string>([

@@ -26,12 +26,12 @@ export interface ReadResult {
 
 /** 型で書く形しか無いファイルの、誤りの文（直し方を言う。SPEC 4.1 節） */
 export function typeFormProblem(names: readonly string[]): string {
-  return `${names.join("、")}: 型で書く形の定義（type XxxScenes = { basics: … }）は、読まない。値で書く形（export const XxxScenes = { basics: { … }, alternatives: …, goals: … } satisfies Scenes と、export type XxxScenes = typeof XxxScenes。シーンの値は withValues<{ … }>() か empty。Robustive-ts 1.3.0 から）に直す`
+  return `${names.join(", ")}: definitions in the type form (type XxxScenes = { basics: … }) are not read. Rewrite them in the value form (export const XxxScenes = { basics: { … }, alternatives: …, goals: … } satisfies Scenes, and export type XxxScenes = typeof XxxScenes; scene values are withValues<{ … }>() or empty; from Robustive-ts 1.3.0)`
 }
 
 /** 定義が 1 つも無いファイルの、誤りの文 */
 export const NO_DEFINITION_PROBLEM =
-  "Scenes の定義（export const XxxScenes = { basics: … } satisfies Scenes）が無い"
+  "no Scenes definition (export const XxxScenes = { basics: … } satisfies Scenes)"
 
 /** Scenes のファイルを読む（実行しない。構文として読む。SPEC D-7） */
 export function readScenesFile(path: string, subjects: SubjectList = DEFAULT_SUBJECTS): ReadResult {
@@ -171,7 +171,7 @@ export function sceneNodesOf(course: CourseNode, warn: (message: string) => void
   for (const property of course.node.properties) {
     const key = ts.isPropertyAssignment(property) ? propertyName(property.name) : null
     if (!ts.isPropertyAssignment(property) || key === null) {
-      warn("シーンとして読めない項目を飛ばした")
+      warn("skipped an entry that cannot be read as a scene")
       continue
     }
     scenes.push({ key, member: property, value: sceneValueOf(property.initializer) })
@@ -205,7 +205,7 @@ export function parseScenesSource(
       if (!courseNode) continue
       if (courseNode.kind === "other") {
         warnings.push(
-          `${typeName}.${course}: コースの値が、物の文字でも empty でもない。シーンの無いコースとして読む`
+          `${typeName}.${course}: the course value is neither an object literal nor empty; read as a course with no scenes`
         )
         continue
       }
@@ -418,7 +418,7 @@ function readScene(
   const { key, member, value } = node
   if (value.kind === "other") {
     warnings.push(
-      `${typeName}.${course}.${key}: シーンの値が、withValues<T>() でも empty でもない。引数の無いシーンとして読む`
+      `${typeName}.${course}.${key}: the scene value is neither withValues<T>() nor empty; read as a scene with no arguments`
     )
   }
   const tags = tagsOf(member)

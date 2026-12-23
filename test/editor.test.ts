@@ -84,7 +84,7 @@ describe("図のファイルだけから描き直す（SPEC 9.1 節）", () => {
     const text = readFileSync(SAVE_NOTE, "utf8").replace(`{"format":1,`, `{"format":2,`)
     const read = readDiagramFile(text)
     expect(read.ok).toBe(false)
-    expect(!read.ok && read.reason).toContain("update で作り直す")
+    expect(!read.ok && read.reason).toContain("regenerate it with robustive update")
     expect(readDiagramFile("<svg/>").ok).toBe(false)
   })
 })
@@ -429,7 +429,7 @@ describe("線の文字の位置（t）と、名前の側を動かす（T-4.7）"
     // アクターは図の左の端にあるので、左に出すと、はみ出す
     expect(at[0]).toBe(0)
     const left = canSetNameSide(model, actor.id, "left")
-    expect(!left.ok && left.reason).toBe("図の左か上にはみ出す")
+    expect(!left.ok && left.reason).toBe("sticks out to the left or top of the diagram")
     expect(setNameSide(model, actor.id, "left").ok).toBe(false)
     // 掴んで放す操作も、断る
     const state = startNameDrag(model, actor.id)!
@@ -443,7 +443,7 @@ describe("線の文字の位置（t）と、名前の側を動かす（T-4.7）"
       for (const node of m.diagram.nodes) {
         for (const side of ["above", "right", "left"] as const) {
           const check = canSetNameSide(m, node.id, side)
-          if (check.ok || check.reason !== "ほかのものと重なる") continue
+          if (check.ok || check.reason !== "overlaps something else") continue
           refused++
           expect(setNameSide(m, node.id, side).ok).toBe(false)
         }

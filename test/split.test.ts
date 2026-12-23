@@ -104,7 +104,7 @@ describe("planDiagrams（図を、操作ごとに分ける。SPEC 5.1 節）", (
       "control:alternatives/システムは迷子"
     ])
     expect(warnings).toContain(
-      `どの始まりからも着けないシーン（alternatives/システムは迷子）を、subscribe.${UNCONNECTED}.robustive.svg にまとめた`
+      `scenes not reachable from any start (alternatives/システムは迷子) were put together in subscribe.${UNCONNECTED}.robustive.svg`
     )
   })
 
@@ -134,7 +134,7 @@ describe("planDiagrams（図を、操作ごとに分ける。SPEC 5.1 節）", (
     const r = planDiagrams(usecase, { ...FACTS, transitions: [], triggers: [] })
     expect(r.parts).toHaveLength(1)
     expect(r.warnings).toEqual([
-      "basics/システムは確かめる から、条件の無い線が 2 本出る（control:goals/出した、control:goals/残した）"
+      "2 edges with no condition leave basics/システムは確かめる (control:goals/出した, control:goals/残した)"
     ])
   })
 
@@ -187,7 +187,7 @@ describe("分けた図の visualize と check（見本のアプリ）", () => {
     expect(c.stdout).toContain("placeOrder\n        [unchanged]\n")
     const g = capture(["update", ...args])
     expect(g.code).toBe(0)
-    expect(g.stdout).toContain(`消した: ${stale}\n`)
+    expect(g.stdout).toContain(`[delete]: ${stale}\n`)
     expect(readdirSync(out)).not.toContain("placeOrder.robustive.svg")
     expect(readdirSync(out)).toContain("placeOrder.ユーザは注文ボタンを押す.robustive.svg")
   })
@@ -205,7 +205,7 @@ describe("分けた図の visualize と check（見本のアプリ）", () => {
     expect(wrong.stdout).toBe(missing.stdout)
     const g = capture(["update", ...args])
     expect(g.stderr).toContain(
-      `知らせ: ${second}: 図の始まりが違うので、位置を引き継がずに置き直した`
+      `[INFO]: ${second}: the diagram start differs, so it was laid out again without keeping positions`
     )
     expect(capture(["check", ...args]).code).toBe(0)
   })

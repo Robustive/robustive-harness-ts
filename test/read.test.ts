@@ -177,7 +177,7 @@ export const OrderScenes = {
       "goals/システムは出す"
     ])
     expect(warnings).toEqual([
-      "OrderScenes.alternatives: コースの値が、物の文字でも empty でもない。シーンの無いコースとして読む"
+      "OrderScenes.alternatives: the course value is neither an object literal nor empty; read as a course with no scenes"
     ])
   })
 
@@ -231,9 +231,9 @@ export const OrderScenes = {
       ["システムは出す", []]
     ])
     expect(warnings).toEqual([
-      "OrderScenes.basics.ユーザは押す: シーンの値が、withValues<T>() でも empty でもない。引数の無いシーンとして読む",
-      "OrderScenes.basics.システムは確かめる: シーンの値が、withValues<T>() でも empty でもない。引数の無いシーンとして読む",
-      "OrderScenes.basics.システムは数える: シーンの値が、withValues<T>() でも empty でもない。引数の無いシーンとして読む"
+      "OrderScenes.basics.ユーザは押す: the scene value is neither withValues<T>() nor empty; read as a scene with no arguments",
+      "OrderScenes.basics.システムは確かめる: the scene value is neither withValues<T>() nor empty; read as a scene with no arguments",
+      "OrderScenes.basics.システムは数える: the scene value is neither withValues<T>() nor empty; read as a scene with no arguments"
     ])
   })
 
@@ -313,7 +313,7 @@ export type CartScenes = { basics: { ユーザは入れる: {} }; alternatives: 
     expect(r.usecases.map((u) => u.typeName)).toEqual(["OrderScenes"])
     expect(r.typeForms).toEqual(["CartScenes"])
     expect(r.warnings).toHaveLength(1)
-    expect(r.warnings[0]).toContain("CartScenes: 型で書く形の定義")
-    expect(r.warnings[0]).toContain("Robustive-ts 1.3.0 から")
+    expect(r.warnings[0]).toContain("CartScenes: definitions in the type form")
+    expect(r.warnings[0]).toContain("from Robustive-ts 1.3.0")
   })
 })

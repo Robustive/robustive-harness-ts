@@ -129,7 +129,7 @@ describe("visualize と update のコマンド", () => {
     // なので、一覧に無い主語の警告は出ない。goals の主語は、システムの側なので、goals の主語の警告も出ない
     // （SPEC 4.10 節）
     expect(stderr.join("")).toBe(
-      "入る線の無いシーン（1）:\n  placeOrder: alternatives/システムは注文の控えを送り直す — placeOrder.robustive.svg\n"
+      "scenes with no incoming edge (1):\n  placeOrder: alternatives/システムは注文の控えを送り直す — placeOrder.robustive.svg\n"
     )
   })
 
@@ -151,8 +151,8 @@ describe("visualize と update のコマンド", () => {
     ).toBe(0)
     // 図ごとの警告（線が名前の上を通る、など）のあとに、一覧
     const lines = stderr.join("").split("\n")
-    expect(lines.slice(lines.findIndex((l) => !l.startsWith("警告: ")))).toEqual([
-      "入る線の無いシーン（1）:",
+    expect(lines.slice(lines.findIndex((l) => !l.startsWith("[WARN]: ")))).toEqual([
+      "scenes with no incoming edge (1):",
       "  placeOrder: alternatives/システムは注文の控えを送り直す — placeOrder.robustive.svg",
       ""
     ])
@@ -166,7 +166,7 @@ describe("visualize と update のコマンド", () => {
     expect(run(["update", ...args], io)).toBe(0)
     expect(run(["check", ...args], io)).toBe(0)
     // 図ごとの警告のほかに、何も出さない
-    expect(stderr.filter((t) => !t.startsWith("警告: "))).toEqual([])
+    expect(stderr.filter((t) => !t.startsWith("[WARN]: "))).toEqual([])
   })
 })
 
@@ -200,11 +200,11 @@ describe("見本のアプリの図（コードから読む。文の見本と、1
     // 引数で流すと、主語の一覧に足せないので、一覧に無い主語の警告が出る（設定で流すと、出ない。test/config.test.ts）
     const restock = join(app, "src/domain/usecases/shop/restock.ts")
     const unlisted = (scene: string, subject: string): string =>
-      `警告: ${restock}: RestockScenes: ${scene}: 主語「${subject}」が、一覧に無い。設定の subjects に足す\n`
+      `[WARN]: ${restock}: RestockScenes: ${scene}: the subject "${subject}" is not in the list; add it to subjects in the config\n`
     expect(stderr.join("")).toBe(
       unlisted("alternatives/エージェントは在庫の数を直す", "エージェント") +
         unlisted("alternatives/倉庫係は在庫を数え直す", "倉庫係") +
-        "呼び出し箇所の無い操作（1）:\n  placeOrder: alternatives/ユーザは注文を取り消す — placeOrder.ユーザは注文を取り消す.robustive.svg\n"
+        "operations with no call site (1):\n  placeOrder: alternatives/ユーザは注文を取り消す — placeOrder.ユーザは注文を取り消す.robustive.svg\n"
     )
     expect(code).toBe(0)
     const expected = readdirSync(join(app, "diagrams")).sort()
@@ -279,7 +279,7 @@ describe("バックエンドが Java の見本のアプリの図（examples/app-
     })
     expect(code).toBe(0)
     // 読めなかった式は無い（書き入れた振る舞いは、決まりのとおり）
-    expect(stderr.join("")).not.toContain("読めなかった、シーンを作る式")
+    expect(stderr.join("")).not.toContain("unread scene expressions")
     const expected = filesOf(join(java, "diagrams"))
     const made = filesOf(join(app, "diagrams"))
     expect([...made.keys()].sort()).toEqual([...expected.keys()].sort())

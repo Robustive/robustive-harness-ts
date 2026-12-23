@@ -162,13 +162,13 @@ describe("いくつものシーンの名前を、まとめて変える（SPEC 6.
 
     writeFileSync(a.file, memo("システムはいま"), "utf8")
     const c = cli(["check", ...a.args])
-    expect(c.stderr).not.toContain("名前の変更と見た")
+    expect(c.stderr).not.toContain("treated as a rename")
     const u = cli(["update", ...a.args])
     expect(u.code).toBe(0)
     expect(positions(save)).toEqual(before.save)
     expect(positions(draft)).toEqual(before.draft)
     // 当てたことを、図ごとに、新しい id の順で言う
-    const lines = u.stderr.split("\n").filter((l) => l.startsWith("名前の変更と見た"))
+    const lines = u.stderr.split("\n").filter((l) => l.startsWith("[INFO]: treated as a rename"))
     expect(lines).toEqual([
       ...[
         "boundary:goals/システムは保存したことを知らせる",
@@ -179,20 +179,20 @@ describe("いくつものシーンの名前を、まとめて変える（SPEC 6.
         "control:goals/システムは保存したことを知らせる",
         "control:goals/システムは入力を待つ",
         "entity:メモ@basics/題がある場合_システムはメモを保存する"
-      ].map((id) => `名前の変更と見た: ${save}: ${id} → ${NOW(id)}`),
+      ].map((id) => `[INFO]: treated as a rename: ${save}: ${id} → ${NOW(id)}`),
       ...[
         "boundary:goals/システムは捨てたことを知らせる",
         "control:alternatives/システムは下書きを消す",
         "control:goals/システムは捨てたことを知らせる",
         "entity:メモ@alternatives/システムは下書きを消す"
-      ].map((id) => `名前の変更と見た: ${draft}: ${id} → ${NOW(id)}`)
+      ].map((id) => `[INFO]: treated as a rename: ${draft}: ${id} → ${NOW(id)}`)
     ])
     expect(cli(["check", ...a.args]).code).toBe(0)
 
     // もう 1 度流しても、何も当てず、1 バイトも違わない
     const text = readFileSync(save, "utf8")
     const again = cli(["update", ...a.args])
-    expect(again.stderr).not.toContain("名前の変更と見た")
+    expect(again.stderr).not.toContain("treated as a rename")
     expect(readFileSync(save, "utf8")).toBe(text)
   })
 
@@ -202,7 +202,7 @@ describe("いくつものシーンの名前を、まとめて変える（SPEC 6.
     const save = join(a.out, SAVE_FILE)
     const text = readFileSync(save, "utf8")
     const same = cli(["update", ...a.args])
-    expect(same.stderr).not.toContain("名前の変更と見た")
+    expect(same.stderr).not.toContain("treated as a rename")
     expect(readFileSync(save, "utf8")).toBe(text)
     writeFileSync(
       a.file,
@@ -214,7 +214,7 @@ describe("いくつものシーンの名前を、まとめて変える（SPEC 6.
     )
     const u = cli(["update", ...a.args])
     expect(u.stderr).toContain(
-      `名前の変更と見た: ${save}: control:basics/題がある場合_システムはメモを保存する → control:basics/題がある場合_システムはメモを書き込む\n`
+      `[INFO]: treated as a rename: ${save}: control:basics/題がある場合_システムはメモを保存する → control:basics/題がある場合_システムはメモを書き込む\n`
     )
   })
 
@@ -231,17 +231,17 @@ describe("いくつものシーンの名前を、まとめて変える（SPEC 6.
 
     writeFileSync(a.file, memo("システムはいま", "ユーザは下書きを破棄する"), "utf8")
     writeFileSync(join(a.src, "Memo.tsx"), screen("ユーザは下書きを破棄する"), "utf8")
-    expect(cli(["check", ...a.args]).stderr).not.toContain("名前の変更と見た")
+    expect(cli(["check", ...a.args]).stderr).not.toContain("treated as a rename")
     const u = cli(["update", ...a.args])
     expect(u.code).toBe(0)
     const renamed = join(a.out, "memo.ユーザは下書きを破棄する.robustive.svg")
     expect(existsSync(draft)).toBe(false)
-    expect(u.stdout).toContain(`消した: ${draft}\n`)
+    expect(u.stdout).toContain(`[delete]: ${draft}\n`)
     expect(positions(renamed)).toEqual(before)
     const lines = u.stderr.split("\n").filter((l) => l.includes(renamed))
-    expect(lines[0]).toBe(`名前の変更と見た: ${draft} → ${renamed}`)
+    expect(lines[0]).toBe(`[INFO]: treated as a rename: ${draft} → ${renamed}`)
     expect(lines).toContain(
-      `名前の変更と見た: ${renamed}: control:alternatives/システムは下書きを消す → control:alternatives/システムはいま下書きを消す`
+      `[INFO]: treated as a rename: ${renamed}: control:alternatives/システムは下書きを消す → control:alternatives/システムはいま下書きを消す`
     )
     expect(cli(["check", ...a.args]).code).toBe(0)
   })
@@ -258,10 +258,12 @@ describe("いくつものシーンの名前を、まとめて変える（SPEC 6.
     try {
       const u = cli(["update", ...a.args])
       expect(u.code).toBe(1)
-      expect(u.stderr).toContain(`名前の変更と見た: ${draft} → ${renamed}\n`)
-      expect(u.stderr).toContain(`誤り: ${renamed}: 作り直した図に、重なりが残るので、書かなかった`)
+      expect(u.stderr).toContain(`[INFO]: treated as a rename: ${draft} → ${renamed}\n`)
+      expect(u.stderr).toContain(
+        `[ERROR]: ${renamed}: the regenerated diagram still has overlaps, so it was not written`
+      )
       expect(existsSync(renamed)).toBe(false)
-      expect(u.stdout).not.toContain(`消した: ${draft}`)
+      expect(u.stdout).not.toContain(`[delete]: ${draft}`)
       expect(readFileSync(draft, "utf8")).toBe(text)
     } finally {
       forced.overlapStart = null
@@ -269,7 +271,7 @@ describe("いくつものシーンの名前を、まとめて変える（SPEC 6.
     // 書ければ、前の図を消す
     const w = cli(["update", ...a.args])
     expect(w.code).toBe(0)
-    expect(w.stdout).toContain(`消した: ${draft}\n`)
+    expect(w.stdout).toContain(`[delete]: ${draft}\n`)
     expect(existsSync(renamed)).toBe(true)
   })
 
@@ -284,7 +286,7 @@ describe("いくつものシーンの名前を、まとめて変える（SPEC 6.
     writeFileSync(join(a.src, "Memo.tsx"), screen(...names), "utf8")
     const u = cli(["update", ...a.args])
     expect(u.code).toBe(0)
-    expect(u.stderr).not.toContain("名前の変更と見た")
+    expect(u.stderr).not.toContain("treated as a rename")
     // 置き直した結果と同じ
     const files = [`memo.${names[0]}.robustive.svg`, `memo.${names[1]}.robustive.svg`]
     const made = files.map((f) => readFileSync(join(a.out, f), "utf8"))

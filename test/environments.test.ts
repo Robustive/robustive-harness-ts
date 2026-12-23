@@ -145,7 +145,7 @@ const DEFAULT_ENVS = `{
 function boundaryNames(app: string, svg: string): string[] {
   const r = ioOf(app)
   expect(run(["show", join(app, svg)], r.io)).toBe(0)
-  return [...r.out().matchAll(/'boundary:[^']*'\s+バウンダリ\s+\S+\s+\S+\s+「([^」]*)」/g)].map(
+  return [...r.out().matchAll(/'boundary:[^']*'\s+boundary\s+\S+\s+\S+\s+"([^"]*)"/g)].map(
     (m) => m[1] ?? ""
   )
 }
@@ -153,24 +153,30 @@ function boundaryNames(app: string, svg: string): string[] {
 describe("environment の設定を読む（SPEC 8.2.1 節）", () => {
   it("名前の形、空、知らない欄、頭だけの欄、型の違う値、exclude の形と重なりは、どれかを言って、使い方の誤り（2）", () => {
     const cases: [string, string][] = [
-      [`{}`, "environments が空"],
-      [`[]`, "environments は"],
-      [`{ Web: {} }`, "environment の名前 Web が、形に合わない"],
-      [`{ "1web": {} }`, "environment の名前 1web が、形に合わない"],
-      [`{ web_app: {} }`, "environment の名前 web_app が、形に合わない"],
-      [`{ web: 1 }`, "environments.web は"],
-      [`{ web: { foo: 1 } }`, "知らない欄: environments.web.foo"],
-      [`{ web: { out: "x" } }`, "environments.web.out は、environment に書けない"],
-      [`{ web: { project: "x" } }`, "environments.web.project は、environment に書けない"],
-      [`{ web: { source: "src/web" } }`, "environments.web.source は"],
-      [`{ web: { views: "" } }`, "environments.web.views は"],
-      [`{ web: { entries: [{ boundary: "MCP" }] } }`, "必須の欄 environments.web.entries[0].actor"],
-      [`{ web: { exclude: "account" } }`, "environments.web.exclude は"],
-      [`{ web: { exclude: ["a/b/c"] } }`, "environments.web.exclude の a/b/c が、形に合わない"],
-      [`{ web: { exclude: ["/a"] } }`, "environments.web.exclude の /a が、形に合わない"],
+      [`{}`, "environments is empty"],
+      [`[]`, "environments must be"],
+      [`{ Web: {} }`, "the environment name Web does not match the form"],
+      [`{ "1web": {} }`, "the environment name 1web does not match the form"],
+      [`{ web_app: {} }`, "the environment name web_app does not match the form"],
+      [`{ web: 1 }`, "environments.web must be"],
+      [`{ web: { foo: 1 } }`, "unknown field: environments.web.foo"],
+      [`{ web: { out: "x" } }`, "environments.web.out cannot be written in an environment"],
+      [`{ web: { project: "x" } }`, "environments.web.project cannot be written in an environment"],
+      [`{ web: { source: "src/web" } }`, "environments.web.source must be"],
+      [`{ web: { views: "" } }`, "environments.web.views must be"],
+      [
+        `{ web: { entries: [{ boundary: "MCP" }] } }`,
+        "missing required field environments.web.entries[0].actor"
+      ],
+      [`{ web: { exclude: "account" } }`, "environments.web.exclude must be"],
+      [
+        `{ web: { exclude: ["a/b/c"] } }`,
+        "environments.web.exclude: a/b/c does not match the form"
+      ],
+      [`{ web: { exclude: ["/a"] } }`, "environments.web.exclude: /a does not match the form"],
       [
         `{ web: { exclude: ["account", "account"] } }`,
-        "environments.web.exclude に、account が 2 度ある"
+        "environments.web.exclude: account appears twice"
       ]
     ]
     for (const [envs, message] of cases) {
@@ -184,18 +190,21 @@ describe("environment の設定を読む（SPEC 8.2.1 節）", () => {
 
   it("exclude が定義に無い名前と、全部を外すことは、定義のファイルを探したあとで、使い方の誤り（2）", () => {
     const cases: [string, string][] = [
-      [`{ web: { exclude: ["shop"] } }`, "environments.web.exclude の shop は、定義に無い"],
+      [
+        `{ web: { exclude: ["shop"] } }`,
+        "environments.web.exclude: shop is not in the definitions (no such domain or use case)"
+      ],
       [
         `{ web: { exclude: ["account/nope"] } }`,
-        "environments.web.exclude の account/nope は、定義に無い"
+        "environments.web.exclude: account/nope is not in the definitions (no such use case)"
       ],
       [
         `{ web: { exclude: ["shop/signIn"] } }`,
-        "environments.web.exclude の shop/signIn は、定義に無い"
+        "environments.web.exclude: shop/signIn is not in the definitions (no such use case)"
       ],
       [
         `{ web: {}, mobile: { exclude: ["account", "messaging"] } }`,
-        "environments.mobile.exclude が、全部のユースケースを外している"
+        "environments.mobile.exclude excludes every use case"
       ]
     ]
     for (const [envs, message] of cases) {
@@ -290,9 +299,9 @@ describe("environment ごとに、図を作る（SPEC 8.2.1 節）", () => {
         `        [gen]: ${created("web", "messaging", "send")}`,
         "",
         "[gen] 2, [exists] 0",
-        `作った: ${join(d, "web", "account", "README.md")}`,
-        `作った: ${join(d, "web", "messaging", "README.md")}`,
-        `作った: ${join(d, "web", "README.md")}`,
+        `[gen]: ${join(d, "web", "account", "README.md")}`,
+        `[gen]: ${join(d, "web", "messaging", "README.md")}`,
+        `[gen]: ${join(d, "web", "README.md")}`,
         "",
         "# environment: mobile",
         "",
@@ -303,9 +312,9 @@ describe("environment ごとに、図を作る（SPEC 8.2.1 節）", () => {
         `        [gen]: ${created("mobile", "account", "signIn")}`,
         "",
         "[gen] 2, [exists] 0",
-        `作った: ${join(d, "mobile", "account", "README.md")}`,
-        `作った: ${join(d, "mobile", "README.md")}`,
-        `作った: ${join(d, "README.md")}`,
+        `[gen]: ${join(d, "mobile", "account", "README.md")}`,
+        `[gen]: ${join(d, "mobile", "README.md")}`,
+        `[gen]: ${join(d, "README.md")}`,
         ""
       ].join("\n")
     )
@@ -348,7 +357,7 @@ describe("environment ごとに、図を作る（SPEC 8.2.1 節）", () => {
     const again = ioOf(app)
     expect(run(["update"], again.io)).toBe(0)
     expect(filesOf(join(app, "diagrams"))).toEqual(before)
-    expect(again.out()).not.toContain("作った:")
+    expect(again.out()).not.toContain("[gen]:")
     expect(run(["check", "--strict"], ioOf(app).io)).toBe(0)
   })
 
@@ -382,7 +391,7 @@ describe("environment ごとに、図を作る（SPEC 8.2.1 節）", () => {
     const r = ioOf(app)
     expect(run(["visualize"], r.io)).toBe(0)
     // web は、Screens を探す（無いので、ファイルの名前）
-    expect(r.err()).toContain("画面の一覧「Screens」が、--source の中に見つからない")
+    expect(r.err()).toContain('the screen list "Screens" is not found in --source')
     expect(boundaryNames(app, "diagrams/web/account/signIn.robustive.svg")).toContain("SignIn")
     // mobile は、入口を足す
     expect(boundaryNames(app, "diagrams/mobile/account/signIn.robustive.svg")).toContain("MCP")
@@ -404,21 +413,21 @@ describe("environment ごとに、図を作る（SPEC 8.2.1 節）", () => {
     expect(eq.out()).toContain("# environment: mobile\n\n")
     const unknown = ioOf(app)
     expect(run(["check", "--env", "tv"], unknown.io)).toBe(2)
-    expect(unknown.err()).toContain("--env の tv は")
+    expect(unknown.err()).toContain("tv in --env is not among the environments")
     const twice = ioOf(app)
     expect(run(["check", "--env", "web", "--env", "mobile"], twice.io)).toBe(2)
-    expect(twice.err()).toContain("--env が 2 つある")
+    expect(twice.err()).toContain("--env given twice")
     // environments の無い設定
     const plain = freshDir()
     write(join(plain, "uc", "a.ts"), scenesOf("A"))
     write(join(plain, "robustive.config.ts"), `export default { usecases: "uc", out: "out" }\n`)
     const none = ioOf(plain)
     expect(run(["visualize", "--env", "web"], none.io)).toBe(2)
-    expect(none.err()).toContain("environments が無いので、--env は渡せない")
+    expect(none.err()).toContain("has no environments, so --env cannot be passed")
     // 設定のファイルが無い
     const args = ioOf(freshDir())
     expect(run(["visualize", join(plain, "uc", "a.ts"), "--env", "web"], args.io)).toBe(2)
-    expect(args.err()).toContain("--env は、設定のファイルの environments と一緒に使う")
+    expect(args.err()).toContain("--env goes with environments in a config file")
   })
 
   it("Scenes のファイルを渡せば、そのユースケースを、外していない environment の全部で流す", () => {
@@ -441,7 +450,7 @@ describe("environment ごとに、図を作る（SPEC 8.2.1 節）", () => {
     // 外した environment だけを --env で選ぶ
     const excluded = ioOf(app)
     expect(run(["check", google, "--env", "web"], excluded.io)).toBe(2)
-    expect(excluded.err()).toContain("environment web の exclude で外してある")
+    expect(excluded.err()).toContain("excluded by exclude in environment web")
   })
 })
 
@@ -490,7 +499,7 @@ describe("check と update（SPEC 8.2.1 節）", () => {
       u.out().startsWith("# environment: web\n\naccount\n  └─ signIn\n        [regressed]: ")
     ).toBe(true)
     expect(u.out()).toContain("\n\n# environment: mobile\n\n")
-    expect(u.err()).toContain("regressed のシナリオは、書き換えなかった: signIn")
+    expect(u.err()).toContain("regressed scenarios were not written: signIn")
     // 元に戻すと 0
     writeScreens(app, "web", "Webのサインイン", `${SIGN_IN}\n${SEND}`)
     expect(run(["check", "--strict"], ioOf(app).io)).toBe(0)
@@ -498,15 +507,19 @@ describe("check と update（SPEC 8.2.1 節）", () => {
     rmSync(join(app, "diagrams", "README.md"))
     const missing = ioOf(app)
     expect(run(["check"], missing.io)).toBe(0)
-    expect(missing.err()).toContain("まとめの目次が無い")
+    expect(missing.err()).toContain("no environments table of contents")
     const strict = ioOf(app)
     expect(run(["check", "--strict"], strict.io)).toBe(1)
-    expect(strict.err()).toContain("誤り: --strict: 目次が、今の図と違う（か、無い）")
+    expect(strict.err()).toContain(
+      "[ERROR]: --strict: the table of contents differs from the current diagrams (or is missing)"
+    )
     // 違う（environments を入れ替えた古い目次）
     writeFileSync(join(app, "diagrams", "README.md"), buildEnvironmentsToc(["mobile", "web"]))
     const differs = ioOf(app)
     expect(run(["check"], differs.io)).toBe(0)
-    expect(differs.err()).toContain("まとめの目次が、設定の environments と違う")
+    expect(differs.err()).toContain(
+      "the environments table of contents differs from the environments in the config"
+    )
     // update が直す
     expect(run(["update"], ioOf(app).io)).toBe(0)
     expect(run(["check", "--strict"], ioOf(app).io)).toBe(0)
@@ -514,7 +527,9 @@ describe("check と update（SPEC 8.2.1 節）", () => {
     writeFileSync(join(app, "diagrams", "README.md"), "# 手で書いた\n")
     const human = ioOf(app)
     expect(run(["update"], human.io)).toBe(0)
-    expect(human.err()).toContain("目次の印の無い README.md があるので、まとめの目次を書かない")
+    expect(human.err()).toContain(
+      "a README.md without the table of contents mark exists, so the environments table of contents is not written"
+    )
     expect(readFileSync(join(app, "diagrams", "README.md"), "utf8")).toBe("# 手で書いた\n")
     expect(run(["check", "--strict"], ioOf(app).io)).toBe(0)
   })
@@ -559,15 +574,13 @@ describe("check と update（SPEC 8.2.1 節）", () => {
     expect(run(["visualize"], ioOf(app).io)).toBe(0)
     const missing = ioOf(app)
     expect(run(["check"], missing.io)).toBe(1)
-    expect(missing.err().match(/規約の写しが無い/g)?.length).toBe(1)
+    expect(missing.err().match(/no rules copy/g)?.length).toBe(1)
     expect(run(["rules", "sync"], ioOf(app).io)).toBe(0)
     const r = ioOf(app)
     expect(run(["check"], r.io)).toBe(0)
-    expect(r.out().match(/合っている: /g)?.length).toBe(1)
+    expect(r.out().match(/\[ok\]: /g)?.length).toBe(1)
     // 規約の行は、終わりの environment の出力のあと
-    expect(r.out().indexOf("合っている: ")).toBeGreaterThan(
-      r.out().indexOf("# environment: mobile")
-    )
+    expect(r.out().indexOf("[ok]: ")).toBeGreaterThan(r.out().indexOf("# environment: mobile"))
   })
 })
 
@@ -603,7 +616,7 @@ describe("scaffold と rules は、environment を見ない（SPEC 8.2.1 節）"
     ]) {
       const r = ioOf(withEnvs)
       expect(run(argv, r.io), argv.join(" ")).toBe(2)
-      expect(r.err()).toContain("environment を見ないので、--env は渡せない")
+      expect(r.err()).toContain("does not look at environments, so --env cannot be passed")
     }
   })
 })

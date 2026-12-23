@@ -18,7 +18,7 @@ export type HelloScenes = typeof HelloScenes
 `
 
 const MESSAGE =
-  "static authorizations が無い（だれが始められるかを、Scenario のクラスに書く。Robustive-ts 1.5.0）"
+  "no static authorizations (write who can start it on the Scenario class; Robustive-ts 1.5.0)"
 
 /** 定義のファイルの、誤りの文（parseScenesSource で読んで、authorizationErrors に渡す） */
 const errorsOf = (text: string): string[] =>
@@ -112,7 +112,8 @@ const classOf = (member: string) => {
   return { c, usecase }
 }
 
-const UNREADABLE = "HelloScenario: static authorizations を読めない（物の書き方で、じかに書く）"
+const UNREADABLE =
+  "HelloScenario: cannot read static authorizations (write them directly as an object literal)"
 
 describe("static authorizations の中身を読む（SPEC 4.12 節）", () => {
   it('物の書き方: 種別の鍵（識別子か文字）ごとに、basics と alternatives の並び（文字、X.名前、X["名前"]）を読む', () => {
@@ -192,8 +193,9 @@ describe("命令（visualize、update、check、scaffold）", () => {
   static readonly scenes = HelloScenes
 }
 `
-  const FAILED = "誤り: static authorizations の無い Scenario（1）がある（上の警告）\n"
-  const NEXT_FAILED = "誤り: 定義の @next の誤り（1）がある（上の警告）\n"
+  const FAILED =
+    "[ERROR]: some Scenario classes have no static authorizations (1; see the warnings above)\n"
+  const NEXT_FAILED = "[ERROR]: the definitions have @next errors (1; see the warnings above)\n"
 
   function ioOf() {
     const stdout: string[] = []
@@ -215,7 +217,7 @@ describe("命令（visualize、update、check、scaffold）", () => {
     const scenes = join(d, "hello.ts")
     writeFileSync(scenes, MISSING)
     const args = [scenes, "--out", join(d, "diagrams")]
-    const warning = `警告: ${scenes}: HelloScenario: ${MESSAGE}\n`
+    const warning = `[WARN]: ${scenes}: HelloScenario: ${MESSAGE}\n`
 
     const v = ioOf()
     expect(run(["visualize", ...args], v.io)).toBe(0)
@@ -267,7 +269,7 @@ describe("命令（visualize、update、check、scaffold）", () => {
       )
     )
     const args = [scenes, "--out", join(d, "diagrams")]
-    const warning = `警告: ${scenes}: ${UNREADABLE}\n`
+    const warning = `[WARN]: ${scenes}: ${UNREADABLE}\n`
     for (const command of ["visualize", "update", "check"]) {
       const r = ioOf()
       expect(run([command, ...args], r.io), command).toBe(0)
@@ -308,7 +310,7 @@ describe("命令（visualize、update、check、scaffold）", () => {
       `export default { usecases: "uc", out: "diagrams", environments: { web: {}, mobile: {} } }\n`
     )
     const shown = join(relative(process.cwd(), d), "uc", "shop", "hello.ts")
-    const warning = `警告: ${shown}: HelloScenario: ${MESSAGE}\n`
+    const warning = `[WARN]: ${shown}: HelloScenario: ${MESSAGE}\n`
     for (const command of ["visualize", "update", "check", "scaffold"]) {
       const r = ioOf()
       expect(run([command, "--config", config], r.io), command).toBe(command === "check" ? 1 : 0)
@@ -333,7 +335,7 @@ describe("命令（visualize、update、check、scaffold）", () => {
       `export default { usecases: "uc", out: "diagrams", environments: { web: {}, mobile: {} } }\n`
     )
     const shown = join(relative(process.cwd(), d), "uc", "shop", "hello.ts")
-    const warning = `警告: ${shown}: ${UNREADABLE}\n`
+    const warning = `[WARN]: ${shown}: ${UNREADABLE}\n`
     for (const command of ["visualize", "update", "check", "scaffold"]) {
       const r = ioOf()
       expect(run([command, "--config", config], r.io), command).toBe(0)

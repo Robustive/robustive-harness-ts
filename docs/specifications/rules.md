@@ -47,8 +47,8 @@ paths:
 ## 3. 作りで決めた細かい所（案）
 
 - 言う文:
-  - 標準出力: `作った:`、`変わっていない:`、`合っている:`。
-  - 標準エラー: `誤り: <道>: 規約の写しが無い`／`…が、今の規約の文と違う` と `直し方: robustive rules sync を流す`。
+  - 標準出力: `[gen]:`、`[exists]:`、`[ok]:`。
+  - 標準エラー: `[ERROR]: <道>: no rules copy`／`[ERROR]: <道>: the rules copy differs from the current rules text` と `[HINT]: run robustive rules sync`。
 - `paths.typescript` が空の並びなら、渡さないのと同じ。
 - `rules` の後が `sync` でも `check` でもなければ、使い方の誤り（2）。
 - `rules sync`／`rules check` でも、設定のファイルの全部を確かめる（`usecases` や `out` の欠けた設定は 2）。

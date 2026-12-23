@@ -171,7 +171,7 @@ export function scenesByKey(usecase: UsecaseDef): Map<string, SceneDef> {
 }
 
 /** 同じ名前のシーンの、定義の誤りの文の頭（check が、@next の誤りと分けて数える） */
-export const TWIN_SCENE_MARK = "同じ名前のシーンが、"
+export const TWIN_SCENE_MARK = "a scene with the same name is also in "
 
 /**
  * 定義の `@next` を読む（SPEC 4.7 節）。元のシーンごとの行き先（見つかったもの。書いた順）と、定義の誤り（シーンの順）。
@@ -193,24 +193,24 @@ function readNexts(
     )
     if (earlier !== undefined) {
       errors.push(
-        `${sceneLabel(scene)}: ${TWIN_SCENE_MARK}${earlier} にもある（シーンの名前は、シナリオ全体で 1 つ。処理が違うなら、名前を書き分ける）`
+        `${sceneLabel(scene)}: ${TWIN_SCENE_MARK}${earlier} (a scene name is unique across the scenario; if the processing differs, give them different names)`
       )
     }
     for (const key of scene.from ?? []) {
       errors.push(
-        `${sceneLabel(scene)}: @from は、やめた（元のシーン「${key}」に、@next ${scene.key} と書く）`
+        `${sceneLabel(scene)}: @from is no longer supported (write @next ${scene.key} on the source scene "${key}")`
       )
     }
     if (scene.next.length === 0) continue
     if (scene.course === "goals") {
-      errors.push(`${sceneLabel(scene)}: goals のシーンに、@next は書けない`)
+      errors.push(`${sceneLabel(scene)}: @next cannot be written on a goals scene`)
       continue
     }
     const found: SceneDef[] = []
     for (const key of scene.next) {
       const dst = byKey.get(key)
       if (dst) found.push(dst)
-      else errors.push(`${sceneLabel(scene)}: @next のシーン「${key}」が見つからない`)
+      else errors.push(`${sceneLabel(scene)}: the @next scene "${key}" is not found`)
     }
     nexts.set(scene, found)
   }
@@ -234,7 +234,7 @@ export function authorizationErrors(usecase: UsecaseDef): string[] {
     .filter((c) => !c.authorizations)
     .map(
       (c) =>
-        `${c.name}: static authorizations が無い（だれが始められるかを、Scenario のクラスに書く。Robustive-ts 1.5.0）`
+        `${c.name}: no static authorizations (write who can start it on the Scenario class; Robustive-ts 1.5.0)`
     )
 }
 
@@ -245,7 +245,10 @@ export function authorizationErrors(usecase: UsecaseDef): string[] {
 export function authorizationWarnings(usecase: UsecaseDef): string[] {
   return (usecase.scenarioClasses ?? [])
     .filter((c) => c.unreadable === true)
-    .map((c) => `${c.name}: static authorizations を読めない（物の書き方で、じかに書く）`)
+    .map(
+      (c) =>
+        `${c.name}: cannot read static authorizations (write them directly as an object literal)`
+    )
 }
 
 /** `static authorizations` の鍵から作るアクターの、名前のつなぎ（SPEC 4.12.1 節） */
@@ -316,7 +319,7 @@ export function unstartableErrors(usecase: UsecaseDef, facts: UsecaseFacts): str
     .filter((scene) => !isUncalledOperation(scene, facts))
     .map(
       (scene) =>
-        `${sceneLabel(scene)}: アクターが始めるシーンなのに、static authorizations の、どの並びにも無い（だれも始められない）`
+        `${sceneLabel(scene)}: an actor starts this scene, but it is in no list of static authorizations (nobody can start it)`
     )
 }
 
@@ -329,7 +332,7 @@ export function unstartableWarnings(usecase: UsecaseDef, facts: UsecaseFacts): s
     .filter((scene) => isUncalledOperation(scene, facts))
     .map(
       (scene) =>
-        `${sceneLabel(scene)}: static authorizations の、どの並びにも無い（呼び出す所も無い。画面を作るときに、並びに足す）`
+        `${sceneLabel(scene)}: in no list of static authorizations (nothing calls it either; add it to a list when you build the screen)`
     )
 }
 
@@ -351,7 +354,7 @@ export function actorAnnotationWarnings(usecase: UsecaseDef): string[] {
     .filter((scene) => scene.actor !== null)
     .map(
       (scene) =>
-        `${sceneLabel(scene)}: @actor は、static authorizations のある定義では、使わない（アクターは、authorizations の鍵から作る）`
+        `${sceneLabel(scene)}: @actor is not used in a definition with static authorizations (actors come from the authorizations keys)`
     )
 }
 
@@ -621,7 +624,7 @@ export function buildDiagram(
       entryList.length === 0
     ) {
       warnings.push(
-        `${sceneLabel(scene)}: 主語（「ユーザは」、「システムは」のような、頭の「◯◯は」）が無いので、コントロールとして出す`
+        `${sceneLabel(scene)}: no subject (a leading "◯◯は" such as "ユーザは" or "システムは"), so it is shown as a control`
       )
     }
     const id = addNode("control", scene.key, shown, `${scene.course}/${scene.key}`)
@@ -669,7 +672,7 @@ export function buildDiagram(
   }
   const endsOf = (scene: SceneDef): SceneEnds => {
     const e = ends.get(scene)
-    if (!e) throw new Error(`内部の誤り: ${sceneLabel(scene)} の記号が無い`)
+    if (!e) throw new Error(`internal error: no symbol for ${sceneLabel(scene)}`)
     return e
   }
   const connect = (src: SceneDef, dst: SceneDef, label: string | null, basics: boolean) => {
@@ -721,7 +724,7 @@ export function buildDiagram(
         for (const id of endsOf(scene).entries) errorNodes.add(id)
       } else {
         warnings.push(
-          `${sceneLabel(scene)}: 入る線が（コードにも @next にも）無いので、線なしで置く`
+          `${sceneLabel(scene)}: no incoming edge (neither in the code nor by @next), so it is placed without edges`
         )
       }
     }
@@ -752,7 +755,7 @@ export function buildDiagram(
       const isControl = entry !== undefined && nodes.get(entry)?.kind === "control"
       if (!isControl) {
         warnings.push(
-          `${sceneLabel(scene)}: 引数「${ref.param}」の @entity は、コントロールでないシーンなので出さない`
+          `${sceneLabel(scene)}: @entity on the argument "${ref.param}" is not shown, because the scene is not a control`
         )
         continue
       }

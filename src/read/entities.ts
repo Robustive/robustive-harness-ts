@@ -36,7 +36,9 @@ export function readTypeEntities(
   const found = project.find(scenesFile)
   if (!found) {
     if (usecases.length > 0) {
-      warnings.push(`${scenesFile}: --project に含まれないので、型の宣言の @entity は読まない`)
+      warnings.push(
+        `${scenesFile}: not included in --project, so @entity on type declarations is not read`
+      )
     }
     return { entities, warnings }
   }

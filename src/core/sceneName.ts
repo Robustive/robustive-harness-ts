@@ -282,7 +282,7 @@ export function architectureErrors(usecase: UsecaseDef, architecture: Architectu
     const label = `${scene.course}/${scene.key}`
     if (architecture === "client-server" && scene.subject === "system") {
       errors.push(
-        `${label}: 主語「${written}」は、architecture が client-server のプロダクトでは、書けない（フロントエンドは…／バックエンドは… に直す）`
+        `${label}: the subject "${written}" cannot be used in a product whose architecture is client-server (change it to "フロントエンドは…" or "バックエンドは…")`
       )
     }
     if (
@@ -290,7 +290,7 @@ export function architectureErrors(usecase: UsecaseDef, architecture: Architectu
       (scene.subject === "frontend" || scene.subject === "backend")
     ) {
       errors.push(
-        `${label}: 主語「${written}」は、architecture が standalone のプロダクトでは、書けない（設定に architecture: "client-server" と書くか、システムは… に直す）`
+        `${label}: the subject "${written}" cannot be used in a product whose architecture is standalone (write architecture: "client-server" in the config, or change it to "システムは…")`
       )
     }
   }

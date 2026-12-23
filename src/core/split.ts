@@ -107,8 +107,10 @@ function controlWarnings(built: BuildResult): string[] {
   for (const from of [...groups.keys()].sort(compareStrings)) {
     const list = groups.get(from) ?? []
     if (kindOf.get(from) !== "control" || list.length < 2) continue
-    const to = list.map((g) => g.join(" と ")).join("、")
-    out.push(`${from.slice("control:".length)} から、条件の無い線が ${list.length} 本出る（${to}）`)
+    const to = list.map((g) => g.join(" and ")).join(", ")
+    out.push(
+      `${list.length} edges with no condition leave ${from.slice("control:".length)} (${to})`
+    )
   }
   return out
 }
@@ -232,7 +234,7 @@ export function planDiagrams(
   if (rest.size > 0) {
     const fileName = nameFor(UNCONNECTED)
     warnings.push(
-      `どの始まりからも着けないシーン（${[...rest].map(sceneLabel).join("、")}）を、${fileName} にまとめた`
+      `scenes not reachable from any start (${[...rest].map(sceneLabel).join(", ")}) were put together in ${fileName}`
     )
     const built = buildDiagram(usecase, facts, rest)
     for (const w of controlWarnings(built)) if (!warnings.includes(w)) warnings.push(w)

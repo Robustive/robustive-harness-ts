@@ -41,13 +41,13 @@ function rowKey(row: {
 }): string {
   const parts: string[] = [row.kind]
   if (row.kind === "edge") {
-    parts.push(`${row.from ?? "?"} から ${row.to ?? "?"}`)
-    if (row.basics === true) parts.push("基本コース")
+    parts.push(`from ${row.from ?? "?"} to ${row.to ?? "?"}`)
+    if (row.basics === true) parts.push("basic course")
     if (row.labels !== undefined && row.labels.length > 0)
-      parts.push(`文字: ${row.labels.join(" / ")}`)
+      parts.push(`label: ${row.labels.join(" / ")}`)
   } else if (row.kind !== "label") {
-    parts.push(`名前: ${row.label ?? "?"}`)
-    if (row.error === true) parts.push("誤り")
+    parts.push(`name: ${row.label ?? "?"}`)
+    if (row.error === true) parts.push("error")
     if (row.kind === "entity") parts.push(`for: ${(row.for ?? []).join(", ")}`)
   }
   return `${row.id} (${parts.join(", ")})`
@@ -77,7 +77,7 @@ function merged<T extends { readonly id: string; readonly from?: string; readonl
 }
 
 const pairs = (list: readonly (readonly [string, string])[], sep: string): string =>
-  list.map(([a, b]) => `${a} ${sep} ${b}`).join("、")
+  list.map(([a, b]) => `${a} ${sep} ${b}`).join(", ")
 
 /**
  * 今のファイルのデータの行（data）が、定義から作る図と合っているかを確かめる（SPEC 8 節の check）。
@@ -90,22 +90,24 @@ export function checkDiagram(part: DiagramPart, maxWidth: number, data: DiagramD
   const usecase = { name: part.diagram.usecase }
   if (data.format !== FORMAT_VERSION) {
     return {
-      errors: [`図の形の版（${data.format}）が、今の版（${FORMAT_VERSION}）と違う`],
+      errors: [
+        `the diagram format version (${data.format}) differs from the current version (${FORMAT_VERSION})`
+      ],
       warnings: [],
       differs: true
     }
   }
   if (data.usecase !== usecase.name) {
     return {
-      errors: [`図のユースケース（${data.usecase}）が、${usecase.name} と違う`],
+      errors: [`the diagram's use case (${data.usecase}) differs from ${usecase.name}`],
       warnings: [],
       differs: true
     }
   }
   if (data.start !== part.start) {
-    const name = (s: string | null): string => s ?? "（分けない図）"
+    const name = (s: string | null): string => s ?? "(unsplit diagram)"
     return {
-      errors: [`図の始まり（${name(data.start)}）が、${name(part.start)} と違う`],
+      errors: [`the diagram's start (${name(data.start)}) differs from ${name(part.start)}`],
       warnings: [],
       differs: true
     }
@@ -133,8 +135,8 @@ export function checkDiagram(part: DiagramPart, maxWidth: number, data: DiagramD
   const missing = [...expected].filter((k) => !actual.has(k)).sort(compareStrings)
   const extra = [...actual].filter((k) => !expected.has(k)).sort(compareStrings)
   const errors: string[] = []
-  if (missing.length > 0) errors.push(`図に足りない: ${missing.join("、")}`)
-  if (extra.length > 0) errors.push(`図に余る: ${extra.join("、")}`)
+  if (missing.length > 0) errors.push(`missing from the diagram: ${missing.join(", ")}`)
+  if (extra.length > 0) errors.push(`extra in the diagram: ${extra.join(", ")}`)
   if (errors.length > 0) return { errors, warnings: [], differs: true }
 
   // ファイルの位置のままで、重なりと、線の通り方を見る。アクターと、アクターからの線は、ファイルの行のとおり
@@ -196,7 +198,7 @@ export function checkDiagram(part: DiagramPart, maxWidth: number, data: DiagramD
   const layout: Layout = { cell: [UNIT_WIDTH, data.cell[1]], size: [maxC, maxR], at, t }
   const issues = layoutIssues(raw, layout)
   if (issues.overlaps.length > 0) {
-    errors.push(`重なる（${issues.overlaps.length}）: ${pairs(issues.overlaps, "と")}`)
+    errors.push(`overlaps (${issues.overlaps.length}): ${pairs(issues.overlaps, "and")}`)
   }
   const model = modelOfData(data)
   const tryMove = model.ok ? moveTrier(model.model, maxWidth) : undefined
@@ -219,7 +221,7 @@ export function checkDiagramFile(data: DiagramData, maxWidth: number): CheckResu
 function overlapErrorsOfModel(diagram: Diagram, layout: Layout): string[] {
   const issues = layoutIssues(diagram, layout)
   return issues.overlaps.length > 0
-    ? [`重なる（${issues.overlaps.length}）: ${pairs(issues.overlaps, "と")}`]
+    ? [`overlaps (${issues.overlaps.length}): ${pairs(issues.overlaps, "and")}`]
     : []
 }
 

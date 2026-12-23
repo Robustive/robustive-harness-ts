@@ -309,7 +309,7 @@ describe("robustive scaffold（バックエンドが Java。SPEC 8.7 節）", ()
     const r = scaffold(d, [join(d, USECASES, "catalog/searchBooks.ts")])
     expect(r.code).toBe(0)
     expect(r.out).toContain(
-      "\n\n# Usecase API Contract\n\n[INFO]: Java は、全部のユースケースで作る（中立の形は 1 つなので、名指ししたユースケースに絞らない）\n[gen]: "
+      "\n\n# Usecase API Contract\n\n[INFO]: Java is generated for every use case (there is one neutral contract, so it is not narrowed to the named use cases)\n[gen]: "
     )
     // TypeScript の側は、名指ししたユースケースだけ（Java の側の木には、全部が出る）
     const typescript = r.out.slice(0, r.out.indexOf("# Usecase API Contract"))
@@ -503,7 +503,9 @@ describe("シーンが動く側（名前の主語。SPEC 8.7 節）", () => {
     )
     const r = scaffold(d)
     expect(r.code).toBe(1)
-    expect(r.err).toContain("誤り: Java に直せない型か、名前の問題がある（1 件）:\n")
+    expect(r.err).toContain(
+      "[ERROR]: types that cannot be turned into Java, or name problems (1):\n"
+    )
     expect(r.err).toContain(
       `  src/domain/usecases/lending/returnBook.ts:10: 主語が「システム」（動く側を言わない、システム）。`
     )
@@ -648,7 +650,9 @@ describe("シーンが動く側（名前の主語。SPEC 8.7 節）", () => {
     )
     const r = scaffold(d)
     expect(r.code).toBe(1)
-    expect(r.err).toContain("誤り: Java に直せない型か、名前の問題がある（2 件）:\n")
+    expect(r.err).toContain(
+      "[ERROR]: types that cannot be turned into Java, or name problems (2):\n"
+    )
     expect(r.err).toContain("主語が「システム」（動く側を言わない、システム）。")
     expect(r.err).toContain("— lending.borrowBook.goals.システムは貸し出しを表示する")
     expect(r.err).toContain("— catalog.searchBooks.goals.システムは見つかった本を並べる")
@@ -1271,7 +1275,7 @@ describe("止まる条件（線の外の型、名前。全部を集めて言う�
     )
     const r = scaffold(d)
     expect(r.code).toBe(1)
-    expect(r.err).toContain("（4 件）")
+    expect(r.err).toContain("or name problems (4):")
     for (const reason of [
       "Date（日時は、ISO 8601 の文字で書く）",
       "タプル",
@@ -1296,7 +1300,7 @@ describe("止まる条件（線の外の型、名前。全部を集めて言う�
     expect(r.code).toBe(1)
     const rule = "（シーンの名前は、シナリオ全体で 1 つ。処理が違うなら、名前を書き分ける）"
     expect(r.err).toContain(
-      `BorrowBookScenes: alternatives/バックエンドは貸し出しを記録する: 同じ名前のシーンが、basics にもある${rule}\n`
+      "BorrowBookScenes: alternatives/バックエンドは貸し出しを記録する: a scene with the same name is also in basics (a scene name is unique across the scenario; if the processing differs, give them different names)\n"
     )
     expect(r.err).toContain(
       `同じ名前のシーンが、コース basics と alternatives にある${rule} — lending.borrowBook.alternatives.バックエンドは貸し出しを記録する`
@@ -1427,7 +1431,7 @@ describe("止まる条件（線の外の型、名前。全部を集めて言う�
     const r = scaffold(d)
     expect(r.code).toBe(0)
     expect(r.err).toBe(
-      "警告: 設定の code.definitions.authorization（権限の表のファイル）は、もう読まない（だれが始められるかは、Scenario のクラスの static authorizations から読む。欄を消す）\n"
+      "[WARN]: code.definitions.authorization in the config (the authorization table file) is no longer read (who can start a scene is read from static authorizations on the Scenario class; remove the field)\n"
     )
   })
 })
@@ -1590,8 +1594,10 @@ describe("上書きは持ち主で分ける（道具が持つ層は毎回、手�
     const shadow = write(join(d, MAIN, "lending/BorrowBookDelegate.java"), "// 手書きの枠\n")
     const r = scaffold(d)
     expect(r.code).toBe(1)
-    expect(r.err).toContain(`  余り: ${shown(d, `${MAIN}/lending/LendBookBehavior.java`)}\n`)
-    expect(r.err).toContain(`  手書き: ${shown(d, `${MAIN}/lending/BorrowBookDelegate.java`)}\n`)
+    expect(r.err).toContain(`  extra: ${shown(d, `${MAIN}/lending/LendBookBehavior.java`)}\n`)
+    expect(r.err).toContain(
+      `  hand-written: ${shown(d, `${MAIN}/lending/BorrowBookDelegate.java`)}\n`
+    )
     expect(existsSync(extra)).toBe(true)
     expect(existsSync(shadow)).toBe(true)
   })
@@ -1611,7 +1617,7 @@ describe("robustive check（バックエンドが Java）", () => {
     const r = ioOf(d)
     expect(run(["check"], r.io)).toBe(0)
     expect(r.out()).toContain(
-      `合っている: ${shown(d, "contract/scenes.json")} と、Java の道具が持つ層と骨組み\n`
+      `[ok]: ${shown(d, "contract/scenes.json")}, the Java layer owned by the tool, and the skeletons\n`
     )
     expect(r.out()).toContain(
       `  └─ returnBook\n        [unchanged]\n        [pending]: basics/バックエンドは返却を記録する (${shown(d, `${MAIN}/lending/ReturnBookBehavior.java`)})\n        [pending]: goals/フロントエンドは返却を表示する (`
@@ -1662,7 +1668,7 @@ describe("robustive check（バックエンドが Java）", () => {
     const r = ioOf(d)
     expect(run(["check", "--strict"], r.io)).toBe(1)
     expect(r.err()).toContain(
-      "誤り: --strict: まだ書いていない印（NotImplementedYet）が残っている（8）\n"
+      '[ERROR]: --strict: "not written yet" marks (NotImplementedYet) remain (8)\n'
     )
     expect(run(["check"], ioOf(d).io)).toBe(0)
   })
@@ -1683,13 +1689,15 @@ describe("robustive check（バックエンドが Java）", () => {
     const r = ioOf(d)
     expect(run(["check"], r.io)).toBe(1)
     expect(r.err()).toContain(
-      `誤り: ${shown(d, "contract/scenes.json")}: 中立の形が、今の定義と違う:\n`
+      `[ERROR]: ${shown(d, "contract/scenes.json")}: the neutral contract differs from the current definitions:\n`
     )
     expect(r.err()).toContain(
       "  足された: lending.returnBook.alternatives.延滞の場合_バックエンドは延滞金を記録する\n"
     )
-    expect(r.err()).toContain(`  違う: ${shown(d, `${GEN_APP}/lending/ReturnBookDelegate.java`)}\n`)
-    expect(r.err()).toContain("直し方: robustive scaffold を流す\n")
+    expect(r.err()).toContain(
+      `  differs: ${shown(d, `${GEN_APP}/lending/ReturnBookDelegate.java`)}\n`
+    )
+    expect(r.err()).toContain("[HINT]: run robustive scaffold\n")
     expect(outputsOf(d)).toEqual(before)
   })
 
@@ -1701,10 +1709,14 @@ describe("robustive check（バックエンドが Java）", () => {
     write(join(d, GEN_DOMAIN, "Old.java"), "// 古い\n")
     const r = ioOf(d)
     expect(run(["check"], r.io)).toBe(1)
-    expect(r.err()).toContain(`  無い: ${shown(d, `${MAIN}/lending/ReturnBookBehavior.java`)}\n`)
-    expect(r.err()).toContain(`  余り: ${shown(d, `${MAIN}/lending/LendBookBehavior.java`)}\n`)
-    expect(r.err()).toContain(`  手書き: ${shown(d, `${MAIN}/lending/ReturnBookDelegate.java`)}\n`)
-    expect(r.err()).toContain(`  道具が作らないファイル: ${shown(d, `${GEN_DOMAIN}/Old.java`)}\n`)
+    expect(r.err()).toContain(`  missing: ${shown(d, `${MAIN}/lending/ReturnBookBehavior.java`)}\n`)
+    expect(r.err()).toContain(`  extra: ${shown(d, `${MAIN}/lending/LendBookBehavior.java`)}\n`)
+    expect(r.err()).toContain(
+      `  hand-written: ${shown(d, `${MAIN}/lending/ReturnBookDelegate.java`)}\n`
+    )
+    expect(r.err()).toContain(
+      `  not generated by the tool: ${shown(d, `${GEN_DOMAIN}/Old.java`)}\n`
+    )
   })
 
   it("バックエンドが TypeScript なら、Java を見ない", () => {
@@ -1713,7 +1725,7 @@ describe("robustive check（バックエンドが Java）", () => {
     rmSync(join(d, "contract"), { recursive: true })
     const r = ioOf(d)
     run(["check"], r.io)
-    expect(r.out()).not.toContain("合っている: ")
+    expect(r.out()).not.toContain("[ok]: ")
     expect(r.err()).not.toContain("中立の形")
   })
 })
@@ -1845,61 +1857,61 @@ describe("Java の印を数える（文字の並びとして読む）", () => {
 describe("設定の code（バックエンドが Java。SPEC 8.7 節）", () => {
   it("知らない欄、型の違い、Java で project が無いことは、使い方の誤り（2）", () => {
     const cases: [string, string][] = [
-      [`code: { backend: "kotlin" }`, `code.backend は、"typescript" か "java"`],
-      [
-        `code: { backend: "java" }`,
-        `code.backend が "java" のときは、project（tsconfig の道）が要る`
-      ],
+      [`code: { backend: "kotlin" }`, `code.backend must be "typescript" or "java"`],
+      [`code: { backend: "java" }`, `code.backend "java" needs project (the path of a tsconfig)`],
       [
         `project: "t.json", code: { definitions: "x" }`,
-        "code.definitions は、{ requirements, directive, authorization } のオブジェクト"
+        "code.definitions must be an object { requirements, directive, authorization }"
       ],
       [
         `project: "t.json", code: { definitions: { usecases: "x" } }`,
-        "知らない欄: code.definitions.usecases"
+        "unknown field: code.definitions.usecases"
       ],
       [
         `project: "t.json", code: { definitions: { directive: 1 } }`,
-        "code.definitions.directive は、ファイル（文字）"
+        "code.definitions.directive must be a file (string)"
       ],
-      [`project: "t.json", code: { java: { out: "x" } }`, "知らない欄: code.java.out"],
+      [`project: "t.json", code: { java: { out: "x" } }`, "unknown field: code.java.out"],
       // 前の名前（Application の層を application と呼んでいた頃）の欄は、新しい名前を言って、誤り
       [
         `project: "t.json", code: { java: { applicationGenerated: "x" } }`,
-        "code.java.applicationGenerated は、implementationGenerated に名前が変わりました"
+        "code.java.applicationGenerated has been renamed to implementationGenerated"
       ],
       [
         `project: "t.json", code: { java: { applicationMain: "x" } }`,
-        "code.java.applicationMain は、implementationMain に名前が変わりました"
+        "code.java.applicationMain has been renamed to implementationMain"
       ],
       [
         `project: "t.json", code: { java: { applicationTest: "x" } }`,
-        "code.java.applicationTest は、implementationTest に名前が変わりました"
+        "code.java.applicationTest has been renamed to implementationTest"
       ],
-      [`project: "t.json", code: { java: { contract: "" } }`, "code.java.contract は、道（文字）"],
+      [
+        `project: "t.json", code: { java: { contract: "" } }`,
+        "code.java.contract must be a path (string)"
+      ],
       [
         `project: "t.json", code: { java: { basePackage: "com.1x" } }`,
-        "code.java.basePackage（com.1x）: Java のパッケージの名前でない"
+        "code.java.basePackage (com.1x): Java のパッケージの名前でない"
       ],
       [
         `project: "t.json", code: { java: { runtimePackage: "a.class" } }`,
-        "code.java.runtimePackage（a.class）: Java の予約の語（class）を含む"
+        "code.java.runtimePackage (a.class): Java の予約の語（class）を含む"
       ],
       [
         `project: "t.json", code: { java: { actorType: "Actor" } }`,
-        "code.java.actorType（Actor）: Java の、パッケージつきの型の名前でない（パッケージが無い）"
+        "code.java.actorType (Actor): Java の、パッケージつきの型の名前でない（パッケージが無い）"
       ],
       [
         `project: "t.json", code: { java: { actorType: "a.b-c.Actor" } }`,
-        "code.java.actorType（a.b-c.Actor）: Java の、パッケージつきの型の名前でない"
+        "code.java.actorType (a.b-c.Actor): Java の、パッケージつきの型の名前でない"
       ],
       [
         `project: "t.json", code: { java: { actorType: "a.new.Actor" } }`,
-        "code.java.actorType（a.new.Actor）: Java の予約の語（new）を含む"
+        "code.java.actorType (a.new.Actor): Java の予約の語（new）を含む"
       ],
       [
         `project: "t.json", code: { java: { actorType: 1 } }`,
-        "code.java.actorType は、パッケージつきの型の名前（文字）"
+        "code.java.actorType must be a type name with its package (string)"
       ]
     ]
     for (const [field, message] of cases) {

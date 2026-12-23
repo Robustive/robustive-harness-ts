@@ -40,14 +40,14 @@
 | 11 | 権限の行き先（`unauthorized` の欄のメソッド）がゴールを返すのは、だれでもない人（`ActorKind.nobody`）が断られたときだけ。ほかの種別は `null` を返す | 文だけ |
 | 12 | 証拠の型（権限を確かめた証拠）の interface は、道具が作る。実装と作る関数は、手書きの 1 ファイル（`<…>Evidence`）の中だけに書く。実装のコンストラクタは private のまま。証拠は、権限を確かめた所（シーンの本体）で作り、入口では作らない。シーンに出ない証拠は、Java に interface ごと手で書く（道具の作る証拠を含むなら、`extends` に書けば、`scaffold` が `permits` につなぐ） | Java のコンパイル（`permits` と private のコンストラクタ）、`scaffold` の足りない実装、`check` の無い骨組みと、古い生成物 |
 
-「読めなかった式」は、`visualize`、`update`、`check` の終わりに出る、「読めなかった、シーンを作る式」の一覧。1 件に、ファイルと行、作っているシーン、理由、直し方が出る。Java の理由は、次の 4 つ。
+「読めなかった式」は、`visualize`、`update`、`check` の終わりに出る、読めなかった、シーンを作る式の一覧（`unread scene expressions (<数>):`）。1 件に、ファイルと行、作っているシーン、理由、直し方が出る。Java の理由は、次の 4 つ。
 
 | 理由 | 意味 |
 | --- | --- |
-| ユースケースとコースの名前を付けずに、シーンを作っている | `new <シーン>(…)`、`new Goals.<シーン>(…)`、`new <Usecase>.<シーン>(…)` と書いている（入れ子の record や、コースの型を import している） |
-| 振る舞いのクラスの外 | `<Usecase>Behavior` の外（手伝いのクラス、親のクラス、ほかのユースケースの振る舞いのクラスなど）で作っている |
-| 振る舞いのクラスの、フィールド（ラムダなど）の中 | 3 つの欄のほかのフィールドの初めの値の中か、3 つの欄の初めの値の中でも、シーンの処理でない所（欄の入れ物の外のラムダなど）で作っている。前の形（コースごとの欄 `basics`／`alternatives`、`new Endpoints(new Endpoints.Basics() {…})`）の中も、これになる（欄ごとに、書き直すように警告も出る） |
-| どのシーンのメソッドからも、たどれないメソッドの中 | 振る舞いのクラスの中だが、シーンの処理から、たどれない所（コンストラクタ、使わないメソッドなど）で作っている |
+| `the scene is made without the use case and course names (…)`（目次では、ユースケースとコースの名前が無い） | `new <シーン>(…)`、`new Goals.<シーン>(…)`、`new <Usecase>.<シーン>(…)` と書いている（入れ子の record や、コースの型を import している） |
+| `outside the behavior class (<Usecase>Behavior)`（目次では、振る舞いのクラスの外） | `<Usecase>Behavior` の外（手伝いのクラス、親のクラス、ほかのユースケースの振る舞いのクラスなど）で作っている |
+| `inside a field (a lambda, for example) of the behavior class`（目次では、フィールドの中） | 3 つの欄のほかのフィールドの初めの値の中か、3 つの欄の初めの値の中でも、シーンの処理でない所（欄の入れ物の外のラムダなど）で作っている。前の形（コースごとの欄 `basics`／`alternatives`、`new Endpoints(new Endpoints.Basics() {…})`）の中も、これになる（欄ごとに、書き直すように警告も出る） |
+| `inside the behavior class, but in a method that no scene method reaches`（目次では、どのシーンのメソッドからも、たどれないメソッドの中） | 振る舞いのクラスの中だが、シーンの処理から、たどれない所（コンストラクタ、使わないメソッドなど）で作っている |
 
 ## 読み手が見るもの
 

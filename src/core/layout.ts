@@ -724,7 +724,7 @@ function layoutWith(diagram: Diagram, options: LayoutOptions, seed: Seed | null)
       const prev = previous.nodes.get(node.id)
       if (!prev || prev.kind !== node.kind) continue
       if (prev.at[0] < 0 || prev.at[1] < 0 || !isFree(prev.at, NODE_SPAN, NODE_SPAN)) {
-        notices.push(`引き継いだ位置が重なるので、置き直した: ${node.id}`)
+        notices.push(`kept position overlaps, so it was placed again: ${node.id}`)
         continue
       }
       keptNodes.add(node.id)
@@ -753,7 +753,7 @@ function layoutWith(diagram: Diagram, options: LayoutOptions, seed: Seed | null)
         addEntityEdge(c, id)
       }
       if (prev.at[0] < 0 || prev.at[1] < 0 || !isFree(prev.at, NODE_SPAN, NODE_SPAN)) {
-        notices.push(`引き継いだ位置が重なるので、置き直した: ${id}`)
+        notices.push(`kept position overlaps, so it was placed again: ${id}`)
         continue
       }
       keptNodes.add(id)
@@ -891,13 +891,13 @@ function layoutWith(diagram: Diagram, options: LayoutOptions, seed: Seed | null)
       : {})
   })
   for (const id of improved.namesReset) {
-    notices.push(`引き継いだ名前の側（横）が重なるので、下に戻した: ${id}`)
+    notices.push(`kept name side (beside) overlaps, so it was moved back below: ${id}`)
   }
   for (const id of improved.replaced) {
-    notices.push(`引き継いだ線の文字の位置が重なるので、置き直した: label:${id}`)
+    notices.push(`kept edge label position overlaps, so it was placed again: label:${id}`)
   }
   for (const id of improved.widened) {
-    notices.push(`線の文字の置き場が無いので、間をあけた: label:${id}`)
+    notices.push(`no room for the edge label, so space was opened: label:${id}`)
   }
 
   const t = new Map<string, number>()
@@ -937,7 +937,7 @@ function layoutWith(diagram: Diagram, options: LayoutOptions, seed: Seed | null)
   const warnings =
     width > limit && !inherit
       ? [
-          `図の横幅（${width}）が、上限（${limit}）を超えた。記号と線の文字が、上限の中に収まらなかった`
+          `diagram width (${width}) exceeds the limit (${limit}); the symbols and edge labels did not fit within it`
         ]
       : []
   warnings.push(...notices)

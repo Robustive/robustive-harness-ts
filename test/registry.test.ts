@@ -349,7 +349,7 @@ describe("ゼロから作る", () => {
     for (const command of ["visualize", "update", "check"]) {
       const c = ioOf()
       expect(run([command, "--config", join(d, "robustive.config.ts")], c.io), command).toBe(2)
-      expect(c.err()).toContain("定義のあるファイルが無い")
+      expect(c.err()).toContain("has no files with definitions")
     }
   })
 
@@ -385,7 +385,7 @@ describe("ゼロから作る", () => {
     const before = read(join(d, AUTHORIZATION))
     const r = scaffold(d)
     expect(r.code).toBe(0)
-    expect(r.out).toContain("飛ばした: ")
+    expect(r.out).toContain("[skip]: ")
     expect(read(join(d, REQUIREMENTS))).toContain("export const requirements = {}\n")
     expect(read(join(d, FRONT_TABLE))).toContain(
       "export function createFrontendChoreographies() {\n  return {}\n}\n"
@@ -540,10 +540,10 @@ export const USECASE_AUTHORIZATION = {
     const stale = check(d)
     expect(stale.code).toBe(1)
     expect(stale.err).toContain(
-      `誤り: ${shown(d, FRONT_TABLE)}: 登録の表が古い（robustive scaffold で作り直す）\n`
+      `[ERROR]: ${shown(d, FRONT_TABLE)}: the registry table is out of date (robustive scaffold regenerates it)\n`
     )
     expect(stale.err).toContain(
-      `誤り: ${shown(d, BACK_TABLE)}: 登録の表が古い（robustive scaffold で作り直す）\n`
+      `[ERROR]: ${shown(d, BACK_TABLE)}: the registry table is out of date (robustive scaffold regenerates it)\n`
     )
     expect(scaffold(d).code).toBe(0)
     expect(read(join(d, FRONT_TABLE))).toContain(
@@ -576,7 +576,7 @@ export const USECASE_AUTHORIZATION = {
     const two = scaffold(d)
     expect(two.code).toBe(1)
     expect(two.err).toBe(
-      `誤り: ${shown(d, `${FRONT}/shop/order.choreography.ts`)}: createFrontendOrderChoreography が読めない（書き出した関数で、引数は 0 か 1）\n`
+      `[ERROR]: ${shown(d, `${FRONT}/shop/order.choreography.ts`)}: cannot read createFrontendOrderChoreography (it must be an exported function taking 0 or 1 arguments)\n`
     )
     expect(read(join(d, FRONT_TABLE))).not.toContain("Order")
   })
@@ -627,7 +627,7 @@ export const USECASE_AUTHORIZATION = {
     const r = scaffold(d)
     expect(r.code).toBe(1)
     expect(r.err).toContain(
-      `誤り: ${shown(d, "src/domain/usecases/shop/cart.ts")}: Scenario を継ぐクラスが 1 つでない\n`
+      `[ERROR]: ${shown(d, "src/domain/usecases/shop/cart.ts")}: not exactly one class extends Scenario\n`
     )
     expect(read(join(d, REQUIREMENTS))).not.toContain("Cart")
   })
@@ -655,7 +655,7 @@ export const USECASE_AUTHORIZATION = {
     expect(r.code).toBe(1)
     expect(r.err).not.toContain("権限の表")
     expect(r.err).toContain(
-      `誤り: ${shown(d, REQUIREMENTS)}: 登録の表が古い（robustive scaffold で作り直す）\n`
+      `[ERROR]: ${shown(d, REQUIREMENTS)}: the registry table is out of date (robustive scaffold regenerates it)\n`
     )
     // scaffold で作り直すと、通る（権限の表に、cart の行は無いまま）
     expect(scaffold(d).code).toBe(0)
@@ -678,7 +678,7 @@ describe("2 つの choreography の表が、同じファイルになる設定（
     return d
   }
   const message = (d: string): string =>
-    `誤り: フロントとバックエンドの choreography の表が、同じファイルになる（${shown(d, "app/choreographies.generated.ts")}）。code.frontendChoreographies と code.backendChoreographies を、別の親のフォルダに置く\n`
+    `[ERROR]: the frontend and backend choreography tables would be the same file (${shown(d, "app/choreographies.generated.ts")}); put code.frontendChoreographies and code.backendChoreographies under different parent folders\n`
 
   it("scaffold は、何も書かずに 2", () => {
     const d = conflicting()
@@ -742,7 +742,7 @@ describe("バックエンドが Java（registration-tables.md の 6、8 節）",
     const r = scaffold(d)
     expect(r.err).toBe("")
     expect(r.code).toBe(0)
-    expect(r.out).not.toContain("指示の型が決まらない")
+    expect(r.out).not.toContain("directive type cannot be determined")
     expect(read(join(d, REQUIREMENTS))).toContain("export const requirements = {}\n")
     expect(read(join(d, FRONT_TABLE))).toContain(
       "export function createFrontendChoreographies() {\n"
@@ -802,7 +802,7 @@ describe("バックエンドが Java（registration-tables.md の 6、8 節）",
       expect(r.err).toBe("")
       expect(r.code).toBe(0)
       expect(r.out).toContain(
-        `\n[INFO]: 指示の型が決まらないので、R を作らない（${shown(d, "src/domain/usecases/directive.ts")} が書き出す型が、1 つでない）\n`
+        `\n[INFO]: R is not generated because the directive type cannot be determined (${shown(d, "src/domain/usecases/directive.ts")} does not export exactly one type)\n`
       )
       expect(existsSync(join(d, GEN, "usecases/R.java"))).toBe(false)
       expect(existsSync(join(d, GEN, "usecases/ResponseDirective.java"))).toBe(false)
@@ -819,7 +819,7 @@ describe("バックエンドが Java（registration-tables.md の 6、8 節）",
     const r = check(d)
     expect(r.code).toBe(1)
     expect(r.err).toContain(
-      `誤り: ${shown(d, "src/domain/usecases/requirements.generated.ts")}: ユースケースの表が無い（robustive scaffold で作る）\n`
+      `[ERROR]: ${shown(d, "src/domain/usecases/requirements.generated.ts")}: no use case table (robustive scaffold creates it)\n`
     )
   })
 

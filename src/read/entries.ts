@@ -102,7 +102,7 @@ export function readEntries(
         if (!usecase) continue
         if (ref.scene === null) {
           warnings.push(
-            `${at(node)}: ${ref.usecase} の入口（${spec.boundary}）の、シーンが読めない`
+            `${at(node)}: cannot read the scene of the entry (${spec.boundary}) of ${ref.usecase}`
           )
           continue
         }
@@ -110,9 +110,9 @@ export function readEntries(
           (s) => s.key === ref.scene && (ref.course === null || s.course === ref.course)
         )
         if (!scene) {
-          const where = ref.course === null ? "" : ` の ${ref.course}`
+          const where = ref.course === null ? "" : `.${ref.course}`
           warnings.push(
-            `${at(node)}: ${ref.usecase}${where} に、シーン「${ref.scene}」が無い（入口 ${spec.boundary}）`
+            `${at(node)}: no scene "${ref.scene}" in ${ref.usecase}${where} (entry ${spec.boundary})`
           )
           continue
         }

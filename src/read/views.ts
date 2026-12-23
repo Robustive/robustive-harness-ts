@@ -57,7 +57,7 @@ export function readViews(
   const found = findViews(sourceFiles, project, viewsName, warnings)
   if (found === null) {
     warnings.push(
-      `画面の一覧「${viewsName}」が、--source の中に見つからない。操作を受けるバウンダリは、ファイルの名前にする`
+      `the screen list "${viewsName}" is not found in --source; boundaries that receive operations are named after their files`
     )
     return { boundariesOf: fallback, warnings }
   }
@@ -263,7 +263,7 @@ function readEntries(
     const spec = componentSpec(component, sourceFile)
     const file = spec === null ? null : project.resolveImport(spec, sourceFile.fileName)
     if (file === null) {
-      warnings.push(`${at(node)}: 画面の一覧の「${key}」の、画面のファイルが読めない`)
+      warnings.push(`${at(node)}: cannot read the screen file for "${key}" in the screen list`)
       return
     }
     const order = boundaryKeys.indexOf(key)

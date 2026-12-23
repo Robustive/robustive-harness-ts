@@ -10,8 +10,8 @@ export function packageRules(language: RulesLanguage = "typescript"): RulesSourc
     name?: unknown
     version?: unknown
   }
-  if (typeof json.name !== "string") throw new Error("package.json に name が無い")
-  if (typeof json.version !== "string") throw new Error("package.json に version が無い")
+  if (typeof json.name !== "string") throw new Error("package.json has no name")
+  if (typeof json.version !== "string") throw new Error("package.json has no version")
   const text = readFileSync(new URL(`../../rules/${language}.md`, import.meta.url), "utf8")
   return { name: json.name, version: json.version, text }
 }

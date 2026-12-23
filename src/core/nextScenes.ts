@@ -152,6 +152,6 @@ export function nextSceneMismatches(input: NextScenesInput): NextSceneMismatch[]
 export function nextSceneMismatchText(m: NextSceneMismatch): string {
   const place = `${m.usecase}: ${m.course}/${m.scene}`
   return m.kind === "missing"
-    ? `${place}: 定義の次のシーン「${m.next}」へ、コードが進まない`
-    : `${place}: コードが、定義に無い次のシーン「${m.next}」へ進む（定義に @next を書くか、コードを直す）`
+    ? `${place}: the code does not go to the next scene "${m.next}" in the definition`
+    : `${place}: the code goes to the next scene "${m.next}", which is not in the definition (write @next in the definition, or fix the code)`
 }

@@ -202,11 +202,11 @@ start(someContext)
 
   it("定義に無い鍵、たどれない呼び出し、2 つ以上の移る先を、警告する。ほかのユースケースは、警告しない", () => {
     expect(warnings.map((w) => w.slice(file.length))).toEqual([
-      ":6: order の basics に、シーン「無い鍵」が無い（処理の鍵）",
-      ":7: order の goals に、シーン「無いゴール」が無い",
-      ":8: order の システムは出す は、移る先が 2 つ以上ある。初めの「Pages.a」を使う（ほか: /b）",
-      ":10: order の basics に、シーン「無いシーン」が無い（始める呼び出し）",
-      ":12: start の引数から、ユースケースのシーンが読めない"
+      ':6: no scene "無い鍵" in basics of order (handler key)',
+      ':7: no scene "無いゴール" in goals of order',
+      ':8: システムは出す of order has two or more destinations; using the first, "Pages.a" (others: /b)',
+      ':10: no scene "無いシーン" in basics of order (starting call)',
+      ":12: cannot read the use case scene from the start argument"
     ])
   })
 
@@ -355,9 +355,9 @@ function noScenes() { return 1 }
 
   it("ユースケースが分からないものは、黙って捨てずに警告する。引数の中継と、ほかのユースケースは、警告しない", () => {
     expect(warnings.map((w) => w.slice(file.length))).toEqual([
-      ":20: start の引数から、ユースケースが分からない",
-      ":21: start の引数の、ユースケース（made.thing）が分からない",
-      ":25: start の引数から、ユースケースのシーンが読めない"
+      ":20: cannot tell the use case from the start argument",
+      ":21: cannot tell the use case (made.thing) of the start argument",
+      ":25: cannot read the use case scene from the start argument"
     ])
   })
 })

@@ -176,70 +176,80 @@ import {
   type JavaBehaviorResult
 } from "./core/javaBehavior.js"
 
-export const USAGE = `使い方: robustive visualize <Scenes のファイル…> [--source <フォルダかファイル…>] [--project <tsconfig>]
-                   [--trigger <名前>] [--navigate <名前>] [--views <名前>] [--out <フォルダ>] [--max-width <数>]
-                   [--root <フォルダ>] [--entry "<バウンダリ>=<アクター>:<ファイルかフォルダ>"]…
-        robustive update <visualize と同じ引数> [--relayout] [--accept-regressed]
-        robustive check <visualize と同じ引数> [--strict]
-        robustive visualize|update|check [<Scenes のファイル…>] [--config <設定のファイル>] [--env <名前>]
-                   [--relayout、--accept-regressed（update だけ）] [--strict（check だけ）]
-        robustive rules sync|check [--config <設定のファイル>]
-        robustive scaffold [<Scenes のファイル…>] [--config <設定のファイル>]
+export const USAGE = `Usage: robustive visualize <scenes file…> [--source <folder or file…>] [--project <tsconfig>]
+                   [--trigger <name>] [--navigate <name>] [--views <name>] [--out <folder>] [--max-width <n>]
+                   [--root <folder>] [--entry "<boundary>=<actor>:<file or folder>"]…
+        robustive update <same arguments as visualize> [--relayout] [--accept-regressed]
+        robustive check <same arguments as visualize> [--strict]
+        robustive visualize|update|check [<scenes file…>] [--config <config file>] [--env <name>]
+                   [--relayout, --accept-regressed (update only)] [--strict (check only)]
+        robustive rules sync|check [--config <config file>]
+        robustive scaffold [<scenes file…>] [--config <config file>]
 
-  visualize                      図の無いシナリオの図だけを、初めて作る。図がもうあるシナリオを、名指し（Scenes の
-                                 ファイルを渡す）すれば断り（1）、名指ししなければ、飛ばす（0）。作り直すのは update。
-                                 言う文は、scaffold と同じ形の木（作った図は [gen]、飛ばしたシナリオの図は [exists]）と、数の行
-  update                         check と同じに比べ、同じログを出してから、図と目次を作り直す（位置は引き継ぐ。図の無い
-                                 シナリオも作る）。regressed のシナリオは書き換えず、1。端末では、書き換える前に訊く
-  check                          基準（今の図と目次）と、今の定義とコードを比べ、違いを resolved、deviated、
-                                 regressed、unchanged に分けて言う（ファイルは書き換えない。訊かない）。落とすのは
-                                 regressed、重なり、読めない図、定義の @next の誤り（図に違いが無くても）、
-                                 static authorizations の無い Scenario のクラス、
-                                 定義（basics の並びと @next）とコードの、次のシーンの食い違い、
-                                 主語が、設定の architecture と合わないシーン（設定のファイルを使うときだけ）。
-                                 規約の写しがあるか、設定に rules があれば、写しが
-                                 古くないかも見る。--source のコードの「まだ書いていない」の印（NotImplementedYet）を
-                                 数えて言う。設定の code.backend が "java" なら、中立の形と Java の生成物が古くないかも
-                                 見て、Java の印も数える
-                                 （visualize、update、check とも、code.backend が "java" なら、
-                                 code.java.implementationMain の下の Java の振る舞いからも線を読み、TypeScript の線と
-                                 足し合わせる）
-  --relayout                     update だけ。今の図の位置を引き継がず、全部を置き直す
-  --accept-regressed             update だけ。regressed のシナリオも、書き換える（分かっていて通すとき）
-  --strict                       check だけ。unchanged でないもの（resolved、deviated、regressed）か、目次の違い
-                                 （無いを含む）か、まだ書いていない印があれば、1（CI のため）
-  rules sync                     規約の文を、プロダクトに写す（既定は .claude/rules/${RULES_FILES.typescript}。
-                                 code.backend が "java" なら、${RULES_FILES.java} も）。写し先と paths: は、設定の
-                                 rules に書く
-  rules check                    規約の写しが、rules sync の作るものと同じかを確かめる（書き換えない）
-  scaffold                       ドメインのあるユースケースの、コードの雛形（behavior、choreography、試験）を作る。
-                                 設定のファイルが要る（置き場は、設定の code）。もうあるファイルは書き換えず、足りない
-                                 シーンのガワを言う。code.backend が "java" なら、バックエンドは、中立の形と、Java の
-                                 型（毎回作り直す）と、振る舞いの骨組み（無いときだけ）を作る
+  visualize                      Creates diagrams only for scenarios that have none yet. If a scenario that already has
+                                 a diagram is named (its scenes file is passed), refuses (1); if not named, skips it (0).
+                                 Regenerating is update's job. Prints a tree in the same form as scaffold (created
+                                 diagrams as [gen], skipped scenarios' diagrams as [exists]) and a count line
+  update                         Compares as check does, prints the same log, then regenerates the diagrams and the
+                                 table of contents (keeps positions; also creates diagrams that are missing). Leaves
+                                 regressed scenarios as they are and exits 1. In a terminal, asks before writing
+  check                          Compares the baseline (the current diagrams and table of contents) with the current
+                                 definitions and code, and sorts the differences into resolved, deviated, regressed and
+                                 unchanged (writes no files; asks nothing). Fails on: regressed, overlaps, unreadable
+                                 diagrams, @next errors in the definitions (even with no diagram difference), Scenario
+                                 classes with no static authorizations, next-scene mismatches between the definitions
+                                 (the basics order and @next) and the code, and scenes whose subject does not match the
+                                 architecture in the config (only with a config file). If a rules copy exists, or the
+                                 config has rules, also checks that the copy is up to date. Counts and reports the
+                                 "not written yet" marks (NotImplementedYet) in the --source code. If code.backend in
+                                 the config is "java", also checks that the neutral contract and the Java generated
+                                 files are up to date, and counts the Java marks too
+                                 (for visualize, update and check alike, if code.backend is "java", also reads edges
+                                 from the Java behavior under code.java.implementationMain and merges them with the
+                                 TypeScript edges)
+  --relayout                     update only. Lays out everything again instead of keeping the current positions
+  --accept-regressed             update only. Writes regressed scenarios too (when you pass them knowingly)
+  --strict                       check only. Exits 1 if anything is not unchanged (resolved, deviated, regressed), the
+                                 table of contents differs (or is missing), or "not written yet" marks remain (for CI)
+  rules sync                     Copies the rules text into the product (default .claude/rules/${RULES_FILES.typescript};
+                                 also ${RULES_FILES.java} if code.backend is "java"). The destination and paths: go in
+                                 the rules of the config
+  rules check                    Checks that the rules copy matches what rules sync would write (writes nothing)
+  scaffold                       Creates code skeletons (behavior, choreography, tests) for use cases that have a
+                                 domain. Needs a config file (locations come from code in the config). Leaves existing
+                                 files as they are and reports the missing scene shells. If code.backend is "java", the
+                                 backend gets the neutral contract, the Java types (regenerated every time) and the
+                                 behavior skeletons (only when missing)
 
-  <Scenes のファイル…>           Robustive-ts の Scenes の定義（値で書く形。1.3.0 から）を書いた TypeScript のファイル（1 つが、シナリオ 1 つ）
-  --source <フォルダかファイル…>  behavior、choreography、画面のコード（.ts、.tsx、.vue）。次の -- で始まる引数までを読む
-  --project <tsconfig>           型の宣言の @entity と、移る先の画面の名前を、ファイルをまたいでたどるのに使う
-  --trigger <名前>               始める関数の名前（既定は trigger）
-  --navigate <名前>              移る関数の名前（既定は navigateTo）
-  --views <名前>                 画面の一覧の値の名前（既定は Views）。--project があるとき、操作を受けるバウンダリの名前を、
-                                 Boundaries の名前にそろえるのに使う
-  --out <フォルダ>               図（<ユースケース>.robustive.svg）を書くフォルダ。既定は、今のフォルダ
-  --max-width <数>               図の横幅の上限（既定は 1200。0 で上限なし）。基本コースの並びを、折り返す
-  --root <フォルダ>              全体の目次（<フォルダ>/README.md）も作る（check は、確かめる）。--out は、このフォルダの
-                                 すぐ下のフォルダであること。中身は、すぐ下の、目次のあるフォルダの全部から
-  --entry "<バウンダリ>=<アクター>:<ファイルかフォルダ>"
-                                 画面の外の入口（MCP の道具、定期のジョブなど）。そのコードの { usecase, course, scene }
-                                 のデータと、シーンを作る式 R.<領域>.<ユースケース>.<コース>.<シーン>(…) を読み、
-                                 アクター → バウンダリ → 入るシーン、を図に足す。いくつでも
-  --config <設定のファイル>      設定のファイル。無ければ、流したフォルダの robustive.config.ts を探す。設定があれば、
-                                 ほかの引数の代わりに、それを使う（一緒に渡せるのは、Scenes のファイル、update の
-                                 --relayout と --accept-regressed、check の --strict だけ。Scenes のファイルを渡せば、
-                                 そのシナリオだけを流す）
-  --env <名前>                   設定の environments（画面のまとまりごとの図の読み方）のうち、1 つだけを流す。渡さなければ、
-                                 全部の environment を、設定に書いた順に流す（図は <out>/<名前> に出す）
+  <scenes file…>                 TypeScript files with Robustive-ts Scenes definitions (the value form, from 1.3.0; one
+                                 scenario per file)
+  --source <folder or file…>     Behavior, choreography and screen code (.ts, .tsx, .vue). Reads up to the next argument
+                                 that starts with --
+  --project <tsconfig>           Used to follow @entity on type declarations, and the names of destination screens,
+                                 across files
+  --trigger <name>               Name of the function that starts a use case (default trigger)
+  --navigate <name>              Name of the function that moves between screens (default navigateTo)
+  --views <name>                 Name of the screen list value (default Views). With --project, used to align the names
+                                 of boundaries that receive operations with the names in Boundaries
+  --out <folder>                 Folder to write the diagrams (<use case>.robustive.svg) to. Default: the current folder
+  --max-width <n>                Maximum diagram width (default 1200; 0 for no limit). Wraps the basic course
+  --root <folder>                Also creates the overall table of contents (<folder>/README.md; check verifies it).
+                                 --out must be a folder directly under it. Built from all folders directly under it
+                                 that have a table of contents
+  --entry "<boundary>=<actor>:<file or folder>"
+                                 An entry point outside the screens (MCP tools, scheduled jobs, and so on). Reads the
+                                 { usecase, course, scene } data and the scene expressions
+                                 R.<domain>.<usecase>.<course>.<scene>(…) in that code, and adds
+                                 actor → boundary → entered scene to the diagram. Can be repeated
+  --config <config file>         The config file. If omitted, looks for robustive.config.ts in the current folder. With
+                                 a config, it replaces the other arguments (only scenes files, update's --relayout and
+                                 --accept-regressed, and check's --strict can go with it. With scenes files, runs only
+                                 those scenarios)
+  --env <name>                   Runs only one of the environments in the config (how to read diagrams per group of
+                                 screens). Without it, runs every environment in the order of the config (diagrams go
+                                 to <out>/<name>)
 
-図を見る・直す（図のファイルだけを読む）:
+Viewing and fixing diagrams (reads only the diagram files):
 ${DIAGRAM_USAGE}`
 
 export interface Io {
@@ -408,9 +418,9 @@ function parseGenerateArgs(args: readonly string[]): GenerateOptions {
   let relayout = false
   const setSingle = (name: Single, value: string | undefined): void => {
     if (value === undefined || value === "" || value.startsWith("--")) {
-      throw new UsageError(`${name} に、値が無い`)
+      throw new UsageError(`${name} has no value`)
     }
-    if (single.has(name)) throw new UsageError(`${name} が 2 つある`)
+    if (single.has(name)) throw new UsageError(`${name} given twice`)
     single.set(name, value)
   }
   for (let i = 0; i < args.length; i++) {
@@ -431,19 +441,19 @@ function parseGenerateArgs(args: readonly string[]): GenerateOptions {
       const value = inline ?? args[i + 1]
       if (inline === undefined) i++
       if (value === undefined || value === "" || value.startsWith("--")) {
-        throw new UsageError("--entry に、値が無い")
+        throw new UsageError("--entry has no value")
       }
       const spec = parseEntrySpec(value)
       if (spec === null) {
         throw new UsageError(
-          `--entry の形が違う（"<バウンダリ>=<アクター>:<ファイルかフォルダ>"）: ${value}`
+          `--entry does not match the form ("<boundary>=<actor>:<file or folder>"): ${value}`
         )
       }
       entries.push(spec)
     } else if (name === "--source") {
       sourceGiven = true
       if (inline !== undefined) {
-        if (inline === "") throw new UsageError("--source に、フォルダかファイルが無い")
+        if (inline === "") throw new UsageError("--source has no folder or file")
         sources.push(inline)
         continue
       }
@@ -453,25 +463,25 @@ function parseGenerateArgs(args: readonly string[]): GenerateOptions {
         i++
         n++
       }
-      if (n === 0) throw new UsageError("--source に、フォルダかファイルが無い")
+      if (n === 0) throw new UsageError("--source has no folder or file")
     } else if (arg.startsWith("-")) {
-      throw new UsageError(`知らない引数: ${arg}`)
+      throw new UsageError(`unknown argument: ${arg}`)
     } else {
       files.push(arg)
     }
   }
-  if (files.length === 0) throw new UsageError("Scenes のファイルが無い")
+  if (files.length === 0) throw new UsageError("no scenes file given")
   if (
     !sourceGiven &&
     (single.has("--trigger") || single.has("--navigate") || single.has("--views"))
   ) {
-    throw new UsageError("--trigger、--navigate、--views は、--source と一緒に使う")
+    throw new UsageError("--trigger, --navigate and --views go with --source")
   }
   const maxWidthText = single.get("--max-width")
   let maxWidth = DEFAULT_MAX_WIDTH
   if (maxWidthText !== undefined) {
     if (!/^\d+$/.test(maxWidthText)) {
-      throw new UsageError(`--max-width は、0 以上の整数: ${maxWidthText}`)
+      throw new UsageError(`--max-width must be an integer of 0 or more: ${maxWidthText}`)
     }
     maxWidth = Number(maxWidthText)
   }
@@ -479,7 +489,7 @@ function parseGenerateArgs(args: readonly string[]): GenerateOptions {
   const root = single.get("--root") ?? null
   // --out は、根のすぐ下のフォルダであること（SPEC 5.4 節）
   if (root !== null && resolve(dirname(resolve(out))) !== resolve(root)) {
-    throw new UsageError(`--out（${out}）が、--root（${root}）のすぐ下のフォルダでない`)
+    throw new UsageError(`--out (${out}) is not a folder directly under --root (${root})`)
   }
   return {
     files,
@@ -522,7 +532,7 @@ export function run(argv: readonly string[], io: Io): number {
   if (command === "rules") return runRules(rest, io)
   if (command === "scaffold") return runScaffold(rest, io)
   if (command !== "visualize" && command !== "update" && command !== "check") {
-    io.stderr(command === undefined ? USAGE : `知らないコマンド: ${command}\n\n${USAGE}`)
+    io.stderr(command === undefined ? USAGE : `[ERROR]: unknown command: ${command}\n\n${USAGE}`)
     return 2
   }
   if (rest.includes("-h") || rest.includes("--help")) {
@@ -545,16 +555,16 @@ function runDiagrams(command: DiagramsCommand, args: readonly string[], io: Io):
   let parsed: ParsedOptions
   try {
     if (strict && command !== "check") {
-      throw new UsageError("--strict は、check だけに渡せる")
+      throw new UsageError("--strict can be passed only to check")
     }
     if (accept && command !== "update") {
-      throw new UsageError("--accept-regressed は、update だけに渡せる")
+      throw new UsageError("--accept-regressed can be passed only to update")
     }
     if (command !== "update" && rest.includes("--relayout")) {
       throw new UsageError(
         command === "visualize"
-          ? "visualize に --relayout は渡せない（今ある図を置き直すのは、robustive update --relayout）"
-          : "check に --relayout は渡せない（check は書き換えない。置き直すのは、robustive update --relayout）"
+          ? "--relayout cannot be passed to visualize (to lay out existing diagrams again, use robustive update --relayout)"
+          : "--relayout cannot be passed to check (check writes nothing; to lay out again, use robustive update --relayout)"
       )
     }
     parsed = optionsOf(rest, io)
@@ -564,7 +574,7 @@ function runDiagrams(command: DiagramsCommand, args: readonly string[], io: Io):
     if (conflict !== null) throw new UsageError(conflict)
   } catch (e) {
     if (e instanceof UsageError || e instanceof ConfigError) {
-      io.stderr(`誤り: ${e.message}\n\n${USAGE}`)
+      io.stderr(`[ERROR]: ${e.message}\n\n${USAGE}`)
       return 2
     }
     throw e
@@ -631,37 +641,43 @@ function runDiagrams(command: DiagramsCommand, args: readonly string[], io: Io):
   const twins = [...reported.next].filter((line) => line.includes(TWIN_SCENE_MARK)).length
   const nextErrors = reported.next.size - twins
   if (nextErrors > 0) {
-    io.stderr(`誤り: 定義の @next の誤り（${nextErrors}）がある（上の警告）\n`)
-    io.stderr(`直し方: 定義の注記を直す（@next は、元のシーンに、行き先のシーンの名前を書く）\n`)
+    io.stderr(
+      `[ERROR]: the definitions have @next errors (${nextErrors}; see the warnings above)\n`
+    )
+    io.stderr(
+      `[HINT]: fix the annotations in the definitions (write @next on the source scene, with the name of the destination scene)\n`
+    )
     code = Math.max(code, 1)
   }
   if (twins > 0) {
-    io.stderr(`誤り: 定義に、同じ名前のシーン（${twins}）がある（上の警告）\n`)
     io.stderr(
-      `直し方: 処理が違うなら、シーンの名前を書き分ける（同じ処理なら、1 つのシーンにして、@next でつなぐ）\n`
+      `[ERROR]: the definitions have scenes with the same name (${twins}; see the warnings above)\n`
+    )
+    io.stderr(
+      `[HINT]: if the processing differs, give the scenes different names (if it is the same, make it one scene and connect it with @next)\n`
     )
     code = Math.max(code, 1)
   }
   // static authorizations の無い Scenario も、--strict でなくても、落とす（SPEC 4.12 節、8.4 節。@next の誤りとは別に数える）
   if (reported.authorizations.size > 0) {
     io.stderr(
-      `誤り: static authorizations の無い Scenario（${reported.authorizations.size}）がある（上の警告）\n`
+      `[ERROR]: some Scenario classes have no static authorizations (${reported.authorizations.size}; see the warnings above)\n`
     )
     code = Math.max(code, 1)
   }
   // だれも始められないシーンも、--strict でなくても、落とす（SPEC 4.12.1 節。@next の誤りとは別に数える）
   if (reported.unstartable.size > 0) {
     io.stderr(
-      `誤り: 定義に、だれも始められないシーン（${reported.unstartable.size}）がある（上の警告）\n`
+      `[ERROR]: the definitions have scenes nobody can start (${reported.unstartable.size}; see the warnings above)\n`
     )
     code = Math.max(code, 1)
   }
   // 主語が、設定の architecture と合わないシーンも、--strict でなくても、落とす（SPEC 4.10 節、8.4 節。違いの数には入れない）
   if (reported.architecture.size > 0) {
     io.stderr(
-      `誤り: 主語が、設定の architecture と合わないシーン（${reported.architecture.size}）がある（上の警告）\n`
+      `[ERROR]: some scenes have a subject that does not match the architecture in the config (${reported.architecture.size}; see the warnings above)\n`
     )
-    io.stderr(`直し方: シーンの名前の主語を直す（か、設定の architecture を直す）\n`)
+    io.stderr(`[HINT]: fix the subject in the scene name (or fix the architecture in the config)\n`)
     code = Math.max(code, 1)
   }
   // 定義とコードの、次のシーンの食い違いも、--strict でなくても、落とす（SPEC 4.7 節、8.4 節。regressed には数えない）。
@@ -670,10 +686,12 @@ function runDiagrams(command: DiagramsCommand, args: readonly string[], io: Io):
     .sort(([a], [b]) => compareStrings(a, b))
     .flatMap(([, input]) => nextSceneMismatches(input))
   if (mismatches.length > 0) {
-    for (const m of mismatches) io.stderr(`誤り: ${nextSceneMismatchText(m)}\n`)
-    io.stderr(`誤り: 定義とコードの、次のシーンの食い違い（${mismatches.length}）がある\n`)
+    for (const m of mismatches) io.stderr(`[ERROR]: ${nextSceneMismatchText(m)}\n`)
     io.stderr(
-      `直し方: コードを、定義に合わせる。シナリオを変えるなら、定義の @next を直して、図を確かめ直す\n`
+      `[ERROR]: the definitions and the code disagree on next scenes (${mismatches.length})\n`
+    )
+    io.stderr(
+      `[HINT]: make the code match the definitions; to change the scenario, fix @next in the definitions and check the diagram again\n`
     )
     code = Math.max(code, 1)
   }
@@ -692,21 +710,23 @@ function runDiagrams(command: DiagramsCommand, args: readonly string[], io: Io):
   if (strict) {
     const reasons: string[] = []
     if ([...labels].some((l) => l !== "unchanged")) {
-      reasons.push("unchanged でないもの（resolved、deviated、regressed）がある")
+      reasons.push("some results are not unchanged (resolved, deviated, regressed)")
     }
-    if (tocDiffers) reasons.push("目次が、今の図と違う（か、無い）")
+    if (tocDiffers)
+      reasons.push("the table of contents differs from the current diagrams (or is missing)")
     const diagramReasons = reasons.length
     // まだ書いていない印も、--strict だけが落とす（SPEC 8.4 節）
     if (pending > 0)
-      reasons.push(`まだ書いていない印（${NOT_IMPLEMENTED}）が残っている（${pending}）`)
+      reasons.push(`"not written yet" marks (${NOT_IMPLEMENTED}) remain (${pending})`)
     if (reasons.length > 0) {
-      io.stderr(`誤り: --strict: ${reasons.join("。")}\n`)
+      io.stderr(`[ERROR]: --strict: ${reasons.join("; ")}\n`)
       if (diagramReasons > 0) {
         io.stderr(
-          `直し方: robustive update を、同じ引数（--strict を除く）で流し、作り直した図と目次をコミットする\n`
+          `[HINT]: run robustive update with the same arguments (without --strict), and commit the regenerated diagrams and table of contents\n`
         )
       }
-      if (pending > 0) io.stderr(`直し方: まだ書いていない所を書き、印の throw を消す\n`)
+      if (pending > 0)
+        io.stderr(`[HINT]: write the parts not written yet, and remove the throws of the marks\n`)
       code = Math.max(code, 1)
     }
   }
@@ -807,16 +827,16 @@ function rulesTextOf(target: RulesTarget, io: Io): string {
 function checkRules(target: RulesTarget, io: Io): boolean {
   const expected = rulesTextOf(target, io)
   if (!existsSync(target.file)) {
-    io.stderr(`誤り: ${target.file}: 規約の写しが無い\n`)
-    io.stderr(`直し方: robustive rules sync を流す\n`)
+    io.stderr(`[ERROR]: ${target.file}: no rules copy\n`)
+    io.stderr(`[HINT]: run robustive rules sync\n`)
     return false
   }
   if (readFileSync(target.file, "utf8") !== expected) {
-    io.stderr(`誤り: ${target.file}: 規約の写しが、今の規約の文と違う\n`)
-    io.stderr(`直し方: robustive rules sync を流す\n`)
+    io.stderr(`[ERROR]: ${target.file}: the rules copy differs from the current rules text\n`)
+    io.stderr(`[HINT]: run robustive rules sync\n`)
     return false
   }
-  io.stdout(`合っている: ${target.file}\n`)
+  io.stdout(`[ok]: ${target.file}\n`)
   return true
 }
 
@@ -824,17 +844,17 @@ function checkRules(target: RulesTarget, io: Io): boolean {
 function syncRules(target: RulesTarget, io: Io): number {
   const expected = rulesTextOf(target, io)
   if (existsSync(target.file) && readFileSync(target.file, "utf8") === expected) {
-    io.stdout(`変わっていない: ${target.file}\n`)
+    io.stdout(`[exists]: ${target.file}\n`)
     return 0
   }
   try {
     mkdirSync(dirname(target.file), { recursive: true })
     writeFileSync(target.file, expected, "utf8")
   } catch (e) {
-    io.stderr(`誤り: ${target.file}: 書けない（${errorCode(e)}）\n`)
+    io.stderr(`[ERROR]: ${target.file}: cannot write (${errorCode(e)})\n`)
     return 1
   }
-  io.stdout(`作った: ${target.file}\n`)
+  io.stdout(`[gen]: ${target.file}\n`)
   return 0
 }
 
@@ -849,16 +869,16 @@ function runRules(args: readonly string[], io: Io): number {
   try {
     if (sub !== "sync" && sub !== "check") {
       throw new UsageError(
-        sub === undefined ? "rules の後に、sync か check が無い" : `知らない rules の命令: ${sub}`
+        sub === undefined ? "rules needs sync or check after it" : `unknown rules command: ${sub}`
       )
     }
     const found = findConfig(rest, io)
     const other = found.rest[0]
     if (other === "--env" || other?.startsWith("--env=") === true) {
-      throw new UsageError("rules は、environment を見ないので、--env は渡せない")
+      throw new UsageError("rules does not look at environments, so --env cannot be passed")
     }
     if (other !== undefined)
-      throw new UsageError(`知らない引数: ${other}（rules は --config だけ）`)
+      throw new UsageError(`unknown argument: ${other} (rules takes only --config)`)
     targets = rulesTargetsOf(
       found.configPath,
       found.configPath === null ? null : loadConfig(found.configPath),
@@ -866,7 +886,7 @@ function runRules(args: readonly string[], io: Io): number {
     )
   } catch (e) {
     if (e instanceof UsageError || e instanceof ConfigError) {
-      io.stderr(`誤り: ${e.message}\n\n${USAGE}`)
+      io.stderr(`[ERROR]: ${e.message}\n\n${USAGE}`)
       return 2
     }
     throw e
@@ -906,15 +926,15 @@ function findConfig(
       continue
     }
     if (value === undefined || value === "" || value.startsWith("--")) {
-      throw new UsageError("--config に、値が無い")
+      throw new UsageError("--config has no value")
     }
-    if (configArg !== null) throw new UsageError("--config が 2 つある")
+    if (configArg !== null) throw new UsageError("--config given twice")
     configArg = value
   }
   let configPath: string | null = configArg
   if (configArg !== null) {
     if (!existsSync(configArg))
-      throw new UsageError(`--config の設定のファイルが無い: ${configArg}`)
+      throw new UsageError(`the --config file does not exist: ${configArg}`)
   } else {
     const found = join(io.cwd?.() ?? process.cwd(), CONFIG_FILE)
     if (existsSync(found)) configPath = relative(process.cwd(), found) || CONFIG_FILE
@@ -965,9 +985,9 @@ function takeEnv(args: readonly string[]): { env: string | null; rest: string[] 
       continue
     }
     if (value === undefined || value === "" || value.startsWith("--")) {
-      throw new UsageError("--env に、値が無い")
+      throw new UsageError("--env has no value")
     }
-    if (env !== null) throw new UsageError("--env が 2 つある")
+    if (env !== null) throw new UsageError("--env given twice")
     env = value
   }
   return { env, rest }
@@ -983,7 +1003,7 @@ function optionsOf(args: readonly string[], io: Io): ParsedOptions {
   if (configPath === null) {
     if (taken.env !== null) {
       throw new UsageError(
-        "--env は、設定のファイルの environments と一緒に使う（設定のファイルが無い）"
+        "--env goes with environments in a config file (there is no config file)"
       )
     }
     // 引数だけで流すときは、Scenes のファイルを必ず渡すので、名指し（SPEC 8.5 節）
@@ -1011,10 +1031,10 @@ function optionsOf(args: readonly string[], io: Io): ParsedOptions {
       const name = arg.startsWith("--") && eq > 0 ? arg.slice(0, eq) : arg
       if (CONFIG_EXCLUSIVE.includes(name)) {
         throw new UsageError(
-          `設定のファイル（${configPath}）があるときは、${name} を渡せない（設定に書く）`
+          `${name} cannot be passed when there is a config file (${configPath}); write it in the config`
         )
       }
-      throw new UsageError(`知らない引数: ${arg}`)
+      throw new UsageError(`unknown argument: ${arg}`)
     }
     given.push(arg)
   }
@@ -1023,7 +1043,7 @@ function optionsOf(args: readonly string[], io: Io): ParsedOptions {
   const environments = config.environments
   if (environments === undefined) {
     if (taken.env !== null) {
-      throw new UsageError(`${configPath} に environments が無いので、--env は渡せない`)
+      throw new UsageError(`${configPath} has no environments, so --env cannot be passed`)
     }
     return {
       runs: configRuns(configPath, config, given, relayout, java),
@@ -1037,7 +1057,7 @@ function optionsOf(args: readonly string[], io: Io): ParsedOptions {
   const names = Object.keys(environments)
   if (taken.env !== null && !names.includes(taken.env)) {
     throw new UsageError(
-      `--env の ${taken.env} は、${configPath} の environments に無い（${names.join("、")}）`
+      `${taken.env} in --env is not among the environments in ${configPath} (${names.join(", ")})`
     )
   }
   // 全部の environment の組を作る（exclude の誤りは、--env で 1 つだけを流すときも、全部を見る）
@@ -1053,8 +1073,8 @@ function optionsOf(args: readonly string[], io: Io): ParsedOptions {
   if (runs.length === 0) {
     throw new UsageError(
       taken.env === null
-        ? "渡した Scenes のファイルのユースケースは、どの environment でも、exclude で外してある"
-        : `渡した Scenes のファイルのユースケースは、environment ${taken.env} の exclude で外してある`
+        ? "the use cases of the given scenes files are excluded by exclude in every environment"
+        : `the use cases of the given scenes files are excluded by exclude in environment ${taken.env}`
     )
   }
   const base = relative(process.cwd(), dirname(resolve(configPath)))
@@ -1093,7 +1113,7 @@ function configRuns(
     (trigger !== undefined || navigate !== undefined || views !== undefined)
   ) {
     throw new UsageError(
-      `${configPath}: ${env === null ? "" : `environments.${env.name}: `}trigger、navigate、views は、source と一緒に使う`
+      `${configPath}: ${env === null ? "" : `environments.${env.name}: `}trigger, navigate and views go with source`
     )
   }
   const usecases =
@@ -1112,7 +1132,7 @@ function configRuns(
   // Scenes のファイルを渡せば、そのユースケースだけ（設定の usecases に無いファイルは、誤り）
   if (given.length > 0) {
     for (const f of given) {
-      if (!all.has(resolve(f))) throw new UsageError(`${f} は、設定の usecases に無い`)
+      if (!all.has(resolve(f))) throw new UsageError(`${f} is not in usecases in the config`)
     }
     const wanted = new Set(given.map((f) => resolve(f)))
     groups = groups
@@ -1170,7 +1190,7 @@ function reportDefinitionErrors(
   io: Io
 ): void {
   for (const e of definitionErrors(usecase)) {
-    const line = `警告: ${file}: ${usecase.typeName}: ${e}\n`
+    const line = `[WARN]: ${file}: ${usecase.typeName}: ${e}\n`
     if (reported.next.has(line)) continue
     reported.next.add(line)
     io.stderr(line)
@@ -1188,20 +1208,20 @@ function reportAuthorizationErrors(
   io: Io
 ): void {
   for (const e of authorizationErrors(usecase)) {
-    const line = `警告: ${file}: ${e}\n`
+    const line = `[WARN]: ${file}: ${e}\n`
     if (reported.authorizations.has(line)) continue
     reported.authorizations.add(line)
     io.stderr(line)
   }
   for (const w of authorizationWarnings(usecase)) {
-    const line = `警告: ${file}: ${w}\n`
+    const line = `[WARN]: ${file}: ${w}\n`
     if (reported.unreadableAuthorizations.has(line)) continue
     reported.unreadableAuthorizations.add(line)
     io.stderr(line)
   }
   // static authorizations のある定義の @actor（SPEC 4.12.1 節）。シーンの順。check は、落とさない
   for (const w of actorAnnotationWarnings(usecase)) {
-    const line = `警告: ${file}: ${usecase.typeName}: ${w}\n`
+    const line = `[WARN]: ${file}: ${usecase.typeName}: ${w}\n`
     if (reported.actorAnnotations.has(line)) continue
     reported.actorAnnotations.add(line)
     io.stderr(line)
@@ -1220,14 +1240,14 @@ function reportUnstartable(
   io: Io
 ): void {
   for (const e of unstartableErrors(usecase, facts)) {
-    const line = `警告: ${file}: ${usecase.typeName}: ${e}\n`
+    const line = `[WARN]: ${file}: ${usecase.typeName}: ${e}\n`
     if (reported.unstartable.has(line)) continue
     reported.unstartable.add(line)
     io.stderr(line)
   }
   // 呼び出す所も無いものは、警告にとどめる（check は、落とさない。誤りの数にも入れない）
   for (const w of unstartableWarnings(usecase, facts)) {
-    const line = `警告: ${file}: ${usecase.typeName}: ${w}\n`
+    const line = `[WARN]: ${file}: ${usecase.typeName}: ${w}\n`
     if (reported.uncalledUnstartable.has(line)) continue
     reported.uncalledUnstartable.add(line)
     io.stderr(line)
@@ -1278,7 +1298,7 @@ function reportArchitectureErrors(
 ): void {
   if (architecture === null) return
   for (const e of architectureErrors(usecase, architecture)) {
-    const line = `警告: ${file}: ${usecase.typeName}: ${e}\n`
+    const line = `[WARN]: ${file}: ${usecase.typeName}: ${e}\n`
     if (reported.architecture.has(line)) continue
     reported.architecture.add(line)
     io.stderr(line)
@@ -1297,14 +1317,14 @@ function load(options: GenerateOptions, io: Io, reported: Reported): LoadResult 
     try {
       result = readScenesFile(file, options.subjects)
     } catch (e) {
-      io.stderr(`誤り: ${file}: 読めない（${errorCode(e)}）\n`)
+      io.stderr(`[ERROR]: ${file}: cannot read (${errorCode(e)})\n`)
       failed = true
       continue
     }
-    for (const w of result.warnings) io.stderr(`警告: ${file}: ${w}\n`)
+    for (const w of result.warnings) io.stderr(`[WARN]: ${file}: ${w}\n`)
     if (result.usecases.length === 0) {
       io.stderr(
-        `誤り: ${file}: ${result.typeForms.length > 0 ? typeFormProblem(result.typeForms) : NO_DEFINITION_PROBLEM}\n`
+        `[ERROR]: ${file}: ${result.typeForms.length > 0 ? typeFormProblem(result.typeForms) : NO_DEFINITION_PROBLEM}\n`
       )
       failed = true
     }
@@ -1312,7 +1332,7 @@ function load(options: GenerateOptions, io: Io, reported: Reported): LoadResult 
       const same = all.find((u) => u.usecase.name === usecase.name)
       if (same) {
         io.stderr(
-          `誤り: ${file}: ユースケース ${usecase.name} が、${same.file} にもある（図の名前が重なる）\n`
+          `[ERROR]: ${file}: use case ${usecase.name} is also in ${same.file} (the diagram names would collide)\n`
         )
         failed = true
         continue
@@ -1328,7 +1348,7 @@ function load(options: GenerateOptions, io: Io, reported: Reported): LoadResult 
   for (const { subject, usecase, scene } of unlistedSubjects(all.map((u) => u.usecase))) {
     const file = all.find((u) => u.usecase === usecase)?.file ?? ""
     io.stderr(
-      `警告: ${file}: ${usecase.typeName}: ${scene.course}/${scene.key}: 主語「${subject}」が、一覧に無い。設定の subjects に足す\n`
+      `[WARN]: ${file}: ${usecase.typeName}: ${scene.course}/${scene.key}: the subject "${subject}" is not in the list; add it to subjects in the config\n`
     )
   }
 
@@ -1336,12 +1356,12 @@ function load(options: GenerateOptions, io: Io, reported: Reported): LoadResult 
   // 直す先は、設定の architecture に合わせる（standalone なら システムは。client-server と、引数だけの流し方は、今の文）
   const goalFix =
     options.architecture === "standalone"
-      ? "システムは に直す"
-      : "バックエンドは／フロントエンドは に直す"
+      ? 'change it to "システムは"'
+      : 'change it to "バックエンドは" or "フロントエンドは"'
   for (const { subject, usecase, scene } of goalActorScenes(all.map((u) => u.usecase))) {
     const file = all.find((u) => u.usecase === usecase)?.file ?? ""
     io.stderr(
-      `警告: ${file}: ${usecase.typeName}: ${scene.course}/${scene.key}: goals のシーンの主語が、アクター（${subject}）。${goalFix}\n`
+      `[WARN]: ${file}: ${usecase.typeName}: ${scene.course}/${scene.key}: the subject of a goals scene is an actor (${subject}); ${goalFix}\n`
     )
   }
 
@@ -1350,10 +1370,10 @@ function load(options: GenerateOptions, io: Io, reported: Reported): LoadResult 
   if (options.project !== null) {
     try {
       const loaded = loadProject(options.project)
-      for (const w of loaded.warnings) io.stderr(`警告: ${w}\n`)
+      for (const w of loaded.warnings) io.stderr(`[WARN]: ${w}\n`)
       project = loaded.project
     } catch (e) {
-      io.stderr(`誤り: ${options.project}: 読めない（${errorCode(e)}）\n`)
+      io.stderr(`[ERROR]: ${options.project}: cannot read (${errorCode(e)})\n`)
       failed = true
     }
   }
@@ -1363,7 +1383,7 @@ function load(options: GenerateOptions, io: Io, reported: Reported): LoadResult 
   try {
     sourceFiles = collectSourceFiles(options.sources)
   } catch (e) {
-    io.stderr(`誤り: --source: 読めない（${errorCode(e)}）\n`)
+    io.stderr(`[ERROR]: --source: cannot read (${errorCode(e)})\n`)
     failed = true
   }
   if (failed) return null
@@ -1378,7 +1398,7 @@ function load(options: GenerateOptions, io: Io, reported: Reported): LoadResult 
           project
         })
       : null
-  for (const w of tsRead?.warnings ?? []) io.stderr(`警告: ${w}\n`)
+  for (const w of tsRead?.warnings ?? []) io.stderr(`[WARN]: ${w}\n`)
 
   // バックエンドが Java なら、Java の振る舞いからも、つながりを読み、TypeScript の線と足し合わせる（SPEC 4.11 節）
   let read = tsRead
@@ -1387,10 +1407,10 @@ function load(options: GenerateOptions, io: Io, reported: Reported): LoadResult 
     try {
       java = readJavaCode(options.javaMain, usecases, options.javaExcluded)
     } catch (e) {
-      io.stderr(`誤り: ${options.javaMain}: 読めない（${errorCode(e)}）\n`)
+      io.stderr(`[ERROR]: ${options.javaMain}: cannot read (${errorCode(e)})\n`)
       return null
     }
-    for (const w of java.warnings) io.stderr(`警告: ${w}\n`)
+    for (const w of java.warnings) io.stderr(`[WARN]: ${w}\n`)
     read = withJava(tsRead, java, usecases)
   }
 
@@ -1400,10 +1420,10 @@ function load(options: GenerateOptions, io: Io, reported: Reported): LoadResult 
     try {
       entries = readEntries(options.entries, usecases)
     } catch (e) {
-      io.stderr(`誤り: --entry: 読めない（${errorCode(e)}）\n`)
+      io.stderr(`[ERROR]: --entry: cannot read (${errorCode(e)})\n`)
       return null
     }
-    for (const w of entries.warnings) io.stderr(`警告: ${w}\n`)
+    for (const w of entries.warnings) io.stderr(`[WARN]: ${w}\n`)
   }
 
   // 入口のファイルの中で、入口として読んだ、シーンを作る式は、読めなかった式に数えない（例外の入口。SPEC 4.4.1 節）。
@@ -1421,7 +1441,7 @@ function load(options: GenerateOptions, io: Io, reported: Reported): LoadResult 
     for (const file of options.files) {
       const ofFile = all.filter((u) => u.file === file).map((u) => u.usecase)
       const r = readTypeEntities(project, file, ofFile)
-      for (const w of r.warnings) io.stderr(`警告: ${w}\n`)
+      for (const w of r.warnings) io.stderr(`[WARN]: ${w}\n`)
       for (const [name, list] of r.entities) typeEntities.set(name, list)
     }
   }
@@ -1490,8 +1510,8 @@ function diagramFilesOf(out: string, usecase: { readonly name: string }): string
 type RedEntry = { readonly usecase: string; readonly red: RedScene }
 
 const RED_HEADINGS: readonly [RedKind, string][] = [
-  ["uncalled", "呼び出し箇所の無い操作"],
-  ["unreached", "入る線の無いシーン"]
+  ["uncalled", "operations with no call site"],
+  ["unreached", "scenes with no incoming edge"]
 ]
 
 /**
@@ -1502,29 +1522,32 @@ function printRedList(entries: readonly RedEntry[], io: Io): void {
   for (const [kind, heading] of RED_HEADINGS) {
     const list = entries.filter((e) => e.red.kind === kind)
     if (list.length === 0) continue
-    io.stderr(`${heading}（${list.length}）:\n`)
+    io.stderr(`${heading} (${list.length}):\n`)
     for (const { usecase, red } of list) {
-      io.stderr(`  ${usecase}: ${red.scene} — ${red.files.join("、")}\n`)
+      io.stderr(`  ${usecase}: ${red.scene} — ${red.files.join(", ")}\n`)
     }
   }
 }
 
 const UNREAD_REASONS: Readonly<Record<UnreadReason, (usecase: string) => string>> = {
-  "no-table": (usecase) => `このファイルに、${usecase} の処理の表が無い`,
-  unreached: () => "処理の表はあるが、どの処理からも、たどれない関数の中",
+  "no-table": (usecase) => `this file has no handler table for ${usecase}`,
+  unreached: () => "inside a function that no handler reaches (the file has a handler table)",
   "unreadable-key": () =>
-    "鍵が読めない処理の中（鍵を、keys の別名でなく、文字で直に書いている、など）",
+    "inside a handler whose key cannot be read (for example, the key is written as a literal string instead of an alias from keys)",
   // Java の振る舞い（SPEC 4.11 節）
   "no-usecase-name": (usecase) =>
-    `ユースケースとコースの名前を付けずに、シーンを作っている（new ${javaUsecaseClassName(usecase)}.<コース>.<シーン>(…) と書いていない）`,
+    `the scene is made without the use case and course names (not written as new ${javaUsecaseClassName(usecase)}.<course>.<scene>(…))`,
   "outside-behavior": (usecase) =>
-    `振る舞いのクラス（${javaUsecaseClassName(usecase)}Behavior）の外`,
-  "field-lambda": () => "振る舞いのクラスの、フィールド（ラムダなど）の中",
+    `outside the behavior class (${javaUsecaseClassName(usecase)}Behavior)`,
+  "field-lambda": () => "inside a field (a lambda, for example) of the behavior class",
   "unreached-method": () =>
-    "振る舞いのクラスの中だが、どのシーンのメソッドからも、たどれないメソッドの中"
+    "inside the behavior class, but in a method that no scene method reaches"
 }
 
-/** 目次と check で言う、読めなかった式の理由（短い形） */
+/**
+ * 目次に書く、読めなかった式の理由（短い形）。目次の文で、check が、今ある目次と照らす鍵でもあるので、変えない
+ * （端末には、UNREAD_SHORT_EN の文に置き換えて出す。SPEC 8 節）
+ */
 const UNREAD_SHORT: Readonly<Record<UnreadReason, string>> = {
   "no-table": "処理の表が無い",
   unreached: "どの処理からも、たどれない関数の中",
@@ -1535,18 +1558,29 @@ const UNREAD_SHORT: Readonly<Record<UnreadReason, string>> = {
   "unreached-method": "どのシーンのメソッドからも、たどれないメソッドの中"
 }
 
+/** 端末に出す、読めなかった式の理由（UNREAD_SHORT と同じ中身の、英語の文。SPEC 8 節） */
+const UNREAD_SHORT_EN: Readonly<Record<UnreadReason, string>> = {
+  "no-table": "no handler table",
+  unreached: "inside a function no handler reaches",
+  "unreadable-key": "inside a handler whose key cannot be read",
+  "no-usecase-name": "no use case and course names",
+  "outside-behavior": "outside the behavior class",
+  "field-lambda": "inside a field",
+  "unreached-method": "inside a method no scene method reaches"
+}
+
 /** 読めなかった式の、直し方 */
 function unreadFixOf(u: UnreadSceneCall): string {
   const name = javaUsecaseClassName(u.usecase)
   switch (u.reason) {
     case "no-usecase-name":
-      return `new ${name}.${javaCourseTypeName(u.course)}.${u.scene}(…) と、ユースケースとコースの名前を付けて作る`
+      return `make it with the use case and course names: new ${name}.${javaCourseTypeName(u.course)}.${u.scene}(…)`
     case "outside-behavior":
     case "field-lambda":
     case "unreached-method":
-      return `${name}Behavior の、欄（scenes など）のシーンのメソッドの中か、そこから呼ぶ、${name}Behavior のメソッドの中に移す`
+      return `move it into a scene method in a field of ${name}Behavior (scenes, for example), or into a ${name}Behavior method called from one`
     default:
-      return `${u.usecase} の振る舞いの処理（鍵のある処理）の中に移す`
+      return `move it into a behavior handler of ${u.usecase} (a handler with a key)`
   }
 }
 
@@ -1565,19 +1599,21 @@ function unreadWarningsOf(read: LoadResult, out: string): TocWarning[] {
 }
 
 /**
- * 端末に出す違いの行の、読めなかった式の文（docs/specifications/check.md の 7 節）。目次の文（ファイルの道は、目次の
- * フォルダ out から見た道）の道だけを、流したフォルダから見た相対の道（区切りは `/`）に変える。形が読めなければ、そのまま
+ * 端末に出す違いの行の、読めなかった式の文（docs/specifications/check.md の 7 節）。目次の文（`<コース>/<シーン> — <道>（<理由>）`。
+ * 道は、目次のフォルダ out から見た道）の道を、流したフォルダから見た相対の道（区切りは `/`）に変え、理由を、英語の文
+ * （` (<理由>)`）に置き換える。比べる中身（目次の文）は、変えない。形が読めなければ、そのまま
  */
 function terminalWarningOf(out: string): (warning: string) => string {
+  const reasons = Object.keys(UNREAD_SHORT) as UnreadReason[]
   return (warning) => {
-    const reason = Object.values(UNREAD_SHORT).find((r) => warning.endsWith(`（${r}）`))
+    const reason = reasons.find((r) => warning.endsWith(`（${UNREAD_SHORT[r]}）`))
     const at = warning.indexOf(" — ")
     if (reason === undefined || at < 0) return warning
-    const end = warning.length - reason.length - 2
+    const end = warning.length - UNREAD_SHORT[reason].length - 2
     if (end <= at + 3) return warning
     const file = warning.slice(at + 3, end)
     const shown = relative(process.cwd(), resolve(out, file)).split(sep).join("/")
-    return `${warning.slice(0, at + 3)}${shown}${warning.slice(end)}`
+    return `${warning.slice(0, at + 3)}${shown} (${UNREAD_SHORT_EN[reason]})`
   }
 }
 
@@ -1590,12 +1626,12 @@ function printUnreadList({ code }: LoadResult, io: Io): void {
   if (code === null) return
   const { unread } = code
   if (unread.length > 0) {
-    io.stderr(`読めなかった、シーンを作る式（${unread.length}）:\n`)
+    io.stderr(`unread scene expressions (${unread.length}):\n`)
     for (const u of unread) {
       io.stderr(
         `  ${u.file}:${u.line}: ${u.usecase}: ${u.course}/${u.scene} — ${UNREAD_REASONS[u.reason](u.usecase)}\n`
       )
-      io.stderr(`    直し方: ${unreadFixOf(u)}\n`)
+      io.stderr(`    [HINT]: ${unreadFixOf(u)}\n`)
     }
   }
 }
@@ -1637,14 +1673,16 @@ function writeToc(
   const path = join(out, TOC_FILE)
   const previous = existsSync(path) ? readFileSync(path, "utf8") : null
   if (previous !== null && !isToc(previous)) {
-    io.stderr(`警告: ${path}: 目次の印の無い ${TOC_FILE} があるので、目次を書かない\n`)
+    io.stderr(
+      `[WARN]: ${path}: a ${TOC_FILE} without the table of contents mark exists, so the table of contents is not written\n`
+    )
     return
   }
   const text = tocOf(out, previous, changed, warnings)
   // 中身が同じなら、書かない（書いたファイルだけを、作った: と言う）。印の違い（古い印）だけなら、書かない
   if (previous !== null && text === withCurrentMark(previous)) return
   writeFileSync(path, text, "utf8")
-  io.stdout(`作った: ${path}\n`)
+  io.stdout(`[gen]: ${path}\n`)
 }
 
 /**
@@ -1678,17 +1716,21 @@ function rootTocWouldChange(root: string): boolean {
 function checkToc(out: string, io: Io): boolean {
   const path = join(out, TOC_FILE)
   if (!existsSync(path)) {
-    io.stderr(`知らせ: ${path}: 目次が無い（robustive update で作る）\n`)
+    io.stderr(`[INFO]: ${path}: no table of contents (robustive update creates it)\n`)
     return true
   }
   const text = readFileSync(path, "utf8")
   if (!isToc(text)) {
-    io.stderr(`警告: ${path}: 目次の印の無い ${TOC_FILE} なので、目次を見ない\n`)
+    io.stderr(
+      `[WARN]: ${path}: a ${TOC_FILE} without the table of contents mark, so the table of contents is not checked\n`
+    )
     return false
   }
   // 図の行の、作成、ブランチ、コミットは、比べない（その欄の無い古い目次は、違うとする）。古い印は、新しい印と見なす
   if (withoutStamps(withCurrentMark(text)) !== withoutStamps(tocOf(out, text))) {
-    io.stderr(`知らせ: ${path}: 目次が、今の図と違う（robustive update で作り直す）\n`)
+    io.stderr(
+      `[INFO]: ${path}: the table of contents differs from the current diagrams (robustive update regenerates it)\n`
+    )
     return true
   }
   return false
@@ -1728,13 +1770,15 @@ function rootTocOf(root: string): string {
 function writeRootToc(root: string, io: Io): void {
   const path = join(root, TOC_FILE)
   if (existsSync(path) && !isToc(readFileSync(path, "utf8"))) {
-    io.stderr(`警告: ${path}: 目次の印の無い ${TOC_FILE} があるので、全体の目次を書かない\n`)
+    io.stderr(
+      `[WARN]: ${path}: a ${TOC_FILE} without the table of contents mark exists, so the overall table of contents is not written\n`
+    )
     return
   }
   const text = rootTocOf(root)
   if (existsSync(path) && withCurrentMark(readFileSync(path, "utf8")) === text) return
   writeFileSync(path, text, "utf8")
-  io.stdout(`作った: ${path}\n`)
+  io.stdout(`[gen]: ${path}\n`)
 }
 
 /**
@@ -1744,16 +1788,20 @@ function writeRootToc(root: string, io: Io): void {
 function checkRootToc(root: string, io: Io): boolean {
   const path = join(root, TOC_FILE)
   if (!existsSync(path)) {
-    io.stderr(`知らせ: ${path}: 全体の目次が無い（robustive update で作る）\n`)
+    io.stderr(`[INFO]: ${path}: no overall table of contents (robustive update creates it)\n`)
     return true
   }
   const text = readFileSync(path, "utf8")
   if (!isToc(text)) {
-    io.stderr(`警告: ${path}: 目次の印の無い ${TOC_FILE} なので、全体の目次を見ない\n`)
+    io.stderr(
+      `[WARN]: ${path}: a ${TOC_FILE} without the table of contents mark, so the overall table of contents is not checked\n`
+    )
     return false
   }
   if (withCurrentMark(text) !== rootTocOf(root)) {
-    io.stderr(`知らせ: ${path}: 全体の目次が、今の図と違う（robustive update で作り直す）\n`)
+    io.stderr(
+      `[INFO]: ${path}: the overall table of contents differs from the current diagrams (robustive update regenerates it)\n`
+    )
     return true
   }
   return false
@@ -1767,14 +1815,16 @@ function writeEnvironmentsToc(out: string, names: readonly string[], io: Io): vo
   const path = join(out, TOC_FILE)
   const previous = existsSync(path) ? readFileSync(path, "utf8") : null
   if (previous !== null && !isToc(previous)) {
-    io.stderr(`警告: ${path}: 目次の印の無い ${TOC_FILE} があるので、まとめの目次を書かない\n`)
+    io.stderr(
+      `[WARN]: ${path}: a ${TOC_FILE} without the table of contents mark exists, so the environments table of contents is not written\n`
+    )
     return
   }
   const text = buildEnvironmentsToc(names)
   if (previous !== null && withCurrentMark(previous) === text) return
   mkdirSync(out, { recursive: true })
   writeFileSync(path, text, "utf8")
-  io.stdout(`作った: ${path}\n`)
+  io.stdout(`[gen]: ${path}\n`)
 }
 
 /**
@@ -1784,17 +1834,19 @@ function writeEnvironmentsToc(out: string, names: readonly string[], io: Io): vo
 function checkEnvironmentsToc(out: string, names: readonly string[], io: Io): boolean {
   const path = join(out, TOC_FILE)
   if (!existsSync(path)) {
-    io.stderr(`知らせ: ${path}: まとめの目次が無い（robustive update で作る）\n`)
+    io.stderr(`[INFO]: ${path}: no environments table of contents (robustive update creates it)\n`)
     return true
   }
   const text = readFileSync(path, "utf8")
   if (!isToc(text)) {
-    io.stderr(`警告: ${path}: 目次の印の無い ${TOC_FILE} なので、まとめの目次を見ない\n`)
+    io.stderr(
+      `[WARN]: ${path}: a ${TOC_FILE} without the table of contents mark, so the environments table of contents is not checked\n`
+    )
     return false
   }
   if (withCurrentMark(text) !== buildEnvironmentsToc(names)) {
     io.stderr(
-      `知らせ: ${path}: まとめの目次が、設定の environments と違う（robustive update で作り直す）\n`
+      `[INFO]: ${path}: the environments table of contents differs from the environments in the config (robustive update regenerates it)\n`
     )
     return true
   }
@@ -1956,23 +2008,24 @@ function build(
     }
     io.stderr(
       data !== null && data.format === FORMAT_VERSION
-        ? `知らせ: ${path}: 図の始まりが違うので、位置を引き継がずに置き直した\n`
-        : `知らせ: ${path}: 図の形の版が違う（か、データが読めない）ので、位置を引き継がずに置き直した\n`
+        ? `[INFO]: ${path}: the diagram start differs, so it was laid out again without keeping positions\n`
+        : `[INFO]: ${path}: the diagram format version differs (or the data cannot be read), so it was laid out again without keeping positions\n`
     )
     return undefined
   })
   // 定義の @next の誤りは、定義を読んだときに言ってある（load）
   const said = new Set(definitionErrors(usecase))
   for (const w of result.warnings) {
-    if (!said.has(w)) io.stderr(`警告: ${file}: ${usecase.typeName}: ${w}\n`)
+    if (!said.has(w)) io.stderr(`[WARN]: ${file}: ${usecase.typeName}: ${w}\n`)
   }
   for (const f of result.files) {
     const path = join(options.out, f.fileName)
     if (renamedFile !== null && f.fileName === renamedFile.fileName) {
-      io.stderr(`名前の変更と見た: ${join(options.out, renamedFile.from)} → ${path}\n`)
+      io.stderr(`[INFO]: treated as a rename: ${join(options.out, renamedFile.from)} → ${path}\n`)
     }
-    for (const [from, to] of f.renames) io.stderr(`名前の変更と見た: ${path}: ${from} → ${to}\n`)
-    for (const w of f.warnings) io.stderr(`警告: ${file}: ${usecase.typeName}: ${w}\n`)
+    for (const [from, to] of f.renames)
+      io.stderr(`[INFO]: treated as a rename: ${path}: ${from} → ${to}\n`)
+    for (const w of f.warnings) io.stderr(`[WARN]: ${file}: ${usecase.typeName}: ${w}\n`)
     if (!inherited.has(f.fileName)) continue
     const read = readDiagramFile(f.svg)
     if (!read.ok) continue
@@ -1980,7 +2033,7 @@ function build(
     const tryMove = moveTrier(read.model, options.maxWidth)
     for (const w of diagramWarnings(diagram, layout, 0, tryMove)) {
       if (w.kind !== "far" && w.kind !== "empty-rows") continue
-      io.stderr(`警告: ${path}: ${warningLine(w, path)}\n`)
+      io.stderr(`[WARN]: ${path}: ${warningLine(w, path)}\n`)
     }
   }
   return {
@@ -2039,12 +2092,12 @@ function writeBuilt(
     changed.set(f.fileName, stampOf(b.file))
     writeFileSync(path, f.svg, "utf8")
     written.push(path)
-    if (announce) io.stdout(`作った: ${path}\n`)
+    if (announce) io.stdout(`[gen]: ${path}\n`)
   }
   for (const f of removedFiles(b, skip)) {
     const path = join(out, f)
     unlinkSync(path)
-    if (announce) io.stdout(`消した: ${path}\n`)
+    if (announce) io.stdout(`[delete]: ${path}\n`)
   }
   return written
 }
@@ -2099,7 +2152,7 @@ function visualize(
         if (files.length === 0) continue
         refused = true
         io.stderr(
-          `誤り: ${item.file}: ${item.usecase.name} の図は、もうある（${join(options.out, files[0] ?? "")}）。作り直すのは、robustive update を使う\n`
+          `[ERROR]: ${item.file}: the diagram of ${item.usecase.name} already exists (${join(options.out, files[0] ?? "")}); use robustive update to regenerate it\n`
         )
       }
     }
@@ -2246,10 +2299,12 @@ function update(
         blocked.add(f.fileName)
         const path = join(options.out, f.fileName)
         for (const e of errors) {
-          io.stderr(`誤り: ${path}: 作り直した図に、重なりが残るので、書かなかった: ${e}\n`)
+          io.stderr(
+            `[ERROR]: ${path}: the regenerated diagram still has overlaps, so it was not written: ${e}\n`
+          )
         }
         io.stderr(
-          `直し方: --relayout を付けて置き直す（人が直した位置は消える）か、robustive move で記号を動かしてから、robustive update を流し直す\n`
+          `[HINT]: lay it out again with --relayout (positions fixed by hand are lost), or move symbols with robustive move and run robustive update again\n`
         )
         code = 1
       }
@@ -2299,8 +2354,10 @@ function update(
   }
   const stopped = plans.flatMap((p) => p.stopped)
   if (stopped.length > 0) {
-    io.stderr(`誤り: regressed のシナリオは、書き換えなかった: ${stopped.join("、")}\n`)
-    io.stderr(`直し方: 実装を直す。分かっていて通すなら、--accept-regressed を付けて流す\n`)
+    io.stderr(`[ERROR]: regressed scenarios were not written: ${stopped.join(", ")}\n`)
+    io.stderr(
+      `[HINT]: fix the implementation; to pass them knowingly, run with --accept-regressed\n`
+    )
     code = 1
   }
   return { code, declined: false }
@@ -2360,10 +2417,10 @@ function check(
       failed = true
       io.stderr(
         data === null
-          ? `誤り: ${path}: 図のデータ（<metadata id="robustive-d">）が読めない\n`
-          : `誤り: ${path}: 図の形の版（${data.format}）が、今の版（${FORMAT_VERSION}）と違う\n`
+          ? `[ERROR]: ${path}: cannot read the diagram data (<metadata id="robustive-d">)\n`
+          : `[ERROR]: ${path}: the diagram format version (${data.format}) differs from the current version (${FORMAT_VERSION})\n`
       )
-      io.stderr(`直し方: robustive update を、同じ引数で流す\n`)
+      io.stderr(`[HINT]: run robustive update with the same arguments\n`)
     }
     const dataOf = (fileName: string): DiagramData | null =>
       baseline.find((b) => b.fileName === fileName)?.data ?? null
@@ -2392,12 +2449,12 @@ function check(
       const part = plan.parts.find((p) => p.fileName === fileName)
       let r = part === undefined ? null : checkDiagram(part, maxWidth, data)
       if (r === null || r.differs) r = checkDiagramFile(data, maxWidth)
-      for (const w of r.warnings) io.stderr(`警告: ${path}: ${warningLine(w, path)}\n`)
+      for (const w of r.warnings) io.stderr(`[WARN]: ${path}: ${warningLine(w, path)}\n`)
       if (r.errors.length > 0) {
         failed = true
-        for (const e of r.errors) io.stderr(`誤り: ${path}: ${e}\n`)
+        for (const e of r.errors) io.stderr(`[ERROR]: ${path}: ${e}\n`)
         io.stderr(
-          `直し方: robustive update を、同じ引数で流す（線の文字の置き場が無ければ、間をあける）。それでも重なりが残れば、--relayout を付けて置き直すか、robustive move で記号を動かす\n`
+          `[HINT]: run robustive update with the same arguments (it opens space where an edge label has no room); if overlaps remain, lay out again with --relayout, or move symbols with robustive move\n`
         )
       }
     }
@@ -2564,17 +2621,17 @@ function runScaffold(args: readonly string[], io: Io): number {
     const { configPath, rest } = findConfig(args, io)
     if (configPath === null) {
       throw new UsageError(
-        `scaffold は、設定のファイル（${CONFIG_FILE}）が要る（流したフォルダに置くか、--config で渡す）`
+        `scaffold needs a config file (${CONFIG_FILE}; put it in the current folder, or pass it with --config)`
       )
     }
     const given: string[] = []
     for (const arg of rest) {
       if (arg === "--env" || arg.startsWith("--env=")) {
-        throw new UsageError("scaffold は、environment を見ないので、--env は渡せない")
+        throw new UsageError("scaffold does not look at environments, so --env cannot be passed")
       }
       if (arg.startsWith("-")) {
         throw new UsageError(
-          `知らない引数: ${arg}（scaffold は、Scenes のファイルと --config だけ）`
+          `unknown argument: ${arg} (scaffold takes only scenes files and --config)`
         )
       }
       given.push(arg)
@@ -2611,10 +2668,10 @@ function runScaffold(args: readonly string[], io: Io): number {
       const picked: { file: string; domain: string | null }[] = []
       for (const f of given) {
         const found = all.get(resolve(f))
-        if (found === undefined) throw new UsageError(`${f} は、設定の usecases に無い`)
+        if (found === undefined) throw new UsageError(`${f} is not in usecases in the config`)
         if (found.domain === null) {
           throw new UsageError(
-            `${f} は、ドメインが無い（usecases のフォルダの直下のフォルダに無い）。scaffold は、ドメインのあるユースケースだけ`
+            `${f} has no domain (it is not in a folder directly under the usecases folder); scaffold works only on use cases with a domain`
           )
         }
         if (!picked.includes(found)) picked.push(found)
@@ -2623,7 +2680,7 @@ function runScaffold(args: readonly string[], io: Io): number {
     }
   } catch (e) {
     if (e instanceof UsageError || e instanceof ConfigError) {
-      io.stderr(`誤り: ${e.message}\n\n${USAGE}`)
+      io.stderr(`[ERROR]: ${e.message}\n\n${USAGE}`)
       return 2
     }
     throw e
@@ -2650,7 +2707,7 @@ function runScaffold(args: readonly string[], io: Io): number {
     if (domain === null) {
       if (target) {
         io.stdout(
-          `飛ばした: ${file}: ドメインが無い（usecases のフォルダの直下のフォルダに無い）\n`
+          `[skip]: ${file}: no domain (not in a folder directly under the usecases folder)\n`
         )
       }
       continue
@@ -2659,11 +2716,11 @@ function runScaffold(args: readonly string[], io: Io): number {
     try {
       result = readScenesFile(file, subjects)
     } catch (e) {
-      io.stderr(`誤り: ${file}: 読めない（${errorCode(e)}）\n`)
+      io.stderr(`[ERROR]: ${file}: cannot read (${errorCode(e)})\n`)
       code = 1
       continue
     }
-    if (target) for (const w of result.warnings) io.stderr(`警告: ${file}: ${w}\n`)
+    if (target) for (const w of result.warnings) io.stderr(`[WARN]: ${file}: ${w}\n`)
     // 定義の @next の誤り（SPEC 4.7 節）、static authorizations の無い Scenario（SPEC 4.12 節）と、主語が architecture と
     // 合わないシーン（SPEC 4.10 節）も言う。終わりの符号は変えない
     if (target) {
@@ -2675,7 +2732,7 @@ function runScaffold(args: readonly string[], io: Io): number {
     }
     if (result.usecases.length === 0) {
       io.stderr(
-        `誤り: ${file}: ${result.typeForms.length > 0 ? typeFormProblem(result.typeForms) : NO_DEFINITION_PROBLEM}\n`
+        `[ERROR]: ${file}: ${result.typeForms.length > 0 ? typeFormProblem(result.typeForms) : NO_DEFINITION_PROBLEM}\n`
       )
       code = 1
       continue
@@ -2722,7 +2779,7 @@ function runScaffold(args: readonly string[], io: Io): number {
         try {
           found = untestedPaths(target, paths.behavior, path)
         } catch (e) {
-          io.stderr(`誤り: ${path}: 読めない（${errorCode(e)}）\n`)
+          io.stderr(`[ERROR]: ${path}: cannot read (${errorCode(e)})\n`)
           code = 1
           continue
         }
@@ -2768,7 +2825,7 @@ function runScaffold(args: readonly string[], io: Io): number {
         mkdirSync(dirname(path), { recursive: true })
         writeFileSync(path, scaffoldText(kind, target, supportImportOf(path, support)), "utf8")
       } catch (e) {
-        io.stderr(`誤り: ${path}: 書けない（${errorCode(e)}）\n`)
+        io.stderr(`[ERROR]: ${path}: cannot write (${errorCode(e)})\n`)
         code = 1
         continue
       }
@@ -2874,7 +2931,7 @@ function registryConflictOf(setting: RegistrySetting): string | null {
   const front = choreographiesTableOf(setting.frontendChoreographies)
   const back = choreographiesTableOf(setting.backendChoreographies)
   if (resolve(front) !== resolve(back)) return null
-  return `フロントとバックエンドの choreography の表が、同じファイルになる（${front}）。code.frontendChoreographies と code.backendChoreographies を、別の親のフォルダに置く`
+  return `the frontend and backend choreography tables would be the same file (${front}); put code.frontendChoreographies and code.backendChoreographies under different parent folders`
 }
 
 /** choreography の表のファイル（choreography のフォルダの親の、choreographies.generated.ts） */
@@ -2899,11 +2956,11 @@ function buildRegistry(
     try {
       classes = readScenarioClasses(def.file)
     } catch (e) {
-      errors.push(`誤り: ${def.file}: 読めない（${errorCode(e)}）`)
+      errors.push(`[ERROR]: ${def.file}: cannot read (${errorCode(e)})`)
       continue
     }
     if (classes.length !== 1) {
-      errors.push(`誤り: ${def.file}: Scenario を継ぐクラスが 1 つでない`)
+      errors.push(`[ERROR]: ${def.file}: not exactly one class extends Scenario`)
       continue
     }
     for (const u of def.usecases) {
@@ -2929,11 +2986,13 @@ function buildRegistry(
         try {
           arity = readExportedArity(path, fn)
         } catch (e) {
-          errors.push(`誤り: ${path}: 読めない（${errorCode(e)}）`)
+          errors.push(`[ERROR]: ${path}: cannot read (${errorCode(e)})`)
           continue
         }
         if (arity === null || arity > 1) {
-          errors.push(`誤り: ${path}: ${fn} が読めない（書き出した関数で、引数は 0 か 1）`)
+          errors.push(
+            `[ERROR]: ${path}: cannot read ${fn} (it must be an exported function taking 0 or 1 arguments)`
+          )
           continue
         }
         entries.push({ domain: def.domain, usecase: u.name, fn, takesArgument: arity === 1 })
@@ -3003,7 +3062,7 @@ function writeRegistry(
       mkdirSync(dirname(path), { recursive: true })
       writeFileSync(path, text, "utf8")
     } catch (e) {
-      io.stderr(`誤り: ${path}: 書けない（${errorCode(e)}）\n`)
+      io.stderr(`[ERROR]: ${path}: cannot write (${errorCode(e)})\n`)
       code = 1
       return null
     }
@@ -3057,7 +3116,9 @@ function checkRegistry(setting: RegistrySetting, io: Io): boolean {
   for (const f of built.files) {
     if (!existsSync(f.path)) continue
     if (readFileSync(f.path, "utf8") !== f.text) {
-      io.stderr(`誤り: ${f.path}: 登録の表が古い（robustive scaffold で作り直す）\n`)
+      io.stderr(
+        `[ERROR]: ${f.path}: the registry table is out of date (robustive scaffold regenerates it)\n`
+      )
       ok = false
     }
   }
@@ -3155,7 +3216,7 @@ function javaSettingOf(configPath: string, config: RobustiveConfig): JavaSetting
 function contractTextOf(java: JavaSetting, io: Io): string | null {
   if (java.ignoredAuthorization) {
     io.stderr(
-      "警告: 設定の code.definitions.authorization（権限の表のファイル）は、もう読まない（だれが始められるかは、Scenario のクラスの static authorizations から読む。欄を消す）\n"
+      "[WARN]: code.definitions.authorization in the config (the authorization table file) is no longer read (who can start a scene is read from static authorizations on the Scenario class; remove the field)\n"
     )
   }
   let result
@@ -3163,13 +3224,15 @@ function contractTextOf(java: JavaSetting, io: Io): string | null {
     result = readContract(java.read)
   } catch (e) {
     if (e instanceof ContractReadError) {
-      io.stderr(`誤り: ${e.message}\n`)
+      io.stderr(`[ERROR]: ${e.message}\n`)
       return null
     }
     throw e
   }
   if (!result.ok) {
-    io.stderr(`誤り: Java に直せない型か、名前の問題がある（${result.violations.length} 件）:\n`)
+    io.stderr(
+      `[ERROR]: types that cannot be turned into Java, or name problems (${result.violations.length}):\n`
+    )
     for (const v of result.violations) io.stderr(`  ${formatViolation(v)}\n`)
     return null
   }
@@ -3184,7 +3247,7 @@ function javaFilesOf(java: JavaSetting, text: string, io: Io, nexts?: SkeletonNe
   } catch (e) {
     if (e instanceof ContractFormatError) {
       io.stderr(
-        `誤り: ${java.pathOf(java.target.contractFile)}: 中立の形が、検証を通らない（道具の誤り）: ${e.message}\n`
+        `[ERROR]: ${java.pathOf(java.target.contractFile)}: the neutral contract fails validation (a bug in the tool): ${e.message}\n`
       )
       return null
     }
@@ -3194,7 +3257,7 @@ function javaFilesOf(java: JavaSetting, text: string, io: Io, nexts?: SkeletonNe
   const handwritten = readHandwrittenModels(java.root, java.target.layout, java.target.basePackage)
   const written = writeJava(contract, java.target, nexts, handwritten)
   if (!written.ok) {
-    io.stderr(`誤り: Java に書けない所がある（${written.problems.length} 件）:\n`)
+    io.stderr(`[ERROR]: parts that cannot be written in Java (${written.problems.length}):\n`)
     for (const problem of written.problems) io.stderr(`  ${problem}\n`)
     return null
   }
@@ -3225,13 +3288,15 @@ function reportStrayJava(
 ): boolean {
   if (report.shadowed.length > 0) {
     io.stderr(
-      `誤り: 生成物と同じ名前の、手書きのファイルがある（同じ名前のクラスが 2 つになり、Java のコンパイルが落ちる。消さない。中身を確かめて、消す）:\n`
+      `[ERROR]: hand-written files have the same names as generated files (two classes with the same name break the Java compile; they are not deleted; check their content and delete them):\n`
     )
-    for (const path of report.shadowed) io.stderr(`  手書き: ${java.pathOf(path)}\n`)
+    for (const path of report.shadowed) io.stderr(`  hand-written: ${java.pathOf(path)}\n`)
   }
   if (report.extraSkeletons.length > 0) {
-    io.stderr(`誤り: 定義に無いユースケースの骨組みが残っている（消さない。消すか、名前を直す）:\n`)
-    for (const path of report.extraSkeletons) io.stderr(`  余り: ${java.pathOf(path)}\n`)
+    io.stderr(
+      `[ERROR]: skeletons remain for use cases not in the definitions (they are not deleted; delete them or fix the names):\n`
+    )
+    for (const path of report.extraSkeletons) io.stderr(`  extra: ${java.pathOf(path)}\n`)
   }
   return report.shadowed.length > 0 || report.extraSkeletons.length > 0
 }
@@ -3252,7 +3317,7 @@ function scaffoldJava(
   io.stdout("\n# Usecase API Contract\n\n")
   if (named) {
     io.stdout(
-      `${scaffoldLabel("INFO", style)}: Java は、全部のユースケースで作る（中立の形は 1 つなので、名指ししたユースケースに絞らない）\n`
+      `${scaffoldLabel("INFO", style)}: Java is generated for every use case (there is one neutral contract, so it is not narrowed to the named use cases)\n`
     )
   }
   const text = contractTextOf(java, io)
@@ -3267,7 +3332,7 @@ function scaffoldJava(
       mkdirSync(dirname(contractPath), { recursive: true })
       writeFileSync(contractPath, text, "utf8")
     } catch (e) {
-      io.stderr(`誤り: ${shown}: 書けない（${errorCode(e)}）\n`)
+      io.stderr(`[ERROR]: ${shown}: cannot write (${errorCode(e)})\n`)
       return { code: 1, scaffolded: 0 }
     }
     io.stdout(`${scaffoldFileLine(before === null ? "gen" : "rewrite", shown, style)}\n`)
@@ -3282,7 +3347,7 @@ function scaffoldJava(
   ) {
     const directive = relative(process.cwd(), java.read.directive) || java.read.directive
     io.stdout(
-      `${scaffoldLabel("INFO", style)}: 指示の型が決まらないので、R を作らない（${directive} が書き出す型が、1 つでない）\n`
+      `${scaffoldLabel("INFO", style)}: R is not generated because the directive type cannot be determined (${directive} does not export exactly one type)\n`
     )
   }
   // 知らせのあるユースケースだけの木（入口がまだ無い）。無ければ、木は出さない
@@ -3298,7 +3363,7 @@ function scaffoldJava(
   try {
     applied = applyJavaFiles(java.root, java.target.layout, java.target.basePackage, built.files)
   } catch (e) {
-    io.stderr(`誤り: Java のファイルを書けない（${errorCode(e)}）\n`)
+    io.stderr(`[ERROR]: cannot write the Java files (${errorCode(e)})\n`)
     return { code: 1, scaffolded: 0 }
   }
   // `# backend: Java`（scaffold-java.md の 4.3）: 変わらなかったファイルも、[exists] で全部出す。どのユースケースの
@@ -3328,7 +3393,7 @@ function checkJava(java: JavaSetting, io: Io): boolean {
   // ユースケースの一覧が、道具が作る表で、まだ無い（registration-tables.md の 8 節）
   const generated = java.generatedRequirements
   if (generated !== null && !existsSync(generated)) {
-    io.stderr(`誤り: ${generated}: ユースケースの表が無い（robustive scaffold で作る）\n`)
+    io.stderr(`[ERROR]: ${generated}: no use case table (robustive scaffold creates it)\n`)
     return false
   }
   const text = contractTextOf(java, io)
@@ -3339,12 +3404,12 @@ function checkJava(java: JavaSetting, io: Io): boolean {
   const contractPath = join(java.root, java.target.contractFile)
   const shown = java.pathOf(java.target.contractFile)
   if (!existsSync(contractPath)) {
-    io.stderr(`誤り: ${shown}: 中立の形が無い\n`)
+    io.stderr(`[ERROR]: ${shown}: no neutral contract\n`)
     ok = false
   } else {
     const committed = readFileSync(contractPath, "utf8")
     if (committed !== text) {
-      io.stderr(`誤り: ${shown}: 中立の形が、今の定義と違う:\n`)
+      io.stderr(`[ERROR]: ${shown}: the neutral contract differs from the current definitions:\n`)
       for (const line of describeContractDifference(committed, text)) io.stderr(`  ${line}\n`)
       for (const line of describeDifference(committed, text)) io.stderr(`  ${line}\n`)
       ok = false
@@ -3352,16 +3417,17 @@ function checkJava(java: JavaSetting, io: Io): boolean {
   }
   const report = checkJavaFiles(java.root, java.target.layout, java.target.basePackage, built.files)
   if (report.outdated.length > 0 || report.stale.length > 0) {
-    io.stderr(`誤り: Java の道具が持つ層が、今の定義と違う:\n`)
+    io.stderr(`[ERROR]: the Java layer owned by the tool differs from the current definitions:\n`)
     for (const item of report.outdated) {
-      io.stderr(`  違う: ${java.pathOf(item.path)}\n`)
+      io.stderr(`  differs: ${java.pathOf(item.path)}\n`)
       for (const line of item.detail) io.stderr(`    ${line}\n`)
     }
-    for (const path of report.stale) io.stderr(`  道具が作らないファイル: ${java.pathOf(path)}\n`)
+    for (const path of report.stale)
+      io.stderr(`  not generated by the tool: ${java.pathOf(path)}\n`)
   }
   if (report.missingSkeletons.length > 0) {
-    io.stderr(`誤り: 骨組みが無い:\n`)
-    for (const path of report.missingSkeletons) io.stderr(`  無い: ${java.pathOf(path)}\n`)
+    io.stderr(`[ERROR]: missing skeletons:\n`)
+    for (const path of report.missingSkeletons) io.stderr(`  missing: ${java.pathOf(path)}\n`)
   }
   const stray = reportStrayJava(java, report, io)
   if (
@@ -3370,10 +3436,10 @@ function checkJava(java: JavaSetting, io: Io): boolean {
     report.stale.length > 0 ||
     report.missingSkeletons.length > 0
   ) {
-    io.stderr(`直し方: robustive scaffold を流す\n`)
+    io.stderr(`[HINT]: run robustive scaffold\n`)
   }
   if (!ok || stray || !isClean(report)) return false
-  io.stdout(`合っている: ${shown} と、Java の道具が持つ層と骨組み\n`)
+  io.stdout(`[ok]: ${shown}, the Java layer owned by the tool, and the skeletons\n`)
   return true
 }
 

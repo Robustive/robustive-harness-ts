@@ -19,7 +19,7 @@ export function packageName(): string {
   const json = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as {
     name?: unknown
   }
-  if (typeof json.name !== "string") throw new Error("package.json に name が無い")
+  if (typeof json.name !== "string") throw new Error("package.json has no name")
   return json.name
 }
 
@@ -54,7 +54,7 @@ export function loadConfigModule(path: string): unknown {
     text = readFileSync(path, "utf8")
   } catch (e) {
     throw new ConfigError(
-      `設定のファイル ${path} が読めない（${(e as NodeJS.ErrnoException).code ?? String(e)}）`
+      `cannot read the config file ${path} (${(e as NodeJS.ErrnoException).code ?? String(e)})`
     )
   }
   const name = packageName()
@@ -67,7 +67,9 @@ export function loadConfigModule(path: string): unknown {
   /** 置き換え（文の始めと終わり、入れる文）。後ろから当てる */
   const edits: { start: number; end: number; text: string }[] = []
   const notAllowed = (node: ts.Node, spec: string): ConfigError =>
-    new ConfigError(`${at(node)}: 設定のファイルは、${name} のほかから import できない: "${spec}"`)
+    new ConfigError(
+      `${at(node)}: the config file cannot import from anything but ${name}: "${spec}"`
+    )
   for (const statement of source.statements) {
     if (ts.isImportDeclaration(statement)) {
       const spec = ts.isStringLiteral(statement.moduleSpecifier)
@@ -78,7 +80,7 @@ export function loadConfigModule(path: string): unknown {
       const lines: string[] = []
       if (clause !== undefined && !clause.isTypeOnly) {
         if (clause.name !== undefined) {
-          throw new ConfigError(`${at(statement)}: ${name} に、既定の書き出しは無い`)
+          throw new ConfigError(`${at(statement)}: ${name} has no default export`)
         }
         const bindings = clause.namedBindings
         if (bindings !== undefined && ts.isNamespaceImport(bindings)) {
@@ -90,7 +92,7 @@ export function loadConfigModule(path: string): unknown {
             // 型だけの名前は、値が無い。JavaScript に直すと消えるので、差し込まない
             if (TYPE_NAMES.includes(imported)) continue
             if (!(imported in exported)) {
-              throw new ConfigError(`${at(statement)}: ${name} に、${imported} は無い`)
+              throw new ConfigError(`${at(statement)}: ${name} has no ${imported}`)
             }
             lines.push(`const ${el.name.text} = ${MODULE}.${imported};`)
           }
@@ -138,7 +140,7 @@ export function loadConfigModule(path: string): unknown {
       first.file !== undefined && first.start !== undefined
         ? `${path}:${first.file.getLineAndCharacterOfPosition(first.start).line + 1}`
         : path
-    throw new ConfigError(`${where}: 設定のファイルが読めない（${message}）`)
+    throw new ConfigError(`${where}: cannot read the config file (${message})`)
   }
   const module: { exports: Record<string, unknown> } = { exports: {} }
   try {
@@ -148,11 +150,11 @@ export function loadConfigModule(path: string): unknown {
     fn(module.exports, module, api)
   } catch (e) {
     throw new ConfigError(
-      `設定のファイル ${path} を実行できない（${e instanceof Error ? e.message : String(e)}）`
+      `cannot run the config file ${path} (${e instanceof Error ? e.message : String(e)})`
     )
   }
   if (!("default" in module.exports)) {
-    throw new ConfigError(`設定のファイル ${path} に、既定の書き出し（export default）が無い`)
+    throw new ConfigError(`the config file ${path} has no default export (export default)`)
   }
   return module.exports.default
 }
@@ -223,51 +225,58 @@ const isTextList = (v: unknown): v is string[] => Array.isArray(v) && v.every(is
 /** 設定の値を確かめる（SPEC 8.2 節）。知らない欄、型の違う値、必須の欄の不足は、どの欄かを言って、誤り */
 export function validateConfig(value: unknown, path: string): RobustiveConfig {
   const fail = (message: string): ConfigError => new ConfigError(`${path}: ${message}`)
-  if (!isObject(value)) throw fail("既定の書き出しが、オブジェクトでない")
+  if (!isObject(value)) throw fail("the default export is not an object")
   for (const key of Object.keys(value).sort()) {
-    if (!(FIELDS as readonly string[]).includes(key)) throw fail(`知らない欄: ${key}`)
+    if (!(FIELDS as readonly string[]).includes(key)) throw fail(`unknown field: ${key}`)
   }
   const v = value
-  if (v.usecases === undefined) throw fail("必須の欄 usecases が無い")
+  if (v.usecases === undefined) throw fail("missing required field usecases")
   if (!isText(v.usecases) && !(isTextList(v.usecases) && v.usecases.length > 0)) {
-    throw fail("usecases は、フォルダ（文字）か、ファイルの並び（文字の配列。空でない）")
+    throw fail(
+      "usecases must be a folder (string) or a list of files (a non-empty array of strings)"
+    )
   }
-  if (v.out === undefined) throw fail("必須の欄 out が無い")
-  if (!isText(v.out)) throw fail("out は、フォルダ（文字）")
+  if (v.out === undefined) throw fail("missing required field out")
+  if (!isText(v.out)) throw fail("out must be a folder (string)")
   if (v.source !== undefined && !isTextList(v.source)) {
-    throw fail("source は、フォルダかファイルの並び（文字の配列）")
+    throw fail("source must be a list of folders or files (an array of strings)")
   }
-  if (v.project !== undefined && !isText(v.project)) throw fail("project は、文字（tsconfig の道）")
+  if (v.project !== undefined && !isText(v.project))
+    throw fail("project must be a string (the path of a tsconfig)")
   for (const key of ["trigger", "navigate", "views"] as const) {
-    if (v[key] !== undefined && !isText(v[key])) throw fail(`${key} は、文字（名前）`)
+    if (v[key] !== undefined && !isText(v[key])) throw fail(`${key} must be a string (a name)`)
   }
   if (
     v.maxWidth !== undefined &&
     !(typeof v.maxWidth === "number" && Number.isInteger(v.maxWidth) && v.maxWidth >= 0)
   ) {
-    throw fail("maxWidth は、0 以上の整数")
+    throw fail("maxWidth must be an integer of 0 or more")
   }
   if (v.entries !== undefined) validateEntries(v.entries, "entries", fail)
   if (v.rules !== undefined) {
-    if (!isObject(v.rules)) throw fail("rules は、{ out, paths } のオブジェクト")
+    if (!isObject(v.rules)) throw fail("rules must be an object { out, paths }")
     const rules = v.rules
     for (const key of Object.keys(rules).sort()) {
-      if (!(RULES_FIELDS as readonly string[]).includes(key)) throw fail(`知らない欄: rules.${key}`)
+      if (!(RULES_FIELDS as readonly string[]).includes(key))
+        throw fail(`unknown field: rules.${key}`)
     }
-    if (rules.out !== undefined && !isText(rules.out)) throw fail("rules.out は、フォルダ（文字）")
+    if (rules.out !== undefined && !isText(rules.out))
+      throw fail("rules.out must be a folder (string)")
     if (rules.paths !== undefined) {
       if (!isObject(rules.paths)) {
-        throw fail("rules.paths は、言語ごとの道の並び（{ typescript: [...], java: [...] }）")
+        throw fail(
+          "rules.paths must be lists of paths per language ({ typescript: [...], java: [...] })"
+        )
       }
       const paths = rules.paths
       for (const key of Object.keys(paths).sort()) {
         if (!(RULES_LANGUAGES as readonly string[]).includes(key)) {
-          throw fail(`知らない言語: rules.paths.${key}（typescript か java）`)
+          throw fail(`unknown language: rules.paths.${key} (typescript or java)`)
         }
       }
       for (const key of RULES_LANGUAGES) {
         if (paths[key] !== undefined && !isTextList(paths[key])) {
-          throw fail(`rules.paths.${key} は、道の並び（文字の配列）`)
+          throw fail(`rules.paths.${key} must be a list of paths (an array of strings)`)
         }
       }
     }
@@ -276,15 +285,15 @@ export function validateConfig(value: unknown, path: string): RobustiveConfig {
     v.architecture !== undefined &&
     !(ARCHITECTURES as readonly unknown[]).includes(v.architecture)
   ) {
-    throw fail(`architecture は、${ARCHITECTURES.map((a) => `"${a}"`).join(" か ")}`)
+    throw fail(`architecture must be ${ARCHITECTURES.map((a) => `"${a}"`).join(" or ")}`)
   }
   if (v.subjects !== undefined) {
     if (!isObject(v.subjects))
-      throw fail("subjects は、{ actors, frontend, backend, system } のオブジェクト")
+      throw fail("subjects must be an object { actors, frontend, backend, system }")
     const subjects = v.subjects
     for (const key of Object.keys(subjects).sort()) {
       if (!(SUBJECTS_FIELDS as readonly string[]).includes(key)) {
-        throw fail(`知らない欄: subjects.${key}`)
+        throw fail(`unknown field: subjects.${key}`)
       }
     }
     for (const key of SUBJECTS_FIELDS) {
@@ -293,8 +302,8 @@ export function validateConfig(value: unknown, path: string): RobustiveConfig {
       if (subjects[key] !== undefined && !isTextList(subjects[key])) {
         throw fail(
           key === "actors"
-            ? 'subjects.actors は、主語の並び（文字の配列）か、鍵 → 名前の表（{ member: "会員" }）'
-            : `subjects.${key} は、主語の並び（文字の配列）`
+            ? 'subjects.actors must be a list of subjects (an array of strings) or a key → name table ({ member: "Member" })'
+            : `subjects.${key} must be a list of subjects (an array of strings)`
         )
       }
     }
@@ -305,15 +314,15 @@ export function validateConfig(value: unknown, path: string): RobustiveConfig {
       for (const [kind, name] of Object.entries(actors)) {
         if (!/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(kind)) {
           throw fail(
-            `subjects.actors の鍵「${kind}」が、識別子の形でない（authorizations の鍵を書く）`
+            `the subjects.actors key "${kind}" is not an identifier (write an authorizations key)`
           )
         }
         if (typeof name !== "string" || name.trim() === "") {
-          throw fail(`subjects.actors.${kind} は、空でない名前（文字）`)
+          throw fail(`subjects.actors.${kind} must be a non-empty name (string)`)
         }
         const other = seen.get(name)
         if (other !== undefined) {
-          throw fail(`subjects.actors の名前「${name}」が、2 つの鍵（${other}、${kind}）にある`)
+          throw fail(`the subjects.actors name "${name}" is under two keys (${other}, ${kind})`)
         }
         seen.set(name, kind)
       }
@@ -321,88 +330,89 @@ export function validateConfig(value: unknown, path: string): RobustiveConfig {
     // 同じ主語を、2 つの種類に書かない（既定の一覧を含めて。SPEC 4.10 節）
     const conflict = subjectConflicts(subjectListOf(subjects))[0]
     if (conflict !== undefined) {
-      throw fail(`主語「${conflict.subject}」が、2 つの種類（${conflict.kinds.join("、")}）にある`)
+      throw fail(`the subject "${conflict.subject}" is in two kinds (${conflict.kinds.join(", ")})`)
     }
   }
   if (v.code !== undefined) {
     if (!isObject(v.code)) {
       throw fail(
-        "code は、{ backend, behaviors, backendChoreographies, frontendChoreographies, tests, definitions, java } のオブジェクト"
+        "code must be an object { backend, behaviors, backendChoreographies, frontendChoreographies, tests, definitions, java }"
       )
     }
     const code = v.code
     for (const key of Object.keys(code).sort()) {
-      if (!(CODE_FIELDS as readonly string[]).includes(key)) throw fail(`知らない欄: code.${key}`)
+      if (!(CODE_FIELDS as readonly string[]).includes(key))
+        throw fail(`unknown field: code.${key}`)
     }
     for (const key of ["behaviors", "backendChoreographies", "frontendChoreographies"] as const) {
       if (code[key] !== undefined && !isText(code[key]))
-        throw fail(`code.${key} は、フォルダ（文字）`)
+        throw fail(`code.${key} must be a folder (string)`)
     }
     if (code.tests !== undefined && code.tests !== "beside") {
       if (!isObject(code.tests)) {
         throw fail(
-          'code.tests は、{ backend, frontend, behavior, scenarioSupport } のオブジェクトか、"beside"'
+          'code.tests must be an object { backend, frontend, behavior, scenarioSupport } or "beside"'
         )
       }
       const tests = code.tests
       for (const key of Object.keys(tests).sort()) {
         if (!(CODE_TESTS_FIELDS as readonly string[]).includes(key)) {
-          throw fail(`知らない欄: code.tests.${key}`)
+          throw fail(`unknown field: code.tests.${key}`)
         }
       }
       for (const key of CODE_TESTS_FOLDERS) {
         if (tests[key] !== undefined && tests[key] !== false && !isText(tests[key])) {
-          throw fail(`code.tests.${key} は、フォルダ（文字）か、false（試験の骨組みを作らない）`)
+          throw fail(`code.tests.${key} must be a folder (string) or false (no test skeletons)`)
         }
       }
       if (tests.scenarioSupport !== undefined && !isText(tests.scenarioSupport)) {
-        throw fail("code.tests.scenarioSupport は、ファイル（文字）")
+        throw fail("code.tests.scenarioSupport must be a file (string)")
       }
     }
     if (
       code.backend !== undefined &&
       !(CODE_BACKENDS as readonly unknown[]).includes(code.backend)
     ) {
-      throw fail(`code.backend は、${CODE_BACKENDS.map((b) => `"${b}"`).join(" か ")}`)
+      throw fail(`code.backend must be ${CODE_BACKENDS.map((b) => `"${b}"`).join(" or ")}`)
     }
     // バックエンドが Java なら、引数の型を、型の検査器で辿るので、tsconfig が要る（SPEC 8.7 節）
     if (code.backend === "java" && v.project === undefined) {
-      throw fail('code.backend が "java" のときは、project（tsconfig の道）が要る')
+      throw fail('code.backend "java" needs project (the path of a tsconfig)')
     }
     // バックエンドが Java なら、作りを書かせる（SPEC 4.10 節。無いか standalone は、誤り）
     if (code.backend === "java" && v.architecture !== "client-server") {
       throw fail(
-        `code.backend が "java" のときは、architecture: "client-server" と書く（${v.architecture === undefined ? "architecture が無い" : `architecture が "${String(v.architecture)}"`}）`
+        `code.backend "java" needs architecture: "client-server" (${v.architecture === undefined ? "architecture is missing" : `architecture is "${String(v.architecture)}"`})`
       )
     }
     if (code.definitions !== undefined) {
       if (!isObject(code.definitions)) {
-        throw fail("code.definitions は、{ requirements, directive, authorization } のオブジェクト")
+        throw fail("code.definitions must be an object { requirements, directive, authorization }")
       }
       const definitions = code.definitions
       for (const key of Object.keys(definitions).sort()) {
         if (!(CODE_DEFINITIONS_FIELDS as readonly string[]).includes(key)) {
-          throw fail(`知らない欄: code.definitions.${key}`)
+          throw fail(`unknown field: code.definitions.${key}`)
         }
       }
       for (const key of CODE_DEFINITIONS_FIELDS) {
         if (definitions[key] !== undefined && !isText(definitions[key])) {
-          throw fail(`code.definitions.${key} は、ファイル（文字）`)
+          throw fail(`code.definitions.${key} must be a file (string)`)
         }
       }
     }
     if (code.java !== undefined) {
       if (!isObject(code.java)) {
-        throw fail(`code.java は、{ ${CODE_JAVA_FIELDS.join(", ")} } のオブジェクト`)
+        throw fail(`code.java must be an object { ${CODE_JAVA_FIELDS.join(", ")} }`)
       }
       const java = code.java
       for (const key of Object.keys(java).sort()) {
         if (!(CODE_JAVA_FIELDS as readonly string[]).includes(key)) {
           const renamed = CODE_JAVA_RENAMED.get(key)
           if (renamed !== undefined) {
-            throw fail(`code.java.${key} は、${renamed} に名前が変わりました（SPEC 8.7 節）`)
+            throw fail(`code.java.${key} has been renamed to ${renamed}`)
           }
-          throw fail(`知らない欄: code.java.${key}`)
+          throw fail(`unknown field: code.java.${key}`)
         }
       }
       for (const key of CODE_JAVA_FIELDS) {
@@ -410,19 +420,19 @@ export function validateConfig(value: unknown, path: string): RobustiveConfig {
         if (value === undefined) continue
         if (!isText(value)) {
           const kind = (CODE_JAVA_PACKAGES as readonly string[]).includes(key)
-            ? "パッケージの名前"
+            ? "a package name"
             : (CODE_JAVA_TYPES as readonly string[]).includes(key)
-              ? "パッケージつきの型の名前"
-              : "道"
-          throw fail(`code.java.${key} は、${kind}（文字）`)
+              ? "a type name with its package"
+              : "a path"
+          throw fail(`code.java.${key} must be ${kind} (string)`)
         }
         if ((CODE_JAVA_TYPES as readonly string[]).includes(key)) {
           const problem = qualifiedTypeNameProblem(value)
-          if (problem !== undefined) throw fail(`code.java.${key}（${value}）: ${problem}`)
+          if (problem !== undefined) throw fail(`code.java.${key} (${value}): ${problem}`)
         }
         if ((CODE_JAVA_PACKAGES as readonly string[]).includes(key)) {
           const problem = packageNameProblem(value)
-          if (problem !== undefined) throw fail(`code.java.${key}（${value}）: ${problem}`)
+          if (problem !== undefined) throw fail(`code.java.${key} (${value}): ${problem}`)
         }
       }
     }
@@ -437,22 +447,22 @@ function validateEntries(
   field: string,
   fail: (message: string) => ConfigError
 ): void {
-  if (!Array.isArray(entries)) throw fail(`${field} は、{ boundary, actor, files } の並び`)
+  if (!Array.isArray(entries)) throw fail(`${field} must be a list of { boundary, actor, files }`)
   entries.forEach((entry: unknown, i: number) => {
     const name = `${field}[${i}]`
-    if (!isObject(entry)) throw fail(`${name} は、{ boundary, actor, files } のオブジェクト`)
+    if (!isObject(entry)) throw fail(`${name} must be an object { boundary, actor, files }`)
     for (const key of Object.keys(entry).sort()) {
       if (!(ENTRY_FIELDS as readonly string[]).includes(key)) {
-        throw fail(`知らない欄: ${name}.${key}`)
+        throw fail(`unknown field: ${name}.${key}`)
       }
     }
     for (const key of ENTRY_FIELDS) {
-      if (entry[key] === undefined) throw fail(`必須の欄 ${name}.${key} が無い`)
+      if (entry[key] === undefined) throw fail(`missing required field ${name}.${key}`)
     }
-    if (!isText(entry.boundary)) throw fail(`${name}.boundary は、文字（バウンダリの名前）`)
-    if (!isText(entry.actor)) throw fail(`${name}.actor は、文字（アクターの名前）`)
+    if (!isText(entry.boundary)) throw fail(`${name}.boundary must be a string (the boundary name)`)
+    if (!isText(entry.actor)) throw fail(`${name}.actor must be a string (the actor name)`)
     if (!isTextList(entry.files)) {
-      throw fail(`${name}.files は、ファイルかフォルダの並び（文字の配列）`)
+      throw fail(`${name}.files must be a list of files or folders (an array of strings)`)
     }
   })
 }
@@ -469,53 +479,53 @@ const ENVIRONMENT_NAME = /^[a-z][a-z0-9-]*$/
 function validateEnvironments(value: unknown, fail: (message: string) => ConfigError): void {
   if (!isObject(value)) {
     throw fail(
-      "environments は、environment の名前から、{ source, entries, views, trigger, navigate, exclude } への表"
+      "environments must be a table from environment names to { source, entries, views, trigger, navigate, exclude }"
     )
   }
   const names = Object.keys(value)
-  if (names.length === 0) throw fail("environments が空（environment を 1 つ以上書く）")
+  if (names.length === 0) throw fail("environments is empty (write at least one environment)")
   for (const name of names) {
     if (!ENVIRONMENT_NAME.test(name)) {
       throw fail(
-        `environment の名前 ${name} が、形に合わない（小文字の英字で始まり、小文字の英字、数字、- だけ）`
+        `the environment name ${name} does not match the form (starts with a lowercase letter; only lowercase letters, digits and -)`
       )
     }
     const field = `environments.${name}`
     const env = value[name]
     if (!isObject(env)) {
-      throw fail(`${field} は、{ ${ENVIRONMENT_FIELDS.join(", ")} } のオブジェクト`)
+      throw fail(`${field} must be an object { ${ENVIRONMENT_FIELDS.join(", ")} }`)
     }
     for (const key of Object.keys(env).sort()) {
       if (!(ENVIRONMENT_FIELDS as readonly string[]).includes(key)) {
         throw fail(
           (FIELDS as readonly string[]).includes(key)
-            ? `${field}.${key} は、environment に書けない（頭にだけ書く。environment に書けるのは、${ENVIRONMENT_FIELDS.join("、")}）`
-            : `知らない欄: ${field}.${key}`
+            ? `${field}.${key} cannot be written in an environment (write it only at the top level; an environment takes ${ENVIRONMENT_FIELDS.join(", ")})`
+            : `unknown field: ${field}.${key}`
         )
       }
     }
     if (env.source !== undefined && !isTextList(env.source)) {
-      throw fail(`${field}.source は、フォルダかファイルの並び（文字の配列）`)
+      throw fail(`${field}.source must be a list of folders or files (an array of strings)`)
     }
     if (env.entries !== undefined) validateEntries(env.entries, `${field}.entries`, fail)
     for (const key of ["trigger", "navigate", "views"] as const) {
       if (env[key] !== undefined && !isText(env[key]))
-        throw fail(`${field}.${key} は、文字（名前）`)
+        throw fail(`${field}.${key} must be a string (a name)`)
     }
     if (env.exclude !== undefined) {
       if (!isTextList(env.exclude)) {
         throw fail(
-          `${field}.exclude は、"<ドメイン>" か "<ドメイン>/<ユースケース>" の並び（文字の配列）`
+          `${field}.exclude must be a list of "<domain>" or "<domain>/<usecase>" (an array of strings)`
         )
       }
       const seen = new Set<string>()
       for (const item of env.exclude) {
         if (!/^[^/]+(\/[^/]+)?$/.test(item)) {
           throw fail(
-            `${field}.exclude の ${item} が、形に合わない（"<ドメイン>" か "<ドメイン>/<ユースケース>"）`
+            `${field}.exclude: ${item} does not match the form ("<domain>" or "<domain>/<usecase>")`
           )
         }
-        if (seen.has(item)) throw fail(`${field}.exclude に、${item} が 2 度ある`)
+        if (seen.has(item)) throw fail(`${field}.exclude: ${item} appears twice`)
         seen.add(item)
       }
     }
@@ -586,10 +596,10 @@ export function configGroups(
     isDir = statSync(usecases).isDirectory()
   } catch (e) {
     throw new ConfigError(
-      `usecases のフォルダ ${usecases} が読めない（${(e as NodeJS.ErrnoException).code ?? String(e)}）`
+      `cannot read the usecases folder ${usecases} (${(e as NodeJS.ErrnoException).code ?? String(e)})`
     )
   }
-  if (!isDir) throw new ConfigError(`usecases（${usecases}）が、フォルダでない`)
+  if (!isDir) throw new ConfigError(`usecases (${usecases}) is not a folder`)
   const groups: ConfigGroup[] = []
   const top = definitionFiles(usecases)
   const domains = readdirSync(usecases, { withFileTypes: true })
@@ -601,7 +611,7 @@ export function configGroups(
   if (top.length > 0 && domains.length > 0) {
     // 直下の図の目次と、全体の目次が、同じ out/README.md になる
     throw new ConfigError(
-      `usecases（${usecases}）の直下に、定義のあるファイルと、ドメインのフォルダの両方がある（目次が重なる）`
+      `directly under usecases (${usecases}) there are both files with definitions and domain folders (their tables of contents would collide)`
     )
   }
   if (top.length > 0) groups.push({ files: top, out, root: null })
@@ -609,7 +619,7 @@ export function configGroups(
     groups.push({ files, out: join(out, domain), root: out })
   }
   if (groups.length === 0 && !allowEmpty) {
-    throw new ConfigError(`usecases（${usecases}）に、定義のあるファイルが無い`)
+    throw new ConfigError(`usecases (${usecases}) has no files with definitions`)
   }
   return groups
 }
@@ -640,7 +650,7 @@ export function excludedGroups(
   for (const item of exclude) {
     if (item.includes("/") ? !usecases.has(item) : !domains.has(item) && !usecases.has(item)) {
       throw new ConfigError(
-        `${field}.exclude の ${item} は、定義に無い（${item.includes("/") ? "ユースケース" : "ドメインも、ユースケースも"}無い）`
+        `${field}.exclude: ${item} is not in the definitions (${item.includes("/") ? "no such use case" : "no such domain or use case"})`
       )
     }
   }
@@ -653,6 +663,6 @@ export function excludedGroups(
       })
     }))
     .filter((g) => g.files.length > 0)
-  if (out.length === 0) throw new ConfigError(`${field}.exclude が、全部のユースケースを外している`)
+  if (out.length === 0) throw new ConfigError(`${field}.exclude excludes every use case`)
   return out
 }

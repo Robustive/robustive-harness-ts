@@ -105,7 +105,7 @@ describe("位置の引き継ぎ（SPEC 6.3 節）", () => {
     const edited = dataRows(readFileSync(svg, "utf8"))
     const r = cli(["update", file, "--out", out])
     expect(r.code).toBe(0)
-    expect(r.stderr).not.toContain("置き直した")
+    expect(r.stderr).not.toContain("placed again")
     const after = dataRows(readFileSync(svg, "utf8"))
     for (const id of [GOAL, SCREEN, LABEL]) expect(after.get(id)).toBe(edited.get(id))
     expect(after.get(GOAL)).toContain(`"at":[7,5]`)
@@ -131,13 +131,15 @@ describe("位置の引き継ぎ（SPEC 6.3 節）", () => {
     edit(svg, SCREEN, (r) => (r.name = "left"))
     const c = cli(["check", file, "--out", out])
     expect(c.code).toBe(1)
-    expect(c.stderr).toContain("重なる")
+    expect(c.stderr).toContain("overlaps")
     // 直し方は、効くもの（update。それでも残れば --relayout か move）
     expect(c.stderr).toContain(
-      "直し方: robustive update を、同じ引数で流す（線の文字の置き場が無ければ、間をあける）。それでも重なりが残れば、--relayout を付けて置き直すか、robustive move で記号を動かす\n"
+      "[HINT]: run robustive update with the same arguments (it opens space where an edge label has no room); if overlaps remain, lay out again with --relayout, or move symbols with robustive move\n"
     )
     const g = cli(["update", file, "--out", out])
-    expect(g.stderr).toContain(`引き継いだ名前の側（横）が重なるので、下に戻した: ${SCREEN}`)
+    expect(g.stderr).toContain(
+      `kept name side (beside) overlaps, so it was moved back below: ${SCREEN}`
+    )
     expect(dataRows(readFileSync(svg, "utf8")).get(SCREEN)).not.toContain(`"name"`)
     expect(cli(["check", file, "--out", out]).code).toBe(0)
   })
@@ -183,10 +185,10 @@ describe("位置の引き継ぎ（SPEC 6.3 節）", () => {
     edit(svg, GOAL, (r) => (r.at = [5, 2]))
     const c = cli(["check", file, "--out", out])
     expect(c.code).toBe(1)
-    expect(c.stderr).toContain("重なる")
+    expect(c.stderr).toContain("overlaps")
     const g = cli(["update", file, "--out", out])
     expect(g.code).toBe(0)
-    expect(g.stderr).toContain(`引き継いだ位置が重なるので、置き直した: ${GOAL}`)
+    expect(g.stderr).toContain(`kept position overlaps, so it was placed again: ${GOAL}`)
     const after = dataRows(readFileSync(svg, "utf8"))
     expect(after.get(GOAL)).not.toContain(`"at":[5,2]`)
     expect(after.get("control:basics/システムはメモを保存する")).toBe(
@@ -203,7 +205,7 @@ describe("位置の引き継ぎ（SPEC 6.3 節）", () => {
     writeFileSync(svg, readFileSync(svg, "utf8").replace(`{"format":1,`, `{"format":2,`), "utf8")
     expect(readDiagramData(readFileSync(svg, "utf8"))?.format).toBe(2)
     const g = cli(["update", file, "--out", out])
-    expect(g.stderr).toContain("図の形の版が違う")
+    expect(g.stderr).toContain("the diagram format version differs")
     expect(readFileSync(svg, "utf8")).toBe(fresh)
   })
 })
@@ -270,7 +272,7 @@ describe("check（SPEC 8 節）", () => {
     edit(a.svg, GOAL, (r) => (r.at = [5, 2]))
     const overlap = cli(["check", other, a.file, "--out", a.out])
     expect(overlap.code).toBe(1)
-    expect(overlap.stderr).toContain("重なる")
+    expect(overlap.stderr).toContain("overlaps")
     expect(overlap.stdout).toContain("  └─ writeNote\n        [deviated]: ")
   })
 })
@@ -454,7 +456,7 @@ export type MemoScenes = typeof MemoScenes
     const g = cli(["update", ...args])
     expect(g.code).toBe(0)
     expect(g.stderr).toContain(
-      `線の文字の置き場が無いので、間をあけた: label:${ACTOR}->boundary:Memo\n`
+      `no room for the edge label, so space was opened: label:${ACTOR}->boundary:Memo\n`
     )
     const at = (id: string): [number, number] => rowOf(a.svg, id).at as [number, number]
     // 左と上へは、ずらさない。今ある記号は、互いの並び（左から右、同じ行）を保つ
@@ -472,13 +474,13 @@ export type MemoScenes = typeof MemoScenes
     // 重なりは 0（check は、重なりを落とす）
     const c = cli(["check", ...args])
     expect(c.code).toBe(0)
-    expect(c.stderr).not.toContain("重なる")
+    expect(c.stderr).not.toContain("overlaps")
 
     // もう 1 度流しても、1 バイトも違わない（あけるのは、置き場が無いときだけ）
     const first = readFileSync(a.svg, "utf8")
     const again = cli(["update", ...args])
     expect(again.code).toBe(0)
-    expect(again.stderr).not.toContain("間をあけた")
+    expect(again.stderr).not.toContain("space was opened")
     expect(readFileSync(a.svg, "utf8")).toBe(first)
   })
 

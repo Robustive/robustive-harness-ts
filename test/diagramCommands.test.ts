@@ -77,9 +77,9 @@ describe("show（SPEC 8.1 節）", () => {
     const a = made()
     const text = cli(["show", a.svg])
     expect(text.code).toBe(0)
-    expect(text.stdout).toContain(`図: ${a.svg}`)
-    expect(text.stdout).toMatch(/大きさ: \d+ 列 × \d+ 行/)
-    expect(text.stdout).toContain(`'${SAVE}'  コントロール`)
+    expect(text.stdout).toContain(`diagram: ${a.svg}`)
+    expect(text.stdout).toMatch(/size: \d+ columns × \d+ rows/)
+    expect(text.stdout).toContain(`'${SAVE}'  control`)
     expect(text.stdout).toContain(`'${REASON_EDGE}'  t=`)
     const json = showJson(a.svg)
     expect(json.nodes.map((x) => x.id)).toContain(GOAL)
@@ -101,7 +101,7 @@ describe("遠い記号と、記号の無い行の警告（SPEC 8.1 節）", () =
     const a = made()
     const far = cli(["move", a.svg, GOAL, "7,16"])
     expect(far.code).toBe(0)
-    expect(far.stdout).toMatch(/警告: \d+ → \d+（\d+ 増えた）/)
+    expect(far.stdout).toMatch(/\[INFO\]: warnings: \d+ → \d+ \(\d+ more\)/)
     const json = showJson(a.svg)
     const kinds = json.warnings.map((w) => w.kind)
     expect(kinds).toContain("far")
@@ -112,8 +112,8 @@ describe("遠い記号と、記号の無い行の警告（SPEC 8.1 節）", () =
     // check も、同じ警告を出す（落とさない）
     const check = cli(["check", a.file, "--out", a.out])
     expect(check.code).toBe(0)
-    expect(check.stderr).toContain("記号が、つながる相手から遠い")
-    expect(check.stderr).toContain("記号の無い行が続く")
+    expect(check.stderr).toContain("symbols far from what they connect to")
+    expect(check.stderr).toContain("runs of rows with no symbols inside the diagram")
     // 手がかりのとおりに動かす
     for (const m of farWarning?.moves ?? []) {
       expect(cli(["move", a.svg, m.id, `${String(m.at[0])},${String(m.at[1])}`]).code).toBe(0)
@@ -128,10 +128,10 @@ describe("遠い記号と、記号の無い行の警告（SPEC 8.1 節）", () =
     expect(cli(["move", a.svg, GOAL, "7,16"]).code).toBe(0)
     const g = cli(["update", a.file, "--out", a.out])
     expect(g.code).toBe(0)
-    expect(g.stderr).toContain(`警告: ${a.svg}: 記号が、つながる相手から遠い`)
+    expect(g.stderr).toContain(`[WARN]: ${a.svg}: symbols far from what they connect to`)
     // --relayout なら、引き継がないので、知らせない
     const r = cli(["update", a.file, "--out", a.out, "--relayout"])
-    expect(r.stderr).not.toContain("遠い")
+    expect(r.stderr).not.toContain("far from")
   })
 })
 
@@ -147,7 +147,7 @@ describe("move、label、name（SPEC 8.1 節）", () => {
     if (!editor.ok) throw new Error(editor.reason)
     const r = cli(["move", a.svg, GOAL, `${String(cell[0])},${String(cell[1])}`])
     expect(r.code).toBe(0)
-    expect(r.stdout).toContain(`直した: ${a.svg}`)
+    expect(r.stdout).toContain(`[rewrite]: ${a.svg}`)
     const moved = readFileSync(a.svg, "utf8")
     expect(moved).toBe(editor.svg)
     expect(cli(["update", a.file, "--out", a.out]).code).toBe(0)
@@ -161,9 +161,11 @@ describe("move、label、name（SPEC 8.1 節）", () => {
     const save = showJson(a.svg).nodes.find((x) => x.id === SAVE)?.at ?? [0, 0]
     const overlap = cli(["move", a.svg, GOAL, `${String(save[0])},${String(save[1])}`])
     expect(overlap.code).toBe(1)
-    expect(overlap.stderr).toContain("書き換えていない")
+    expect(overlap.stderr).toContain("(file not changed)")
     expect(cli(["move", a.svg, GOAL, "-1,0"]).code).toBe(1)
-    expect(cli(["move", a.svg, "control:無い", "0,0"]).stderr).toContain("図に無い記号")
+    expect(cli(["move", a.svg, "control:無い", "0,0"]).stderr).toContain(
+      "no such symbol in the diagram"
+    )
     expect(cli(["label", a.svg, REASON_EDGE, "0.33"]).code).toBe(1)
     expect(readFileSync(a.svg, "utf8")).toBe(before)
     expect(cli(["move", a.svg, GOAL, "3"]).code).toBe(2)
@@ -237,7 +239,7 @@ export type EndScenes = typeof EndScenes
     expect(ids().includes(`${END_ID}#2`)).toBe(wasSplit)
     expect(cli(["check", file, "--out", out]).code).toBe(0)
     expect(cli(["split", svg, "control:basics/システムは確かめる"]).stderr).toContain(
-      "分けることも、まとめることもできない記号"
+      "this symbol can be neither split nor merged"
     )
   })
 })

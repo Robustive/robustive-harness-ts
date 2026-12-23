@@ -136,7 +136,7 @@ const EXPECTED: Readonly<Record<string, Expected & { readonly usecases?: readonl
   },
   "trigger-without-usecase": {
     kind: "bad",
-    warning: "trigger の引数から、ユースケースが分からない"
+    warning: "cannot tell the use case from the trigger argument"
   },
   // 7. goals で画面を移るときは、navigateTo(Boundaries.X)
   "navigate-to-boundary": {
@@ -154,7 +154,7 @@ const EXPECTED: Readonly<Record<string, Expected & { readonly usecases?: readonl
   },
   "entry-scene-lookup": {
     kind: "bad",
-    warning: "remindOverdue の入口（Timer）の、シーンが読めない"
+    warning: "cannot read the scene of the entry (Timer) of remindOverdue"
   },
   // 10. 注記の使い方。分岐は、定義の @next で書く
   annotations: {
@@ -194,13 +194,13 @@ const EXPECTED: Readonly<Record<string, Expected & { readonly usecases?: readonl
   "subject-not-listed": {
     kind: "bad",
     usecases: ["src/domain/usecases/library/renewCard.ts"],
-    warning: "主語「ユーザー」が、一覧に無い。設定の subjects に足す"
+    warning: 'the subject "ユーザー" is not in the list; add it to subjects in the config'
   },
   "goal-subject-actor": {
     kind: "bad",
     usecases: ["src/domain/usecases/library/expireHold.ts"],
     warning:
-      "goals/サービスは取り置きを取り消す: goals のシーンの主語が、アクター（サービス）。バックエンドは／フロントエンドは に直す"
+      'goals/サービスは取り置きを取り消す: the subject of a goals scene is an actor (サービス); change it to "バックエンドは" or "フロントエンドは"'
   },
   // 12. 雛形のガワは、次のシーンへの return に書き換える
   "shell-to-return": {
@@ -234,22 +234,22 @@ const EXPECTED: Readonly<Record<string, Expected & { readonly usecases?: readonl
   "authorizations-missing": {
     kind: "bad",
     usecases: ["src/domain/usecases/library/holdBook.ts"],
-    warning: "HoldBookScenario: static authorizations が無い"
+    warning: "HoldBookScenario: no static authorizations"
   }
 }
 
 /** 画面の一覧が見つからない警告 */
-const NO_VIEWS = "画面の一覧「Views」が、--source の中に見つからない"
+const NO_VIEWS = 'the screen list "Views" is not found in --source'
 
 const UNREAD_TEXT: Readonly<Record<UnreadReason, RegExp>> = {
-  "no-table": /このファイルに、\S+ の処理の表が無い$/,
-  unreached: /処理の表はあるが、どの処理からも、たどれない関数の中$/,
-  "unreadable-key": /鍵が読めない処理の中/,
+  "no-table": /this file has no handler table for \S+$/,
+  unreached: /inside a function that no handler reaches \(the file has a handler table\)$/,
+  "unreadable-key": /inside a handler whose key cannot be read/,
   // Java の理由（rules/java.md の試験は test/rules-java.test.ts）
-  "no-usecase-name": /ユースケースとコースの名前を付けずに、シーンを作っている/,
-  "outside-behavior": /振る舞いのクラス（\S+）の外$/,
-  "field-lambda": /振る舞いのクラスの、フィールド（ラムダなど）の中$/,
-  "unreached-method": /どのシーンのメソッドからも、たどれないメソッドの中$/
+  "no-usecase-name": /the scene is made without the use case and course names/,
+  "outside-behavior": /outside the behavior class \(\S+\)$/,
+  "field-lambda": /inside a field \(a lambda, for example\) of the behavior class$/,
+  "unreached-method": /inside the behavior class, but in a method that no scene method reaches$/
 }
 
 interface Outcome {
@@ -265,12 +265,12 @@ interface Outcome {
 /** 標準エラーの、読めなかった式の一覧から、理由を、出た順に */
 function unreadOf(stderr: string): UnreadReason[] {
   const lines = stderr.split("\n")
-  const start = lines.findIndex((l) => l.startsWith("読めなかった、シーンを作る式（"))
+  const start = lines.findIndex((l) => l.startsWith("unread scene expressions ("))
   if (start < 0) return []
   const reasons: UnreadReason[] = []
   for (const line of lines.slice(start + 1)) {
     if (!line.startsWith("  ")) break
-    if (line.startsWith("    直し方:")) continue
+    if (line.startsWith("    [HINT]:")) continue
     const reason = (Object.keys(UNREAD_TEXT) as UnreadReason[]).find((r) =>
       UNREAD_TEXT[r].test(line)
     )
@@ -327,7 +327,7 @@ function runExample(dir: string, files: readonly Block[], usecases: readonly str
     .sort()
     .flatMap((f) => readDiagramData(readFileSync(join(out, f), "utf8"))?.rows ?? [])
   return {
-    warnings: text.split("\n").filter((l) => l.startsWith("警告: ")),
+    warnings: text.split("\n").filter((l) => l.startsWith("[WARN]: ")),
     unread: unreadOf(text),
     rows,
     code,

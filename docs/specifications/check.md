@@ -42,7 +42,7 @@ shop
   │     [resolved]: operation with no call site: alternatives/ユーザは注文を取り消す
   │     [deviated]: edge added: システムは在庫を確かめる → 在庫が無い場合_システムは入荷を待つ
   └─ restock
-        [regressed]: unread scene expression: goals/システムは在庫を表示する — src/behaviors/stock.ts（処理の表が無い）
+        [regressed]: unread scene expression: goals/システムは在庫を表示する — src/behaviors/stock.ts (no handler table)
 
 [resolved] 0, [deviated] 2, [regressed] 1, [unchanged] 1
 [INFO]: Run "robustive update" with the same arguments to regenerate the diagrams
@@ -56,7 +56,7 @@ shop
 | `diagram remains for a use case with no definition: <ファイル>, …` | `deviated` | 定義の無くなったユースケースの図が、残っている |
 | `operation with no call site: <コース>/<シーン>` | `regressed`／`resolved` | 呼び出し箇所の無い操作（赤）が、出た／消えた |
 | `scene with no incoming edge: <コース>/<シーン>` | `regressed`／`resolved` | 入る線の無いシーン（赤）が、出た／消えた |
-| `unread scene expression: <目次の文>` | `regressed`／`resolved` | 読めなかった式が、出た／消えた（2 節）。`:` のあとは、目次の文（照らす鍵なので、訳さない。道だけを、流したフォルダから見た道にする。7 節） |
+| `unread scene expression: <コース>/<シーン> — <道> (<理由>)` | `regressed`／`resolved` | 読めなかった式が、出た／消えた（2 節）。比べる鍵は、目次の文（日本語の理由のまま。`<コース>/<シーン> — <道>（<理由>）`）。端末に出すときだけ、道を、流したフォルダから見た道にし（7 節）、理由を、英語の文にする（`no handler table` など） |
 | `placeholder boundary replaced by a screen: <仮のバウンダリ> (<コース>/<シーン>) → <画面>` | `resolved` | 仮のバウンダリ（「（元の画面）」）が、名前のあるバウンダリに置き換わった |
 | `screen replaced by a placeholder boundary: <画面> → <仮のバウンダリ> (<コース>/<シーン>)` | `deviated` | その逆 |
 | `symbol added: <種類> <名前>`、`symbol removed: <種類> <名前>` | `deviated` | 記号が増えた・減った（種類は `actor`、`boundary`、`control`、`entity`。コントロールの名前は `<コース>/<シーン>`） |
@@ -76,15 +76,15 @@ shop
 | 1 | `regressed` がある。記号、名前、線の文字の重なり（R2。基準の図の、今の位置で見る）。規約の写しが古い・無い（SPEC の 8.3 節）。読めない図のファイル（図のデータが読めない、形の版が違う）。定義の誤り（違いが無くても。`@next` の誤り、同じ名前のシーン、`static authorizations` の無い Scenario、だれも始められないシーン — SPEC の 4.7 節、4.12 節、4.12.1 節）。ほかに、SPEC の 8.4 節の並び |
 | 2 | 使い方の誤り |
 
-- **だれも始められないシーン**（SPEC の 4.12.1 節）: 中身を読めた `static authorizations` のある定義で、図でアクターを出すシーン（画面から操作するシーン、入口のあるシーン、アクターの主語のシーン）が、どの鍵の並びにも無いもの。入口を見るので、コード（`--source`）と入口（`entries`）を読んだあとに、シーンの順に言う（`警告: <ファイル>: <定義>: <コース>/<シーン>: アクターが始めるシーンなのに、static authorizations の、どの並びにも無い（だれも始められない）`。組と environment をまたいで、同じ行は 1 度だけ）。終わりに `誤り: 定義に、だれも始められないシーン（<数>）がある（上の警告）`（`static authorizations` の無い Scenario の行のあと。`直し方:` の行は、足さない）。違いの数には、入れない。ただし、呼び出す所も無いもの（画面から操作するシーンで、図で、バウンダリが赤い「呼び出し箇所なし」になるもの。SPEC の 5.2 節。図の組み立てと、同じ判定 `isUncalledOperation` を使う）は、警告にとどめる: `警告: <ファイル>: <定義>: <コース>/<シーン>: static authorizations の、どの並びにも無い（呼び出す所も無い。画面を作るときに、並びに足す）`（誤りの行のあとに、シーンの順。同じ行は 1 度だけ）。落とさない（`--strict` でも）。終わりの `誤り:` の行の数にも、入れない。コード（`--source`）を読まない流し方では、図が「呼び出し箇所なし」を出さない（ユースケースの名前のバウンダリ）ので、誤りのまま。`@actor` の警告（`… @actor は、static authorizations のある定義では、使わない …`）は、落とさない。
+- **だれも始められないシーン**（SPEC の 4.12.1 節）: 中身を読めた `static authorizations` のある定義で、図でアクターを出すシーン（画面から操作するシーン、入口のあるシーン、アクターの主語のシーン）が、どの鍵の並びにも無いもの。入口を見るので、コード（`--source`）と入口（`entries`）を読んだあとに、シーンの順に言う（`[WARN]: <ファイル>: <定義>: <コース>/<シーン>: an actor starts this scene, but it is in no list of static authorizations (nobody can start it)`。組と environment をまたいで、同じ行は 1 度だけ）。終わりに `[ERROR]: the definitions have scenes nobody can start (<数>; see the warnings above)`（`static authorizations` の無い Scenario の行のあと。`[HINT]:` の行は、足さない）。違いの数には、入れない。ただし、呼び出す所も無いもの（画面から操作するシーンで、図で、バウンダリが赤い「呼び出し箇所なし」になるもの。SPEC の 5.2 節。図の組み立てと、同じ判定 `isUncalledOperation` を使う）は、警告にとどめる: `[WARN]: <ファイル>: <定義>: <コース>/<シーン>: in no list of static authorizations (nothing calls it either; add it to a list when you build the screen)`（誤りの行のあとに、シーンの順。同じ行は 1 度だけ）。落とさない（`--strict` でも）。終わりの `[ERROR]:` の行の数にも、入れない。コード（`--source`）を読まない流し方では、図が「呼び出し箇所なし」を出さない（ユースケースの名前のバウンダリ）ので、誤りのまま。`@actor` の警告（`… @actor is not used in a definition with static authorizations …`）は、落とさない。
 - **アクターの記号の入れ替わり**（SPEC の 4.12.1 節）: 定義に `static authorizations` を足すと、図のアクターが、鍵から作る記号（`actor:member+librarian`）に変わる。`check` は、これを、アクターの記号と線の違い（`deviated`）として言う。プロダクトは、1 度 `update` を流す（位置は、前の記号から引き継ぐ。[layout.md](layout.md) の 2.5 節）。
-- 余る図（今の定義では作らない、分けた図の残り）、目次（`README.md`）が無い・違うことは、違いから出るものなので、落とさない（目次だけが違うときは、`知らせ:` の 1 行で言う）。
+- 余る図（今の定義では作らない、分けた図の残り）、目次（`README.md`）が無い・違うことは、違いから出るものなので、落とさない（目次だけが違うときは、`[INFO]:` の 1 行で言う）。
 - 線の交わり、線が名前や記号の上を通る所、線の文字が矢印を隠す所、横幅の上限を超えていること、記号がつながる相手から遠いこと、記号の無い行が続くことも、警告だけで、落とさない（警告は `show` と同じもの。SPEC の 8.1 節）。
 
 ## 5. `--strict`
 
 - `unchanged` でないもの（`resolved`、`deviated`、`regressed`）が 1 つでもあれば、1。目次（フォルダの目次、全体の目次）だけが違う・無いときも、1。
-- 落ちた理由の 2 行（`誤り: --strict: …` と、直し方 — `update` を流して、図と目次をコミットする —）は、標準エラーに、全部を流したあと 1 度だけ。
+- 落ちた理由の 2 行（`[ERROR]: --strict: …` と、直し方（`[HINT]:`） — `update` を流して、図と目次をコミットする —）は、標準エラーに、全部を流したあと 1 度だけ。
 - 印の無い `README.md`（人の文書）は、`--strict` でも落とさない。
 - `visualize` と `update` には渡せない（2）。`check` には、`--relayout` と `--accept-regressed` を渡せない（2）。
 
@@ -95,7 +95,7 @@ SPEC の 8.4 節と、[scaffold-typescript.md](scaffold-typescript.md) の 7 節
 - 探すのは、`--source`（設定の `source`）から集めたファイル（図の読み手と同じ。試験のファイルは読まない）の中の、`throw new Error("NotImplementedYet: <d>.<u>.<コース>.<シーン>")`（コースは `basics`／`alternatives`／`goals`）。`Error` の引数は、文字のリテラル 1 つ（埋め込みの無いテンプレートの文字も読む）。`throw` でないもの、引数が 2 つ以上のもの、埋め込みのあるものは、数えない。
 - 数えるのは、`<d>.<u>` が流したユースケースの定義にあり、そのコースに、その `<シーン>` があるものだけ。前の形（`<d>.<u>/<シーン>`）は、読まない（まだ配っていないので。案）。ドメイン `<d>` は、定義のファイルのあるフォルダの名前（設定の `usecases` がフォルダなら、ドメインのフォルダ）。どの関数の中にあるかは、見ない。
 - 出し方（標準出力）: ユースケースの下の、違いの行（か `[unchanged]`）のあとに、`[pending]: <コース>/<シーン> (<ファイル>)`。コースは、印の文字から取る。Java の入口の印（8 節）は `[pending]: entry of <コース>/<シーン> (<ファイル>)`。ファイルは、流したフォルダから見た道。並びは、シーンの定義の順、（同じシーンなら）入口が先、ファイル、行の順。数の行の終わりに `, [pending] <数>`（印の数）。
-- ラベル（`resolved` など）と、終わりの符号は、変えない。`--strict` のときだけ、1 つでもあれば 1（`誤り: --strict: まだ書いていない印（NotImplementedYet）が残っている（<数>）` と、直し方の 1 行。図の直し方の行は、図か目次の違いもあるときだけ）。
+- ラベル（`resolved` など）と、終わりの符号は、変えない。`--strict` のときだけ、1 つでもあれば 1（`[ERROR]: --strict: "not written yet" marks (NotImplementedYet) remain (<数>)` と、直し方の 1 行。図の直し方の行は、図か目次の違いもあるときだけ）。
 - 印が 1 つも無ければ、出力は、印を数えなかったときと 1 バイトも違わない。`update` と `visualize` は、印を数えない（出力は変わらない）。
 
 ```
@@ -122,7 +122,7 @@ shop
 
 SPEC の 8.7 節。細かい所は [scaffold-java.md](scaffold-java.md) の 5 節。設定の `code.backend` が `"java"` なら:
 
-- 図の比べ（1 節から 5 節）は、今までどおり。そのあと（規約の写しを見たあと）に、中立の形と、Java の道具が持つ層を、今の定義から作り直したものと比べる。違えば、どこが違うかを標準エラーに言って、1（`--strict` でなくても。規約の写しの古さと同じ強さ）。無い骨組み、余りの骨組み、生成物と同じ名前の手書きのファイルも、言って 1。全部が合っていれば、標準出力に `合っている: <中立の形> と、Java の道具が持つ層と骨組み`。
+- 図の比べ（1 節から 5 節）は、今までどおり。そのあと（規約の写しを見たあと）に、中立の形と、Java の道具が持つ層を、今の定義から作り直したものと比べる。違えば、どこが違うかを標準エラーに言って、1（`--strict` でなくても。規約の写しの古さと同じ強さ）。無い骨組み、余りの骨組み、生成物と同じ名前の手書きのファイルも、言って 1。全部が合っていれば、標準出力に `[ok]: <中立の形>, the Java layer owned by the tool, and the skeletons`。
 - Java の手で書く層（`code.java.implementationMain`）の `throw new NotImplementedYet("<d>.<u>.<コース>.<シーン>")` と、入口の `throw new NotImplementedYet("<d>.<u>.endpoints.<コース>.<シーン>")` を数え、TypeScript の印（6 節）と同じ一覧に入れる（ユースケースの下の `[pending]:` の行と、数の行の数。落とすのは `--strict` だけ）。ファイルの道は、流したフォルダから見たもの。
 - Scenes のファイルを渡して絞ったときも、中立の形と Java は、全部を見る。印は、流したユースケースの分だけを数える。
 - `code.backend` が `"typescript"` なら、出力は、今までと 1 バイトも違わない。

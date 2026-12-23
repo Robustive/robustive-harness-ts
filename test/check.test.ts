@@ -502,7 +502,7 @@ export const behavior = {
     expect(r.code).toBe(0)
     expect(r.stdout).toBe(`${TREE("order", "[unchanged]")}${SUMMARY(0, 0, 0, 1)}`)
     // 赤の一覧は、今までどおり、標準エラーに
-    expect(r.stderr).toContain("呼び出し箇所の無い操作（1）:")
+    expect(r.stderr).toContain("operations with no call site (1):")
   })
 
   it("赤が消えると resolved（0）。画面を足すと、呼び出し箇所なしが、名前のあるバウンダリに置き換わる", () => {
@@ -568,7 +568,7 @@ export const behavior = {
     const added = cli(["check", ...p.args])
     expect(added.code).toBe(1)
     // 端末の行の道は、流したフォルダ（process.cwd()）から見た道。目次の文は、目次のフォルダから見た道
-    const line = `unread scene expression: goals/システムは出す — ${shownPath(join(p.d, "src", "helpers.ts"))}（処理の表が無い）`
+    const line = `unread scene expression: goals/システムは出す — ${shownPath(join(p.d, "src", "helpers.ts"))} (no handler table)`
     expect(added.stdout).toBe(`${TREE("order", `[regressed]: ${line}`)}${SUMMARY(0, 0, 1, 0)}`)
     // 一覧は、今までどおり、標準エラーにも（行の番号つき）
     expect(added.stderr).toContain(
@@ -607,7 +607,7 @@ export const behavior = {
       expect(cli(["visualize", ...args]).code).toBe(0)
       p.write("helpers.ts", "export const toGoal = () => R.shop.order.goals.システムは出す()\n")
       const line =
-        "unread scene expression: goals/システムは出す — src/helpers.ts（処理の表が無い）"
+        "unread scene expression: goals/システムは出す — src/helpers.ts (no handler table)"
       const added = cli(["check", ...args])
       expect(added.code).toBe(1)
       expect(added.stdout).toBe(`${TREE("order", `[regressed]: ${line}`)}${SUMMARY(0, 0, 1, 0)}`)
@@ -635,6 +635,28 @@ export const behavior = {
     }
   })
 
+  it("読めなかった式の理由: 端末には英語の文、目次には今の日本語の文。日本語の理由の、今ある目次と照らして unchanged", () => {
+    const p = product()
+    p.write("helpers.ts", "export const toGoal = () => R.shop.order.goals.システムは出す()\n")
+    const added = cli(["check", ...p.args])
+    expect(added.code).toBe(1)
+    expect(added.stdout).toContain("(no handler table)")
+    expect(added.stdout).not.toContain("処理の表が無い")
+    expect(cli(["update", ...p.args, "--accept-regressed"]).code).toBe(0)
+    const tocPath = join(p.out, "README.md")
+    const toc = readFileSync(tocPath, "utf8")
+    // 目次の文（ファイル）は、日本語の理由のまま
+    expect(toc).toContain(
+      "- **読めなかった式**: order: goals/システムは出す — [../src/helpers.ts](../src/helpers.ts)（処理の表が無い）\n"
+    )
+    // 日本語の理由の目次を、そのまま基準にして照らす
+    writeFileSync(tocPath, toc)
+    const r = cli(["check", ...p.args])
+    expect(r.code).toBe(0)
+    expect(r.stdout).toBe(`${TREE("order", "[unchanged]")}${SUMMARY(0, 0, 0, 1)}`)
+    expect(readFileSync(tocPath, "utf8")).toBe(toc)
+  })
+
   it("リンクの無い、前の形の目次: 警告は unchanged。目次は違うと言うが、落とさない（--strict では 1）。update で新しい形", () => {
     const p = product()
     p.write("helpers.ts", "export const toGoal = () => R.shop.order.goals.システムは出す()\n")
@@ -647,10 +669,14 @@ export const behavior = {
     const r = cli(["check", ...p.args])
     expect(r.code).toBe(0)
     expect(r.stdout).toBe(`${TREE("order", "[unchanged]")}${SUMMARY(0, 0, 0, 1)}`)
-    expect(r.stderr).toContain("目次が、今の図と違う（robustive update で作り直す）")
+    expect(r.stderr).toContain(
+      "the table of contents differs from the current diagrams (robustive update regenerates it)"
+    )
     const strict = cli(["check", ...p.args, "--strict"])
     expect(strict.code).toBe(1)
-    expect(strict.stderr).toContain("誤り: --strict: 目次が、今の図と違う（か、無い）")
+    expect(strict.stderr).toContain(
+      "[ERROR]: --strict: the table of contents differs from the current diagrams (or is missing)"
+    )
     expect(cli(["update", ...p.args]).code).toBe(0)
     expect(readFileSync(tocPath, "utf8")).toBe(linked)
   })
@@ -663,7 +689,7 @@ export const behavior = {
     expect(r.stdout).toBe(
       `${TREE("order", "[deviated]: no diagram yet")}${SUMMARY(0, 1, 0, 0)}${HINT}`
     )
-    expect(r.stderr).toContain("目次が無い")
+    expect(r.stderr).toContain("no table of contents")
   })
 
   it("色は、io.color のときだけ、ラベルの文字に付ける。既定（cli.ts）は、端末で、NO_COLOR が無いとき", () => {
@@ -688,15 +714,16 @@ export const behavior = {
     const r = cli(["check", ...p.args], { ask: (q) => (asked.push(q), "y") })
     expect(r.code).toBe(0)
     expect(asked).toEqual([])
-    expect(r.stdout).not.toContain("作った:")
+    expect(r.stdout).not.toContain("[gen]:")
     expect(r.stdout).toContain(HINT)
     expect(readFileSync(svg, "utf8")).toBe(before)
   })
 
   describe("check --strict（SPEC 8.4 節）", () => {
-    const STRICT = "誤り: --strict: unchanged でないもの（resolved、deviated、regressed）がある\n"
+    const STRICT =
+      "[ERROR]: --strict: some results are not unchanged (resolved, deviated, regressed)\n"
     const STRICT_HINT =
-      "直し方: robustive update を、同じ引数（--strict を除く）で流し、作り直した図と目次をコミットする\n"
+      "[HINT]: run robustive update with the same arguments (without --strict), and commit the regenerated diagrams and table of contents\n"
 
     it("unchanged だけなら 0", () => {
       const p = product()
@@ -733,14 +760,15 @@ export const behavior = {
       expect(differs.stdout).toBe(`${TREE("order", "[unchanged]")}${SUMMARY(0, 0, 0, 1)}`)
       expect(differs.code).toBe(1)
       expect(differs.stderr).toContain(
-        "誤り: --strict: 目次が、今の図と違う（か、無い）\n" + STRICT_HINT
+        "[ERROR]: --strict: the table of contents differs from the current diagrams (or is missing)\n" +
+          STRICT_HINT
       )
       // 引数なしなら、落とさない
       expect(cli(["check", ...p.args]).code).toBe(0)
       rmSync(toc)
       const missing = cli(["check", ...p.args, "--strict"])
       expect(missing.code).toBe(1)
-      expect(missing.stderr).toContain("目次が無い")
+      expect(missing.stderr).toContain("no table of contents")
     })
 
     it("作り直すかを訊かない", () => {
@@ -750,7 +778,7 @@ export const behavior = {
       const r = cli(["check", ...p.args, "--strict"], { ask: (q) => (asked.push(q), "y") })
       expect(r.code).toBe(1)
       expect(asked).toEqual([])
-      expect(r.stdout).not.toContain("作った:")
+      expect(r.stdout).not.toContain("[gen]:")
     })
 
     it("設定のファイルと一緒に渡せる", () => {
@@ -773,7 +801,7 @@ export const behavior = {
       for (const command of ["visualize", "update"]) {
         const r = cli([command, ...p.args, "--strict"])
         expect(r.code).toBe(2)
-        expect(r.stderr).toContain("誤り: --strict は、check だけに渡せる")
+        expect(r.stderr).toContain("[ERROR]: --strict can be passed only to check")
       }
     })
   })
@@ -789,7 +817,7 @@ export const behavior = {
       expect(r.stdout).toBe(
         TREE("order", "[deviated]: edge added: 在庫が無い場合_システムは断る → システムは出す") +
           SUMMARY(0, 1, 0, 0) +
-          `作った: ${svg}\n`
+          `[gen]: ${svg}\n`
       )
       // 目次は、中身が同じなので、書かない（作成の値も、試験では同じ）
       expect(r.stdout).not.toContain(toc)
@@ -823,7 +851,7 @@ export const behavior = {
       const v = cli(["visualize", ...q.args])
       expect(v.code).toBe(0)
       expect(v.stdout).toBe(
-        `  └─ order\n        [gen]: ${join(q.out, "order.robustive.svg")}\n\n[gen] 1, [exists] 0\n作った: ${join(q.out, "README.md")}\n`
+        `  └─ order\n        [gen]: ${join(q.out, "order.robustive.svg")}\n\n[gen] 1, [exists] 0\n[gen]: ${join(q.out, "README.md")}\n`
       )
       expect(v.stdout).not.toContain("deviated")
     })
@@ -845,7 +873,7 @@ export const behavior = {
       const r = cli(["update", ...p.args, "--accept-regressed"])
       expect(r.code).toBe(0)
       expect(r.stdout).toContain(
-        `  └─ order\n        [regressed]: unread scene expression: goals/システムは出す — ${shownPath(join(p.d, "src", "helpers.ts"))}（処理の表が無い）\n`
+        `  └─ order\n        [regressed]: unread scene expression: goals/システムは出す — ${shownPath(join(p.d, "src", "helpers.ts"))} (no handler table)\n`
       )
       expect(cli(["check", ...p.args]).stdout).toBe(
         `${TREE("order", "[unchanged]")}${SUMMARY(0, 0, 0, 1)}`
@@ -876,7 +904,7 @@ describe("update は、作り直したユースケースの、もう作らない
     writeFileSync(other, readFileSync(join(out, "signInWithGoogle.robustive.svg"), "utf8"))
     const stdout: string[] = []
     expect(run(["update", signIn, "--out", out], { ...io, stdout: (t) => stdout.push(t) })).toBe(0)
-    expect(stdout).toContain(`消した: ${stale}\n`)
+    expect(stdout).toContain(`[delete]: ${stale}\n`)
     expect(existsSync(stale)).toBe(false)
     expect(existsSync(other)).toBe(true)
     expect(readdirSync(out).sort()).toEqual([

@@ -1008,7 +1008,7 @@ export function createFrontendRemindChoreography(
     const again = ioOf(d)
     expect(run(["scaffold", remind], again.io)).toBe(1)
     expect(again.err()).toBe(
-      `誤り: ${shown(d, front)}: createFrontendRemindChoreography が読めない（書き出した関数で、引数は 0 か 1）\n`
+      `[ERROR]: ${shown(d, front)}: cannot read createFrontendRemindChoreography (it must be an exported function taking 0 or 1 arguments)\n`
     )
     expect(again.out()).toBe(
       [
@@ -1097,14 +1097,14 @@ export class CountScenario extends Scenario<CountScenes, ResponseDirective> {}
     const r = ioOf(d)
     expect(run(["scaffold"], r.io)).toBe(0)
     expect(r.out()).toBe(
-      `飛ばした: ${shown(d, "a.ts")}: ドメインが無い（usecases のフォルダの直下のフォルダに無い）\n` +
-        `飛ばした: ${shown(d, "uc/account/signIn.ts")}: ドメインが無い（usecases のフォルダの直下のフォルダに無い）\n` +
+      `[skip]: ${shown(d, "a.ts")}: no domain (not in a folder directly under the usecases folder)\n` +
+        `[skip]: ${shown(d, "uc/account/signIn.ts")}: no domain (not in a folder directly under the usecases folder)\n` +
         `# TypeScript\n\n[gen] 0, [exists] 0, [missing] 0\n`
     )
     expect(existsSync(join(d, "src"))).toBe(false)
     const named = ioOf(d)
     expect(run(["scaffold", join(d, "a.ts")], named.io)).toBe(2)
-    expect(named.err()).toContain("ドメインが無い")
+    expect(named.err()).toContain("has no domain")
   })
 
   it("設定のファイルが無い、知らない引数、設定の code の誤りは、使い方の誤り（2）", () => {
@@ -1112,47 +1112,50 @@ export class CountScenario extends Scenario<CountScenes, ResponseDirective> {}
     write(join(none, "uc", "shop", "order.ts"), scenesOf("Order"))
     const r = ioOf(none)
     expect(run(["scaffold", join(none, "uc/shop/order.ts")], r.io)).toBe(2)
-    expect(r.err()).toContain("scaffold は、設定のファイル（robustive.config.ts）が要る")
+    expect(r.err()).toContain("scaffold needs a config file (robustive.config.ts")
 
     const d = setup()
     for (const arg of ["--out", "--source", "--strict", "--relayout"]) {
       const bad = ioOf(d)
       expect(run(["scaffold", arg], bad.io)).toBe(2)
-      expect(bad.err()).toContain(`知らない引数: ${arg}`)
+      expect(bad.err()).toContain(`unknown argument: ${arg}`)
     }
     const outside = ioOf(d)
     expect(run(["scaffold", join(d, "robustive.config.ts")], outside.io)).toBe(2)
-    expect(outside.err()).toContain("設定の usecases に無い")
+    expect(outside.err()).toContain("is not in usecases in the config")
 
     const cases: [string, string][] = [
-      [`code: "src"`, "code は、"],
-      [`code: { behavior: "x" }`, "知らない欄: code.behavior"],
-      [`code: { behaviors: 1 }`, "code.behaviors は、フォルダ（文字）"],
-      [`code: { frontendChoreographies: "" }`, "code.frontendChoreographies は、フォルダ（文字）"],
+      [`code: "src"`, "code must be an object"],
+      [`code: { behavior: "x" }`, "unknown field: code.behavior"],
+      [`code: { behaviors: 1 }`, "code.behaviors must be a folder (string)"],
+      [
+        `code: { frontendChoreographies: "" }`,
+        "code.frontendChoreographies must be a folder (string)"
+      ],
       [
         `code: { tests: "next" }`,
-        `code.tests は、{ backend, frontend, behavior, scenarioSupport } のオブジェクトか、"beside"`
+        `code.tests must be an object { backend, frontend, behavior, scenarioSupport } or "beside"`
       ],
-      [`code: { tests: { e2e: "x" } }`, "知らない欄: code.tests.e2e"],
+      [`code: { tests: { e2e: "x" } }`, "unknown field: code.tests.e2e"],
       [
         `code: { tests: { backend: ["x"] } }`,
-        "code.tests.backend は、フォルダ（文字）か、false（試験の骨組みを作らない）"
+        "code.tests.backend must be a folder (string) or false (no test skeletons)"
       ],
       [
         `code: { tests: { frontend: true } }`,
-        "code.tests.frontend は、フォルダ（文字）か、false（試験の骨組みを作らない）"
+        "code.tests.frontend must be a folder (string) or false (no test skeletons)"
       ],
       [
         `code: { tests: { backend: null } }`,
-        "code.tests.backend は、フォルダ（文字）か、false（試験の骨組みを作らない）"
+        "code.tests.backend must be a folder (string) or false (no test skeletons)"
       ],
       [
         `code: { tests: { behavior: true } }`,
-        "code.tests.behavior は、フォルダ（文字）か、false（試験の骨組みを作らない）"
+        "code.tests.behavior must be a folder (string) or false (no test skeletons)"
       ],
       [
         `code: { tests: { scenarioSupport: false } }`,
-        "code.tests.scenarioSupport は、ファイル（文字）"
+        "code.tests.scenarioSupport must be a file (string)"
       ]
     ]
     for (const [field, message] of cases) {
@@ -1176,7 +1179,7 @@ export class CountScenario extends Scenario<CountScenes, ResponseDirective> {}
     } finally {
       chmodSync(broken, 0o644)
     }
-    expect(r.err()).toContain("broken.ts: 読めない")
+    expect(r.err()).toContain("broken.ts: cannot read")
     expect(r.out()).toContain("[gen] 12, ")
   })
 
@@ -1310,7 +1313,7 @@ export const l = () => {
     const strict = ioOf(d)
     expect(run(["check", "--strict"], strict.io)).toBe(1)
     expect(strict.err()).toContain(
-      "誤り: --strict: まだ書いていない印（NotImplementedYet）が残っている（6）\n直し方: まだ書いていない所を書き、印の throw を消す\n"
+      '[ERROR]: --strict: "not written yet" marks (NotImplementedYet) remain (6)\n[HINT]: write the parts not written yet, and remove the throws of the marks\n'
     )
     expect(strict.err()).not.toContain("robustive update")
     // update と visualize の出力は、印で変わらない

@@ -20,7 +20,7 @@
 - 並びは、ドメインも、ユースケースも、名前の順（ユーザーの決定。符号の順。D-5）。
 - 設定の `usecases` がフォルダでなければ、表は作らない（ドメインが無いので）。
 - **定義が 1 つも無いとき**（ユーザーの決定。2026-12-17）: `scaffold` は、設定の誤りにせず、空の表（`export const requirements = {}`、引数なしの作り手の表）を作って、0 で終わる（見本のユースケースを全部消した直後のプロダクトが、コンパイルできるように）。TypeScript の節は、見出しと、数の行（全部 0）だけ。バックエンドが Java なら、Java の側も、ユースケースが 0 のまま流す。**指示の型は、0 件のときだけ、指示の型のファイル（`code.definitions.directive`）が書き出す型から読む**（ユーザーの決定。2026-12-17。ふだんは、ユースケースの `Scenario<シーンの型, 指示の型>` から読むので、0 件だと手がかりが無い）。書き出す型が 1 つなら、それを指示の型として、`R.java`（ユースケースなし）、指示の型、`BehaviorDelegates.java`（空）を作る。1 つでなければ（無い、2 つ以上）、今までどおり、作らない（`[INFO]: 指示の型が決まらないので、R を作らない（<道> が書き出す型が、1 つでない）` と言う）。`visualize`、`update`、`check` の、定義が無いときの誤り（2）は、変えない。
-- **2 つの choreography の表が、同じファイルになる設定**（`code.frontendChoreographies` と `code.backendChoreographies` の親が同じ。バックエンドが TypeScript のとき）は、設定の誤り（ユーザーの決定。2026-12-17）: `誤り: フロントとバックエンドの choreography の表が、同じファイルになる（<道>）。code.frontendChoreographies と code.backendChoreographies を、別の親のフォルダに置く` と言って、何も書かずに 2。`scaffold` と `check`。
+- **2 つの choreography の表が、同じファイルになる設定**（`code.frontendChoreographies` と `code.backendChoreographies` の親が同じ。バックエンドが TypeScript のとき）は、設定の誤り（ユーザーの決定。2026-12-17）: `[ERROR]: the frontend and backend choreography tables would be the same file (<道>); put code.frontendChoreographies and code.backendChoreographies under different parent folders` と言って、何も書かずに 2。`scaffold` と `check`。
 - 定義の読み手は、`*.generated.ts` を、定義として読まない。
 
 ## 2. ユースケースの表
@@ -43,7 +43,7 @@ export const requirements = {
 }
 ```
 
-- クラスの名前は、定義のファイルが書き出す、`Scenario` を継ぐクラスの名前（1 つ）。無いか、2 つ以上なら、`誤り: <道>: Scenario を継ぐクラスが 1 つでない` と言って、そのユースケースを載せず、終わりの符号を 1 にする。
+- クラスの名前は、定義のファイルが書き出す、`Scenario` を継ぐクラスの名前（1 つ）。無いか、2 つ以上なら、`[ERROR]: <道>: not exactly one class extends Scenario` と言って、そのユースケースを載せず、終わりの符号を 1 にする。
 - import は、ユースケース 1 つに 1 行（長くても、折らない）。並びは、表と同じ。
 - プロダクトは、これを読み込む: `import { requirements } from "./requirements.generated"`。`new Robustive(requirements)` と、型の書き出しは、プロダクトのファイル（`index.ts`）に残る。
 - バックエンドが Java のとき、中立の形の読み手が読む、ユースケースの一覧のファイル（`code.definitions.requirements`）の既定を、このファイルにする（前は `src/domain/usecases/index.ts`）。`scaffold` は、表を書いてから、読む。欄を書けば、そのファイルを読む（今までどおり）。Java の `R`、`UsecaseCatalog` の並びも、名前の順になる。
@@ -104,7 +104,7 @@ export function createBackendChoreographies(deps: BackendChoreographyDependencie
 
 - 載せるのは、choreography のファイルが（`scaffold` が雛形を作ったあとに）あるユースケース。無いものは、載せない（プロダクトの表の型で、抜けが分かる）。
 - 作り手の関数の名前は、雛形と同じ決まり（`createFrontend<Usecase>Choreography`、`createBackend<Usecase>Choreography`）。import の道は、表のファイルから choreography のフォルダへの `./<フォルダの名前>/<ドメイン>/<ユースケース>.choreography`（親へ上がらない）。
-- **引数の数を、道具が読んで、書き分ける**（ユーザーの決定）: 雛形の作り手は、いつも引数を 1 つ受ける（依存があるかは、雛形を作るときには分からない）。人が、あとから引数を消したら、表は古くなる（コンパイルの誤りと、`check` で分かる）。`scaffold` を流し直すと、今のコードに合わせて作り直す。読むのは、Scenes の定義でなく、今ある choreography のファイル。choreography のファイルの、その名前の、書き出した関数（`export function` か、`export const` に入れた矢印の関数・関数の式）の、引数の数を読む。0 なら、引数なしで呼ぶ。1 なら、フロントは `context`、バックエンドは `deps.<ドメイン>.<ユースケース>` を渡す。関数が見つからないか、引数が 2 つ以上なら、`誤り: <道>: <関数の名前> が読めない（書き出した関数で、引数は 0 か 1）` と言って、そのユースケースを載せず、終わりの符号を 1 にする。
+- **引数の数を、道具が読んで、書き分ける**（ユーザーの決定）: 雛形の作り手は、いつも引数を 1 つ受ける（依存があるかは、雛形を作るときには分からない）。人が、あとから引数を消したら、表は古くなる（コンパイルの誤りと、`check` で分かる）。`scaffold` を流し直すと、今のコードに合わせて作り直す。読むのは、Scenes の定義でなく、今ある choreography のファイル。choreography のファイルの、その名前の、書き出した関数（`export function` か、`export const` に入れた矢印の関数・関数の式）の、引数の数を読む。0 なら、引数なしで呼ぶ。1 なら、フロントは `context`、バックエンドは `deps.<ドメイン>.<ユースケース>` を渡す。関数が見つからないか、引数が 2 つ以上なら、`[ERROR]: <道>: cannot read <関数の名前> (it must be an exported function taking 0 or 1 arguments)` と言って、そのユースケースを載せず、終わりの符号を 1 にする。
 - フロントの `FrontendChoreographyContext` は、引数を取る作り手のうち、並びの初めのものの、引数の型。引数を取る作り手が 1 つも無ければ、型を出さず、`createFrontendChoreographies()` は引数なし。
 - バックエンドの `BackendChoreographyDependencies` に載るのは、引数を取る作り手だけ。1 つも無いドメインは、型に出さない。全部に無ければ、型を出さず、`createBackendChoreographies()` は引数なし。
 - **依存の中身は、表に持たない**（ユーザーの確かめ。2026-12-17）。表が持つのは、作り手の引数の型への参照（`Parameters<typeof …>[0]`）だけ。依存の値は、人が書く組み立ての所（`dependencies.ts` など）が渡す。実装で依存が増えたり減ったりしても、表は変わらない（変わるのは、ユースケースの増減と、引数が 0 と 1 の間で変わったときだけ）。だから、無ければ作る、でなく、毎回作り直す。
@@ -183,9 +183,9 @@ TypeScript の節（`# frontend: TypeScript` か `# TypeScript`）のあとに�
 
 ## 8. `check`
 
-- **生成の表**（`requirements.generated.ts`、2 つの `choreographies.generated.ts`）は、**ファイルがあれば**、今の定義とコードから作り直したものと比べる（規約の写しと、同じ考え。`scaffold` を使わないプロダクトを、落とさない）。違えば、`誤り: <道>: 登録の表が古い（robustive scaffold で作り直す）` で 1。
+- **生成の表**（`requirements.generated.ts`、2 つの `choreographies.generated.ts`）は、**ファイルがあれば**、今の定義とコードから作り直したものと比べる（規約の写しと、同じ考え。`scaffold` を使わないプロダクトを、落とさない）。違えば、`[ERROR]: <道>: the registry table is out of date (robustive scaffold regenerates it)` で 1。
 - **権限の表**は、見ない（5 節）。
-- **Java の振る舞いの表**は、道具が持つ層として、今までの比べ（scaffold-java.md の 5 節）に入る。バックエンドが Java で、`code.definitions.requirements` を書かず、`requirements.generated.ts` が無ければ、`誤り: <道>: ユースケースの表が無い（robustive scaffold で作る）` で 1。
+- **Java の振る舞いの表**は、道具が持つ層として、今までの比べ（scaffold-java.md の 5 節）に入る。バックエンドが Java で、`code.definitions.requirements` を書かず、`requirements.generated.ts` が無ければ、`[ERROR]: <道>: no use case table (robustive scaffold creates it)` で 1。
 - 書き換えない。
 
 ## 9. プロダクトの側の直し（1 度だけ）

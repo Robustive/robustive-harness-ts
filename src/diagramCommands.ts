@@ -30,20 +30,22 @@ import type { Io } from "./command.js"
 export const DIAGRAM_COMMANDS = ["show", "move", "label", "name", "split", "merge"] as const
 export type DiagramCommand = (typeof DIAGRAM_COMMANDS)[number]
 
-export const DIAGRAM_USAGE = `        robustive show <図のファイル…> [--json] [--max-width <数>]
-        robustive move <図> <記号の id> <列>,<行>
-        robustive label <図> <線の id> <t>
-        robustive name <図> <記号の id> below|above|left|right
-        robustive split <図> <記号の id>
-        robustive merge <図> <記号の id>
+export const DIAGRAM_USAGE = `        robustive show <diagram file…> [--json] [--max-width <n>]
+        robustive move <diagram> <symbol id> <column>,<row>
+        robustive label <diagram> <edge id> <t>
+        robustive name <diagram> <symbol id> below|above|left|right
+        robustive split <diagram> <symbol id>
+        robustive merge <diagram> <symbol id>
 
-  show                           図の中身（大きさ、記号、線、警告と直し方の手がかり）を出す。--json で、機械が読める形
-  move                           記号を、升（左上。0 から）へ動かす
-  label                          線の文字を、線に沿って動かす（t は 0.2 から 0.8、0.05 刻み）
-  name                           記号の名前の側を変える
-  split / merge                  アクター、終わりのシーンを、分ける／まとめる（まとめるのは、同じ名前の全部を 1 つめへ）
-                                 直すコマンドは、図のファイルを書き換え、警告の数の前と後を出す。置けないときは、
-                                 書き換えずに、理由を出して 1
+  show                           Prints the diagram's content (size, symbols, edges, warnings with hints for fixing).
+                                 --json for a machine-readable form
+  move                           Moves a symbol to a cell (its top-left cell; counted from 0)
+  label                          Moves an edge's label along the edge (t from 0.2 to 0.8, in steps of 0.05)
+  name                           Changes the side of a symbol's name
+  split / merge                  Splits or merges actors and end scenes (merge puts every symbol of the same name into
+                                 the first one)
+                                 The fixing commands rewrite the diagram file and print the warning count before and
+                                 after. When a symbol cannot be placed, they leave the file as it is, say why, and exit 1
 `
 
 class UsageError extends Error {}
@@ -69,12 +71,12 @@ function parse(command: DiagramCommand, args: readonly string[]): Parsed {
     } else if (arg === "--max-width" || arg.startsWith("--max-width=")) {
       const value = arg.includes("=") ? arg.slice(arg.indexOf("=") + 1) : args[++i]
       if (value === undefined || !/^\d+$/.test(value)) {
-        throw new UsageError(`--max-width は、0 以上の整数: ${value ?? ""}`)
+        throw new UsageError(`--max-width must be an integer of 0 or more: ${value ?? ""}`)
       }
-      if (maxWidth !== null) throw new UsageError("--max-width が 2 つある")
+      if (maxWidth !== null) throw new UsageError("--max-width given twice")
       maxWidth = Number(value)
     } else if (arg.startsWith("-") && !CELL.test(arg) && !NUMBER.test(arg)) {
-      throw new UsageError(`知らない引数: ${arg}`)
+      throw new UsageError(`unknown argument: ${arg}`)
     } else {
       positional.push(arg)
     }
@@ -88,9 +90,9 @@ function parse(command: DiagramCommand, args: readonly string[]): Parsed {
     merge: 2
   }
   const n = want[command]
-  if (n < 0 && positional.length === 0) throw new UsageError("図のファイルが無い")
+  if (n < 0 && positional.length === 0) throw new UsageError("no diagram file given")
   if (n >= 0 && positional.length !== n) {
-    throw new UsageError(`${command} の引数は ${String(n)} つ（${positional.length} つある）`)
+    throw new UsageError(`${command} takes ${String(n)} arguments (got ${positional.length})`)
   }
   return { positional, json, maxWidth: maxWidth ?? DEFAULT_MAX_WIDTH }
 }
@@ -106,19 +108,19 @@ export function runDiagramCommand(
   try {
     parsed = parse(command, args)
     if (command === "move" && !CELL.test(parsed.positional[2] ?? "")) {
-      throw new UsageError(`升は <列>,<行>（例: 3,0）: ${parsed.positional[2] ?? ""}`)
+      throw new UsageError(`a cell is <column>,<row> (e.g. 3,0): ${parsed.positional[2] ?? ""}`)
     }
     if (command === "label" && !NUMBER.test(parsed.positional[2] ?? "")) {
-      throw new UsageError(`t は数（例: 0.4）: ${parsed.positional[2] ?? ""}`)
+      throw new UsageError(`t must be a number (e.g. 0.4): ${parsed.positional[2] ?? ""}`)
     }
     if (command === "name" && !(SIDES as readonly string[]).includes(parsed.positional[2] ?? "")) {
       throw new UsageError(
-        `名前の側は below、above、left、right のどれか: ${parsed.positional[2] ?? ""}`
+        `the name side must be one of below, above, left, right: ${parsed.positional[2] ?? ""}`
       )
     }
   } catch (e) {
     if (e instanceof UsageError) {
-      io.stderr(`誤り: ${e.message}\n\n${usage}`)
+      io.stderr(`[ERROR]: ${e.message}\n\n${usage}`)
       return 2
     }
     throw e
@@ -133,12 +135,12 @@ function load(path: string, io: Io): DiagramFileModel | null {
   try {
     text = readFileSync(path, "utf8")
   } catch (e) {
-    io.stderr(`誤り: ${path}: 読めない（${(e as NodeJS.ErrnoException).code ?? String(e)}）\n`)
+    io.stderr(`[ERROR]: ${path}: cannot read (${(e as NodeJS.ErrnoException).code ?? String(e)})\n`)
     return null
   }
   const result = readDiagramFile(text)
   if (!result.ok) {
-    io.stderr(`誤り: ${path}: ${result.reason}\n`)
+    io.stderr(`[ERROR]: ${path}: ${result.reason}\n`)
     return null
   }
   return result.model
@@ -154,46 +156,51 @@ const warningsOf = (model: DiagramFileModel, maxWidth: number, suggest = false):
   )
 
 const KIND: Record<string, string> = {
-  actor: "アクター",
-  boundary: "バウンダリ",
-  control: "コントロール",
-  entity: "エンティティ"
+  actor: "actor",
+  boundary: "boundary",
+  control: "control",
+  entity: "entity"
 }
-const SIDE: Record<NameSide, string> = { below: "下", above: "上", left: "左", right: "右" }
+const SIDE: Record<NameSide, string> = {
+  below: "below",
+  above: "above",
+  left: "left",
+  right: "right"
+}
 
 /** show の文（1 つの図） */
 function showText(path: string, model: DiagramFileModel, warnings: DiagramWarning[]): string {
   const { diagram, layout } = model
   const kindOf = new Map(diagram.nodes.map((n) => [n.id, n.kind]))
-  const lines: string[] = [`図: ${path}`]
+  const lines: string[] = [`diagram: ${path}`]
   lines.push(
-    `  ユースケース: ${diagram.usecase}${model.start === null ? "" : `（始まり: ${model.start}）`}`
+    `  use case: ${diagram.usecase}${model.start === null ? "" : ` (start: ${model.start})`}`
   )
   lines.push(
-    `  大きさ: ${String(layout.size[0])} 列 × ${String(layout.size[1])} 行（1 升は ${String(layout.cell[0])}×${String(layout.cell[1])} px。升は 0 から数え、記号は左上の升から 2×2 升を占める）`
+    `  size: ${String(layout.size[0])} columns × ${String(layout.size[1])} rows (a cell is ${String(layout.cell[0])}×${String(layout.cell[1])} px; cells count from 0, and a symbol takes 2×2 cells from its top-left cell)`
   )
-  lines.push(`  記号（${diagram.nodes.length}）: id、種類、升（列,行）、名前の側、名前`)
+  lines.push(`  symbols (${diagram.nodes.length}): id, kind, cell (column,row), name side, name`)
   for (const node of diagram.nodes) {
     const at = layout.at.get(node.id) ?? [0, 0]
     const side = nameSide(model, node.id) ?? "below"
     lines.push(
-      `    ${shellQuote(node.id)}  ${KIND[node.kind] ?? node.kind}${node.error === true ? "（赤）" : ""}  ${String(at[0])},${String(at[1])}  ${SIDE[side]}  「${node.label}」`
+      `    ${shellQuote(node.id)}  ${KIND[node.kind] ?? node.kind}${node.error === true ? " (red)" : ""}  ${String(at[0])},${String(at[1])}  ${SIDE[side]}  "${node.label}"`
     )
   }
-  lines.push(`  線（${diagram.edges.length}）: id、文字の位置 t、文字`)
+  lines.push(`  edges (${diagram.edges.length}): id, label position t, label`)
   for (const edge of diagram.edges) {
     if (kindOf.get(edge.to) === "entity") {
-      lines.push(`    ${shellQuote(edge.id)}  （エンティティへの線。動かせない）`)
+      lines.push(`    ${shellQuote(edge.id)}  (edge to an entity; cannot be moved)`)
       continue
     }
     const t = edge.labels.length > 0 ? `t=${String(layout.t.get(edgeLabelId(edge)) ?? 0.5)}` : "-"
-    const text = edge.labels.length > 0 ? `  「${edge.labels.join(" / ")}」` : ""
-    lines.push(`    ${shellQuote(edge.id)}  ${t}${edge.basics ? "  基本コース" : ""}${text}`)
+    const text = edge.labels.length > 0 ? `  "${edge.labels.join(" / ")}"` : ""
+    lines.push(`    ${shellQuote(edge.id)}  ${t}${edge.basics ? "  basic course" : ""}${text}`)
   }
   if (warnings.length === 0) {
-    lines.push("  警告: なし")
+    lines.push("  warnings: none")
   } else {
-    lines.push(`  警告（${String(warningCount(warnings))}）:`)
+    lines.push(`  warnings (${String(warningCount(warnings))}):`)
     for (const w of warnings) lines.push(`    - ${warningLine(w, path)}`)
   }
   return `${lines.join("\n")}\n`
@@ -260,7 +267,7 @@ function edit(command: Exclude<DiagramCommand, "show">, parsed: Parsed, io: Io):
   const model = load(path, io)
   if (model === null) return 1
   const fail = (reason: string): number => {
-    io.stderr(`誤り: ${path}: ${reason}（書き換えていない）\n`)
+    io.stderr(`[ERROR]: ${path}: ${reason} (file not changed)\n`)
     return 1
   }
   const hasNode = model.diagram.nodes.some((n) => n.id === id)
@@ -268,11 +275,11 @@ function edit(command: Exclude<DiagramCommand, "show">, parsed: Parsed, io: Io):
   if (command === "label") {
     const labelId = id.startsWith("label:") ? id : `label:${id}`
     const edge = model.diagram.edges.find((e) => edgeLabelId(e) === labelId)
-    if (!edge) return fail(`図に無い線: ${id}`)
-    if (edge.labels.length === 0) return fail(`文字の無い線: ${id}`)
+    if (!edge) return fail(`no such edge in the diagram: ${id}`)
+    if (edge.labels.length === 0) return fail(`the edge has no label: ${id}`)
     result = moveLabel(model, labelId, Number(value), parsed.maxWidth)
   } else {
-    if (!hasNode) return fail(`図に無い記号: ${id}`)
+    if (!hasNode) return fail(`no such symbol in the diagram: ${id}`)
     if (command === "move") {
       const [c = 0, r = 0] = value.split(",").map(Number)
       result = moveNode(model, id, [c, r], parsed.maxWidth)
@@ -283,10 +290,10 @@ function edit(command: Exclude<DiagramCommand, "show">, parsed: Parsed, io: Io):
       if (toggle !== command) {
         return fail(
           toggle === null
-            ? "分けることも、まとめることもできない記号（行の操作が 2 つ以上のアクターか、入る元が 2 つ以上の終わりのシーンだけ）"
+            ? "this symbol can be neither split nor merged (only actors with two or more operations, and end scenes entered from two or more places)"
             : command === "split"
-              ? "分けた形の記号（merge でまとめる）"
-              : "まとめた形の記号（split で分ける）"
+              ? "the symbol is already split (use merge to merge it)"
+              : "the symbol is already merged (use split to split it)"
         )
       }
       result = toggleNode(model, id, parsed.maxWidth)
@@ -298,10 +305,12 @@ function edit(command: Exclude<DiagramCommand, "show">, parsed: Parsed, io: Io):
   writeFileSync(path, result.svg, "utf8")
   const change =
     after < before
-      ? `${String(before - after)} 減った`
+      ? `${String(before - after)} fewer`
       : after > before
-        ? `${String(after - before)} 増えた`
-        : "変わらない"
-  io.stdout(`直した: ${path}\n警告: ${String(before)} → ${String(after)}（${change}）\n`)
+        ? `${String(after - before)} more`
+        : "no change"
+  io.stdout(
+    `[rewrite]: ${path}\n[INFO]: warnings: ${String(before)} → ${String(after)} (${change})\n`
+  )
   return 0
 }

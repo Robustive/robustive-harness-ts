@@ -155,7 +155,7 @@ export class TickScenario extends Scenario<TickScenes, D> {
       text.replace(`, alternatives: ["夜の場合_バックエンドは集計する"]`, "")
     )
     expect(unstartableErrors(missing, facts)).toEqual([
-      "alternatives/夜の場合_バックエンドは集計する: アクターが始めるシーンなのに、static authorizations の、どの並びにも無い（だれも始められない）"
+      "alternatives/夜の場合_バックエンドは集計する: an actor starts this scene, but it is in no list of static authorizations (nobody can start it)"
     ])
     // 図では、今までどおりのアクター（入口の名前）
     expect(actorsOf(buildDiagram(missing, facts).diagram).map((a) => a.id)).toEqual([
@@ -184,8 +184,8 @@ describe("だれも始められないシーンと、@actor の警告", () => {
       PMO
     )
     expect(unstartableErrors(usecase, NO_FACTS)).toEqual([
-      "basics/ユーザは本を返す: アクターが始めるシーンなのに、static authorizations の、どの並びにも無い（だれも始められない）",
-      "alternatives/延滞の場合_PMOは督促する: アクターが始めるシーンなのに、static authorizations の、どの並びにも無い（だれも始められない）"
+      "basics/ユーザは本を返す: an actor starts this scene, but it is in no list of static authorizations (nobody can start it)",
+      "alternatives/延滞の場合_PMOは督促する: an actor starts this scene, but it is in no list of static authorizations (nobody can start it)"
     ])
     expect(actorsOf(buildDiagram(usecase).diagram).map((a) => a.id)).toEqual([
       "actor:PMO",
@@ -203,10 +203,10 @@ describe("だれも始められないシーンと、@actor の警告", () => {
     const uncalledId = "boundary:呼び出し箇所なし@basics/ユーザは本を返す"
     // コードを読んで、ユーザは本を返す を始める呼び出しが無い: 警告。アクターの主語のシーンは、誤りのまま
     expect(unstartableWarnings(usecase, read)).toEqual([
-      "basics/ユーザは本を返す: static authorizations の、どの並びにも無い（呼び出す所も無い。画面を作るときに、並びに足す）"
+      "basics/ユーザは本を返す: in no list of static authorizations (nothing calls it either; add it to a list when you build the screen)"
     ])
     expect(unstartableErrors(usecase, read)).toEqual([
-      "alternatives/延滞の場合_PMOは督促する: アクターが始めるシーンなのに、static authorizations の、どの並びにも無い（だれも始められない）"
+      "alternatives/延滞の場合_PMOは督促する: an actor starts this scene, but it is in no list of static authorizations (nobody can start it)"
     ])
     // 図は、今までどおり、赤い「呼び出し箇所なし」（authorizations の無い定義と、同じ記号）
     const shown = buildDiagram(usecase, read).diagram
@@ -223,8 +223,8 @@ describe("だれも始められないシーンと、@actor の警告", () => {
     }
     expect(unstartableWarnings(usecase, called)).toEqual([])
     expect(unstartableErrors(usecase, called)).toEqual([
-      "basics/ユーザは本を返す: アクターが始めるシーンなのに、static authorizations の、どの並びにも無い（だれも始められない）",
-      "alternatives/延滞の場合_PMOは督促する: アクターが始めるシーンなのに、static authorizations の、どの並びにも無い（だれも始められない）"
+      "basics/ユーザは本を返す: an actor starts this scene, but it is in no list of static authorizations (nobody can start it)",
+      "alternatives/延滞の場合_PMOは督促する: an actor starts this scene, but it is in no list of static authorizations (nobody can start it)"
     ])
     expect(buildDiagram(usecase, called).diagram.nodes.some((n) => n.id === uncalledId)).toBe(false)
     // 画面でない所から始める呼び出し、入口、@boundary も、呼び出す所（誤り）
@@ -261,7 +261,7 @@ describe("だれも始められないシーンと、@actor の警告", () => {
     )
     const usecase = usecaseOf(annotated + classOf(ALL), PMO)
     expect(actorAnnotationWarnings(usecase)).toEqual([
-      "basics/ユーザは本を返す: @actor は、static authorizations のある定義では、使わない（アクターは、authorizations の鍵から作る）"
+      "basics/ユーザは本を返す: @actor is not used in a definition with static authorizations (actors come from the authorizations keys)"
     ])
     expect(actorsOf(buildDiagram(usecase).diagram).some((a) => a.label === "司書")).toBe(false)
     expect(actorAnnotationWarnings(usecaseOf(annotated, PMO))).toEqual([])
@@ -292,19 +292,19 @@ describe("設定の subjects.actors の表", () => {
 
   it("誤り: 鍵が識別子の形でない、名前が空、同じ名前を 2 つの鍵に、ほかの種類の主語と重なる", () => {
     expect(fails({ actors: { "a-b": "会員" } })).toBe(
-      "c.ts: subjects.actors の鍵「a-b」が、識別子の形でない（authorizations の鍵を書く）"
+      'c.ts: the subjects.actors key "a-b" is not an identifier (write an authorizations key)'
     )
     expect(fails({ actors: { member: "" } })).toBe(
-      "c.ts: subjects.actors.member は、空でない名前（文字）"
+      "c.ts: subjects.actors.member must be a non-empty name (string)"
     )
     expect(fails({ actors: { member: 1 } })).toBe(
-      "c.ts: subjects.actors.member は、空でない名前（文字）"
+      "c.ts: subjects.actors.member must be a non-empty name (string)"
     )
     expect(fails({ actors: { member: "会員", librarian: "会員" } })).toBe(
-      "c.ts: subjects.actors の名前「会員」が、2 つの鍵（member、librarian）にある"
+      'c.ts: the subjects.actors name "会員" is under two keys (member, librarian)'
     )
     expect(fails({ actors: { member: "バックエンド" } })).toBe(
-      "c.ts: 主語「バックエンド」が、2 つの種類（actors、backend）にある"
+      'c.ts: the subject "バックエンド" is in two kinds (actors, backend)'
     )
   })
 })
@@ -398,8 +398,9 @@ export type HelloScenes = typeof HelloScenes
     const scenes = join(d, "hello.ts")
     writeFileSync(scenes, SIMPLE + helloClass(`{ member: { basics: ["ユーザはHelloを送る"] } }`))
     const args = [scenes, "--out", join(d, "diagrams")]
-    const warning = `警告: ${scenes}: HelloScenes: basics/ユーザはByeを送る: アクターが始めるシーンなのに、static authorizations の、どの並びにも無い（だれも始められない）\n`
-    const failed = "誤り: 定義に、だれも始められないシーン（1）がある（上の警告）\n"
+    const warning = `[WARN]: ${scenes}: HelloScenes: basics/ユーザはByeを送る: an actor starts this scene, but it is in no list of static authorizations (nobody can start it)\n`
+    const failed =
+      "[ERROR]: the definitions have scenes nobody can start (1; see the warnings above)\n"
     const v = ioOf()
     expect(run(["visualize", ...args], v.io)).toBe(0)
     expect(v.err().split(warning).length - 1).toBe(1)
@@ -422,8 +423,8 @@ export type HelloScenes = typeof HelloScenes
     const out = join(d, "diagrams")
     const args = [scenes, "--source", src, "--out", out]
     const svg = join(out, "hello.robustive.svg")
-    const warning = `警告: ${scenes}: HelloScenes: basics/ユーザはByeを送る: static authorizations の、どの並びにも無い（呼び出す所も無い。画面を作るときに、並びに足す）\n`
-    const errorLine = `警告: ${scenes}: HelloScenes: basics/ユーザはByeを送る: アクターが始めるシーンなのに、static authorizations の、どの並びにも無い（だれも始められない）\n`
+    const warning = `[WARN]: ${scenes}: HelloScenes: basics/ユーザはByeを送る: in no list of static authorizations (nothing calls it either; add it to a list when you build the screen)\n`
+    const errorLine = `[WARN]: ${scenes}: HelloScenes: basics/ユーザはByeを送る: an actor starts this scene, but it is in no list of static authorizations (nobody can start it)\n`
     const v = ioOf()
     expect(run(["visualize", ...args], v.io)).toBe(0)
     expect(v.err().split(warning).length - 1).toBe(1)
@@ -438,7 +439,7 @@ export type HelloScenes = typeof HelloScenes
       const c = ioOf()
       expect(run(["check", ...args, ...strict], c.io)).toBe(0)
       expect(c.err().split(warning).length - 1).toBe(1)
-      expect(c.err()).not.toContain("だれも始められないシーン（")
+      expect(c.err()).not.toContain("scenes nobody can start (")
     }
     expect(readFileSync(svg, "utf8")).toBe(drawn)
 
@@ -448,7 +449,9 @@ export type HelloScenes = typeof HelloScenes
     expect(run(["check", ...args], c.io)).toBe(1)
     expect(c.err()).toContain(errorLine)
     expect(c.err()).not.toContain(warning)
-    expect(c.err()).toContain("誤り: 定義に、だれも始められないシーン（1）がある（上の警告）\n")
+    expect(c.err()).toContain(
+      "[ERROR]: the definitions have scenes nobody can start (1; see the warnings above)\n"
+    )
   })
 
   it("アクターの主語のシーン（サービスは…）は、呼び出す所が無くても、誤りで 1", () => {
@@ -468,7 +471,7 @@ export type HelloScenes = typeof HelloScenes
     const c = ioOf()
     expect(run(["check", ...args], c.io)).toBe(1)
     expect(c.err()).toContain(
-      `警告: ${scenes}: HelloScenes: basics/サービスはByeを送る: アクターが始めるシーンなのに、static authorizations の、どの並びにも無い（だれも始められない）\n`
+      `[WARN]: ${scenes}: HelloScenes: basics/サービスはByeを送る: an actor starts this scene, but it is in no list of static authorizations (nobody can start it)\n`
     )
     expect(c.err()).not.toContain("呼び出す所も無い")
   })
@@ -489,7 +492,7 @@ export type HelloScenes = typeof HelloScenes
     const c = ioOf()
     expect(run(["check", ...args], c.io)).toBe(0)
     expect(c.err()).toContain(
-      `警告: ${scenes}: HelloScenes: basics/ユーザはByeを送る: @actor は、static authorizations のある定義では、使わない（アクターは、authorizations の鍵から作る）\n`
+      `[WARN]: ${scenes}: HelloScenes: basics/ユーザはByeを送る: @actor is not used in a definition with static authorizations (actors come from the authorizations keys)\n`
     )
   })
 

@@ -263,16 +263,18 @@ describe("visualize と check の目次（SPEC 5.3 節）", () => {
     writeFileSync(path, `${TOC_MARK}\n# 古い目次\n`, "utf8")
     const differs = capture(["check", ...scenes, "--out", out])
     expect(differs.code).toBe(0)
-    expect(differs.stderr).toContain(`知らせ: ${path}: 目次が、今の図と違う`)
+    expect(differs.stderr).toContain(
+      `[INFO]: ${path}: the table of contents differs from the current diagrams`
+    )
     // 欄の無い、古い目次も、違うとする
     writeFileSync(path, made.replace(/ \| [^|]* \| [^|]* \| [^|]* \|$/gm, " |"), "utf8")
     expect(capture(["check", ...scenes, "--out", out]).stderr).toContain(
-      `知らせ: ${path}: 目次が、今の図と違う`
+      `[INFO]: ${path}: the table of contents differs from the current diagrams`
     )
     unlinkSync(path)
     const missing = capture(["check", ...scenes, "--out", out])
     expect(missing.code).toBe(0)
-    expect(missing.stderr).toContain(`知らせ: ${path}: 目次が無い`)
+    expect(missing.stderr).toContain(`[INFO]: ${path}: no table of contents`)
   })
 
   it.each(LEGACY_MARKS.map((mark, i) => [i, mark] as const))(
@@ -309,12 +311,14 @@ describe("visualize と check の目次（SPEC 5.3 節）", () => {
     const made = capture(["update", ...scenes, "--out", out])
     expect(made.code).toBe(0)
     expect(made.stderr).toContain(
-      `警告: ${path}: 目次の印の無い README.md があるので、目次を書かない`
+      `[WARN]: ${path}: a README.md without the table of contents mark exists, so the table of contents is not written`
     )
     expect(readFileSync(path, "utf8")).toBe(human)
     const checked = capture(["check", ...scenes, "--out", out])
     expect(checked.code).toBe(0)
-    expect(checked.stderr).toContain(`警告: ${path}: 目次の印の無い README.md なので、目次を見ない`)
+    expect(checked.stderr).toContain(
+      `[WARN]: ${path}: a README.md without the table of contents mark, so the table of contents is not checked`
+    )
   })
 })
 
@@ -393,10 +397,12 @@ describe("全体の目次（--root。SPEC 5.4 節）", () => {
     const differs = capture(args)
     expect(differs.code).toBe(0)
     expect(differs.stderr).toContain(
-      `知らせ: ${join(root, "README.md")}: 全体の目次が、今の図と違う`
+      `[INFO]: ${join(root, "README.md")}: the overall table of contents differs from the current diagrams`
     )
     rmSync(join(root, "README.md"))
-    expect(capture(args).stderr).toContain(`知らせ: ${join(root, "README.md")}: 全体の目次が無い`)
+    expect(capture(args).stderr).toContain(
+      `[INFO]: ${join(root, "README.md")}: no overall table of contents`
+    )
   })
 
   it.each(LEGACY_MARKS.map((mark, i) => [i, mark] as const))(
@@ -425,14 +431,16 @@ describe("全体の目次（--root。SPEC 5.4 節）", () => {
     const saveNote = scenes.filter((f) => f.endsWith("saveNote.ts"))
     const deep = capture(["visualize", ...saveNote, "--out", join(root, "a", "b"), "--root", root])
     expect(deep.code).toBe(2)
-    expect(deep.stderr).toContain("のすぐ下のフォルダでない")
+    expect(deep.stderr).toContain("is not a folder directly under --root")
     expect(capture(["visualize", ...saveNote, "--out", root, "--root", root]).code).toBe(2)
     mkdirSync(root, { recursive: true })
     const human = "# 人が書いた文書\n"
     writeFileSync(join(root, "README.md"), human, "utf8")
     const made = capture(["visualize", ...saveNote, "--out", join(root, "a"), "--root", root])
     expect(made.code).toBe(0)
-    expect(made.stderr).toContain("目次の印の無い README.md があるので、全体の目次を書かない")
+    expect(made.stderr).toContain(
+      "a README.md without the table of contents mark exists, so the overall table of contents is not written"
+    )
     expect(readFileSync(join(root, "README.md"), "utf8")).toBe(human)
     expect(capture(["check", ...saveNote, "--out", join(root, "a"), "--root", root]).code).toBe(0)
   })

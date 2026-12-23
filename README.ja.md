@@ -130,7 +130,7 @@ robustive update examples/scenes/placeOrder.ts --out examples/diagrams
 - 図の無いシナリオも作ります（`[deviated]: no diagram yet` と言います）。
 - **`regressed` のシナリオは、書き換えません。** そのシナリオだけを止め、ほかは書き換えます。1 つでも止めたら、終わりの符号は 1 です。分かっていて通すとき（シナリオを変えて、未実装の赤が出た図を、人のレビューに出すときなど）は、`--accept-regressed` を付けます。
 - **端末では、書き換える前に訊きます**（`Regenerate the diagrams? [Y/n]`）。`n` なら、書き換えずに 0 で終わります。端末でないとき（エージェント、CI、パイプ）は、訊かずに書き換えます。
-- 書いたファイルは `作った: <ファイル>`、消したファイルは `消した: <ファイル>` と言います。作り直したシナリオの、もう作らない図（分け方が変わって残った、分けた図）は消します。定義の無くなったユースケースの図は消しません（`check` が `deviated` と言うので、人か、エージェントが消します）。
+- 書いたファイルは `[gen]: <ファイル>`、消したファイルは `[delete]: <ファイル>` と言います。作り直したシナリオの、もう作らない図（分け方が変わって残った、分けた図）は消します。定義の無くなったユースケースの図は消しません（`check` が `deviated` と言うので、人か、エージェントが消します）。
 
 細かい動きは [docs/specifications/visualize-update-check.md](docs/specifications/visualize-update-check.md) にあります。
 
@@ -170,7 +170,7 @@ robustive check examples/scenes/placeOrder.ts --out examples/diagrams
 | `diagram remains for a use case with no definition: <ファイル>, …` | `deviated` | 定義の無くなったユースケースの図が残っている |
 | `operation with no call site: <コース>/<シーン>` | `regressed`／`resolved` | その赤（呼び出し箇所の無い操作）が出た／消えた |
 | `scene with no incoming edge: <コース>/<シーン>` | `regressed`／`resolved` | その赤（入る線の無いシーン）が出た／消えた |
-| `unread scene expression: <目次の文>` | `regressed`／`resolved` | 読めなかった式が出た／消えた |
+| `unread scene expression: <コース>/<シーン> — <ファイル> (<理由>)` | `regressed`／`resolved` | 読めなかった式が出た／消えた。目次は、理由を日本語の文のまま持ち、`check` は、その文と照らす。英語の理由は、コンソールの行だけ |
 | `placeholder boundary replaced by a screen: <仮のバウンダリ> → <画面>` | `resolved` | 「（元の画面）」が、名前のある画面に置き換わった（逆は `screen replaced by a placeholder boundary` で、`deviated`） |
 | `symbol added`／`symbol removed: <種類> <名前>` | `deviated` | 記号（`actor`、`boundary`、`control`、`entity`）が増えた／減った |
 | `renamed: <種類> <前> → <今>` | `deviated` | 記号の名前が変わった |
@@ -327,7 +327,7 @@ rules: {
 }
 ```
 
-`rules check` は、写しが無いか、違えば 1 で終わり、`直し方: robustive rules sync を流す` と出します。robustive-harness-ts を上げて規約の文が変わったときも、1 になります。
+`rules check` は、写しが無いか、違えば 1 で終わり、`[HINT]: run robustive rules sync` と出します。robustive-harness-ts を上げて規約の文が変わったときも、1 になります。
 
 `check` も、写しを見ます。設定に欄 `rules` があるか、既定の写し先に写しがあるときに、`rules check` と同じことを見て、違えば 1 で終わります。どちらも無ければ、見ません。`visualize` と `update` は、写しを見ませんし、書きません。
 
@@ -624,7 +624,7 @@ export function todo(what: string): never {
 - 権限の表（`USECASE_AUTHORIZATION`）は、もう、書き換えないし、見ません。Robustive-ts 1.5.0 から、だれが始められるかの正は、Scenario のクラスの `static authorizations` です（[だれが始められるか](#だれが始められるかstatic-authorizations)）。バックエンドが Java のときも、この表は読みません（中立の形の読み手は、`static authorizations` を読みます）。設定に `code.definitions.authorization` が残っていれば、読まないことを 1 行で言います。
 - 生成のファイルは、決まった 1 つの形です（字下げは空白 2 つ、ダブルクォート、セミコロン無し、末尾カンマ無し。長い行も折らない）。プロダクトは、`*.generated.ts` を、整形の検査から外します（`.prettierignore` など）。
 - 標準出力は、TypeScript の節のあとに、`# Registry` の節です。`[gen]` 作った、`[rewrite]` 変わった、`[exists]` 変わらない。
-- **`check`** は、生成の表を、**ファイルがあるときだけ**、作り直したものと比べます（`scaffold` を使わないプロダクトを、落としません）。違えば、`誤り: <道>: 登録の表が古い（robustive scaffold で作り直す）` で 1 です。
+- **`check`** は、生成の表を、**ファイルがあるときだけ**、作り直したものと比べます（`scaffold` を使わないプロダクトを、落としません）。違えば、`[ERROR]: <道>: the registry table is out of date (robustive scaffold regenerates it)` で 1 です。
 
 細かい所は [docs/specifications/registration-tables.md](docs/specifications/registration-tables.md) にあります。
 
@@ -679,7 +679,7 @@ export function todo(what: string): never {
 - Java に直せない型（`Date`、タプル、`unknown`、`T | undefined` など）と、Java の名前にならない名前は、全部を集めて、ファイルと行を言い、1 で終わります（Java は書きません）。
 - 定義に無いユースケースの骨組み（余り）と、生成物と同じ道の手書きのファイルは、言って 1 で終わります（消しません）。
 - Scenes のファイルを名指ししても、Java の側は、全部のユースケースで作ります（中立の形は 1 つなので）。その旨を 1 行で言います。
-- 標準出力は、見出しで分けます。`# frontend: TypeScript`（TypeScript の側。上と同じ形）、`# Usecase API Contract`（名指ししたときは `[INFO]: Java は、全部のユースケースで作る…` の行。中立の形の行は `[gen]` 初めて作った、`[rewrite]` 書き直した、`[exists]` 変わっていない。そのあとに、入口がまだ無いユースケースだけの木と、2 行の知らせ）、`# backend: Java`（ユースケースに属さないファイルの `(shared)`、ドメインとユースケースの木、消したファイルの `(deleted)`、数の行）です。Java の側も、変わらなかったファイル（生成物と、もうあった骨組み）を、`[exists]` で全部出します。ラベルは `[gen]` 書いた、`[exists]` 変わらなかった、`[delete]` 消した、`[scaffold]` 骨組みを作った、で、数の行 `[gen] <数>, [exists] <数>, [delete] <数>, [scaffold] <数>` は、出した行の数と合います（中立の形は数えません）。もうある、証拠の型の手書きのクラスに、足りない実装があれば、そのファイルの行の下に `[missing]` で、足す形を出し、数の行の終わりに `, [missing] <数>` を足します。色（`[rewrite]` と `[delete]` は黄色、`[scaffold]` はシアン。数の行のラベルにも）とリンクの決まりは、TypeScript の側と同じです。
+- 標準出力は、見出しで分けます。`# frontend: TypeScript`（TypeScript の側。上と同じ形）、`# Usecase API Contract`（名指ししたときは `[INFO]: Java is generated for every use case …` の行。中立の形の行は `[gen]` 初めて作った、`[rewrite]` 書き直した、`[exists]` 変わっていない。そのあとに、入口がまだ無いユースケースだけの木と、2 行の知らせ）、`# backend: Java`（ユースケースに属さないファイルの `(shared)`、ドメインとユースケースの木、消したファイルの `(deleted)`、数の行）です。Java の側も、変わらなかったファイル（生成物と、もうあった骨組み）を、`[exists]` で全部出します。ラベルは `[gen]` 書いた、`[exists]` 変わらなかった、`[delete]` 消した、`[scaffold]` 骨組みを作った、で、数の行 `[gen] <数>, [exists] <数>, [delete] <数>, [scaffold] <数>` は、出した行の数と合います（中立の形は数えません）。もうある、証拠の型の手書きのクラスに、足りない実装があれば、そのファイルの行の下に `[missing]` で、足す形を出し、数の行の終わりに `, [missing] <数>` を足します。色（`[rewrite]` と `[delete]` は黄色、`[scaffold]` はシアン。数の行のラベルにも）とリンクの決まりは、TypeScript の側と同じです。
 
 ```text
 # frontend: TypeScript
@@ -744,7 +744,7 @@ code: {
 
 どの欄も省けます（上の値が既定です。`actorType` だけは、既定が無く、省けば、実行の仕組みの `Actor` のまま渡します）。知らない欄、型の違う値は、引数の誤り（2）です。
 
-バックエンドが Java のとき、中立の形は、`scaffold` が書いたばかりのユースケースの表から読みます（`code.definitions.requirements` を書けば、そのファイル）。書かずに、表が無ければ、`check` は `誤り: <道>: ユースケースの表が無い（robustive scaffold で作る）` で 1 です。**`check`** は、中立の形と、道具が持つ層も、今の定義から作り直して、ファイルと比べます。違えば（何が違うかを言います）、また、無い骨組み、余りの骨組み、同じ道の手書きのファイルがあれば、`--strict` でなくても 1 です。手で書く Java のフォルダの `throw new NotImplementedYet("…")` も数え、TypeScript の印と同じ一覧に入れます。入口のメソッドの印は、`[pending]: entry of <コース>/<シーン> (<ファイル>)` と言います。落とすのは `--strict` だけです。
+バックエンドが Java のとき、中立の形は、`scaffold` が書いたばかりのユースケースの表から読みます（`code.definitions.requirements` を書けば、そのファイル）。書かずに、表が無ければ、`check` は `[ERROR]: <道>: no use case table (robustive scaffold creates it)` で 1 です。**`check`** は、中立の形と、道具が持つ層も、今の定義から作り直して、ファイルと比べます。違えば（何が違うかを言います）、また、無い骨組み、余りの骨組み、同じ道の手書きのファイルがあれば、`--strict` でなくても 1 です。手で書く Java のフォルダの `throw new NotImplementedYet("…")` も数え、TypeScript の印と同じ一覧に入れます。入口のメソッドの印は、`[pending]: entry of <コース>/<シーン> (<ファイル>)` と言います。落とすのは `--strict` だけです。
 
 バックエンドが Java のとき、**`visualize`、`update`、`check` は、Java の振る舞いも読みます**（`code.java.implementationMain` の下）。読んだ線を、TypeScript から読んだ線に足し合わせます（[Java の振る舞い](#java-の振る舞い-バックエンドのシーンのつながり)）。
 
@@ -781,8 +781,8 @@ robustive split <図> <記号の id>                           # アクター、
 robustive merge <図> <記号の id>                           # 分けたものを、同じ名前の全部、1 つめへまとめる
 ```
 
-- 直すコマンドは、図のファイルを書き換え、`直した: <図>` と、警告の数の前と後（`警告: 4 → 0（4 減った）`）を出します。
-- 置けないとき（ほかのものと重なる、図の左か上の外、id が無い、分けられない記号）は、書き換えずに、`誤り:` で理由を出して、終わりの符号 1。使い方の誤りは 2。
+- 直すコマンドは、図のファイルを書き換え、`[rewrite]: <図>` と、警告の数の前と後（`[INFO]: warnings: 4 → 0 (4 fewer)`）を出します。
+- 置けないとき（ほかのものと重なる、図の左か上の外、id が無い、分けられない記号）は、書き換えずに、`[ERROR]:` で理由（終わりに `(file not changed)`）を出して、終わりの符号 1。使い方の誤りは 2。
 - `merge` の残る 1 つめは、今の升のままです。ほかの所に置くなら、そのあと `move` します。
 - `label` の線の id は、`show` の線の id（`label:` を付けても同じ）です。
 - `--max-width` は、`show` の横幅の警告と、直したあとの置き直しに使います（既定は 1200）。
@@ -791,22 +791,22 @@ robustive merge <図> <記号の id>                           # 分けたもの
 
 ```console
 $ robustive show diagrams/schedule.robustive.svg
-図: diagrams/schedule.robustive.svg
-  ユースケース: schedule（始まり: alternatives/ユーザは定期の回を元に戻す）
-  大きさ: 13 列 × 18 行（1 升は 64×60 px。升は 0 から数え、記号は左上の升から 2×2 升を占める）
-  記号（13）: id、種類、升（列,行）、名前の側、名前
-    'actor:ユーザ'  アクター  0,0  下  「ユーザ」
-    'boundary:TaskSchedules'  バウンダリ  1,16  下  「定期タスク」
+diagram: diagrams/schedule.robustive.svg
+  use case: schedule (start: alternatives/ユーザは定期の回を元に戻す)
+  size: 13 columns × 18 rows (a cell is 64×60 px; cells count from 0, and a symbol takes 2×2 cells from its top-left cell)
+  symbols (13): id, kind, cell (column,row), name side, name
+    'actor:ユーザ'  actor  0,0  below  "ユーザ"
+    'boundary:TaskSchedules'  boundary  1,16  below  "定期タスク"
     …
-  線（12）: id、文字の位置 t、文字
-    'actor:ユーザ->boundary:TaskSchedules'  t=0.25  「ユーザは定期の回を元に戻す」
+  edges (12): id, label position t, label
+    'actor:ユーザ->boundary:TaskSchedules'  t=0.25  "ユーザは定期の回を元に戻す"
     …
-  警告（4）:
-    - 記号が、つながる相手から遠い（2）: … — 直し方: robustive move 'diagrams/schedule.robustive.svg' 'boundary:TaskSchedules' 3,0（相手の近くの空いた升）。全部を置き直すなら update --relayout
+  warnings (4):
+    - symbols far from what they connect to (2): … — hint: robustive move 'diagrams/schedule.robustive.svg' 'boundary:TaskSchedules' 3,0 (free cells near what they connect to); to lay everything out again, update --relayout
     …
 $ robustive move diagrams/schedule.robustive.svg 'boundary:TaskSchedules' 3,0
-直した: diagrams/schedule.robustive.svg
-警告: 4 → 0（4 減った）
+[rewrite]: diagrams/schedule.robustive.svg
+[INFO]: warnings: 4 → 0 (4 fewer)
 $ robustive label diagrams/schedule.robustive.svg 'actor:ユーザ->boundary:TaskSchedules' 0.4
 ```
 
@@ -836,8 +836,8 @@ $ robustive label diagrams/schedule.robustive.svg 'actor:ユーザ->boundary:Tas
         "kind": "far",
         "count": 2,
         "items": ["actor:ユーザ", "boundary:TaskSchedules"],
-        "text": "記号が、つながる相手から遠い（2）: …",
-        "hint": "直し方: robustive move 'diagrams/schedule.robustive.svg' 'boundary:TaskSchedules' 3,0（…）",
+        "text": "symbols far from what they connect to (2): …",
+        "hint": "hint: robustive move 'diagrams/schedule.robustive.svg' 'boundary:TaskSchedules' 3,0 (…)",
         "moves": [{ "id": "boundary:TaskSchedules", "at": [3, 0] }]
       }
     ]
@@ -912,14 +912,14 @@ robustive check <Scenes のファイル…> --source <フォルダ> --project <t
 | バックエンド | `バックエンド`、`backend` | `subjects.backend` | コントロール |
 | システム | `システム`、`system` | `subjects.system` | コントロール |
 
-- **シーンの名前は、シナリオ（1 つの Scenes の定義）全体で、1 つだけです**（basics、alternatives、goals を通して）。同じ名前のシーンは、同じ処理です。処理が違えば、名前を書き分けます（「バックエンドはデータを保存する」を共通にせず、「バックエンドは売上データを保存する」「バックエンドは仕入れデータを保存する」）。代替コースのシーンが、基本コースへ合流するのは、`@next` で書きます（同じ名前のシーンを、もう 1 つ置きません）。同じ名前を 2 つのコースに置くと、定義の誤りです: `visualize`、`update`、`check`、`scaffold` のどれも、標準エラーに `警告: <ファイル>: <定義>: <あとのコース>/<シーン>: 同じ名前のシーンが、<先のコース> にもある（…）` と言い、`check` は、`--strict` でなくても 1 で終わります。図は、今までどおり、先のコースのシーンで描きます。バックエンドが Java なら、`scaffold` も止まります（Java は書きません）。
+- **シーンの名前は、シナリオ（1 つの Scenes の定義）全体で、1 つだけです**（basics、alternatives、goals を通して）。同じ名前のシーンは、同じ処理です。処理が違えば、名前を書き分けます（「バックエンドはデータを保存する」を共通にせず、「バックエンドは売上データを保存する」「バックエンドは仕入れデータを保存する」）。代替コースのシーンが、基本コースへ合流するのは、`@next` で書きます（同じ名前のシーンを、もう 1 つ置きません）。同じ名前を 2 つのコースに置くと、定義の誤りです: `visualize`、`update`、`check`、`scaffold` のどれも、標準エラーに `[WARN]: <ファイル>: <定義>: <あとのコース>/<シーン>: a scene with the same name is also in <先のコース> (…)` と言い、`check` は、`--strict` でなくても 1 で終わります。図は、今までどおり、先のコースのシーンで描きます。バックエンドが Java なら、`scaffold` も止まります（Java は書きません）。
 - 日本語の名前は、`<主語>は` で始めます。条件は、`〜場合_` の前です。
 - 英語の名前は、ASCII の英数字と `_` だけで、キャメルケースで書きます。頭の語が主語（大文字と小文字は区別しない）、初めの `_` の前が条件です（`userClicksSignInButton`、`credentialsAreValid_backendStartsSession`）。図には、語に分けて出します（`User clicks sign in button`、`Credentials are valid`）。全部が大文字の語（`ID`、`MCP`）は、そのままです。アクターの名前は、主語の頭を大文字にしたもの（`User`）か、`@actor` です。
-- シナリオのシーンの名前が全部英語なら、道具が図に書く文字も英語です（「呼び出し箇所なし」は `No call site`、「（元の画面）」は `(same screen)`）。記号の id は変わりません。道具の文（誤り、警告、ログ）と目次は、日本語のままです。
+- シナリオのシーンの名前が全部英語なら、道具が図に書く文字も英語です（「呼び出し箇所なし」は `No call site`、「（元の画面）」は `(same screen)`）。記号の id は変わりません。目次は、日本語のままです。
 - 一覧に無い主語は、警告します。図は、今までどおりです（入口のデータにあればアクター、無ければ主語をアクターとして、コントロールへ直に線）。プロダクトのアクター（エージェントなど）は、設定のファイルの `subjects` に足してください。定期のジョブなどの `サービス` は、既定の一覧にあります。
 - `subjects.actors` は、`static authorizations` の鍵 → 名前の表（`actors: { member: "会員", librarian: "司書" }`）でも書けます。名前は、図のアクターの名前になり（[だれが始められるか](#だれが始められるかstatic-authorizations)）、並びで書いたときと同じに、アクターの主語にも足されます（`会員は…` と書けます）。既定の主語（`ユーザ`、`サービス`）は、どの鍵とも結び付けません。名前に、既定の主語と同じ文字を書いてもかまいません（`authenticatedUser: "ユーザ"`）。
 - goals のシーンの主語は、システムの側です（`フロントエンドは`／`バックエンドは`／`システムは`。英語は `frontend…`／`backend…`／`system…`）。主語がアクターの goals のシーン（`サービスは…`、`ユーザは…`、足したアクター、`serviceCancelsOrder`）は、シーンごとに警告します。図は、今までどおり（コントロール）で、`check` は落としません。`サービス` は、Timer などから始めるアクターです。システムの中の処理は、`バックエンドは…` と書きます。
-- **設定の `architecture` で、システムの主語の書き方を決めます。** `"client-server"` のプロダクトは、システムのシーンを `フロントエンドは…`／`バックエンドは…`（英語は `frontend…`／`backend…`）と書き分けます（`システムは…` と、`subjects.system` で足した主語は、誤り）。`"standalone"`（書かなければ、これ）のプロダクトは、`システムは…`（`system…`。`subjects.system` で `アプリ` などを足せる）と書きます（`フロントエンドは…`／`バックエンドは…` と、`subjects.frontend`／`backend` で足した主語は、誤り）。アクターの主語は、どちらでも書けます。合わないシーンは、`visualize`、`update`、`check`、`scaffold` のどれも、定義を読んだら、標準エラーに警告します（同じ警告は 1 度だけ）。`check` は、1 つでもあれば、`--strict` でなくても、1 で終わります（違いの数には入れず、終わりに `誤り: 主語が、設定の architecture と合わないシーン（<数>）がある（上の警告）` と、直し方を言います）。図と雛形は、今までどおり作ります。設定のファイルを使わない流し方（引数だけ）では、見ません。バックエンドが Java なら、`architecture: "client-server"` と書きます（無いか、`"standalone"` なら、設定の誤り（2））。
+- **設定の `architecture` で、システムの主語の書き方を決めます。** `"client-server"` のプロダクトは、システムのシーンを `フロントエンドは…`／`バックエンドは…`（英語は `frontend…`／`backend…`）と書き分けます（`システムは…` と、`subjects.system` で足した主語は、誤り）。`"standalone"`（書かなければ、これ）のプロダクトは、`システムは…`（`system…`。`subjects.system` で `アプリ` などを足せる）と書きます（`フロントエンドは…`／`バックエンドは…` と、`subjects.frontend`／`backend` で足した主語は、誤り）。アクターの主語は、どちらでも書けます。合わないシーンは、`visualize`、`update`、`check`、`scaffold` のどれも、定義を読んだら、標準エラーに警告します（同じ警告は 1 度だけ）。`check` は、1 つでもあれば、`--strict` でなくても、1 で終わります（違いの数には入れず、終わりに `[ERROR]: some scenes have a subject that does not match the architecture in the config (<数>; see the warnings above)` と、直し方を言います）。図と雛形は、今までどおり作ります。設定のファイルを使わない流し方（引数だけ）では、見ません。バックエンドが Java なら、`architecture: "client-server"` と書きます（無いか、`"standalone"` なら、設定の誤り（2））。
 - 英語の見本: [examples/app-en/](examples/app-en/)（図は [examples/app-en/diagrams/](examples/app-en/diagrams/)）。
 
 ## コードから読むもの
@@ -1046,8 +1046,8 @@ export type PlaceOrderScenes = typeof PlaceOrderScenes
 - 図の線は、基本コースの並び、`@next`、behavior から読んだ線の、足し合わせです（重なれば 1 本）。
 - goals のシーンには、`@next` を書けません（警告して、読みません）。
 - `@from`（行き先の側に、元を書く注記）は、やめました。書くと、警告して、線を引きません。元のシーンに `@next` を書いてください。
-- 見つからないシーンを指す `@next`、goals のシーンの `@next`、`@from` の 3 つは、定義の誤りです（2 つのコースに置いた、同じ名前のシーンも。[シーンの名前の書き方](#シーンの名前の書き方)）。`visualize`、`update`、`check`、`scaffold` のどれも、定義を読んだら、標準エラーに警告します（図が変わらなくても、図を作り直さなくても。同じ警告は 1 度だけ）。`check` は、1 つでもあれば、`--strict` でなくても、1 で終わります（`regressed` には数えず、`誤り: 定義の @next の誤り（<数>）がある（上の警告）` と、別の行で言います。同じ名前のシーンは、`誤り: 定義に、同じ名前のシーン（<数>）がある（上の警告）` と、直し方（名前を書き分ける）を、別に言います）。ほかの命令の終わりの符号は、変えません。
-- 分岐の正は、定義です。`check` は、シーンごとに、定義の次のシーン（基本コースの並びの次と、`@next`。誤りの `@next` は除く）と、コードの次のシーン（そのシーンの処理の return から読んだもの。バックエンドが Java なら、Java の振る舞いの線も足し合わせる。environment が 2 つ以上なら、全部の environment のコードを足し合わせる）を比べ、食い違いを、標準エラーに、ユースケース、シーンの順で言います: `誤り: <ユースケース>: <コース>/<シーン>: 定義の次のシーン「<名前>」へ、コードが進まない`（定義にあるのに、コードに無い）と、`誤り: <ユースケース>: <コース>/<シーン>: コードが、定義に無い次のシーン「<名前>」へ進む（定義に @next を書くか、コードを直す）`（コードにあるのに、定義に無い）。1 つでもあれば、`--strict` でなくても、1 で終わります（`regressed` には数えず、終わりに `誤り: 定義とコードの、次のシーンの食い違い（<数>）がある` と、直し方を言います）。言わないのは、behavior の無いユースケース、処理の無いシーン（return から読めた線の無いシーン）、まだガワのシーン（`NotImplementedYet` の印が 1 つでもあるシーン）、読めなかった式のあるユースケースの「コードが進まない」のほう、`ユーザは` のシーン（アクターの主語のシーン）へ入る、基本コースの並びの次です。`visualize`、`update`、`scaffold` は言いません。図の線は、今までどおり、足し合わせで描きます。
+- 見つからないシーンを指す `@next`、goals のシーンの `@next`、`@from` の 3 つは、定義の誤りです（2 つのコースに置いた、同じ名前のシーンも。[シーンの名前の書き方](#シーンの名前の書き方)）。`visualize`、`update`、`check`、`scaffold` のどれも、定義を読んだら、標準エラーに警告します（図が変わらなくても、図を作り直さなくても。同じ警告は 1 度だけ）。`check` は、1 つでもあれば、`--strict` でなくても、1 で終わります（`regressed` には数えず、`[ERROR]: the definitions have @next errors (<数>; see the warnings above)` と、別の行で言います。同じ名前のシーンは、`[ERROR]: the definitions have scenes with the same name (<数>; see the warnings above)` と、直し方（名前を書き分ける）を、別に言います）。ほかの命令の終わりの符号は、変えません。
+- 分岐の正は、定義です。`check` は、シーンごとに、定義の次のシーン（基本コースの並びの次と、`@next`。誤りの `@next` は除く）と、コードの次のシーン（そのシーンの処理の return から読んだもの。バックエンドが Java なら、Java の振る舞いの線も足し合わせる。environment が 2 つ以上なら、全部の environment のコードを足し合わせる）を比べ、食い違いを、標準エラーに、ユースケース、シーンの順で言います: `[ERROR]: <ユースケース>: <コース>/<シーン>: the code does not go to the next scene "<名前>" in the definition`（定義にあるのに、コードに無い）と、`[ERROR]: <ユースケース>: <コース>/<シーン>: the code goes to the next scene "<名前>", which is not in the definition (write @next in the definition, or fix the code)`（コードにあるのに、定義に無い）。1 つでもあれば、`--strict` でなくても、1 で終わります（`regressed` には数えず、終わりに `[ERROR]: the definitions and the code disagree on next scenes (<数>)` と、直し方を言います）。言わないのは、behavior の無いユースケース、処理の無いシーン（return から読めた線の無いシーン）、まだガワのシーン（`NotImplementedYet` の印が 1 つでもあるシーン）、読めなかった式のあるユースケースの「コードが進まない」のほう、`ユーザは` のシーン（アクターの主語のシーン）へ入る、基本コースの並びの次です。`visualize`、`update`、`scaffold` は言いません。図の線は、今までどおり、足し合わせで描きます。
 
 型の宣言に付けた `@entity`（`/** @entity アカウント */ export type AccountRecord = { … }`）を読むには、`--project` が要ります。引数の型が配列、`| null`、入れ子の入れ物でも、中の型に印があれば拾います。
 
@@ -1066,13 +1066,13 @@ export class BorrowBookScenario extends Scenario<BorrowBookScenes, ResponseDirec
 ```
 
 - 道具が見るのは、定義のファイルの中の、`static scenes = <その Scenes の名前>`（`readonly` は、あっても無くても）を持つクラスです。そのクラスに、`static` の `authorizations` が無ければ、定義の誤りです。クラスの無い定義（Scenes の表だけのファイル）は、見ません。
-- 中身も読みます。値が物の書き方（`as const`、`satisfies …`、括弧は、剥がします）なら、種別の鍵（識別子か文字）ごとに、`basics` と `alternatives` の並びのシーンの名前（文字、`<識別子>.<名前>`、`<識別子>["<名前>"]`）を読みます。その Scenes に無い名前は、型の検査が止めるので、言わずに読み飛ばします。読めない形（広げる書き方 `...`、計算した鍵、識別子で渡した値、関数の呼び出し、get で書いたものなど）なら、`警告: <定義のファイル>: <クラスの名前>: static authorizations を読めない（物の書き方で、じかに書く）` と言い（同じ警告は 1 度だけ）、中身は無いものとして扱います。`check` は、この警告では落としません。読んだ中身は、図のアクター（下）と、`scaffold` の behavior の雛形の、権限で断られたときの行き先の注釈（[scaffold](#scaffold-コードの雛形を作る)）に使います。
+- 中身も読みます。値が物の書き方（`as const`、`satisfies …`、括弧は、剥がします）なら、種別の鍵（識別子か文字）ごとに、`basics` と `alternatives` の並びのシーンの名前（文字、`<識別子>.<名前>`、`<識別子>["<名前>"]`）を読みます。その Scenes に無い名前は、型の検査が止めるので、言わずに読み飛ばします。読めない形（広げる書き方 `...`、計算した鍵、識別子で渡した値、関数の呼び出し、get で書いたものなど）なら、`[WARN]: <定義のファイル>: <クラスの名前>: cannot read static authorizations (write them directly as an object literal)` と言い（同じ警告は 1 度だけ）、中身は無いものとして扱います。`check` は、この警告では落としません。読んだ中身は、図のアクター（下）と、`scaffold` の behavior の雛形の、権限で断られたときの行き先の注釈（[scaffold](#scaffold-コードの雛形を作る)）に使います。
 - **図のアクターは、鍵から作ります。** 図でアクターを出す所（画面から操作するシーン、入口のあるシーン、アクターの主語のシーン）では、アクターは、そのシーンが並びにある鍵の組（書いた順）です。1 つの記号にまとめ、名前は、鍵ごとの名前を ` / ` でつなぎ（`nobody / 会員 / 司書`）、id は `actor:<鍵>+<鍵>…`（`actor:nobody+member+librarian`。鍵から作るので、名前を変えても、位置は引き継がれます）。同じ組は、1 つの記号です。行ごとに分けた形（`#<n>`）も、今までどおりです。鍵ごとの名前は、設定の `subjects.actors` の表から。表に無い鍵は、鍵のまま出ます（`nobody`）。主語（`ユーザは`）、`@actor`、入口のアクターの名前は、アクターに使いません。主語は、画面からの操作か、システムの処理かを見分ける印のままで、鍵と合わなくても、何も言いません。並びにあるが、アクターを出さないシーン（バックエンドが外から受けるシーン）には、何も足しません。`static authorizations` の無い定義と、中身を読めない定義は、今までどおりです。
-- **だれも始められないシーンは、定義の誤りです**: アクターを出すシーンなのに、どの鍵の並びにも無いもの。どの命令も `警告: <ファイル>: <定義>: <コース>/<シーン>: アクターが始めるシーンなのに、static authorizations の、どの並びにも無い（だれも始められない）` と言い、`check` は、`--strict` でなくても 1 で終わり、`誤り: 定義に、だれも始められないシーン（<数>）がある（上の警告）` と言います。図では、そのシーンは、今までどおりのアクター（主語、入口の名前）で出します。
-  - **ただし、呼び出す所も無いシーンは、警告にとどめます**（定義を先に書き、画面をあとで作る途中のシーン）。画面から操作するシーンで、始める呼び出しが 1 つも読めず（図で、バウンダリが赤い「呼び出し箇所なし」になるもの）、入口にも無いものです。`警告: <ファイル>: <定義>: <コース>/<シーン>: static authorizations の、どの並びにも無い（呼び出す所も無い。画面を作るときに、並びに足す）` と言い、`check` は落としません（`--strict` でも。終わりの `誤り:` の行の数にも入れません）。図は、今までどおり、赤い「呼び出し箇所なし」です。コード（`--source`）を読まない流し方（`scaffold` を含む）では、図に「呼び出し箇所なし」が出ないので、誤りのままです。呼び出す所があるのに並びに無いシーン、入口のあるシーン、アクターの主語のシーン（`サービスは…`）は、誤りです。
-- `static authorizations` のある定義に `@actor` を書くと、`警告: …: <コース>/<シーン>: @actor は、static authorizations のある定義では、使わない（アクターは、authorizations の鍵から作る）` と言います。`check` は、落としません。
+- **だれも始められないシーンは、定義の誤りです**: アクターを出すシーンなのに、どの鍵の並びにも無いもの。どの命令も `[WARN]: <ファイル>: <定義>: <コース>/<シーン>: an actor starts this scene, but it is in no list of static authorizations (nobody can start it)` と言い、`check` は、`--strict` でなくても 1 で終わり、`[ERROR]: the definitions have scenes nobody can start (<数>; see the warnings above)` と言います。図では、そのシーンは、今までどおりのアクター（主語、入口の名前）で出します。
+  - **ただし、呼び出す所も無いシーンは、警告にとどめます**（定義を先に書き、画面をあとで作る途中のシーン）。画面から操作するシーンで、始める呼び出しが 1 つも読めず（図で、バウンダリが赤い「呼び出し箇所なし」になるもの）、入口にも無いものです。`[WARN]: <ファイル>: <定義>: <コース>/<シーン>: in no list of static authorizations (nothing calls it either; add it to a list when you build the screen)` と言い、`check` は落としません（`--strict` でも。終わりの `[ERROR]:` の行の数にも入れません）。図は、今までどおり、赤い「呼び出し箇所なし」です。コード（`--source`）を読まない流し方（`scaffold` を含む）では、図に「呼び出し箇所なし」が出ないので、誤りのままです。呼び出す所があるのに並びに無いシーン、入口のあるシーン、アクターの主語のシーン（`サービスは…`）は、誤りです。
+- `static authorizations` のある定義に `@actor` を書くと、`[WARN]: …: <コース>/<シーン>: @actor is not used in a definition with static authorizations (actors come from the authorizations keys)` と言います。`check` は、落としません。
 - 今ある図を作り直すとき、新しいアクターは、前の決め方（主語、`@actor`、入口の名前。分けた形の `#<n>` も）で付くはずだった記号の位置と、その線の文字の位置を、引き継ぎます。同じ前の記号を 2 つ以上の新しい記号が指すなら、初めの 1 つだけです。`check` は、アクターの記号と線の違いとして言います（1 度 `update` を流してください）。
-- 扱いは、`@next` の誤りと同じです。`visualize`、`update`、`check`、`scaffold` のどれも、定義を読んだら、標準エラーに、無いクラスを 1 つずつ言います（同じ警告は 1 度だけ）: `警告: <定義のファイル>: <クラスの名前>: static authorizations が無い（だれが始められるかを、Scenario のクラスに書く。Robustive-ts 1.5.0）`。`check` は、1 つでもあれば、`--strict` でなくても、1 で終わり、`@next` の誤りとは別の行で、`誤り: static authorizations の無い Scenario（<数>）がある（上の警告）` と言います。ほかの命令（`scaffold` を含む）の終わりの符号は、変えません。
+- 扱いは、`@next` の誤りと同じです。`visualize`、`update`、`check`、`scaffold` のどれも、定義を読んだら、標準エラーに、無いクラスを 1 つずつ言います（同じ警告は 1 度だけ）: `[WARN]: <定義のファイル>: <クラスの名前>: no static authorizations (write who can start it on the Scenario class; Robustive-ts 1.5.0)`。`check` は、1 つでもあれば、`--strict` でなくても、1 で終わり、`@next` の誤りとは別の行で、`[ERROR]: some Scenario classes have no static authorizations (<数>; see the warnings above)` と言います。ほかの命令（`scaffold` を含む）の終わりの符号は、変えません。
 - 道具は、定義を書き換えて、足すことはしません。
 ## 位置を手で直す
 
@@ -1099,7 +1099,7 @@ export class BorrowBookScenario extends Scenario<BorrowBookScenes, ResponseDirec
 
 - 作り直しでは、同じ id のものの位置（`at`、`name`、`t`、エンティティの組み分け `for`）を引き継ぎます。点数が悪くても動かしません。
 - 定義に足したシーンや線だけを、今ある記号を動かさずに、つながる相手の近くの空いた所へ置きます。名前を変えた記号（赤い「呼び出し箇所なし」が画面のバウンダリに変わったときなど）は、前の記号の位置を継ぎます。
-- いくつものシーンの名前を、まとめて変えたとき（隣どうしが、どちらも名前を変えたときなど）も、継ぎます。組の決まった記号から、つながりをたどり、当てはまる組が、ちょうど 1 つに決まるときだけ（同じ種類、同じコース、組の決まった相手と、その線の向きと、基本コースの線か、が同じ）、同じ記号と見ます。名前の側、線の文字の位置、エンティティのまとめ方も継ぎます。分けた図の始まりのシーンの名前を変えると、図のファイルの名前が変わります。そのユースケースで、無くなる図が 1 つ、初めて作る図が 1 つなら、新しい図が、前の図の位置を継ぎます。`update` は、当てたものを、標準エラーに 1 行ずつ言います: `名前の変更と見た: <図のファイル>: <前の id> → <新しい id>`。図のファイルの名前を継いだときは `名前の変更と見た: <前の図のファイル> → <新しい図のファイル>`。`check` は、言いません。新しい図を書かなかったとき（重なりが残る、端末で書かないと答えた、など）は、前の図のファイルも消しません（人が直した位置を、消さないため）。
+- いくつものシーンの名前を、まとめて変えたとき（隣どうしが、どちらも名前を変えたときなど）も、継ぎます。組の決まった記号から、つながりをたどり、当てはまる組が、ちょうど 1 つに決まるときだけ（同じ種類、同じコース、組の決まった相手と、その線の向きと、基本コースの線か、が同じ）、同じ記号と見ます。名前の側、線の文字の位置、エンティティのまとめ方も継ぎます。分けた図の始まりのシーンの名前を変えると、図のファイルの名前が変わります。そのユースケースで、無くなる図が 1 つ、初めて作る図が 1 つなら、新しい図が、前の図の位置を継ぎます。`update` は、当てたものを、標準エラーに 1 行ずつ言います: `[INFO]: treated as a rename: <図のファイル>: <前の id> → <新しい id>`。図のファイルの名前を継いだときは `[INFO]: treated as a rename: <前の図のファイル> → <新しい図のファイル>`。`check` は、言いません。新しい図を書かなかったとき（重なりが残る、端末で書かないと答えた、など）は、前の図のファイルも消しません（人が直した位置を、消さないため）。
 - ただし、新しい記号を置いた結果、文字のある線が短すぎて、どこに文字を置いても重なるときだけは、その線の両端の記号の間を、1 列か 1 行ずつあけます。あける所から右（か下）の記号は、今あるものも、まとめてずれます（互いの並び、名前の側、線の文字の位置は保ちます。左と上へは、ずらしません）。あけたことは `線の文字の置き場が無いので、間をあけた: label:<線の id>` と知らせます。
 - それでも重なり（`check` が誤りにするもの）が残る図は、`update` が書かずに、誤りを言って 1 で終わります。`--relayout` を付けて置き直すか、`robustive move` で記号を動かします。
 - 何も変わっていなければ、出力は 1 バイトも変わりません。
@@ -1115,59 +1115,61 @@ export class BorrowBookScenario extends Scenario<BorrowBookScenes, ResponseDirec
 
 | 頭 | 意味 |
 | --- | --- |
-| `誤り:` | 作れない、または `check` が落とす理由（重なり、読めない図、定義の `@next` の誤り、`static authorizations` の無い Scenario のクラス、だれも始められないシーン、定義とコードの、次のシーンの食い違い、主語が `architecture` と合わないシーン）。終わりの符号は 1（引数の誤りは 2） |
-| `警告:` | 図は作れたが、見てほしい所 |
-| `知らせ:` | 置き直したこと。目次が無い、今の図と違うこと（`check`） |
-| `直し方:` | `check` が落ちたときの直し方（`check` の標準出力の終わりにも、図を作り直す直し方を出します） |
+| `[ERROR]:` | 作れない、または `check` が落とす理由（重なり、読めない図、定義の `@next` の誤り、`static authorizations` の無い Scenario のクラス、だれも始められないシーン、定義とコードの、次のシーンの食い違い、主語が `architecture` と合わないシーン）。終わりの符号は 1（引数の誤りは 2） |
+| `[WARN]:` | 図は作れたが、見てほしい所 |
+| `[INFO]:` | 置き直したこと。目次が無い、今の図と違うこと（`check`） |
+| `[HINT]:` | `check` が落ちたときの直し方（`check` の標準出力の終わりにも、図を作り直す直し方を出します） |
+
+ファイルの行は、`scaffold` と同じラベルで言います: `[gen]` 書いた、`[delete]` 消した、`[rewrite]` 直すコマンド（`move` など）が書き換えた、`[exists]` 変わっていない（`rules sync`）、`[ok]` 合っている（`rules check` と、`check` の Java の確かめ）、`[skip]` 飛ばした（`scaffold` の、ドメインの無い Scenes のファイル）。
 
 よく出る警告:
 
 | 警告 | 何が起きているか | どうするか |
 | --- | --- | --- |
-| `入る線が（コードにも @next にも）無いので、線なしで置く` | 代替コースか goals の `ユーザは` のシーンへ来る元が読めない（赤くしないもの） | 元のシーンに `@next` を書くか、behavior に処理を書く |
-| `@next のシーン「…」が見つからない` | `@next` に書いた名前のシーンが、定義に無い。どの命令でも出し、`check` は落とす | 名前を直す |
-| `goals のシーンに、@next は書けない` | goals のシーンに `@next` を書いた（読まない）。どの命令でも出し、`check` は落とす | 消す |
-| `@from は、やめた（元のシーン「…」に、@next … と書く）` | やめた注記 `@from` を書いた（線を引かない）。どの命令でも出し、`check` は落とす | 元のシーンに `@next` を書き、`@from` を消す |
-| `…: static authorizations が無い（だれが始められるかを、Scenario のクラスに書く。Robustive-ts 1.5.0）` | Scenario のクラスに、だれが始められるか（`static authorizations`）が無い。どの命令でも出し、`check` は落とす | クラスに `static readonly authorizations = { … }` を書く（[だれが始められるか](#だれが始められるかstatic-authorizations)） |
-| `…: アクターが始めるシーンなのに、static authorizations の、どの並びにも無い（だれも始められない）` | 図でアクターを出すシーンが、`static authorizations` の、どの並びにも無い。どの命令でも出し、`check` は落とす | そのシーンを始められる種別の並びに、シーンの名前を足す（[だれが始められるか](#だれが始められるかstatic-authorizations)） |
-| `…: static authorizations の、どの並びにも無い（呼び出す所も無い。画面を作るときに、並びに足す）` | 画面から操作するシーンが、どの並びにも無いが、始める呼び出しも入口も無い（図では、赤い「呼び出し箇所なし」）。`check` は落とさない | 画面を作るときに、そのシーンを始められる種別の並びに、シーンの名前を足す |
-| `…: @actor は、static authorizations のある定義では、使わない（アクターは、authorizations の鍵から作る）` | `static authorizations` のある定義なので、アクターは、その鍵から作る。`check` は落とさない | `@actor` を消す。鍵の名前は、設定の `subjects.actors` の表で付ける |
-| `誤り: …: 定義の次のシーン「…」へ、コードが進まない` | 定義（基本コースの並びの次か `@next`）にある次のシーンへ、そのシーンの処理が return しない。`check` が言い、落とす | コードを、定義に合わせる。シナリオを変えるなら、定義の `@next` を直して、図を確かめ直す |
-| `誤り: …: コードが、定義に無い次のシーン「…」へ進む（定義に @next を書くか、コードを直す）` | そのシーンの処理が、定義に無い次のシーンへ return する。`check` が言い、落とす | コードを直すか、定義に `@next` を書いて、図を確かめ直す |
-| `… に、シーン「…」が無い` | コードの呼び出しや処理の鍵に、定義に無いシーンがある | 定義かコードを直す |
-| `trigger の引数から、ユースケースのシーンが読めない` | 始める呼び出しの引数が、`R.<domain>.<usecase>.<コース>.<シーン>(…)` の形でなく、シーンを返す同じファイルの関数でも、関数の引数の中継でもない | 形を合わせるか、`@boundary` で補う |
-| `trigger の引数から、ユースケースが分からない` | 引数はシーンを作る形（`….<コース>.<シーン>(…)`）だが、ユースケースが読めない（`G[kind].…`、オブジェクトの別名に無いプロパティなど） | `R.<domain>.<usecase>` か、その別名を使う |
-| `trigger の引数の、ユースケース（X.y）が分からない` | `X.y.<コース>.<シーン>(…)` の `X` が、このファイルの変数（領域の別名 `const X = R.<domain>` でも、オブジェクトの別名でもない）で、`y` が定義に無い | `R.<domain>.<usecase>` か、その別名を使う |
-| `… は、移る先が 2 つ以上ある。初めの「…」を使う` | 1 つの goals の処理に `navigateTo` が 2 つ以上ある | 違うなら `@boundary` で補う |
-| `画面の一覧「Views」が、--source の中に見つからない` | `--project` はあるが、画面の一覧が読めない。バウンダリはファイルの名前になる | `--source` に一覧のファイルを含めるか、`--views` で名前を渡す |
-| `… から、条件の無い線が N 本出る` | 1 つのコントロールから、分岐でない線が 2 本以上出る | 定義（基本コースに、別々の操作を並べていないか）か、コードの読み方を見る |
-| `どの始まりからも着けないシーン（…）を、… にまとめた` | 分けた図のどれにも入らないシーンがある | 入る線を、`@next` かコードで補う |
-| `記号が、つながる相手から遠い` | 記号の、いちばん近い相手との距離（記号の幅 2 升を 1 とする、縦と横の和）が 5 以上。位置を引き継いだとき、新しい記号が遠くに置かれた図など。`check`、`show` と、位置を引き継いだ `update` が出す | 手がかりの `move` を流す（相手の近くの、動かせると確かめた升）。全部を置き直すなら `update --relayout` |
-| `図の中に、記号の無い行が続く` | 記号のある行の間で、記号の無い行が 3 行以上続く | 下の記号を `move` で上へ詰める（遠い記号を動かすと、消えることが多い） |
-| `図の横幅（…）が、上限（…）を超えた` | 記号と線の文字が、上限の中に収まらなかった | `--max-width` を広げるか、そのままにする |
-| `引数「…」の @entity は、コントロールでないシーンなので出さない` | `ユーザは` のシーン（か、入口から入る主語つきのシーン）の引数に `@entity` がある | エンティティは、コントロールにだけつなぐ |
-| `… に、シーン「…」が無い（入口 …）` | `--entry` のコードのデータが、定義に無いシーンか、違うコースを指している | データか定義を直す |
-| `… の入口（…）の、シーンが読めない` | `--entry` のコードのデータの `scene` が、文字でも、鍵の表の値でもない | 文字か `R.<domain>.<usecase>.keys.<コース>.<鍵>` にする |
-| `主語（「ユーザは」、「システムは」のような、頭の「◯◯は」）が無いので、コントロールとして出す` | シーンの名前に、主語（`は`）が無い | 名前に主語を入れる |
-| `主語「…」が、一覧に無い。設定の subjects に足す` | シーンの名前の主語が、主語の一覧（[シーンの名前の書き方](#シーンの名前の書き方)）に無い。主語ごとに 1 度、初めて出たシーンを添えて出す | 設定のファイルの `subjects` に足すか、名前の書き間違いを直す |
-| `goals のシーンの主語が、アクター（…）。バックエンドは／フロントエンドは に直す`（設定の `architecture` が `"standalone"` なら、`… システムは に直す`） | goals のシーンの主語が、アクター（`サービスは…`、`ユーザは…`、`subjects` で足したアクター、`serviceCancelsOrder`）。シーンごとに出す。直す先は、設定の `architecture` に合わせる（`"standalone"`（書かないときも）なら `システムは`。`"client-server"` と、設定のファイルを使わない流し方は、`バックエンドは`／`フロントエンドは`）。図は、今までどおりコントロールで、`check` は落とさない | シーンの名前を、システムの側の主語（`バックエンドは…`（`backend…`）か `フロントエンドは…`（`frontend…`）。standalone のプロダクトは `システムは…`（`system…`））に直す |
-| `主語「…」は、architecture が client-server のプロダクトでは、書けない（フロントエンドは…／バックエンドは… に直す）` | 設定の `architecture` が `"client-server"` なのに、シーンの主語が、システム（`システムは…`、`subjects.system` で足した主語）。どの命令でも出し、`check` は落とす（設定のファイルを使うときだけ） | 動く側で書き分ける（`フロントエンドは…`／`バックエンドは…`） |
-| `主語「…」は、architecture が standalone のプロダクトでは、書けない（設定に architecture: "client-server" と書くか、システムは… に直す）` | 設定の `architecture` が `"standalone"`（書かないときも）なのに、シーンの主語が、フロントエンドかバックエンド。どの命令でも出し、`check` は落とす（設定のファイルを使うときだけ） | 分かれたプロダクトなら、設定に `architecture: "client-server"` と書く。そうでなければ、`システムは…` に直す |
-| `目次の印の無い README.md があるので、目次を書かない` | 出力先に、人が書いた `README.md` がある | 目次が要るなら、そのファイルを別の名前にするか、別の出力先を使う |
+| `no incoming edge (neither in the code nor by @next), so it is placed without edges` | 代替コースか goals の `ユーザは` のシーンへ来る元が読めない（赤くしないもの） | 元のシーンに `@next` を書くか、behavior に処理を書く |
+| `the @next scene "…" is not found` | `@next` に書いた名前のシーンが、定義に無い。どの命令でも出し、`check` は落とす | 名前を直す |
+| `@next cannot be written on a goals scene` | goals のシーンに `@next` を書いた（読まない）。どの命令でも出し、`check` は落とす | 消す |
+| `@from is no longer supported (write @next … on the source scene "…")` | やめた注記 `@from` を書いた（線を引かない）。どの命令でも出し、`check` は落とす | 元のシーンに `@next` を書き、`@from` を消す |
+| `…: no static authorizations (write who can start it on the Scenario class; Robustive-ts 1.5.0)` | Scenario のクラスに、だれが始められるか（`static authorizations`）が無い。どの命令でも出し、`check` は落とす | クラスに `static readonly authorizations = { … }` を書く（[だれが始められるか](#だれが始められるかstatic-authorizations)） |
+| `…: an actor starts this scene, but it is in no list of static authorizations (nobody can start it)` | 図でアクターを出すシーンが、`static authorizations` の、どの並びにも無い。どの命令でも出し、`check` は落とす | そのシーンを始められる種別の並びに、シーンの名前を足す（[だれが始められるか](#だれが始められるかstatic-authorizations)） |
+| `…: in no list of static authorizations (nothing calls it either; add it to a list when you build the screen)` | 画面から操作するシーンが、どの並びにも無いが、始める呼び出しも入口も無い（図では、赤い「呼び出し箇所なし」）。`check` は落とさない | 画面を作るときに、そのシーンを始められる種別の並びに、シーンの名前を足す |
+| `…: @actor is not used in a definition with static authorizations (actors come from the authorizations keys)` | `static authorizations` のある定義なので、アクターは、その鍵から作る。`check` は落とさない | `@actor` を消す。鍵の名前は、設定の `subjects.actors` の表で付ける |
+| `[ERROR]: …: the code does not go to the next scene "…" in the definition` | 定義（基本コースの並びの次か `@next`）にある次のシーンへ、そのシーンの処理が return しない。`check` が言い、落とす | コードを、定義に合わせる。シナリオを変えるなら、定義の `@next` を直して、図を確かめ直す |
+| `[ERROR]: …: the code goes to the next scene "…", which is not in the definition (write @next in the definition, or fix the code)` | そのシーンの処理が、定義に無い次のシーンへ return する。`check` が言い、落とす | コードを直すか、定義に `@next` を書いて、図を確かめ直す |
+| `no scene "…" in … of …` | コードの呼び出しや処理の鍵に、定義に無いシーンがある | 定義かコードを直す |
+| `cannot read the use case scene from the trigger argument` | 始める呼び出しの引数が、`R.<domain>.<usecase>.<コース>.<シーン>(…)` の形でなく、シーンを返す同じファイルの関数でも、関数の引数の中継でもない | 形を合わせるか、`@boundary` で補う |
+| `cannot tell the use case from the trigger argument` | 引数はシーンを作る形（`….<コース>.<シーン>(…)`）だが、ユースケースが読めない（`G[kind].…`、オブジェクトの別名に無いプロパティなど） | `R.<domain>.<usecase>` か、その別名を使う |
+| `cannot tell the use case (X.y) of the trigger argument` | `X.y.<コース>.<シーン>(…)` の `X` が、このファイルの変数（領域の別名 `const X = R.<domain>` でも、オブジェクトの別名でもない）で、`y` が定義に無い | `R.<domain>.<usecase>` か、その別名を使う |
+| `… of … has two or more destinations; using the first, "…"` | 1 つの goals の処理に `navigateTo` が 2 つ以上ある | 違うなら `@boundary` で補う |
+| `the screen list "Views" is not found in --source; …` | `--project` はあるが、画面の一覧が読めない。バウンダリはファイルの名前になる | `--source` に一覧のファイルを含めるか、`--views` で名前を渡す |
+| `N edges with no condition leave …` | 1 つのコントロールから、分岐でない線が 2 本以上出る | 定義（基本コースに、別々の操作を並べていないか）か、コードの読み方を見る |
+| `scenes not reachable from any start (…) were put together in …` | 分けた図のどれにも入らないシーンがある | 入る線を、`@next` かコードで補う |
+| `symbols far from what they connect to` | 記号の、いちばん近い相手との距離（記号の幅 2 升を 1 とする、縦と横の和）が 5 以上。位置を引き継いだとき、新しい記号が遠くに置かれた図など。`check`、`show` と、位置を引き継いだ `update` が出す | 手がかりの `move` を流す（相手の近くの、動かせると確かめた升）。全部を置き直すなら `update --relayout` |
+| `runs of rows with no symbols inside the diagram` | 記号のある行の間で、記号の無い行が 3 行以上続く | 下の記号を `move` で上へ詰める（遠い記号を動かすと、消えることが多い） |
+| `diagram width (…) exceeds the limit (…)` | 記号と線の文字が、上限の中に収まらなかった | `--max-width` を広げるか、そのままにする |
+| `@entity on the argument "…" is not shown, because the scene is not a control` | `ユーザは` のシーン（か、入口から入る主語つきのシーン）の引数に `@entity` がある | エンティティは、コントロールにだけつなぐ |
+| `no scene "…" in … (entry …)` | `--entry` のコードのデータが、定義に無いシーンか、違うコースを指している | データか定義を直す |
+| `cannot read the scene of the entry (…) of …` | `--entry` のコードのデータの `scene` が、文字でも、鍵の表の値でもない | 文字か `R.<domain>.<usecase>.keys.<コース>.<鍵>` にする |
+| `no subject (a leading "◯◯は" such as "ユーザは" or "システムは"), so it is shown as a control` | シーンの名前に、主語（`は`）が無い | 名前に主語を入れる |
+| `the subject "…" is not in the list; add it to subjects in the config` | シーンの名前の主語が、主語の一覧（[シーンの名前の書き方](#シーンの名前の書き方)）に無い。主語ごとに 1 度、初めて出たシーンを添えて出す | 設定のファイルの `subjects` に足すか、名前の書き間違いを直す |
+| `the subject of a goals scene is an actor (…); change it to "バックエンドは" or "フロントエンドは"`（設定の `architecture` が `"standalone"` なら、`…; change it to "システムは"`） | goals のシーンの主語が、アクター（`サービスは…`、`ユーザは…`、`subjects` で足したアクター、`serviceCancelsOrder`）。シーンごとに出す。直す先は、設定の `architecture` に合わせる（`"standalone"`（書かないときも）なら `システムは`。`"client-server"` と、設定のファイルを使わない流し方は、`バックエンドは`／`フロントエンドは`）。図は、今までどおりコントロールで、`check` は落とさない | シーンの名前を、システムの側の主語（`バックエンドは…`（`backend…`）か `フロントエンドは…`（`frontend…`）。standalone のプロダクトは `システムは…`（`system…`））に直す |
+| `the subject "…" cannot be used in a product whose architecture is client-server (change it to "フロントエンドは…" or "バックエンドは…")` | 設定の `architecture` が `"client-server"` なのに、シーンの主語が、システム（`システムは…`、`subjects.system` で足した主語）。どの命令でも出し、`check` は落とす（設定のファイルを使うときだけ） | 動く側で書き分ける（`フロントエンドは…`／`バックエンドは…`） |
+| `the subject "…" cannot be used in a product whose architecture is standalone (write architecture: "client-server" in the config, or change it to "システムは…")` | 設定の `architecture` が `"standalone"`（書かないときも）なのに、シーンの主語が、フロントエンドかバックエンド。どの命令でも出し、`check` は落とす（設定のファイルを使うときだけ） | 分かれたプロダクトなら、設定に `architecture: "client-server"` と書く。そうでなければ、`システムは…` に直す |
+| `a README.md without the table of contents mark exists, so the table of contents is not written` | 出力先に、人が書いた `README.md` がある | 目次が要るなら、そのファイルを別の名前にするか、別の出力先を使う |
 
 赤くしたもの（図の誤り。[図の読み方](#図の読み方)）は、1 つずつの警告にせず、`visualize`、`update`、`check` は、全部の図を作った（見た）あとに、まとめて一覧にします。種類ごとに、数と、1 つ 1 行（ユースケース、`<コース>/<シーンの鍵>`、出る図のファイルの名前）です。順は、入力のユースケースの順、シーンの並びの順です。1 つも無ければ、何も出しません。この一覧は、終わりの符号を変えません（`check` が、基準に無い赤を `regressed` として落とすのは、標準出力の、基準との違いのほうです）。
 
 ```text
-呼び出し箇所の無い操作（1）:
+operations with no call site (1):
   placeOrder: alternatives/ユーザは注文を取り消す — placeOrder.ユーザは注文を取り消す.robustive.svg
-入る線の無いシーン（1）:
+scenes with no incoming edge (1):
   placeOrder: alternatives/システムは注文の控えを送り直す — placeOrder.robustive.svg
 ```
 
 | 一覧 | 何が起きているか | どうするか |
 | --- | --- | --- |
-| `呼び出し箇所の無い操作` | `ユーザは` のシーンを始める画面が、コードに無い（`--source` のときだけ）。図では、「呼び出し箇所なし」の赤いバウンダリ | 画面から `trigger` で始めるか、`@boundary` で補う |
-| `入る線の無いシーン` | 代替コースか goals の `ユーザは` でないシーンへ来る元が読めない。図では、記号と名前が赤 | 元のシーンに `@next` を書くか、behavior に処理を書く |
+| `operations with no call site` | `ユーザは` のシーンを始める画面が、コードに無い（`--source` のときだけ）。図では、「呼び出し箇所なし」の赤いバウンダリ | 画面から `trigger` で始めるか、`@boundary` で補う |
+| `scenes with no incoming edge` | 代替コースか goals の `ユーザは` でないシーンへ来る元が読めない。図では、記号と名前が赤 | 元のシーンに `@next` を書くか、behavior に処理を書く |
 
 ## 困ったとき
 

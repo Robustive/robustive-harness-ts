@@ -163,7 +163,7 @@ describe("TypeScript の線と、Java の線を、足し合わせる（SPEC 4.11
     expect(run(["visualize"], ra.io)).toBe(0)
     expect(run(["visualize"], rb.io)).toBe(0)
     expect(ra.err()).toBe(rb.err())
-    expect(ra.err()).not.toContain("読めなかった、シーンを作る式")
+    expect(ra.err()).not.toContain("unread scene expressions")
     const fa = filesOf(join(a, "diagrams"))
     const fb = filesOf(join(b, "diagrams"))
     expect([...fa.keys()]).toEqual([...fb.keys()])
@@ -209,10 +209,10 @@ final class LoanReplies {
         join(d, MAIN, "lending/LoanReplies.java")
       )
         .split(sep)
-        .join("/")}（振る舞いのクラスの外）`
+        .join("/")} (outside the behavior class)`
     )
     expect(r.err()).toContain(
-      `読めなかった、シーンを作る式（1）:\n  ${relative(process.cwd(), join(d, MAIN, "lending/LoanReplies.java"))}:8: borrowBook: goals/フロントエンドは貸し出しを表示する — 振る舞いのクラス（BorrowBookBehavior）の外\n    直し方: BorrowBookBehavior の、欄（scenes など）のシーンのメソッドの中か、そこから呼ぶ、BorrowBookBehavior のメソッドの中に移す\n`
+      `unread scene expressions (1):\n  ${relative(process.cwd(), join(d, MAIN, "lending/LoanReplies.java"))}:8: borrowBook: goals/フロントエンドは貸し出しを表示する — outside the behavior class (BorrowBookBehavior)\n    [HINT]: move it into a scene method in a field of BorrowBookBehavior (scenes, for example), or into a BorrowBookBehavior method called from one\n`
     )
     // update --accept-regressed で、基準（目次）に入れれば、check は 0。目次の道は、リンク
     expect(run(["update", "--accept-regressed"], ioOf(d).io)).toBe(0)
@@ -260,11 +260,11 @@ final class LoanReplies {
     expect(run(["scaffold"], ioOf(d).io)).toBe(0)
     const u = ioOf(d)
     expect(run(["update"], u.io)).toBe(0)
-    expect(u.err()).not.toContain("読めなかった、シーンを作る式")
+    expect(u.err()).not.toContain("unread scene expressions")
     const r = ioOf(d)
     expect(run(["check"], r.io)).toBe(0)
-    expect(r.err()).not.toContain("読めなかった、シーンを作る式")
-    expect(r.out()).not.toContain("読めなかった式")
+    expect(r.err()).not.toContain("unread scene expressions")
+    expect(r.out()).not.toContain("unread scene expression")
     // それぞれの environment の図に、Java の線（記録する → 表示する）が入る
     for (const env of ["web/lending/borrowBook", "mobile/lending/borrowBookOnMobile"]) {
       const svg = readFileSync(join(d, `diagrams/${env}.robustive.svg`), "utf8")
@@ -278,12 +278,12 @@ final class LoanReplies {
     )
     const web = ioOf(d)
     expect(run(["check", "--env", "web"], web.io)).toBe(0)
-    expect(web.err()).not.toContain("名前を付けずに")
-    expect(web.err()).not.toContain("読めなかった、シーンを作る式")
+    expect(web.err()).not.toContain("without the use case and course names")
+    expect(web.err()).not.toContain("unread scene expressions")
     const mobile = ioOf(d)
     run(["check", "--env", "mobile"], mobile.io)
     expect(mobile.err()).toContain(
-      "borrowBookOnMobile: goals/フロントエンドは貸し出しを表示する — ユースケースとコースの名前を付けずに"
+      "borrowBookOnMobile: goals/フロントエンドは貸し出しを表示する — the scene is made without the use case and course names"
     )
   })
 
@@ -297,7 +297,7 @@ final class LoanReplies {
     const r = ioOf(d)
     expect(run(["visualize"], r.io)).toBe(0)
     expect(r.err()).toContain(
-      "remindOverdueLoans: goals/バックエンドは送った督促の数を返す — ユースケースとコースの名前を付けずに、シーンを作っている（new RemindOverdueLoans.<コース>.<シーン>(…) と書いていない）\n    直し方: new RemindOverdueLoans.Goals.バックエンドは送った督促の数を返す(…) と、ユースケースとコースの名前を付けて作る\n"
+      "remindOverdueLoans: goals/バックエンドは送った督促の数を返す — the scene is made without the use case and course names (not written as new RemindOverdueLoans.<course>.<scene>(…))\n    [HINT]: make it with the use case and course names: new RemindOverdueLoans.Goals.バックエンドは送った督促の数を返す(…)\n"
     )
   })
 })
@@ -308,7 +308,7 @@ describe("Java の振る舞いの線も、定義の次のシーンと比べる�
     // 見本の定義の @next は、Java の分岐と合っている
     const ok = ioOf(d)
     expect(run(["check"], ok.io)).toBe(0)
-    expect(ok.err()).not.toContain("次のシーン")
+    expect(ok.err()).not.toContain("next scene")
     // Java の振る舞いを、定義と違う所へ進める
     edit(
       join(d, MAIN, "lending/RemindOverdueLoansBehavior.java"),
@@ -318,8 +318,8 @@ describe("Java の振る舞いの線も、定義の次のシーンと比べる�
     const r = ioOf(d)
     expect(run(["check"], r.io)).toBe(1)
     expect(r.err()).toContain(
-      "誤り: remindOverdueLoans: basics/バックエンドは督促を送る: 定義の次のシーン「バックエンドは送った督促の数を返す」へ、コードが進まない\n" +
-        "誤り: remindOverdueLoans: basics/バックエンドは督促を送る: コードが、定義に無い次のシーン「延滞が無い場合_バックエンドは確かめた日を返す」へ進む（定義に @next を書くか、コードを直す）\n"
+      '[ERROR]: remindOverdueLoans: basics/バックエンドは督促を送る: the code does not go to the next scene "バックエンドは送った督促の数を返す" in the definition\n' +
+        '[ERROR]: remindOverdueLoans: basics/バックエンドは督促を送る: the code goes to the next scene "延滞が無い場合_バックエンドは確かめた日を返す", which is not in the definition (write @next in the definition, or fix the code)\n'
     )
   })
 })

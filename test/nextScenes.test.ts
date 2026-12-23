@@ -83,9 +83,9 @@ describe("nextSceneMismatches（純粋な関数）", () => {
       ["ユーザは取り消す", "システムは出す"]
     ])
     expect(texts(usecase, [code])).toEqual([
-      "order: basics/システムは確定する: 定義の次のシーン「在庫が無い場合_システムは断る」へ、コードが進まない",
-      "order: basics/システムは確定する: コードが、定義に無い次のシーン「支払えない場合_システムは断る」へ進む（定義に @next を書くか、コードを直す）",
-      "order: alternatives/ユーザは取り消す: コードが、定義に無い次のシーン「システムは出す」へ進む（定義に @next を書くか、コードを直す）"
+      'order: basics/システムは確定する: the code does not go to the next scene "在庫が無い場合_システムは断る" in the definition',
+      'order: basics/システムは確定する: the code goes to the next scene "支払えない場合_システムは断る", which is not in the definition (write @next in the definition, or fix the code)',
+      'order: alternatives/ユーザは取り消す: the code goes to the next scene "システムは出す", which is not in the definition (write @next in the definition, or fix the code)'
     ])
   })
 
@@ -98,8 +98,8 @@ describe("nextSceneMismatches（純粋な関数）", () => {
       ["システムは確かめる", "在庫が無い場合_システムは断る"]
     ])
     expect(texts(usecase, [elsewhere])).toEqual([
-      "order: basics/システムは確かめる: 定義の次のシーン「システムは確定する」へ、コードが進まない",
-      "order: basics/システムは確かめる: コードが、定義に無い次のシーン「在庫が無い場合_システムは断る」へ進む（定義に @next を書くか、コードを直す）"
+      'order: basics/システムは確かめる: the code does not go to the next scene "システムは確定する" in the definition',
+      'order: basics/システムは確かめる: the code goes to the next scene "在庫が無い場合_システムは断る", which is not in the definition (write @next in the definition, or fix the code)'
     ])
   })
 
@@ -122,7 +122,7 @@ describe("nextSceneMismatches（純粋な関数）", () => {
       ["システムは確定する", "支払えない場合_システムは断る"]
     ])
     expect(texts(usecase, [code], [], true)).toEqual([
-      "order: basics/システムは確定する: コードが、定義に無い次のシーン「支払えない場合_システムは断る」へ進む（定義に @next を書くか、コードを直す）"
+      'order: basics/システムは確定する: the code goes to the next scene "支払えない場合_システムは断る", which is not in the definition (write @next in the definition, or fix the code)'
     ])
   })
 
@@ -135,7 +135,7 @@ describe("nextSceneMismatches（純粋な関数）", () => {
 `)
     // 開くの処理が、どこへも進まない線（出すへ）だけを持つ: 押すへ進まなくても言わない（定義に無い出すへは、言う）
     expect(texts(u, [factsOf([["システムは開く", "システムは出す"]])])).toEqual([
-      "order: basics/システムは開く: コードが、定義に無い次のシーン「システムは出す」へ進む（定義に @next を書くか、コードを直す）"
+      'order: basics/システムは開く: the code goes to the next scene "システムは出す", which is not in the definition (write @next in the definition, or fix the code)'
     ])
     // 押すへ進んでも、言わない
     expect(texts(u, [factsOf([["システムは開く", "ユーザは押す"]])])).toEqual([])
@@ -227,11 +227,11 @@ export const behavior = {
 }
 `
 const MISSING =
-  "誤り: order: basics/バックエンドは確かめる: 定義の次のシーン「在庫が無い場合_バックエンドは断る」へ、コードが進まない\n"
+  '[ERROR]: order: basics/バックエンドは確かめる: the code does not go to the next scene "在庫が無い場合_バックエンドは断る" in the definition\n'
 const EXTRA =
-  "誤り: order: basics/バックエンドは確かめる: コードが、定義に無い次のシーン「支払えない場合_バックエンドは断る」へ進む（定義に @next を書くか、コードを直す）\n"
+  '[ERROR]: order: basics/バックエンドは確かめる: the code goes to the next scene "支払えない場合_バックエンドは断る", which is not in the definition (write @next in the definition, or fix the code)\n'
 const SUMMARY =
-  "誤り: 定義とコードの、次のシーンの食い違い（2）がある\n直し方: コードを、定義に合わせる。シナリオを変えるなら、定義の @next を直して、図を確かめ直す\n"
+  "[ERROR]: the definitions and the code disagree on next scenes (2)\n[HINT]: make the code match the definitions; to change the scenario, fix @next in the definitions and check the diagram again\n"
 
 describe("check が、次のシーンの食い違いを言い、1 にする（SPEC 4.7 節、8.4 節）", () => {
   it("引数で流す: 2 種類を言い、--strict でなくても 1。違いの数には入れない。visualize と update は言わない", () => {
@@ -242,7 +242,7 @@ describe("check が、次のシーンの食い違いを言い、1 にする（SP
     const args = [join(d, "order.ts"), "--source", join(d, "src"), "--out", join(d, "diagrams")]
     const made = cli(["visualize", ...args])
     expect(made.code).toBe(0)
-    expect(made.stderr).not.toContain("次のシーン")
+    expect(made.stderr).not.toContain("next scene")
     const r = cli(["check", ...args])
     expect(r.code).toBe(1)
     expect(r.stdout).toBe(
@@ -251,7 +251,7 @@ describe("check が、次のシーンの食い違いを言い、1 にする（SP
     expect(r.stderr).toContain(MISSING + EXTRA + SUMMARY)
     const updated = cli(["update", ...args])
     expect(updated.code).toBe(0)
-    expect(updated.stderr).not.toContain("次のシーン")
+    expect(updated.stderr).not.toContain("next scene")
     // コードを定義に合わせれば、0
     write(
       join(d, "src", "back.behavior.ts"),
@@ -260,7 +260,7 @@ describe("check が、次のシーンの食い違いを言い、1 にする（SP
     // 支払えない場合は、入る線の無いシーン（新しい赤。regressed）になるので、基準に入れてから見る
     expect(cli(["update", ...args, "--accept-regressed"]).code).toBe(0)
     const fixed = cli(["check", ...args])
-    expect(fixed.stderr).not.toContain("次のシーン")
+    expect(fixed.stderr).not.toContain("next scene")
     expect(fixed.code).toBe(0)
   })
 

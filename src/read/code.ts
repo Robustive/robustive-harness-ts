@@ -292,7 +292,7 @@ export function readCode(
         if (target && key !== null && known.has(target.usecase)) {
           if (!hasScene(target.usecase, target.course, key)) {
             warnings.push(
-              `${at(node)}: ${target.usecase} の ${target.course} に、シーン「${key}」が無い（処理の鍵）`
+              `${at(node)}: no scene "${key}" in ${target.course} of ${target.usecase} (handler key)`
             )
           } else {
             const body = ts.isPropertyAssignment(node) ? node.initializer : node
@@ -324,9 +324,7 @@ export function readCode(
                 addTransition(f, handler.key, scene.key)
                 readCalls.add(node)
               } else {
-                warnings.push(
-                  `${at(node)}: ${owner} の ${scene.course} に、シーン「${scene.key}」が無い`
-                )
+                warnings.push(`${at(node)}: no scene "${scene.key}" in ${scene.course} of ${owner}`)
               }
             }
           }
@@ -334,7 +332,7 @@ export function readCode(
           if (name === options.navigate && handler.course === "goals") {
             const arg = node.arguments[0]
             if (arg) targets.push({ text: boundaryName(arg, checker, sourceFile), node })
-            else warnings.push(`${at(node)}: ${options.navigate} に引数が無い`)
+            else warnings.push(`${at(node)}: ${options.navigate} has no argument`)
           }
         }
         // 同じファイルの関数の名前が、値として出ていれば（呼ぶ `f(…)`、処理の値そのもの `[A.X]: f`、
@@ -357,7 +355,7 @@ export function readCode(
         const others = [...new Set(targets.map((t) => t.text))].filter((t) => t !== first.text)
         if (others.length > 0) {
           warnings.push(
-            `${at(first.node)}: ${handler.usecase} の ${handler.key} は、移る先が 2 つ以上ある。初めの「${first.text}」を使う（ほか: ${others.join("、")}）`
+            `${at(first.node)}: ${handler.key} of ${handler.usecase} has two or more destinations; using the first, "${first.text}" (others: ${others.join(", ")})`
           )
         }
       }
@@ -380,7 +378,9 @@ export function readCode(
     const addTrigger = (node: ts.CallExpression, call: ts.CallExpression): void => {
       const scene = sceneCall(call)
       if (scene === null) {
-        warnings.push(`${at(node)}: ${options.trigger} の引数から、ユースケースのシーンが読めない`)
+        warnings.push(
+          `${at(node)}: cannot read the use case scene from the ${options.trigger} argument`
+        )
         return
       }
       let owner = scene.owner
@@ -394,20 +394,20 @@ export function readCode(
           !domainAliases.has(scene.base)
         ) {
           warnings.push(
-            `${at(node)}: ${options.trigger} の引数の、ユースケース（${scene.base}.${scene.weakOwner}）が分からない`
+            `${at(node)}: cannot tell the use case (${scene.base}.${scene.weakOwner}) of the ${options.trigger} argument`
           )
           return
         } else return
       }
       if (owner === null) {
-        warnings.push(`${at(node)}: ${options.trigger} の引数から、ユースケースが分からない`)
+        warnings.push(`${at(node)}: cannot tell the use case from the ${options.trigger} argument`)
         return
       }
       if (!known.has(owner)) return
       const f = facts.get(owner)
       if (!hasScene(owner, scene.course, scene.key)) {
         warnings.push(
-          `${at(node)}: ${owner} の ${scene.course} に、シーン「${scene.key}」が無い（始める呼び出し）`
+          `${at(node)}: no scene "${scene.key}" in ${scene.course} of ${owner} (starting call)`
         )
         return
       }
@@ -472,7 +472,7 @@ export function readCode(
         const calls = arg === undefined ? [] : branchesOf(arg)
         if (calls.length === 0) {
           warnings.push(
-            `${at(node)}: ${options.trigger} の引数から、ユースケースのシーンが読めない`
+            `${at(node)}: cannot read the use case scene from the ${options.trigger} argument`
           )
         }
         for (const call of calls) {
@@ -486,7 +486,7 @@ export function readCode(
               const scenes = returnedScenes(callee.text, new Set())
               if (scenes.length === 0) {
                 warnings.push(
-                  `${at(node)}: ${options.trigger} の引数から、ユースケースのシーンが読めない`
+                  `${at(node)}: cannot read the use case scene from the ${options.trigger} argument`
                 )
               }
               for (const s of scenes) addTrigger(node, s)
@@ -496,7 +496,7 @@ export function readCode(
           if (ts.isCallExpression(call)) addTrigger(node, call)
           else {
             warnings.push(
-              `${at(node)}: ${options.trigger} の引数から、ユースケースのシーンが読めない`
+              `${at(node)}: cannot read the use case scene from the ${options.trigger} argument`
             )
           }
         }

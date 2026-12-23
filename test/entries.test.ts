@@ -128,8 +128,8 @@ export const C = { usecase: "elsewhere", course: "basics", scene: "システム�
     const r = readEntries([{ boundary: "MCP", actor: "エージェント", path: file }], usecases)
     expect(r.entries.get("restock")).toBeUndefined()
     expect(r.warnings).toEqual([
-      `${file}:1: restock の basics に、シーン「システムは無いシーン」が無い（入口 MCP）`,
-      `${file}:2: restock の goals に、シーン「システムは一覧を読む」が無い（入口 MCP）`
+      `${file}:1: no scene "システムは無いシーン" in restock.basics (entry MCP)`,
+      `${file}:2: no scene "システムは一覧を読む" in restock.goals (entry MCP)`
     ])
   })
 })
@@ -182,7 +182,7 @@ export const bad = () => R.shop.restock.basics.システムは無いシーン()
       { scene: "サービスは予定を確かめる", boundary: "Timer", actor: "サービス" }
     ])
     expect(r.warnings).toEqual([
-      `${file}:3: restock の basics に、シーン「システムは無いシーン」が無い（入口 Timer）`
+      `${file}:3: no scene "システムは無いシーン" in restock.basics (entry Timer)`
     ])
   })
 
@@ -212,13 +212,13 @@ export const go = () => R.auth.signIn.basics.システムはアカウントを�
     const args = [scenes, "--source", src, "--out", out]
     // 入口として渡さなければ、両方のファイルの式を言う
     expect(run(["visualize", ...args], io)).toBe(0)
-    expect(stderr.join("")).toContain("読めなかった、シーンを作る式（2）")
+    expect(stderr.join("")).toContain("unread scene expressions (2)")
     stderr.length = 0
     // 入口として渡せば（--source にも入っている）、そのファイルの式だけ、言わない
     const entry = ["--entry", `OAuthコールバック=Google:${handler}`]
     expect(run(["update", ...args, "--relayout", ...entry], io)).toBe(0)
     const err = stderr.join("")
-    expect(err).toContain("読めなかった、シーンを作る式（1）")
+    expect(err).toContain("unread scene expressions (1)")
     expect(err).toContain(
       `${join(src, "helper.ts")}:2: signIn: basics/システムはアカウントを確かめる`
     )
@@ -309,7 +309,7 @@ describe("CLI の --entry", () => {
     const stderr: string[] = []
     const io = { stdout: () => undefined, stderr: (t: string) => stderr.push(t) }
     expect(run(["visualize", "a.ts", "--entry", "MCP:src"], io)).toBe(2)
-    expect(stderr.join("")).toContain("--entry の形が違う")
+    expect(stderr.join("")).toContain("--entry does not match the form")
     expect(run(["update", "a.ts", "--entry"], io)).toBe(2)
   })
 

@@ -41,13 +41,13 @@
 | 13 | 全部の Scenario（`Scenario` を継ぐクラス）に、だれが始められるか（`static authorizations`）を、物の書き方で、じかに書く（Robustive-ts 1.5.0） | 定義の誤り（`check` が落とす） |
 | 14 | 権限を確かめた証拠の型は、道具の `Evidence<…>` で、名前つきの型に書く（自前の `unique symbol` で書かない）。証拠は、入口の値、入口のあるシーンの値、フロントエンドのシーンと goals の値に置かない（バックエンドが Java のとき）。TypeScript に書く証拠は、Scenes が運ぶものだけ | バックエンドが Java の `scaffold` と `check`（Java に直せない型、置けない所の誤り） |
 
-「読めなかった式」は、`visualize`、`update`、`check` の終わりに出る、「読めなかった、シーンを作る式」の一覧。1 件に、ファイルと行、作っているシーン、理由、直し方が出る。理由は、次の 3 つ。
+「読めなかった式」は、`visualize`、`update`、`check` の終わりに出る、読めなかった、シーンを作る式の一覧（`unread scene expressions (<数>):`）。1 件に、ファイルと行、作っているシーン、理由、直し方が出る。理由は、次の 3 つ。
 
 | 理由 | 意味 |
 | --- | --- |
-| 処理の表が無い | そのファイルに、そのユースケースの処理の表（`[B.X]: …`）が無い。振る舞いのファイルの外で、作っている |
-| たどれない関数の中 | 処理の表はあるが、どの処理からも、たどれない所で作っている |
-| 鍵が読めない処理の中 | 処理の鍵を、`keys` の別名でなく、文字で直に書いている |
+| `this file has no handler table for <ユースケース>`（目次では、処理の表が無い） | そのファイルに、そのユースケースの処理の表（`[B.X]: …`）が無い。振る舞いのファイルの外で、作っている |
+| `inside a function that no handler reaches (the file has a handler table)`（目次では、どの処理からも、たどれない関数の中） | 処理の表はあるが、どの処理からも、たどれない所で作っている |
+| `inside a handler whose key cannot be read (…)`（目次では、鍵が読めない処理の中） | 処理の鍵を、`keys` の別名でなく、文字で直に書いている |
 
 ## 例の題材
 
@@ -449,7 +449,7 @@ export function BookPage({ bookId }: { bookId: string }) {
 
 ### 悪い例
 
-ユースケースを、引数で受けて作る（警告: ユースケースが分からない）。
+ユースケースを、引数で受けて作る（`[WARN]: …: cannot tell the use case from the trigger argument`）。
 
 <!-- example: trigger-without-usecase bad src/screens/StartButton.tsx -->
 ```tsx
@@ -585,7 +585,7 @@ export default defineConfig({
 
 ### 悪い例
 
-`scene` を、ほかの値から引く（警告: 入口の、シーンが読めない）。
+`scene` を、ほかの値から引く（`[WARN]: …: cannot read the scene of the entry (…) of …`）。
 
 <!-- example: entry-scene-lookup bad src/jobs/overdueJob.ts -->
 ```ts
@@ -733,7 +733,7 @@ export const reserved = () => R.library.renewLoan.goals.システムは予約が
 | バックエンド | `バックエンド`、`backend` | `subjects.backend` | コントロール |
 | システム（動く側を言わない） | `システム`、`system` | `subjects.system` | コントロール |
 
-- **シーンの名前は、シナリオ（1 つの Scenes の定義）全体で、1 つだけ**（basics と alternatives と goals を通して）。同じ名前のシーンは、同じ処理。処理が違えば、名前を書き分ける（「バックエンドはデータを保存する」を共通にせず、「バックエンドは売上データを保存する」「バックエンドは仕入れデータを保存する」）。代替コースのシーンが、基本コースのシーンへ合流するのは、`@next` で書く（同じ名前のシーンを、もう 1 つ置かない）。同じ名前を 2 つのコースに置くと、道具が、定義の誤りとして言う（どの命令も `警告: <ファイル>: <定義>: <あとのコース>/<シーン>: 同じ名前のシーンが、<先のコース> にもある（…）`。`check` は、`--strict` でなくても落とす）。
+- **シーンの名前は、シナリオ（1 つの Scenes の定義）全体で、1 つだけ**（basics と alternatives と goals を通して）。同じ名前のシーンは、同じ処理。処理が違えば、名前を書き分ける（「バックエンドはデータを保存する」を共通にせず、「バックエンドは売上データを保存する」「バックエンドは仕入れデータを保存する」）。代替コースのシーンが、基本コースのシーンへ合流するのは、`@next` で書く（同じ名前のシーンを、もう 1 つ置かない）。同じ名前を 2 つのコースに置くと、道具が、定義の誤りとして言う（どの命令も `[WARN]: <ファイル>: <定義>: <あとのコース>/<シーン>: a scene with the same name is also in <先のコース> (…)`。`check` は、`--strict` でなくても落とす）。
 - 日本語の名前: 条件（`〜場合_`）を除いた名前を、`<主語>は` で始める。
 - 英語の名前: ASCII の英数字と `_` だけで書く。キャメルケースの頭の語が、主語（大文字と小文字は、区別しない）。条件は、初めの `_` の前（`accountExists_backendStartsSession`）。図には、語に分けて、空白でつないで出す（`Account exists`、`Backend starts session`）。全部が大文字の語（`ID`、`MCP`）は、そのまま。
 - アクターの名前は、一覧に書いた文字（英語は、頭を大文字に。`user` → `User`）。`@actor` があれば、そちら（決まり 10）。`static authorizations` のある定義では、図のアクターは、その鍵から作る（決まり 13）。主語は、画面からの操作か、システムの処理かを見分ける印のまま。`subjects.actors` を鍵 → 名前の表（`{ member: "会員" }`）で書けば、名前は、主語の一覧にも足される（`会員は…` と書ける）。
@@ -865,7 +865,7 @@ export function ReservePage({ bookId }: { bookId: string }) {
 
 ### 悪い例
 
-主語を、一覧と違う字で書く（警告: 主語「ユーザー」が、一覧に無い）。図では、主語をアクターとして、直に線を引く（画面からの操作にならない）。
+主語を、一覧と違う字で書く（`[WARN]: …: the subject "ユーザー" is not in the list; add it to subjects in the config`）。図では、主語をアクターとして、直に線を引く（画面からの操作にならない）。
 
 <!-- example: subject-not-listed bad src/domain/usecases/library/renewCard.ts -->
 ```ts
@@ -885,7 +885,7 @@ export const RenewCardScenes = {
 export type RenewCardScenes = typeof RenewCardScenes
 ```
 
-goals のシーンの主語を、アクターにする（警告: goals のシーンの主語が、アクター（サービス）。バックエンドは／フロントエンドは に直す）。夜間の取り置きの取り消しを、Timer から始めるのは、アクターのサービス。取り消す処理は、システムの中なので、`バックエンドは取り置きを取り消す` と書く。
+goals のシーンの主語を、アクターにする（`[WARN]: …: the subject of a goals scene is an actor (サービス); change it to "バックエンドは" or "フロントエンドは"`）。夜間の取り置きの取り消しを、Timer から始めるのは、アクターのサービス。取り消す処理は、システムの中なので、`バックエンドは取り置きを取り消す` と書く。
 
 <!-- example: goal-subject-actor bad src/domain/usecases/library/expireHold.ts -->
 ```ts
@@ -908,7 +908,7 @@ export type ExpireHoldScenes = typeof ExpireHoldScenes
 
 一覧に無い主語の警告（`主語「…」が、一覧に無い。設定の subjects に足す`）。主語ごとに 1 度、初めて出たシーンを添えて出る。goals の主語の警告（`goals のシーンの主語が、アクター（…）。バックエンドは／フロントエンドは に直す`。設定の `architecture` が `"standalone"`（書かないときも）なら、`… システムは に直す`）。シーンごとに出る。どちらも、`check` は落とさない（決まり 5 のとおり、直す）。設定の `subjects` の誤り（知らない欄、型の違い、2 つの種類に書いた主語）は、使い方の誤り。
 
-主語が、設定の `architecture` と合わないシーン（`主語「…」は、architecture が client-server のプロダクトでは、書けない（フロントエンドは…／バックエンドは… に直す）`、`主語「…」は、architecture が standalone のプロダクトでは、書けない（設定に architecture: "client-server" と書くか、システムは… に直す）`）。シーンごとに、`visualize`、`update`、`check`、`scaffold` のどれも出す。`check` は、`--strict` でなくても落とす（`誤り: 主語が、設定の architecture と合わないシーン（<数>）がある（上の警告）`）。設定のファイルを使わない流し方（引数だけ）では、見ない。`architecture` に知らない値を書くこと、バックエンドが Java なのに `architecture: "client-server"` が無いことは、使い方の誤り。
+主語が、設定の `architecture` と合わないシーン（`the subject "…" cannot be used in a product whose architecture is client-server (change it to "フロントエンドは…" or "バックエンドは…")`、`the subject "…" cannot be used in a product whose architecture is standalone (write architecture: "client-server" in the config, or change it to "システムは…")`）。シーンごとに、`visualize`、`update`、`check`、`scaffold` のどれも出す。`check` は、`--strict` でなくても落とす（`[ERROR]: some scenes have a subject that does not match the architecture in the config (<数>; see the warnings above)`）。設定のファイルを使わない流し方（引数だけ）では、見ない。`architecture` に知らない値を書くこと、バックエンドが Java なのに `architecture: "client-server"` が無いことは、使い方の誤り。
 
 ## 12. 雛形のガワは、次のシーンへの return に書き換える
 
@@ -1042,7 +1042,7 @@ export const lendBookBehavior = (_scenario: Scenario<LendBookScenes>) => {
 
 ### 見る検査
 
-`check` が数える印。`check` は、残っている印を、ユースケースごとに、一覧で言う（`[pending]: <コース>/<シーン> (<ファイル>)`）。落とすのは、`check --strict` のときだけ。数えるのは、上の形のまま、ドメイン、ユースケース、コース、シーンが、定義に合うもの（そのコースに、そのシーンがある）だけ。 return の行き先と、定義の次のシーン（basics の並びの次と `@next`）の食い違いは、`check` が、`--strict` でなくても落とす（`誤り: <ユースケース>: <コース>/<シーン>: 定義の次のシーン「<名前>」へ、コードが進まない` と、`誤り: <ユースケース>: <コース>/<シーン>: コードが、定義に無い次のシーン「<名前>」へ進む（定義に @next を書くか、コードを直す）`）。比べないのは、処理の無いシーン、まだガワのシーン（印が 1 つでもあれば）、読めなかった式のあるユースケースの「コードが進まない」のほう、`ユーザは` のシーン（アクターの主語のシーン）へ入る basics の並びの次。
+`check` が数える印。`check` は、残っている印を、ユースケースごとに、一覧で言う（`[pending]: <コース>/<シーン> (<ファイル>)`）。落とすのは、`check --strict` のときだけ。数えるのは、上の形のまま、ドメイン、ユースケース、コース、シーンが、定義に合うもの（そのコースに、そのシーンがある）だけ。 return の行き先と、定義の次のシーン（basics の並びの次と `@next`）の食い違いは、`check` が、`--strict` でなくても落とす（`[ERROR]: <ユースケース>: <コース>/<シーン>: the code does not go to the next scene "<名前>" in the definition` と、`[ERROR]: <ユースケース>: <コース>/<シーン>: the code goes to the next scene "<名前>", which is not in the definition (write @next in the definition, or fix the code)`）。比べないのは、処理の無いシーン、まだガワのシーン（印が 1 つでもあれば）、読めなかった式のあるユースケースの「コードが進まない」のほう、`ユーザは` のシーン（アクターの主語のシーン）へ入る basics の並びの次。
 
 ## 13. 全部の Scenario に、`static authorizations` を、物の書き方で、じかに書く
 
@@ -1122,9 +1122,9 @@ export class HoldBookScenario extends Scenario<HoldBookScenes, ResponseDirective
 
 ### 見る検査
 
-定義の誤り。定義のファイルの中の、`static scenes = <その Scenes の名前>`（`readonly` は、あっても無くても）を持つクラスに、`static` の `authorizations` が無ければ、`visualize`、`update`、`check`、`scaffold` のどれも、`警告: <定義のファイル>: <クラスの名前>: static authorizations が無い（だれが始められるかを、Scenario のクラスに書く。Robustive-ts 1.5.0）` と言う。`check` は、`--strict` でなくても落とす（`誤り: static authorizations の無い Scenario（<数>）がある（上の警告）`）。中身は、物の書き方（`as const`、`satisfies …`、括弧は、剥がす）なら、種別ごとに、`basics` と `alternatives` の並びのシーンの名前を読む（その Scenes に無い名前は、言わずに読み飛ばす）。読めない形（広げる書き方、計算した鍵、識別子で渡した値、関数の呼び出し、get で書いたものなど）なら、`警告: <定義のファイル>: <クラスの名前>: static authorizations を読めない（物の書き方で、じかに書く）` と言い、中身は無いものとして扱う（`check` は、これでは落とさない）。
+定義の誤り。定義のファイルの中の、`static scenes = <その Scenes の名前>`（`readonly` は、あっても無くても）を持つクラスに、`static` の `authorizations` が無ければ、`visualize`、`update`、`check`、`scaffold` のどれも、`[WARN]: <定義のファイル>: <クラスの名前>: no static authorizations (write who can start it on the Scenario class; Robustive-ts 1.5.0)` と言う。`check` は、`--strict` でなくても落とす（`[ERROR]: some Scenario classes have no static authorizations (<数>; see the warnings above)`）。中身は、物の書き方（`as const`、`satisfies …`、括弧は、剥がす）なら、種別ごとに、`basics` と `alternatives` の並びのシーンの名前を読む（その Scenes に無い名前は、言わずに読み飛ばす）。読めない形（広げる書き方、計算した鍵、識別子で渡した値、関数の呼び出し、get で書いたものなど）なら、`[WARN]: <定義のファイル>: <クラスの名前>: cannot read static authorizations (write them directly as an object literal)` と言い、中身は無いものとして扱う（`check` は、これでは落とさない）。
 
-中身を読めた定義で、アクターを出すシーンが、どの種別の並びにも無ければ、どの命令も `警告: <ファイル>: <定義>: <コース>/<シーン>: アクターが始めるシーンなのに、static authorizations の、どの並びにも無い（だれも始められない）` と言い、`check` は、`--strict` でなくても落とす（`誤り: 定義に、だれも始められないシーン（<数>）がある（上の警告）`）。図では、そのシーンだけ、前の決め方のアクター（主語、入口の名前）で出す。ただし、画面から操作するシーンで、始める呼び出しが 1 つも読めず（図で、バウンダリが赤い「呼び出し箇所なし」になるもの）、入口にも無いものは、`警告: <ファイル>: <定義>: <コース>/<シーン>: static authorizations の、どの並びにも無い（呼び出す所も無い。画面を作るときに、並びに足す）` と言うだけで、`check` は落とさない（`--strict` でも）。コード（`--source`）を読まない流し方では、誤りのまま。呼び出す所があるのに並びに無いシーン、入口のあるシーン、アクターの主語のシーン（`サービスは…`）は、誤り。`@actor` が書いてあれば、`警告: …: <コース>/<シーン>: @actor は、static authorizations のある定義では、使わない（アクターは、authorizations の鍵から作る）` と言う（`check` は、落とさない）。
+中身を読めた定義で、アクターを出すシーンが、どの種別の並びにも無ければ、どの命令も `[WARN]: <ファイル>: <定義>: <コース>/<シーン>: an actor starts this scene, but it is in no list of static authorizations (nobody can start it)` と言い、`check` は、`--strict` でなくても落とす（`[ERROR]: the definitions have scenes nobody can start (<数>; see the warnings above)`）。図では、そのシーンだけ、前の決め方のアクター（主語、入口の名前）で出す。ただし、画面から操作するシーンで、始める呼び出しが 1 つも読めず（図で、バウンダリが赤い「呼び出し箇所なし」になるもの）、入口にも無いものは、`[WARN]: <ファイル>: <定義>: <コース>/<シーン>: in no list of static authorizations (nothing calls it either; add it to a list when you build the screen)` と言うだけで、`check` は落とさない（`--strict` でも）。コード（`--source`）を読まない流し方では、誤りのまま。呼び出す所があるのに並びに無いシーン、入口のあるシーン、アクターの主語のシーン（`サービスは…`）は、誤り。`@actor` が書いてあれば、`[WARN]: …: <コース>/<シーン>: @actor is not used in a definition with static authorizations (actors come from the authorizations keys)` と言う（`check` は、落とさない）。
 
 ## 14. 権限を確かめた証拠の型は、`Evidence<…>` で書く
 

@@ -139,23 +139,23 @@ export default rd.defineConfig({ usecases: "src", out: "docs" })
 
   it("知らない欄、型の違う値、必須の欄の不足は、どの欄かを言って、使い方の誤り（2）", () => {
     const cases: [string, string][] = [
-      [`{ usecases: "src", out: "docs", outDir: "x" }`, "知らない欄: outDir"],
-      [`{ usecases: "src" }`, "必須の欄 out が無い"],
-      [`{ out: "docs" }`, "必須の欄 usecases が無い"],
-      [`{ usecases: 1, out: "docs" }`, "usecases は"],
-      [`{ usecases: "src", out: "docs", source: "src" }`, "source は"],
-      [`{ usecases: "src", out: "docs", maxWidth: -1 }`, "maxWidth は"],
-      [`{ usecases: "src", out: "docs", project: 1 }`, "project は"],
-      [`{ usecases: "src", out: "docs", views: "" }`, "views は"],
+      [`{ usecases: "src", out: "docs", outDir: "x" }`, "unknown field: outDir"],
+      [`{ usecases: "src" }`, "missing required field out"],
+      [`{ out: "docs" }`, "missing required field usecases"],
+      [`{ usecases: 1, out: "docs" }`, "usecases must"],
+      [`{ usecases: "src", out: "docs", source: "src" }`, "source must"],
+      [`{ usecases: "src", out: "docs", maxWidth: -1 }`, "maxWidth must"],
+      [`{ usecases: "src", out: "docs", project: 1 }`, "project must"],
+      [`{ usecases: "src", out: "docs", views: "" }`, "views must"],
       [
         `{ usecases: "src", out: "docs", entries: [{ boundary: "MCP", actor: "A" }] }`,
         "entries[0].files"
       ],
       [
         `{ usecases: "src", out: "docs", entries: [{ boundary: "MCP", actor: "A", files: [], kind: 1 }] }`,
-        "知らない欄: entries[0].kind"
+        "unknown field: entries[0].kind"
       ],
-      [`[]`, "オブジェクトでない"]
+      [`[]`, "is not an object"]
     ]
     for (const [value, message] of cases) {
       const d = freshDir()
@@ -215,7 +215,7 @@ describe("usecases（SPEC 8.2 節）", () => {
     write(join(d, "robustive.config.ts"), `export default { usecases: "usecases", out: "docs" }\n`)
     expect(run(["visualize"], r.io)).toBe(1)
     expect(r.err()).toContain(
-      "OldScenes: 型で書く形の定義（type XxxScenes = { basics: … }）は、読まない"
+      "OldScenes: definitions in the type form (type XxxScenes = { basics: … }) are not read"
     )
   })
 
@@ -296,7 +296,7 @@ describe("引数との関係（SPEC 8.2 節）", () => {
     expect(readdirSync(join(d, "out")).sort()).toEqual(["README.md", "b.robustive.svg"])
     const bad = ioOf(d)
     expect(run(["visualize", join(d, "other.ts")], bad.io)).toBe(2)
-    expect(bad.err()).toContain("設定の usecases に無い")
+    expect(bad.err()).toContain("is not in usecases in the config")
   })
 
   it("一緒に渡せるのは、Scenes のファイル、--config と、命令ごとの引数だけ。ほかは、使い方の誤り（2。SPEC 8.5 節）", () => {
@@ -312,13 +312,13 @@ describe("引数との関係（SPEC 8.2 節）", () => {
     ]) {
       const r = ioOf(d)
       expect(run(["visualize", ...args], r.io)).toBe(2)
-      expect(r.err()).toContain("があるときは、")
+      expect(r.err()).toContain("cannot be passed when there is a config file")
     }
     // visualize は、Scenes のファイルと --config だけ
     for (const flag of ["--relayout", "--accept-regressed", "--strict"]) {
       const r = ioOf(d)
       expect(run(["visualize", flag], r.io)).toBe(2)
-      expect(r.err()).toContain(`${flag} は`)
+      expect(r.err()).toContain(`${flag} can`)
     }
     expect(run(["visualize"], ioOf(d).io)).toBe(0)
     // update は、それに --relayout と --accept-regressed
@@ -326,13 +326,13 @@ describe("引数との関係（SPEC 8.2 節）", () => {
     expect(run(["update", "--accept-regressed", join(d, "uc", "a.ts")], ioOf(d).io)).toBe(0)
     const strict = ioOf(d)
     expect(run(["update", "--strict"], strict.io)).toBe(2)
-    expect(strict.err()).toContain("--strict は、check だけに渡せる")
+    expect(strict.err()).toContain("--strict can be passed only to check")
     // check は、Scenes のファイル、--config、--strict
     expect(run(["check", "--strict"], ioOf(d).io)).toBe(0)
     for (const flag of ["--relayout", "--accept-regressed"]) {
       const r = ioOf(d)
       expect(run(["check", flag], r.io)).toBe(2)
-      expect(r.err()).toContain(`${flag} は`)
+      expect(r.err()).toContain(`${flag} can`)
     }
   })
 
@@ -350,7 +350,7 @@ describe("引数との関係（SPEC 8.2 節）", () => {
     expect(run(["check", `--config=${join(d, "robustive.config.ts")}`], ioOf(elsewhere).io)).toBe(0)
     const missing = ioOf(elsewhere)
     expect(run(["visualize", "--config", join(d, "no.config.ts")], missing.io)).toBe(2)
-    expect(missing.err()).toContain("--config の設定のファイルが無い")
+    expect(missing.err()).toContain("the --config file does not exist")
   })
 
   it("設定のファイルが無ければ、今までどおり、引数だけで動く", () => {
@@ -358,7 +358,7 @@ describe("引数との関係（SPEC 8.2 節）", () => {
     write(join(d, "a.ts"), scenesOf("A"))
     const none = ioOf(d)
     expect(run(["visualize"], none.io)).toBe(2)
-    expect(none.err()).toContain("Scenes のファイルが無い")
+    expect(none.err()).toContain("no scenes file given")
     expect(run(["visualize", join(d, "a.ts"), "--out", join(d, "out")], ioOf(d).io)).toBe(0)
     expect(readdirSync(join(d, "out")).sort()).toEqual(["README.md", "a.robustive.svg"])
   })
@@ -401,8 +401,8 @@ describe("見本のアプリ（examples/app）: 設定で流した結果と、�
     )
     expect(code).toBe(0)
     // 設定の subjects で足した主語は、一覧に無い警告にならない。引数で流すと、出る（SPEC 4.10 節）
-    expect(byConfig.err()).not.toContain("一覧に無い")
-    expect(byArgs.err().match(/が、一覧に無い/g)?.length).toBe(2)
+    expect(byConfig.err()).not.toContain("is not in the list")
+    expect(byArgs.err().match(/is not in the list/g)?.length).toBe(2)
     const a = filesOf(join(app, "diagrams"))
     expect(a.size).toBeGreaterThan(1)
     expect(a).toEqual(filesOf(out))
