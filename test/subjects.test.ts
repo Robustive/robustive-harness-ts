@@ -560,7 +560,7 @@ export default defineConfig({
     const c = cli(["check", "--config", config])
     expect(c.code).toBe(1)
     expect(goalWarnings(c.stderr)).toHaveLength(6)
-    expect(c.stdout).not.toContain("regressed  close")
+    expect(c.stdout).toContain("  ├─ close\n  │     [unchanged]\n")
     expect(
       c.stderr.split("\n").filter((l) => l.startsWith("誤り: ") || l.startsWith("直し方: "))
     ).toEqual([
@@ -663,7 +663,7 @@ export const behavior = {
 }
 `
   const SUMMARY = (r: number, d: number, g: number, u: number) =>
-    `resolved ${r}、deviated ${d}、regressed ${g}、unchanged ${u}\n`
+    `[resolved] ${r}, [deviated] ${d}, [regressed] ${g}, [unchanged] ${u}\n`
   const product = () => {
     const d = freshDir()
     write(join(d, "order.ts"), ORDER)
@@ -683,7 +683,7 @@ export const behavior = {
     const p = product()
     const r = cli(["check", ...p.args])
     expect(r.code).toBe(0)
-    expect(r.stdout).toBe(`unchanged  order\n${SUMMARY(0, 0, 0, 1)}`)
+    expect(r.stdout).toBe(`  └─ order\n        [unchanged]\n\n${SUMMARY(0, 0, 0, 1)}`)
     const svg = readFileSync(join(p.d, "diagrams", "order.robustive.svg"), "utf8")
     expect(svg).toContain(`"label":"No call site","error":true`)
     expect(svg).toContain(`"label":"(same screen)"`)
@@ -695,7 +695,7 @@ export const behavior = {
     const r1 = cli(["check", ...resolved.args])
     expect(r1.code).toBe(0)
     expect(r1.stdout).toContain(
-      "resolved   order\n  resolved   呼び出し箇所の無い操作: alternatives/userCancels\n"
+      "  └─ order\n        [resolved]: operation with no call site: alternatives/userCancels\n"
     )
 
     // 線は、定義の @next で足す（断るシーンには、処理が無いので、コードとの食い違いにはならない。SPEC 4.7 節）
@@ -709,7 +709,7 @@ export const behavior = {
     const r2 = cli(["check", ...deviated.args])
     expect(r2.code).toBe(0)
     expect(r2.stdout).toContain(
-      "deviated   order\n  deviated   線が増えた: outOfStock_backendRejects → frontendShowsDone\n"
+      "  └─ order\n        [deviated]: edge added: outOfStock_backendRejects → frontendShowsDone\n"
     )
 
     const regressed = product()
@@ -718,8 +718,9 @@ export const behavior = {
     expect(r3.code).toBe(1)
     expect(r3.stdout).toBe(
       [
-        "regressed  order",
-        "  regressed  呼び出し箇所の無い操作: basics/userClicksOrder",
+        "  └─ order",
+        "        [regressed]: operation with no call site: basics/userClicksOrder",
+        "",
         SUMMARY(0, 0, 1, 0)
       ].join("\n")
     )
@@ -737,7 +738,7 @@ export const mutation = { [G.frontendShowsDone]: () => navigateTo(Boundaries.don
     const r = cli(["check", ...p.args])
     expect(r.code).toBe(0)
     expect(r.stdout).toContain(
-      "  resolved   仮のバウンダリが、画面に置き換わった: (same screen)（goals/frontendShowsDone） → "
+      "[resolved]: placeholder boundary replaced by a screen: (same screen) (goals/frontendShowsDone) → "
     )
   })
 })
@@ -860,7 +861,7 @@ export class OrderScenario extends Scenario<OrderScenes, ResponseDirective> {}
     expect(archLines(u.stderr)).toEqual([warn])
     const c = cli(["check", "--config", config])
     expect(c.code).toBe(1)
-    expect(c.stdout).toContain("unchanged  order")
+    expect(c.stdout).toContain("  └─ order\n        [unchanged]\n")
     expect(archLines(c.stderr)).toEqual([warn, ...TAIL])
   })
 

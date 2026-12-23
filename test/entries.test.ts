@@ -337,7 +337,7 @@ export type RestockScenes = typeof RestockScenes
     expect(run(["check", ...args], io)).toBe(0)
     const stdout: string[] = []
     expect(run(["check", scenes, "--out", out], { ...io, stdout: (t) => stdout.push(t) })).toBe(0)
-    expect(stdout.join("")).toContain("deviated   restock\n")
-    expect(stdout.join("")).toContain("  deviated   記号が減った: バウンダリ Timer\n")
+    expect(stdout.join("")).toContain("restock\n        [deviated]: ")
+    expect(stdout.join("")).toContain("[deviated]: symbol removed: boundary Timer\n")
   })
 })

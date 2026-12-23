@@ -3,7 +3,8 @@ import { environmentHeading, formatVisualize } from "../src/core/index.js"
 
 // visualize の言う文と、environment の見出し（visualize-update-check.md の 1.1、config-file.md の environment の節）
 
-const NOTICE = "[INFO]: 図がもうあるシナリオは、作り直していない（作り直すのは、robustive update）"
+const NOTICE =
+  '[INFO]: Scenarios that already have diagrams were left as they are (run "robustive update" to regenerate them)'
 
 describe("formatVisualize", () => {
   it("ドメインごとの木。ドメインもユースケースも名前の順。分かれた図は、図の数だけ並び、数はファイルの数", () => {
@@ -43,7 +44,7 @@ describe("formatVisualize", () => {
         "  └─ send",
         "        [gen]: d/messaging/send.robustive.svg",
         "",
-        "[gen] 1、[exists] 3",
+        "[gen] 1, [exists] 3",
         NOTICE,
         ""
       ].join("\n")
@@ -63,14 +64,14 @@ describe("formatVisualize", () => {
         "  └─ order",
         "        [gen]: d/order.robustive.svg",
         "",
-        "[gen] 2、[exists] 0",
+        "[gen] 2, [exists] 0",
         ""
       ].join("\n")
     )
   })
 
   it("シナリオが無ければ、数の行だけ", () => {
-    expect(formatVisualize([])).toBe("[gen] 0、[exists] 0\n")
+    expect(formatVisualize([])).toBe("[gen] 0, [exists] 0\n")
   })
 
   it("色: scaffold と同じ色のラベルと、道のリンク", () => {
@@ -81,8 +82,8 @@ describe("formatVisualize", () => {
     expect(text).toContain(
       "\u001b[90m[exists]\u001b[0m: \u001b]8;;file:///x/d/u.robustive.svg\u001b\\d/u.robustive.svg\u001b]8;;\u001b\\"
     )
-    expect(text).toContain("\u001b[32m[gen]\u001b[0m 0、\u001b[90m[exists]\u001b[0m 1\n")
-    expect(text).toContain("\u001b[90m[INFO]\u001b[0m: 図がもうある")
+    expect(text).toContain("\u001b[32m[gen]\u001b[0m 0, \u001b[90m[exists]\u001b[0m 1\n")
+    expect(text).toContain("\u001b[90m[INFO]\u001b[0m: Scenarios that already have diagrams")
   })
 })
 

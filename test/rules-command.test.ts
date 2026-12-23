@@ -277,7 +277,7 @@ describe("check も、規約の写しを見る（SPEC 8.3 節）", () => {
     const next: RulesSource = { ...SOURCE, version: "10.0.0" }
     const r = runIn(d, ["check"], next)
     expect(r.code).toBe(1)
-    expect(r.stdout).toContain("unchanged  order")
+    expect(r.stdout).toContain("[unchanged]")
     expect(r.stderr).toContain("規約の写しが、今の規約の文と違う")
     // Scenes のファイルを渡して絞ったときも、見る
     expect(runIn(d, ["check", join(d, "src/order.ts")], next).code).toBe(1)

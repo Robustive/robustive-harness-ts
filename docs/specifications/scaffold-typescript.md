@@ -1,6 +1,6 @@
 # `scaffold`（TypeScript の雛形）の細かい所
 
-最終更新: 2026-12-19（behavior の雛形に、権限で断られたときの行き先を、注釈で書いておく（1 節））
+最終更新: 2026-12-23（数の行の区切りを `, ` にし、`check` の印の行を英語にした（5 節、7 節））
 
 正は [`docs/SPEC.md`](../SPEC.md) の 1.2 節と 8.6 節。ここは、雛形の文の形、言う文、場合分け。文の形は、案（prototype-boilerplate の作りで、型の検査と lint が通ることを、手元で確かめて、固める）。
 
@@ -229,7 +229,7 @@ authentication
         [gen]: src/implementation/shared/behaviors/authentication/signOut.behavior.ts
         [gen]: src/implementation/frontend-shared/choreographies/authentication/signOut.choreography.ts
 
-[gen] 4、[exists] 3、[missing] 1
+[gen] 4, [exists] 3, [missing] 1
 
 [INFO]: You may reformat the generated code with your project's formatter (e.g. Prettier). This is optional.
 ```
@@ -248,7 +248,7 @@ authentication
 
 - **もうあるファイルも、全部出す**（ユーザーの決定）。
 - **ファイルの道は、端末のハイパーリンクにする**（ユーザーの決定。OSC 8）: 見える文字は、流したフォルダから見た道。押した先は、`file://` の絶対の道（道の文字は、URL の形に直す）。付けるのは、色と同じく、標準出力が端末で、`NO_COLOR` が無いときだけ。そうでないとき（ファイルに流す、パイプ、試験）は、ただの文字。対応しない端末では、文字がそのまま読める。リンクにするのは、ラベルのあとのファイルの道（Java の側も）。
-- 数の行は `[gen] <作った数>、[exists] <もうあった数>、[missing] <足りないガワの数>`（ユーザーの決定。3 つのラベルに、上の表の色を付ける）。
+- 数の行は `[gen] <作った数>, [exists] <もうあった数>, [missing] <足りないガワの数>`（ユーザーの決定。3 つのラベルに、上の表の色を付ける）。
 - **整形の案内**（ユーザーの決定。2026-12-17。英語で、任意だと言う）: 雛形（TypeScript のファイルか、Java の骨組み）を 1 つでも作ったときだけ、**出力のいちばん終わり**に、空行を 1 つ置いて、`[INFO]: You may reformat the generated code with your project's formatter (e.g. Prettier). This is optional.`。バックエンドが Java のときは、Java の側の数の行のあとに出し、次の行を続ける（`[INFO]: ` のあとの位置に揃える。案）: `Do not reformat files under the generated folders or contract/scenes.json: \`robustive check\` compares them byte for byte.`（生成物と中立の形は、`check` が 1 バイトずつ比べるので）。`STEP1:`、`STEP2:` は、やめた。
 - 標準エラーの行（誤り、警告）は、変えない。
 
@@ -287,8 +287,8 @@ authentication
 
 - `source` のファイルの中の、`throw new Error("NotImplementedYet: <d>.<u>.<コース>.<シーン>")`（引数は、文字のリテラル 1 つ。テンプレートの文字で、埋め込みの無いものも読む）。
 - `<d>.<u>` が定義にあり、そのコースに、その `<シーン>` があるものだけを数える。前の形（`<d>.<u>/<シーン>`）は、読まない（まだ配っていないので）。どの関数の中にあるかは、見ない（案。ガワを写した先でも、名前が合えば数える）。
-- 出し方: ユースケースの行の下に、`まだ書いていない: <コース>/<シーン>（<ファイル>）`（コースは、印の文字から取る）。まとめの行に、数を足す。`--strict` で、1 つでもあれば 1。
-- Java の入口の印（`<d>.<u>.endpoints.<コース>.<シーン>`。[scaffold-java.md](scaffold-java.md) の 5 節）も、同じ読み方で数え、`まだ書いていない: <コース>/<シーン> の入口（<ファイル>）` と言う。並びは、シーンの定義の順、（同じシーンなら）入口が先、ファイル、行。
+- 出し方: ユースケースの下に、`[pending]: <コース>/<シーン> (<ファイル>)`（コースは、印の文字から取る。[check.md](check.md) の 6 節）。数の行に、`, [pending] <数>` を足す。`--strict` で、1 つでもあれば 1。
+- Java の入口の印（`<d>.<u>.endpoints.<コース>.<シーン>`。[scaffold-java.md](scaffold-java.md) の 5 節）も、同じ読み方で数え、`[pending]: entry of <コース>/<シーン> (<ファイル>)` と言う。並びは、シーンの定義の順、（同じシーンなら）入口が先、ファイル、行。
 
 ## 8. 分かっている限り
 

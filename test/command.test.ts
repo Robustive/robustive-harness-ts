@@ -244,7 +244,9 @@ export class SaveScenario extends Scenario<SaveScenes, ResponseDirective> {}
     expect(count(c.err(), line)).toBe(1)
     expect(c.err()).toContain(`誤り: 定義に、同じ名前のシーン（1）がある（上の警告）\n${FIX}`)
     expect(c.err()).not.toContain("誤り: 定義の @next の誤り")
-    expect(c.out()).toBe("unchanged  save\nresolved 0、deviated 0、regressed 0、unchanged 1\n")
+    expect(c.out()).toBe(
+      "  └─ save\n        [unchanged]\n\n[resolved] 0, [deviated] 0, [regressed] 0, [unchanged] 1\n"
+    )
   })
 
   it("3 つのコースにあれば、あとの 2 つのそれぞれで、basics にもある、と言う（シーンの順。@next の誤りと並ぶ）", () => {
@@ -373,7 +375,9 @@ export class HelloScenario extends Scenario<HelloScenes, ResponseDirective> {}
     expect(run(["check", ...args], c.io)).toBe(1)
     expectOnce(c.err(), [...errorsOf(scenes), FAILED], "check")
     // 違いの種類と数の行は、変えない（この誤りを、regressed に数えない）
-    expect(c.out()).toBe("unchanged  hello\nresolved 0、deviated 0、regressed 0、unchanged 1\n")
+    expect(c.out()).toBe(
+      "  └─ hello\n        [unchanged]\n\n[resolved] 0, [deviated] 0, [regressed] 0, [unchanged] 1\n"
+    )
 
     const strict = ioOf()
     expect(run(["check", ...args, "--strict"], strict.io)).toBe(1)

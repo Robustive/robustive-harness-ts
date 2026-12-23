@@ -289,7 +289,7 @@ describe("environment ごとに、図を作る（SPEC 8.2.1 節）", () => {
         "  └─ send",
         `        [gen]: ${created("web", "messaging", "send")}`,
         "",
-        "[gen] 2、[exists] 0",
+        "[gen] 2, [exists] 0",
         `作った: ${join(d, "web", "account", "README.md")}`,
         `作った: ${join(d, "web", "messaging", "README.md")}`,
         `作った: ${join(d, "web", "README.md")}`,
@@ -302,7 +302,7 @@ describe("environment ごとに、図を作る（SPEC 8.2.1 節）", () => {
         "  └─ signIn",
         `        [gen]: ${created("mobile", "account", "signIn")}`,
         "",
-        "[gen] 2、[exists] 0",
+        "[gen] 2, [exists] 0",
         `作った: ${join(d, "mobile", "account", "README.md")}`,
         `作った: ${join(d, "mobile", "README.md")}`,
         `作った: ${join(d, "README.md")}`,
@@ -314,7 +314,7 @@ describe("environment ごとに、図を作る（SPEC 8.2.1 節）", () => {
     const second = ioOf(app)
     expect(run(["visualize"], second.io)).toBe(0)
     const notice =
-      "[INFO]: 図がもうあるシナリオは、作り直していない（作り直すのは、robustive update）"
+      '[INFO]: Scenarios that already have diagrams were left as they are (run "robustive update" to regenerate them)'
     expect(second.out()).toBe(
       [
         "# environment: web",
@@ -327,7 +327,7 @@ describe("environment ごとに、図を作る（SPEC 8.2.1 節）", () => {
         "  └─ send",
         `        [exists]: ${created("web", "messaging", "send")}`,
         "",
-        "[gen] 0、[exists] 2",
+        "[gen] 0, [exists] 2",
         notice,
         "",
         "# environment: mobile",
@@ -338,7 +338,7 @@ describe("environment ごとに、図を作る（SPEC 8.2.1 節）", () => {
         "  └─ signIn",
         `        [exists]: ${created("mobile", "account", "signIn")}`,
         "",
-        "[gen] 0、[exists] 2",
+        "[gen] 0, [exists] 2",
         notice,
         ""
       ].join("\n")
@@ -454,16 +454,41 @@ describe("check と update（SPEC 8.2.1 節）", () => {
     const r = ioOf(app)
     expect(run(["check"], r.io)).toBe(1)
     const out = r.out()
-    expect(out.startsWith("# environment: web\n\nregressed  signIn\n")).toBe(true)
-    expect(out).toMatch(
-      /\n\n# environment: mobile\n\nunchanged {2}googleOnMobile\nunchanged {2}signIn\n/
+    // environment ごとに、ドメインごとの木と、数の行を 1 度
+    expect(out).toBe(
+      [
+        "# environment: web",
+        "",
+        "account",
+        "  └─ signIn",
+        "        [regressed]: operation with no call site: basics/ユーザは押す",
+        "",
+        "messaging",
+        "  └─ send",
+        "        [unchanged]",
+        "",
+        "[resolved] 0, [deviated] 0, [regressed] 1, [unchanged] 1",
+        "",
+        "# environment: mobile",
+        "",
+        "account",
+        "  ├─ googleOnMobile",
+        "  │     [unchanged]",
+        "  └─ signIn",
+        "        [unchanged]",
+        "",
+        "[resolved] 0, [deviated] 0, [regressed] 0, [unchanged] 2",
+        ""
+      ].join("\n")
     )
     // mobile だけなら、0
     expect(run(["check", "--env", "mobile"], ioOf(app).io)).toBe(0)
     // update は、regressed の web の signIn を書き換えず 1。mobile は流す
     const u = ioOf(app)
     expect(run(["update"], u.io)).toBe(1)
-    expect(u.out().startsWith("# environment: web\n\n")).toBe(true)
+    expect(
+      u.out().startsWith("# environment: web\n\naccount\n  └─ signIn\n        [regressed]: ")
+    ).toBe(true)
     expect(u.out()).toContain("\n\n# environment: mobile\n\n")
     expect(u.err()).toContain("regressed のシナリオは、書き換えなかった: signIn")
     // 元に戻すと 0
@@ -504,7 +529,9 @@ describe("check と update（SPEC 8.2.1 節）", () => {
     )
     const r = ioOf(app)
     expect(run(["check"], r.io)).toBe(0)
-    expect(r.out()).toContain("deviated   googleOnMobile")
+    expect(r.out()).toContain(
+      "account\n  ├─ googleOnMobile\n  │     [deviated]: diagram remains for a use case with no definition: googleOnMobile.robustive.svg\n"
+    )
     expect(run(["update"], ioOf(app).io)).toBe(0)
     expect(existsSync(stray)).toBe(true)
   })

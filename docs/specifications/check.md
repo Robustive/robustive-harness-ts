@@ -1,6 +1,6 @@
 # `check` の比べ方と出し方の細かい所
 
-最終更新: 2026-12-22（だれも始められないシーンのうち、呼び出す所も無いものを、警告にとどめた（SPEC 4.12.1 節））
+最終更新: 2026-12-23（比べの文を、ドメインごとの木と英語の文にした（SPEC 8 節、8.4 節））
 
 正は [SPEC](../SPEC.md) の 8.4 節（細かい所は、案）と 1.3 節。ここは、その手順と場合分けの詳しい説明。食い違ったら SPEC が正。根拠は [decisions/025](../decisions/025-check-compares-with-baseline.md)。
 
@@ -19,23 +19,53 @@
 
 ## 3. 出し方（標準出力）
 
-- ユースケースごとに 1 行（ラベルと、ユースケースの名前）。ラベルは、そのユースケースの違いのうち、いちばん重いもの: `regressed` > `deviated` > `resolved` > `unchanged`。
-- その下に、字下げして、違いを 1 つ 1 行（ラベルと、何が、どう変わったか）。
-- 終わりに、数のまとめを 1 行。
-- `resolved` か `deviated` があれば、直し方（「図を作り直すには、`robustive update` を、同じ引数で流す」）を 1 行。
-- 並びは、ユースケースの名前の順、違いの種類と id の順（D-5）。
+形は、`scaffold` と同じ（木、罫線、字下げ、空行、ラベル、色。[scaffold-typescript.md](scaffold-typescript.md) の 5 節）。文は、英語（SPEC の 8 節）。定義とコードから来る名前（ユースケース、シーン、記号の名前、id）は、書いたとおりに出す。
+
+- **木**: ドメイン（設定の `usecases` のフォルダの直下のフォルダ）ごとに、ユースケースを並べる。ドメインも、ドメインの中のユースケースも、名前の順。ドメインとドメインの間に、空行を 1 つ。全部の組（ドメイン）を比べてから、1 つの木で言う。
+- **ユースケースの下の行**: 違いを 1 つ 1 行（`[<ラベル>]: <文>`。何が、どう変わったか）。違いの無いユースケースは、`[unchanged]` の 1 行（`:` も文も無い）。
+- ユースケースのラベル（その違いのうち、いちばん重いもの: `regressed` > `deviated` > `resolved` > `unchanged`）は、行には出さず、数に使う。
+- **数の行**: 木のあとに空行を 1 つ置いて、`[resolved] <数>, [deviated] <数>, [regressed] <数>, [unchanged] <数>`（ユースケースの数）を 1 度だけ。ドメインごとには、出さない。environment のある設定では、environment ごとに 1 度（見出し `# environment: <名前>` の下に、木と数の行）。ユースケースが 1 つも無ければ、数の行だけ。
+- `resolved` か `deviated` があれば、数の行のすぐ下に、直し方を 1 行: `[INFO]: Run "robustive update" with the same arguments to regenerate the diagrams`。
+- **ドメインの無い流し方**（設定のファイルが無く、引数で渡す。設定の `usecases` が、ファイルの並びか、直下に定義のあるフォルダ）は、木の 1 段め（ドメインの行）を省く。
+- 定義の無くなったユースケースの図（ドメインは、定義からは分からない）は、その図のあるフォルダの組のドメインに入れる。
+- 並びは、ドメインの名前の順、ユースケースの名前の順、違いの種類と id の順（D-5）。
 
 ```
-unchanged  signIn
-deviated   placeOrder
-  resolved   呼び出し箇所の無い操作: alternatives/ユーザは注文を取り消す
-  deviated   線が増えた: システムは在庫を確かめる → 在庫が無い場合_システムは入荷を待つ
-regressed  restock
-  regressed  読めなかった式: goals/システムは在庫を表示する — src/behaviors/stock.ts（処理の表が無い）
-resolved 1、deviated 1、regressed 1、unchanged 1
+account
+  ├─ signIn
+  │     [unchanged]
+  └─ viewPublicProfile
+        [deviated]: no diagram yet
+
+shop
+  ├─ placeOrder
+  │     [resolved]: operation with no call site: alternatives/ユーザは注文を取り消す
+  │     [deviated]: edge added: システムは在庫を確かめる → 在庫が無い場合_システムは入荷を待つ
+  └─ restock
+        [regressed]: unread scene expression: goals/システムは在庫を表示する — src/behaviors/stock.ts（処理の表が無い）
+
+[resolved] 0, [deviated] 2, [regressed] 1, [unchanged] 1
+[INFO]: Run "robustive update" with the same arguments to regenerate the diagrams
 ```
 
-- 色は、ラベルの文字だけに付ける（`resolved` 緑、`deviated` 黄、`regressed` 赤、`unchanged` 水色）。標準出力が端末のときだけ（パイプやファイルへは、付けない。`NO_COLOR` があれば、付けない）。
+違いの文:
+
+| 文 | ラベル | 当たるもの |
+| --- | --- | --- |
+| `no diagram yet` | `deviated` | 定義はあるのに、基準の図が無い |
+| `diagram remains for a use case with no definition: <ファイル>, …` | `deviated` | 定義の無くなったユースケースの図が、残っている |
+| `operation with no call site: <コース>/<シーン>` | `regressed`／`resolved` | 呼び出し箇所の無い操作（赤）が、出た／消えた |
+| `scene with no incoming edge: <コース>/<シーン>` | `regressed`／`resolved` | 入る線の無いシーン（赤）が、出た／消えた |
+| `unread scene expression: <目次の文>` | `regressed`／`resolved` | 読めなかった式が、出た／消えた（2 節）。`:` のあとは、目次の文（照らす鍵なので、訳さない。道だけを、流したフォルダから見た道にする。7 節） |
+| `placeholder boundary replaced by a screen: <仮のバウンダリ> (<コース>/<シーン>) → <画面>` | `resolved` | 仮のバウンダリ（「（元の画面）」）が、名前のあるバウンダリに置き換わった |
+| `screen replaced by a placeholder boundary: <画面> → <仮のバウンダリ> (<コース>/<シーン>)` | `deviated` | その逆 |
+| `symbol added: <種類> <名前>`、`symbol removed: <種類> <名前>` | `deviated` | 記号が増えた・減った（種類は `actor`、`boundary`、`control`、`entity`。コントロールの名前は `<コース>/<シーン>`） |
+| `renamed: <種類> <前の名前> → <今の名前>` | `deviated` | 記号の名前が変わった |
+| `edge added: <元> → <先>`、`edge removed: <元> → <先>` | `deviated` | 線が増えた・減った（コントロールの端は、シーンの鍵） |
+| `edge changed: <元> → <先> (<何が>; …)` | `deviated` | 線の文字が変わった（`label: <前> → <今>`。文字が無ければ `none`。複数は ` / ` でつなぐ）、基本コースの線になった（`now on the basic course`）・でなくなった（`no longer on the basic course`） |
+| `entity edge added: <コントロール> → <エンティティ>`、`entity edge removed: …` | `deviated` | エンティティの組が増えた・減った |
+
+- 色は、ラベルの文字（角括弧を含む）だけに付ける（`resolved` 緑、`deviated` 黄、`regressed` 赤、`unchanged` 水色。`[pending]` には付けない）。標準出力が端末のときだけ（パイプやファイルへは、付けない。`NO_COLOR` があれば、付けない）。
 - 赤の一覧（SPEC の 5.2 節）と、読めなかった式の一覧（行の番号つき）、図の見た目の警告は、標準エラーに出す。赤の一覧は、終わりの符号を変えない（基準に無い赤を `regressed` として落とすのは、標準出力の、基準との違いのほう）。
 
 ## 4. 終わりの符号
@@ -64,31 +94,35 @@ SPEC の 8.4 節と、[scaffold-typescript.md](scaffold-typescript.md) の 7 節
 
 - 探すのは、`--source`（設定の `source`）から集めたファイル（図の読み手と同じ。試験のファイルは読まない）の中の、`throw new Error("NotImplementedYet: <d>.<u>.<コース>.<シーン>")`（コースは `basics`／`alternatives`／`goals`）。`Error` の引数は、文字のリテラル 1 つ（埋め込みの無いテンプレートの文字も読む）。`throw` でないもの、引数が 2 つ以上のもの、埋め込みのあるものは、数えない。
 - 数えるのは、`<d>.<u>` が流したユースケースの定義にあり、そのコースに、その `<シーン>` があるものだけ。前の形（`<d>.<u>/<シーン>`）は、読まない（まだ配っていないので。案）。ドメイン `<d>` は、定義のファイルのあるフォルダの名前（設定の `usecases` がフォルダなら、ドメインのフォルダ）。どの関数の中にあるかは、見ない。
-- 出し方（標準出力）: ユースケースの行の下に、違いの行のあとに、字下げして `まだ書いていない: <コース>/<シーン>（<ファイル>）`。コースは、印の文字から取る。Java の入口の印（8 節）は `まだ書いていない: <コース>/<シーン> の入口（<ファイル>）`。ファイルは、流したフォルダから見た道。並びは、シーンの定義の順、（同じシーンなら）入口が先、ファイル、行の順。まとめの行の終わりに `、まだ書いていない <数>`（印の数）。
+- 出し方（標準出力）: ユースケースの下の、違いの行（か `[unchanged]`）のあとに、`[pending]: <コース>/<シーン> (<ファイル>)`。コースは、印の文字から取る。Java の入口の印（8 節）は `[pending]: entry of <コース>/<シーン> (<ファイル>)`。ファイルは、流したフォルダから見た道。並びは、シーンの定義の順、（同じシーンなら）入口が先、ファイル、行の順。数の行の終わりに `, [pending] <数>`（印の数）。
 - ラベル（`resolved` など）と、終わりの符号は、変えない。`--strict` のときだけ、1 つでもあれば 1（`誤り: --strict: まだ書いていない印（NotImplementedYet）が残っている（<数>）` と、直し方の 1 行。図の直し方の行は、図か目次の違いもあるときだけ）。
 - 印が 1 つも無ければ、出力は、印を数えなかったときと 1 バイトも違わない。`update` と `visualize` は、印を数えない（出力は変わらない）。
 
 ```
-unchanged  order
-  まだ書いていない: basics/ユーザは押す（src/implementation/shared/behaviors/shop/order.behavior.ts）
-  まだ書いていない: goals/システムは出す（src/implementation/frontend-shared/choreographies/shop/order.choreography.ts）
-resolved 0、deviated 0、regressed 0、unchanged 1、まだ書いていない 2
+shop
+  └─ order
+        [unchanged]
+        [pending]: basics/ユーザは押す (src/implementation/shared/behaviors/shop/order.behavior.ts)
+        [pending]: goals/システムは出す (src/implementation/frontend-shared/choreographies/shop/order.choreography.ts)
+
+[resolved] 0, [deviated] 0, [regressed] 0, [unchanged] 1, [pending] 2
 ```
 
 ## 7. 作りで決めた細かい所（案）
 
-- まとめの行の数は、ユースケースの数（いちばん重いラベルで数える。違いの行の数ではない）。
+- 数の行の数は、ユースケースの数（いちばん重いラベルで数える。違いの行の数ではない）。
 - 違いの行は、`regressed`、`resolved`、`deviated` の順。
 - 赤だった所に画面が付いたときは、`resolved` の 1 行だけを言う（線の入れ替わりは、そこに含める。新しい赤も、同じ）。
 - 目次の警告のファイルの道は、目次のフォルダから見た相対の道（`../../src/…`。流したフォルダや機械によらず、同じ文になる）。比べるときの鍵も、この道。
 - **端末に出す違いの行のファイルの道は、流したフォルダから見た道**（`src/…`。ユーザーの決定。2026-12-17。目次の道のままでは、流したフォルダからたどれず、同じ出力の終わりの一覧（流したフォルダから見た道）と、形が 2 通りになっていた）。変えるのは、出す文字だけ。比べる中身と、終わりの符号は、変わらない。
 - `check` は、ファイルを書き換えない。訊きもしない（作り直すのは `update`）。
+- 順: 全部の組の読み（と、読めない図のファイル、重なりの誤り。標準エラー）のあとに、木、数の行、直し方の 1 行（標準出力）。そのあとに、組ごとに、目次の違いの知らせ、赤の一覧、読めなかった式の一覧（標準エラー）。
 
 ## 8. バックエンドが Java のとき
 
 SPEC の 8.7 節。細かい所は [scaffold-java.md](scaffold-java.md) の 5 節。設定の `code.backend` が `"java"` なら:
 
 - 図の比べ（1 節から 5 節）は、今までどおり。そのあと（規約の写しを見たあと）に、中立の形と、Java の道具が持つ層を、今の定義から作り直したものと比べる。違えば、どこが違うかを標準エラーに言って、1（`--strict` でなくても。規約の写しの古さと同じ強さ）。無い骨組み、余りの骨組み、生成物と同じ名前の手書きのファイルも、言って 1。全部が合っていれば、標準出力に `合っている: <中立の形> と、Java の道具が持つ層と骨組み`。
-- Java の手で書く層（`code.java.implementationMain`）の `throw new NotImplementedYet("<d>.<u>.<コース>.<シーン>")` と、入口の `throw new NotImplementedYet("<d>.<u>.endpoints.<コース>.<シーン>")` を数え、TypeScript の印（6 節）と同じ一覧に入れる（ユースケースの行の下の `まだ書いていない:` の行と、まとめの行の数。落とすのは `--strict` だけ）。ファイルの道は、流したフォルダから見たもの。
+- Java の手で書く層（`code.java.implementationMain`）の `throw new NotImplementedYet("<d>.<u>.<コース>.<シーン>")` と、入口の `throw new NotImplementedYet("<d>.<u>.endpoints.<コース>.<シーン>")` を数え、TypeScript の印（6 節）と同じ一覧に入れる（ユースケースの下の `[pending]:` の行と、数の行の数。落とすのは `--strict` だけ）。ファイルの道は、流したフォルダから見たもの。
 - Scenes のファイルを渡して絞ったときも、中立の形と Java は、全部を見る。印は、流したユースケースの分だけを数える。
 - `code.backend` が `"typescript"` なら、出力は、今までと 1 バイトも違わない。

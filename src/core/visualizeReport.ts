@@ -18,11 +18,11 @@ export interface VisualizeUsecaseReport {
 
 /** 図がもうあるシナリオを飛ばしたときの、案内の文 */
 export const VISUALIZE_EXISTS_NOTICE =
-  "図がもうあるシナリオは、作り直していない（作り直すのは、robustive update）"
+  'Scenarios that already have diagrams were left as they are (run "robustive update" to regenerate them)'
 
 /**
  * `visualize` の言う文（visualize-update-check.md の 1.1）: ドメインごとの木（その下に、図のファイルごとの
- * `[gen]: <道>` か `[exists]: <道>`）、空行、数の行（`[gen] <数>、[exists] <数>`。ファイルの数）。`[exists]` が 1 つでも
+ * `[gen]: <道>` か `[exists]: <道>`）、空行、数の行（`[gen] <数>, [exists] <数>`。ファイルの数）。`[exists]` が 1 つでも
  * あれば、その下に 1 度だけ `[INFO]: …`。シナリオが 1 つも無ければ、数の行から
  */
 export function formatVisualize(
@@ -41,7 +41,7 @@ export function formatVisualize(
   const exists = count("exists")
   const lines = [
     ...(tree.length > 0 ? [...tree, ""] : []),
-    `${scaffoldLabel("gen", style)} ${count("gen")}、${scaffoldLabel("exists", style)} ${exists}`
+    `${scaffoldLabel("gen", style)} ${count("gen")}, ${scaffoldLabel("exists", style)} ${exists}`
   ]
   if (exists > 0) lines.push(`${scaffoldLabel("INFO", style)}: ${VISUALIZE_EXISTS_NOTICE}`)
   return `${lines.join("\n")}\n`

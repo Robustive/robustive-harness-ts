@@ -584,7 +584,7 @@ export function formatScaffold(
     )
   }
   lines.push(
-    `${scaffoldLabel("gen", style)} ${counts.created}、${scaffoldLabel("exists", style)} ${counts.existing}、${scaffoldLabel("missing", style)} ${counts.missing}`
+    `${scaffoldLabel("gen", style)} ${counts.created}, ${scaffoldLabel("exists", style)} ${counts.existing}, ${scaffoldLabel("missing", style)} ${counts.missing}`
   )
   return `${lines.join("\n")}\n`
 }
@@ -697,7 +697,7 @@ export function formatJavaBackend(
   // 足りない実装があるときだけ、数の行に足す（無ければ、前の形のまま）
   const missing = files.reduce((n, f) => n + (f.missing?.length ?? 0), 0)
   blocks.push([
-    `${scaffoldLabel("gen", style)} ${count("gen")}、${scaffoldLabel("exists", style)} ${count("exists")}、${scaffoldLabel("delete", style)} ${deleted.length}、${scaffoldLabel("scaffold", style)} ${count("scaffold")}${missing > 0 ? `、${scaffoldLabel("missing", style)} ${missing}` : ""}`
+    `${scaffoldLabel("gen", style)} ${count("gen")}, ${scaffoldLabel("exists", style)} ${count("exists")}, ${scaffoldLabel("delete", style)} ${deleted.length}, ${scaffoldLabel("scaffold", style)} ${count("scaffold")}${missing > 0 ? `, ${scaffoldLabel("missing", style)} ${missing}` : ""}`
   ])
   return blocks.flatMap((b, i) => (i === 0 ? b : ["", ...b]))
 }
@@ -843,12 +843,15 @@ export function pendingMarks(
     }))
 }
 
-/** check の、ユースケースの行の下に出す文（ユースケースの名前ごと。並びは pendingMarks の順） */
+/**
+ * check の、ユースケースの下に出す「まだ書いていない」の印の文（ユースケースの名前ごと。並びは pendingMarks の順）。
+ * `[pending]: ` のあとの部分（formatComparison が、ラベルを付ける）。入口の印は `entry of <コース>/<シーン>`
+ */
 export function pendingLines(marks: readonly PendingMark[]): Map<string, string[]> {
   const out = new Map<string, string[]>()
   for (const m of marks) {
     const list = out.get(m.usecase) ?? []
-    list.push(`まだ書いていない: ${m.course}/${m.scene}${m.entry ? " の入口" : ""}（${m.file}）`)
+    list.push(`${m.entry ? "entry of " : ""}${m.course}/${m.scene} (${m.file})`)
     out.set(m.usecase, list)
   }
   return out

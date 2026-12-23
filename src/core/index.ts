@@ -121,7 +121,9 @@ export {
   formatComparison,
   paintLabel,
   DIFF_WEIGHT,
+  UPDATE_HINT,
   type BaselineInput,
+  type ComparisonReport,
   type DiffLabel,
   type Difference,
   type UsecaseComparison

@@ -1,12 +1,14 @@
 import type { DiagramData } from "./data.js"
 import { isSameScreenLabel, isUncalledLabel, UNCALLED } from "./diagram.js"
 import { compareStrings, copyBaseOf, type NodeKind } from "./model.js"
+import { treeLines } from "./scaffold.js"
 
 /**
  * 基準（コミットされた図と目次）と、今の定義とコードから作った図の中身を、ユースケースごとに比べ、違いを種類に分ける
  * （SPEC 1.5 節、8.4 節）。文の処理だけ（ファイルも、端末も読まない）。
  * 比べるのは、図の中身（記号、線、エンティティの組。データの行）と、赤と、警告（読めなかった式）。位置と絵の文は、比べない。
- * 分けた図のファイル（SPEC 5.1 節）は、ユースケースの分を合わせてから比べる（分け方の違いそのものは、違いにしない）
+ * 分けた図のファイル（SPEC 5.1 節）は、ユースケースの分を合わせてから比べる（分け方の違いそのものは、違いにしない）。
+ * 違いの文は、英語（SPEC 8 節。コンソールに出す文）。定義とコードから来る名前は、そのまま
  */
 
 /** 違いの種類（SPEC 1.5 節の表） */
@@ -125,8 +127,8 @@ function contentOf(list: readonly DiagramData[]): Content {
 type RedKind = "uncalled" | "unreached"
 
 const RED_HEADING: Readonly<Record<RedKind, string>> = {
-  uncalled: "呼び出し箇所の無い操作",
-  unreached: "入る線の無いシーン"
+  uncalled: "operation with no call site",
+  unreached: "scene with no incoming edge"
 }
 
 const UNCALLED_PREFIX = `boundary:${UNCALLED}@`
@@ -152,17 +154,17 @@ const isProvisional = (node: NodeInfo): boolean =>
   node.kind === "boundary" && (isUncalledLabel(node.label) || isSameScreenLabel(node.label))
 
 const KIND_NAME: Readonly<Record<string, string>> = {
-  actor: "アクター",
-  boundary: "バウンダリ",
-  control: "コントロール",
-  entity: "エンティティ"
+  actor: "actor",
+  boundary: "boundary",
+  control: "control",
+  entity: "entity"
 }
 
 /** 記号の、線の端としての名前（コントロールは、シーンの鍵。ほかは、記号の名前。仮のバウンダリには、シーンを添える） */
 function endName(id: string, node: NodeInfo | undefined): string {
   if (node === undefined) return id
   if (node.kind === "control") return id.slice(id.indexOf("/") + 1)
-  return isProvisional(node) ? `${node.label}（${provisionalScene(id)}）` : node.label
+  return isProvisional(node) ? `${node.label} (${provisionalScene(id)})` : node.label
 }
 
 /** 記号の、1 つの記号としての名前（コントロールは、`<コース>/<シーンの鍵>`） */
@@ -262,13 +264,13 @@ function contentLines(base: Content, cur: Content): Line[] {
               label: "resolved",
               kind: 2,
               id: p,
-              text: `仮のバウンダリが、画面に置き換わった: ${endName(p, pNode)} → ${nNode.label}`
+              text: `placeholder boundary replaced by a screen: ${endName(p, pNode)} → ${nNode.label}`
             }
           : {
               label: "deviated",
               kind: 2,
               id: p,
-              text: `画面が、仮のバウンダリに置き換わった: ${nNode.label} → ${endName(p, pNode)}`
+              text: `screen replaced by a placeholder boundary: ${nNode.label} → ${endName(p, pNode)}`
             }
       )
     }
@@ -320,15 +322,15 @@ function contentLines(base: Content, cur: Content): Line[] {
     const b = base.nodes.get(id)
     const c = cur.nodes.get(id)
     if (b === undefined && c !== undefined) {
-      lines.push({ label: "deviated", kind: 3, id, text: `記号が増えた: ${nodeName(id, c)}` })
+      lines.push({ label: "deviated", kind: 3, id, text: `symbol added: ${nodeName(id, c)}` })
     } else if (c === undefined && b !== undefined) {
-      lines.push({ label: "deviated", kind: 3, id, text: `記号が減った: ${nodeName(id, b)}` })
+      lines.push({ label: "deviated", kind: 3, id, text: `symbol removed: ${nodeName(id, b)}` })
     } else if (b !== undefined && c !== undefined && b.label !== c.label) {
       lines.push({
         label: "deviated",
         kind: 3,
         id,
-        text: `名前が変わった: ${KIND_NAME[c.kind] ?? c.kind} ${b.label} → ${c.label}`
+        text: `renamed: ${KIND_NAME[c.kind] ?? c.kind} ${b.label} → ${c.label}`
       })
     }
   }
@@ -340,24 +342,24 @@ function contentLines(base: Content, cur: Content): Line[] {
     const b = base.edges.get(key)
     const c = cur.edges.get(key)
     if (b === undefined && c !== undefined) {
-      lines.push({ label: "deviated", kind: 4, id: key, text: `線が増えた: ${edgeName(c)}` })
+      lines.push({ label: "deviated", kind: 4, id: key, text: `edge added: ${edgeName(c)}` })
     } else if (c === undefined && b !== undefined) {
-      lines.push({ label: "deviated", kind: 4, id: key, text: `線が減った: ${edgeName(b)}` })
+      lines.push({ label: "deviated", kind: 4, id: key, text: `edge removed: ${edgeName(b)}` })
     } else if (b !== undefined && c !== undefined) {
       if (sameList(b.labels, c.labels) && b.basics === c.basics) continue
       const what: string[] = []
       if (!sameList(b.labels, c.labels)) {
-        const text = (l: readonly string[]): string => (l.length === 0 ? "なし" : l.join(" / "))
-        what.push(`文字: ${text(b.labels)} → ${text(c.labels)}`)
+        const text = (l: readonly string[]): string => (l.length === 0 ? "none" : l.join(" / "))
+        what.push(`label: ${text(b.labels)} → ${text(c.labels)}`)
       }
       if (b.basics !== c.basics) {
-        what.push(c.basics ? "基本コースの線になった" : "基本コースの線でなくなった")
+        what.push(c.basics ? "now on the basic course" : "no longer on the basic course")
       }
       lines.push({
         label: "deviated",
         kind: 4,
         id: key,
-        text: `線が変わった: ${edgeName(c)}（${what.join("。")}）`
+        text: `edge changed: ${edgeName(c)} (${what.join("; ")})`
       })
     }
   }
@@ -375,7 +377,7 @@ function contentLines(base: Content, cur: Content): Line[] {
       label: "deviated",
       kind: 5,
       id: key,
-      text: `${c !== undefined ? "エンティティの線が増えた" : "エンティティの線が減った"}: ${name}`
+      text: `${c !== undefined ? "entity edge added" : "entity edge removed"}: ${name}`
     })
   }
   return lines
@@ -402,7 +404,7 @@ function warningLines(
         label: diff > 0 ? "regressed" : "resolved",
         kind: 6,
         id: text,
-        text: `読めなかった式: ${shown(text)}`
+        text: `unread scene expression: ${shown(text)}`
       })
     }
   }
@@ -421,10 +423,10 @@ function compareUsecase(
       label: "deviated",
       kind: 8,
       id: "",
-      text: `定義の無いユースケースの図が、残っている${files.length === 0 ? "" : `: ${files.join("、")}`}`
+      text: `diagram remains for a use case with no definition${files.length === 0 ? "" : `: ${files.join(", ")}`}`
     })
   } else if (input.baseline === null) {
-    lines.push({ label: "deviated", kind: 7, id: "", text: "図が無い（基準の図が無い）" })
+    lines.push({ label: "deviated", kind: 7, id: "", text: "no diagram yet" })
   } else if (input.unreadable !== true) {
     lines.push(...contentLines(contentOf(input.baseline), contentOf(input.current)))
   }
@@ -477,39 +479,54 @@ const COLOR: Readonly<Record<DiffLabel, string>> = {
   unchanged: "36"
 }
 
-/** ラベルの文字（color なら、文字だけに色を付ける） */
+/** 角括弧を含むラベルの文字（`[deviated]` など。color なら、その文字だけに色を付ける。scaffold のラベルと同じ） */
 export function paintLabel(label: DiffLabel, color: boolean): string {
-  return color ? `\u001b[${COLOR[label]}m${label}\u001b[0m` : label
+  return color ? `\u001b[${COLOR[label]}m[${label}]\u001b[0m` : `[${label}]`
 }
 
-/** ラベルと、そのあとの空白（ラベルの幅をそろえる。色の印は、幅に数えない） */
-const labelCell = (label: DiffLabel, color: boolean): string =>
-  `${paintLabel(label, color)}${" ".repeat(11 - label.length)}`
+/** 比べの文の、1 つのユースケース（ドメインと、比べた結果と、「まだ書いていない」の印の行） */
+export interface ComparisonReport {
+  /** ドメインの名前。ドメインの無い流し方では null（木の 1 段めを省く） */
+  readonly domain: string | null
+  readonly comparison: UsecaseComparison
+  /** 「まだ書いていない」の印の、`[pending]: ` のあとの文（SPEC 8.4 節。check だけが渡す。pendingLines が作る） */
+  readonly pending?: readonly string[]
+}
+
+/** 「まだ書いていない」の印の行と、数の行のラベル */
+const PENDING_LABEL = "[pending]"
+
+/** check の直し方の 1 行（SPEC 8.4 節。resolved か deviated があるとき、数の行のあとに） */
+export const UPDATE_HINT =
+  '[INFO]: Run "robustive update" with the same arguments to regenerate the diagrams'
 
 /**
- * 結果の文（SPEC 8.4 節の出し方）。ユースケースごとに 1 行（ラベルと名前）、その下に、字下げして違いを 1 つ 1 行、
- * 終わりに、数のまとめを 1 行。color なら、ラベルの文字だけに色を付ける。
- * pending は、ユースケースごとの「まだ書いていない」の印の行（SPEC 8.4 節。check だけが渡す）。違いの行のあとに字下げして出し、
- * 1 つでもあれば、まとめの行に数を足す（無ければ、文は、渡さないときと 1 バイトも違わない）
+ * 比べの文（SPEC 8.4 節の出し方）。形は scaffold と同じ: ドメインごとの木に、ユースケースを並べ、その下に、違いを 1 つ
+ * 1 行（`[<ラベル>]: <文>`）。違いの無いユースケースは `[unchanged]` の 1 行。そのあとに、「まだ書いていない」の印の行
+ * （`[pending]: <文>`）。木のあとに空行と、数の行（`[resolved] <数>, [deviated] <数>, [regressed] <数>, [unchanged] <数>`。
+ * ユースケースの数。印が 1 つでもあれば、`, [pending] <数>` を足す）。ユースケースが無ければ、数の行から。
+ * color なら、ラベルの文字だけに色を付ける（[pending] には、付けない）
  */
-export function formatComparison(
-  list: readonly UsecaseComparison[],
-  color: boolean,
-  pending: ReadonlyMap<string, readonly string[]> = new Map()
-): string {
-  const lines: string[] = []
+export function formatComparison(reports: readonly ComparisonReport[], color: boolean): string {
   let marks = 0
-  for (const u of list) {
-    lines.push(`${labelCell(u.label, color)}${u.usecase}`)
-    for (const d of u.differences) lines.push(`  ${labelCell(d.label, color)}${d.text}`)
-    for (const p of pending.get(u.usecase) ?? []) {
-      lines.push(`  ${p}`)
-      marks++
-    }
-  }
-  const counts = comparisonCounts(list)
+  const tree = treeLines(
+    reports.map(({ domain, comparison: u, pending = [] }) => {
+      marks += pending.length
+      return {
+        domain,
+        name: u.usecase,
+        lines: [
+          ...(u.differences.length === 0
+            ? [paintLabel("unchanged", color)]
+            : u.differences.map((d) => `${paintLabel(d.label, color)}: ${d.text}`)),
+          ...pending.map((p) => `${PENDING_LABEL}: ${p}`)
+        ]
+      }
+    })
+  )
+  const counts = comparisonCounts(reports.map((r) => r.comparison))
   const summary = SUMMARY_ORDER.map((l) => `${paintLabel(l, color)} ${counts[l]}`)
-  if (marks > 0) summary.push(`まだ書いていない ${marks}`)
-  lines.push(summary.join("、"))
+  if (marks > 0) summary.push(`${PENDING_LABEL} ${marks}`)
+  const lines = [...(tree.length > 0 ? [...tree, ""] : []), summary.join(", ")]
   return `${lines.join("\n")}\n`
 }

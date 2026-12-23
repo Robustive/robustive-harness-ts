@@ -234,9 +234,9 @@ describe("robustive scaffold（バックエンドが Java。SPEC 8.7 節）", ()
     // 変わらなかったファイルも、[exists] で全部出す（何も書かない）
     expect(again.out).toContain("\n\n# backend: Java\n\n(shared)\n")
     expect(again.out).not.toContain("(deleted)")
-    expect(again.out).toMatch(/\n\n\[gen\] 0、\[exists\] \d+、\[delete\] 0、\[scaffold\] 0\n$/)
+    expect(again.out).toMatch(/\n\n\[gen\] 0, \[exists\] \d+, \[delete\] 0, \[scaffold\] 0\n$/)
     expect(again.out.match(/^ +(│ +)?\[exists\]: .*\.java$/gm)?.length).toBe(
-      Number(/\[exists\] (\d+)、\[delete\]/.exec(again.out)?.[1])
+      Number(/\[exists\] (\d+), \[delete\]/.exec(again.out)?.[1])
     )
   })
 
@@ -300,7 +300,7 @@ describe("robustive scaffold（バックエンドが Java。SPEC 8.7 節）", ()
     expect(r.code).toBe(0)
     expect(existsSync(join(d, "src/implementation/test"))).toBe(false)
     expect(r.out).not.toContain(".spec.ts")
-    expect(r.out).toContain("[gen] 8、[exists] 0、")
+    expect(r.out).toContain("[gen] 8, [exists] 0, ")
   })
 
   it("Scenes のファイルを名指ししても、Java は、全部のユースケースで作る（その旨を 1 行で言う）", () => {
@@ -1483,7 +1483,7 @@ describe("上書きは持ち主で分ける（道具が持つ層は毎回、手�
     ]
     const shared = (p: string, label = "exists"): string =>
       `      [${label}]: ${shown(d, `${GEN_DOMAIN}/${p}`)}`
-    const tsTail = "[gen] 0、[exists] 11、[missing] 0\n"
+    const tsTail = "[gen] 0, [exists] 11, [missing] 0\n"
     expect(r.out.startsWith("# frontend: TypeScript\n\ncatalog\n")).toBe(true)
     expect(r.out.slice(r.out.indexOf(tsTail))).toBe(
       [
@@ -1534,7 +1534,7 @@ describe("上書きは持ち主で分ける（道具が持つ層は毎回、手�
         `      [delete]: ${shown(d, `${GEN_DOMAIN}/usecases/old/Old.java`)}`,
         "",
         // 数えるのは Java のファイルだけ（中立の形は数えない）。[exists] は、出した [exists] の行の数
-        "[gen] 1、[exists] 24、[delete] 1、[scaffold] 1",
+        "[gen] 1, [exists] 24, [delete] 1, [scaffold] 1",
         // 骨組みを作ったので、出力の終わりに、空行を 1 つ置いて、整形の案内（2 行めは、[INFO]: のあとに揃える）
         "",
         "[INFO]: You may reformat the generated code with your project's formatter (e.g. Prettier). This is optional.",
@@ -1568,7 +1568,7 @@ describe("上書きは持ち主で分ける（道具が持つ層は毎回、手�
     )
     // 数の行のラベルにも、同じ色
     expect(out).toContain(
-      `\n${paint("32", "[gen]")} 1、${paint("90", "[exists]")} 24、${paint("33", "[delete]")} 1、${paint("36", "[scaffold]")} 1\n`
+      `\n${paint("32", "[gen]")} 1, ${paint("90", "[exists]")} 24, ${paint("33", "[delete]")} 1, ${paint("36", "[scaffold]")} 1\n`
     )
     expect(link(shown(d, "contract/scenes.json"))).toContain(
       `file://${resolve(d, "contract/scenes.json")}`
@@ -1614,7 +1614,7 @@ describe("robustive check（バックエンドが Java）", () => {
       `合っている: ${shown(d, "contract/scenes.json")} と、Java の道具が持つ層と骨組み\n`
     )
     expect(r.out()).toContain(
-      `unchanged  returnBook\n  まだ書いていない: basics/バックエンドは返却を記録する（${shown(d, `${MAIN}/lending/ReturnBookBehavior.java`)}）\n  まだ書いていない: goals/フロントエンドは返却を表示する（`
+      `  └─ returnBook\n        [unchanged]\n        [pending]: basics/バックエンドは返却を記録する (${shown(d, `${MAIN}/lending/ReturnBookBehavior.java`)})\n        [pending]: goals/フロントエンドは返却を表示する (`
     )
   })
 
@@ -1627,10 +1627,11 @@ describe("robustive check（バックエンドが Java）", () => {
     const skeleton = shown(d, `${MAIN}/lending/BorrowBookBehavior.java`)
     expect(r.out()).toContain(
       [
-        `unchanged  borrowBook`,
-        `  まだ書いていない: basics/バックエンドは貸し出しを記録する の入口（${skeleton}）`,
-        `  まだ書いていない: basics/バックエンドは貸し出しを記録する（${skeleton}）`,
-        `  まだ書いていない: alternatives/貸し出し中の場合_バックエンドは予約を受け付ける（${skeleton}）`,
+        `  ├─ borrowBook`,
+        `  │     [unchanged]`,
+        `  │     [pending]: entry of basics/バックエンドは貸し出しを記録する (${skeleton})`,
+        `  │     [pending]: basics/バックエンドは貸し出しを記録する (${skeleton})`,
+        `  │     [pending]: alternatives/貸し出し中の場合_バックエンドは予約を受け付ける (${skeleton})`,
         ``
       ].join("\n")
     )

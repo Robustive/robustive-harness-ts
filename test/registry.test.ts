@@ -326,7 +326,7 @@ describe("ゼロから作る", () => {
       [
         "# TypeScript",
         "",
-        "[gen] 0、[exists] 0、[missing] 0",
+        "[gen] 0, [exists] 0, [missing] 0",
         "",
         "# Registry",
         "",

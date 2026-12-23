@@ -169,8 +169,8 @@ describe("visualize: 図の無いシナリオの図だけを作る（SPEC 8.5 �
         "  └─ order",
         `        [exists]: ${join(out, "order.robustive.svg")}`,
         "",
-        "[gen] 1、[exists] 1",
-        "[INFO]: 図がもうあるシナリオは、作り直していない（作り直すのは、robustive update）",
+        "[gen] 1, [exists] 1",
+        '[INFO]: Scenarios that already have diagrams were left as they are (run "robustive update" to regenerate them)',
         ""
       ].join("\n")
     )
@@ -187,8 +187,8 @@ describe("visualize: 図の無いシナリオの図だけを作る（SPEC 8.5 �
         "  └─ order",
         `        [exists]: ${join(out, "order.robustive.svg")}`,
         "",
-        "[gen] 0、[exists] 2",
-        "[INFO]: 図がもうあるシナリオは、作り直していない（作り直すのは、robustive update）",
+        "[gen] 0, [exists] 2",
+        '[INFO]: Scenarios that already have diagrams were left as they are (run "robustive update" to regenerate them)',
         ""
       ].join("\n")
     )
@@ -200,7 +200,7 @@ describe("visualize: 図の無いシナリオの図だけを作る（SPEC 8.5 �
     const r = cli(["visualize", ...p.args], { color: true })
     expect(r.code).toBe(0)
     expect(r.stdout).toContain("\u001b[32m[gen]\u001b[0m: \u001b]8;;file://")
-    expect(r.stdout).toContain("\u001b[32m[gen]\u001b[0m 2、\u001b[90m[exists]\u001b[0m 0\n")
+    expect(r.stdout).toContain("\u001b[32m[gen]\u001b[0m 2, \u001b[90m[exists]\u001b[0m 0\n")
   })
 
   it("名前が前から重なる、別のシナリオの図とは、取り違えない", () => {
@@ -222,7 +222,7 @@ describe("visualize: 図の無いシナリオの図だけを作る（SPEC 8.5 �
     const r = cli(["visualize", signIn, "--out", out])
     expect(r.code).toBe(0)
     expect(r.stdout).toContain(`[gen]: ${join(out, "signIn.robustive.svg")}\n`)
-    expect(r.stdout).toContain("[gen] 1、[exists] 0\n")
+    expect(r.stdout).toContain("[gen] 1, [exists] 0\n")
     expect(cli(["visualize", signIn, "--out", out]).code).toBe(1)
   })
 
@@ -247,10 +247,12 @@ describe("update: 比べてから、作り直す（SPEC 8.5 節）", () => {
     expect(r.code).toBe(0)
     expect(r.stdout).toBe(
       [
-        "resolved   cart",
-        "  resolved   呼び出し箇所の無い操作: basics/ユーザは入れる",
-        "unchanged  order",
-        "resolved 1、deviated 0、regressed 0、unchanged 1",
+        "  ├─ cart",
+        "  │     [resolved]: operation with no call site: basics/ユーザは入れる",
+        "  └─ order",
+        "        [unchanged]",
+        "",
+        "[resolved] 1, [deviated] 0, [regressed] 0, [unchanged] 1",
         `作った: ${p.svg("cart")}`,
         `作った: ${join(p.out, "README.md")}`,
         ""
@@ -266,6 +268,7 @@ describe("update: 比べてから、作り直す（SPEC 8.5 節）", () => {
       const a = asker(answer)
       const r = cli(["update", ...p.args], { ask: a.ask })
       expect(a.asked).toEqual([REGENERATE_QUESTION])
+      expect(REGENERATE_QUESTION).toBe("Regenerate the diagrams? [Y/n] ")
       expect(r.code).toBe(0)
       expect(r.stdout).toContain(`作った: ${p.svg("cart")}`)
       expect(cli(["check", ...p.args, "--strict"]).code).toBe(0)
@@ -279,7 +282,7 @@ describe("update: 比べてから、作り直す（SPEC 8.5 節）", () => {
       expect(a.asked).toHaveLength(1)
       expect(r.code).toBe(0)
       // ログは出すが、書かない
-      expect(r.stdout).toContain("resolved   cart\n")
+      expect(r.stdout).toContain("  ├─ cart\n  │     [resolved]: ")
       expect(r.stdout).not.toContain("作った:")
       expect([p.read("cart"), p.toc()]).toEqual(before)
     }
@@ -292,7 +295,8 @@ describe("update: 比べてから、作り直す（SPEC 8.5 節）", () => {
     expect(r.code).toBe(0)
     expect(a.asked).toEqual([])
     expect(r.stdout).toBe(
-      "unchanged  cart\nunchanged  order\nresolved 0、deviated 0、regressed 0、unchanged 2\n"
+      "  ├─ cart\n  │     [unchanged]\n  └─ order\n        [unchanged]\n\n" +
+        "[resolved] 0, [deviated] 0, [regressed] 0, [unchanged] 2\n"
     )
     // 目次だけが違えば、訊いて、書く
     writeFileSync(join(p.out, "README.md"), p.toc().replace("## 誤り", "## 誤 り"))
@@ -312,7 +316,7 @@ describe("update: 比べてから、作り直す（SPEC 8.5 節）", () => {
     expect(r.code).toBe(1)
     expect(a.asked).toEqual([REGENERATE_QUESTION])
     expect(r.stdout).toContain(
-      "regressed  order\n  regressed  呼び出し箇所の無い操作: basics/ユーザは押す\n"
+      "  └─ order\n        [regressed]: operation with no call site: basics/ユーザは押す\n"
     )
     expect(r.stdout).toContain(`作った: ${p.svg("cart")}\n`)
     expect(r.stdout).not.toContain(`作った: ${p.svg("order")}`)
@@ -324,8 +328,8 @@ describe("update: 比べてから、作り直す（SPEC 8.5 節）", () => {
     // 止めた分は、基準のまま（check は、regressed を言い続ける）
     const c = cli(["check", ...p.args])
     expect(c.code).toBe(1)
-    expect(c.stdout).toContain("regressed  order\n")
-    expect(c.stdout).toContain("unchanged  cart\n")
+    expect(c.stdout).toContain("  └─ order\n        [regressed]: ")
+    expect(c.stdout).toContain("  ├─ cart\n  │     [unchanged]\n")
     // regressed だけで、書き換えるものが無ければ、訊かずに 1
     const b = asker("y")
     const only = cli(["update", ...p.args], { ask: b.ask })
@@ -340,7 +344,7 @@ describe("update: 比べてから、作り直す（SPEC 8.5 節）", () => {
     p.write("Order.tsx", "\n")
     const r = cli(["update", ...p.args, "--accept-regressed"])
     expect(r.code).toBe(0)
-    expect(r.stdout).toContain("regressed  order\n")
+    expect(r.stdout).toContain("  └─ order\n        [regressed]: ")
     expect(r.stdout).toContain(`作った: ${p.svg("order")}\n`)
     expect(p.read("order")).not.toBe(order)
     expect(r.stderr).not.toContain("書き換えなかった")
@@ -358,7 +362,7 @@ describe("update: 比べてから、作り直す（SPEC 8.5 節）", () => {
     const p = product(false)
     const r = cli(["update", ...p.args])
     expect(r.code).toBe(0)
-    expect(r.stdout).toContain("deviated   cart\n  deviated   図が無い（基準の図が無い）\n")
+    expect(r.stdout).toContain("  ├─ cart\n  │     [deviated]: no diagram yet\n")
     expect(r.stdout).toContain(`作った: ${p.svg("cart")}\n`)
     expect(r.stdout).toContain(`作った: ${p.svg("order")}\n`)
     // 1 つだけ無いときも
@@ -375,12 +379,12 @@ describe("update: 比べてから、作り直す（SPEC 8.5 節）", () => {
     expect(cli(["move", p.svg("order"), "control:basics/システムは確かめる", "9,9"]).code).toBe(0)
     const moved = p.read("order")
     const kept = cli(["update", ...p.args])
-    expect(kept.stdout).toContain("unchanged  order\n")
+    expect(kept.stdout).toContain("  └─ order\n        [unchanged]\n")
     expect(kept.stdout).not.toContain("作った:")
     expect(p.read("order")).toBe(moved)
     const relayout = cli(["update", ...p.args, "--relayout"])
     expect(relayout.code).toBe(0)
-    expect(relayout.stdout).toContain("unchanged  order\n")
+    expect(relayout.stdout).toContain("  └─ order\n        [unchanged]\n")
     expect(relayout.stdout).toContain(`作った: ${p.svg("order")}\n`)
     expect(p.read("order")).toBe(fresh)
   })
@@ -391,7 +395,7 @@ describe("update: 比べてから、作り直す（SPEC 8.5 節）", () => {
     // 絵の文だけを変える（データの行は、そのまま）
     writeFileSync(p.svg("order"), fresh.replace("<svg ", '<svg data-old="1" '))
     const r = cli(["update", ...p.args])
-    expect(r.stdout).toContain("unchanged  order\n")
+    expect(r.stdout).toContain("  └─ order\n        [unchanged]\n")
     expect(r.stdout).toContain(`作った: ${p.svg("order")}\n`)
     expect(p.read("order")).toBe(fresh)
   })
@@ -482,7 +486,9 @@ describe("check は、訊かず、直し方に update を言う（SPEC 8.4 節�
     const r = cli(["check", ...p.args], { ask: a.ask })
     expect(r.code).toBe(0)
     expect(a.asked).toEqual([])
-    expect(r.stdout).toContain("直し方: 図を作り直すには、robustive update を、同じ引数で流す\n")
+    expect(r.stdout).toContain(
+      '[INFO]: Run "robustive update" with the same arguments to regenerate the diagrams\n'
+    )
     expect(p.read("cart")).toBe(before)
   })
 

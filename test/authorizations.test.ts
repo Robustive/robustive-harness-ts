@@ -232,7 +232,9 @@ describe("命令（visualize、update、check、scaffold）", () => {
     expect(count(c.err(), warning)).toBe(1)
     expect(count(c.err(), FAILED)).toBe(1)
     expect(c.err().indexOf(warning)).toBeLessThan(c.err().indexOf(FAILED))
-    expect(c.out()).toBe("unchanged  hello\nresolved 0、deviated 0、regressed 0、unchanged 1\n")
+    expect(c.out()).toBe(
+      "  └─ hello\n        [unchanged]\n\n[resolved] 0, [deviated] 0, [regressed] 0, [unchanged] 1\n"
+    )
   })
 
   it("authorizations があれば、check は 0 で、何も言わない", () => {

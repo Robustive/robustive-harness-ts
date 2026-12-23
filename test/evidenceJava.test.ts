@@ -588,7 +588,7 @@ describe("scaffold と check（証拠の型の、手書きのクラス）", () =
         "                private final MemberId memberId;"
       ].join("\n")
     )
-    expect(r.out).toMatch(/\[scaffold\] 0、\[missing\] 1\n/)
+    expect(r.out).toMatch(/\[scaffold\] 0, \[missing\] 1\n/)
     // 足りていれば、言わない
     edit(
       join(d, HOLDER),

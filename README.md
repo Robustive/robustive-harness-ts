@@ -83,7 +83,7 @@ Each use case gets one diagram, `<usecase>.robustive.svg` (`signIn.robustive.svg
 
 - `visualize` does not create a diagram for a scenario that already has one. If you name a Scenes file and its diagram already exists, it refuses and writes nothing (exit code 1). Use `update` to regenerate.
 - If you don't name any files (and run everything in the config file), it creates diagrams only for scenarios that have none, and skips the rest (exit code 0).
-- Standard output has the same shape as `scaffold`: a tree by domain, with one line per diagram file under each scenario. `[gen]` (green) is a diagram it created, and `[exists]` (gray) is an existing diagram of a scenario it skipped (a scenario split per operation lists every diagram). Then a blank line and the count line `[gen] <n>、[exists] <n>` (the number of files). If anything was skipped, one `[INFO]` line follows, pointing to `robustive update`. When there are no domains (you pass the files as arguments, or the config's `usecases` has no domain folders), the domain level of the tree is left out. Colors and links follow the same rules as `scaffold`. The `check`-style comparison log is not printed for the diagrams it creates. The list of red marks and the warnings for expressions it could not read come after the count line, as before.
+- Standard output has the same shape as `scaffold`: a tree by domain, with one line per diagram file under each scenario. `[gen]` (green) is a diagram it created, and `[exists]` (gray) is an existing diagram of a scenario it skipped (a scenario split per operation lists every diagram). Then a blank line and the count line `[gen] <n>, [exists] <n>` (the number of files). If anything was skipped, one `[INFO]` line follows, pointing to `robustive update`. When there are no domains (you pass the files as arguments, or the config's `usecases` has no domain folders), the domain level of the tree is left out. Colors and links follow the same rules as `scaffold`. The `check`-style comparison log is not printed for the diagrams it creates. The list of red marks and the warnings for expressions it could not read come after the count line, as before.
 
 ```
 account
@@ -92,11 +92,10 @@ account
   └─ viewPublicProfile
         [gen]: diagrams/account/viewPublicProfile.robustive.svg
 
-[gen] 1、[exists] 1
-[INFO]: 図がもうあるシナリオは、作り直していない（作り直すのは、robustive update）
+[gen] 1, [exists] 1
+[INFO]: Scenarios that already have diagrams were left as they are (run "robustive update" to regenerate them)
 ```
 
-(The `[INFO]` line says "Scenarios that already have diagrams were not regenerated (to regenerate them, use robustive update)".)
 - `--relayout` is not accepted (it is an argument error, exit code 2).
 
 | Argument                                       | Meaning                                                                                                                                                                                                                                                                  |
@@ -133,9 +132,9 @@ robustive update examples/scenes/placeOrder.ts --out examples/diagrams
 
 - Positions carry over ([Fixing positions by hand](#fixing-positions-by-hand)). With `--relayout`, everything is laid out again.
 - A diagram that would still have overlaps after regeneration (what `check` reports as an error) is not written. `update` prints the error and how to fix it, and exits with 1 (the other diagrams are written).
-- It also creates diagrams for scenarios that have none (and reports them as `deviated` (no diagram)).
+- It also creates diagrams for scenarios that have none (and reports them as `[deviated]: no diagram yet`).
 - **It does not rewrite `regressed` scenarios.** It holds back only those scenarios and rewrites the rest. If it holds back any scenario, the exit code is 1. To let a regression through on purpose (for example, when you changed a scenario and want to send the diagram, red marks for unimplemented parts included, to human review), add `--accept-regressed`.
-- **In a terminal, it asks before writing** (`図を作り直しますか？ [Y/n]`, "Regenerate the diagrams? [Y/n]"). If you answer `n`, it exits with 0 without writing anything. When it is not running in a terminal (an agent, CI, a pipe), it writes without asking.
+- **In a terminal, it asks before writing** (`Regenerate the diagrams? [Y/n]`). If you answer `n`, it exits with 0 without writing anything. When it is not running in a terminal (an agent, CI, a pipe), it writes without asking.
 - It prints `作った: <file>` ("created:") for each file it writes and `消した: <file>` ("deleted:") for each file it deletes. For a regenerated scenario, it deletes diagrams it no longer produces (split diagrams left over after the split changed). It does not delete diagrams of use cases whose definitions are gone (`check` reports them as `deviated`, so a person or an agent deletes them).
 
 Details are in [docs/specifications/visualize-update-check.md](docs/specifications/visualize-update-check.md) (Japanese).
@@ -156,17 +155,34 @@ robustive check examples/scenes/placeOrder.ts --out examples/diagrams
 | `unchanged` | Cyan  | No differences                                                                                                                                                                                                                              |
 
 ```text
-unchanged  placeOrder
-deviated   restock
-  deviated   線が増えた: システムは数え直した在庫を保存する → システムは入荷を記録する
-unchanged  signIn
-resolved 0、deviated 1、regressed 0、unchanged 2
-直し方: 図を作り直すには、robustive update を、同じ引数で流す
+  ├─ placeOrder
+  │     [unchanged]
+  ├─ restock
+  │     [deviated]: edge added: システムは数え直した在庫を保存する → システムは入荷を記録する
+  └─ signIn
+        [unchanged]
+
+[resolved] 0, [deviated] 1, [regressed] 0, [unchanged] 2
+[INFO]: Run "robustive update" with the same arguments to regenerate the diagrams
 ```
 
-(`線が増えた` means "edge added". `直し方:` means "how to fix:"; this line says "to regenerate the diagrams, run robustive update with the same arguments".)
+- The output has the same shape as `scaffold`: a tree by domain (left out when there are no domains, as in the example above), with the use cases under it. Under each use case comes one line per difference (`[<label>]: <text>`), or `[unchanged]` alone when nothing differs. Then a blank line and the count line, once (the number of use cases per label; a use case counts under the most severe label among its differences). With `environments`, each environment gets its own tree and count line. If anything is `resolved` or `deviated`, an `[INFO]` line points to `robustive update`.
+- Names that come from the definitions and the code (use cases, scenes, symbols) are printed as written.
 
-- Each use case gets one line (the most severe label among its differences), followed by one line per difference, and a summary of counts at the end.
+| Difference line                                                     | Label                     | Meaning                                                    |
+| ------------------------------------------------------------------- | ------------------------- | ---------------------------------------------------------- |
+| `no diagram yet`                                                    | `deviated`                | The use case has no diagram in the baseline                |
+| `diagram remains for a use case with no definition: <file>, …`      | `deviated`                | The definition is gone but its diagram is still there      |
+| `operation with no call site: <course>/<scene>`                     | `regressed` / `resolved`  | That red mark appeared / is gone                           |
+| `scene with no incoming edge: <course>/<scene>`                     | `regressed` / `resolved`  | That red mark appeared / is gone                           |
+| `unread scene expression: <text from the index>`                    | `regressed` / `resolved`  | An unread scene expression appeared / is gone              |
+| `placeholder boundary replaced by a screen: <placeholder> → <screen>` | `resolved`              | `（元の画面）` was replaced by a named screen (the reverse is `screen replaced by a placeholder boundary`, `deviated`) |
+| `symbol added` / `symbol removed: <kind> <name>`                    | `deviated`                | A symbol (`actor`, `boundary`, `control`, `entity`) was added / removed |
+| `renamed: <kind> <old> → <new>`                                     | `deviated`                | A symbol was renamed                                       |
+| `edge added` / `edge removed: <from> → <to>`                        | `deviated`                | An edge was added / removed                                |
+| `edge changed: <from> → <to> (…)`                                   | `deviated`                | An edge's label changed, or it moved onto / off the basic course |
+| `entity edge added` / `entity edge removed: <control> → <entity>`   | `deviated`                | An entity link was added / removed                         |
+
 - Colors are used only when standard output is a terminal (and not when the `NO_COLOR` environment variable is set). The label text always carries the meaning.
 - The list of red marks, the list of unread scene expressions (with line numbers), and warnings about how the diagrams look go to standard error.
 
@@ -180,12 +196,15 @@ Extra diagrams, a missing or outdated index, and warnings about appearance such 
 
 With **`--strict`**, `check` exits with 1 if anything is not `unchanged` (`resolved`, `deviated`, or `regressed`). It also exits with 1 when only the index differs or is missing. This is for CI, to stop PRs that were opened without regenerating the diagrams.
 
-**Not-yet-written markers**: `check` counts the `throw new Error("NotImplementedYet: <domain>.<usecase>.<course>.<scene>")` statements in the `--source` code (the marker that [scaffold](#scaffold-create-code-skeletons) writes into each scene's shell; `<course>` is `basics`, `alternatives`, or `goals`) whose domain, use case, course, and scene match the definitions (the course has that scene). The older form `<domain>.<usecase>/<scene>` is not counted. It lists them under the use case's line as `まだ書いていない: <course>/<scene>（<file>）` ("not yet written") and adds `まだ書いていない <count>` to the summary line. Labels don't change. Only `--strict` fails on them (exit 1 if any remain). Other forms (such as `Not implemented`) aren't counted. The domain is the name of the folder that contains the definition file. When there are no markers, the output is the same as before.
+**Not-yet-written markers**: `check` counts the `throw new Error("NotImplementedYet: <domain>.<usecase>.<course>.<scene>")` statements in the `--source` code (the marker that [scaffold](#scaffold-create-code-skeletons) writes into each scene's shell; `<course>` is `basics`, `alternatives`, or `goals`) whose domain, use case, course, and scene match the definitions (the course has that scene). The older form `<domain>.<usecase>/<scene>` is not counted. It lists them under the use case as `[pending]: <course>/<scene> (<file>)` and adds `, [pending] <count>` to the count line. Labels don't change. Only `--strict` fails on them (exit 1 if any remain). Other forms (such as `Not implemented`) aren't counted. The domain is the name of the folder that contains the definition file. When there are no markers, the output is the same as before.
 
 ```text
-unchanged  viewPublicProfile
-  まだ書いていない: basics/ユーザは公開のプロフィールを開く（src/implementation/shared/behaviors/account/viewPublicProfile.behavior.ts）
-resolved 0、deviated 0、regressed 0、unchanged 1、まだ書いていない 1
+account
+  └─ viewPublicProfile
+        [unchanged]
+        [pending]: basics/ユーザは公開のプロフィールを開く (src/implementation/shared/behaviors/account/viewPublicProfile.behavior.ts)
+
+[resolved] 0, [deviated] 0, [regressed] 0, [unchanged] 1, [pending] 1
 ```
 
 How the comparison works and how results are printed is covered in [docs/specifications/check.md](docs/specifications/check.md) (Japanese).
@@ -404,7 +423,7 @@ account
         [gen]: src/implementation/test/behavior/account/viewPublicProfile.behavior.spec.ts
 
 [required]: 振る舞いの試験の支えが無い: src/implementation/test/support/scenario.ts（useScenarioRunner と todo を書き出す。形は README）
-[gen] 3、[exists] 1、[missing] 1
+[gen] 3, [exists] 1, [missing] 1
 
 # Registry
 
@@ -665,7 +684,7 @@ For products whose frontend is TypeScript and whose backend is Java, set `code.b
 - Types outside the supported range (such as `Date`, tuples, `unknown`, `T | undefined`) and names that can't be Java names are all collected and reported with file and line, and the run exits with 1 (nothing is written for Java).
 - Leftover skeletons for use cases that no longer exist, and hand-written files with the same path as a generated file, are reported with exit 1 (never deleted).
 - Even when you name Scenes files, the Java side is generated for every use case (there is one contract); a line says so.
-- Standard output is split by headings: `# frontend: TypeScript` (the TypeScript side, in the form above), `# Usecase API Contract` (when you named Scenes files, an `[INFO]: Java は、全部のユースケースで作る…` line saying Java is generated for every use case; the contract line, `[gen]` created for the first time, `[rewrite]` rewritten, or `[exists]` unchanged; then a tree of only the use cases with no entry point yet, each with a two-line notice), and `# backend: Java` (`(shared)` for files that belong to no use case, a tree of domains and use cases, `(deleted)` for deleted files, and a summary line). The Java side also lists every unchanged file (generated files and existing skeletons) as `[exists]`. The labels are `[gen]` written, `[exists]` unchanged, `[delete]` deleted, and `[scaffold]` skeleton created; the summary line `[gen] <n>、[exists] <n>、[delete] <n>、[scaffold] <n>` matches the lines printed (the contract is not counted). When an existing hand-written evidence class lacks an implementation, a `[missing]` block under that file shows what to add, and the summary line ends with `、[missing] <n>`. Colors (`[rewrite]` and `[delete]` yellow, `[scaffold]` cyan, also in the summary line) and links follow the same rule as the TypeScript side.
+- Standard output is split by headings: `# frontend: TypeScript` (the TypeScript side, in the form above), `# Usecase API Contract` (when you named Scenes files, an `[INFO]: Java は、全部のユースケースで作る…` line saying Java is generated for every use case; the contract line, `[gen]` created for the first time, `[rewrite]` rewritten, or `[exists]` unchanged; then a tree of only the use cases with no entry point yet, each with a two-line notice), and `# backend: Java` (`(shared)` for files that belong to no use case, a tree of domains and use cases, `(deleted)` for deleted files, and a summary line). The Java side also lists every unchanged file (generated files and existing skeletons) as `[exists]`. The labels are `[gen]` written, `[exists]` unchanged, `[delete]` deleted, and `[scaffold]` skeleton created; the summary line `[gen] <n>, [exists] <n>, [delete] <n>, [scaffold] <n>` matches the lines printed (the contract is not counted). When an existing hand-written evidence class lacks an implementation, a `[missing]` block under that file shows what to add, and the summary line ends with `, [missing] <n>`. Colors (`[rewrite]` and `[delete]` yellow, `[scaffold]` cyan, also in the summary line) and links follow the same rule as the TypeScript side.
 
 ```text
 # frontend: TypeScript
@@ -700,7 +719,7 @@ lending
 (deleted)
       [delete]: java/domain/src/generated/java/…/Old.java
 
-[gen] 2、[exists] 5、[delete] 1、[scaffold] 1
+[gen] 2, [exists] 5, [delete] 1, [scaffold] 1
 
 [INFO]: You may reformat the generated code with your project's formatter (e.g. Prettier). This is optional.
         Do not reformat files under the generated folders or contract/scenes.json: `robustive check` compares them byte for byte.
@@ -730,7 +749,7 @@ code: {
 
 All fields are optional (the values above are the defaults, except `actorType`, which has no default; without it, the runtime's `Actor` is passed as is). Unknown fields and values of the wrong type are argument errors (2).
 
-With a Java backend, the contract is read from the use case table that `scaffold` has just written, unless you set `code.definitions.requirements`. If you didn't set it and the table doesn't exist, `check` fails with `誤り: <path>: ユースケースの表が無い（robustive scaffold で作る）`. **`check`** also regenerates the contract and the tool-owned layer from the current definitions and compares them with the files: any difference (it names what changed), a missing skeleton, a leftover skeleton, or a same-named hand-written file fails with 1, even without `--strict`. It also counts `throw new NotImplementedYet("…")` in the hand-written Java folder and lists them together with the TypeScript markers; entry-method markers are listed as `まだ書いていない: <course>/<scene> の入口（<file>）` ("… the entry point"). Only `--strict` fails on them.
+With a Java backend, the contract is read from the use case table that `scaffold` has just written, unless you set `code.definitions.requirements`. If you didn't set it and the table doesn't exist, `check` fails with `誤り: <path>: ユースケースの表が無い（robustive scaffold で作る）`. **`check`** also regenerates the contract and the tool-owned layer from the current definitions and compares them with the files: any difference (it names what changed), a missing skeleton, a leftover skeleton, or a same-named hand-written file fails with 1, even without `--strict`. It also counts `throw new NotImplementedYet("…")` in the hand-written Java folder and lists them together with the TypeScript markers; entry-method markers are listed as `[pending]: entry of <course>/<scene> (<file>)`. Only `--strict` fails on them.
 
 With a Java backend, **`visualize`, `update`, and `check` also read the Java behaviors** under `code.java.implementationMain` and add their edges to the ones read from TypeScript ([Java behaviors](#java-behaviors-how-backend-scenes-connect)).
 

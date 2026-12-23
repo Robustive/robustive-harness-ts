@@ -245,7 +245,9 @@ describe("check が、次のシーンの食い違いを言い、1 にする（SP
     expect(made.stderr).not.toContain("次のシーン")
     const r = cli(["check", ...args])
     expect(r.code).toBe(1)
-    expect(r.stdout).toBe("unchanged  order\nresolved 0、deviated 0、regressed 0、unchanged 1\n")
+    expect(r.stdout).toBe(
+      "  └─ order\n        [unchanged]\n\n[resolved] 0, [deviated] 0, [regressed] 0, [unchanged] 1\n"
+    )
     expect(r.stderr).toContain(MISSING + EXTRA + SUMMARY)
     const updated = cli(["update", ...args])
     expect(updated.code).toBe(0)

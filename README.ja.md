@@ -79,7 +79,7 @@ robustive visualize \
 
 - 図がもうあるシナリオは作りません。Scenes のファイルを名指しして、その図がもうあれば、何も書かずに断ります（終わりの符号は 1）。作り直すのは `update` です。
 - 名指ししない（設定のファイルの全部を流す）ときは、図の無いシナリオだけを作り、もうあるものは飛ばします（0）。
-- 標準出力は、`scaffold` と同じ形です。ドメインごとの木に、シナリオを並べ、その下に、図のファイルごとの 1 行を出します。`[gen]`（緑）は作った図、`[exists]`（グレー）は、飛ばしたシナリオの、今ある図です（操作ごとに分かれた図は、図の数だけ並びます）。そのあと、空行を 1 つ置いて、数の行 `[gen] <数>、[exists] <数>`（ファイルの数）。飛ばしたものがあれば、その下に 1 度だけ、`robustive update` を案内する `[INFO]` の行を出します。ドメインの無い流し方（引数でファイルを渡す。設定の `usecases` にドメインのフォルダが無い）では、木のドメインの段を省きます。色とリンクの決まりは `scaffold` と同じです。作った図について、`check` と同じ形の比べのログは出しません。赤くしたものの一覧と、読めなかった式の警告は、今までどおり、数の行のあとに出します。
+- 標準出力は、`scaffold` と同じ形です。ドメインごとの木に、シナリオを並べ、その下に、図のファイルごとの 1 行を出します。`[gen]`（緑）は作った図、`[exists]`（グレー）は、飛ばしたシナリオの、今ある図です（操作ごとに分かれた図は、図の数だけ並びます）。そのあと、空行を 1 つ置いて、数の行 `[gen] <数>, [exists] <数>`（ファイルの数）。飛ばしたものがあれば、その下に 1 度だけ、`robustive update` を案内する `[INFO]` の行を出します。ドメインの無い流し方（引数でファイルを渡す。設定の `usecases` にドメインのフォルダが無い）では、木のドメインの段を省きます。色とリンクの決まりは `scaffold` と同じです。作った図について、`check` と同じ形の比べのログは出しません。赤くしたものの一覧と、読めなかった式の警告は、今までどおり、数の行のあとに出します。
 
 ```
 account
@@ -88,8 +88,8 @@ account
   └─ viewPublicProfile
         [gen]: diagrams/account/viewPublicProfile.robustive.svg
 
-[gen] 1、[exists] 1
-[INFO]: 図がもうあるシナリオは、作り直していない（作り直すのは、robustive update）
+[gen] 1, [exists] 1
+[INFO]: Scenarios that already have diagrams were left as they are (run "robustive update" to regenerate them)
 ```
 - `--relayout` は渡せません（引数の誤りで、2 です）。
 
@@ -127,9 +127,9 @@ robustive update examples/scenes/placeOrder.ts --out examples/diagrams
 
 - 位置は引き継ぎます（[位置を手で直す](#位置を手で直す)）。`--relayout` を付けると、全部を置き直します。
 - 作り直した結果に、重なり（`check` が誤りにするもの）が残る図は、書きません。誤りと直し方を言い、終わりの符号は 1 です（ほかの図は書きます）。
-- 図の無いシナリオも作ります（`deviated`（図が無い）と言います）。
+- 図の無いシナリオも作ります（`[deviated]: no diagram yet` と言います）。
 - **`regressed` のシナリオは、書き換えません。** そのシナリオだけを止め、ほかは書き換えます。1 つでも止めたら、終わりの符号は 1 です。分かっていて通すとき（シナリオを変えて、未実装の赤が出た図を、人のレビューに出すときなど）は、`--accept-regressed` を付けます。
-- **端末では、書き換える前に訊きます**（`図を作り直しますか？ [Y/n]`）。`n` なら、書き換えずに 0 で終わります。端末でないとき（エージェント、CI、パイプ）は、訊かずに書き換えます。
+- **端末では、書き換える前に訊きます**（`Regenerate the diagrams? [Y/n]`）。`n` なら、書き換えずに 0 で終わります。端末でないとき（エージェント、CI、パイプ）は、訊かずに書き換えます。
 - 書いたファイルは `作った: <ファイル>`、消したファイルは `消した: <ファイル>` と言います。作り直したシナリオの、もう作らない図（分け方が変わって残った、分けた図）は消します。定義の無くなったユースケースの図は消しません（`check` が `deviated` と言うので、人か、エージェントが消します）。
 
 細かい動きは [docs/specifications/visualize-update-check.md](docs/specifications/visualize-update-check.md) にあります。
@@ -150,15 +150,34 @@ robustive check examples/scenes/placeOrder.ts --out examples/diagrams
 | `unchanged` | 水色 | 違いが無い |
 
 ```text
-unchanged  placeOrder
-deviated   restock
-  deviated   線が増えた: システムは数え直した在庫を保存する → システムは入荷を記録する
-unchanged  signIn
-resolved 0、deviated 1、regressed 0、unchanged 2
-直し方: 図を作り直すには、robustive update を、同じ引数で流す
+  ├─ placeOrder
+  │     [unchanged]
+  ├─ restock
+  │     [deviated]: edge added: システムは数え直した在庫を保存する → システムは入荷を記録する
+  └─ signIn
+        [unchanged]
+
+[resolved] 0, [deviated] 1, [regressed] 0, [unchanged] 2
+[INFO]: Run "robustive update" with the same arguments to regenerate the diagrams
 ```
 
-- ユースケースごとに 1 行（そのユースケースの違いのうち、いちばん重いラベル）、その下に違いを 1 つ 1 行、終わりに数のまとめです。
+- 形は `scaffold` と同じです。ドメインごとの木（ドメインの無い流し方では、上の例のように省きます）に、ユースケースを並べます。ユースケースの下に、違いを 1 つ 1 行（`[<ラベル>]: <文>`）。違いが無ければ、`[unchanged]` の 1 行だけです。そのあと、空行を 1 つ置いて、数の行を 1 度だけ出します（ラベルごとの、ユースケースの数。ユースケースは、その違いのうち、いちばん重いラベルで数えます）。`environments` があれば、environment ごとに、木と数の行を出します。`resolved` か `deviated` があれば、`robustive update` を案内する `[INFO]` の行を出します。
+- 定義とコードから来る名前（ユースケース、シーン、記号の名前）は、書いたとおりに出します。
+
+| 違いの行 | ラベル | 意味 |
+| --- | --- | --- |
+| `no diagram yet` | `deviated` | 基準の図が無い |
+| `diagram remains for a use case with no definition: <ファイル>, …` | `deviated` | 定義の無くなったユースケースの図が残っている |
+| `operation with no call site: <コース>/<シーン>` | `regressed`／`resolved` | その赤（呼び出し箇所の無い操作）が出た／消えた |
+| `scene with no incoming edge: <コース>/<シーン>` | `regressed`／`resolved` | その赤（入る線の無いシーン）が出た／消えた |
+| `unread scene expression: <目次の文>` | `regressed`／`resolved` | 読めなかった式が出た／消えた |
+| `placeholder boundary replaced by a screen: <仮のバウンダリ> → <画面>` | `resolved` | 「（元の画面）」が、名前のある画面に置き換わった（逆は `screen replaced by a placeholder boundary` で、`deviated`） |
+| `symbol added`／`symbol removed: <種類> <名前>` | `deviated` | 記号（`actor`、`boundary`、`control`、`entity`）が増えた／減った |
+| `renamed: <種類> <前> → <今>` | `deviated` | 記号の名前が変わった |
+| `edge added`／`edge removed: <元> → <先>` | `deviated` | 線が増えた／減った |
+| `edge changed: <元> → <先> (…)` | `deviated` | 線の文字が変わった。基本コースの線になった・でなくなった |
+| `entity edge added`／`entity edge removed: <コントロール> → <エンティティ>` | `deviated` | エンティティの組が増えた／減った |
+
 - 色は、標準出力が端末のときだけ付けます（環境変数 `NO_COLOR` があれば、付けません）。意味は、いつもラベルの文字で言います。
 - 赤の一覧と、読めなかった式の一覧（行の番号つき）、図の見た目の警告は、標準エラーに出します。
 
@@ -172,12 +191,15 @@ resolved 0、deviated 1、regressed 0、unchanged 2
 
 **`--strict`** を付けると、`unchanged` でないもの（`resolved`、`deviated`、`regressed`）が 1 つでもあれば、1 で終わります。目次だけが違う・無いときも、1 です。CI で、図を作り直さずに出された PR を止めるためのものです。
 
-**まだ書いていない印**: `check` は、`--source` のコードの中の `throw new Error("NotImplementedYet: <ドメイン>.<ユースケース>.<コース>.<シーン>")`（[scaffold](#scaffold-コードの雛形を作る) が、シーンごとのガワに書く印。コースは `basics`／`alternatives`／`goals`）のうち、ドメイン、ユースケース、コース、シーンが定義に合うもの（そのコースに、そのシーンがある）を数え、ユースケースの行の下に `まだ書いていない: <コース>/<シーン>（<ファイル>）` と言い、まとめの行に `まだ書いていない <数>` を足します。ラベルは変えません。落とすのは `--strict` のときだけです（1 つでも残っていれば、1）。形の違うもの（`Not implemented` など）と、前の形（`<ドメイン>.<ユースケース>/<シーン>`）は数えません。ドメインは、定義のファイルのあるフォルダの名前です。印が 1 つも無ければ、出力は今までと同じです。
+**まだ書いていない印**: `check` は、`--source` のコードの中の `throw new Error("NotImplementedYet: <ドメイン>.<ユースケース>.<コース>.<シーン>")`（[scaffold](#scaffold-コードの雛形を作る) が、シーンごとのガワに書く印。コースは `basics`／`alternatives`／`goals`）のうち、ドメイン、ユースケース、コース、シーンが定義に合うもの（そのコースに、そのシーンがある）を数え、ユースケースの下に `[pending]: <コース>/<シーン> (<ファイル>)` と言い、数の行に `, [pending] <数>` を足します。ラベルは変えません。落とすのは `--strict` のときだけです（1 つでも残っていれば、1）。形の違うもの（`Not implemented` など）と、前の形（`<ドメイン>.<ユースケース>/<シーン>`）は数えません。ドメインは、定義のファイルのあるフォルダの名前です。印が 1 つも無ければ、出力は今までと同じです。
 
 ```text
-unchanged  viewPublicProfile
-  まだ書いていない: basics/ユーザは公開のプロフィールを開く（src/implementation/shared/behaviors/account/viewPublicProfile.behavior.ts）
-resolved 0、deviated 0、regressed 0、unchanged 1、まだ書いていない 1
+account
+  └─ viewPublicProfile
+        [unchanged]
+        [pending]: basics/ユーザは公開のプロフィールを開く (src/implementation/shared/behaviors/account/viewPublicProfile.behavior.ts)
+
+[resolved] 0, [deviated] 0, [regressed] 0, [unchanged] 1, [pending] 1
 ```
 
 比べ方と出し方の細かい所は [docs/specifications/check.md](docs/specifications/check.md) にあります。
@@ -396,7 +418,7 @@ account
         [gen]: src/implementation/test/behavior/account/viewPublicProfile.behavior.spec.ts
 
 [required]: 振る舞いの試験の支えが無い: src/implementation/test/support/scenario.ts（useScenarioRunner と todo を書き出す。形は README）
-[gen] 3、[exists] 1、[missing] 1
+[gen] 3, [exists] 1, [missing] 1
 
 # Registry
 
@@ -657,7 +679,7 @@ export function todo(what: string): never {
 - Java に直せない型（`Date`、タプル、`unknown`、`T | undefined` など）と、Java の名前にならない名前は、全部を集めて、ファイルと行を言い、1 で終わります（Java は書きません）。
 - 定義に無いユースケースの骨組み（余り）と、生成物と同じ道の手書きのファイルは、言って 1 で終わります（消しません）。
 - Scenes のファイルを名指ししても、Java の側は、全部のユースケースで作ります（中立の形は 1 つなので）。その旨を 1 行で言います。
-- 標準出力は、見出しで分けます。`# frontend: TypeScript`（TypeScript の側。上と同じ形）、`# Usecase API Contract`（名指ししたときは `[INFO]: Java は、全部のユースケースで作る…` の行。中立の形の行は `[gen]` 初めて作った、`[rewrite]` 書き直した、`[exists]` 変わっていない。そのあとに、入口がまだ無いユースケースだけの木と、2 行の知らせ）、`# backend: Java`（ユースケースに属さないファイルの `(shared)`、ドメインとユースケースの木、消したファイルの `(deleted)`、数の行）です。Java の側も、変わらなかったファイル（生成物と、もうあった骨組み）を、`[exists]` で全部出します。ラベルは `[gen]` 書いた、`[exists]` 変わらなかった、`[delete]` 消した、`[scaffold]` 骨組みを作った、で、数の行 `[gen] <数>、[exists] <数>、[delete] <数>、[scaffold] <数>` は、出した行の数と合います（中立の形は数えません）。もうある、証拠の型の手書きのクラスに、足りない実装があれば、そのファイルの行の下に `[missing]` で、足す形を出し、数の行の終わりに `、[missing] <数>` を足します。色（`[rewrite]` と `[delete]` は黄色、`[scaffold]` はシアン。数の行のラベルにも）とリンクの決まりは、TypeScript の側と同じです。
+- 標準出力は、見出しで分けます。`# frontend: TypeScript`（TypeScript の側。上と同じ形）、`# Usecase API Contract`（名指ししたときは `[INFO]: Java は、全部のユースケースで作る…` の行。中立の形の行は `[gen]` 初めて作った、`[rewrite]` 書き直した、`[exists]` 変わっていない。そのあとに、入口がまだ無いユースケースだけの木と、2 行の知らせ）、`# backend: Java`（ユースケースに属さないファイルの `(shared)`、ドメインとユースケースの木、消したファイルの `(deleted)`、数の行）です。Java の側も、変わらなかったファイル（生成物と、もうあった骨組み）を、`[exists]` で全部出します。ラベルは `[gen]` 書いた、`[exists]` 変わらなかった、`[delete]` 消した、`[scaffold]` 骨組みを作った、で、数の行 `[gen] <数>, [exists] <数>, [delete] <数>, [scaffold] <数>` は、出した行の数と合います（中立の形は数えません）。もうある、証拠の型の手書きのクラスに、足りない実装があれば、そのファイルの行の下に `[missing]` で、足す形を出し、数の行の終わりに `, [missing] <数>` を足します。色（`[rewrite]` と `[delete]` は黄色、`[scaffold]` はシアン。数の行のラベルにも）とリンクの決まりは、TypeScript の側と同じです。
 
 ```text
 # frontend: TypeScript
@@ -692,7 +714,7 @@ lending
 (deleted)
       [delete]: java/domain/src/generated/java/…/Old.java
 
-[gen] 2、[exists] 5、[delete] 1、[scaffold] 1
+[gen] 2, [exists] 5, [delete] 1, [scaffold] 1
 
 [INFO]: You may reformat the generated code with your project's formatter (e.g. Prettier). This is optional.
         Do not reformat files under the generated folders or contract/scenes.json: `robustive check` compares them byte for byte.
@@ -722,7 +744,7 @@ code: {
 
 どの欄も省けます（上の値が既定です。`actorType` だけは、既定が無く、省けば、実行の仕組みの `Actor` のまま渡します）。知らない欄、型の違う値は、引数の誤り（2）です。
 
-バックエンドが Java のとき、中立の形は、`scaffold` が書いたばかりのユースケースの表から読みます（`code.definitions.requirements` を書けば、そのファイル）。書かずに、表が無ければ、`check` は `誤り: <道>: ユースケースの表が無い（robustive scaffold で作る）` で 1 です。**`check`** は、中立の形と、道具が持つ層も、今の定義から作り直して、ファイルと比べます。違えば（何が違うかを言います）、また、無い骨組み、余りの骨組み、同じ道の手書きのファイルがあれば、`--strict` でなくても 1 です。手で書く Java のフォルダの `throw new NotImplementedYet("…")` も数え、TypeScript の印と同じ一覧に入れます。入口のメソッドの印は、`まだ書いていない: <コース>/<シーン> の入口（<ファイル>）` と言います。落とすのは `--strict` だけです。
+バックエンドが Java のとき、中立の形は、`scaffold` が書いたばかりのユースケースの表から読みます（`code.definitions.requirements` を書けば、そのファイル）。書かずに、表が無ければ、`check` は `誤り: <道>: ユースケースの表が無い（robustive scaffold で作る）` で 1 です。**`check`** は、中立の形と、道具が持つ層も、今の定義から作り直して、ファイルと比べます。違えば（何が違うかを言います）、また、無い骨組み、余りの骨組み、同じ道の手書きのファイルがあれば、`--strict` でなくても 1 です。手で書く Java のフォルダの `throw new NotImplementedYet("…")` も数え、TypeScript の印と同じ一覧に入れます。入口のメソッドの印は、`[pending]: entry of <コース>/<シーン> (<ファイル>)` と言います。落とすのは `--strict` だけです。
 
 バックエンドが Java のとき、**`visualize`、`update`、`check` は、Java の振る舞いも読みます**（`code.java.implementationMain` の下）。読んだ線を、TypeScript から読んだ線に足し合わせます（[Java の振る舞い](#java-の振る舞い-バックエンドのシーンのつながり)）。
 

@@ -657,7 +657,7 @@ describe("robustive scaffold（SPEC 8.6 節）", () => {
         "",
         // 支えのファイルが無ければ、数の行の前に言う（behavior-spec.md の 2 節）
         `[required]: 振る舞いの試験の支えが無い: ${shown(d, "src/implementation/test/support/scenario.ts")}（useScenarioRunner と todo を書き出す。形は README）`,
-        "[gen] 12、[exists] 0、[missing] 0",
+        "[gen] 12, [exists] 0, [missing] 0",
         // 登録の表の節（registration-tables.md の 7 節）。権限の表は、見ない（5 節）
         "",
         "# Registry",
@@ -695,7 +695,7 @@ describe("robustive scaffold（SPEC 8.6 節）", () => {
     expect(out1).toContain(`\n${paint("31", "[required]")}: 振る舞いの試験の支えが無い: `)
     // 数の行の 3 つのラベルも、表の色（[gen] 緑、[exists] グレー、[missing] 赤）
     expect(out1).toContain(
-      `\n${paint("32", "[gen]")} 4、${paint("90", "[exists]")} 0、${paint("31", "[missing]")} 0\n`
+      `\n${paint("32", "[gen]")} 4, ${paint("90", "[exists]")} 0, ${paint("31", "[missing]")} 0\n`
     )
     // リンクの先は、file:// の絶対の道
     expect(link(shown(d, behavior))).toContain(`file://${resolve(d, behavior)}`)
@@ -818,7 +818,7 @@ describe("robustive scaffold（SPEC 8.6 節）", () => {
     ])
     expect(a.out()).not.toContain(".spec.ts")
     expect(a.out()).not.toContain("振る舞いの試験の支え")
-    expect(a.out()).toContain("[gen] 3、[exists] 0、")
+    expect(a.out()).toContain("[gen] 3, [exists] 0, ")
   })
 
   it("バックエンドが TypeScript なら、tests の backend と frontend は効かない（前の it.todo の骨組みは、作らず、もうあっても言わない）", () => {
@@ -840,7 +840,7 @@ describe("robustive scaffold（SPEC 8.6 節）", () => {
       "// 手書き\n"
     )
     expect(r.out()).not.toContain("order.spec.ts")
-    expect(r.out()).toContain("[gen] 4、[exists] 0、")
+    expect(r.out()).toContain("[gen] 4, [exists] 0, ")
   })
 
   it("支えのファイルがあれば、[required] の行は出ない（設定の scenarioSupport で置き場を変えられる）", () => {
@@ -934,7 +934,7 @@ export function createOrderBehavior() {
         `                })`,
         ``,
         `[required]: 振る舞いの試験の支えが無い: ${shown(d, "src/implementation/test/support/scenario.ts")}（useScenarioRunner と todo を書き出す。形は README）`,
-        `[gen] 1、[exists] 3、[missing] 4`,
+        `[gen] 1, [exists] 3, [missing] 4`,
         ``,
         `# Registry`,
         ``,
@@ -995,7 +995,7 @@ export function createFrontendRemindChoreography(
       existsSync(join(d, "src/implementation/test/behavior/shop/remind.behavior.spec.ts"))
     ).toBe(true)
     expect(r.out()).not.toContain("frontend-shared/remind.spec.ts")
-    expect(r.out()).toContain("[gen] 4、[exists] 0、")
+    expect(r.out()).toContain("[gen] 4, [exists] 0, ")
     // 前の「登録が要る」の行は、やめた（登録は、道具が作る）
     expect(r.out()).not.toContain("ユースケースの表")
 
@@ -1022,7 +1022,7 @@ export function createFrontendRemindChoreography(
         `        [exists]: ${shown(d, "src/implementation/test/behavior/shop/remind.behavior.spec.ts")}`,
         "",
         `[required]: 振る舞いの試験の支えが無い: ${shown(d, "src/implementation/test/support/scenario.ts")}（useScenarioRunner と todo を書き出す。形は README）`,
-        "[gen] 0、[exists] 4、[missing] 0",
+        "[gen] 0, [exists] 4, [missing] 0",
         "",
         "# Registry",
         "",
@@ -1083,7 +1083,7 @@ export class CountScenario extends Scenario<CountScenes, ResponseDirective> {}
     expect(r.out()).toContain(
       `        [exists]: ${shown(d, behavior)}\n              [INFO]: 鍵が読めないので、足りないガワを言えない（鍵は、keys から取り出した別名で書く）\n`
     )
-    expect(r.out()).toContain("[gen] 3、[exists] 1、[missing] 0\n")
+    expect(r.out()).toContain("[gen] 3, [exists] 1, [missing] 0\n")
   })
 
   it("ドメインの無い定義は、1 行で言って飛ばす。名指しなら、使い方の誤り（2）", () => {
@@ -1099,7 +1099,7 @@ export class CountScenario extends Scenario<CountScenes, ResponseDirective> {}
     expect(r.out()).toBe(
       `飛ばした: ${shown(d, "a.ts")}: ドメインが無い（usecases のフォルダの直下のフォルダに無い）\n` +
         `飛ばした: ${shown(d, "uc/account/signIn.ts")}: ドメインが無い（usecases のフォルダの直下のフォルダに無い）\n` +
-        `# TypeScript\n\n[gen] 0、[exists] 0、[missing] 0\n`
+        `# TypeScript\n\n[gen] 0, [exists] 0, [missing] 0\n`
     )
     expect(existsSync(join(d, "src"))).toBe(false)
     const named = ioOf(d)
@@ -1177,7 +1177,7 @@ export class CountScenario extends Scenario<CountScenes, ResponseDirective> {}
       chmodSync(broken, 0o644)
     }
     expect(r.err()).toContain("broken.ts: 読めない")
-    expect(r.out()).toContain("[gen] 12、")
+    expect(r.out()).toContain("[gen] 12, ")
   })
 
   it("同じ入力からは、1 バイトも違わない（2 度流して同じ）", () => {
@@ -1208,11 +1208,23 @@ describe("check の、まだ書いていない印（SPEC 8.4 節）", () => {
     const d = prepared()
     const r = ioOf(d)
     expect(run(["check"], r.io)).toBe(0)
-    expect(r.out()).not.toContain("まだ書いていない")
-    // ドメインごとに流す（account と shop）
+    expect(r.out()).not.toContain("[pending]")
+    // ドメインごとの木（account と shop）。数の行は 1 度だけ
     expect(r.out()).toBe(
-      "unchanged  signIn\nresolved 0、deviated 0、regressed 0、unchanged 1\n" +
-        "unchanged  cart\nunchanged  order\nresolved 0、deviated 0、regressed 0、unchanged 2\n"
+      [
+        "account",
+        "  └─ signIn",
+        "        [unchanged]",
+        "",
+        "shop",
+        "  ├─ cart",
+        "  │     [unchanged]",
+        "  └─ order",
+        "        [unchanged]",
+        "",
+        "[resolved] 0, [deviated] 0, [regressed] 0, [unchanged] 3",
+        ""
+      ].join("\n")
     )
     const strict = ioOf(d)
     expect(run(["check", "--strict"], strict.io)).toBe(0)
@@ -1220,8 +1232,13 @@ describe("check の、まだ書いていない印（SPEC 8.4 節）", () => {
     // 印の行を渡さない文と、空の印の行を渡した文は、同じ
     const compared = compareBaseline([
       { usecase: "a", baseline: null, current: [], baselineWarnings: [], currentWarnings: [] }
-    ])
-    expect(formatComparison(compared, false, new Map())).toBe(formatComparison(compared, false))
+    ]).map((comparison) => ({ domain: null, comparison }))
+    expect(
+      formatComparison(
+        compared.map((c) => ({ ...c, pending: [] })),
+        false
+      )
+    ).toBe(formatComparison(compared, false))
   })
 
   it("定義に合う印を、ユースケースの行の下に言い、まとめの行に数を足す。ラベルは変えない。--strict だけが 1", () => {
@@ -1265,22 +1282,30 @@ export const l = () => {
     expect(run(["check"], r.io)).toBe(0)
     expect(r.out()).toBe(
       [
-        `unchanged  signIn`,
-        `resolved 0、deviated 0、regressed 0、unchanged 1`,
-        `unchanged  cart`,
-        `  まだ書いていない: goals/システムは出す（${other}）`,
-        `unchanged  order`,
-        `  まだ書いていない: basics/ユーザは押す（${behavior}）`,
-        `  まだ書いていない: basics/システムは確かめる（${behavior}）`,
-        `  まだ書いていない: alternatives/無い場合_システムは断る（${behavior}）`,
-        `  まだ書いていない: goals/システムは出す（${front}）`,
-        `  まだ書いていない: goals/無い場合_システムは伝える（${front}）`,
-        `resolved 0、deviated 0、regressed 0、unchanged 2、まだ書いていない 6`,
+        `account`,
+        `  └─ signIn`,
+        `        [unchanged]`,
+        ``,
+        `shop`,
+        `  ├─ cart`,
+        `  │     [unchanged]`,
+        `  │     [pending]: goals/システムは出す (${other})`,
+        `  └─ order`,
+        `        [unchanged]`,
+        `        [pending]: basics/ユーザは押す (${behavior})`,
+        `        [pending]: basics/システムは確かめる (${behavior})`,
+        `        [pending]: alternatives/無い場合_システムは断る (${behavior})`,
+        `        [pending]: goals/システムは出す (${front})`,
+        `        [pending]: goals/無い場合_システムは伝える (${front})`,
+        ``,
+        `[resolved] 0, [deviated] 0, [regressed] 0, [unchanged] 3, [pending] 6`,
         ``
       ].join("\n")
     )
     // ラベルは、印を足す前と同じ
-    expect(before.out()).toContain("unchanged  cart\nunchanged  order\n")
+    expect(before.out()).toContain(
+      "  ├─ cart\n  │     [unchanged]\n  └─ order\n        [unchanged]\n"
+    )
 
     const strict = ioOf(d)
     expect(run(["check", "--strict"], strict.io)).toBe(1)
@@ -1291,7 +1316,7 @@ export const l = () => {
     // update と visualize の出力は、印で変わらない
     const update = ioOf(d)
     expect(run(["update"], update.io)).toBe(0)
-    expect(update.out()).not.toContain("まだ書いていない")
+    expect(update.out()).not.toContain("[pending]")
   })
 
   it("pendingMarks: ドメイン、ユースケース、コース、シーンが、定義に合うものだけ。並びは、シーンの定義の順、入口が先、ファイル、行", () => {
@@ -1332,11 +1357,11 @@ export const l = () => {
       at("goals", "システムは出す", false, "b.ts", 3)
     ])
     expect(pendingLines(marks).get("order")).toEqual([
-      "まだ書いていない: basics/ユーザは押す（a.ts）",
-      "まだ書いていない: basics/システムは確かめる の入口（z.ts）",
-      "まだ書いていない: basics/システムは確かめる（z.ts）",
-      "まだ書いていない: goals/システムは出す（a.ts）",
-      "まだ書いていない: goals/システムは出す（b.ts）"
+      "basics/ユーザは押す (a.ts)",
+      "entry of basics/システムは確かめる (z.ts)",
+      "basics/システムは確かめる (z.ts)",
+      "goals/システムは出す (a.ts)",
+      "goals/システムは出す (b.ts)"
     ])
   })
 })

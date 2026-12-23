@@ -108,17 +108,17 @@ describe("compareBaseline（基準との違いを、種類に分ける。SPEC 8.
       usecase: "order",
       label: "deviated",
       differences: [
-        { label: "deviated", text: "記号が増えた: バウンダリ 完了" },
-        { label: "deviated", text: "線が増えた: システムは出す → 完了" }
+        { label: "deviated", text: "symbol added: boundary 完了" },
+        { label: "deviated", text: "edge added: システムは出す → 完了" }
       ]
     })
     expect(one(input([more], [BASE])).differences).toEqual([
-      { label: "deviated", text: "記号が減った: バウンダリ 完了" },
-      { label: "deviated", text: "線が減った: システムは出す → 完了" }
+      { label: "deviated", text: "symbol removed: boundary 完了" },
+      { label: "deviated", text: "edge removed: システムは出す → 完了" }
     ])
     const renamed = BASE.map((r) => (r.id === CART ? { ...r, label: "買い物かご" } : r))
     expect(one(input([BASE], [renamed])).differences).toEqual([
-      { label: "deviated", text: "名前が変わった: バウンダリ カート → 買い物かご" }
+      { label: "deviated", text: "renamed: boundary カート → 買い物かご" }
     ])
   })
 
@@ -134,7 +134,7 @@ describe("compareBaseline（基準との違いを、種類に分ける。SPEC 8.
       differences: [
         {
           label: "resolved",
-          text: "仮のバウンダリが、画面に置き換わった: （元の画面）（goals/システムは出す） → 完了"
+          text: "placeholder boundary replaced by a screen: （元の画面） (goals/システムは出す) → 完了"
         }
       ]
     })
@@ -142,7 +142,7 @@ describe("compareBaseline（基準との違いを、種類に分ける。SPEC 8.
     expect(one(input([navigated], [BASE])).differences).toEqual([
       {
         label: "deviated",
-        text: "画面が、仮のバウンダリに置き換わった: 完了 → （元の画面）（goals/システムは出す）"
+        text: "screen replaced by a placeholder boundary: 完了 → （元の画面） (goals/システムは出す)"
       }
     ])
   })
@@ -168,14 +168,14 @@ describe("compareBaseline（基準との違いを、種類に分ける。SPEC 8.
       usecase: "order",
       label: "resolved",
       differences: [
-        { label: "resolved", text: "呼び出し箇所の無い操作: alternatives/ユーザは取り消す" }
+        { label: "resolved", text: "operation with no call site: alternatives/ユーザは取り消す" }
       ]
     })
     expect(one(input([called], [red]))).toEqual({
       usecase: "order",
       label: "regressed",
       differences: [
-        { label: "regressed", text: "呼び出し箇所の無い操作: alternatives/ユーザは取り消す" }
+        { label: "regressed", text: "operation with no call site: alternatives/ユーザは取り消す" }
       ]
     })
   })
@@ -185,10 +185,16 @@ describe("compareBaseline（基準との違いを、種類に分ける。SPEC 8.
     const unreached = [...BASE, node(LOST, "システムは断る", true)]
     const reached = [...BASE, node(LOST, "システムは断る"), edge(PUSH, LOST, ["在庫が無い場合"])]
     expect(one(input([unreached], [reached])).differences).toEqual([
-      { label: "resolved", text: "入る線の無いシーン: alternatives/在庫が無い場合_システムは断る" }
+      {
+        label: "resolved",
+        text: "scene with no incoming edge: alternatives/在庫が無い場合_システムは断る"
+      }
     ])
     expect(one(input([reached], [unreached])).differences).toEqual([
-      { label: "regressed", text: "入る線の無いシーン: alternatives/在庫が無い場合_システムは断る" }
+      {
+        label: "regressed",
+        text: "scene with no incoming edge: alternatives/在庫が無い場合_システムは断る"
+      }
     ])
   })
 
@@ -206,14 +212,14 @@ describe("compareBaseline（基準との違いを、種類に分ける。SPEC 8.
   it("読めなかった式: 基準に無ければ regressed、あれば unchanged、消えれば resolved。同じ文は、数で比べる", () => {
     const w = "goals/システムは出す — ../src/helpers.ts（処理の表が無い）"
     expect(one(input([BASE], [BASE], { now: [w] })).differences).toEqual([
-      { label: "regressed", text: `読めなかった式: ${w}` }
+      { label: "regressed", text: `unread scene expression: ${w}` }
     ])
     expect(one(input([BASE], [BASE], { base: [w], now: [w] })).label).toBe("unchanged")
     expect(one(input([BASE], [BASE], { base: [w] })).differences).toEqual([
-      { label: "resolved", text: `読めなかった式: ${w}` }
+      { label: "resolved", text: `unread scene expression: ${w}` }
     ])
     expect(one(input([BASE], [BASE], { base: [w], now: [w, w] })).differences).toEqual([
-      { label: "regressed", text: `読めなかった式: ${w}` }
+      { label: "regressed", text: `unread scene expression: ${w}` }
     ])
     // 出す文だけを変えられる（比べるのは、目次の文のまま）
     const shown = (t: string) => t.replace("../src/", "src/")
@@ -223,7 +229,7 @@ describe("compareBaseline（基準との違いを、種類に分ける。SPEC 8.
     ).toEqual([
       {
         label: "resolved",
-        text: "読めなかった式: goals/システムは出す — src/other.ts（処理の表が無い）"
+        text: "unread scene expression: goals/システムは出す — src/other.ts（処理の表が無い）"
       }
     ])
   })
@@ -241,7 +247,7 @@ describe("compareBaseline（基準との違いを、種類に分ける。SPEC 8.
         differences: [
           {
             label: "deviated",
-            text: "定義の無いユースケースの図が、残っている: alpha.robustive.svg"
+            text: "diagram remains for a use case with no definition: alpha.robustive.svg"
           }
         ]
       },
@@ -249,35 +255,73 @@ describe("compareBaseline（基準との違いを、種類に分ける。SPEC 8.
       {
         usecase: "zeta",
         label: "deviated",
-        differences: [{ label: "deviated", text: "図が無い（基準の図が無い）" }]
+        differences: [{ label: "deviated", text: "no diagram yet" }]
       }
     ])
   })
 
-  it("出し方: ユースケースごとに 1 行、違いは字下げして 1 行、終わりに数のまとめ。色は、ラベルの文字だけ", () => {
+  it("出し方: ドメインごとの木。違いは 1 つ 1 行（[<ラベル>]: <文>）、違いが無ければ [unchanged]。終わりに数の行を 1 度。色は、ラベルの文字だけ", () => {
     const more = [...BASE, node(DONE, "完了"), edge(GOAL, DONE)]
     const list = compareBaseline([
       { ...input([BASE], [BASE]), usecase: "a" },
-      { ...input([BASE], [more]), usecase: "b" }
+      { ...input([BASE], [more]), usecase: "b" },
+      { ...input(null, [BASE]), usecase: "c" }
     ])
-    expect(formatComparison(list, false)).toBe(
+    const [a, b, c] = list
+    if (a === undefined || b === undefined || c === undefined) throw new Error("no comparison")
+    const reports = [
+      { domain: "shop", comparison: b },
+      { domain: "account", comparison: c },
+      { domain: "shop", comparison: a }
+    ]
+    expect(formatComparison(reports, false)).toBe(
       [
-        "unchanged  a",
-        "deviated   b",
-        "  deviated   記号が増えた: バウンダリ 完了",
-        "  deviated   線が増えた: システムは出す → 完了",
-        "resolved 0、deviated 1、regressed 0、unchanged 1",
+        "account",
+        "  └─ c",
+        "        [deviated]: no diagram yet",
+        "",
+        "shop",
+        "  ├─ a",
+        "  │     [unchanged]",
+        "  └─ b",
+        "        [deviated]: symbol added: boundary 完了",
+        "        [deviated]: edge added: システムは出す → 完了",
+        "",
+        "[resolved] 0, [deviated] 2, [regressed] 0, [unchanged] 1",
         ""
       ].join("\n")
     )
-    const colored = formatComparison(list, true)
-    expect(colored).toContain("\u001b[36munchanged\u001b[0m  a\n")
-    expect(colored).toContain("\u001b[33mdeviated\u001b[0m   b\n")
-    expect(colored).toContain("\u001b[32mresolved\u001b[0m 0、")
-    expect(colored).toContain("\u001b[31mregressed\u001b[0m 0、")
+    const colored = formatComparison(reports, true)
+    expect(colored).toContain("  │     \u001b[36m[unchanged]\u001b[0m\n")
+    expect(colored).toContain("        \u001b[33m[deviated]\u001b[0m: no diagram yet\n")
+    expect(colored).toContain("\u001b[32m[resolved]\u001b[0m 0, ")
+    expect(colored).toContain("\u001b[31m[regressed]\u001b[0m 0, ")
     // 色の印を除けば、同じ文
     expect(colored.replace(new RegExp(`${String.fromCharCode(27)}\\[\\d+m`, "g"), "")).toBe(
-      formatComparison(list, false)
+      formatComparison(reports, false)
+    )
+  })
+
+  it("出し方: ドメインの無い流し方では、木の 1 段めを省く。ユースケースが無ければ、数の行だけ。印の行と数", () => {
+    const [a] = compareBaseline([{ ...input([BASE], [BASE]), usecase: "a" }])
+    if (a === undefined) throw new Error("no comparison")
+    expect(
+      formatComparison(
+        [{ domain: null, comparison: a, pending: ["basics/ユーザは押す (src/a.ts)"] }],
+        false
+      )
+    ).toBe(
+      [
+        "  └─ a",
+        "        [unchanged]",
+        "        [pending]: basics/ユーザは押す (src/a.ts)",
+        "",
+        "[resolved] 0, [deviated] 0, [regressed] 0, [unchanged] 1, [pending] 1",
+        ""
+      ].join("\n")
+    )
+    expect(formatComparison([], false)).toBe(
+      "[resolved] 0, [deviated] 0, [regressed] 0, [unchanged] 0\n"
     )
   })
 })
@@ -444,8 +488,11 @@ export const behavior = {
       )
     )
   const SUMMARY = (r: number, d: number, g: number, u: number) =>
-    `resolved ${r}、deviated ${d}、regressed ${g}、unchanged ${u}\n`
-  const HINT = "直し方: 図を作り直すには、robustive update を、同じ引数で流す\n"
+    `[resolved] ${r}, [deviated] ${d}, [regressed] ${g}, [unchanged] ${u}\n`
+  /** ドメインの無い流し方の、1 つのユースケースの木（その下の行）と、空行 */
+  const TREE = (usecase: string, ...lines: string[]) =>
+    `  └─ ${usecase}\n${lines.map((l) => `        ${l}\n`).join("")}\n`
+  const HINT = '[INFO]: Run "robustive update" with the same arguments to regenerate the diagrams\n'
   /** 端末の違いの行の、ファイルの道（流したフォルダから見た相対の道。区切りは `/`） */
   const shownPath = (abs: string) => relative(process.cwd(), abs).split(sep).join("/")
 
@@ -453,7 +500,7 @@ export const behavior = {
     const p = product()
     const r = cli(["check", ...p.args])
     expect(r.code).toBe(0)
-    expect(r.stdout).toBe(`unchanged  order\n${SUMMARY(0, 0, 0, 1)}`)
+    expect(r.stdout).toBe(`${TREE("order", "[unchanged]")}${SUMMARY(0, 0, 0, 1)}`)
     // 赤の一覧は、今までどおり、標準エラーに
     expect(r.stderr).toContain("呼び出し箇所の無い操作（1）:")
   })
@@ -464,11 +511,9 @@ export const behavior = {
     const r = cli(["check", ...p.args])
     expect(r.code).toBe(0)
     expect(r.stdout).toBe(
-      [
-        "resolved   order",
-        "  resolved   呼び出し箇所の無い操作: alternatives/ユーザは取り消す",
-        SUMMARY(1, 0, 0, 0) + HINT
-      ].join("\n")
+      TREE("order", "[resolved]: operation with no call site: alternatives/ユーザは取り消す") +
+        SUMMARY(1, 0, 0, 0) +
+        HINT
     )
   })
 
@@ -478,17 +523,15 @@ export const behavior = {
     const r = cli(["check", ...p.args])
     expect(r.code).toBe(0)
     expect(r.stdout).toBe(
-      [
-        "deviated   order",
-        "  deviated   線が増えた: 在庫が無い場合_システムは断る → システムは出す",
-        SUMMARY(0, 1, 0, 0) + HINT
-      ].join("\n")
+      TREE("order", "[deviated]: edge added: 在庫が無い場合_システムは断る → システムは出す") +
+        SUMMARY(0, 1, 0, 0) +
+        HINT
     )
     // 線が減っても
     expect(cli(["update", ...p.args]).code).toBe(0)
     p.writeScenes(ORDER)
     expect(cli(["check", ...p.args]).stdout).toContain(
-      "  deviated   線が減った: 在庫が無い場合_システムは断る → システムは出す\n"
+      "[deviated]: edge removed: 在庫が無い場合_システムは断る → システムは出す\n"
     )
   })
 
@@ -498,11 +541,8 @@ export const behavior = {
     const uncalled = cli(["check", ...p.args])
     expect(uncalled.code).toBe(1)
     expect(uncalled.stdout).toBe(
-      [
-        "regressed  order",
-        "  regressed  呼び出し箇所の無い操作: basics/ユーザは押す",
+      TREE("order", "[regressed]: operation with no call site: basics/ユーザは押す") +
         SUMMARY(0, 0, 1, 0)
-      ].join("\n")
     )
     p.write("Order.tsx", "trigger(R.shop.order.basics.ユーザは押す())\n")
     // 定義とコードの両方から、断るへの分岐を消す
@@ -517,7 +557,7 @@ export const behavior = {
     const unreached = cli(["check", ...p.args])
     expect(unreached.code).toBe(1)
     expect(unreached.stdout).toContain(
-      "  regressed  入る線の無いシーン: alternatives/在庫が無い場合_システムは断る\n"
+      "[regressed]: scene with no incoming edge: alternatives/在庫が無い場合_システムは断る\n"
     )
   })
 
@@ -528,8 +568,8 @@ export const behavior = {
     const added = cli(["check", ...p.args])
     expect(added.code).toBe(1)
     // 端末の行の道は、流したフォルダ（process.cwd()）から見た道。目次の文は、目次のフォルダから見た道
-    const line = `読めなかった式: goals/システムは出す — ${shownPath(join(p.d, "src", "helpers.ts"))}（処理の表が無い）`
-    expect(added.stdout).toBe(`regressed  order\n  regressed  ${line}\n${SUMMARY(0, 0, 1, 0)}`)
+    const line = `unread scene expression: goals/システムは出す — ${shownPath(join(p.d, "src", "helpers.ts"))}（処理の表が無い）`
+    expect(added.stdout).toBe(`${TREE("order", `[regressed]: ${line}`)}${SUMMARY(0, 0, 1, 0)}`)
     // 一覧は、今までどおり、標準エラーにも（行の番号つき）
     expect(added.stderr).toContain(
       `${join(p.d, "src", "helpers.ts")}:1: order: goals/システムは出す`
@@ -540,17 +580,17 @@ export const behavior = {
     expect(toc).toContain(
       "## 警告（1）\n\n- **読めなかった式**: order: goals/システムは出す — [../src/helpers.ts](../src/helpers.ts)（処理の表が無い）\n"
     )
-    expect(cli(["check", ...p.args]).stdout).toBe(`unchanged  order\n${SUMMARY(0, 0, 0, 1)}`)
+    expect(cli(["check", ...p.args]).stdout).toBe(
+      `${TREE("order", "[unchanged]")}${SUMMARY(0, 0, 0, 1)}`
+    )
     p.write("helpers.ts", `\n\n${helper}`)
     const moved = cli(["check", ...p.args])
     expect(moved.code).toBe(0)
-    expect(moved.stdout).toBe(`unchanged  order\n${SUMMARY(0, 0, 0, 1)}`)
+    expect(moved.stdout).toBe(`${TREE("order", "[unchanged]")}${SUMMARY(0, 0, 0, 1)}`)
     p.remove("helpers.ts")
     const gone = cli(["check", ...p.args])
     expect(gone.code).toBe(0)
-    expect(gone.stdout).toBe(
-      `resolved   order\n  resolved   ${line}\n${SUMMARY(1, 0, 0, 0)}${HINT}`
-    )
+    expect(gone.stdout).toBe(`${TREE("order", `[resolved]: ${line}`)}${SUMMARY(1, 0, 0, 0)}${HINT}`)
     // 作り直すと、節は消える
     expect(cli(["update", ...p.args]).code).toBe(0)
     expect(readFileSync(join(p.out, "README.md"), "utf8")).not.toContain("## 警告")
@@ -566,26 +606,29 @@ export const behavior = {
     try {
       expect(cli(["visualize", ...args]).code).toBe(0)
       p.write("helpers.ts", "export const toGoal = () => R.shop.order.goals.システムは出す()\n")
-      const line = "読めなかった式: goals/システムは出す — src/helpers.ts（処理の表が無い）"
+      const line =
+        "unread scene expression: goals/システムは出す — src/helpers.ts（処理の表が無い）"
       const added = cli(["check", ...args])
       expect(added.code).toBe(1)
-      expect(added.stdout).toBe(`regressed  order\n  regressed  ${line}\n${SUMMARY(0, 0, 1, 0)}`)
+      expect(added.stdout).toBe(`${TREE("order", `[regressed]: ${line}`)}${SUMMARY(0, 0, 1, 0)}`)
       // 終わりの一覧と、同じ形の道
       expect(added.stderr).toContain("  src/helpers.ts:1: order: goals/システムは出す")
       const updated = cli(["update", ...args, "--accept-regressed"])
       expect(updated.code).toBe(0)
-      expect(updated.stdout).toContain(`regressed  order\n  regressed  ${line}\n`)
+      expect(updated.stdout).toContain(`[regressed]: ${line}\n`)
       // 目次の文と、比べる鍵は、目次のフォルダから見た道のまま
       expect(readFileSync(join(out, "README.md"), "utf8")).toContain(
         "- **読めなかった式**: order: goals/システムは出す — [../../src/helpers.ts](../../src/helpers.ts)（処理の表が無い）\n"
       )
-      expect(cli(["check", ...args]).stdout).toBe(`unchanged  order\n${SUMMARY(0, 0, 0, 1)}`)
+      expect(cli(["check", ...args]).stdout).toBe(
+        `${TREE("order", "[unchanged]")}${SUMMARY(0, 0, 0, 1)}`
+      )
       // 目次にだけある（消えた）ものも、流したフォルダから見た道で言う
       p.remove("helpers.ts")
       const gone = cli(["check", ...args])
       expect(gone.code).toBe(0)
       expect(gone.stdout).toBe(
-        `resolved   order\n  resolved   ${line}\n${SUMMARY(1, 0, 0, 0)}${HINT}`
+        `${TREE("order", `[resolved]: ${line}`)}${SUMMARY(1, 0, 0, 0)}${HINT}`
       )
     } finally {
       process.chdir(before)
@@ -603,7 +646,7 @@ export const behavior = {
     writeFileSync(tocPath, old)
     const r = cli(["check", ...p.args])
     expect(r.code).toBe(0)
-    expect(r.stdout).toBe(`unchanged  order\n${SUMMARY(0, 0, 0, 1)}`)
+    expect(r.stdout).toBe(`${TREE("order", "[unchanged]")}${SUMMARY(0, 0, 0, 1)}`)
     expect(r.stderr).toContain("目次が、今の図と違う（robustive update で作り直す）")
     const strict = cli(["check", ...p.args, "--strict"])
     expect(strict.code).toBe(1)
@@ -618,7 +661,7 @@ export const behavior = {
     const r = cli(["check", ...p.args])
     expect(r.code).toBe(0)
     expect(r.stdout).toBe(
-      `deviated   order\n  deviated   図が無い（基準の図が無い）\n${SUMMARY(0, 1, 0, 0)}${HINT}`
+      `${TREE("order", "[deviated]: no diagram yet")}${SUMMARY(0, 1, 0, 0)}${HINT}`
     )
     expect(r.stderr).toContain("目次が無い")
   })
@@ -627,7 +670,7 @@ export const behavior = {
     const p = product()
     expect(cli(["check", ...p.args]).stdout).not.toContain("\u001b[")
     expect(cli(["check", ...p.args], { color: true }).stdout).toBe(
-      `\u001b[36munchanged\u001b[0m  order\n\u001b[32mresolved\u001b[0m 0、\u001b[33mdeviated\u001b[0m 0、\u001b[31mregressed\u001b[0m 0、\u001b[36munchanged\u001b[0m 1\n`
+      `${TREE("order", "\u001b[36m[unchanged]\u001b[0m")}\u001b[32m[resolved]\u001b[0m 0, \u001b[33m[deviated]\u001b[0m 0, \u001b[31m[regressed]\u001b[0m 0, \u001b[36m[unchanged]\u001b[0m 1\n`
     )
     expect(colorOf(true, {})).toBe(true)
     expect(colorOf(true, { NO_COLOR: "1" })).toBe(false)
@@ -659,7 +702,7 @@ export const behavior = {
       const p = product()
       const r = cli(["check", ...p.args, "--strict"])
       expect(r.code).toBe(0)
-      expect(r.stdout).toBe(`unchanged  order\n${SUMMARY(0, 0, 0, 1)}`)
+      expect(r.stdout).toBe(`${TREE("order", "[unchanged]")}${SUMMARY(0, 0, 0, 1)}`)
       expect(r.stderr).not.toContain("--strict")
     })
 
@@ -669,7 +712,7 @@ export const behavior = {
       expect(cli(["check", ...p.args]).code).toBe(0)
       const r = cli(["check", "--strict", ...p.args])
       expect(r.code).toBe(1)
-      expect(r.stdout).toContain("resolved   order\n")
+      expect(r.stdout).toContain("[resolved]: ")
       expect(r.stderr).toContain(STRICT + STRICT_HINT)
     })
 
@@ -678,7 +721,7 @@ export const behavior = {
       deviate(p)
       const r = cli(["check", ...p.args, "--strict"])
       expect(r.code).toBe(1)
-      expect(r.stdout).toContain("deviated   order\n")
+      expect(r.stdout).toContain("[deviated]: ")
       expect(r.stderr).toContain(STRICT)
     })
 
@@ -687,7 +730,7 @@ export const behavior = {
       const toc = join(p.out, "README.md")
       writeFileSync(toc, readFileSync(toc, "utf8").replace("order", "ordr"))
       const differs = cli(["check", ...p.args, "--strict"])
-      expect(differs.stdout).toBe(`unchanged  order\n${SUMMARY(0, 0, 0, 1)}`)
+      expect(differs.stdout).toBe(`${TREE("order", "[unchanged]")}${SUMMARY(0, 0, 0, 1)}`)
       expect(differs.code).toBe(1)
       expect(differs.stderr).toContain(
         "誤り: --strict: 目次が、今の図と違う（か、無い）\n" + STRICT_HINT
@@ -719,7 +762,7 @@ export const behavior = {
       )
       const ok = cli(["check", "--config", config, "--strict"])
       expect(ok.code).toBe(0)
-      expect(ok.stdout).toContain("unchanged  order\n")
+      expect(ok.stdout).toContain(TREE("order", "[unchanged]"))
       deviate(p)
       expect(cli(["check", "--strict", "--config", config]).code).toBe(1)
       expect(cli(["check", join(p.d, "order.ts"), "--config", config, "--strict"]).code).toBe(1)
@@ -744,27 +787,26 @@ export const behavior = {
       const svg = join(p.out, "order.robustive.svg")
       const toc = join(p.out, "README.md")
       expect(r.stdout).toBe(
-        [
-          "deviated   order",
-          "  deviated   線が増えた: 在庫が無い場合_システムは断る → システムは出す",
-          SUMMARY(0, 1, 0, 0) + `作った: ${svg}`,
-          ""
-        ].join("\n")
+        TREE("order", "[deviated]: edge added: 在庫が無い場合_システムは断る → システムは出す") +
+          SUMMARY(0, 1, 0, 0) +
+          `作った: ${svg}\n`
       )
       // 目次は、中身が同じなので、書かない（作成の値も、試験では同じ）
       expect(r.stdout).not.toContain(toc)
       // 直し方と、訊くことは無い
-      expect(r.stdout).not.toContain("直し方")
+      expect(r.stdout).not.toContain("[INFO]")
       const after = cli(["check", ...p.args, "--strict"])
       expect(after.code).toBe(0)
-      expect(after.stdout).toBe(`unchanged  order\n${SUMMARY(0, 0, 0, 1)}`)
+      expect(after.stdout).toBe(`${TREE("order", "[unchanged]")}${SUMMARY(0, 0, 0, 1)}`)
     })
 
     it("変わらなければ unchanged だけ（書かないので、作った: も無い）。色は、check と同じ", () => {
       const p = product()
-      expect(cli(["update", ...p.args]).stdout).toBe(`unchanged  order\n${SUMMARY(0, 0, 0, 1)}`)
+      expect(cli(["update", ...p.args]).stdout).toBe(
+        `${TREE("order", "[unchanged]")}${SUMMARY(0, 0, 0, 1)}`
+      )
       expect(cli(["update", ...p.args], { color: true }).stdout).toContain(
-        "\u001b[36munchanged\u001b[0m  order\n"
+        "\u001b[36m[unchanged]\u001b[0m\n"
       )
     })
 
@@ -774,14 +816,14 @@ export const behavior = {
       const r = cli(["update", ...p.args])
       expect(r.code).toBe(0)
       expect(r.stdout).toContain(
-        `deviated   order\n  deviated   図が無い（基準の図が無い）\n${SUMMARY(0, 1, 0, 0)}`
+        `${TREE("order", "[deviated]: no diagram yet")}${SUMMARY(0, 1, 0, 0)}`
       )
       const q = product()
       rmSync(q.out, { recursive: true })
       const v = cli(["visualize", ...q.args])
       expect(v.code).toBe(0)
       expect(v.stdout).toBe(
-        `  └─ order\n        [gen]: ${join(q.out, "order.robustive.svg")}\n\n[gen] 1、[exists] 0\n作った: ${join(q.out, "README.md")}\n`
+        `  └─ order\n        [gen]: ${join(q.out, "order.robustive.svg")}\n\n[gen] 1, [exists] 0\n作った: ${join(q.out, "README.md")}\n`
       )
       expect(v.stdout).not.toContain("deviated")
     })
@@ -794,7 +836,7 @@ export const behavior = {
       const r = cli(["update", ...p.args, "--relayout"])
       expect(r.code).toBe(0)
       expect(readFileSync(svg, "utf8")).not.toBe(moved)
-      expect(r.stdout).toContain(`unchanged  order\n${SUMMARY(0, 0, 0, 1)}`)
+      expect(r.stdout).toContain(`${TREE("order", "[unchanged]")}${SUMMARY(0, 0, 0, 1)}`)
     })
 
     it("読めなかった式が増えると regressed と言う。--accept-regressed なら、符号は 0（目次に入る）", () => {
@@ -803,9 +845,11 @@ export const behavior = {
       const r = cli(["update", ...p.args, "--accept-regressed"])
       expect(r.code).toBe(0)
       expect(r.stdout).toContain(
-        `regressed  order\n  regressed  読めなかった式: goals/システムは出す — ${shownPath(join(p.d, "src", "helpers.ts"))}（処理の表が無い）\n`
+        `  └─ order\n        [regressed]: unread scene expression: goals/システムは出す — ${shownPath(join(p.d, "src", "helpers.ts"))}（処理の表が無い）\n`
       )
-      expect(cli(["check", ...p.args]).stdout).toBe(`unchanged  order\n${SUMMARY(0, 0, 0, 1)}`)
+      expect(cli(["check", ...p.args]).stdout).toBe(
+        `${TREE("order", "[unchanged]")}${SUMMARY(0, 0, 0, 1)}`
+      )
     })
   })
 })
@@ -854,11 +898,13 @@ describe("update は、作り直したユースケースの、もう作らない
     expect(run(["check", signIn, "--out", out], { ...io, stdout: (t) => stdout.push(t) })).toBe(0)
     expect(stdout.join("")).toBe(
       [
-        "unchanged  signIn",
-        "deviated   signInWithGoogle",
-        "  deviated   定義の無いユースケースの図が、残っている: signInWithGoogle.robustive.svg",
-        "resolved 0、deviated 1、regressed 0、unchanged 1",
-        "直し方: 図を作り直すには、robustive update を、同じ引数で流す",
+        "  ├─ signIn",
+        "  │     [unchanged]",
+        "  └─ signInWithGoogle",
+        "        [deviated]: diagram remains for a use case with no definition: signInWithGoogle.robustive.svg",
+        "",
+        "[resolved] 0, [deviated] 1, [regressed] 0, [unchanged] 1",
+        '[INFO]: Run "robustive update" with the same arguments to regenerate the diagrams',
         ""
       ].join("\n")
     )

@@ -32,7 +32,9 @@ import {
   comparisonCounts,
   formatComparison,
   tocWarnings,
+  UPDATE_HINT,
   type BaselineInput,
+  type ComparisonReport,
   type DiagramData,
   type DiffLabel,
   type TocWarning,
@@ -304,7 +306,7 @@ export function askFromTerminal(question: string): string | null {
 }
 
 /** 作り直すかの問い（update。SPEC 8.5 節） */
-export const REGENERATE_QUESTION = "図を作り直しますか？ [Y/n] "
+export const REGENERATE_QUESTION = "Regenerate the diagrams? [Y/n] "
 
 /** 答えが、作り直す（Y か、空の Enter）か。読めない（null）なら、作り直さない */
 const yes = (answer: string | null): boolean => answer !== null && /^(y|yes|)$/i.test(answer.trim())
@@ -377,7 +379,7 @@ interface GenerateOptions {
    */
   readonly javaExcluded: readonly string[]
   /**
-   * ドメインの名前（設定の usecases のフォルダの直下のフォルダ）。visualize が、言う文の木に使う。ドメインの無い組と、
+   * ドメインの名前（設定の usecases のフォルダの直下のフォルダ）。visualize、update、check が、言う文の木に使う。ドメインの無い組と、
    * 引数だけの流し方では null
    */
   readonly domain: string | null
@@ -730,19 +732,33 @@ interface NextScenesAccumulator {
   unread: boolean
 }
 
-/** check を、組ごとに流し、結果を total に足す */
+/**
+ * check を、組ごとに流し、結果を total に足す。比べの文は、全部の組を比べてから、ドメインごとの木で 1 度だけ言う（SPEC 8.4 節。
+ * 数の行と直し方の 1 行も 1 度だけ。environment があれば、environment ごと）。そのあとに、組ごとに、目次の違い、
+ * 赤くしたものの一覧、読めなかった式を言う
+ */
 function checkRuns(
   runs: readonly GenerateOptions[],
   total: CheckTotal,
   io: Io,
   reported: Reported
 ): void {
+  const parts: CheckPart[] = []
   for (const options of runs) {
-    const r = check(options, io, reported, total.nextScenes)
-    for (const l of r.labels) total.labels.add(l)
-    if (r.tocDiffers) total.tocDiffers = true
-    total.pending += r.pending
-    total.code = Math.max(total.code, r.code)
+    const part = check(options, io, reported, total.nextScenes)
+    if (part === null) total.code = Math.max(total.code, 1)
+    else parts.push(part)
+  }
+  const reports = parts.flatMap((p) => p.reports)
+  io.stdout(formatComparison(reports, io.color === true))
+  const counts = comparisonCounts(reports.map((r) => r.comparison))
+  if (counts.resolved > 0 || counts.deviated > 0) io.stdout(`${UPDATE_HINT}\n`)
+  for (const part of parts) {
+    for (const r of part.reports) total.labels.add(r.comparison.label)
+    if (part.after()) total.tocDiffers = true
+    total.pending += part.pending
+    const regressed = part.reports.some((r) => r.comparison.label === "regressed")
+    total.code = Math.max(total.code, part.failed || regressed ? 1 : 0)
   }
 }
 
@@ -2173,10 +2189,12 @@ interface UpdatePlan {
   readonly blocked: ReadonlySet<string>
   /** 目次の警告の節（書き換えるシナリオの分） */
   readonly warnings: TocWarnings
+  /** 赤くしたものの一覧（比べの文のあとに言う） */
+  readonly red: readonly RedEntry[]
 }
 
 /**
- * `update`（SPEC 8.5 節）: check と同じに比べ、同じログを出してから、書き換える。regressed のシナリオは、書き換えない
+ * `update`（SPEC 8.5 節）: check と同じに比べ、同じログ（全部の組を合わせた木）を出してから、書き換える。regressed のシナリオは、書き換えない
  * （accept なら、書き換える）。1 つでも止めたら 1。端末（io.ask）では、書き換える前に訊く（書き換えるものが無ければ、
  * 訊かない）。図の無いシナリオも作る。もう作らない図を消すのは、書き換えたシナリオの分だけ
  */
@@ -2188,6 +2206,7 @@ function update(
 ): UpdateOutcome {
   let code = 0
   const plans: UpdatePlan[] = []
+  const reports: ComparisonReport[] = []
   for (const options of runs) {
     const read = load(options, io, reported)
     if (read === null) {
@@ -2209,12 +2228,7 @@ function update(
       ],
       terminalWarningOf(options.out)
     )
-    io.stdout(formatComparison(compared, io.color === true))
-    printRedList(
-      built.flatMap((b) => b.red.map((r) => ({ usecase: b.usecase.name, red: r }))),
-      io
-    )
-    printUnreadList(read, io)
+    for (const comparison of compared) reports.push({ domain: options.domain, comparison })
     const stopped = accept
       ? []
       : compared
@@ -2249,8 +2263,15 @@ function update(
       warnings: {
         regenerated: written,
         lines: nowWarnings.filter((w) => written.has(w.usecase))
-      }
+      },
+      red: built.flatMap((b) => b.red.map((r) => ({ usecase: b.usecase.name, red: r })))
     })
+  }
+  // 比べの文は、全部の組を比べてから、ドメインごとの木で 1 度だけ言う（SPEC 8.4 節。数の行も 1 度だけ）
+  io.stdout(formatComparison(reports, io.color === true))
+  for (const { read, red } of plans) {
+    printRedList(red, io)
+    printUnreadList(read, io)
   }
 
   // 書き換えるものがあるか（図か、目次）。図を書き換えないなら、目次は、今のファイルから決まる
@@ -2291,20 +2312,25 @@ interface UpdateOutcome {
   readonly declined: boolean
 }
 
-/** check の結果（終わりの符号と、出たラベル。--strict に使う） */
-interface CheckOutcome {
-  readonly code: number
-  readonly labels: ReadonlySet<DiffLabel>
-  /** 目次（フォルダの目次か、全体の目次）が、無いか、今の図と違うか（--strict が落とす） */
-  readonly tocDiffers: boolean
+/** check の、1 つの組の結果（比べの文を言う前まで） */
+interface CheckPart {
+  /** 1 にするもの（重なり、読めない図のファイル）があったか。regressed は、reports から呼ぶ側が見る */
+  readonly failed: boolean
+  /** 比べの文の、ユースケースごとの結果 */
+  readonly reports: readonly ComparisonReport[]
   /** まだ書いていない印の数（--strict が落とす） */
   readonly pending: number
+  /**
+   * 比べの文のあとに言うもの（目次の違い、赤くしたものの一覧、読めなかった式）を言う。目次（フォルダの目次か、全体の目次）が、
+   * 無いか、今の図と違うかを返す（--strict が落とす）
+   */
+  readonly after: () => boolean
 }
 
 /**
  * 基準（今ある図のファイルと目次）と、今の定義とコードから作った図の中身を、ユースケースごとに比べ、違いを、種類に分けて
- * 言う（SPEC 8.4 節）。ファイルは書き換えない。全部を見てから、符号を決める。
- * 1 にするのは: regressed、記号と名前と線の文字の重なり（R2。基準の図の、今の位置で）、読めない図のファイル。
+ * 言う（SPEC 8.4 節）。ファイルは書き換えない。比べの文は、呼ぶ側（checkRuns）が、全部の組を合わせて言う。
+ * 1 にするのは: regressed、記号と名前と線の文字の重なり（R2。基準の図の、今の位置で）、読めない図のファイル。読めない組は null。
  * 定義の @next の誤り（SPEC 4.7 節）は、組をまたいで、呼ぶ側（runDiagrams）が落とす。定義とコードの、次のシーンの
  * 食い違い（SPEC 4.7 節）は、材料を nextScenes に足すだけ（組と environment をまたいで足し合わせ、呼ぶ側が言い、落とす）
  */
@@ -2313,9 +2339,9 @@ function check(
   io: Io,
   reported: Reported,
   nextScenes: Map<string, NextScenesAccumulator>
-): CheckOutcome {
+): CheckPart | null {
   const read = load(options, io, reported)
-  if (read === null) return { code: 1, labels: new Set(), tocDiffers: false, pending: 0 }
+  if (read === null) return null
   const { out, maxWidth } = options
   let failed = false
   const red: RedEntry[] = []
@@ -2399,7 +2425,7 @@ function check(
     ],
     read.items.map((i) => ({ domain: basename(dirname(i.file)), usecase: i.usecase }))
   )
-  io.stdout(formatComparison(compared, io.color === true, pendingLines(pending)))
+  const pendingOf = pendingLines(pending)
   // 次のシーンの食い違い（SPEC 4.7 節）の材料を足す。言うのは、全部の組と environment を見たあと（runDiagrams）
   for (const { file, usecase, facts } of read.items) {
     const key = `${usecase.name}\0${file}`
@@ -2410,18 +2436,23 @@ function check(
     if ((read.code?.unread ?? []).some((u) => u.usecase === usecase.name)) acc.unread = true
     nextScenes.set(key, acc)
   }
-  const counts = comparisonCounts(compared)
-  if (counts.resolved > 0 || counts.deviated > 0) {
-    io.stdout(`直し方: 図を作り直すには、robustive update を、同じ引数で流す\n`)
+  return {
+    failed,
+    reports: compared.map((comparison) => ({
+      domain: options.domain,
+      comparison,
+      pending: pendingOf.get(comparison.usecase) ?? []
+    })),
+    pending: pending.length,
+    after: () => {
+      // 目次の違いは、落とさない（1 行で言う。--strict だけが落とす）
+      let tocDiffers = checkToc(out, io)
+      if (options.root !== null && checkRootToc(options.root, io)) tocDiffers = true
+      printRedList(red, io)
+      printUnreadList(read, io)
+      return tocDiffers
+    }
   }
-  if (counts.regressed > 0) failed = true
-  // 目次の違いは、落とさない（1 行で言う。--strict だけが落とす）
-  let tocDiffers = checkToc(out, io)
-  if (options.root !== null && checkRootToc(options.root, io)) tocDiffers = true
-  printRedList(red, io)
-  printUnreadList(read, io)
-  const labels = new Set<DiffLabel>(compared.map((c) => c.label))
-  return { code: failed ? 1 : 0, labels, tocDiffers, pending: pending.length }
 }
 
 /** 雛形の置き場の既定（SPEC 8.6 節。prototype-boilerplate の作り） */

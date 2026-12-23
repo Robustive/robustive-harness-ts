@@ -974,7 +974,7 @@ describe("scaffold の、振る舞いの試験の骨組み（SPEC 8.9 節）", (
     expect(r.code).toBe(0)
     expect(existsSync(join(d, HELLO_SPEC))).toBe(true)
     expect(r.out).toContain(
-      `\n\n[required]: 振る舞いの試験の支えが無い: ${shown(d, SUPPORT_PATH)}（useScenarioRunner と todo を書き出す。形は README）\n[gen] 8、[exists] 0、[missing] 0\n\n# Registry\n`
+      `\n\n[required]: 振る舞いの試験の支えが無い: ${shown(d, SUPPORT_PATH)}（useScenarioRunner と todo を書き出す。形は README）\n[gen] 8, [exists] 0, [missing] 0\n\n# Registry\n`
     )
   })
 
@@ -984,7 +984,7 @@ describe("scaffold の、振る舞いの試験の骨組み（SPEC 8.9 節）", (
     // behavior がガワだけなら、道筋が読めないので、何も言わない
     const shell = scaffold(d)
     expect(shell.out).toContain(`        [exists]: ${shown(d, HELLO_SPEC)}\n\n`)
-    expect(shell.out).toContain("[gen] 0、[exists] 8、[missing] 0\n")
+    expect(shell.out).toContain("[gen] 0, [exists] 8, [missing] 0\n")
 
     write(join(d, HELLO_BEHAVIOR), HELLO_IMPLEMENTED)
     // 基本コースのゴールを埋めた（1 本だけ試験がある）
@@ -1042,7 +1042,7 @@ describe("scaffold の、振る舞いの試験の骨組み（SPEC 8.9 節）", (
         `                })`
       ].join("\n")
     )
-    expect(r.out).toContain("[gen] 0、[exists] 8、[missing] 2\n")
+    expect(r.out).toContain("[gen] 0, [exists] 8, [missing] 2\n")
 
     // 骨組みのまま（ゴールが置き物）なら、it を足さず、置き物を書き換えると言う。[missing] には 1 と数える
     write(
@@ -1087,7 +1087,7 @@ export function createHelloBehavior() {
     expect(r.code).toBe(0)
     expect(r.out).not.toContain("試験の無い道筋")
     // [missing] は、behavior の足りないガワ（2 つ）だけ
-    expect(r.out).toContain("[gen] 0、[exists] 8、[missing] 2\n")
+    expect(r.out).toContain("[gen] 0, [exists] 8, [missing] 2\n")
   })
 
   it("何も変えずにもう 1 度流すと、何も変わらない（ファイルも、出力も）", () => {
@@ -1132,7 +1132,7 @@ export function createHelloBehavior() {
     expect(again.out).toContain(`        [exists]: ${shown(d, HELLO_SPEC)}\n\n`)
     expect(again.out).not.toContain("試験の無い道筋")
     expect(again.out).not.toContain("置き物のまま")
-    expect(again.out).toContain("[gen] 0、[exists] 8、[missing] 0\n")
+    expect(again.out).toContain("[gen] 0, [exists] 8, [missing] 0\n")
 
     // Alternatives の it を 1 つ消すと、その道筋を、試験の無い道筋として言う（@next の線だけで数える）
     const spec = readFileSync(join(d, HELLO_SPEC), "utf8")
@@ -1143,6 +1143,6 @@ export function createHelloBehavior() {
     expect(less.out).toContain(
       `        [exists]: ${shown(d, HELLO_SPEC)}\n              [missing]: 試験の無い道筋（describe("Alternatives") に足す）:\n                describe(U.keys.basics.システムはActorを確認する, () => {\n`
     )
-    expect(less.out).toContain("[gen] 0、[exists] 8、[missing] 1\n")
+    expect(less.out).toContain("[gen] 0, [exists] 8, [missing] 1\n")
   })
 })

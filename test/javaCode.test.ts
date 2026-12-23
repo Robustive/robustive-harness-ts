@@ -204,7 +204,7 @@ final class LoanReplies {
     const r = ioOf(d)
     expect(run(["check"], r.io)).toBe(1)
     expect(r.out()).toContain(
-      `regressed  borrowBook\n  regressed  読めなかった式: goals/フロントエンドは貸し出しを表示する — ${relative(
+      `[regressed]: unread scene expression: goals/フロントエンドは貸し出しを表示する — ${relative(
         process.cwd(),
         join(d, MAIN, "lending/LoanReplies.java")
       )
@@ -226,7 +226,7 @@ final class LoanReplies {
     rmSync(join(d, MAIN, "lending/LoanReplies.java"))
     const fixed = ioOf(d)
     expect(run(["check"], fixed.io)).toBe(0)
-    expect(fixed.out()).toContain("resolved   borrowBook")
+    expect(fixed.out()).toContain("[resolved]: unread scene expression: ")
   })
 
   it("environments の exclude で外したユースケースの振る舞いが、同じ名前のシーンを作っても、その environment のほかのユースケースの、読めなかった式にしない", () => {
