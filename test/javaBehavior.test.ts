@@ -451,8 +451,8 @@ final class HoldReplies {
     expect(edges(r)).toEqual([])
     expect(r.unread).toEqual([])
     expect(r.warnings).toEqual([
-      `PlaceHoldBehavior.java:${lineOf(file.text, "new PlaceHold.Basics.バックエンドは本が無い")}: placeHold の basics に、シーン「バックエンドは本が無いことを伝える」が無い（new PlaceHold.Basics.バックエンドは本が無いことを伝える(…)）`,
-      `PlaceHoldBehavior.java:${lineOf(file.text, "new PlaceHold.Goals.バックエンドは存在しない")}: placeHold の goals に、シーン「バックエンドは存在しない」が無い（new PlaceHold.Goals.バックエンドは存在しない(…)）`
+      `PlaceHoldBehavior.java:${lineOf(file.text, "new PlaceHold.Basics.バックエンドは本が無い")}: placeHold has no scene "バックエンドは本が無いことを伝える" in basics (new PlaceHold.Basics.バックエンドは本が無いことを伝える(…))`,
+      `PlaceHoldBehavior.java:${lineOf(file.text, "new PlaceHold.Goals.バックエンドは存在しない")}: placeHold has no scene "バックエンドは存在しない" in goals (new PlaceHold.Goals.バックエンドは存在しない(…))`
     ])
   })
 
@@ -626,12 +626,12 @@ public final class PlaceHoldOnMobileBehavior {
     const r = read([file])
     expect(edges(r)).toEqual([])
     const fix =
-      "が、前の形（コースごとの欄）。欄は endpoints、unauthorized、scenes の 3 つで、コースで分けない（basics と alternatives のシーンの処理は、scenes = new Scenes() {…} に並べる。rules/java.md の決まり 1）"
+      " is in the old form (one field per course); the fields are endpoints, unauthorized and scenes, not split by course (put the scene methods of basics and alternatives in scenes = new Scenes() {…}; rule 1 of rules/java.md)"
     expect(r.warnings).toEqual([
-      `PlaceHoldBehavior.java:${lineOf(file.text, "public final Endpoints endpoints")}: PlaceHoldBehavior の欄「endpoints」${fix}`,
-      `PlaceHoldBehavior.java:${lineOf(file.text, "public final Unauthorized unauthorized")}: PlaceHoldBehavior の欄「unauthorized」${fix}`,
-      `PlaceHoldBehavior.java:${lineOf(file.text, "public final Basics basics")}: PlaceHoldBehavior の欄「basics」${fix}`,
-      `PlaceHoldBehavior.java:${lineOf(file.text, "public final Alternatives alternatives")}: PlaceHoldBehavior の欄「alternatives」${fix}`
+      `PlaceHoldBehavior.java:${lineOf(file.text, "public final Endpoints endpoints")}: the field "endpoints" of PlaceHoldBehavior${fix}`,
+      `PlaceHoldBehavior.java:${lineOf(file.text, "public final Unauthorized unauthorized")}: the field "unauthorized" of PlaceHoldBehavior${fix}`,
+      `PlaceHoldBehavior.java:${lineOf(file.text, "public final Basics basics")}: the field "basics" of PlaceHoldBehavior${fix}`,
+      `PlaceHoldBehavior.java:${lineOf(file.text, "public final Alternatives alternatives")}: the field "alternatives" of PlaceHoldBehavior${fix}`
     ])
     expect(r.unread.map((u) => [u.scene, u.reason])).toEqual([
       ["バックエンドは在庫を確かめる", "field-lambda"],

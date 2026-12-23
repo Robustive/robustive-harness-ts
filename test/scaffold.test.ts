@@ -656,7 +656,7 @@ describe("robustive scaffold（SPEC 8.6 節）", () => {
         ...files5("order", "shop", last),
         "",
         // 支えのファイルが無ければ、数の行の前に言う（behavior-spec.md の 2 節）
-        `[required]: 振る舞いの試験の支えが無い: ${shown(d, "src/implementation/test/support/scenario.ts")}（useScenarioRunner と todo を書き出す。形は README）`,
+        `[required]: no behavior test support: ${shown(d, "src/implementation/test/support/scenario.ts")} (export useScenarioRunner and todo; see the README for the form)`,
         "[gen] 12, [exists] 0, [missing] 0",
         // 登録の表の節（registration-tables.md の 7 節）。権限の表は、見ない（5 節）
         "",
@@ -692,7 +692,7 @@ describe("robustive scaffold（SPEC 8.6 節）", () => {
     expect(run(["scaffold", order], { ...first.io, color: true })).toBe(0)
     const out1 = first.out()
     expect(out1).toContain(`        ${paint("32", "[gen]")}: ${link(shown(d, behavior))}\n`)
-    expect(out1).toContain(`\n${paint("31", "[required]")}: 振る舞いの試験の支えが無い: `)
+    expect(out1).toContain(`\n${paint("31", "[required]")}: no behavior test support: `)
     // 数の行の 3 つのラベルも、表の色（[gen] 緑、[exists] グレー、[missing] 赤）
     expect(out1).toContain(
       `\n${paint("32", "[gen]")} 4, ${paint("90", "[exists]")} 0, ${paint("31", "[missing]")} 0\n`
@@ -714,10 +714,10 @@ describe("robustive scaffold（SPEC 8.6 節）", () => {
     const out2 = second.out()
     expect(out2).toContain(`        ${paint("90", "[exists]")}: ${link(shown(d, behavior))}\n`)
     expect(out2).toContain(
-      `              ${paint("90", "[INFO]")}: 鍵が読めないので、足りないガワを言えない`
+      `              ${paint("90", "[INFO]")}: cannot read the keys, so missing shells cannot be listed`
     )
     expect(out2).toContain(
-      `              ${paint("31", "[missing]")}: 足りない goals（mutation に足す）:\n`
+      `              ${paint("31", "[missing]")}: missing goals (add to mutation):\n`
     )
     // コロンには、色を付けない
     expect(out2).not.toContain(":\u001b[0m")
@@ -800,7 +800,7 @@ describe("robustive scaffold（SPEC 8.6 節）", () => {
       )
     ).toContain(`import { todo, useScenarioRunner } from "../../../test/support/scenario"\n`)
     expect(r.out()).toContain(
-      `[required]: 振る舞いの試験の支えが無い: ${shown(d, "src/implementation/test/support/scenario.ts")}`
+      `[required]: no behavior test support: ${shown(d, "src/implementation/test/support/scenario.ts")}`
     )
   })
 
@@ -817,7 +817,7 @@ describe("robustive scaffold（SPEC 8.6 節）", () => {
       "implementation/test/behavior/shop/order.behavior.spec.ts"
     ])
     expect(a.out()).not.toContain(".spec.ts")
-    expect(a.out()).not.toContain("振る舞いの試験の支え")
+    expect(a.out()).not.toContain("no behavior test support")
     expect(a.out()).toContain("[gen] 3, [exists] 0, ")
   })
 
@@ -850,7 +850,7 @@ describe("robustive scaffold（SPEC 8.6 節）", () => {
     write(join(d, "spec/support.ts"), "// 支え\n")
     const r = ioOf(d)
     expect(run(["scaffold", join(d, "uc/shop/order.ts")], r.io)).toBe(0)
-    expect(r.out()).not.toContain("[required]: 振る舞いの試験の支え")
+    expect(r.out()).not.toContain("[required]: no behavior test support")
     expect(
       readFileSync(join(d, "src/implementation/test/behavior/shop/order.behavior.spec.ts"), "utf8")
     ).toContain(`from "../../../../../spec/support"\n`)
@@ -900,25 +900,25 @@ export function createOrderBehavior() {
         `shop`,
         `  └─ order`,
         `        [exists]: ${shown(d, behavior)}`,
-        `              [missing]: 足りない basics（behavior に足す）:`,
+        `              [missing]: missing basics (add to behavior):`,
         `                [B.ユーザは押す]: () => {`,
         `                  // 次のシーン:`,
         `                  //   return scenario.just(scenario.basics.システムは確かめる())`,
         `                  throw new Error("NotImplementedYet: shop.order.basics.ユーザは押す")`,
         `                }`,
-        `              [missing]: 足りない alternatives（behavior に足す）:`,
+        `              [missing]: missing alternatives (add to behavior):`,
         `                [A.無い場合_システムは断る]: () => {`,
         `                  throw new Error("NotImplementedYet: shop.order.alternatives.無い場合_システムは断る")`,
         `                }`,
         `        [gen]: ${shown(d, "src/implementation/backend/choreographies/shop/order.choreography.ts")}`,
         `        [exists]: ${shown(d, front)}`,
-        `              [missing]: 足りない goals（mutation に足す）:`,
+        `              [missing]: missing goals (add to mutation):`,
         `                [G.無い場合_システムは伝える]: () => {`,
         `                  throw new Error("NotImplementedYet: shop.order.goals.無い場合_システムは伝える")`,
         `                }`,
         `        [exists]: ${shown(d, spec)}`,
         // 道筋は、basics の並びと behavior の線の足し合わせ（behavior に初めのシーンが無くても、basics の並びでつながる）
-        `              [missing]: 試験の無い道筋（describe("Basics") に足す）:`,
+        `              [missing]: untested paths (add to describe("Basics")):`,
         `                describe(U.keys.basics.ユーザは押す, () => {`,
         `                  it("should follow the basic course", async () => {`,
         `                    const result = await scenario.run(`,
@@ -933,7 +933,7 @@ export function createOrderBehavior() {
         `                  })`,
         `                })`,
         ``,
-        `[required]: 振る舞いの試験の支えが無い: ${shown(d, "src/implementation/test/support/scenario.ts")}（useScenarioRunner と todo を書き出す。形は README）`,
+        `[required]: no behavior test support: ${shown(d, "src/implementation/test/support/scenario.ts")} (export useScenarioRunner and todo; see the README for the form)`,
         `[gen] 1, [exists] 3, [missing] 4`,
         ``,
         `# Registry`,
@@ -1021,7 +1021,7 @@ export function createFrontendRemindChoreography(
         `        [exists]: ${shown(d, front)}`,
         `        [exists]: ${shown(d, "src/implementation/test/behavior/shop/remind.behavior.spec.ts")}`,
         "",
-        `[required]: 振る舞いの試験の支えが無い: ${shown(d, "src/implementation/test/support/scenario.ts")}（useScenarioRunner と todo を書き出す。形は README）`,
+        `[required]: no behavior test support: ${shown(d, "src/implementation/test/support/scenario.ts")} (export useScenarioRunner and todo; see the README for the form)`,
         "[gen] 0, [exists] 4, [missing] 0",
         "",
         "# Registry",
@@ -1081,7 +1081,7 @@ export class CountScenario extends Scenario<CountScenes, ResponseDirective> {}
     const r = ioOf(d)
     expect(run(["scaffold", order], r.io)).toBe(0)
     expect(r.out()).toContain(
-      `        [exists]: ${shown(d, behavior)}\n              [INFO]: 鍵が読めないので、足りないガワを言えない（鍵は、keys から取り出した別名で書く）\n`
+      `        [exists]: ${shown(d, behavior)}\n              [INFO]: cannot read the keys, so missing shells cannot be listed (write keys with the aliases taken from keys)\n`
     )
     expect(r.out()).toContain("[gen] 3, [exists] 1, [missing] 0\n")
   })

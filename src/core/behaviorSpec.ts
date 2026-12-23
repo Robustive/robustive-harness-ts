@@ -323,7 +323,7 @@ export function missingPaths(
 export function placeholderLines(path: MissingPath): { head: string; goal: string } {
   const goal = path.steps[path.steps.length - 1] as PathStep
   return {
-    head: `基本コースのゴールが、置き物のまま（todo("基本コースのゴール") を、次に書き換える）:`,
+    head: `the basics goal is still a placeholder (replace todo("基本コースのゴール") with the line below):`,
     goal: keyExpression(goal)
   }
 }

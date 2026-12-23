@@ -19,12 +19,17 @@ export function describeDifference(committed: string, generated: string, limit =
   }
   const removed = a.slice(head, a.length - tail)
   const added = b.slice(head, b.length - tail)
+  const count = (n: number): string => `${n} line${n === 1 ? "" : "s"}`
   const show = (lines: readonly string[], mark: string): string[] => [
     ...lines.slice(0, limit).map((line, i) => `  ${mark} ${head + i + 1}: ${line}`),
-    ...(lines.length > limit ? [`  ${mark} …ほか ${lines.length - limit} 行`] : [])
+    ...(lines.length > limit
+      ? [
+          `  ${mark} … ${lines.length - limit} more ${lines.length - limit === 1 ? "line" : "lines"}`
+        ]
+      : [])
   ]
   return [
-    `${head + 1} 行目から違う（置いてあるもの ${removed.length} 行 → 作り直したもの ${added.length} 行）`,
+    `differs from line ${head + 1} (committed ${count(removed.length)} → regenerated ${count(added.length)})`,
     ...show(removed, "-"),
     ...show(added, "+")
   ]
@@ -112,14 +117,14 @@ export function describeContractDifference(committed: string, generated: string)
   for (const [label, frontendOnly] of frontendOnlyFlags(after)) {
     if (frontendOnly && wasFrontendOnly.get(label) === false) {
       lines.push(
-        `バックエンドから外れる: ${label}（言語をまたぐものから、フロントの中だけに変わった。バックエンドのシーンが無い。Java のシーンの型と、振る舞いの枠が消える）`
+        `leaves the backend: ${label} (changed from crossing languages to frontend only; it has no backend scenes, so its Java scene types and behavior go away)`
       )
     }
   }
   for (const [key, value] of b) {
-    if (!a.has(key)) lines.push(`足された: ${key}`)
-    else if (a.get(key) !== value) lines.push(`変わった: ${key}`)
+    if (!a.has(key)) lines.push(`added: ${key}`)
+    else if (a.get(key) !== value) lines.push(`changed: ${key}`)
   }
-  for (const key of a.keys()) if (!b.has(key)) lines.push(`消えた: ${key}`)
+  for (const key of a.keys()) if (!b.has(key)) lines.push(`removed: ${key}`)
   return lines
 }

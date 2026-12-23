@@ -274,7 +274,7 @@ describe("命令（visualize、update、check、scaffold）", () => {
       const r = ioOf()
       expect(run([command, ...args], r.io), command).toBe(0)
       expect(count(r.err(), warning), command).toBe(1)
-      expect(r.err(), command).not.toContain("誤り:")
+      expect(r.err(), command).not.toContain("[ERROR]:")
     }
     const strict = ioOf()
     expect(run(["check", ...args, "--strict"], strict.io)).toBe(0)

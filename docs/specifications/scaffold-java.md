@@ -170,7 +170,7 @@ basics と alternatives のシーンの動く側を、**名前の主語**で決�
 標準エラーに、`[ERROR]: types that cannot be turned into Java, or name problems (<数>):` のあと、1 件 1 行で:
 
 ```
-  <ファイル>:<行>: <理由> — <ドメイン.ユースケース.コース.シーン>（項目 <道>）[使う所: …]
+  <ファイル>:<行>: <理由> — <ドメイン.ユースケース.コース.シーン> (field <道>) [used by: …]
 ```
 
 | 種類 | 中身 |
@@ -178,9 +178,9 @@ basics と alternatives のシーンの動く側を、**名前の主語**で決�
 | 動く側 | 主語がシステム。一覧に無い主語。主語の読めない名前（どのコースも。goals も） |
 | 入口 | フロントエンドのシーンか、`ユーザ`／`user` のシーンにある。basics にも alternatives にも無い名前。2 つの辿り方が食い違う。`create…Behavior` が 2 つある。どのユースケースにも当たらない `*.behavior.ts` が、入口の型を持つ |
 | 線の外の型 | `Date`、タプル、中身のある `Record`、判別できない共用体、判別の値が重なる共用体、数や真偽の決まった値、ほどけないジェネリクス、`unknown`、`any`、`object`、`bigint`、`symbol`、`never`、`void`、関数、クラス、TypeScript の `enum`、`T \| undefined`、`null` だけの型、素の型と物の交差（ブランドの型） |
-| 名前 | NFC でない。Java の識別子にならない。Java の予約の語と重なる。ドメイン、ユースケース、名前つきの型、指示の名前が、ASCII でない（言語をまたぐものだけ）。1 つのユースケースの中で、コースをまたいで、同じ名前のシーン（`同じ名前のシーンが、コース <先> と <あと> にある（シーンの名前は、シナリオ全体で 1 つ。処理が違うなら、名前を書き分ける）`。言語をまたぐユースケースだけ。シーンの名前は、シナリオ全体で 1 つで、手で書く振る舞いの欄が、名前だけでシーンを引くため。定義の誤りとしても、どの命令でも言う（SPEC 4.7 節）。二重に言うが、両方を残す。SPEC 8.7 節）。項目の名前が、record の持つメソッド（`hashCode`、`toString`、`equals` など）と重なる。種別（`static authorizations` の鍵）が、Java の識別子にならない、予約の語と重なる |
-| だれが始められるか | `requirements` から辿る Scenario のクラスに、`static authorizations` が無い（`<クラス>: static authorizations が無い（だれが始められるかを、Scenario のクラスに書く。Robustive-ts 1.5.0）`）。あるが、読めない形（`<クラス>: static authorizations を読めない（物の書き方で、じかに書く）`。SPEC 4.12 節の読める形）。どちらも、全部のクラスを名指しで言う |
-| 証拠の型（2.2） | 自前の印: `記号（symbol）の鍵の項目 [<印>] は、Java に直せない。証拠の型は、robustive-harness-ts の Evidence<…> で書く（import type { Evidence } from "robustive-harness-ts"。export type X = Evidence<"<印の名前>", { <項目> }>。SPEC 8.7.1 節）`（場所は、印の項目の宣言）。名前を付けない `Evidence<…>`: `証拠の型（Evidence<…>）を、名前を付けずに書いている（項目 [evidenceMark]）。…`（場所は、使う所）。置けない所: `証拠の型は、言語の境目を越える所に置けない（<型>。<どこ>）。証拠は、入口の無いバックエンドのシーンの値か、指示に置く（権限を確かめた所で作る。SPEC 8.7.1 節）`（どこは `入口の値（外から来る値）`、`入口のあるシーンの値（…）`、`フロントエンドのシーンの値`、`goals の値は、フロントエンドへ渡る`。項目の道は、奥まで）。ほかに、interface で書いた証拠の型、同じ印の集まり、親と型の違う項目、手書きのクラスの名前のぶつかり |
+| 名前 | NFC でない。Java の識別子にならない。Java の予約の語と重なる。ドメイン、ユースケース、名前つきの型、指示の名前が、ASCII でない（言語をまたぐものだけ）。1 つのユースケースの中で、コースをまたいで、同じ名前のシーン（`scenes with the same name are in the courses <先> and <あと> (a scene name is unique in the whole scenario; if the processing differs, give them different names)`。言語をまたぐユースケースだけ。シーンの名前は、シナリオ全体で 1 つで、手で書く振る舞いの欄が、名前だけでシーンを引くため。定義の誤りとしても、どの命令でも言う（SPEC 4.7 節）。二重に言うが、両方を残す。SPEC 8.7 節）。項目の名前が、record の持つメソッド（`hashCode`、`toString`、`equals` など）と重なる。種別（`static authorizations` の鍵）が、Java の識別子にならない、予約の語と重なる |
+| だれが始められるか | `requirements` から辿る Scenario のクラスに、`static authorizations` が無い（`<クラス>: no static authorizations (write who can start it on the Scenario class; Robustive-ts 1.5.0)`）。あるが、読めない形（`<クラス>: cannot read static authorizations (write them directly as an object literal)`。SPEC 4.12 節の読める形）。どちらも、全部のクラスを名指しで言う |
+| 証拠の型（2.2） | 自前の印: `the field [<印>] has a symbol key, which cannot be turned into Java; write evidence types with Evidence<…> from robustive-harness-ts (import type { Evidence } from "robustive-harness-ts"; export type X = Evidence<"<mark name>", { <fields> }>; SPEC 8.7.1)`（場所は、印の項目の宣言）。名前を付けない `Evidence<…>`: `an evidence type (Evidence<…>) is written without a name (field [evidenceMark]); …`（場所は、使う所）。置けない所: `evidence types cannot be placed where values cross the language boundary (<型>; <どこ>); put evidence in the values of backend scenes with no entry point, or in the directive (make it where permissions are checked; SPEC 8.7.1)`（どこは `entry point values (values from outside)`、`values of scenes with an entry point (…)`、`values of frontend scenes`、`goals values go to the frontend`。項目の道は、奥まで）。ほかに、interface で書いた証拠の型、同じ印の集まり、親と型の違う項目、手書きのクラスの名前のぶつかり |
 | 応答の本文 | ゴールの、いちばん上の項目の名前が、`scene`、`course`、`directive`、`meta`、`deviceCredentials`、`error` と重なる |
 | 形 | シーンの引数か、入口の値が、物でない。指示の型が、ユースケースで違う。同じ名前の、別の型がある |
 
@@ -208,8 +208,8 @@ Java を書く所でも、書けない所を集めて、`[ERROR]: parts that can
 入口がまだ無い、言語をまたぐユースケースごとに、標準出力に 1 行:
 
 ```
-[INFO]: Endpoint Not Defined: behaviorにエンドポイント定義（ReturnBookEndpoints）と、create…Behaviorの返り値のWithEndpointsを書いてもう一度 `robustive scaffold` を実行してください。
-        それまでエントリポイントでの引数の型を確かめるクラスとエントリポイントのメソッドは作られません。
+[INFO]: Endpoint Not Defined: write the endpoint definitions (ReturnBookEndpoints) in the behavior, and WithEndpoints in the return type of create…Behavior, then run `robustive scaffold` again.
+        Until then, the classes that check the argument types at the entry points and the entry point methods are not generated.
 ```
 
 雛形を流した直後は、どの言語をまたぐユースケースも、この状態（TypeScript の雛形は、入口を出さない。SPEC 1.2 節）。エージェントが、入口と return を書いてから、もう一度流す。
@@ -227,8 +227,8 @@ TypeScript の側の出力（[scaffold-typescript.md](scaffold-typescript.md) �
 
 lending
   └─ returnBook
-        [INFO]: Endpoint Not Defined: behaviorにエンドポイント定義（ReturnBookEndpoints）と、create…Behaviorの返り値のWithEndpointsを書いてもう一度 `robustive scaffold` を実行してください。
-                それまでエントリポイントでの引数の型を確かめるクラスとエントリポイントのメソッドは作られません。
+        [INFO]: Endpoint Not Defined: write the endpoint definitions (ReturnBookEndpoints) in the behavior, and WithEndpoints in the return type of create…Behavior, then run `robustive scaffold` again.
+                Until then, the classes that check the argument types at the entry points and the entry point methods are not generated.
 
 # backend: Java
 
@@ -265,14 +265,14 @@ lending
 - 見出しの前と後ろ、木と数の行の間に、空行を 1 つ。
 
 - 道は、流したフォルダから見たもの。並びは、作る順（道具が持つ層、骨組み）。
-- **足りない証拠の実装**（6.7）: もうある、証拠の型の手書きのクラスに、`<型>Value` のクラスの宣言が無ければ（注釈と文字の中は読まない）、そのファイルの行の下に、`[missing]: 足りない証拠の実装（このクラスに足す。作る関数も、足す）:` と、足す形（注釈、クラスの全部）を出す（字下げは、振る舞いの、足りないガワと同じ）。ファイルは書き換えない。終わりの符号は変えない（0）。数の行の終わりに `, [missing] <足りない実装の数>` を足す（無ければ、足さない）。
+- **足りない証拠の実装**（6.7）: もうある、証拠の型の手書きのクラスに、`<型>Value` のクラスの宣言が無ければ（注釈と文字の中は読まない）、そのファイルの行の下に、`[missing]: missing evidence implementations (add them to this class, with their factory functions):` と、足す形（注釈、クラスの全部）を出す（字下げは、振る舞いの、足りないガワと同じ）。ファイルは書き換えない。終わりの符号は変えない（0）。数の行の終わりに `, [missing] <足りない実装の数>` を足す（無ければ、足さない）。
 - 余りの骨組み（定義に無いユースケースの `<…>Behavior.java`、`<…>BehaviorTest.java`）と、生成物と同じ名前の手書きのファイル（domain と implementation の生成物と、それぞれの手で書くフォルダ（`domainMain`、`implementationMain`）の同じ道）は、標準エラーに `  extra: …`、`  hand-written: …` と言って、1（消さない）。
 
 ## 5. `check`（SPEC 8.7 節、8.4 節）
 
 設定の `code.backend` が `"java"` なら、`check` は、図の比べ（今までどおり）に加えて:
 
-- **中立の形**を、今の定義から作り直し、置いてあるものと 1 バイトずつ比べる。違えば、標準エラーに、違う所の名前（`足された: <ドメイン.ユースケース.コース.シーン>`、`変わった: …`、`消えた: …`。言語をまたぐものからフロントの中だけに変わったユースケースは、先頭に `バックエンドから外れる: …`）と、違う行（`<行> 行目から違う` と、前と後ろの行）を言って、1。無ければ、`[ERROR]: <道>: no neutral contract` で 1。
+- **中立の形**を、今の定義から作り直し、置いてあるものと 1 バイトずつ比べる。違えば、標準エラーに、違う所の名前（`added: <ドメイン.ユースケース.コース.シーン>`、`changed: …`、`removed: …`。言語をまたぐものからフロントの中だけに変わったユースケースは、先頭に `leaves the backend: …`）と、違う行（`differs from line <行>` と、前と後ろの行）を言って、1。無ければ、`[ERROR]: <道>: no neutral contract` で 1。
 - **道具が持つ層**を作り直し（手書きの証拠の子も読む。6.7）、生成のフォルダのファイルと比べる。違う（無いを含む）ものは `  differs: <道>` と違う行、道具が作らないファイルは `  not generated by the tool: <道>` で、1。
 - **無い骨組み**（`  missing: <道>`。証拠の型の手書きのクラスも）、**余りの骨組み**、**生成物と同じ名前の手書き**も、1。手書きのクラスの中の、足りない実装（6.7）は、見ない（Java のコンパイルが止める）。
 - 直せるもの（中立の形、道具が持つ層、無い骨組み）があれば、`[HINT]: run robustive scaffold` を 1 行。
@@ -606,7 +606,7 @@ public final class MemberEvidence {
   - 読み方: 構文木は作らず、5 節の「まだ書いていない印」と同じ字句の分け方で読む（注釈と文字のリテラルの中は、読まない）。波括弧の深さで、頭とじかの中を見分ける。`extends` は、型の引数（`<…>`）を除いて、`,` で区切った名前を、書いたとおりに比べる（別のパッケージの同じ名前 `other.<型>` は、拾わない）。注釈の型（`@interface`）は、数えない。
   - 形は見ない（`sealed` か、`non-sealed` か、`permits` があるかは、人が書く。Java のコンパイルが見る）。中立の形には、載せない（TypeScript だけから作る）。
   - 例（見本の `MemberEvidence.java` に、`MemberWriteAccess extends MemberReadAccess` を手で書いたとき）: `public sealed interface MemberReadAccess`（改行）`    permits MemberEvidence.MemberWriteAccess, MemberEvidence.MemberReadAccessValue {`。
-  - 手書きの子を足したあと、`scaffold` を流す前は、`check` が、ほかの生成物と同じに `違う: <interface の道>` と言って、1（5 節）。
+  - 手書きの子を足したあと、`scaffold` を流す前は、`check` が、ほかの生成物と同じに `differs: <interface の道>` と言って、1（5 節）。
 - **手書きのクラス**（骨組み。無いときだけ）: 定義のファイルごとに 1 つ（中立の形の `holder`）。中の並びは、証拠の型の名前の順。private のコンストラクタ。証拠の型ごとに、作る関数のガワ `public static <型> <型の名前の頭を小文字に>Of()`（印は `throw new NotImplementedYet("<手書きのクラス>.<作る関数>")`）と、実装 `static final class <型>Value implements <型>`（項目の private final のフィールド、private のコンストラクタ、項目ごとの `@Override` のメソッド、`equals`、`hashCode`、`toString`。項目は、親の項目も含めて全部。並びは `$defs` の物の順）。
   - `equals`、`hashCode`、`toString`（SPEC 8.7.1 節。record と同じ比べ方）: `equals` は `return other instanceof <型>Value that && Objects.equals(this.<項目>, that.<項目>) && …;`（実装は final なので、`instanceof` が「同じクラス」。自分の項目に `this.` を付けて、引数 `other` と同じ名前の項目でも取り違えない）。`hashCode` は `return Objects.hash(<項目>, …);`。`toString` は `return "<型>[<項目>=" + <項目> + ", <項目>=" + <項目> + "]";`（型の名前は、証拠の interface の名前）。項目の無い証拠は、`return other instanceof <型>Value;`、`return 0;`（record と同じ）、`return "<型>[]";`。1 行に収まらなければ、`&&` と `+` の前で折る（字下げ 4。google-java-format の形）。`Objects.hash` の並びは、呼び出しの折り返し（`wrapCall`）。`java.util.Objects` は、項目のある証拠があるときだけ読み込む。
   - 印の文字は、振る舞いの印（`<ドメイン>.<ユースケース>.<コース>.<シーン>`）と別の形にした。シーンの道でないので、`check` の「まだ書いていない」は、数えない（`check` が読むのは、`implementationMain` だけ）。

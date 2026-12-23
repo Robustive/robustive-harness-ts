@@ -199,23 +199,24 @@ describe("中立の形の読み手（証拠の型。SPEC 8.7.1 節）", () => {
     const r = scaffold(d)
     expect(r.code).toBe(1)
     expect(existsSync(join(d, "contract/scenes.json"))).toBe(false)
-    const head = "証拠の型は、言語の境目を越える所に置けない（MemberReadAccess。"
+    const head =
+      "evidence types cannot be placed where values cross the language boundary (MemberReadAccess; "
     const tail =
-      "）。証拠は、入口の無いバックエンドのシーンの値か、指示に置く（権限を確かめた所で作る。SPEC 8.7.1 節）"
+      "); put evidence in the values of backend scenes with no entry point, or in the directive (make it where permissions are checked; SPEC 8.7.1)"
     expect(r.err).toContain(
       "[ERROR]: types that cannot be turned into Java, or name problems (4):\n"
     )
     expect(r.err).toContain(
-      `${head}フロントエンドのシーンの値${tail} — lending.borrowBook.basics.ユーザは本を借りる（項目 who）\n`
+      `${head}values of frontend scenes${tail} — lending.borrowBook.basics.ユーザは本を借りる (field who)\n`
     )
     expect(r.err).toContain(
-      `${head}入口のあるシーンの値（入口は、来た値の形のチェックだけ。証拠は、作れない）${tail} — lending.borrowBook.basics.バックエンドは貸し出しを記録する（項目 detail.list[]）\n`
+      `${head}values of scenes with an entry point (an entry point only checks the shape of the incoming values; it cannot make evidence)${tail} — lending.borrowBook.basics.バックエンドは貸し出しを記録する (field detail.list[])\n`
     )
     expect(r.err).toContain(
-      `${head}goals の値は、フロントエンドへ渡る${tail} — lending.borrowBook.goals.フロントエンドは貸し出しを表示する（項目 holder.access）\n`
+      `${head}goals values go to the frontend${tail} — lending.borrowBook.goals.フロントエンドは貸し出しを表示する (field holder.access)\n`
     )
     expect(r.err).toContain(
-      `${BORROW_BEHAVIOR_TS}:14: ${head}入口の値（外から来る値）${tail} — lending.borrowBook.endpoints.バックエンドは貸し出しを記録する（項目 access）\n`
+      `${BORROW_BEHAVIOR_TS}:14: ${head}entry point values (values from outside)${tail} — lending.borrowBook.endpoints.バックエンドは貸し出しを記録する (field access)\n`
     )
   })
 
@@ -257,10 +258,10 @@ export type Inline = { readonly x: Evidence<"X", { readonly a: string }> }
     const r = scaffold(d)
     expect(r.code).toBe(1)
     expect(r.err).toContain(
-      `  ${EVIDENCE_TS}:5: 記号（symbol）の鍵の項目 [memberReadMark] は、Java に直せない。証拠の型は、robustive-harness-ts の Evidence<…> で書く（import type { Evidence } from "robustive-harness-ts"。export type X = Evidence<"<印の名前>", { <項目> }>。SPEC 8.7.1 節） — 名前つきの型 MemberReadAccess`
+      `  ${EVIDENCE_TS}:5: the field [memberReadMark] has a symbol key, which cannot be turned into Java; write evidence types with Evidence<…> from robustive-harness-ts (import type { Evidence } from "robustive-harness-ts"; export type X = Evidence<"<mark name>", { <fields> }>; SPEC 8.7.1) — named type MemberReadAccess`
     )
     expect(r.err).toContain(
-      `  ${EVIDENCE_TS}:6: 証拠の型（Evidence<…>）を、名前を付けずに書いている（項目 [evidenceMark]）。`
+      `  ${EVIDENCE_TS}:6: an evidence type (Evidence<…>) is written without a name (field [evidenceMark]); `
     )
     // 道具の中の道を、言わない
     expect(r.err).not.toContain("evidence.ts:")
@@ -288,10 +289,10 @@ export type Holder = { readonly twin: Twin }
     const r = scaffold(d)
     expect(r.code).toBe(1)
     expect(r.err).toContain(
-      "名前つきの型 MemberReadAccess が、証拠の型の手書きのクラス（src/domain/models/memberReadAccess.ts から）と、同じ名前（型か、ファイルの名前を書き分ける）"
+      "the named type MemberReadAccess has the same name as the hand-written evidence class (from src/domain/models/memberReadAccess.ts) (give the type or the file a different name)"
     )
     expect(r.err).toContain(
-      "証拠の型 MemberReadAccess と、印の集まりが同じ（MemberRead）。印の名前を書き分ける — 名前つきの型 Twin"
+      "has the same set of marks as the evidence type MemberReadAccess (MemberRead); give the marks different names — named type Twin"
     )
   })
 
@@ -321,12 +322,16 @@ describe("中立の形（evidences）", () => {
       extends: ["MemberReadAccess"]
     }
     const problems = validateContract(broken)
-    expect(problems).toContain("evidences.Ghost: $defs に、同じ名前の物が無い")
-    expect(problems).toContain("evidences.Ghost.marks: 文字の順でないか、同じ印が 2 つある")
-    expect(problems).toContain("evidences.Ghost.extends: MemberReadAccess の印を、真に含まない")
+    expect(problems).toContain("evidences.Ghost: no object with the same name in $defs")
+    expect(problems).toContain(
+      "evidences.Ghost.marks: not in string order, or the same mark appears twice"
+    )
+    expect(problems).toContain(
+      "evidences.Ghost.extends: does not properly contain the marks of MemberReadAccess"
+    )
     const without = structuredClone(value)
     delete without.evidences
-    expect(validateContract(without)).toContain('根: 鍵 "evidences" が無い')
+    expect(validateContract(without)).toContain('the root: no key "evidences"')
   })
 })
 
@@ -583,7 +588,7 @@ describe("scaffold と check（証拠の型の、手書きのクラス）", () =
     expect(r.out).toContain(
       [
         `      [exists]: ${shown}`,
-        "            [missing]: 足りない証拠の実装（このクラスに足す。作る関数も、足す）:",
+        "            [missing]: missing evidence implementations (add them to this class, with their factory functions):",
         "              // import java.util.Objects; が要る",
         "              /** {@link MemberWriteAccess} の実装（作れるのは、このファイルの中だけ。コンストラクタは private のまま） */",
         "              static final class MemberWriteAccessValue implements MemberWriteAccess {",
@@ -598,7 +603,7 @@ describe("scaffold と check（証拠の型の、手書きのクラス）", () =
       "\n  // 足した\n  static final class MemberWriteAccessValue {}\n}\n"
     )
     const again = scaffold(d)
-    expect(again.out).not.toContain("[missing]: 足りない証拠の実装")
+    expect(again.out).not.toContain("[missing]: missing evidence implementations")
     expect(again.out).toMatch(/\[scaffold\] 0\n/)
   })
 

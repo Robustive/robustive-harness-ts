@@ -89,15 +89,15 @@ const JAVA_IDENTIFIER = /^[\p{L}\p{Nl}\p{Sc}\p{Pc}][\p{L}\p{Nl}\p{Sc}\p{Pc}\p{Nd
 
 /** 名前の問題（無ければ undefined）。NFC、Java の識別子、Java の予約の語の順に見る */
 export function javaNameProblem(name: string): string | undefined {
-  if (name.normalize("NFC") !== name) return "NFC でない名前"
-  if (!JAVA_IDENTIFIER.test(name)) return "Java の識別子にならない名前"
-  if (JAVA_RESERVED_WORDS.has(name)) return "Java の予約の語と重なる名前"
+  if (name.normalize("NFC") !== name) return "a name not in NFC"
+  if (!JAVA_IDENTIFIER.test(name)) return "a name that is not a Java identifier"
+  if (JAVA_RESERVED_WORDS.has(name)) return "a name that is a Java reserved word"
   return undefined
 }
 
 /** NFC だけを見る（Java に出さない名前。中立の形には載る） */
 export function nfcProblem(name: string): string | undefined {
-  return name.normalize("NFC") === name ? undefined : "NFC でない名前"
+  return name.normalize("NFC") === name ? undefined : "a name not in NFC"
 }
 
 /**
@@ -120,7 +120,7 @@ export const RECORD_METHOD_NAMES: ReadonlySet<string> = new Set([
 export function fieldNameProblem(name: string): string | undefined {
   return (
     javaNameProblem(name) ??
-    (RECORD_METHOD_NAMES.has(name) ? "record の持つメソッドと重なる項目の名前" : undefined)
+    (RECORD_METHOD_NAMES.has(name) ? "a field name that clashes with a record method" : undefined)
   )
 }
 
@@ -130,7 +130,7 @@ export function fieldNameProblem(name: string): string | undefined {
  */
 export function classNameProblem(name: string): string | undefined {
   const ascii = [...name].every((ch) => (ch.codePointAt(0) as number) < 0x80)
-  return javaNameProblem(name) ?? (ascii ? undefined : "ASCII でない名前")
+  return javaNameProblem(name) ?? (ascii ? undefined : "a name that is not ASCII")
 }
 
 /**
@@ -139,8 +139,8 @@ export function classNameProblem(name: string): string | undefined {
  */
 export function packageNameProblem(name: string): string | undefined {
   for (const part of name.split(".")) {
-    if (!/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(part)) return "Java のパッケージの名前でない"
-    if (JAVA_RESERVED_WORDS.has(part)) return `Java の予約の語（${part}）を含む`
+    if (!/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(part)) return "not a Java package name"
+    if (JAVA_RESERVED_WORDS.has(part)) return `contains a Java reserved word (${part})`
   }
   return undefined
 }
@@ -152,9 +152,9 @@ export function packageNameProblem(name: string): string | undefined {
 export function qualifiedTypeNameProblem(name: string): string | undefined {
   const parts = name.split(".")
   for (const part of parts) {
-    if (!/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(part)) return "Java の、パッケージつきの型の名前でない"
-    if (JAVA_RESERVED_WORDS.has(part)) return `Java の予約の語（${part}）を含む`
+    if (!/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(part)) return "not a Java type name with its package"
+    if (JAVA_RESERVED_WORDS.has(part)) return `contains a Java reserved word (${part})`
   }
-  if (parts.length < 2) return "Java の、パッケージつきの型の名前でない（パッケージが無い）"
+  if (parts.length < 2) return "not a Java type name with its package (no package)"
   return undefined
 }

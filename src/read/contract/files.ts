@@ -165,7 +165,7 @@ export function checkJavaFiles(
       continue
     }
     if (!existsSync(absolute)) {
-      outdated.push({ path: file.path, detail: ["無い"] })
+      outdated.push({ path: file.path, detail: ["missing"] })
       continue
     }
     const current = readFileSync(absolute, "utf8")

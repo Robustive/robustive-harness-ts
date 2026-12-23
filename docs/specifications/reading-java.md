@@ -57,7 +57,7 @@
 - **3 つの欄**: 振る舞いのクラスのじかのフィールド（3.2 の表）で、名前が `endpoints`、`unauthorized`、`scenes` のもの。コースで分けない（decisions/042）。
 - **欄の入れ物**: 3 つの欄の初めの値の中の（深さは問わない）、その場で書くクラス `new <名前の並び>(…) { … }` のうち、名前の並びの終わりが、その欄の型の名前（`endpoints` は `Endpoints`、`unauthorized` は `Unauthorized`、`scenes` は `Scenes`）のもの（`new Scenes() {`、`new BorrowBookDelegate.Scenes() {`）。
 - 3 つの欄のほかのフィールドの中の、その場で書くクラスは、入れ物と見ない。
-- **前の形**（2026-12-21 の、コースごとの欄）: 名前が `basics`／`alternatives` の欄と、3 つの欄の初めの値の中に、名前の並びの終わりがコースの型（`Basics`／`Alternatives`／`Goals`）の、その場で書くクラスがあるもの（`new Endpoints(new Endpoints.Basics() {…})`）は、入れ物を読まず、欄ごとに 1 つ警告する: `<ファイル>:<行>: <Usecase>Behavior の欄「<欄>」が、前の形（コースごとの欄）。欄は endpoints、unauthorized、scenes の 3 つで、コースで分けない（basics と alternatives のシーンの処理は、scenes = new Scenes() {…} に並べる。rules/java.md の決まり 1）`（行は、欄の宣言の頭）。中で作るシーンは、読めなかった式（`field-lambda`）になる（黙って線が 0 本になるのを、避ける）。
+- **前の形**（2026-12-21 の、コースごとの欄）: 名前が `basics`／`alternatives` の欄と、3 つの欄の初めの値の中に、名前の並びの終わりがコースの型（`Basics`／`Alternatives`／`Goals`）の、その場で書くクラスがあるもの（`new Endpoints(new Endpoints.Basics() {…})`）は、入れ物を読まず、欄ごとに 1 つ警告する: `<ファイル>:<行>: the field "<欄>" of <Usecase>Behavior is in the old form (one field per course); the fields are endpoints, unauthorized and scenes, not split by course (put the scene methods of basics and alternatives in scenes = new Scenes() {…}; rule 1 of rules/java.md)`（行は、欄の宣言の頭）。中で作るシーンは、読めなかった式（`field-lambda`）になる（黙って線が 0 本になるのを、避ける）。
 
 ### 3.4 シーンの処理
 
@@ -71,7 +71,7 @@
 
 - **次のシーン**: `new A.B.…(` の名前の並びの、終わりの 3 つが `<Usecase>.<コース>.<シーン>`（`<コース>` は `Basics`／`Alternatives`／`Goals`）で、`<Usecase>` がこのクラスのユースケース、そのコースに `<シーン>` があるもの → 「X から、そのシーンへ」の線。前に何が付いていてもよい（`R.Lending.BorrowBook.Basics.X`、パッケージつき）。線のモデルは、名前だけ（`{ from, to }`）なので、コースは、確かめに使い、線には入れない。
   - X 自身（入口のメソッドの中の `new <Usecase>.<コース>.X(` など）は、線にしない（読めた、とする）。TypeScript の `addTransition` と同じ。
-  - `<Usecase>` が、このクラスのユースケースで、そのコースに `<シーン>` が無ければ、警告: `<ファイル>:<行>: <ユースケース> の <コース> に、シーン「<名前>」が無い（new <Usecase>.<コースの型>.<名前>(…)）`。読めなかった式には、数えない。
+  - `<Usecase>` が、このクラスのユースケースで、そのコースに `<シーン>` が無ければ、警告: `<ファイル>:<行>: <ユースケース> has no scene "<名前>" in <コース> (new <Usecase>.<コースの型>.<名前>(…))`。読めなかった式には、数えない。
   - 終わりの 3 つが、この形でないもの（`new <Usecase>.<コース>.<シーン>.Item(`。シーンの引数の、入れ子の record）は、シーンではない。黙って飛ばす。
   - `a.new B()`（内側のクラス）は、見ない。
 - **メソッド**: 次の形で、名前が、外のクラス（振る舞いのクラス）のメソッドか、同じ入れ物の中のメソッドの名前なら、そのメソッドの本体も歩く。static のメソッドも、同じ。
@@ -127,7 +127,6 @@ Java の `endpoints` と `unauthorized` の欄の中のメソッドも、同じ�
 - 名前を付けた形でない式（`new <シーン>(`、`new <コース>.<シーン>(`、`new <Usecase>.<シーン>(`）は、シーンの処理の中でも、線にしない（読めなかった式）。
 - 名前で比べるので、ほかのクラスに、シーンと同じ名前のクラスがあると、`new <その名前>(` を、シーンを作る式と見る（ユースケースが 1 つに決まるとき）。
 - basics と alternatives に無い名前のメソッド（`new Scenes() {` の中の、goals のシーンの名前のメソッドなど）は、シーンの処理と見ない。警告もしない（`@Override` があれば、Java のコンパイルが止める）。その中で作るシーンは、たどれなければ `unreached-method`。
-- 線の向きのコースを確かめる警告の文を、前の `<ユースケース> の定義に、シーン「…」が無い（new <Usecase>.<名前>(…)）` から、`<ユースケース> の <コース> に、シーン「…」が無い（new <Usecase>.<コースの型>.<名前>(…)）` に変えた（TypeScript の `<ユースケース> の <コース> に、シーン「…」が無い` に合わせた）。
 - 読めなかった式の、理由の符号は、前の形のときのまま。文は、`no-usecase-name`（「ユースケースとコースの名前を付けずに」、短い形「ユースケースとコースの名前が無い」）と、`outside-behavior`（クラスの形から `extends <Usecase>BehaviorBase` を外した）と、直し方を変えた。`field-lambda` と `unreached-method` の文は、変えていない。
 
 ## 8. 見本と、試し

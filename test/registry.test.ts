@@ -449,7 +449,7 @@ describe("ゼロから作る", () => {
     const r = scaffold(d)
     expect(r.code).toBe(0)
     expect(existsSync(join(d, AUTHORIZATION))).toBe(false)
-    expect(r.out).not.toContain("権限の表")
+    expect(r.out).not.toContain("authorization table")
     expect(r.out).not.toContain(AUTHORIZATION)
   })
 })
@@ -643,7 +643,7 @@ export const USECASE_AUTHORIZATION = {
     const r = scaffold(d)
     expect(r.code).toBe(0)
     expect(read(join(d, AUTHORIZATION))).toBe(hand)
-    expect(r.err).not.toContain("権限の表")
+    expect(r.err).not.toContain("authorization table")
   })
 
   it("check: 生成の表が古ければ 1。権限の表の行の足りなさは、見ない。生成の表が無いプロダクトは、見ない", () => {
@@ -653,7 +653,7 @@ export const USECASE_AUTHORIZATION = {
     expect(run(["update", "--config", join(d, "robustive.config.ts")], ioOf().io)).toBe(0)
     const r = check(d)
     expect(r.code).toBe(1)
-    expect(r.err).not.toContain("権限の表")
+    expect(r.err).not.toContain("authorization table")
     expect(r.err).toContain(
       `[ERROR]: ${shown(d, REQUIREMENTS)}: the registry table is out of date (robustive scaffold regenerates it)\n`
     )
@@ -705,7 +705,7 @@ describe("2 つの choreography の表が、同じファイルになる設定（
       join(d, "robustive.config.ts"),
       `export default { usecases: "src/domain/usecases", out: "diagrams", architecture: "client-server", code: { backend: "java", frontendChoreographies: "app/front", backendChoreographies: "app/back" } }\n`
     )
-    expect(scaffold(d).err).not.toContain("同じファイルになる")
+    expect(scaffold(d).err).not.toContain("would be the same file")
   })
 })
 

@@ -411,13 +411,13 @@ account
         [gen]: src/implementation/shared/behaviors/account/viewPublicProfile.behavior.ts
         [gen]: src/implementation/backend/choreographies/account/viewPublicProfile.choreography.ts
         [exists]: src/implementation/frontend-shared/choreographies/account/viewPublicProfile.choreography.ts
-              [missing]: 足りない goals（mutation に足す）:
+              [missing]: missing goals (add to mutation):
                 [G.アカウントが無い場合_システムはアカウントが無いことを伝える]: () => {
                   throw new Error("NotImplementedYet: account.viewPublicProfile.goals.アカウントが無い場合_システムはアカウントが無いことを伝える")
                 }
         [gen]: src/implementation/test/behavior/account/viewPublicProfile.behavior.spec.ts
 
-[required]: 振る舞いの試験の支えが無い: src/implementation/test/support/scenario.ts（useScenarioRunner と todo を書き出す。形は README）
+[required]: no behavior test support: src/implementation/test/support/scenario.ts (export useScenarioRunner and todo; see the README for the form)
 [gen] 3, [exists] 1, [missing] 1
 
 # Registry
@@ -582,11 +582,11 @@ export function todo(what: string): never {
 }
 ```
 
-**試験の無い道筋。** 試験のファイルがもうあれば、書き換えません。図と同じ読み（basics の並び、定義の `@next`、behavior の、次のシーンへの `return` の、足し合わせ。重なれば 1 つ）で、基本コースの初めのシーンから、ゴール（goals のシーン）に着くまでの道筋を数えます（同じシーンを 2 度通らない）。ゴールでないシーンで止まる枝（まだガワだけのシーン、読めなかった式の先）は、道筋にしません（書きかけの behavior で、途中までの試験を言わないため）。同じ要素が同じ並びの配列（終わりが `.keys.<コース>.<シーン>` の `keys` の取り出しか、シーンの名前の文字。`todo(…)` などほかの式の入った配列は数えない）がファイルにあれば、試験があると見ます。試験の無い道筋は、ファイルの `[exists]` の行の下に、足す `it` の文で言い、`[missing]` に数えます。基本コースは `describe("Basics")` の中の、`describe(<初めのシーン>)` の中の `it("should follow the basic course")` に足します。ほかの道筋は `describe("Alternatives")` の中の、2 段の `describe` の中に、`` it(`should reach ${<ゴール>}`) `` で足します。外の段は、外れる前のシーン（基本コースの上で、その道筋が外れる、すぐ前のシーン）の名前、中の段は、分岐のシーン（基本コースから初めて外れたシーン）の名前です（同じ外れる前のシーンの道筋は、1 つの外の `describe` に、その中で、同じ分岐のシーンの道筋は、1 つの中の `describe` にまとめる。外の `describe` は、シナリオの順（基本コースの上で、早く外れるものから）。中の `describe` と `it` は、道筋を数えた順）。同じ中の `describe` の中で `it` の名前が重なれば、2 つめから ` (2)`、` (3)` を付けます。名前の重なりは、試験の無い道筋だけでなく、読んだ道筋の全部で決めます。どの道筋も、基本コースの初めのシーンから流し、道筋の全体を確かめます（その分岐に落ちるように仕込むのは、実装者）。`describe` の中に並べるのは、試験の無い道筋の `it` だけです。その `describe` がもうファイルにあれば、中の `it` だけを足します。基本コースが骨組みのまま（終わりのゴールだけが置き物 `todo(…)` で、その前が道筋と同じ）なら、同じ名前の `it` を足すとは言わず、`基本コースのゴールが、置き物のまま（todo("基本コースのゴール") を、次に書き換える）:` と、書き換える先の `U.keys.goals.<名前>` を言います。`@next` が無く、behavior がまだガワだけなら、何も言いません。
+**試験の無い道筋。** 試験のファイルがもうあれば、書き換えません。図と同じ読み（basics の並び、定義の `@next`、behavior の、次のシーンへの `return` の、足し合わせ。重なれば 1 つ）で、基本コースの初めのシーンから、ゴール（goals のシーン）に着くまでの道筋を数えます（同じシーンを 2 度通らない）。ゴールでないシーンで止まる枝（まだガワだけのシーン、読めなかった式の先）は、道筋にしません（書きかけの behavior で、途中までの試験を言わないため）。同じ要素が同じ並びの配列（終わりが `.keys.<コース>.<シーン>` の `keys` の取り出しか、シーンの名前の文字。`todo(…)` などほかの式の入った配列は数えない）がファイルにあれば、試験があると見ます。試験の無い道筋は、ファイルの `[exists]` の行の下に、足す `it` の文で言い、`[missing]` に数えます。基本コースは `describe("Basics")` の中の、`describe(<初めのシーン>)` の中の `it("should follow the basic course")` に足します。ほかの道筋は `describe("Alternatives")` の中の、2 段の `describe` の中に、`` it(`should reach ${<ゴール>}`) `` で足します。外の段は、外れる前のシーン（基本コースの上で、その道筋が外れる、すぐ前のシーン）の名前、中の段は、分岐のシーン（基本コースから初めて外れたシーン）の名前です（同じ外れる前のシーンの道筋は、1 つの外の `describe` に、その中で、同じ分岐のシーンの道筋は、1 つの中の `describe` にまとめる。外の `describe` は、シナリオの順（基本コースの上で、早く外れるものから）。中の `describe` と `it` は、道筋を数えた順）。同じ中の `describe` の中で `it` の名前が重なれば、2 つめから ` (2)`、` (3)` を付けます。名前の重なりは、試験の無い道筋だけでなく、読んだ道筋の全部で決めます。どの道筋も、基本コースの初めのシーンから流し、道筋の全体を確かめます（その分岐に落ちるように仕込むのは、実装者）。`describe` の中に並べるのは、試験の無い道筋の `it` だけです。その `describe` がもうファイルにあれば、中の `it` だけを足します。基本コースが骨組みのまま（終わりのゴールだけが置き物 `todo(…)` で、その前が道筋と同じ）なら、同じ名前の `it` を足すとは言わず、`the basics goal is still a placeholder (replace todo("基本コースのゴール") with the line below):` と、書き換える先の `U.keys.goals.<名前>` を言います。`@next` が無く、behavior がまだガワだけなら、何も言いません。
 
 ```text
         [exists]: src/implementation/test/behavior/application/hello.behavior.spec.ts
-              [missing]: 試験の無い道筋（describe("Alternatives") に足す）:
+              [missing]: untested paths (add to describe("Alternatives")):
                 describe(U.keys.basics.システムはユーザ情報を取得する, () => {
                   describe(U.keys.goals.Nobodyの場合_システムは返事をする, () => {
                     it(`should reach ${U.keys.goals.Nobodyの場合_システムは返事をする}`, async () => {
@@ -692,8 +692,8 @@ export function todo(what: string): never {
 
 lending
   └─ returnBook
-        [INFO]: Endpoint Not Defined: behaviorにエンドポイント定義（ReturnBookEndpoints）と、create…Behaviorの返り値のWithEndpointsを書いてもう一度 `robustive scaffold` を実行してください。
-                それまでエントリポイントでの引数の型を確かめるクラスとエントリポイントのメソッドは作られません。
+        [INFO]: Endpoint Not Defined: write the endpoint definitions (ReturnBookEndpoints) in the behavior, and WithEndpoints in the return type of create…Behavior, then run `robustive scaffold` again.
+                Until then, the classes that check the argument types at the entry points and the entry point methods are not generated.
 
 # backend: Java
 
@@ -765,7 +765,7 @@ export type AccountWriteAccess = AccountReadAccess & Evidence<"AccountWrite"> //
 - **バックエンドが Java なら**、`scaffold` が、証拠の型ごとに、道具が持つ層の `sealed interface`（`<basePackage>.domain.models`。毎回、作り直す。項目ごとのメソッド、`extends` はじかの親、`permits` はじかの子と `<手書きのクラス>.<型>Value`）と、TypeScript のファイルの名前の、手書きのクラスの骨組み（`accountEvidence.ts` → `AccountEvidence`。`code.java.domainMain` の下。無いときだけ作る）を作ります。骨組みは、private のコンストラクタ、`static final class <型>Value implements <型>`（コンストラクタは private）、作る関数のガワ `public static <型> <型の頭を小文字に>Of()`（`NotImplementedYet` を投げる）です。`<型>Value` は、`equals`、`hashCode`、`toString` も持ちます（record と同じ: 同じクラスで、項目がすべて `Objects.equals` なら等しい。`toString` は `<型>[<項目>=<値>, …]`。項目の無い証拠は、同じクラスなら等しい）。項目を足したときは、この 3 つも、手で直します。作る関数の引数と中身は、プロダクトが書きます。証拠を作れるのは、このファイルの中だけです。決まりは [rules/java.md](rules/java.md) の決まり 12 と、[rules/typescript.md](rules/typescript.md) の決まり 14 にあります。
 - 項目を足すと、interface が変わり、古い手書きのクラスは、Java のコンパイルが止めます。証拠の型を足すと、`scaffold` が、足りない `<型>Value` を、足す形（`equals`、`hashCode`、`toString` を含む。要れば `import java.util.Objects;` の 1 行を添える）と一緒に言います（`[missing]`）。手書きのクラスのファイルが無ければ、`check` が落とします。
 - **TypeScript に書く証拠は、Scenes が運ぶもの（バックエンドのシーンの値と指示）だけ**です。シーンに出ない証拠（リポジトリの関数が受けるだけのもの）は、バックエンドが Java なら、Java に interface ごと手で書きます（`code.java.domainMain` の下の `<basePackage>/domain/models` のファイル。ファイルの頭か、クラスのじかの中）。道具の作る証拠を含むなら、`extends` に書けば（`public sealed interface MemberWriteAccess extends MemberReadAccess permits MemberWriteAccessValue {}`）、`scaffold` が、生成物の `permits` に足します（クラスの中のものは `<外のクラス>.<名前>`。名前の順で、`<型>Value` の前）。足したあと `scaffold` を流していなければ、`check` が落とします。バックエンドも TypeScript なら、全部 `Evidence<…>` で書きます。
-- **置けない所**: 入口の値（`<Usecase>Endpoints`）、入口のあるシーンの値（入口は、来た値の形のチェックだけなので、証拠を作れない）、フロントエンドのシーンと goals の値（フロントエンドへ渡る）。置くと、`証拠の型は、言語の境目を越える所に置けない` と、シーンと項目を言って止まります。置けるのは、入口の無いバックエンドのシーンの値と、指示です。
+- **置けない所**: 入口の値（`<Usecase>Endpoints`）、入口のあるシーンの値（入口は、来た値の形のチェックだけなので、証拠を作れない）、フロントエンドのシーンと goals の値（フロントエンドへ渡る）。置くと、`evidence types cannot be placed where values cross the language boundary` と、シーンと項目を言って止まります。置けるのは、入口の無いバックエンドのシーンの値と、指示です。
 - 道具が証拠と見るのは、`Evidence<…>` で書いた型だけです。自前の `unique symbol` の印は、`scaffold` が止まります（[困ったとき](#自前の-unique-symbol-の印でscaffold-が止まる)）。
 
 ### show、move、label、name、split、merge: 図を見る・直す
@@ -1226,7 +1226,7 @@ scenes with no incoming edge (1):
 
 ### 自前の unique symbol の印で、scaffold が止まる
 
-バックエンドが Java のとき、`{ readonly accountId: AccountId } & { readonly [accountReadMark]: true }`（`declare const accountReadMark: unique symbol`）のような型があると、`scaffold` が `記号（symbol）の鍵の項目 [accountReadMark] は、Java に直せない。証拠の型は、robustive-harness-ts の Evidence<…> で書く（…）` と言って止まります。
+バックエンドが Java のとき、`{ readonly accountId: AccountId } & { readonly [accountReadMark]: true }`（`declare const accountReadMark: unique symbol`）のような型があると、`scaffold` が `the field [accountReadMark] has a symbol key, which cannot be turned into Java; write evidence types with Evidence<…> from robustive-harness-ts (…)` と言って止まります。
 
 - **直し方**: 型を `Evidence<…>` で書き直します（`import type { Evidence } from "robustive-harness-ts"`。道具を依存に入れる）。`declare const …: unique symbol` の行は、消します。ほかの証拠に印を足す型（`AccountReadAccess & { readonly [accountWriteMark]: true }`）は、`AccountReadAccess & Evidence<"AccountWrite">` にします。そのあと、`scaffold` を流し直します（[証拠の型](#証拠の型evidence)）。
 

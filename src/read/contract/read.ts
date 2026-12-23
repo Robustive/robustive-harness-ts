@@ -122,18 +122,18 @@ export function scopeLabel(scope: ViolationScope): string {
     case "endpoint":
       return `${scope.domain}.${scope.usecase}.endpoints.${scope.scene}`
     case "directive":
-      return `指示 ${scope.name}`
+      return `directive ${scope.name}`
     case "definition":
-      return `名前つきの型 ${scope.name}`
+      return `named type ${scope.name}`
   }
 }
 
 /** 違反を 1 行にする（`<ファイル>:<行>: <理由> — <どこ>（項目 <道>）[使う所: …]`） */
 export function formatViolation(violation: Violation): string {
-  const field = violation.field === "" ? "" : `（項目 ${violation.field}）`
+  const field = violation.field === "" ? "" : ` (field ${violation.field})`
   const users =
     violation.usedBy && violation.usedBy.length > 0
-      ? ` [使う所: ${violation.usedBy.join("、")}]`
+      ? ` [used by: ${violation.usedBy.join(", ")}]`
       : ""
   return `${violation.location.file}:${violation.location.line}: ${violation.reason} — ${scopeLabel(violation.scope)}${field}${users}`
 }
@@ -186,11 +186,11 @@ const isEmptyObject = (schema: Schema): boolean =>
   !("description" in schema)
 
 /** 証拠の型を、書き分ける直し方（SPEC 8.7.1 節） */
-const EVIDENCE_HOW = `証拠の型は、robustive-harness-ts の Evidence<…> で書く（import type { Evidence } from "robustive-harness-ts"。export type X = Evidence<"<印の名前>", { <項目> }>。SPEC 8.7.1 節）`
+const EVIDENCE_HOW = `write evidence types with Evidence<…> from robustive-harness-ts (import type { Evidence } from "robustive-harness-ts"; export type X = Evidence<"<mark name>", { <fields> }>; SPEC 8.7.1)`
 
 /** 証拠の型を置ける所（SPEC 8.7.1 節） */
 const EVIDENCE_PLACES =
-  "証拠は、入口の無いバックエンドのシーンの値か、指示に置く（権限を確かめた所で作る。SPEC 8.7.1 節）"
+  "put evidence in the values of backend scenes with no entry point, or in the directive (make it where permissions are checked; SPEC 8.7.1)"
 
 /** 定義のファイルの名前から、手書きのクラスの名前（`accountEvidence.ts` → `AccountEvidence`。パスカルケース） */
 export function evidenceHolderName(file: string): string {
@@ -292,8 +292,8 @@ class Reader {
   /** 計算された鍵の項目を、読めない理由（道具の印なら、名前つきの型で書く。ほかなら、Evidence で書く） */
   markProblem(kind: "tool" | "other", key: string): string {
     return kind === "tool"
-      ? `証拠の型（Evidence<…>）を、名前を付けずに書いている（項目 ${key}）。証拠の型は、名前つきの型（export type X = Evidence<…>）で書き、その名前で使う（SPEC 8.7.1 節）`
-      : `記号（symbol）の鍵の項目 ${key} は、Java に直せない。${EVIDENCE_HOW}`
+      ? `an evidence type (Evidence<…>) is written without a name (field ${key}); write evidence types as named types (export type X = Evidence<…>) and use them by name (SPEC 8.7.1)`
+      : `the field ${key} has a symbol key, which cannot be turned into Java; ${EVIDENCE_HOW}`
   }
 
   /** 型が持つ、道具の印の名前（文字の順）。印が無ければ undefined */
@@ -350,7 +350,7 @@ class Reader {
   forbidEvidence(schema: Schema, where: string, node: ts.Node, ctx: At): void {
     for (const hit of this.evidencesIn(schema)) {
       this.violate(
-        `証拠の型は、言語の境目を越える所に置けない（${hit.name}。${where}）。${EVIDENCE_PLACES}`,
+        `evidence types cannot be placed where values cross the language boundary (${hit.name}; ${where}); ${EVIDENCE_PLACES}`,
         node,
         { scope: ctx.scope, field: hit.field === "" ? ctx.field : hit.field }
       )
@@ -387,25 +387,25 @@ class Reader {
 
   checkName(name: string, node: ts.Node, ctx: At, crossing = true): void {
     const problem = crossing ? javaNameProblem(name) : nfcProblem(name)
-    if (problem) this.violate(`${problem}（${JSON.stringify(name)}）`, node, ctx)
+    if (problem) this.violate(`${problem} (${JSON.stringify(name)})`, node, ctx)
   }
 
   /** 項目の名前（record の部品になる） */
   checkFieldName(name: string, node: ts.Node, ctx: At): void {
     const problem = fieldNameProblem(name)
-    if (problem) this.violate(`${problem}（${JSON.stringify(name)}）`, node, ctx)
+    if (problem) this.violate(`${problem} (${JSON.stringify(name)})`, node, ctx)
   }
 
   /** Java のクラス、ファイル、パッケージの名前になる名前（ドメイン、ユースケース、名前つきの型、指示） */
   checkClassName(name: string, node: ts.Node, ctx: At, crossing = true): void {
     const problem = crossing ? classNameProblem(name) : nfcProblem(name)
-    if (problem) this.violate(`${problem}（${JSON.stringify(name)}）`, node, ctx)
+    if (problem) this.violate(`${problem} (${JSON.stringify(name)})`, node, ctx)
   }
 
   /** 文字の決まった値（Java の enum の定数と、判別の値の record の名前になる） */
   checkLiteral(value: string, node: ts.Node, ctx: At): void {
     const problem = javaNameProblem(value)
-    if (problem) this.violate(`${problem}（文字の決まった値 ${JSON.stringify(value)}）`, node, ctx)
+    if (problem) this.violate(`${problem} (string literal ${JSON.stringify(value)})`, node, ctx)
   }
 
   description(node: ts.Node): string | undefined {
@@ -453,7 +453,7 @@ class Reader {
     if (state && state.declaration !== declaration) {
       const earlier = this.locate(state.declaration)
       this.violate(
-        `同じ名前の、別の型がある（${earlier.file}:${earlier.line} と、ここ）`,
+        `another type has the same name (${earlier.file}:${earlier.line} and here)`,
         declaration,
         { scope: { kind: "definition", name }, field: "" }
       )
@@ -478,7 +478,7 @@ class Reader {
         )
       } else if (marks !== undefined) {
         schema = this.violate(
-          "証拠の型を、interface で書いている。証拠の型は、export type X = Evidence<…> で書く（SPEC 8.7.1 節）",
+          "an evidence type is written as an interface; write evidence types as export type X = Evidence<…> (SPEC 8.7.1)",
           declaration,
           dctx
         )
@@ -487,7 +487,11 @@ class Reader {
       } else if (ts.isInterfaceDeclaration(declaration)) {
         schema = this.fromType(this.checker.getDeclaredTypeOfSymbol(symbol), dctx, declaration)
       } else {
-        schema = this.violate(`知らない宣言（${ts.SyntaxKind[declaration.kind]}）`, at, ctx)
+        schema = this.violate(
+          `an unknown declaration (${ts.SyntaxKind[declaration.kind]})`,
+          at,
+          ctx
+        )
       }
       // 型と同じ名前の値（`export const AccountKind = …`）に説明があれば、それを使う
       const description =
@@ -547,7 +551,7 @@ class Reader {
       case ts.SyntaxKind.VoidKeyword:
         return this.violate("void", node, ctx)
       case ts.SyntaxKind.UndefinedKeyword:
-        return this.violate("undefined（省ける項目は ? で書く）", node, ctx)
+        return this.violate("undefined (write optional fields with ?)", node, ctx)
     }
     if (ts.isLiteralTypeNode(node)) {
       if (ts.isStringLiteral(node.literal)) {
@@ -555,9 +559,9 @@ class Reader {
         return { enum: [node.literal.text] }
       }
       if (node.literal.kind === ts.SyntaxKind.NullKeyword) {
-        return this.violate("null だけの型", node, ctx)
+        return this.violate("a type that is only null", node, ctx)
       }
-      return this.violate(`文字でない決まった値（${node.literal.getText()}）`, node, ctx)
+      return this.violate(`a literal that is not a string (${node.literal.getText()})`, node, ctx)
     }
     if (ts.isTypeOperatorNode(node) && node.operator === ts.SyntaxKind.ReadonlyKeyword) {
       return this.fromNode(node.type, ctx)
@@ -565,9 +569,9 @@ class Reader {
     if (ts.isArrayTypeNode(node)) {
       return { type: "array", items: this.fromNode(node.elementType, child(ctx, "[]")) }
     }
-    if (ts.isTupleTypeNode(node)) return this.violate("タプル", node, ctx)
+    if (ts.isTupleTypeNode(node)) return this.violate("a tuple", node, ctx)
     if (ts.isFunctionTypeNode(node) || ts.isConstructorTypeNode(node)) {
-      return this.violate("関数", node, ctx)
+      return this.violate("a function", node, ctx)
     }
     if (ts.isTypeLiteralNode(node)) return this.fromMembers(node.members, ctx)
     if (ts.isUnionTypeNode(node)) return this.fromUnionNode(node, ctx)
@@ -585,10 +589,14 @@ class Reader {
     }
     const declarations = symbol?.declarations ?? []
     if (!symbol || declarations.length === 0) {
-      return this.violate(`名前を引けない型（${name}）`, node, ctx)
+      return this.violate(`a type whose name cannot be resolved (${name})`, node, ctx)
     }
     if (symbol.flags & ts.SymbolFlags.TypeParameter) {
-      return this.violate(`ほどけないジェネリクス（型の引数 ${name} が残る）`, node, ctx)
+      return this.violate(
+        `generics that cannot be resolved (the type argument ${name} remains)`,
+        node,
+        ctx
+      )
     }
     const declaration = (declarations.find(
       (d) => ts.isTypeAliasDeclaration(d) || ts.isInterfaceDeclaration(d)
@@ -599,9 +607,9 @@ class Reader {
       }
       return this.fromType(this.checker.getTypeFromTypeNode(node), ctx, node)
     }
-    if (ts.isClassDeclaration(declaration)) return this.violate(`クラス（${name}）`, node, ctx)
+    if (ts.isClassDeclaration(declaration)) return this.violate(`a class (${name})`, node, ctx)
     if (ts.isEnumDeclaration(declaration)) {
-      return this.violate(`TypeScript の enum（${name}）`, node, ctx)
+      return this.violate(`a TypeScript enum (${name})`, node, ctx)
     }
     if (
       (ts.isTypeAliasDeclaration(declaration) || ts.isInterfaceDeclaration(declaration)) &&
@@ -618,11 +626,11 @@ class Reader {
     const required: string[] = []
     for (const member of members) {
       if (ts.isIndexSignatureDeclaration(member)) {
-        return this.violate("索引の型（中身のある Record）", member, ctx)
+        return this.violate("an index signature type (a Record with content)", member, ctx)
       }
       if (!ts.isPropertySignature(member)) {
         return this.violate(
-          `項目でないもの（${ts.SyntaxKind[member.kind]}。関数など）`,
+          `not a field (${ts.SyntaxKind[member.kind]}; a function, for example)`,
           member,
           ctx
         )
@@ -641,7 +649,7 @@ class Reader {
       this.checkFieldName(name, member.name, fctx)
       let schema = member.type
         ? this.fromNode(member.type, fctx)
-        : this.violate("型の無い項目", member, fctx)
+        : this.violate("a field with no type", member, fctx)
       const description = this.description(member)
       if (description) schema = { ...schema, description }
       properties[name] = schema
@@ -658,7 +666,7 @@ class Reader {
         member.literal.kind !== ts.SyntaxKind.NullKeyword
     )
     if (otherLiteral) {
-      return this.violate(`数や真偽の決まった値の共用体（${node.getText()}）`, node, ctx)
+      return this.violate(`a union of number or boolean literals (${node.getText()})`, node, ctx)
     }
     const literals: string[] = []
     const literalNodes: ts.TypeNode[] = []
@@ -697,12 +705,13 @@ class Reader {
     node: ts.Node,
     ctx: Ctx
   ): Schema {
-    if (parts.hasUndefined) return this.violate("T | undefined（省ける項目は ? で書く）", node, ctx)
+    if (parts.hasUndefined)
+      return this.violate("T | undefined (write optional fields with ?)", node, ctx)
     let inner: Schema
     const [one] = parts.schemas
     if (parts.literals.length > 0) inner = { enum: parts.literals }
     else if (parts.schemas.length === 1 && one) inner = one.schema
-    else if (parts.schemas.length === 0) return this.violate("null だけの型", node, ctx)
+    else if (parts.schemas.length === 0) return this.violate("a type that is only null", node, ctx)
     else inner = this.discriminated(parts.schemas, node, ctx)
     return parts.hasNull ? { anyOf: [inner, { type: "null" }] } : inner
   }
@@ -715,7 +724,7 @@ class Reader {
     const objects = branches.map((branch) => this.objectOf(branch.schema))
     if (!objects.every((o): o is ObjectSchema => o !== undefined)) {
       return this.violate(
-        `判別できない共用体（物でないものが混ざる: ${node.getText()}）`,
+        `a union that cannot be discriminated (it mixes in non-objects: ${node.getText()})`,
         node,
         ctx
       )
@@ -733,8 +742,8 @@ class Reader {
     if (key === undefined) {
       return this.violate(
         candidates.length > 0
-          ? "判別の値が重なる共用体（2 段の判別）"
-          : "判別できない共用体（どの枝にもある、文字の決まった値の項目が無い）",
+          ? "a union whose discriminant values overlap (two-level discrimination)"
+          : "a union that cannot be discriminated (no string literal field is present in every branch)",
         node,
         ctx
       )
@@ -783,16 +792,24 @@ class Reader {
           : this.fromType(this.checker.getTypeOfSymbol(property), pctx, declaration ?? argument)
       const object = this.objectOf(values)
       if (!object) {
-        this.violate("SwiftEnumCases の枝の値が、物でない", declaration ?? argument, pctx)
+        this.violate(
+          "a SwiftEnumCases branch value is not an object",
+          declaration ?? argument,
+          pctx
+        )
         continue
       }
       if ("case" in object.properties) {
-        this.violate("SwiftEnumCases の枝の値に、項目 case がある", declaration ?? argument, pctx)
+        this.violate(
+          "a SwiftEnumCases branch value has a field named case",
+          declaration ?? argument,
+          pctx
+        )
         continue
       }
       branches.push(this.withTag(object, "case", tag, declaration ?? argument, ctx))
     }
-    if (branches.length === 0) return this.violate("SwiftEnumCases に枝が無い", argument, ctx)
+    if (branches.length === 0) return this.violate("SwiftEnumCases has no branches", argument, ctx)
     return { oneOf: branches, "x-discriminator": "case" }
   }
 
@@ -812,7 +829,7 @@ class Reader {
     }
     if (flags & ts.TypeFlags.NonPrimitive) return this.violate("object", node, ctx)
     if (flags & ts.TypeFlags.TypeParameter) {
-      return this.violate("ほどけないジェネリクス（型の引数が残る）", node, ctx)
+      return this.violate("generics that cannot be resolved (a type argument remains)", node, ctx)
     }
     if (flags & ts.TypeFlags.Boolean) return { type: "boolean" }
     if (flags & ts.TypeFlags.String) return { type: "string" }
@@ -823,11 +840,15 @@ class Reader {
       return { enum: [value] }
     }
     if (flags & (ts.TypeFlags.NumberLiteral | ts.TypeFlags.BooleanLiteral)) {
-      return this.violate(`文字でない決まった値（${this.checker.typeToString(type)}）`, node, ctx)
+      return this.violate(
+        `a literal that is not a string (${this.checker.typeToString(type)})`,
+        node,
+        ctx
+      )
     }
-    if (flags & ts.TypeFlags.Null) return this.violate("null だけの型", node, ctx)
+    if (flags & ts.TypeFlags.Null) return this.violate("a type that is only null", node, ctx)
     if (flags & ts.TypeFlags.Undefined) return this.violate("undefined", node, ctx)
-    if (flags & ts.TypeFlags.EnumLike) return this.violate("TypeScript の enum", node, ctx)
+    if (flags & ts.TypeFlags.EnumLike) return this.violate("a TypeScript enum", node, ctx)
 
     const alias = type.aliasSymbol
     if (alias && !type.aliasTypeArguments && alias !== ctx.self) {
@@ -842,7 +863,7 @@ class Reader {
       (type as ts.IntersectionType).types.some((member) => member.flags & PRIMITIVE_FLAGS)
     ) {
       return this.violate(
-        "素の型と物の交差（ブランドの型。素の型にほどけない。id は、素の型への別名で書く）",
+        "an intersection of a primitive type and an object (a branded type, which cannot be reduced to the primitive type; write ids as aliases of the primitive type)",
         node,
         ctx
       )
@@ -850,7 +871,7 @@ class Reader {
     if (flags & (ts.TypeFlags.Object | ts.TypeFlags.Intersection)) {
       return this.fromObjectType(type, ctx, node)
     }
-    return this.violate(`読めない型（${this.checker.typeToString(type)}）`, node, ctx)
+    return this.violate(`an unreadable type (${this.checker.typeToString(type)})`, node, ctx)
   }
 
   fromUnionType(type: ts.UnionType, ctx: Ctx, node: ts.Node, dropUndefined = false): Schema {
@@ -871,9 +892,13 @@ class Reader {
     }
     // `boolean` は、検査器では true と false の共用体
     if (trues === 2) schemas.push({ schema: { type: "boolean" }, node })
-    else if (trues === 1) return this.violate("真偽の決まった値", node, ctx)
+    else if (trues === 1) return this.violate("a boolean literal", node, ctx)
     if (literals.length > 0 && schemas.length > 0) {
-      return this.violate("判別できない共用体（文字の決まった値と、ほかの型の混ざり）", node, ctx)
+      return this.violate(
+        "a union that cannot be discriminated (it mixes string literals and other types)",
+        node,
+        ctx
+      )
     }
     return this.combine(
       { literals: this.literalOrder(literals, node), schemas, hasNull, hasUndefined },
@@ -922,29 +947,35 @@ class Reader {
    */
   fromObjectType(type: ts.Type, ctx: Ctx, node: ts.Node, evidence = false): Schema {
     if (ctx.stack.includes(type)) {
-      return this.violate("ほどけないジェネリクス（名前を付けられない、自分を含む型）", node, ctx)
+      return this.violate(
+        "generics that cannot be resolved (a self-referencing type that cannot be named)",
+        node,
+        ctx
+      )
     }
     const deeper: Ctx = { ...ctx, stack: [...ctx.stack, type] }
-    if (this.checker.isTupleType(type)) return this.violate("タプル", node, ctx)
+    if (this.checker.isTupleType(type)) return this.violate("a tuple", node, ctx)
     if (this.checker.isArrayType(type)) {
       const [element] = this.checker.getTypeArguments(type as ts.TypeReference)
-      if (element === undefined) return this.violate("読めない配列", node, ctx)
+      if (element === undefined) return this.violate("an unreadable array", node, ctx)
       return { type: "array", items: this.fromType(element, child(deeper, "[]"), node) }
     }
     if (type.getCallSignatures().length > 0 || type.getConstructSignatures().length > 0) {
-      return this.violate("関数", node, ctx)
+      return this.violate("a function", node, ctx)
     }
     const symbol = type.getSymbol()
     const objectFlags = (type as ts.ObjectType).objectFlags ?? 0
     if (symbol && symbol.flags & ts.SymbolFlags.Class) {
-      return this.violate(`クラス（${symbol.getName()}）`, node, ctx)
+      return this.violate(`a class (${symbol.getName()})`, node, ctx)
     }
     if (symbol && objectFlags & ts.ObjectFlags.Interface) {
       const declaration = symbol.declarations?.find(ts.isInterfaceDeclaration)
       if (declaration && this.isLibrary(declaration)) {
         const name = symbol.getName()
         return this.violate(
-          name === "Date" ? "Date（日時は、ISO 8601 の文字で書く）" : `ライブラリの型（${name}）`,
+          name === "Date"
+            ? "Date (write dates and times as ISO 8601 strings)"
+            : `a library type (${name})`,
           node,
           ctx
         )
@@ -956,7 +987,7 @@ class Reader {
     const properties = this.checker.getPropertiesOfType(type)
     const indexes = this.checker.getIndexInfosOfType(type)
     if (indexes.some((index) => !(index.type.flags & ts.TypeFlags.Never))) {
-      return this.violate("索引の型（中身のある Record）", node, ctx)
+      return this.violate("an index signature type (a Record with content)", node, ctx)
     }
     const out: Record<string, Schema> = {}
     const required: string[] = []
@@ -1020,7 +1051,7 @@ class Reader {
     const indexFile = this.program.getSourceFile(requirementsFile)
     const requirementsScope: ViolationScope = { kind: "requirements" }
     if (!indexFile)
-      throw new ContractReadError(`ユースケースの一覧のファイルが無い: ${requirementsFile}`)
+      throw new ContractReadError(`the use case list file does not exist: ${requirementsFile}`)
     let literal: ts.Expression | undefined
     let requirementsNode: ts.Node = indexFile
     for (const statement of indexFile.statements) {
@@ -1036,7 +1067,7 @@ class Reader {
       literal = literal.expression
     }
     if (!literal || !ts.isObjectLiteralExpression(literal)) {
-      this.violate("requirements が、物の書き方で無い", requirementsNode, {
+      this.violate("requirements is not written as an object literal", requirementsNode, {
         scope: requirementsScope,
         field: ""
       })
@@ -1052,7 +1083,7 @@ class Reader {
         !ts.isPropertyAssignment(domainProperty) ||
         !ts.isObjectLiteralExpression(domainProperty.initializer)
       ) {
-        this.violate("ドメインが、名前: { … } の書き方で無い", domainProperty, {
+        this.violate("a domain is not written as <name>: { … }", domainProperty, {
           scope: requirementsScope,
           field: ""
         })
@@ -1123,14 +1154,14 @@ class Reader {
         return { side: "frontend" }
       case "system":
         return {
-          problem: `主語が「${subjectName ?? ""}」（動く側を言わない、システム）。バックエンドが Java のプロダクトでは、動く側を名前で書き分ける（フロントで動くなら「${this.subjects.frontend[0] ?? ""}は」、バックエンドで動くなら「${this.subjects.backend[0] ?? ""}は」に直す。goals も同じ。SPEC 8.7 節）`
+          problem: `the subject is "${subjectName ?? ""}" (the system, which does not say which side it runs on); in a product with a Java backend, name the side in the subject (change it to "${this.subjects.frontend[0] ?? ""}は" if it runs on the frontend, or "${this.subjects.backend[0] ?? ""}は" if it runs on the backend; goals too; SPEC 8.7)`
         }
       default:
         return {
           problem:
             subjectName === null
-              ? "シーンの名前から、主語を読めない（「<主語>は〜」の形にする。SPEC 4.10 節、8.7 節）"
-              : `主語「${subjectName}」が、主語の一覧に無い（打ち間違いなら、名前を直す。新しいアクターなら、設定の subjects に足す。SPEC 4.10 節、8.7 節）`
+              ? `cannot read the subject from the scene name (use the form "<subject>は…"; SPEC 4.10, 8.7)`
+              : `the subject "${subjectName}" is not in the subject list (if it is a typo, fix the name; if it is a new actor, add it to subjects in the config; SPEC 4.10, 8.7)`
         }
     }
   }
@@ -1152,10 +1183,10 @@ class Reader {
     | undefined {
     const initializer = ts.isPropertyAssignment(property) ? property.initializer : undefined
     const shape =
-      "Scenario<シーンの型, 指示の型> を継ぐクラスの名前（export class XxxScenario extends Scenario<XxxScenes, 指示の型> { static readonly scenes = XxxScenes } を定義のファイルに書き、requirements には xxx: XxxScenario と書く。Robustive-ts 1.3.0 の形）"
+      "the name of a class that extends Scenario<scenes type, directive type> (write export class XxxScenario extends Scenario<XxxScenes, DirectiveType> { static readonly scenes = XxxScenes } in the definition file, and xxx: XxxScenario in requirements; the Robustive-ts 1.3.0 form)"
     if (initializer && ts.isExpressionWithTypeArguments(initializer)) {
       this.violate(
-        `ユースケースが、前の形（Scenario<…> を直に書く。Robustive-ts 1.2.0 まで）。読まない。${shape}に直す`,
+        `the use case is in the old form (Scenario<…> written directly; up to Robustive-ts 1.2.0) and is not read; change it to ${shape}`,
         property,
         ctx
       )
@@ -1176,7 +1207,7 @@ class Reader {
       scenesNode === undefined ||
       !ts.isTypeReferenceNode(scenesNode)
     ) {
-      this.violate(`ユースケースが、${shape}で無い`, property, ctx)
+      this.violate(`the use case is not ${shape}`, property, ctx)
       return undefined
     }
     const scenesProperty = declaration.members.find(
@@ -1188,7 +1219,7 @@ class Reader {
     )
     if (!scenesProperty?.initializer) {
       this.violate(
-        `Scenario を継ぐクラス ${declaration.name?.text ?? ""} に、static readonly scenes（= シーンの定義の値）が無い`,
+        `the class ${declaration.name?.text ?? ""} that extends Scenario has no static readonly scenes (= the value of the scene definitions)`,
         declaration.name ?? declaration,
         ctx
       )
@@ -1229,7 +1260,7 @@ class Reader {
     const definition = valueDeclaration ? definitionOf(valueDeclaration) : null
     if (!valueDeclaration || !definition) {
       this.violate(
-        "シーンの型が、値で書く形の定義（export const XxxScenes = { basics: … } satisfies Scenes と、export type XxxScenes = typeof XxxScenes。Robustive-ts 1.3.0 から）を指していない",
+        "the scenes type does not point to a definition in the value form (export const XxxScenes = { basics: … } satisfies Scenes and export type XxxScenes = typeof XxxScenes; from Robustive-ts 1.3.0)",
         scenesSymbol?.declarations?.[0] ?? scenesNode,
         { scope, field: "" }
       )
@@ -1239,7 +1270,7 @@ class Reader {
     const scenesValueSymbol = this.aliased(this.checker.getSymbolAtLocation(scenesValue.value))
     if (scenesValueSymbol?.valueDeclaration !== valueDeclaration) {
       this.violate(
-        `Scenario を継ぐクラスの static readonly scenes（${scenesValue.value.getText()}）が、シーンの型（${scenesNode.getText()}）の定義と違う（static readonly scenes = ${valueDeclaration.name.getText()} にする）`,
+        `static readonly scenes (${scenesValue.value.getText()}) of the class that extends Scenario differs from the definition of the scenes type (${scenesNode.getText()}) (make it static readonly scenes = ${valueDeclaration.name.getText()})`,
         scenesValue.property,
         { scope, field: "" }
       )
@@ -1253,7 +1284,7 @@ class Reader {
       if (directiveSymbol && ts.isTypeReferenceNode(directiveNode)) {
         directives.push({ symbol: directiveSymbol, node: directiveNode, at: initializer })
       } else {
-        this.violate("指示の型が、名前つきの型でない", directiveNode, { scope, field: "" })
+        this.violate("the directive type is not a named type", directiveNode, { scope, field: "" })
       }
     }
 
@@ -1264,7 +1295,10 @@ class Reader {
       const courseSymbol = scenesType.getProperty(course)
       sceneSymbols[course] = []
       if (!courseSymbol) {
-        this.violate(`シーンの型に ${course} が無い`, scenesDeclaration, { scope, field: course })
+        this.violate(`the scenes type has no ${course}`, scenesDeclaration, {
+          scope,
+          field: course
+        })
         continue
       }
       // `empty` と、ほかの式のコースは、シーンが無い（ほかの式は、定義の読み手が警告する）
@@ -1275,10 +1309,14 @@ class Reader {
           .getIndexInfosOfType(courseType)
           .some((index) => !(index.type.flags & ts.TypeFlags.Never))
       ) {
-        this.violate(`${course} が、索引の型`, courseSymbol.valueDeclaration ?? scenesDeclaration, {
-          scope,
-          field: course
-        })
+        this.violate(
+          `${course} is an index signature type`,
+          courseSymbol.valueDeclaration ?? scenesDeclaration,
+          {
+            scope,
+            field: course
+          }
+        )
       }
       sceneSymbols[course] = this.checker.getPropertiesOfType(courseType)
     }
@@ -1360,7 +1398,7 @@ class Reader {
         const earlier = seenScenes.get(name)
         if (earlier !== undefined) {
           this.violate(
-            `同じ名前のシーンが、コース ${earlier} と ${course} にある（シーンの名前は、シナリオ全体で 1 つ。処理が違うなら、名前を書き分ける）`,
+            `scenes with the same name are in the courses ${earlier} and ${course} (a scene name is unique in the whole scenario; if the processing differs, give them different names)`,
             symbol.valueDeclaration ?? scenesDeclaration,
             { scope: { kind: "scene", domain, usecase, course, scene: name }, field: "" }
           )
@@ -1395,16 +1433,17 @@ class Reader {
     const known = (["basics", "alternatives"] as const).some((c) =>
       sceneSymbols[c].some((s) => s.getName() === scene)
     )
-    if (!known) return "入口の名前が、basics にも alternatives にも無いシーン"
+    if (!known)
+      return "an entry point named after a scene that is in neither basics nor alternatives"
     if (side !== "frontend") {
-      return "入口が、動く側を決められないシーンにある（シーンの名前の主語を直す。SPEC 8.7 節）"
+      return "an entry point on a scene whose side cannot be determined (fix the subject in the scene name; SPEC 8.7)"
     }
     const { subject, subjectName } = splitSceneName(scene, this.subjects)
-    const backend = `「${this.subjects.backend[0] ?? ""}は」`
-    const where = `入口は、主語がバックエンド（${backend}）のシーンか、「ユーザ」／「user」のほかのアクターのシーンに書く`
+    const backend = `"${this.subjects.backend[0] ?? ""}は"`
+    const where = `write entry points on scenes whose subject is the backend (${backend}), or on scenes of actors other than "ユーザ" / "user"`
     return subject === "user"
-      ? `入口が、画面から操作するアクターのシーンにある（主語「${subjectName ?? ""}」。フロントで動くシーン）。${where}（入口を、あとのシーンに移す。SPEC 8.7 節）`
-      : `入口が、フロントエンドのシーンにある（主語「${subjectName ?? ""}」。フロントで動くシーン）。${where}（入口を、あとのシーンに移すか、主語を${backend}に直す。SPEC 8.7 節）`
+      ? `an entry point on a scene of an actor who operates the screens (subject "${subjectName ?? ""}"; a scene that runs on the frontend); ${where} (move the entry point to a later scene; SPEC 8.7)`
+      : `an entry point on a frontend scene (subject "${subjectName ?? ""}"; a scene that runs on the frontend); ${where} (move the entry point to a later scene, or change the subject to ${backend}; SPEC 8.7)`
   }
 
   readScene(
@@ -1436,20 +1475,20 @@ class Reader {
     // 証拠の型を置けない所（SPEC 8.7.1 節）: goals、フロントエンドのシーン、入口のあるシーンの値
     const forbidden =
       course === "goals"
-        ? "goals の値は、フロントエンドへ渡る"
+        ? "goals values go to the frontend"
         : side === "frontend"
-          ? "フロントエンドのシーンの値"
+          ? "values of frontend scenes"
           : entryNames.has(name)
-            ? "入口のあるシーンの値（入口は、来た値の形のチェックだけ。証拠は、作れない）"
+            ? "values of scenes with an entry point (an entry point only checks the shape of the incoming values; it cannot make evidence)"
             : undefined
     if (forbidden !== undefined) this.forbidEvidence(params, forbidden, declaration, ctx)
     const object = this.objectOf(params)
-    if (!object) this.violate("シーンの引数が、物でない", declaration, ctx)
+    if (!object) this.violate("the scene argument is not an object", declaration, ctx)
     else if (course === "goals") {
       for (const field of Object.keys(object.properties)) {
         if (RESPONSE_RESERVED_NAMES.has(field)) {
           this.violate(
-            `応答の本文の予約の名前（${field}）と重なる、ゴールの項目`,
+            `a goal field that clashes with a reserved name of the response body (${field})`,
             declaration,
             child(ctx, `.${field}`)
           )
@@ -1481,7 +1520,7 @@ class Reader {
       const usecase = parts.pop()?.replace(/\.behavior\.ts$/, "") ?? "?"
       const domain = parts.join(".")
       this.violate(
-        `どのユースケースにも当たらない behavior のファイル（入口の型 ${marker.name} を持つ）。requirements に ${domain}.${usecase} が無い（ユースケースかドメインの名前を変えたなら、ファイルの道と、入口の型の名前も揃える）`,
+        `a behavior file that matches no use case (it has the entry point type ${marker.name}); requirements has no ${domain}.${usecase} (if you renamed the use case or the domain, also align the file path and the name of the entry point type)`,
         marker.node,
         { scope: { kind: "usecase", domain, usecase }, field: "" }
       )
@@ -1512,7 +1551,10 @@ class Reader {
         continue
       }
       if (this.behaviorTypeOf(statement)?.aliasSymbol?.getName() === "WithEndpoints") {
-        return { name: `${statement.name.text} の返り値の WithEndpoints`, node: statement }
+        return {
+          name: `WithEndpoints in the return type of ${statement.name.text}`,
+          node: statement
+        }
       }
     }
     return undefined
@@ -1546,7 +1588,7 @@ class Reader {
     }
     if (makers.length > 1) {
       this.violate(
-        `create…Behavior が ${makers.length} つある（入口の型を、値の型で辿れない）`,
+        `there are ${makers.length} create…Behavior functions (the entry point type cannot be followed through the value type)`,
         makers[1] as ts.Node,
         { scope, field: "" }
       )
@@ -1563,7 +1605,7 @@ class Reader {
     if (!byName && !byValue) return undefined
     if (!byName) {
       this.violate(
-        `入口の型が食い違う: ${maker?.name?.text ?? ""} の返り値には入口の型があるが、名前の決まりの型 ${typeName} が無い`,
+        `the entry point types disagree: the return type of ${maker?.name?.text ?? ""} has an entry point type, but there is no type ${typeName} named by the convention`,
         maker ?? at,
         { scope, field: "" }
       )
@@ -1572,7 +1614,7 @@ class Reader {
     const named = this.checker.getTypeAtLocation(byName.name)
     if (!byValue) {
       this.violate(
-        `入口の型が食い違う: ${typeName} があるが、${maker ? `${maker.name?.text ?? ""} の返り値` : "create…Behavior"}が WithEndpoints<…, ${typeName}> でない`,
+        `the entry point types disagree: ${typeName} exists, but ${maker ? `the return type of ${maker.name?.text ?? ""}` : "create…Behavior"} is not WithEndpoints<…, ${typeName}>`,
         maker ?? byName,
         { scope, field: "" }
       )
@@ -1584,7 +1626,7 @@ class Reader {
         this.checker.isTypeAssignableTo(byValue, named))
     if (!same) {
       this.violate(
-        `入口の型が食い違う: ${typeName} と、${maker?.name?.text ?? ""} の返り値の入口の型（${this.checker.typeToString(byValue)}）が違う`,
+        `the entry point types disagree: ${typeName} differs from the entry point type in the return type of ${maker?.name?.text ?? ""} (${this.checker.typeToString(byValue)})`,
         maker ?? byName,
         { scope, field: "" }
       )
@@ -1618,8 +1660,9 @@ class Reader {
         ts.isPropertySignature(declaration) && declaration.type
           ? this.fromNode(declaration.type, ctx)
           : this.fromType(this.checker.getTypeOfSymbol(property), ctx, declaration)
-      if (!this.objectOf(request)) this.violate("入口の値が、物でない", declaration, ctx)
-      this.forbidEvidence(request, "入口の値（外から来る値）", declaration, ctx)
+      if (!this.objectOf(request))
+        this.violate("the entry point value is not an object", declaration, ctx)
+      this.forbidEvidence(request, "entry point values (values from outside)", declaration, ctx)
       entries.push({ scene, course, definedAt: this.place(declaration), request })
     }
     return {
@@ -1637,7 +1680,7 @@ class Reader {
     for (const other of directives.slice(1)) {
       if (other.symbol !== first.symbol) {
         this.violate(
-          `指示の型が、ユースケースで違う（${first.symbol.getName()} と ${other.symbol.getName()}）`,
+          `the directive type differs between use cases (${first.symbol.getName()} and ${other.symbol.getName()})`,
           other.node,
           { scope: { kind: "directive", name: other.symbol.getName() }, field: "" }
         )
@@ -1652,7 +1695,7 @@ class Reader {
       stack: []
     }
     if (!declaration) {
-      this.violate("指示の型が、型の別名でない", first.node, ctx)
+      this.violate("the directive type is not a type alias", first.node, ctx)
       return null
     }
     this.checkClassName(name, declaration, ctx)
@@ -1693,7 +1736,7 @@ class Reader {
     const found = scenarioAuthorizationsOf(declaration)
     if (!found.authorizations) {
       this.violate(
-        `${className}: static authorizations が無い（だれが始められるかを、Scenario のクラスに書く。Robustive-ts 1.5.0）`,
+        `${className}: no static authorizations (write who can start it on the Scenario class; Robustive-ts 1.5.0)`,
         node,
         ctx
       )
@@ -1701,7 +1744,7 @@ class Reader {
     }
     if (found.grants === null || found.grants === undefined) {
       this.violate(
-        `${className}: static authorizations を読めない（物の書き方で、じかに書く）`,
+        `${className}: cannot read static authorizations (write them directly as an object literal)`,
         node,
         ctx
       )
@@ -1773,7 +1816,7 @@ class Reader {
       )
       if (twin !== undefined) {
         this.violate(
-          `証拠の型 ${twin} と、印の集まりが同じ（${state.marks.join("、")}）。印の名前を書き分ける`,
+          `has the same set of marks as the evidence type ${twin} (${state.marks.join(", ")}); give the marks different names`,
           state.declaration,
           ctx
         )
@@ -1794,7 +1837,7 @@ class Reader {
           const mine = own?.properties[key]
           if (mine === undefined || JSON.stringify(mine) !== JSON.stringify(schema)) {
             this.violate(
-              `親の証拠の型 ${parent} の項目 ${key} と、型が違う（項目は、親と同じ型で持つ）`,
+              `the field ${key} has a different type from the parent evidence type ${parent} (a field keeps the type of the parent)`,
               state.declaration,
               { ...ctx, field: key }
             )
@@ -1807,7 +1850,7 @@ class Reader {
       const earlier = holders.get(holder)
       if (earlier !== undefined && earlier !== file) {
         this.violate(
-          `証拠の型の、手書きのクラスの名前 ${holder}（定義のファイルの名前から）が、${earlier} の証拠の型と重なる（ファイルの名前を書き分ける）`,
+          `the hand-written evidence class name ${holder} (from the definition file name) clashes with the evidence types of ${earlier} (give the files different names)`,
           state.declaration,
           ctx
         )
@@ -1824,7 +1867,7 @@ class Reader {
       if (this.definitions.has(holder)) {
         const declaration = this.definitions.get(holder)?.declaration as ts.Declaration
         this.violate(
-          `名前つきの型 ${holder} が、証拠の型の手書きのクラス（${file} から）と、同じ名前（型か、ファイルの名前を書き分ける）`,
+          `the named type ${holder} has the same name as the hand-written evidence class (from ${file}) (give the type or the file a different name)`,
           declaration,
           { scope: { kind: "definition", name: holder }, field: "" }
         )
@@ -1902,11 +1945,13 @@ export function readContract(options: ReadContractOptions): ReadContractResult {
   const directive = resolve(options.directive)
   const behaviorsDir = resolve(options.behaviors)
   for (const [label, path] of [
-    ["ユースケースの一覧（code.definitions.requirements）", requirements],
-    ["指示の型（code.definitions.directive）", directive]
+    ["the use case list (code.definitions.requirements)", requirements],
+    ["the directive type (code.definitions.directive)", directive]
   ] as const) {
     if (!ts.sys.fileExists(path)) {
-      throw new ContractReadError(`${label} のファイルが無い: ${relative(root, path) || path}`)
+      throw new ContractReadError(
+        `the file of ${label} does not exist: ${relative(root, path) || path}`
+      )
     }
   }
   const configProblems: string[] = []
@@ -1916,7 +1961,7 @@ export function readContract(options: ReadContractOptions): ReadContractResult {
       configProblems.push(ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n"))
   })
   if (!parsed || configProblems.length > 0) {
-    throw new ContractReadError(`tsconfig を読めない: ${configProblems.join(" / ")}`)
+    throw new ContractReadError(`cannot read tsconfig: ${configProblems.join(" / ")}`)
   }
   const program = ts.createProgram({
     rootNames: [requirements, directive, ...behaviorFiles(behaviorsDir).sort(byCodeUnit)],

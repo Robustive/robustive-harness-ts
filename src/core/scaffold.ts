@@ -445,9 +445,9 @@ export interface ScaffoldUsecaseResult {
 
 /** 足りないガワの見出しの、足す所 */
 const MISSING_PLACE: Readonly<Record<Course, string>> = {
-  basics: "behavior に足す",
-  alternatives: "behavior に足す",
-  goals: "mutation に足す"
+  basics: "add to behavior",
+  alternatives: "add to behavior",
+  goals: "add to mutation"
 }
 
 /** 数のまとめ */
@@ -580,7 +580,7 @@ export function formatScaffold(
   const lines = [typescriptHeading(javaBackend), "", ...(tree.length > 0 ? [...tree, ""] : [])]
   if (missingSupport !== null) {
     lines.push(
-      `${scaffoldLabel("required", style)}: 振る舞いの試験の支えが無い: ${scaffoldPath(missingSupport, style)}（useScenarioRunner と todo を書き出す。形は README）`
+      `${scaffoldLabel("required", style)}: no behavior test support: ${scaffoldPath(missingSupport, style)} (export useScenarioRunner and todo; see the README for the form)`
     )
   }
   lines.push(
@@ -624,8 +624,8 @@ export function contractNoticeLines(
       domain,
       name: usecase,
       lines: [
-        `${scaffoldLabel("INFO", style)}: Endpoint Not Defined: behaviorにエンドポイント定義（${usecase.charAt(0).toUpperCase()}${usecase.slice(1)}Endpoints）と、create…Behaviorの返り値のWithEndpointsを書いてもう一度 \`robustive scaffold\` を実行してください。`,
-        `${" ".repeat("[INFO]: ".length)}それまでエントリポイントでの引数の型を確かめるクラスとエントリポイントのメソッドは作られません。`
+        `${scaffoldLabel("INFO", style)}: Endpoint Not Defined: write the endpoint definitions (${usecase.charAt(0).toUpperCase()}${usecase.slice(1)}Endpoints) in the behavior, and WithEndpoints in the return type of create…Behavior, then run \`robustive scaffold\` again.`,
+        `${" ".repeat("[INFO]: ".length)}Until then, the classes that check the argument types at the entry points and the entry point methods are not generated.`
       ]
     }))
   )
@@ -663,7 +663,7 @@ export function formatJavaBackend(
     if (missing.length === 0) return [scaffoldFileLine(f.label, f.path, style)]
     return [
       scaffoldFileLine(f.label, f.path, style),
-      `${SUB_INDENT}${scaffoldLabel("missing", style)}: 足りない証拠の実装（このクラスに足す。作る関数も、足す）:`,
+      `${SUB_INDENT}${scaffoldLabel("missing", style)}: missing evidence implementations (add them to this class, with their factory functions):`,
       ...missing.flatMap((m) => m.shell.map((l) => (l === "" ? "" : `${SUB_INDENT}  ${l}`)))
     ]
   }
@@ -713,13 +713,13 @@ function usecaseLines(r: ScaffoldUsecaseResult, style: ScaffoldStyle): string[] 
     lines.push(scaffoldFileLine("exists", f.path, style))
     if (f.unreadable) {
       lines.push(
-        `${SUB_INDENT}${scaffoldLabel("INFO", style)}: 鍵が読めないので、足りないガワを言えない（鍵は、keys から取り出した別名で書く）`
+        `${SUB_INDENT}${scaffoldLabel("INFO", style)}: cannot read the keys, so missing shells cannot be listed (write keys with the aliases taken from keys)`
       )
       continue
     }
     for (const m of f.missing) {
       lines.push(
-        `${SUB_INDENT}${scaffoldLabel("missing", style)}: 足りない ${m.course}（${MISSING_PLACE[m.course]}）:`
+        `${SUB_INDENT}${scaffoldLabel("missing", style)}: missing ${m.course} (${MISSING_PLACE[m.course]}):`
       )
       const scenes = m.keys.map((key) => ({ course: m.course, key }))
       lines.push(...shellLines(r.target, scenes, `${SUB_INDENT}  `))
@@ -739,7 +739,7 @@ function usecaseLines(r: ScaffoldUsecaseResult, style: ScaffoldStyle): string[] 
       )
       if (paths.length === 0) continue
       lines.push(
-        `${SUB_INDENT}${scaffoldLabel("missing", style)}: 試験の無い道筋（${missingPathPlace(group)} に足す）:`
+        `${SUB_INDENT}${scaffoldLabel("missing", style)}: untested paths (add to ${missingPathPlace(group)}):`
       )
       lines.push(...missingPathLines(r.target.usecase, paths).map((l) => `${SUB_INDENT}  ${l}`))
     }

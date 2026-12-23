@@ -272,14 +272,14 @@ describe("robustive scaffold（バックエンドが Java。SPEC 8.7 節）", ()
     expect(r.out).not.toContain("createBackend")
     // バックエンドが Java なら、振る舞いの試験の骨組みは作らない（上の一覧に無い）。支えの行も言わない（SPEC 8.9 節）
     expect(r.out).not.toContain("behavior.spec.ts")
-    expect(r.out).not.toContain("振る舞いの試験の支え")
+    expect(r.out).not.toContain("no behavior test support")
     // 雛形を流した直後は、入口がまだ無い（誤りにせず、知らせる）
     expect(r.out.startsWith("# frontend: TypeScript\n\n")).toBe(true)
     expect(r.out).toContain(
-      "\n  ├─ borrowBook\n  │     [INFO]: Endpoint Not Defined: behaviorにエンドポイント定義（BorrowBookEndpoints）"
+      "\n  ├─ borrowBook\n  │     [INFO]: Endpoint Not Defined: write the endpoint definitions (BorrowBookEndpoints)"
     )
     expect(r.out).toContain(
-      "\n  └─ returnBook\n        [INFO]: Endpoint Not Defined: behaviorにエンドポイント定義（ReturnBookEndpoints）"
+      "\n  └─ returnBook\n        [INFO]: Endpoint Not Defined: write the endpoint definitions (ReturnBookEndpoints)"
     )
   })
 
@@ -507,7 +507,7 @@ describe("シーンが動く側（名前の主語。SPEC 8.7 節）", () => {
       "[ERROR]: types that cannot be turned into Java, or name problems (1):\n"
     )
     expect(r.err).toContain(
-      `  src/domain/usecases/lending/returnBook.ts:10: 主語が「システム」（動く側を言わない、システム）。`
+      `  src/domain/usecases/lending/returnBook.ts:10: the subject is "システム" (the system, which does not say which side it runs on); `
     )
     expect(r.err).toContain("— lending.returnBook.basics.システムは返却を記録する")
     expect(existsSync(join(d, "contract"))).toBe(false)
@@ -524,7 +524,7 @@ describe("シーンが動く側（名前の主語。SPEC 8.7 節）", () => {
     )
     const r = scaffold(d)
     expect(r.code).toBe(1)
-    expect(r.err).toContain("主語「店員」が、主語の一覧に無い（")
+    expect(r.err).toContain('the subject "店員" is not in the subject list (')
     edit(
       join(d, "robustive.config.ts"),
       `subjects: { actors: { member: "会員", librarian: "司書", scheduler: "タイマー" } },`,
@@ -588,7 +588,7 @@ describe("シーンが動く側（名前の主語。SPEC 8.7 節）", () => {
     const r = scaffold(d)
     expect(r.code).toBe(1)
     expect(r.err).toContain(
-      "入口が、画面から操作するアクターのシーンにある（主語「ユーザ」。フロントで動くシーン）。入口は、主語がバックエンド（「バックエンドは」）のシーンか、「ユーザ」／「user」のほかのアクターのシーンに書く（"
+      'an entry point on a scene of an actor who operates the screens (subject "ユーザ"; a scene that runs on the frontend); write entry points on scenes whose subject is the backend ("バックエンドは"), or on scenes of actors other than "ユーザ" / "user" ('
     )
     expect(r.err).toContain("— lending.borrowBook.endpoints.ユーザは本を借りる")
     expect(existsSync(join(d, "contract"))).toBe(false)
@@ -609,9 +609,9 @@ describe("シーンが動く側（名前の主語。SPEC 8.7 節）", () => {
     const r = scaffold(d)
     expect(r.code).toBe(1)
     expect(r.err).toContain(
-      "入口が、フロントエンドのシーンにある（主語「フロントエンド」。フロントで動くシーン）。"
+      'an entry point on a frontend scene (subject "フロントエンド"; a scene that runs on the frontend); '
     )
-    expect(r.err).toContain("主語を「バックエンドは」に直す。SPEC 8.7 節）")
+    expect(r.err).toContain('change the subject to "バックエンドは"; SPEC 8.7)')
     expect(r.err).toContain("— lending.borrowBook.endpoints.フロントエンドは貸し出しを頼む")
   })
 
@@ -653,7 +653,9 @@ describe("シーンが動く側（名前の主語。SPEC 8.7 節）", () => {
     expect(r.err).toContain(
       "[ERROR]: types that cannot be turned into Java, or name problems (2):\n"
     )
-    expect(r.err).toContain("主語が「システム」（動く側を言わない、システム）。")
+    expect(r.err).toContain(
+      'the subject is "システム" (the system, which does not say which side it runs on); '
+    )
     expect(r.err).toContain("— lending.borrowBook.goals.システムは貸し出しを表示する")
     expect(r.err).toContain("— catalog.searchBooks.goals.システムは見つかった本を並べる")
     expect(existsSync(join(d, "contract"))).toBe(false)
@@ -1082,7 +1084,7 @@ describe("振る舞いをつなぐクラス <Usecase>Delegate（scaffold-java.md
     expect(result.ok).toBe(false)
     if (result.ok) return
     expect(result.problems).toEqual([
-      "alpha.twin.alternatives.バックエンドは記録する: 同じ名前のシーンが、コース basics と alternatives にある（シーンの名前は、シナリオ全体で 1 つ。処理が違うなら、名前を書き分ける）"
+      "alpha.twin.alternatives.バックエンドは記録する: scenes with the same name are in the courses basics and alternatives (a scene name is unique in the whole scenario; if the processing differs, give them different names)"
     ])
   })
 })
@@ -1208,22 +1210,22 @@ describe("止まる条件（線の外の型、名前。全部を集めて言う�
       })
     // R のドメインの interface
     expect(renamed("r")).toContain(
-      "r: R の中のドメインの interface の名前 R が、R そのもの と重なる"
+      "r: the name R of the domain interface in R clashes with R itself"
     )
     expect(renamed("FACTORIES")).toContain(
-      "FACTORIES: R の中のドメインの interface の名前 FACTORIES が、R の FACTORIES と重なる"
+      "FACTORIES: the name FACTORIES of the domain interface in R clashes with FACTORIES of R"
     )
     expect(renamed("usecaseFactoryMap")).toContain(
-      "usecaseFactoryMap: R の中のドメインの interface の名前 UsecaseFactoryMap が、R が読み込む型 UsecaseFactoryMap と重なる"
+      "usecaseFactoryMap: the name UsecaseFactoryMap of the domain interface in R clashes with the type UsecaseFactoryMap imported by R"
     )
     expect(renamed("responseDirective")).toContain(
-      "responseDirective: R の中のドメインの interface の名前 ResponseDirective が、指示の型 ResponseDirective と重なる"
+      "responseDirective: the name ResponseDirective of the domain interface in R clashes with the directive type ResponseDirective"
     )
     expect(renamed("borrowBookUsecase")).toContain(
-      "borrowBookUsecase: R の中のドメインの interface の名前 BorrowBookUsecase が、R が読み込む型 BorrowBookUsecase と重なる"
+      "borrowBookUsecase: the name BorrowBookUsecase of the domain interface in R clashes with the type BorrowBookUsecase imported by R"
     )
     expect(renamed("borrowBook")).toContain(
-      "borrowBook: R の中のドメインの interface の名前 BorrowBook が、ユースケースの型 borrowBook.borrowBook と重なる"
+      "borrowBook: the name BorrowBook of the domain interface in R clashes with the use case type borrowBook.borrowBook"
     )
     // 意味の無くなった名前（前の形の R の中の型、読み込んでいた型）は、言わない
     for (const name of ["requirements", "delegates", "plain", "scenario", "optional", "loans"]) {
@@ -1244,18 +1246,18 @@ describe("止まる条件（線の外の型、名前。全部を集めて言う�
       "BookId"
     ]) {
       expect(sceneNamed(name).join("\n"), name).toContain(
-        `lending.remindOverdueLoans.goals.${name}: シーンの名前が、シーンの型のファイルの名前（FACTORY、コースの型、ユースケースの型、読み込む型）と重なる`
+        `lending.remindOverdueLoans.goals.${name}: the scene name clashes with a name in the scenes type file (FACTORY, a course type, the use case type, or an imported type)`
       )
     }
     expect(sceneNamed("RemindOverdueLoans").join("\n")).toContain(
-      "goals.RemindOverdueLoans: シーンの名前が"
+      "goals.RemindOverdueLoans: the scene name clashes"
     )
     // バックエンドのシーンの名前が、Object のメソッドの名前と重なる
     const backendNamed = problemsOf((contract) => {
       contract.domains[1].usecases[2].courses.basics[1].name = "toString"
     })
     expect(backendNamed).toContain(
-      "lending.returnBook.basics.toString: シーンの名前が、Object のメソッドの名前と重なる（振る舞いの欄のメソッドにできない）"
+      "lending.returnBook.basics.toString: the scene name clashes with a method name of Object (it cannot be a method in a field of the behavior)"
     )
     // フロントのシーンなら、欄のメソッドにならないので、言わない
     expect(
@@ -1277,15 +1279,15 @@ describe("止まる条件（線の外の型、名前。全部を集めて言う�
     expect(r.code).toBe(1)
     expect(r.err).toContain("or name problems (4):")
     for (const reason of [
-      "Date（日時は、ISO 8601 の文字で書く）",
-      "タプル",
+      "Date (write dates and times as ISO 8601 strings)",
+      "a tuple",
       "unknown",
       "T | undefined"
     ]) {
       expect(r.err).toContain(reason)
     }
     expect(r.err).toContain(
-      "src/domain/usecases/lending/returnBook.ts:10: タプル — lending.returnBook.basics.バックエンドは返却を記録する（項目 pair）"
+      "src/domain/usecases/lending/returnBook.ts:10: a tuple — lending.returnBook.basics.バックエンドは返却を記録する (field pair)"
     )
   })
 
@@ -1298,12 +1300,13 @@ describe("止まる条件（線の外の型、名前。全部を集めて言う�
     )
     const r = scaffold(d)
     expect(r.code).toBe(1)
-    const rule = "（シーンの名前は、シナリオ全体で 1 つ。処理が違うなら、名前を書き分ける）"
+    const rule =
+      " (a scene name is unique in the whole scenario; if the processing differs, give them different names)"
     expect(r.err).toContain(
       "BorrowBookScenes: alternatives/バックエンドは貸し出しを記録する: a scene with the same name is also in basics (a scene name is unique across the scenario; if the processing differs, give them different names)\n"
     )
     expect(r.err).toContain(
-      `同じ名前のシーンが、コース basics と alternatives にある${rule} — lending.borrowBook.alternatives.バックエンドは貸し出しを記録する`
+      `scenes with the same name are in the courses basics and alternatives${rule} — lending.borrowBook.alternatives.バックエンドは貸し出しを記録する`
     )
     expect(existsSync(join(d, "contract"))).toBe(false)
   })
@@ -1319,7 +1322,7 @@ describe("止まる条件（線の外の型、名前。全部を集めて言う�
     const r = scaffold(d)
     expect(r.code).toBe(1)
     expect(r.err).toContain(
-      "  src/domain/usecases/index.ts:14: ユースケースが、前の形（Scenario<…> を直に書く。Robustive-ts 1.2.0 まで）。読まない。Scenario<シーンの型, 指示の型> を継ぐクラスの名前（export class XxxScenario extends Scenario<XxxScenes, 指示の型> { static readonly scenes = XxxScenes } を定義のファイルに書き、requirements には xxx: XxxScenario と書く。Robustive-ts 1.3.0 の形）に直す — lending.returnBook"
+      "  src/domain/usecases/index.ts:14: the use case is in the old form (Scenario<…> written directly; up to Robustive-ts 1.2.0) and is not read; change it to the name of a class that extends Scenario<scenes type, directive type> (write export class XxxScenario extends Scenario<XxxScenes, DirectiveType> { static readonly scenes = XxxScenes } in the definition file, and xxx: XxxScenario in requirements; the Robustive-ts 1.3.0 form) — lending.returnBook"
     )
     expect(existsSync(join(d, "contract"))).toBe(false)
   })
@@ -1335,7 +1338,7 @@ describe("止まる条件（線の外の型、名前。全部を集めて言う�
     const r = scaffold(d)
     expect(r.code).toBe(1)
     expect(r.err).toContain(
-      "  src/domain/usecases/index.ts:14: ユースケースが、Scenario<シーンの型, 指示の型> を継ぐクラスの名前（"
+      "  src/domain/usecases/index.ts:14: the use case is not the name of a class that extends Scenario<scenes type, directive type> ("
     )
   })
 
@@ -1349,7 +1352,7 @@ describe("止まる条件（線の外の型、名前。全部を集めて言う�
     const r = scaffold(d)
     expect(r.code).toBe(1)
     expect(r.err).toMatch(
-      /src\/domain\/usecases\/lending\/returnBook\.ts:\d+: Scenario を継ぐクラス ReturnBookScenario に、static readonly scenes（= シーンの定義の値）が無い — lending\.returnBook/
+      /src\/domain\/usecases\/lending\/returnBook\.ts:\d+: the class ReturnBookScenario that extends Scenario has no static readonly scenes \(= the value of the scene definitions\) — lending\.returnBook/
     )
     expect(existsSync(join(d, "contract"))).toBe(false)
   })
@@ -1369,7 +1372,7 @@ describe("止まる条件（線の外の型、名前。全部を集めて言う�
     const r = scaffold(d)
     expect(r.code).toBe(1)
     expect(r.err).toContain(
-      "Scenario を継ぐクラスの static readonly scenes（BorrowBookScenes）が、シーンの型（ReturnBookScenes）の定義と違う（static readonly scenes = ReturnBookScenes にする） — lending.returnBook"
+      "static readonly scenes (BorrowBookScenes) of the class that extends Scenario differs from the definition of the scenes type (ReturnBookScenes) (make it static readonly scenes = ReturnBookScenes) — lending.returnBook"
     )
     expect(existsSync(join(d, "contract"))).toBe(false)
   })
@@ -1383,8 +1386,8 @@ describe("止まる条件（線の外の型、名前。全部を集めて言う�
     )
     const r = scaffold(d)
     expect(r.code).toBe(1)
-    expect(r.err).toContain(`record の持つメソッドと重なる項目の名前（"hashCode"）`)
-    expect(r.err).toContain(`Java の予約の語と重なる名前（"class"）`)
+    expect(r.err).toContain(`a field name that clashes with a record method ("hashCode")`)
+    expect(r.err).toContain(`a name that is a Java reserved word ("class")`)
   })
 
   it("定義のファイルが無ければ、1", () => {
@@ -1393,7 +1396,7 @@ describe("止まる条件（線の外の型、名前。全部を集めて言う�
     const r = scaffold(d)
     expect(r.code).toBe(1)
     expect(r.err).toContain(
-      "指示の型（code.definitions.directive） のファイルが無い: src/domain/usecases/directive.ts"
+      "the file of the directive type (code.definitions.directive) does not exist: src/domain/usecases/directive.ts"
     )
   })
 
@@ -1412,10 +1415,10 @@ describe("止まる条件（線の外の型、名前。全部を集めて言う�
     const r = scaffold(d)
     expect(r.code).toBe(1)
     expect(r.err).toContain(
-      "src/domain/usecases/lending/returnBook.ts:19: ReturnBookScenario: static authorizations が無い（だれが始められるかを、Scenario のクラスに書く。Robustive-ts 1.5.0） — lending.returnBook\n"
+      "src/domain/usecases/lending/returnBook.ts:19: ReturnBookScenario: no static authorizations (write who can start it on the Scenario class; Robustive-ts 1.5.0) — lending.returnBook\n"
     )
     expect(r.err).toContain(
-      "BorrowBookScenario: static authorizations を読めない（物の書き方で、じかに書く） — lending.borrowBook\n"
+      "BorrowBookScenario: cannot read static authorizations (write them directly as an object literal) — lending.borrowBook\n"
     )
     expect(existsSync(join(d, "contract"))).toBe(false)
     expect(existsSync(join(d, "java"))).toBe(false)
@@ -1505,8 +1508,8 @@ describe("上書きは持ち主で分ける（道具が持つ層は毎回、手�
         // 知らせのあるユースケースだけの木。2 行めは、[INFO]: のあとの位置に揃える
         "lending",
         "  └─ returnBook",
-        "        [INFO]: Endpoint Not Defined: behaviorにエンドポイント定義（ReturnBookEndpoints）と、create…Behaviorの返り値のWithEndpointsを書いてもう一度 `robustive scaffold` を実行してください。",
-        "                それまでエントリポイントでの引数の型を確かめるクラスとエントリポイントのメソッドは作られません。",
+        "        [INFO]: Endpoint Not Defined: write the endpoint definitions (ReturnBookEndpoints) in the behavior, and WithEndpoints in the return type of create…Behavior, then run `robustive scaffold` again.",
+        "                Until then, the classes that check the argument types at the entry points and the entry point methods are not generated.",
         "",
         "# backend: Java",
         "",
@@ -1692,7 +1695,7 @@ describe("robustive check（バックエンドが Java）", () => {
       `[ERROR]: ${shown(d, "contract/scenes.json")}: the neutral contract differs from the current definitions:\n`
     )
     expect(r.err()).toContain(
-      "  足された: lending.returnBook.alternatives.延滞の場合_バックエンドは延滞金を記録する\n"
+      "  added: lending.returnBook.alternatives.延滞の場合_バックエンドは延滞金を記録する\n"
     )
     expect(r.err()).toContain(
       `  differs: ${shown(d, `${GEN_APP}/lending/ReturnBookDelegate.java`)}\n`
@@ -1726,7 +1729,7 @@ describe("robustive check（バックエンドが Java）", () => {
     const r = ioOf(d)
     run(["check"], r.io)
     expect(r.out()).not.toContain("[ok]: ")
-    expect(r.err()).not.toContain("中立の形")
+    expect(r.err()).not.toContain("neutral contract")
   })
 })
 
@@ -1743,27 +1746,29 @@ describe("中立の形（書式の版 1）", () => {
   it("読めない形は、問題の一覧を持って止まる", () => {
     const value = JSON.parse(readFileSync(join(EXAMPLE, "contract/scenes.json"), "utf8"))
     expect(validateContract({ ...value, formatVersion: 7 })).toContain(
-      `formatVersion: ${FORMAT_VERSION} でない（この道具が読める版は ${FORMAT_VERSION}）`
+      `formatVersion: not ${FORMAT_VERSION} (this tool reads version ${FORMAT_VERSION})`
     )
     // 前の形（場所に行の番号、シーンに場所）は、読まない
     const lined = structuredClone(value)
     lined.domains[1].usecases[0].definedAt.line = 6
-    expect(validateContract(lined)).toContain('domains[1].usecases[0].definedAt: 知らない鍵 "line"')
+    expect(validateContract(lined)).toContain(
+      'domains[1].usecases[0].definedAt: unknown key "line"'
+    )
     const placed = structuredClone(value)
     placed.domains[1].usecases[0].courses.basics[0].definedAt = {
       file: "src/domain/usecases/lending/borrowBook.ts"
     }
     expect(validateContract(placed)).toContain(
-      'domains[1].usecases[0].courses.basics[0]: 知らない鍵 "definedAt"'
+      'domains[1].usecases[0].courses.basics[0]: unknown key "definedAt"'
     )
-    expect(validateContract({ ...value, extra: 1 })).toContain('根: 知らない鍵 "extra"')
+    expect(validateContract({ ...value, extra: 1 })).toContain('the root: unknown key "extra"')
     const kinds = structuredClone(value)
     kinds.actors.kinds[0].description = "だれでもない"
-    expect(validateContract(kinds)).toContain('actors.kinds[0]: 知らない鍵 "description"')
+    expect(validateContract(kinds)).toContain('actors.kinds[0]: unknown key "description"')
     // 前の権限の表（真偽）は、読まない
     const table = structuredClone(value)
     table.actors.authorization = { usecases: [] }
-    expect(validateContract(table)).toContain('actors: 知らない鍵 "authorization"')
+    expect(validateContract(table)).toContain('actors: unknown key "authorization"')
     // ユースケースの authorizations: 種別は actors.kinds に、シーンはそのコースに、ある
     const grants = structuredClone(value)
     grants.domains[1].usecases[0].authorizations = {
@@ -1772,28 +1777,26 @@ describe("中立の形（書式の版 1）", () => {
     }
     const problems = validateContract(grants)
     expect(problems).toContain(
-      "domains[1].usecases[0].authorizations.guest: actors.kinds に無い種別"
+      "domains[1].usecases[0].authorizations.guest: a kind not in actors.kinds"
     )
     expect(problems).toContain(
-      "domains[1].usecases[0].authorizations.member.basics[0]: basics に無いシーン（フロントエンドは貸し出しを表示する）"
+      "domains[1].usecases[0].authorizations.member.basics[0]: a scene not in basics (フロントエンドは貸し出しを表示する)"
     )
-    expect(problems).toContain('domains[1].usecases[0].authorizations.member: 知らない鍵 "goals"')
+    expect(problems).toContain('domains[1].usecases[0].authorizations.member: unknown key "goals"')
     const missing = structuredClone(value)
     delete missing.domains[0].usecases[0].authorizations
-    expect(validateContract(missing)).toContain(
-      'domains[0].usecases[0]: 鍵 "authorizations" が無い'
-    )
+    expect(validateContract(missing)).toContain('domains[0].usecases[0]: no key "authorizations"')
     // 入口が、フロントのシーンにある
     const entry = structuredClone(value)
     entry.domains[1].usecases[0].endpoints.entries[0].scene = "ユーザは本を借りる"
     expect(validateContract(entry)).toContain(
-      "domains[1].usecases[0].endpoints.entries[0].scene: 入口が、バックエンドのシーン（side が backend）でない"
+      "domains[1].usecases[0].endpoints.entries[0].scene: the entry point is not on a backend scene (side is backend)"
     )
     // 言語をまたぐのに、バックエンドのシーンが無い
     const sides = structuredClone(value)
     for (const s of sides.domains[1].usecases[2].courses.basics) s.side = "frontend"
     expect(validateContract(sides)).toContain(
-      "domains[1].usecases[2]: 言語をまたぐユースケースに、バックエンドのシーン（side が backend）が無い"
+      "domains[1].usecases[2]: a use case that crosses languages has no backend scene (side is backend)"
     )
     expect(() => parseContract("{")).toThrow(ContractFormatError)
   })
@@ -1891,23 +1894,23 @@ describe("設定の code（バックエンドが Java。SPEC 8.7 節）", () => 
       ],
       [
         `project: "t.json", code: { java: { basePackage: "com.1x" } }`,
-        "code.java.basePackage (com.1x): Java のパッケージの名前でない"
+        "code.java.basePackage (com.1x): not a Java package name"
       ],
       [
         `project: "t.json", code: { java: { runtimePackage: "a.class" } }`,
-        "code.java.runtimePackage (a.class): Java の予約の語（class）を含む"
+        "code.java.runtimePackage (a.class): contains a Java reserved word (class)"
       ],
       [
         `project: "t.json", code: { java: { actorType: "Actor" } }`,
-        "code.java.actorType (Actor): Java の、パッケージつきの型の名前でない（パッケージが無い）"
+        "code.java.actorType (Actor): not a Java type name with its package (no package)"
       ],
       [
         `project: "t.json", code: { java: { actorType: "a.b-c.Actor" } }`,
-        "code.java.actorType (a.b-c.Actor): Java の、パッケージつきの型の名前でない"
+        "code.java.actorType (a.b-c.Actor): not a Java type name with its package"
       ],
       [
         `project: "t.json", code: { java: { actorType: "a.new.Actor" } }`,
-        "code.java.actorType (a.new.Actor): Java の予約の語（new）を含む"
+        "code.java.actorType (a.new.Actor): contains a Java reserved word (new)"
       ],
       [
         `project: "t.json", code: { java: { actorType: 1 } }`,
@@ -1935,8 +1938,8 @@ export type OrderScenes = typeof OrderScenes\n`
   it("パッケージの名前の決まり", () => {
     expect(packageNameProblem("prototype")).toBeUndefined()
     expect(packageNameProblem("com.example.app")).toBeUndefined()
-    expect(packageNameProblem("例")).toBe("Java のパッケージの名前でない")
-    expect(packageNameProblem("a..b")).toBe("Java のパッケージの名前でない")
+    expect(packageNameProblem("例")).toBe("not a Java package name")
+    expect(packageNameProblem("a..b")).toBe("not a Java package name")
   })
 })
 

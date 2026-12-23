@@ -245,7 +245,10 @@ class TypeBuilder {
         const name = refName(schema as RefSchema)
         const target = this.contract.$defs[name]
         if (target === undefined || defShape(target) === undefined) {
-          this.problems.add(where, `名前つきの型 ${name} が、Java に出せない形`)
+          this.problems.add(
+            where,
+            `the named type ${name} has a shape that cannot be written in Java`
+          )
         }
         return { type: { kind: "model", name }, nullable: false }
       }
@@ -284,18 +287,24 @@ class TypeBuilder {
         if (enclosing.includes(name)) {
           this.problems.add(
             where,
-            `名前の無い入れ子の型の名前 ${name} が、囲む型の名前と重なる（Java では、同じ名前にできない）`
+            `the name ${name} of an unnamed nested type clashes with the name of an enclosing type (Java does not allow the same name)`
           )
         }
         if (nested.some((decl) => decl.name === name)) {
-          this.problems.add(where, `名前の無い入れ子の型の名前 ${name} が、ほかの項目の型と重なる`)
+          this.problems.add(
+            where,
+            `the name ${name} of an unnamed nested type clashes with the type of another field`
+          )
         }
         const path = [...owner, name]
         nested.push(this.decl(name, schema, path, [...enclosing, name], where))
         return { type: { kind: "local", path }, nullable: false }
       }
       default:
-        this.problems.add(where, `項目の型に使えない形（${schemaKind(schema)}）`)
+        this.problems.add(
+          where,
+          `a shape that cannot be used as a field type (${schemaKind(schema)})`
+        )
         return { type: { kind: "string" }, nullable: false }
     }
   }
@@ -321,7 +330,10 @@ class TypeBuilder {
           const tagSchema = branch.properties[key] as Schema
           const tag = (tagSchema as { const: string }).const
           if (enclosing.includes(tag)) {
-            this.problems.add(where, `判別の値 ${tag} が、囲む型の名前と重なる`)
+            this.problems.add(
+              where,
+              `the discriminant value ${tag} clashes with the name of an enclosing type`
+            )
           }
           const rest = Object.fromEntries(
             Object.entries(branch.properties).filter(([name]) => name !== key)
@@ -345,7 +357,7 @@ class TypeBuilder {
         return { kind: "sealed", name, description, branches, discriminator: key }
       }
       default:
-        this.problems.add(where, `Java の型にできない形（${schemaKind(schema)}）`)
+        this.problems.add(where, `a shape that cannot be made a Java type (${schemaKind(schema)})`)
         return { kind: "enum", name, values: [] }
     }
   }
@@ -727,7 +739,7 @@ function writeUsecase(
     if (taken.has(decl.name)) {
       problems.add(
         `${info.label}.${course}.${decl.name}`,
-        `シーンの名前が、シーンの型のファイルの名前（FACTORY、コースの型、ユースケースの型、読み込む型）と重なる`
+        `the scene name clashes with a name in the scenes type file (FACTORY, a course type, the use case type, or an imported type)`
       )
     }
   }
@@ -827,7 +839,10 @@ function writeDirective(
   if (directive === null) return undefined
   const shape = schemaKind(directive.schema)
   if (shape !== "taggedUnion" && shape !== "object") {
-    problems.add(`指示 ${directive.name}`, "判別つきの共用体か、物でない（Java の型にできない）")
+    problems.add(
+      `directive ${directive.name}`,
+      "neither a discriminated union nor an object (cannot be made a Java type)"
+    )
     return undefined
   }
   const built = builder.decl(
@@ -837,7 +852,7 @@ function writeDirective(
       : directive.schema,
     [directive.name],
     [directive.name],
-    `指示 ${directive.name}`
+    `directive ${directive.name}`
   )
   // 指示は、答えの本文に、判別の項目として出さない（入口の側が、型で見分ける）ので、判別の項目の名前を付けない
   const decl: Decl = built.kind === "sealed" ? { ...built, discriminator: undefined } : built
@@ -872,7 +887,7 @@ function writeModels(
     if (shape === undefined) {
       problems.add(
         where,
-        `名前つきの型の形（${schemaKind(schema)}）を、Java に出せない（出せるのは、物、文字の共用体、判別つきの共用体、文字・数・真偽への別名）`
+        `the shape of the named type (${schemaKind(schema)}) cannot be written in Java (allowed: objects, unions of strings, discriminated unions, and aliases of strings, numbers and booleans)`
       )
       continue
     } else if (shape === "wrapper") {
@@ -1033,7 +1048,7 @@ function writeEvidences(
   /** 証拠の型ごとの、自分で持つ項目（親の項目を除く）の宣言 */
   const own = new Map<string, Extract<Decl, { kind: "record" }>>()
   for (const name of names) {
-    const where = `証拠の型 ${name}`
+    const where = `evidence type ${name}`
     const schema = objectOf(name)
     const inherited = new Set(
       (evidences[name]?.extends ?? []).flatMap((parent) => Object.keys(objectOf(parent).properties))
@@ -1119,14 +1134,17 @@ function writeEvidences(
     const file = evidences[members[0] as string]?.definedAt.file ?? ""
     if (holder in contract.$defs) {
       problems.add(
-        `証拠の型の手書きのクラス ${holder}`,
-        "名前つきの型と、同じ名前（同じパッケージに、2 つのクラスになる）"
+        `hand-written evidence class ${holder}`,
+        "has the same name as a named type (two classes in the same package)"
       )
     }
     for (const name of members) {
       const value = evidenceValueClass(name)
       if (value in contract.$defs || value === holder) {
-        problems.add(`証拠の型 ${name}`, `実装のクラスの名前 ${value} が、ほかの型の名前と重なる`)
+        problems.add(
+          `evidence type ${name}`,
+          `the implementation class name ${value} clashes with the name of another type`
+        )
       }
     }
     const fqn = `${pkgs.models}.${holder}`
@@ -1367,7 +1385,7 @@ function readerFields(
   const object =
     schemaKind(request) === "ref" ? contract.$defs[refName(request as RefSchema)] : request
   if (object === undefined || schemaKind(object) !== "object") {
-    problems.add(where, "入口の値が、物でない（読み手を作れない）")
+    problems.add(where, "the entry point value is not an object (no reader can be made)")
     return []
   }
   const fields = Object.entries((object as ObjectSchema).properties).map(([name, schema]) => ({
@@ -1378,7 +1396,10 @@ function readerFields(
   for (const field of fields) {
     const problem = fieldNameProblem(field.name)
     if (problem !== undefined) {
-      problems.add(`${where}.${field.name}`, `${problem}（入口の値の読み手のメソッドにできない）`)
+      problems.add(
+        `${where}.${field.name}`,
+        `${problem} (cannot be a reader method of the entry point value)`
+      )
       continue
     }
     for (const method of readerMethods(field.name)) {
@@ -1386,7 +1407,7 @@ function readerFields(
       if (earlier !== undefined) {
         problems.add(
           `${where}.${field.name}`,
-          `入口の値の読み手のメソッド ${method} が、項目 ${earlier} のメソッドと重なる`
+          `the reader method ${method} of the entry point value clashes with the method of the field ${earlier}`
         )
       }
       seen.set(method, field.name)
@@ -1669,7 +1690,7 @@ function writeDelegate(
       else {
         problems.add(
           `${info.label}.${course}.${scene.name}`,
-          `同じ名前のシーンが、コース ${earlier} と ${course} にある（シーンの名前は、シナリオ全体で 1 つ。処理が違うなら、名前を書き分ける）`
+          `scenes with the same name are in the courses ${earlier} and ${course} (a scene name is unique in the whole scenario; if the processing differs, give them different names)`
         )
       }
     }
@@ -1679,7 +1700,7 @@ function writeDelegate(
     if (OBJECT_METHODS.includes(scene.name)) {
       problems.add(
         `${info.label}.${course}.${scene.name}`,
-        "シーンの名前が、Object のメソッドの名前と重なる（振る舞いの欄のメソッドにできない）"
+        "the scene name clashes with a method name of Object (it cannot be a method in a field of the behavior)"
       )
     }
   }
@@ -1987,14 +2008,14 @@ function checkRNames(
   problems: Problems
 ): void {
   const taken = new Map<string, string>()
-  taken.set("R", "R そのもの")
-  taken.set("FACTORIES", "R の FACTORIES")
-  taken.set("UsecaseFactoryMap", "R が読み込む型 UsecaseFactoryMap")
-  for (const name of ["String", "Object"]) taken.set(name, `java.lang の ${name}`)
-  taken.set(directiveName, `指示の型 ${directiveName}`)
+  taken.set("R", "R itself")
+  taken.set("FACTORIES", "FACTORIES of R")
+  taken.set("UsecaseFactoryMap", "the type UsecaseFactoryMap imported by R")
+  for (const name of ["String", "Object"]) taken.set(name, `${name} of java.lang`)
+  taken.set(directiveName, `the directive type ${directiveName}`)
   for (const domain of rDomains) {
     for (const info of domain.usecases) {
-      taken.set(info.holderClass, `R が読み込む型 ${info.holderClass}`)
+      taken.set(info.holderClass, `the type ${info.holderClass} imported by R`)
     }
   }
   const seen = new Map<string, string>()
@@ -2003,14 +2024,14 @@ function checkRNames(
     const earlier =
       taken.get(domain.className) ??
       seen.get(domain.className) ??
-      (own === undefined ? undefined : `ユースケースの型 ${own.label}`)
+      (own === undefined ? undefined : `the use case type ${own.label}`)
     if (earlier !== undefined) {
       problems.add(
         domain.name,
-        `R の中のドメインの interface の名前 ${domain.className} が、${earlier} と重なる`
+        `the name ${domain.className} of the domain interface in R clashes with ${earlier}`
       )
     }
-    seen.set(domain.className, `ドメイン ${domain.name} の interface`)
+    seen.set(domain.className, `the interface of the domain ${domain.name}`)
   }
 }
 
@@ -2511,7 +2532,7 @@ export function writeJava(
         if (!backendScenes.has(sceneKey(entry.course, entry.scene))) {
           problems.add(
             `${label}.endpoints.${entry.scene}`,
-            "入口が、バックエンドのシーン（side が backend）でない"
+            "the entry point is not on a backend scene (side is backend)"
           )
         }
       }
@@ -2533,7 +2554,7 @@ export function writeJava(
   }
   const directiveName = contract.directive?.name
   if (infos.length > 0 && directiveName === undefined) {
-    problems.add("directive", "言語をまたぐユースケースがあるのに、指示の型が無い")
+    problems.add("directive", "there are use cases that cross languages, but no directive type")
   }
   const directiveSchema = contract.directive?.schema
   const hasResponseWith =
@@ -2618,7 +2639,7 @@ export function writeJava(
     const key = path.toLowerCase()
     const earlier = seen.get(key)
     if (earlier !== undefined) {
-      problems.add(path, `ファイルの名前が ${earlier} と重なる（大文字と小文字だけの違い）`)
+      problems.add(path, `the file name clashes with ${earlier} (they differ only in case)`)
     }
     seen.set(key, path)
   }

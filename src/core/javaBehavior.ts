@@ -197,7 +197,7 @@ export function readJavaBehaviors(
         if (old) {
           const line = tokens[r.start]?.line ?? 0
           warnings.push(
-            `${file}:${line}: ${behaviorName} の欄「${r.name}」が、前の形（コースごとの欄）。欄は endpoints、unauthorized、scenes の 3 つで、コースで分けない（basics と alternatives のシーンの処理は、scenes = new Scenes() {…} に並べる。rules/java.md の決まり 1）`
+            `${file}:${line}: the field "${r.name}" of ${behaviorName} is in the old form (one field per course); the fields are endpoints, unauthorized and scenes, not split by course (put the scene methods of basics and alternatives in scenes = new Scenes() {…}; rule 1 of rules/java.md)`
           )
           continue
         }
@@ -240,7 +240,7 @@ export function readJavaBehaviors(
                   if (!warned.has(i)) {
                     warned.add(i)
                     warnings.push(
-                      `${file}:${c.line}: ${cls.usecase} の ${named.course} に、シーン「${named.scene}」が無い（new ${className}.${javaCourseTypeName(named.course)}.${named.scene}(…)）`
+                      `${file}:${c.line}: ${cls.usecase} has no scene "${named.scene}" in ${named.course} (new ${className}.${javaCourseTypeName(named.course)}.${named.scene}(…))`
                     )
                   }
                   continue

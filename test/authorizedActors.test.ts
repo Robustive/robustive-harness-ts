@@ -473,7 +473,7 @@ export type HelloScenes = typeof HelloScenes
     expect(c.err()).toContain(
       `[WARN]: ${scenes}: HelloScenes: basics/サービスはByeを送る: an actor starts this scene, but it is in no list of static authorizations (nobody can start it)\n`
     )
-    expect(c.err()).not.toContain("呼び出す所も無い")
+    expect(c.err()).not.toContain("nothing calls it either")
   })
 
   it("@actor の警告は、check を落とさない", () => {

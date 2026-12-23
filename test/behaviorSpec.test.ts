@@ -943,7 +943,7 @@ describe("scaffold の、振る舞いの試験の骨組み（SPEC 8.9 節）", (
     expect(r.err).toBe("")
     expect(r.code).toBe(0)
     expect(existsSync(join(d, HELLO_SPEC))).toBe(true)
-    expect(r.out).not.toContain("振る舞いの試験の支えが無い")
+    expect(r.out).not.toContain("no behavior test support")
     expect(typeErrors(d)).toEqual([])
     // 足す it の文（Alternatives の中）も、型の検査を通る
     const u = targetOf(HELLO, "application").usecase
@@ -974,7 +974,7 @@ describe("scaffold の、振る舞いの試験の骨組み（SPEC 8.9 節）", (
     expect(r.code).toBe(0)
     expect(existsSync(join(d, HELLO_SPEC))).toBe(true)
     expect(r.out).toContain(
-      `\n\n[required]: 振る舞いの試験の支えが無い: ${shown(d, SUPPORT_PATH)}（useScenarioRunner と todo を書き出す。形は README）\n[gen] 8, [exists] 0, [missing] 0\n\n# Registry\n`
+      `\n\n[required]: no behavior test support: ${shown(d, SUPPORT_PATH)} (export useScenarioRunner and todo; see the README for the form)\n[gen] 8, [exists] 0, [missing] 0\n\n# Registry\n`
     )
   })
 
@@ -1007,7 +1007,7 @@ describe("scaffold の、振る舞いの試験の骨組み（SPEC 8.9 節）", (
         `        [exists]: ${shown(d, "src/implementation/backend/choreographies/application/hello.choreography.ts")}`,
         `        [exists]: ${shown(d, "src/implementation/frontend-shared/choreographies/application/hello.choreography.ts")}`,
         `        [exists]: ${shown(d, HELLO_SPEC)}`,
-        `              [missing]: 試験の無い道筋（describe("Alternatives") に足す）:`,
+        `              [missing]: untested paths (add to describe("Alternatives")):`,
         `                describe(U.keys.basics.システムはActorを確認する, () => {`,
         `                  describe(U.keys.goals.Nobodyの場合_システムは返事をする, () => {`,
         "                    it(`should reach ${U.keys.goals.Nobodyの場合_システムは返事をする}`, async () => {",
@@ -1051,16 +1051,16 @@ describe("scaffold の、振る舞いの試験の骨組み（SPEC 8.9 節）", (
     )
     const pending = scaffold(d)
     expect(pending.out).toContain(
-      `        [exists]: ${shown(d, HELLO_SPEC)}\n              [missing]: 基本コースのゴールが、置き物のまま（todo("基本コースのゴール") を、次に書き換える）:\n                U.keys.goals.システムは返事をする\n              [missing]: 試験の無い道筋（describe("Alternatives") に足す）:\n`
+      `        [exists]: ${shown(d, HELLO_SPEC)}\n              [missing]: the basics goal is still a placeholder (replace todo("基本コースのゴール") with the line below):\n                U.keys.goals.システムは返事をする\n              [missing]: untested paths (add to describe("Alternatives")):\n`
     )
-    expect(pending.out).not.toContain(`試験の無い道筋（describe("Basics") に足す）`)
+    expect(pending.out).not.toContain(`untested paths (add to describe("Basics"))`)
     expect(pending.out).toContain("[missing] 3\n")
 
     // 基本コースの試験も無ければ、Basics の見出しが先
     write(join(d, HELLO_SPEC), "// まだ書いていない\n")
     const none = scaffold(d)
     expect(none.out).toContain(
-      `        [exists]: ${shown(d, HELLO_SPEC)}\n              [missing]: 試験の無い道筋（describe("Basics") に足す）:\n                describe(U.keys.basics.ユーザはHelloを送る, () => {\n                  it("should follow the basic course", async () => {\n`
+      `        [exists]: ${shown(d, HELLO_SPEC)}\n              [missing]: untested paths (add to describe("Basics")):\n                describe(U.keys.basics.ユーザはHelloを送る, () => {\n                  it("should follow the basic course", async () => {\n`
     )
     expect(none.out).toContain("[missing] 3\n")
   })
@@ -1085,7 +1085,7 @@ export function createHelloBehavior() {
     )
     const r = scaffold(d)
     expect(r.code).toBe(0)
-    expect(r.out).not.toContain("試験の無い道筋")
+    expect(r.out).not.toContain("untested paths")
     // [missing] は、behavior の足りないガワ（2 つ）だけ
     expect(r.out).toContain("[gen] 0, [exists] 8, [missing] 2\n")
   })
@@ -1130,8 +1130,8 @@ export function createHelloBehavior() {
     const again = scaffold(d)
     expect(again.code).toBe(0)
     expect(again.out).toContain(`        [exists]: ${shown(d, HELLO_SPEC)}\n\n`)
-    expect(again.out).not.toContain("試験の無い道筋")
-    expect(again.out).not.toContain("置き物のまま")
+    expect(again.out).not.toContain("untested paths")
+    expect(again.out).not.toContain("still a placeholder")
     expect(again.out).toContain("[gen] 0, [exists] 8, [missing] 0\n")
 
     // Alternatives の it を 1 つ消すと、その道筋を、試験の無い道筋として言う（@next の線だけで数える）
@@ -1141,7 +1141,7 @@ export function createHelloBehavior() {
     write(join(d, HELLO_SPEC), spec.slice(0, from) + spec.slice(to))
     const less = scaffold(d)
     expect(less.out).toContain(
-      `        [exists]: ${shown(d, HELLO_SPEC)}\n              [missing]: 試験の無い道筋（describe("Alternatives") に足す）:\n                describe(U.keys.basics.システムはActorを確認する, () => {\n`
+      `        [exists]: ${shown(d, HELLO_SPEC)}\n              [missing]: untested paths (add to describe("Alternatives")):\n                describe(U.keys.basics.システムはActorを確認する, () => {\n`
     )
     expect(less.out).toContain("[gen] 0, [exists] 8, [missing] 1\n")
   })

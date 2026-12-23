@@ -43,7 +43,7 @@ export function todo(what: string): never
 
 - **並びの要素**は、シーンの名前（`R.<ドメイン>.<ユースケース>.keys.<コース>.<シーン>` の値。Robustive-ts の `keys`）。コースの名前は、付けない。`path` は、シナリオの順: フロントで通ったシーンに、バックエンドで通ったシーンを、渡した所に差し込み、渡す前後で重なるシーン（渡した先の初めと、戻ってきた終わり）は、1 つにする。入口の印（`endpoints.<名前>`）は、`path` に入れない（`backend` の形は、プロダクトが決めてよい）。
 - 道具が確かめるのは `path` だけ（ユーザーの決定。フロントとバックエンドの分け目は、定義からは分からず、受け渡しの作りで変わる）。`frontend` と `backend` は、人が、側ごとに確かめたいときに使う。
-- 支えのファイルが無ければ、骨組みは作り、`# Registry` の節のあとでなく、TypeScript の節の終わり（数の行の前）に `[required]: 振る舞いの試験の支えが無い: <道>（useScenarioRunner と todo を書き出す。形は README）` と言う（ラベルは、ユーザーの決定。2026-12-18。前は `[config required]`。設定の話でないので、替えた）。骨組みを作らない設定（`code.tests.behavior: false`）なら、支えは見ず、言わない。
+- 支えのファイルが無ければ、骨組みは作り、`# Registry` の節のあとでなく、TypeScript の節の終わり（数の行の前）に `[required]: no behavior test support: <道> (export useScenarioRunner and todo; see the README for the form)` と言う（ラベルは、ユーザーの決定。2026-12-18。前は `[config required]`。設定の話でないので、替えた）。骨組みを作らない設定（`code.tests.behavior: false`）なら、支えは見ず、言わない。
 
 ## 3. 骨組みの文
 
@@ -101,7 +101,7 @@ describe(R.lending.keys.returnBook, () => {
 
 ```
         [exists]: src/implementation/test/behavior/application/hello.behavior.spec.ts
-              [missing]: 試験の無い道筋（describe("Alternatives") に足す）:
+              [missing]: untested paths (add to describe("Alternatives")):
                 describe(U.keys.basics.システムはユーザ情報を取得する, () => {
                   describe(U.keys.goals.Nobodyの場合_システムは返事をする, () => {
                     it(`should reach ${U.keys.goals.Nobodyの場合_システムは返事をする}`, async () => {
@@ -121,11 +121,11 @@ describe(R.lending.keys.returnBook, () => {
                 })
 ```
 
-- 見出しの行は、足す所ごとに 1 つ: 基本コースの道筋なら `試験の無い道筋（describe("Basics") に足す）:`、ほかは `試験の無い道筋（describe("Alternatives") に足す）:`（その下に、基本コースは `describe(初めのシーン)` と `it`、ほかは、外れる前のシーンの `describe`、その中の分岐のシーンの `describe`、その中の、試験の無い道筋の `it` を並べる。同じ `describe` が、もうファイルにあっても、同じ形で言う。人が、中の `it` だけを足す。名前の重なりは、ファイルに今ある試験でなく、読んだ道筋の全部で決める）。`describe("Alternatives")` が、まだファイルに無くても、同じ文で言う（人が、まとまりごと足す）。
+- 見出しの行は、足す所ごとに 1 つ: 基本コースの道筋なら `untested paths (add to describe("Basics")):`、ほかは `untested paths (add to describe("Alternatives")):`（その下に、基本コースは `describe(初めのシーン)` と `it`、ほかは、外れる前のシーンの `describe`、その中の分岐のシーンの `describe`、その中の、試験の無い道筋の `it` を並べる。同じ `describe` が、もうファイルにあっても、同じ形で言う。人が、中の `it` だけを足す。名前の重なりは、ファイルに今ある試験でなく、読んだ道筋の全部で決める）。`describe("Alternatives")` が、まだファイルに無くても、同じ文で言う（人が、まとまりごと足す）。
 - **骨組みの置き物が残っているとき**: 基本コースの道筋に試験が無く、ファイルに、終わりの要素だけが置き物（`todo(…)`）で、その前の要素が、道筋のゴールの前までと同じ配列があれば、`it` を足すとは言わず、置き物を書き換えると言う（足すと、同じ名前の `it` が 2 つになる）:
 
 ```
-              [missing]: 基本コースのゴールが、置き物のまま（todo("基本コースのゴール") を、次に書き換える）:
+              [missing]: the basics goal is still a placeholder (replace todo("基本コースのゴール") with the line below):
                 U.keys.goals.フロントエンドは見つかった本を並べる
 ```
 

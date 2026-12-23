@@ -614,7 +614,7 @@ export default defineConfig({
 
 ### 見る検査
 
-入口の警告（`… の入口（Timer）の、シーンが読めない`、`… に、シーン「…」が無い（入口 Timer）`）。
+入口の警告（`… cannot read the scene of the entry (Timer) of …`、`… no scene "…" in … (entry Timer)`）。
 
 ## 10. 注記の使い方。分岐は、定義の `@next` で書く
 
@@ -906,7 +906,7 @@ export type ExpireHoldScenes = typeof ExpireHoldScenes
 
 ### 見る検査
 
-一覧に無い主語の警告（`主語「…」が、一覧に無い。設定の subjects に足す`）。主語ごとに 1 度、初めて出たシーンを添えて出る。goals の主語の警告（`goals のシーンの主語が、アクター（…）。バックエンドは／フロントエンドは に直す`。設定の `architecture` が `"standalone"`（書かないときも）なら、`… システムは に直す`）。シーンごとに出る。どちらも、`check` は落とさない（決まり 5 のとおり、直す）。設定の `subjects` の誤り（知らない欄、型の違い、2 つの種類に書いた主語）は、使い方の誤り。
+一覧に無い主語の警告（`the subject "…" is not in the list; add it to subjects in the config`）。主語ごとに 1 度、初めて出たシーンを添えて出る。goals の主語の警告（`the subject of a goals scene is an actor (…); change it to "バックエンドは" or "フロントエンドは"`。設定の `architecture` が `"standalone"`（書かないときも）なら、`… change it to "システムは"`）。シーンごとに出る。どちらも、`check` は落とさない（決まり 5 のとおり、直す）。設定の `subjects` の誤り（知らない欄、型の違い、2 つの種類に書いた主語）は、使い方の誤り。
 
 主語が、設定の `architecture` と合わないシーン（`the subject "…" cannot be used in a product whose architecture is client-server (change it to "フロントエンドは…" or "バックエンドは…")`、`the subject "…" cannot be used in a product whose architecture is standalone (write architecture: "client-server" in the config, or change it to "システムは…")`）。シーンごとに、`visualize`、`update`、`check`、`scaffold` のどれも出す。`check` は、`--strict` でなくても落とす（`[ERROR]: some scenes have a subject that does not match the architecture in the config (<数>; see the warnings above)`）。設定のファイルを使わない流し方（引数だけ）では、見ない。`architecture` に知らない値を書くこと、バックエンドが Java なのに `architecture: "client-server"` が無いことは、使い方の誤り。
 
@@ -1186,4 +1186,4 @@ export const accountWriteAccessOf = (accountId: AccountId): AccountWriteAccess =
 
 ### 見る検査
 
-バックエンドが Java の `scaffold` と `check`。自前の印は、`記号（symbol）の鍵の項目 [<印>] は、Java に直せない。証拠の型は、robustive-harness-ts の Evidence<…> で書く（…）`。名前を付けない `Evidence<…>` は、`証拠の型（Evidence<…>）を、名前を付けずに書いている`。置けない所は、`証拠の型は、言語の境目を越える所に置けない（<型>。<どこ>）` と、シーンと項目を言って、1（何も書かない）。バックエンドが TypeScript のときは、型の検査だけ（道具は、見ない）。作る関数の引数と中身（d）は、文だけ（道具は、見ない）。
+バックエンドが Java の `scaffold` と `check`。自前の印は、`the field [<印>] has a symbol key, which cannot be turned into Java; write evidence types with Evidence<…> from robustive-harness-ts (…)`。名前を付けない `Evidence<…>` は、`an evidence type (Evidence<…>) is written without a name`。置けない所は、`evidence types cannot be placed where values cross the language boundary (<型>; <どこ>)` と、シーンと項目を言って、1（何も書かない）。バックエンドが TypeScript のときは、型の検査だけ（道具は、見ない）。作る関数の引数と中身（d）は、文だけ（道具は、見ない）。

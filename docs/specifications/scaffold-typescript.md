@@ -215,7 +215,7 @@ account
         [gen]: src/implementation/shared/behaviors/account/viewPublicProfile.behavior.ts
         [gen]: src/implementation/backend/choreographies/account/viewPublicProfile.choreography.ts
         [exists]: src/implementation/frontend-shared/choreographies/account/viewPublicProfile.choreography.ts
-              [missing]: 足りない goals（mutation に足す）:
+              [missing]: missing goals (add to mutation):
                 [G.アカウントが無い場合_システムはアカウントが無いことを伝える]: () => {
                   throw new Error("NotImplementedYet: …")
                 }
@@ -224,7 +224,7 @@ authentication
   ├─ refreshMobileTokens
   │     [exists]: src/implementation/shared/behaviors/authentication/refreshMobileTokens.behavior.ts
   │     [exists]: src/implementation/frontend-shared/choreographies/authentication/refreshMobileTokens.choreography.ts
-  │           [INFO]: 鍵が読めないので、足りないガワを言えない（鍵は、keys から取り出した別名で書く）
+  │           [INFO]: cannot read the keys, so missing shells cannot be listed (write keys with the aliases taken from keys)
   └─ signOut
         [gen]: src/implementation/shared/behaviors/authentication/signOut.behavior.ts
         [gen]: src/implementation/frontend-shared/choreographies/authentication/signOut.choreography.ts

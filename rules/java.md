@@ -1122,4 +1122,4 @@ final class FakeAccess implements MemberReadAccess {
 
 ### 見る検査
 
-Java のコンパイル（ファイルの外の実装は `permits` が、ファイルの外からの `new` は private のコンストラクタが止める。定義に項目を足すと、道具が interface を直し、古い実装は、コンパイルが止める）。定義に証拠の型を足したのに、手書きのファイルに `<型>Value` が無ければ、`scaffold` が `[missing]: 足りない証拠の実装（このクラスに足す。作る関数も、足す）:` と、足す形を言う（書き換えない）。手書きのファイルが無ければ、`check` が `無い: <道>` と言って落とす（`scaffold` を流せば、骨組みができる）。手で書く証拠の子を足したのに `scaffold` を流していなければ、`check` が `違う: <生成物の道>` と言って落とす（流せば、`permits` に足される）。コンストラクタを広げること（b）、入口で作ること（c）、作る関数が生の id を受けること（d）は、文だけ（道具は、中身を見ない）。
+Java のコンパイル（ファイルの外の実装は `permits` が、ファイルの外からの `new` は private のコンストラクタが止める。定義に項目を足すと、道具が interface を直し、古い実装は、コンパイルが止める）。定義に証拠の型を足したのに、手書きのファイルに `<型>Value` が無ければ、`scaffold` が `[missing]: missing evidence implementations (add them to this class, with their factory functions):` と、足す形を言う（書き換えない）。手書きのファイルが無ければ、`check` が `missing: <道>` と言って落とす（`scaffold` を流せば、骨組みができる）。手で書く証拠の子を足したのに `scaffold` を流していなければ、`check` が `differs: <生成物の道>` と言って落とす（流せば、`permits` に足される）。コンストラクタを広げること（b）、入口で作ること（c）、作る関数が生の id を受けること（d）は、文だけ（道具は、中身を見ない）。
