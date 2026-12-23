@@ -1,6 +1,6 @@
 # `init`（robustive 駆動開発を始める）
 
-最終更新: 2026-12-24（言語、土台の一覧、vitest、設定の `architecture` と `subjects` を足した）
+最終更新: 2026-12-24（段 2 で決めた細かい所、言語をはっきり書く行、2 つの言葉のずれを見る試験）
 
 正は [SPEC](../SPEC.md) の 8.10 節。ここは、引数、手順、置くファイルの形、言う文の細かい所（案）。決定と食い違ったら SPEC が正。
 
@@ -29,7 +29,7 @@ robustive init [--lang ja|en] [--backend typescript|java] [--base-package <Java 
 - 空の答えは、既定。
 - 答えは、大文字と小文字を区別しない。バックエンドは `typescript`／`java` だけ。見本は `y`／`yes`／`n`／`no`。端末が閉じたときは、空の答えと同じ。
 - Java のパッケージの根には既定が無いので、空の答えも、読めない答えに数える（2 度で、使い方の誤り 2: `no Java base package was given (e.g. com.example.app)`）。端末でなく、`--backend java` だけのときは `--backend java needs --base-package <Java package>`（2）。
-- 設定のファイルがもうあるときは、`--backend` と `--base-package` を使わない（バックエンドは、設定から読む）。
+- 設定のファイルがもうあるときは、`--lang`、`--backend`、`--base-package` を使わない（言語とバックエンドは、設定から読む）。
 - 訊く前・書く前に見るもの: `package.json` が JSON として読めること、もうある設定が読めること、`CLAUDE.md` の印が壊れていないこと。どれかが悪ければ、何も書かずに止まる。
 
 ## 3. 手順（この順。どれも、何度流しても同じ結果）
@@ -37,8 +37,8 @@ robustive init [--lang ja|en] [--backend typescript|java] [--base-package <Java 
 1. **`package.json`**: 次が無ければ足す（`dependencies` にも `devDependencies` にも無いとき）。もうあれば、版を含めて触らない。
    - `dependencies` に `"@robustive/robustive-ts": "^1.5.0"`（道具が確かめている版の範囲。道具の中の定数）。
    - `devDependencies` に `"typescript": "^5.9.0"`。
-   - `devDependencies` に `"vitest"`（版の範囲は、道具の中の定数。段 3 で決める）。
-   - `scripts.test` が無いか、`npm init` の置き物（`echo \"Error: no test specified\" && exit 1`）なら、`"vitest run"` にする。ほかの中身なら、触らない。
+   - `devDependencies` に `"vitest": "^5.1.0"`。
+   - `scripts.test` が無いか、`npm init` の置き物（`echo \"Error: no test specified\" && exit 1`）なら、`"vitest run"` にする。ほかの中身なら、触らない。`scripts` が無ければ作る。足すときは、`scripts` の鍵を、名前の順に並べ直す。
    - 書くときは、足した欄の鍵を名前の順に並べ直し、ファイル全体を、元の字下げ（頭の字下げの幅を見る。分からなければ 2 つの空白）と、終わりの改行 1 つで書く。ほかの欄の順と中身は、変えない。JSON として読めなければ、書かずに 2。
 2. **`tsconfig.json`**: 無ければ、小さいものを作る（4 節）。あれば、触らない。
 3. **`robustive.config.ts`**: 無ければ作る（5 節）。あれば、触らない（バックエンドは、その設定から読む）。
@@ -84,7 +84,7 @@ export default defineConfig({
 })
 ```
 
-- 言語が `en` のときは、`language: "en"` を足し（`ja` は既定なので、書かない）、アクターの名前を `Guest`、`User` にする。
+- 言語が `en` のときは、頭（`usecases` の前）に `language: "en"` を足し（`ja` は既定なので、書かない）、アクターの名前を `Guest`、`User` にする。
 - `architecture` は、いつも `"client-server"`（土台が、フロントとバックエンドに分かれた作りのため）。
 
 - `source` は `["src"]`（Vite のスケルトンの画面を、今の場所から読む。画面を動かさない）。
@@ -130,6 +130,8 @@ export default defineConfig({
 - 節は、設定のファイルのあるフォルダの `CLAUDE.md` に置き、設定から作る。設定のファイルが無ければ、`rules sync`、`rules check`、`check` は、節を見ない。
 - スキルへの案内の行は、スキルのフォルダ（`.claude/skills/robustive/`）があるときだけ出す。
 - 印は、行の全体が印のときだけ、印と見る（終わりの `\r` は許す）。
+- **プロダクトの言語を、はっきり書く**（Anthropic の多言語の手引きの「入力と出力の言語を、はっきり書く」に沿う）: 「シーンの名前、コードの注釈は、<言語> で書く」の 1 行。規約の写しがどちらの言葉でも、エージェントが書くものの言葉は、ここで決まる。
+- **2 つの言葉の版が、ずれないことを、試験で見る**（この節、スキル、定義のための規約）: 見出しの数と並び、表の行の数、コードの例の数が、同じ。
 - この節も、道具が持つ: `rules sync` が作り直し、`rules check` と `check` が、古さを見る（印があるときだけ。印が無い `CLAUDE.md` は、見ない）。
 
 ## 9. パッケージマネージャの見分け（言う文のためだけ）
@@ -143,7 +145,7 @@ export default defineConfig({
 ```
 # init
 
-[rewrite]: package.json (added @robustive/robustive-ts ^1.5.0, typescript ^5.9.0)
+[rewrite]: package.json (added @robustive/robustive-ts ^1.5.0, typescript ^5.9.0, vitest ^5.1.0; set scripts.test to "vitest run")
 [gen]: tsconfig.json
 [gen]: robustive.config.ts
 [gen]: src/domain/usecases/
@@ -156,5 +158,6 @@ export default defineConfig({
 ```
 
 - ラベル: `[gen]`（作った）、`[rewrite]`（今あるファイルに足した・節を置き換えた）、`[exists]`（あって、触らなかった・同じ中身）。
-- `[INFO]: Run "<命令>" …` は、`package.json` に足したときだけ。
+- `[INFO]: Run "<命令>" …` は、`package.json` に依存を足したときだけ。
+- 言語が `en` のときは、終わりに `[INFO]: the implementation rules (robustive-typescript.md) are available in Japanese only for now`（`rules sync` も言う）。
 - 終わりの符号: 0。使い方の誤りは 2。書けないとき、`CLAUDE.md` の印が壊れているときは 1。
