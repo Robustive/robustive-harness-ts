@@ -310,6 +310,25 @@ function endpointShellLines(
   return lines
 }
 
+/**
+ * 返す物の前に置く、シーンの本体でアクターの型を宣言で絞る形の注釈（SPEC 8.10 節。scaffold-typescript.md の 1 節）。
+ * 初めの入口の候補のシーンで見せる。注釈だけ（読み込みを足さない。埋めない雛形が、使わない読み込みで止まらないように）。
+ * 入口の候補が無ければ、空
+ */
+function narrowActorComment(
+  target: ScaffoldTarget,
+  candidates: ReturnType<typeof endpointCandidates>
+): string[] {
+  const [first] = candidates
+  const scenarioClass = grantedClass(target.usecase)
+  if (first === undefined || scenarioClass === undefined) return []
+  const key = member(ALIAS[first.course], first.scene.key)
+  return [
+    `  ${scaffoldWords(target.language).narrowActor}`,
+    `  //   if (!entrypointsOf(${scenarioClass.name}).${first.course}[${key}].canBeInteractedBy(actor)) return Promise.reject(entryRefusalOf(actor, ${key}))`
+  ]
+}
+
 /** コースの並びの、全部のシーン（定義の順） */
 const scenesOf = (usecase: UsecaseDef, courses: readonly Course[]) =>
   courses.flatMap((course) => keysOf(usecase, course).map((key) => ({ course, key })))
@@ -403,7 +422,7 @@ export function behaviorText(target: ScaffoldTarget): string {
   if (courses.length === 0) {
     lines.push(`${head}})`)
   } else {
-    lines.push(keysLine(target, courses), ``, head)
+    lines.push(keysLine(target, courses), ``, ...narrowActorComment(target, candidates), head)
     if (entries) lines.push(...endpointShellLines(target, candidates))
     lines.push(...shellLines(target, scenesOf(target.usecase, courses), "    "))
     lines.push(...unauthorizedComment(target).map((l) => `    ${l}`))

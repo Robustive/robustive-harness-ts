@@ -1,6 +1,6 @@
 # `scaffold`（TypeScript の雛形）の細かい所
 
-最終更新: 2026-12-24（入口の関数が、宣言で絞ったアクターも受ける形にした: ガワは `async () =>`、返りの型は `WithEndpoints` の 4 つめの型引数に宣言の型）
+最終更新: 2026-12-24（段 9: behavior の雛形の返す物の前に、シーンの本体でアクターを宣言で絞る形の注釈 2 行を足した）
 
 正は [`docs/SPEC.md`](../SPEC.md) の 1.2 節と 8.6 節。ここは、雛形の文の形、言う文、場合分け。文の形は、案（prototype-boilerplate の作りで、型の検査と lint が通ることを、手元で確かめて、固める）。
 
@@ -181,6 +181,8 @@ export function createViewPublicProfileBehavior(
   > {
     const { basics: B } = R.lending.borrowBook.keys
 
+    // アクターから名義を取るシーンは、宣言で型を絞ってから取る（絞れなければ断る。entrypointsOf と entryRefusalOf は、入口の型と同じ所から読み込む）:
+    //   if (!entrypointsOf(BorrowBookScenario).basics[B.バックエンドは貸し出しを記録する].canBeInteractedBy(actor)) return Promise.reject(entryRefusalOf(actor, B.バックエンドは貸し出しを記録する))
     return (_actor: Actor, _scenario: Scenario<BorrowBookScenes>) => ({
       endpoints: {
         basics: {
@@ -205,6 +207,7 @@ export function createViewPublicProfileBehavior(
   - **返りの型**: `) => WithEndpoints<Behavior<Z>, Z, <Usecase>Endpoints, typeof <クラス>.authorizations> {`。1 行が 100 桁を超えるなら、型引数を 1 つ 1 行に折る（Prettier と同じ折り方。上の例）。
   - **ガワ**: 返す物の頭に `endpoints: { <コース>: { [EB.<シーン>]: async () => { … } } },`（表は、コースで分ける。prototype-boilerplate の形）。引数は、書かない（使わない引数を書くと、eslint の既定の `no-unused-vars` に当たる。`_` で始めても、既定では当たる。型は、引数の少ない関数を許す。埋めるときに `async (raw, actor) =>` と書けば、型が付く）。中は、責務の注釈 1 行、次のシーンの注釈（入口は、同じ名前のシーンへ進むので、いつも 1 つ: `// 次のシーン:` と `//   return scenario.just(scenario.<コース>.<シーン>(…))`。シーンが値を受ければ `{ … }`）、印 `throw new Error("NotImplementedYet: <d>.<u>.endpoints.<コース>.<シーン>")`（Java の入口の印と同じ形。`check` が `[pending]: entry of …` と数える。7 節）。同じコースの 2 つめ以降、コースの 2 つめは、前の閉じに `,` を付ける。
   - 入口の関数は、確かめる前の値と、アクターを受ける（SPEC 8.6 節。2026-12-24。前は、アクターを受けなかった）。`actor` の型は、宣言で、そのシーンを始められる種別のアクターだけ（土台の `EntryActor`。宣言で断られたアクターは、入口まで来ない）。責務は、来た値の形のチェックだけ、のまま（権限は、確かめない）。形が悪いときは、土台の `InvalidEntryValues` を投げる（口が 400）。ゴールで返す形も、型が許す。
+  - **アクターを絞る形の注釈**（SPEC 8.10 節。段 9）: 返す物の前（鍵の取り出しの次の空行のあと）に、2 行の注釈を置く。見出し（言葉ごと）と、初めの入口の候補での形 `//   if (!entrypointsOf(<クラス>).<コース>[<B|A>.<シーン>].canBeInteractedBy(actor)) return Promise.reject(entryRefusalOf(actor, <B|A>.<シーン>))`（上の例）。注釈だけで、読み込みは足さない（埋めない雛形が、型の検査と eslint の既定の「使わない読み込み」で止まらないように。埋めるときに、`entrypointsOf` と `entryRefusalOf` を、入口の型と同じ所から読み込む）。入口の候補が無ければ、書かない。バックエンドが Java のときも、同じに書く（行き先の注釈と同じく、側を見ない）。
   - 違うシーンを入口にするときは、人が書き換える（雛形は、無いときだけ作る）。もうある behavior には、足りない入口を言わない（どれを入口にするかは、人が決めるため）。
   - **フロントからバックエンドへ渡す口**（ユーザーの決定。2026-12-24。SPEC 8.6 節。通しの確かめで、いちばん迷った所）: 入口の候補があり、フロントが関わるユースケース（5 節の、フロントが関わらないユースケースでない）では、依存の型の `frontend` を `{ handOverToBackend: HandOverToBackend<<Usecase>Scenes, <Usecase>Endpoints> }` にし、読み込みに `import type { HandOverToBackend } from "@shared/handOverToBackend"` を足す（`endpoints` の次、`scenarioDelegate` の前）。型の名前と置き場は、`init` の土台（SPEC 8.10 節。`shared/handOverToBackend.ts` の型、`frontend-shared/handOverToBackend.ts` の `createHandOverToBackend`、`FrontendChoreographyContext` の `backend`）の形。`init --example` の見本の behavior は、この雛形を埋めたもの（依存の型と読み込みの並びが、同じ）。
     - 次のシーンの注釈のうち、主語がバックエンドでないシーンから、入口の候補へ進む先は、口へ渡す形で書く: `//   return frontend.handOverToBackend(scenario.<コース>.<シーン>(…), scenario)`（上の例）。ほかの進む先は、今までどおり `scenario.just(…)`。

@@ -219,15 +219,16 @@ describe("init: まっさらの形（package.json だけ。init.md の 3 節、1
     expect(claude).toContain("`.claude/skills/robustive/`")
     // 規約の写しを、役目（ドメインと実装）で案内し、どの paths にも当たらない画面の側の .ts は、実装の規約へ（init.md の 8 節）
     expect(claude).toContain(
-      `ドメイン（\`src/domain\`）の規約は \`.claude/rules/${RULES_FILE_DEFINITIONS}\`、実装の規約は \`.claude/rules/${RULES_FILE}\`。`
+      `ドメイン（\`src/domain\`）と、リポジトリの実装（\`src/dependencies\`）の規約は \`.claude/rules/${RULES_FILE_DEFINITIONS}\`、実装の規約は \`.claude/rules/${RULES_FILE}\`。`
     )
+    expect(claude).toContain("| リポジトリの実装（DB を読む・書くコード） | `src/dependencies` |\n")
     expect(claude).toContain(
       `- 画面の側の \`.ts\`（\`src/main.ts\`、ルーターなど。どの規約の \`paths\` にも当たらない）で、ユースケースを始める・画面を移るコードを書くときは、実装の規約の写し（\`.claude/rules/${RULES_FILE}\`）を読む。\n`
     )
     // 定義のための規約の写しは、rules.paths.definitions の前書きつき
     expect(
       readFileSync(join(d, ".claude/rules", RULES_FILE_DEFINITIONS), "utf8").startsWith(
-        '---\npaths:\n  - "src/domain/**/*.ts"\n---\n'
+        '---\npaths:\n  - "src/domain/**/*.ts"\n  - "src/dependencies/**/*.ts"\n---\n'
       )
     ).toBe(true)
     // スキルの入口は、前書きが初めの行で、その下に生成物のコメント
@@ -263,7 +264,7 @@ describe("init: まっさらの形（package.json だけ。init.md の 3 節、1
             "src/**/*.tsx",
             "src/**/*.vue"
           ],
-          definitions: ["src/domain/**/*.ts"]
+          definitions: ["src/domain/**/*.ts", "src/dependencies/**/*.ts"]
         }
       }
     })
@@ -303,7 +304,7 @@ export default defineConfig({
         "src/**/*.tsx",
         "src/**/*.vue"
       ],
-      definitions: ["src/domain/**/*.ts"]
+      definitions: ["src/domain/**/*.ts", "src/dependencies/**/*.ts"]
     }
   }
 })
@@ -313,7 +314,7 @@ export default defineConfig({
     expect(claude).toContain("\n## Robustive-driven development\n")
     expect(claude).not.toContain("robustive 駆動開発")
     expect(claude).toContain(
-      `the domain (\`src/domain\`) rules are \`.claude/rules/${RULES_FILE_DEFINITIONS}\``
+      `the rules for the domain (\`src/domain\`) and the repository implementations (\`src/dependencies\`) are \`.claude/rules/${RULES_FILE_DEFINITIONS}\``
     )
     expect(claude).toContain("in a screen-side `.ts` file (`src/main.ts`, the router and the like;")
     expect(claude.startsWith(`${CLAUDE_BEGIN}\n`)).toBe(true)
@@ -371,6 +372,7 @@ export default defineConfig({
       endpoints: "src/implementation/shared/endpoints.ts",
       usecaseApi: "api.ts",
       scenarioSupport: "support.ts",
+      repositories: "src/dependencies",
       rules: [".claude/rules/a.md", ".claude/rules/b.md"],
       skill: ".claude/skills/robustive"
     }
@@ -767,7 +769,7 @@ export default defineConfig({
         "src/**/*.vue"
       ],
       java: ["java/**/*.java"],
-      definitions: ["src/domain/**/*.ts"]
+      definitions: ["src/domain/**/*.ts", "src/dependencies/**/*.ts"]
     }
   }
 })
@@ -962,6 +964,7 @@ describe("init: CLAUDE.md の節（init.md の 8 節）", () => {
     endpoints: "src/implementation/shared/endpoints.ts",
     usecaseApi: null,
     scenarioSupport: null,
+    repositories: null,
     rules: [".claude/rules/robustive-typescript.md", ".claude/rules/robustive-definitions.md"],
     skill: ".claude/skills/robustive"
   }

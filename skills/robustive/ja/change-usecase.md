@@ -12,7 +12,7 @@
 6. プロダクトの型の検査（`tsc --noEmit` など）を流し、止まった所を直す。
 7. 試験を直して、流す。`robustive scaffold` が言う、試験の無い道筋を足す。
 8. `robustive update` で図を作り直し、`robustive check` を流す。言われたことは [fix-check.md](fix-check.md) の手順で直す。
-9. 作り直した図を、変えたコードと同じ PR に入れる。同じ図を触った PR どうしがぶつかったら、main を取り込んだあとで `robustive update` で作り直す（図のファイルを、手で混ぜない）。
+9. 作り直した図を、変えたコードと同じ PR に入れる。同じ図を触った PR どうしがぶつかったら、main を取り込んだあとで `robustive update` で作り直す（図のファイルを、手で混ぜない）。図だけを変える PR でも、PR への貼り方は [add-usecase.md](add-usecase.md) の手順 11 に従う。
 
 ## 確かめること
 

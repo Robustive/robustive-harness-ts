@@ -138,6 +138,7 @@ import {
   EXAMPLE_DOMAIN,
   EXAMPLE_USECASE,
   exampleFiles,
+  INIT_DEPENDENCIES,
   INIT_USECASES,
   initBaseFiles,
   normalizePath,
@@ -1120,6 +1121,7 @@ function claudeTargetOf(configPath: string, config: RobustiveConfig): ClaudeTarg
           : ((code.tests === undefined || code.tests === "beside"
               ? undefined
               : code.tests.scenarioSupport) ?? CODE_DEFAULTS.scenarioSupport),
+      repositories: java !== null ? null : INIT_DEPENDENCIES,
       rules: languages.map((l) => `${rulesOut}/${RULES_FILES[l]}`),
       skill: SKILL_DIR
     }

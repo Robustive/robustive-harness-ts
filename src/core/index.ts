@@ -296,6 +296,7 @@ export {
   formatInit,
   INIT_QUESTIONS,
   INIT_TSCONFIG,
+  INIT_DEPENDENCIES,
   INIT_USECASES,
   INIT_ACTOR_NAMES,
   initConfigText,

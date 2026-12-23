@@ -1,6 +1,6 @@
 # 設定のファイルの読み方の細かい所
 
-最終更新: 2026-12-24（rules.paths の definitions を、ドメイン src/domain の規約と書き、init の書く typescript の形を書いた）
+最終更新: 2026-12-24（init の書く rules.paths.definitions に、リポジトリの実装 src/dependencies を足した）
 
 正は [SPEC](../SPEC.md) の 8.2 節（細かい所は、案）。ここは、その手順と場合分けの詳しい説明。食い違ったら SPEC が正。根拠は [decisions/021](../decisions/021-exception-entry-and-config-file.md)。見本は [examples/app/robustive.config.ts](../../examples/app/robustive.config.ts)。
 
@@ -15,7 +15,7 @@
 | `project` | 使う側の `tsconfig.json` | `--project` |
 | `entries` | 画面の外の入口（SPEC の 4.4.1 節）。`{ boundary, actor, files }` の並び | `--entry` |
 | `maxWidth`、`trigger`、`navigate`、`views` | 同じ名前の引数と同じ | `--max-width` など |
-| `rules` | 規約の写し先と、`paths:` の指定（SPEC の 8.3 節、8.10 節。[rules.md](rules.md) の 2 節、6 節）。`paths` の鍵は `typescript`（実装の規約。書かなければ、`paths:` 無し。`init` は `src/implementation` と `src/presentation` の `.ts`、どこにあっても `.tsx` と `.vue` を書く）、`java`、`definitions`（定義のための規約 = ドメイン `src/domain` の規約。書かなければ、`usecases` から決める。`init` は `src/domain/**/*.ts` を書く） | （引数は無い） |
+| `rules` | 規約の写し先と、`paths:` の指定（SPEC の 8.3 節、8.10 節。[rules.md](rules.md) の 2 節、6 節）。`paths` の鍵は `typescript`（実装の規約。書かなければ、`paths:` 無し。`init` は `src/implementation` と `src/presentation` の `.ts`、どこにあっても `.tsx` と `.vue` を書く）、`java`、`definitions`（定義のための規約 = ドメイン `src/domain` と、リポジトリの実装 `src/dependencies` の規約。書かなければ、`usecases` から決める。`init` は `src/domain/**/*.ts` と `src/dependencies/**/*.ts` を書く） | （引数は無い） |
 | `architecture` | プロダクトの作り（SPEC の 4.10 節）。`"client-server"` か `"standalone"`。省ける（`"standalone"`）。システムのシーンの主語の書き方を決める。`code.backend` が `"java"` なら、`"client-server"` と書く（違えば、使い方の誤り 2） | （引数は無い） |
 | `subjects` | 主語の一覧に足すもの（SPEC の 4.10 節）。`{ actors, frontend, backend, system }`（どれも、文字の並び。省ける。`actors` は、アクターの鍵 → 名前の表でも書ける。4.12.1 節。下の subjects の節） | （引数は無い） |
 | `code` | 雛形の置き場と、バックエンドの言語と、雛形の読み込みの書き方（SPEC の 8.6 節、8.7 節。5 節）。省ける（既定の道を使う。バックエンドは TypeScript。読み込みは相対の道） | （引数は無い） |

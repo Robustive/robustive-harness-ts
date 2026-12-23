@@ -81,8 +81,12 @@ export function exampleDefinitionText(o: InitBaseOptions): string {
     `import type { ActorKind } from ${from(self, BASE_FILES.actors)}`,
     `import type { ResponseDirective } from ${from(self, usecasesFiles(o.paths).directive)}`,
     ``,
-    pick(l, `/** メモ */`, `/** A note */`),
-    `export type Note = { readonly text: string }`,
+    pick(
+      l,
+      `/** メモ（\`authorId\` は、書いた人のアカウントの id） */`,
+      `/** A note (\`authorId\` is the account id of the writer) */`
+    ),
+    `export type Note = { readonly text: string; readonly authorId: string }`,
     ``,
     `/**`,
     pick(
@@ -105,7 +109,7 @@ export function exampleDefinitionText(o: InitBaseOptions): string {
     `  },`,
     `  alternatives: {`,
     `    /** @next ${w.show} */`,
-    `    ${w.truncate}: withValues<{ text: string }>()`,
+    `    ${w.truncate}: withValues<{ note: Note }>()`,
     `  },`,
     `  goals: {`,
     `    ${w.show}: withValues<{ note: Note }>(),`,
@@ -136,10 +140,21 @@ function behaviorHead(o: InitBaseOptions, paths: InitExamplePaths, java: boolean
   return [
     `import type { Actor } from ${from(self, BASE_FILES.actors)}`,
     `import { R } from ${from(self, usecasesFiles(o.paths).index)}`,
-    `import type { AddNoteScenario, AddNoteScenes } from ${from(self, exampleDefinitionPath(o))}`,
-    java
-      ? `import type { Endpoints, WithEndpoints } from ${from(self, BASE_FILES.endpoints)}`
-      : `import { type Endpoints, InvalidEntryValues, type WithEndpoints } from ${from(self, BASE_FILES.endpoints)}`,
+    ...(java
+      ? [
+          `import type { AddNoteScenario, AddNoteScenes } from ${from(self, exampleDefinitionPath(o))}`,
+          `import type { Endpoints, WithEndpoints } from ${from(self, BASE_FILES.endpoints)}`
+        ]
+      : [
+          `import { AddNoteScenario, type AddNoteScenes } from ${from(self, exampleDefinitionPath(o))}`,
+          `import {`,
+          `  type Endpoints,`,
+          `  entrypointsOf,`,
+          `  entryRefusalOf,`,
+          `  InvalidEntryValues,`,
+          `  type WithEndpoints`,
+          `} from ${from(self, BASE_FILES.endpoints)}`
+        ]),
     `import type { HandOverToBackend } from ${from(self, BASE_FILES.sharedHandOver)}`,
     `import type { Behavior, Scenario, UnauthorizedGoals } from ${from(self, BASE_FILES.scenarioDelegate)}`,
     ``,
@@ -165,6 +180,17 @@ function behaviorHead(o: InitBaseOptions, paths: InitExamplePaths, java: boolean
     ``,
     `const { basics: EB } = R.notes.addNote.keys`,
     ``,
+    ...(java
+      ? []
+      : [
+          pick(
+            l,
+            `/** 始めるシーンの宣言（シーンの本体で、アクターの型を絞る） */`,
+            `/** The declaration of the scenes that start (a scene narrows the actor's type with it) */`
+          ),
+          `const entrypoints = entrypointsOf(AddNoteScenario)`,
+          ``
+        ]),
     pick(
       l,
       `/** 入口: バックエンドが外から受けるシーンと、来る値の形 */`,
@@ -193,7 +219,7 @@ function behaviorHead(o: InitBaseOptions, paths: InitExamplePaths, java: boolean
     `> {`,
     `  const { basics: B, alternatives: A } = R.notes.addNote.keys`,
     ``,
-    `  return (_actor: Actor, scenario: Scenario<AddNoteScenes>) => ({`
+    `  return (${java ? "_actor" : "actor"}: Actor, scenario: Scenario<AddNoteScenes>) => ({`
   ]
 }
 
@@ -258,15 +284,24 @@ export function exampleBehaviorText(o: InitBaseOptions, paths: InitExamplePaths)
     ...unauthorizedLines(o),
     ...handOver,
     `    [B.${w.record}]: ({ text }) => {`,
-    `      if (text.length > MAX_NOTE_LENGTH) {`,
-    `        return scenario.just(scenario.alternatives.${w.truncate}({ text }))`,
+    pick(
+      l,
+      `      // 名義は、アクターから取る（宣言で型を絞る。絞れなければ断る）`,
+      `      // Take the identity from the actor (narrow its type by the declaration; if it can't, refuse)`
+    ),
+    `      if (!entrypoints.basics[B.${w.record}].canBeInteractedBy(actor)) {`,
+    `        return Promise.reject(entryRefusalOf(actor, B.${w.record}))`,
     `      }`,
-    `      return scenario.just(scenario.goals.${w.show}({ note: { text } }))`,
+    `      const note = { text, authorId: actor.account.id }`,
+    `      if (text.length > MAX_NOTE_LENGTH) {`,
+    `        return scenario.just(scenario.alternatives.${w.truncate}({ note }))`,
+    `      }`,
+    `      return scenario.just(scenario.goals.${w.show}({ note }))`,
     `    },`,
-    `    [A.${w.truncate}]: ({ text }) =>`,
+    `    [A.${w.truncate}]: ({ note }) =>`,
     `      scenario.just(`,
     `        scenario.goals.${w.show}({`,
-    `          note: { text: text.slice(0, MAX_NOTE_LENGTH) }`,
+    `          note: { ...note, text: note.text.slice(0, MAX_NOTE_LENGTH) }`,
     `        })`,
     `      )`,
     `  })`,

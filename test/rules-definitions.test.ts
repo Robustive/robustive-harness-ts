@@ -45,7 +45,7 @@ interface Block {
 const MARK = /^<!-- example: (\S+) (good|bad|common) (\S+) -->$/
 
 /**
- * 実装の規約（rules/typescript.md）のうち、init の土台に当てる例の印（決まり 15〜18。メモの題材。specifications/rules.md の
+ * 実装の規約（rules/typescript.md）のうち、init の土台に当てる例の印（決まり 14〜18。メモの題材。specifications/rules.md の
  * 1 節）。rules.test.ts の印（図書館の題材。読み手に流す）とは、別の印
  */
 const INIT_MARK = /^<!-- example-init: (\S+) (good|bad) (\S+) -->$/
@@ -115,6 +115,8 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
 /** 実装の規約の、init の土台に当てる例（日本語の版だけ。実装の規約は、日本語だけ） */
 const TYPESCRIPT_FILE = join(ROOT, "rules", "typescript.md")
 const EXPECTED_INIT: Readonly<Record<string, Expected>> = {
+  // 14. 証拠を作る関数は、絞った型のアクターを受ける
+  "account-evidence": { kind: "good" },
   // 15. 認証の違いは、口の手前でアクターに揃える
   "actor-of": { kind: "good" },
   // 17. 委譲は ScenarioDelegateWrapper を継いで足す

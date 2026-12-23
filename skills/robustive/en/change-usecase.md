@@ -12,7 +12,7 @@ These are the steps for a TypeScript backend (for Java, the "recommended flow" i
 6. Run the product's type check (`tsc --noEmit` or the like) and fix where it stops.
 7. Fix the tests and run them. Add the paths with no test that `robustive scaffold` reports.
 8. Regenerate the diagram with `robustive update`, and run `robustive check`. Fix what it reports with the steps in [fix-check.md](fix-check.md).
-9. Put the regenerated diagrams in the same PR as the code you changed. When PRs that touched the same diagram conflict, merge main first and regenerate with `robustive update` (do not merge diagram files by hand).
+9. Put the regenerated diagrams in the same PR as the code you changed. When PRs that touched the same diagram conflict, merge main first and regenerate with `robustive update` (do not merge diagram files by hand). Even in a PR that changes only diagrams, paste them into the PR as step 11 of [add-usecase.md](add-usecase.md) says.
 
 ## What to confirm
 

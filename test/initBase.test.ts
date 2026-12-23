@@ -221,10 +221,11 @@ describe("usecase API", () => {
  */
 const endpointActorTypeTest = (names: {
   readonly record: string
-}): string => `import { AuthenticatedUser, Nobody } from "../../../domain/actors"
+  readonly truncate: string
+}): string => `import { type Actor, AuthenticatedUser, Nobody } from "../../../domain/actors"
 import { R } from "../../../domain/usecases"
-import type { AddNoteScenario } from "../../../domain/usecases/notes/addNote"
-import type { EntryActor } from "../../shared/endpoints"
+import { AddNoteScenario } from "../../../domain/usecases/notes/addNote"
+import { type Entrypoint, type EntryActor, entrypointsOf } from "../../shared/endpoints"
 import type { createAddNoteBehavior } from "../../shared/behaviors/notes/addNote.behavior"
 
 const record = R.notes.addNote.keys.basics.${names.record}
@@ -238,6 +239,113 @@ export const declared: Declared = signedIn
 export const nobody: Starter = new Nobody()
 // @ts-expect-error 宣言に無い名前は、始められる種別が無い（never）
 export const none: EntryActor<typeof AddNoteScenario.authorizations, "basics", "nope"> = signedIn
+
+// entrypointsOf の絞り方は、入口の actor の型（EntryActor）と同じ
+const entrypoints = entrypointsOf(AddNoteScenario)
+type Narrowed = (typeof entrypoints)["basics"][typeof record] extends Entrypoint<infer A> ? A : never
+export const narrowed: Narrowed = declared
+export const back: Declared = {} as Narrowed
+
+export function accountOf(actor: Actor): string | undefined {
+  // @ts-expect-error 絞る前は、名義（account）を読めない
+  actor.account
+  if (!entrypoints.basics[record].canBeInteractedBy(actor)) return undefined
+  return actor.account.id
+}
+
+// @ts-expect-error 宣言に無いシーン（切り詰める）は、引けない
+entrypoints.alternatives[R.notes.addNote.keys.alternatives.${names.truncate}]
+// @ts-expect-error 宣言に無い名前は、引けない
+entrypoints.basics.nope
+`
+
+/**
+ * 宣言から、アクターの型を絞る部品（`entrypointsOf`）の実行時の試験（プロダクトの中に置く）。宣言どおりに真偽を返し、
+ * シーンの本体が絞れずに断ると、口は、だれでもない人に 401、ほかの種別に 403 で答える。名義は、アクターから取る
+ */
+const entrypointsSpec = (names: {
+  readonly write: string
+  readonly record: string
+  readonly show: string
+}): string => `import { describe, expect, it } from "vitest"
+import { type Actor, AuthenticatedUser, Nobody } from "../../../domain/actors"
+import { R } from "../../../domain/usecases"
+import { AddNoteScenario } from "../../../domain/usecases/notes/addNote"
+import { createBackendChoreographyTable } from "../../backend/dependencies"
+import { type BackendChoreographies, createUsecaseApi } from "../../backend/usecaseApi"
+import { actorRefusalOf, entrypointsOf, entryRefusalOf, EntryRefused } from "../../shared/endpoints"
+
+const keys = R.notes.addNote.keys
+const write = keys.basics.${names.write}
+const record = keys.basics.${names.record}
+const show = keys.goals.${names.show}
+
+/** 宣言に無い種別のアクター（土台の Actor には無い種別。403 を見るため） */
+const stranger = { kind: "stranger" } as unknown as Actor
+
+const request = (values: Record<string, unknown>) => ({
+  domain: "notes",
+  usecase: "addNote",
+  course: "basics",
+  scene: record,
+  values,
+  id: "t-1"
+})
+
+/** シーンの本体（behavior を作るとき）にだけ、別のアクターを渡す（入口を通らない道で、本体が断るのを見る） */
+function bodySees(actor: Actor): BackendChoreographies {
+  const real = createBackendChoreographyTable()
+  return {
+    notes: {
+      addNote: () => {
+        const c = real.notes.addNote()
+        return { ...c, behavior: (_actor, scenario) => c.behavior(actor, scenario) }
+      }
+    }
+  }
+}
+
+describe("entrypointsOf", () => {
+  const user = new AuthenticatedUser({ id: "u-1" })
+  const entrypoints = entrypointsOf(AddNoteScenario)
+
+  it("answers by the declaration", () => {
+    expect(entrypoints.basics[write].canBeInteractedBy(user)).toBe(true)
+    expect(entrypoints.basics[record].canBeInteractedBy(user)).toBe(true)
+    expect(entrypoints.basics[record].canBeInteractedBy(new Nobody())).toBe(false)
+    expect(entrypoints.basics[record].canBeInteractedBy(stranger)).toBe(false)
+    expect(Object.keys(entrypoints.basics).sort()).toEqual([record, write].sort())
+    expect(Object.keys(entrypoints.alternatives)).toEqual([])
+  })
+
+  it("refuses with 401 for someone not signed in and 403 for other kinds", () => {
+    expect(actorRefusalOf(new Nobody())).toEqual({ status: 401, code: "unauthorized" })
+    expect(actorRefusalOf(user)).toEqual({ status: 403, code: "forbidden" })
+    const refusal = entryRefusalOf(new Nobody(), record)
+    expect(refusal).toBeInstanceOf(EntryRefused)
+    expect(refusal.scene).toBe(record)
+  })
+
+  it("lets the API answer 401 or 403 when a scene can't narrow the actor", async () => {
+    const nobody = createUsecaseApi({ choreographies: bodySees(new Nobody()) })
+    expect(await nobody(request({ text: "x" }), user)).toEqual({
+      status: 401,
+      body: { error: "unauthorized" }
+    })
+    const other = createUsecaseApi({ choreographies: bodySees(stranger) })
+    expect(await other(request({ text: "x" }), user)).toEqual({
+      status: 403,
+      body: { error: "forbidden" }
+    })
+  })
+
+  it("records the note under the actor's identity", async () => {
+    const api = createUsecaseApi({ choreographies: createBackendChoreographyTable() })
+    const response = await api(request({ text: "x", authorId: "u-2" }), user)
+    expect(response.status).toBe(200)
+    expect(response.body).toMatchObject({ scene: show, note: { text: "x", authorId: "u-1" } })
+  })
+})
 `
 
 /**
@@ -526,6 +634,10 @@ describe("init の土台（本物の Robustive-ts に当てる）", { timeout: 1
         hostileHandOverSpec(NAMES[lang])
       )
       writeFileSync(
+        join(d, "src/implementation/test/backend/entrypoints.spec.ts"),
+        entrypointsSpec(NAMES[lang])
+      )
+      writeFileSync(
         join(d, "src/implementation/test/backend/endpointActor.types.ts"),
         endpointActorTypeTest(NAMES[lang])
       )
@@ -538,9 +650,10 @@ describe("init の土台（本物の Robustive-ts に当てる）", { timeout: 1
       expect(s.out).toContain("[gen] 0, [exists] 4, [missing] 0\n")
       expect(s.out).not.toContain("[rewrite]")
       expect(snapshot(d)).toEqual(before)
-      // 振る舞いの試験（見本の 4 つ）、口の試験（5 つ）、悪い要求の試験（バックエンドの口に 5 つ、フロントの渡す口に 2 つ）
+      // 振る舞いの試験（見本の 4 つ）、口の試験（5 つ）、宣言で絞る部品の試験（4 つ）、悪い要求の試験（バックエンドの口に
+      // 5 つ、フロントの渡す口に 2 つ）
       const v = spawn(d, [VITEST, "run"])
-      expect(v.out).toMatch(/Tests\s+16 passed \(16\)/)
+      expect(v.out).toMatch(/Tests\s+20 passed \(20\)/)
       expect(v.code).toBe(0)
       const c = cli(d, ["check"])
       expect(c.err).not.toContain("[ERROR]")
@@ -680,7 +793,7 @@ const JAPANESE = /[぀-ヿ一-鿿]/
 
 /** 読み込む先の並び（行の頭の `import …` と `} from "…"` の道。注釈の中の読み込みは、数えない） */
 const importsOf = (text: string): string[] =>
-  [...text.matchAll(/^(?:import |\} ).* from ("[^"]+")$/gm)].map((m) => m[1] ?? "")
+  [...text.matchAll(/^(?:import .*|\}) from ("[^"]+")$/gm)].map((m) => m[1] ?? "")
 
 /** 見本の置き場（既定の設定のとき） */
 const EXAMPLE_PATHS: InitExamplePaths = {

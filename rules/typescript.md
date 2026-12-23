@@ -39,10 +39,10 @@
 | 11 | シーンの名前の主語は、主語の一覧（既定と、設定の `subjects`）にあるものを書く。システムのシーンは、フロントエンドとバックエンドに分かれたプロダクト（設定の `architecture: "client-server"`）では、`フロントエンドは…`／`バックエンドは…` と書き分け、分かれていないプロダクト（`"standalone"`。書かなければ、これ）では、`システムは…` と書く。goals の主語は、システムの側。英語の名前は、キャメルケースと `_` で書く。シーンの名前は、シナリオ全体（basics、alternatives、goals を通して）で 1 つだけ | 一覧に無い主語の警告、goals の主語の警告、`check` が落とす、`architecture` と合わない主語、同じ名前のシーン（定義の誤り。`check` が落とす） |
 | 12 | 雛形のガワ（`throw new Error("NotImplementedYet: …")`）は、次のシーンへの return に書き換える。return の行き先は、定義の `@next` に合わせる。印の文字は、書き換えるまで、形を変えない | `check` が数える印、`check` が落とす、次のシーンの食い違い |
 | 13 | 全部の Scenario（`Scenario` を継ぐクラス）に、だれが始められるか（`static authorizations`）を、物の書き方で、じかに書く（Robustive-ts 1.5.0） | 定義の誤り（`check` が落とす） |
-| 14 | 権限を確かめた証拠の型は、道具の `Evidence<…>` で、名前つきの型に書く（自前の `unique symbol` で書かない）。作る所は 2 つ（アクターを受ける関数と、`*.attester.ts`）。証拠は、入口の値、入口のあるシーンの値、フロントエンドのシーンと goals の値に置かない（バックエンドが Java のとき）。TypeScript に書く証拠は、Scenes が運ぶものだけ | バックエンドが Java の `scaffold` と `check`（Java に直せない型、置けない所の誤り） |
-| 15 | 名義は、アクターから取る。通す・断るは、宣言（`static authorizations`）だけで決める。認証の違いは、口の手前でアクターに揃える | 入口の `actor` の種別は型。ほかは文だけ |
+| 14 | 権限を確かめた証拠の型は、道具の `Evidence<…>` で、名前つきの型に書く（自前の `unique symbol` で書かない）。作る所は 2 つ（絞った型のアクターを受け、`null` を返さない関数と、`*.attester.ts`）。証拠は、入口の値、入口のあるシーンの値、フロントエンドのシーンと goals の値に置かない（バックエンドが Java のとき）。TypeScript に書く証拠は、Scenes が運ぶものだけ | バックエンドが Java の `scaffold` と `check`（Java に直せない型、置けない所の誤り） |
+| 15 | 名義は、アクターから取る（`entrypointsOf(…).canBeInteractedBy(actor)` で絞ってから）。通す・断るは、宣言（`static authorizations`）だけで決める。認証の違いは、口の手前でアクターに揃える | 入口の `actor` の種別は型。ほかは文だけ |
 | 16 | 外から来た値を、信じない。入口は `as` で見立てず、形だけを確かめる。バックエンドの口は、印の鍵を捨て、`basics` と `alternatives` だけを受ける | 文だけ |
-| 17 | 委譲は `ScenarioDelegateWrapper` を継いで足す。次は `scenario.just(…)` で返し、バックエンドへは `handOverToBackend` で渡す。choreography どうしを呼ばない。`implementation/shared` に、一方の側だけの都合を持ち込まない | `handOverToBackend` が受けるシーンは型。ほかは文だけ |
+| 17 | 委譲は `ScenarioDelegateWrapper` を継いで足す。次は `scenario.just(…)` で返し、バックエンドへは `handOverToBackend` で渡す。choreography どうしを呼ばない。層の依存の向きを守る。`implementation/shared` に、一方の側だけの都合を持ち込まない | `handOverToBackend` が受けるシーンは型。ほかは文だけ |
 | 18 | 言葉（始めるシーン、入口、Behavior、Mutation、Choreography）をそろえる。土台の `Scenes` と Robustive-ts の `Scenes` を取り違えない。シナリオと `keys` を、Vue の `ref`／`reactive` に渡さない | 実行時の例外。ほかは文だけ |
 
 「読めなかった式」は、`visualize`、`update`、`check` の終わりに出る、読めなかった、シーンを作る式の一覧（`unread scene expressions (<数>):`）。1 件に、ファイルと行、作っているシーン、理由、直し方が出る。理由は、次の 3 つ。
@@ -62,7 +62,7 @@
 
 例の中の `R` は、Robustive-ts で作る、ユースケースの一覧（`R.<領域>.<ユースケース>`）。`scenario` は、そのユースケースのシナリオ。例のファイルの道は、プロダクトの根からのもの。
 
-決まり 15〜18 の例は、メモを足すユースケース `notes.addNote`（`robustive init --example` の見本。ドメインの規約 `robustive-definitions.md` の例と同じ）。印 `<!-- example-init: … -->` の例は、robustive-harness-ts の試験が、`init --example` の土台に写して、型の検査と `check` に流す。
+決まり 14〜18 の例は、メモを足すユースケース `notes.addNote`（`robustive init --example` の見本。ドメインの規約 `robustive-definitions.md` の例と同じ）。印 `<!-- example-init: … -->` の例は、robustive-harness-ts の試験が、`init --example` の土台に写して、型の検査と `check` に流す。
 
 例の前の `<!-- example: … -->` の行は、robustive-harness-ts の試験が、例を取り出して、読み手に流すための印。例を写すときは、要らない。
 
@@ -1140,26 +1140,26 @@ export class HoldBookScenario extends Scenario<HoldBookScenes, ResponseDirective
 
 - **道具が出す型 `Evidence<名前, 項目>` で書く**（`import type { Evidence } from "@robustive/robustive-harness-ts"`。型だけ。実行時には残らない）。名前つきの型（`export type X = Evidence<…>`）にする。項目は、Java に直せる型（ほかの証拠の型を、項目に持ってよい）。
 - 印は、交わり（`&`）で重なる。書ける証拠を `AccountReadAccess & Evidence<"AccountWrite">` と書けば、読める証拠を求める所に渡せる（逆は、渡せない）。
-- **作る所は、2 つの形。** アクターだけで確かめられる証拠は、作る関数を、証拠の型と同じファイルに置き、`as` で作る。生の id を受けず、アクターを受けて、中で確かめる（id を受けると、だれでも、好きな id で作れる）。確かめられなければ、`null` を返す。DB の事実から作る証拠（持ち主である、参加している）は、作る口を `*.attester.ts` に置き、リポジトリの読む関数が、Policy を通して返す（読めるのは、リポジトリの実装と試験だけ。リポジトリの関数は、生の id でなく、証拠を受ける。細かい所は、ドメインの規約の決まり 14）。`as` で証拠を作ってよいのは、この 2 か所だけ。behavior は、返ってきた証拠だけを使う。
+- **作る所は、2 つの形。** アクターだけで確かめられる証拠は、作る関数を、証拠の型と同じファイルに置き、`as` で作る。生の id を受けず、宣言で絞った型のアクター（`AuthenticatedUser` など）を受け、`null` を返さない（id を受けると、だれでも、好きな id で作れる。`Actor` を受けて `null` を返す形は、受けた側に、断るための分岐を書かせる。絞るのは、シーンの本体の `entrypointsOf(…)`。決まり 15）。DB の事実から作る証拠（持ち主である、参加している）は、作る口を `*.attester.ts` に置き、リポジトリの読む関数が、Policy を通して返す（読めるのは、リポジトリの実装と試験だけ。リポジトリの関数は、生の id でなく、証拠を受ける。細かい所は、ドメインの規約の決まり 14）。`as` で証拠を作ってよいのは、この 2 か所だけ。behavior は、返ってきた証拠だけを使う。
 - バックエンドが Java なら、`scaffold` が、証拠の型ごとに sealed な interface と、手書きのクラス（ファイルの名前から。`accountEvidence.ts` → `AccountEvidence`）の骨組みを作る（`robustive-java.md` の決まり 12）。道具が証拠と見るのは、`Evidence<…>` で書いた型だけ。自前の `unique symbol` の印は、Java に直せない型として止まる。
 - **TypeScript に書く証拠は、Scenes が運ぶもの（バックエンドのシーンの値と指示）だけ。** シーンに出ない証拠は、バックエンドが Java なら Java に手で書く（道具の作る証拠を含むなら、`extends` に書けば、`scaffold` が `permits` につなぐ。`robustive-java.md` の決まり 12）。バックエンドも TypeScript なら、全部 `Evidence<…>` で書く。道具は、定義の中を探して、シーンに出ない証拠を拾わない。
 - **置けない所**（バックエンドが Java のとき）: 入口の値（`<Usecase>Endpoints`。外から来る値）、入口のあるシーンの値（入口は、来た値の形のチェックだけで、証拠を作れない）、フロントエンドのシーンと goals の値（フロントエンドへ渡る）。置ける所は、入口の無いバックエンドのシーンの値と、指示。
 
 ### よい例
 
+<!-- example-init: account-evidence good src/domain/models/accountEvidence.ts -->
 ```ts
 import type { Evidence } from "@robustive/robustive-harness-ts"
-import type { Actor } from "@domain/actors"
-import type { AccountId } from "@domain/models/account"
+import type { AuthenticatedUser } from "../actors"
 
 /** アクター本人のアカウントを読める証拠 */
-export type AccountReadAccess = Evidence<"AccountRead", { readonly accountId: AccountId }>
+export type AccountReadAccess = Evidence<"AccountRead", { readonly accountId: string }>
 /** 書ける証拠は、読める証拠でもある */
 export type AccountWriteAccess = AccountReadAccess & Evidence<"AccountWrite">
 
-/** アクターを受けて、自分で確かめる（サインインした人のときだけ、本人のアカウントで作る。ほかは null） */
-export const accountWriteAccessOf = (actor: Actor): AccountWriteAccess | null =>
-  actor.kind === "user" ? ({ accountId: actor.accountId } as AccountWriteAccess) : null
+/** 宣言で絞ったアクター（サインインした人）を受け、本人のアカウントで作る */
+export const accountWriteAccessOf = (actor: AuthenticatedUser): AccountWriteAccess =>
+  ({ accountId: actor.account.id }) as AccountWriteAccess
 ```
 
 ### 悪い例
@@ -1186,7 +1186,7 @@ export type AccountReadAccess = { readonly accountId: AccountId } & {
 (d) 作る関数が、生の id を受ける（だれでも、好きな id で作れる。アクターを受けて、中で確かめる。DB の事実が要るなら、`*.attester.ts` で、リポジトリが作る）。
 
 ```ts
-export const accountWriteAccessOf = (accountId: AccountId): AccountWriteAccess =>
+export const accountWriteAccessOf = (accountId: string): AccountWriteAccess =>
   ({ accountId }) as AccountWriteAccess
 ```
 
@@ -1200,13 +1200,28 @@ export const accountWriteAccessOf = (accountId: AccountId): AccountWriteAccess =
 
 だれとして動くかの正は、口の手前で決めたアクター。通す・断るの正は、宣言 `static authorizations`（ライブラリが、処理より先に確かめる）。
 
-- 名義（アカウントの id）は、本文から受けない。処理が、アクターから取る（ドメインの規約の決まり 15）。「自分のものか」は、読む条件（SQL の条件など）で確かめる。無いものと、見られないものは、同じ答え（ドメインの規約の決まり 14）。
+- 名義（アカウントの id）は、本文から受けない。処理が、アクターから取る（ドメインの規約の決まり 15）。「自分のものか」は、読む条件（SQL の条件など）で確かめる。無いものと、見られないものは、同じ答え。見えるが書けないものは、別の答え（403。在ることを、もう知っている相手なので。ドメインの規約の決まり 14）。
 - behavior に、断るための種別の判定（`if (!isAuthenticatedUser(actor)) …`）を書かない。宣言には、実際に通す種別だけを並べる。種別でデータの扱いが変わる所は、種別を見てよい。委譲に `authorize` を書かない。入口の `actor` は、宣言で絞った型。
-- 断られたときの応答（土台の `backend/usecaseApi.ts`）: 入口に無いシーンは、権限より先に、だれにも 404。だれでもない人の断りは 401（`unauthorized` の表にゴールがあれば、本文はそのゴール）。ほかの種別の取り違えは 403（ゴールにしない。図に載せない）。
+- **シーンの本体で名義を取るときは、土台の `entrypointsOf(XxxScenario).<コース>[B.<シーン>].canBeInteractedBy(actor)` で型を絞ってから取る**。絞れなければ `Promise.reject(entryRefusalOf(actor, B.<シーン>))`（ゴールにしない）。
+- 断られたときの応答（土台の `backend/usecaseApi.ts`）: 入口に無いシーンは、権限より先に、だれにも 404。だれでもない人の断りは 401（`unauthorized` の表にゴールがあれば、本文はそのゴール）。ほかの種別の取り違えは 403（ゴールにしない。図に載せない）。`entryRefusalOf` の断りも、同じ 401／403。
 - `unauthorized` の表（ドメインの規約の決まり 9）は、サインインした人が始めるシーンを、だれでもない人が始められないユースケースだけに書く（無ければ、ゴールの無い 401）。
 - 認証の違い（クッキーか、トークンか）は、口の手前の 1 か所で、アクターに揃える。behavior は、アクターだけを見る。
 
 ### よい例
+
+シーンの本体で、宣言で絞ってから、名義を取る（`init --example` の見本。全文は、ドメインの規約の決まり 9 の例）。
+
+```ts
+[B.バックエンドはメモを記録する]: ({ text }) => {
+  if (!entrypoints.basics[B.バックエンドはメモを記録する].canBeInteractedBy(actor)) {
+    return Promise.reject(entryRefusalOf(actor, B.バックエンドはメモを記録する))
+  }
+  const note = { text, authorId: actor.account.id }
+  // …
+}
+```
+
+認証の違いを、口の手前の 1 か所で、アクターに揃える。
 
 <!-- example-init: actor-of good src/implementation/backend/actorOf.ts -->
 ```ts
@@ -1243,6 +1258,7 @@ export const actorOf = (session: VerifiedSession | undefined): Actor =>
 
 - 入口の関数は、本文を `as { … }` で見立てない。値は `unknown` のまま（入口の型 `RawOf`）、`typeof` などで確かめる。
 - 入口が確かめるのは、送られた値だけで決まる形。読み込んだデータに依る確かめ（その種類のメモに付けられる印か、持ち主か、数の上限）は、同じ名前のシーンの処理に書く。
+- 入口を通らずに始める道（サーバーの中から始めるシーン）は、入口と同じ形の確かめの関数を呼ぶ（入口を通らない道では、形の確かめが抜ける。権限とデータの確かめは、シーンの処理にあるので抜けない）。
 - バックエンドの口は、外から来た値から、印の鍵（`meta`、`scene`、`course`、`directive`）と `__proto__`、`constructor`、`prototype` を捨ててから、Robustive-ts に渡す（`directive` が残ると、シーンを動かさずに、送った値が結果になる）。外から始められるコースは `basics` と `alternatives` だけ。名前は `R.usecaseFrom` で作る。土台の口（`backend/usecaseApi.ts`、`DROPPED_KEYS`）は、こうしている。口を自分で書くプロダクトは、同じに守る。
 
 ### よい例
@@ -1266,10 +1282,11 @@ export const actorOf = (session: VerifiedSession | undefined): Actor =>
 
 ### 理由
 
-- 委譲に処理を足すときは、Robustive-ts の `ScenarioDelegateWrapper` を継ぎ、足すメソッドだけを上書きする。`{ ...inner, complete }` のように手で包まない: クラスのメソッド（`next`、`unauthorized`、`authorize`）は、広げる書き方で写らず、入口の絞りと断りの行き先、`authorize` の確かめが消える。
+- 委譲に処理を足すときは、Robustive-ts の `ScenarioDelegateWrapper` を継ぎ、足すメソッドだけを上書きする。`{ ...inner, complete }` のように手で包まない: クラスのメソッド（`next`、`unauthorized`）は、広げる書き方で写らず、入口の絞りと断りの行き先が消える。
 - 次のコンテキストは、`scenario.just(…)`（指示を添えるなら `scenario.withDirective(…)`）で返す。`{ scene, course, … }` を、じかに組み立てない。
 - 画面からバックエンドへ渡すのは、`handOverToBackend` だけ（behavior の依存。入口の名前のシーンだけを受ける型）。画面や behavior に、任意の `fetch` を書かない。
 - choreography どうしを、じかに呼ばない。
+- 層の依存の向き: `src/domain` は、どこも読まない。リポジトリの実装（`src/dependencies`）と `src/implementation` は、`src/domain` を読む。画面は、`src/implementation` と `src/domain` を読む。
 - `implementation/shared`（behavior）は、両方の側で動く。一方だけの都合（`node:` の機能、`window`）を持ち込まない。要るものは、依存として、各側の choreography から渡す。
 
 ### よい例

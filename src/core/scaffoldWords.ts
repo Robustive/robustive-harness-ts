@@ -20,6 +20,8 @@ export interface ScaffoldWords {
   readonly endpointsDoc: string
   /** 入口のガワの、責務の注釈 */
   readonly entryCheck: string
+  /** シーンの本体で、アクターの型を宣言で絞る形の、注釈の見出し（SPEC 8.10 節） */
+  readonly narrowActor: string
   /** it.todo の骨組み（バックエンドが Java のときの、フロントの試験）の、基本コースの名前 */
   readonly basicsTodo: string
   /** it.todo の骨組みの、フロントの試験の題 */
@@ -58,6 +60,8 @@ export const SCAFFOLD_WORDS: Readonly<Record<TextLanguage, ScaffoldWords>> = {
     endpointsDoc: "/** 入口（バックエンドが外から受けるシーンと、来る値の形） */",
     entryCheck:
       '// 入口は (raw, actor) を受け、来た値の形のチェックだけ（形が悪ければ throw new InvalidEntryValues("<項目>")）',
+    narrowActor:
+      "// アクターから名義を取るシーンは、宣言で型を絞ってから取る（絞れなければ断る。entrypointsOf と entryRefusalOf は、入口の型と同じ所から読み込む）:",
     basicsTodo: "基本コース",
     frontendTestTitle: "フロントのサービス",
     actor: "アクター",
@@ -86,6 +90,8 @@ export const SCAFFOLD_WORDS: Readonly<Record<TextLanguage, ScaffoldWords>> = {
       "/** Endpoints: the scenes the backend accepts from outside, and the shape of the values */",
     entryCheck:
       '// An endpoint takes (raw, actor) and only checks the shape of the values (if it is wrong, throw new InvalidEntryValues("<field>"))',
+    narrowActor:
+      "// A scene that takes the identity from the actor narrows the actor's type by the declaration first (refuse if it can't; import entrypointsOf and entryRefusalOf from where Endpoints comes from):",
     basicsTodo: "basics",
     frontendTestTitle: "Frontend service",
     actor: "actor",

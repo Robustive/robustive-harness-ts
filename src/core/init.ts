@@ -32,6 +32,8 @@ export const TEST_SCRIPT = "vitest run --passWithNoTests"
 
 /** init が作るユースケースの定義のフォルダ（init.md の 5 節、6 節） */
 export const INIT_USECASES = "src/domain/usecases"
+/** リポジトリの実装（DB を読む・書くコード）の置き場（SPEC 8.10 節。init は、フォルダを作らない） */
+export const INIT_DEPENDENCIES = "src/dependencies"
 
 /** バックエンドの言語 */
 export type InitBackend = "typescript" | "java"
@@ -160,7 +162,8 @@ export const INIT_ACTOR_NAMES: Readonly<
  * init が作る robustive.config.ts（init.md の 5 節）。architecture と subjects は、いつも書く。言語が en なら
  * `language: "en"` を頭に足し、アクターの名前を英語にする。Java なら、code と rules.paths.java を足す。rules.paths には、
  * 実装の規約の `typescript`（`src/implementation` と、画面の `src/presentation` の `.ts`、どこにあっても `.tsx` と `.vue`）と、
- * ドメインの規約の `definitions`（ドメインの層 `src/domain` の下）を、いつも書く。触る層ごとに、1 つの規約だけが読まれる
+ * ドメインの規約の `definitions`（ドメインの層 `src/domain` と、リポジトリの実装 `src/dependencies` の下）を、いつも書く。
+ * 触る層ごとに、1 つの規約だけが読まれる
  */
 export function initConfigText(
   backend: InitBackend,
@@ -195,7 +198,7 @@ export function initConfigText(
     `        "src/**/*.vue"`,
     `      ],`,
     ...(backend === "java" ? [`      java: ["java/**/*.java"],`] : []),
-    `      definitions: ["src/domain/**/*.ts"]`,
+    `      definitions: ["src/domain/**/*.ts", "${INIT_DEPENDENCIES}/**/*.ts"]`,
     `    }`,
     `  }`
   )
@@ -276,6 +279,8 @@ export interface ClaudeSectionInput {
   /** バックエンドの口と、振る舞いの試験の支え（バックエンドが TypeScript のときだけ。Java なら null） */
   readonly usecaseApi: string | null
   readonly scenarioSupport: string | null
+  /** リポジトリの実装の置き場（バックエンドが TypeScript のときだけ。Java なら null） */
+  readonly repositories: string | null
   /** 規約の写しのファイル（言語の順） */
   readonly rules: readonly string[]
   /** スキルのフォルダ（init と rules sync が置く。SPEC 8.10 節） */
@@ -314,10 +319,15 @@ interface ClaudeWords {
   readonly endpoints: string
   readonly usecaseApi: string
   readonly scenarioSupport: string
+  readonly repositories: string
   readonly diagramsFolder: string
   readonly howTo: string
   readonly skillGuide: (dir: string) => string
-  readonly rulesGuide: (domain: string, implementation: string) => string
+  readonly rulesGuide: (
+    domain: string,
+    implementation: string,
+    repositories: string | null
+  ) => string
   readonly screenSide: (implementation: string) => string
   readonly separator: string
 }
@@ -356,12 +366,13 @@ const CLAUDE_WORDS: Readonly<Record<InitLanguage, ClaudeWords>> = {
     endpoints: "入口（バックエンドが外から受けるシーン）の型",
     usecaseApi: "バックエンドの口",
     scenarioSupport: "振る舞いの試験の支え",
+    repositories: "リポジトリの実装（DB を読む・書くコード）",
     diagramsFolder: "図",
     howTo: "### 書き方と手順",
     skillGuide: (dir) =>
       `作業の手順（何を、どの順で行い、何を確かめるか）は、スキル（${dir}）にある。作業を始めるときに呼ぶ。`,
-    rulesGuide: (domain, implementation) =>
-      `書き方の決まりは、規約の写しにある。合うファイルを触るときに読まれる: ドメイン（\`src/domain\`）の規約は ${domain}、実装の規約は ${implementation}。`,
+    rulesGuide: (domain, implementation, repositories) =>
+      `書き方の決まりは、規約の写しにある。合うファイルを触るときに読まれる: ドメイン（\`src/domain\`）${repositories === null ? "" : `と、リポジトリの実装（${repositories}）`}の規約は ${domain}、実装の規約は ${implementation}。`,
     screenSide: (implementation) =>
       `画面の側の \`.ts\`（\`src/main.ts\`、ルーターなど。どの規約の \`paths\` にも当たらない）で、ユースケースを始める・画面を移るコードを書くときは、実装の規約の写し（${implementation}）を読む。`,
     separator: "、"
@@ -400,12 +411,13 @@ const CLAUDE_WORDS: Readonly<Record<InitLanguage, ClaudeWords>> = {
     endpoints: "Endpoint types (the scenes the backend accepts from outside)",
     usecaseApi: "Backend API",
     scenarioSupport: "Behavior test support",
+    repositories: "Repository implementations (the code that reads and writes the DB)",
     diagramsFolder: "Diagrams",
     howTo: "### How to write, and the procedures",
     skillGuide: (dir) =>
       `The procedures for the work (what to do, in which order, and what to confirm) are in the skill (${dir}). Invoke it when you start working.`,
-    rulesGuide: (domain, implementation) =>
-      `The writing rules are in the rules copies, read when you touch a matching file: the domain (\`src/domain\`) rules are ${domain}, and the implementation rules are ${implementation}.`,
+    rulesGuide: (domain, implementation, repositories) =>
+      `The writing rules are in the rules copies, read when you touch a matching file: the rules for the domain (\`src/domain\`)${repositories === null ? "" : ` and the repository implementations (${repositories})`} are ${domain}, and the implementation rules are ${implementation}.`,
     screenSide: (implementation) =>
       `When you write code that starts a use case or moves between screens in a screen-side \`.ts\` file (\`src/main.ts\`, the router and the like; no rules \`paths\` match it), read the implementation rules copy (${implementation}).`,
     separator: ", "
@@ -493,10 +505,17 @@ export function claudeSection(input: ClaudeSectionInput): string {
   if (input.scenarioSupport !== null) {
     lines.push(`| ${w.scenarioSupport} | ${code(input.scenarioSupport)} |`)
   }
+  if (input.repositories !== null) {
+    lines.push(`| ${w.repositories} | ${code(input.repositories)} |`)
+  }
   lines.push(`| ${w.diagramsFolder} | ${code(input.out)} |`, "", w.howTo, "")
   lines.push(`- ${w.skillGuide(code(`${input.skill}/`))}`)
   lines.push(
-    `- ${w.rulesGuide(domainRules, implementationRules)}`,
+    `- ${w.rulesGuide(
+      domainRules,
+      implementationRules,
+      input.repositories === null ? null : code(input.repositories)
+    )}`,
     `- ${w.screenSide(typescriptRules)}`,
     CLAUDE_END
   )

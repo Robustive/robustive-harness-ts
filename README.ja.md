@@ -445,7 +445,7 @@ rules: {
 
 ドメイン（`src/domain`）の規約（[rules/definitions.md](rules/definitions.md)。英語の版は [rules/definitions.en.md](rules/definitions.en.md)）も、いつも、同じフォルダの `robustive-definitions.md` に写します。`src/domain` に書くもの（ユースケースの定義の Scenes、`@next`、`static authorizations`、アクター、入口、証拠の型、エンティティの型の `@entity`、画面の一覧 `Boundaries`）の書き方です。設定の `language` が `"en"` なら、英語の版を写します（実装の書き方の 2 つの規約は、英語を選んでも、日本語のまま写します）。その `paths:` は、`rules.paths.definitions` です。書かなければ、設定の `usecases` がフォルダなら、その下の全部の `.ts`（`src/domain/usecases/**/*.ts`）、ファイルの並びなら、その並びです。
 
-`init` は、上の形（実装の規約は、`src/implementation` と、画面の `src/presentation` の `.ts`、どこにあっても `.tsx` と `.vue`）で書きます。触る層ごとに、1 つの規約だけが読まれます。画面の側の `.ts`（`src/main.ts`、ルーターなど）は、どちらにも当たらないので、`CLAUDE.md` の節が、実装の規約の写しを読むように案内します。もうある設定は、書き換えません。
+`init` は、上の形（実装の規約は、`src/implementation` と、画面の `src/presentation` の `.ts`、どこにあっても `.tsx` と `.vue`。ドメインの規約は、リポジトリの実装の `src/dependencies` にも当てます。証拠、Policy、リポジトリの決まりが、そこにあるため。`init` は、このフォルダを作りません）で書きます。触る層ごとに、1 つの規約だけが読まれます。画面の側の `.ts`（`src/main.ts`、ルーターなど）は、どちらにも当たらないので、`CLAUDE.md` の節が、実装の規約の写しを読むように案内します。もうある設定は、書き換えません。
 
 ```ts
 rules: {
@@ -456,7 +456,7 @@ rules: {
       "src/**/*.tsx",
       "src/**/*.vue"
     ],
-    definitions: ["src/domain/**/*.ts"] // ドメインの規約
+    definitions: ["src/domain/**/*.ts", "src/dependencies/**/*.ts"] // ドメインの規約
   }
 }
 ```
@@ -1042,6 +1042,21 @@ robustive check <Scenes のファイル…> --source <フォルダ> --project <t
 - 図を作り直さずに出された PR を止めるには、`check --strict` を流します（`unchanged` でないものか、目次の違いがあれば落ちます）。手元では、`--strict` なしで流します（落とすのは `regressed` だけです）。
 - `deviated` が出たら、`update` で作り直した図をコミットして PR に入れ、`update` が標準出力に言う違いのログを、PR の説明に貼れます（作り直したあとの `check` は `unchanged` になるので、ログは `update` の出力から取ります）。
 - 図を作り直して、違いを基準に入れるときは、`update` を流して、図と目次をコミットします（PR の差分で、人がレビューします）。分かっていて残す赤や、読めなかった式も、基準に入っていれば落ちません（増えた分だけで落ちます）。`regressed` のシナリオは、`update` が書き換えないので、実装を直すか、分かっていて通すなら `update --accept-regressed` を流します。
+
+## 0.1.0 から上げるとき
+
+もうある behavior、choreography、試験を、`scaffold` は書き換えません。今あるユースケースは、そのまま動きます。変わるのは、これから道具が作るものと、見るものです。
+
+- **`robustive rules sync` を 1 度流す。** ドメインの規約（`robustive-definitions.md`）とスキル（`.claude/skills/robustive/`）も写すようになり、`CLAUDE.md` に印があれば、robustive の節も書きます。流すまでは、設定に `rules` があると、`check` が 1 で終わります（写しが無いため）。ドメインの規約の範囲は、設定の `rules.paths.definitions` に書きます（たとえば `["src/domain/**/*.ts", "src/dependencies/**/*.ts"]`）。
+- **雛形の読み込みは、相対の道が既定。** 別名（`@domain/*` など）で読み込むプロダクトは、設定に `code: { imports: "alias" }` を足すと、前の形のままです。
+- **雛形は、`init` の置く土台の形を前提にする。** 新しい雛形には、入口のガワと、バックエンドへ渡す口が出ます。形は、次のとおりです。
+  - 入口の関数は `(raw, actor)` を受け、`WithEndpoints` は 4 つめの型引数 `typeof XxxScenario.authorizations` を取る。
+  - `handOverToBackend` は `(entry, scenario)` を受け、フロントの choreography が `createHandOverToBackend(context.backend)` で作る。
+  - 形の悪い値は、`InvalidEntryValues` を投げて断る（ゴールで返す形も書ける）。
+
+  土台の形が違うプロダクト（たとえば、`handOverToBackend` がアクターも受ける）は、新しい雛形で、型の検査が、直す行を教えます。または、土台を、`init` の置く形に寄せます。
+- **`visualize`、`update`、`scaffold` は、定義がまだ無くても止まらない。** `[INFO]: no use case definitions yet` を言って、0 で終わります。
+- **プロダクトの規約。** 道具の規約が、どのプロダクトにも当てはまること（名義と権限、外から来た値、証拠、PR での図の運び）を持つようになりました。プロダクトの規約には、そのプロダクトだけの事情を残します。
 
 ## 図の読み方
 

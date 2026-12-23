@@ -31,7 +31,7 @@ export function usecaseApiText({ language: l, paths }: InitBaseOptions): string 
     `  ScenarioDelegateWrapper,`,
     `  type Scenes as ScenesOrg`,
     `} from "@robustive/robustive-ts"`,
-    `import { type Actor, isNobody } from ${from(self, BASE_FILES.actors)}`,
+    `import type { Actor } from ${from(self, BASE_FILES.actors)}`,
     `import {`,
     `  type Directive,`,
     `  type DomainKeys,`,
@@ -40,7 +40,14 @@ export function usecaseApiText({ language: l, paths }: InitBaseOptions): string 
     `  type Scenes,`,
     `  type UsecaseKeys`,
     `} from ${from(self, u.index)}`,
-    `import { EndpointNotFound, endpointOf, InvalidEntryValues } from ${from(self, BASE_FILES.endpoints)}`,
+    `import {`,
+    `  type ActorRefusal,`,
+    `  actorRefusalOf,`,
+    `  EndpointNotFound,`,
+    `  endpointOf,`,
+    `  EntryRefused,`,
+    `  InvalidEntryValues`,
+    `} from ${from(self, BASE_FILES.endpoints)}`,
     `import {`,
     `  type UsecaseRequest,`,
     `  type UsecaseResponse,`,
@@ -195,6 +202,11 @@ export function usecaseApiText({ language: l, paths }: InitBaseOptions): string 
     ),
     `const ENTRY_COURSES: ReadonlySet<string> = new Set(["basics", "alternatives"])`,
     ``,
+    `const refused = (refusal: ActorRefusal): UsecaseResponse => ({`,
+    `  status: refusal.status,`,
+    `  body: { error: refusal.code }`,
+    `})`,
+    ``,
     pick(
       l,
       `/** 失敗（reject を含む）を、応答にする */`,
@@ -211,14 +223,12 @@ export function usecaseApiText({ language: l, paths }: InitBaseOptions): string 
     `  if (cause instanceof InvalidEntryValues) return invalid`,
     pick(
       l,
-      `  // 権限の断り: だれでもない人は 401（サインインすれば解ける）、ほかの種別は 403`,
-      `  // A permission refusal: 401 for someone not signed in (signing in solves it), 403 for other kinds`
+      `  // 種別の断り（宣言でライブラリが断ったか、シーンの本体が entryRefusalOf で断った）: だれでもない人は 401、ほかは 403`,
+      `  // A refusal by kind (by the library from the declaration, or by a scene with entryRefusalOf): 401 for someone not`
     ),
-    `  if (error instanceof ActorNotAuthorizedToInteractIn) {`,
-    `    return isNobody(actor)`,
-    `      ? { status: 401, body: { error: "unauthorized" } }`,
-    `      : { status: 403, body: { error: "forbidden" } }`,
-    `  }`,
+    ...(l === "ja" ? [] : [`  // signed in, 403 for other kinds`]),
+    `  if (cause instanceof EntryRefused) return refused(cause.refusal)`,
+    `  if (error instanceof ActorNotAuthorizedToInteractIn) return refused(actorRefusalOf(actor))`,
     `  return { status: 500, body: { error: "internal" } }`,
     `}`,
     ``,
@@ -358,8 +368,13 @@ export function dependenciesText({ language: l, paths }: InitBaseOptions): strin
     ),
     pick(
       l,
-      ` * に項目を足したら、ここに \`<ドメイン>: { <ユースケース>: { …依存 } }\` を足す（足りなければ、型の検査で止まる）`,
-      ` * \`<Usecase>Dependencies["backend"]\` gets fields, add \`<domain>: { <usecase>: { …dependencies } }\` here (the type check says so)`
+      ` * に項目を足したら、ここに \`<ドメイン>: { <ユースケース>: { …依存 } }\` を足す（足りなければ、型の検査で止まる）。`,
+      ` * \`<Usecase>Dependencies["backend"]\` gets fields, add \`<domain>: { <usecase>: { …dependencies } }\` here (the type check says so).`
+    ),
+    pick(
+      l,
+      ` * リポジトリの実装（DB を読む・書くコード）は \`src/dependencies\` に置き、ここで組み立てて渡す`,
+      ` * Put the repository implementations (the code that reads and writes the DB) in \`src/dependencies\`; build them here and pass them`
     ),
     ` */`,
     `export const backendDependencies: Written<Needed> = {}`,
