@@ -22,6 +22,8 @@ import {
   INIT_TSCONFIG,
   mergeClaudeSection,
   packageManagerOf,
+  addedNote,
+  NPM_TEST_PLACEHOLDER,
   RULES_FILE,
   RULES_FILE_JAVA,
   type ClaudeSectionInput,
@@ -97,9 +99,9 @@ function snapshot(root: string): Map<string, string> {
 
 /** 試験の定義（このリポジトリのために書いた、小さなもの） */
 const ORDER_SCENES = `export const OrderScenes = {
-  basics: { ユーザは押す: empty, システムは確かめる: empty },
+  basics: { ユーザは押す: empty, バックエンドは確かめる: empty },
   alternatives: {},
-  goals: { システムは出す: empty }
+  goals: { フロントエンドは出す: empty }
 } satisfies Scenes
 export type OrderScenes = typeof OrderScenes
 `
@@ -126,7 +128,7 @@ describe("init: まっさらの形（package.json だけ。init.md の 3 節、1
       [
         "# init",
         "",
-        `[rewrite]: ${shown(d, "package.json")} (added @robustive/robustive-ts ^1.5.0, typescript ^5.9.0)`,
+        `[rewrite]: ${shown(d, "package.json")} (added @robustive/robustive-ts ^1.5.0, typescript ^5.9.0, vitest ^5.1.0; set scripts.test to "vitest run")`,
         `[gen]: ${shown(d, "tsconfig.json")}`,
         `[gen]: ${shown(d, "robustive.config.ts")}`,
         `[gen]: ${shown(d, "src/domain/usecases")}/`,
@@ -144,14 +146,15 @@ describe("init: まっさらの形（package.json だけ。init.md の 3 節、1
   "version": "1.0.0",
   "main": "index.js",
   "scripts": {
-    "test": "echo \\"Error: no test specified\\" && exit 1"
+    "test": "vitest run"
   },
   "license": "ISC",
   "dependencies": {
     "@robustive/robustive-ts": "^1.5.0"
   },
   "devDependencies": {
-    "typescript": "^5.9.0"
+    "typescript": "^5.9.0",
+    "vitest": "^5.1.0"
   }
 }
 `)
@@ -183,8 +186,118 @@ describe("init: まっさらの形（package.json だけ。init.md の 3 節、1
       source: ["src"],
       project: "tsconfig.json",
       out: "diagrams",
+      architecture: "client-server",
+      subjects: { actors: { nobody: "ゲスト", authenticatedUser: "ユーザ" } },
       rules: { paths: { typescript: ["src/**/*.ts", "src/**/*.tsx", "src/**/*.vue"] } }
     })
+  })
+
+  it("--lang en: 設定に language と英語のアクターの名前、CLAUDE.md の英語の節。規約は日本語のまま写すと言う", () => {
+    const d = freshDir()
+    write(join(d, "package.json"), NPM_PACKAGE)
+    const r = runIn(d, ["init", "--lang", "en"])
+    expect(r.stderr).toBe("")
+    expect(r.code).toBe(0)
+    expect(
+      r.stdout.endsWith(
+        [
+          '[INFO]: Run "npm install" to install the added dependencies',
+          `[INFO]: the implementation rules (${RULES_FILE}) are available in Japanese only for now`,
+          ""
+        ].join("\n")
+      )
+    ).toBe(true)
+    expect(readFileSync(join(d, "robustive.config.ts"), "utf8"))
+      .toBe(`import { defineConfig } from "@robustive/robustive-harness-ts"
+
+export default defineConfig({
+  language: "en",
+  usecases: "src/domain/usecases",
+  source: ["src"],
+  project: "tsconfig.json",
+  out: "diagrams",
+  architecture: "client-server",
+  subjects: { actors: { nobody: "Guest", authenticatedUser: "User" } },
+  rules: { paths: { typescript: ["src/**/*.ts", "src/**/*.tsx", "src/**/*.vue"] } }
+})
+`)
+    expect(loadConfig(join(d, "robustive.config.ts")).language).toBe("en")
+    const claude = readFileSync(join(d, "CLAUDE.md"), "utf8")
+    expect(claude).toContain("\n## Robustive-driven development\n")
+    expect(claude).not.toContain("robustive 駆動開発")
+    expect(claude.startsWith(`${CLAUDE_BEGIN}\n`)).toBe(true)
+    expect(claude.endsWith(`${CLAUDE_END}\n`)).toBe(true)
+    // 規約の写しは、日本語のまま（rules sync と同じもの）
+    expect(readFileSync(join(d, ".claude/rules", RULES_FILE), "utf8")).toContain(SOURCE.text)
+    // rules sync も、同じ知らせを言う。check は 0（英語の節も、古くない）
+    const sync = runIn(d, ["rules", "sync"])
+    expect(sync.code).toBe(0)
+    expect(sync.stdout).toBe(
+      [
+        `[exists]: ${shown(d, `.claude/rules/${RULES_FILE}`)}`,
+        `[exists]: ${shown(d, "CLAUDE.md")}`,
+        `[INFO]: the implementation rules (${RULES_FILE}) are available in Japanese only for now`,
+        ""
+      ].join("\n")
+    )
+    expect(runIn(d, ["check"]).code).toBe(0)
+    // 2 度めは、設定の language を使い、--lang を見ない
+    expect(runIn(d, ["init", "--lang", "ja"]).stdout).toContain("Japanese only")
+  })
+
+  it("Java で en なら、知らせに 2 つの写しを並べる", () => {
+    const d = freshDir()
+    write(join(d, "package.json"), NPM_PACKAGE)
+    const r = runIn(d, ["init", "--lang=en", "--backend", "java", "--base-package", "com.example"])
+    expect(r.code).toBe(0)
+    expect(r.stdout).toContain(
+      `[INFO]: the implementation rules (${RULES_FILE}, ${RULES_FILE_JAVA}) are available in Japanese only for now\n`
+    )
+  })
+
+  it("英語の節は、日本語の節と同じ項目（行の数が同じ。表の行、箇条の数も同じ）", () => {
+    const input: ClaudeSectionInput = {
+      command: "npx robustive",
+      usecases: ["src/domain/usecases"],
+      out: "diagrams",
+      behaviors: "b",
+      frontendChoreographies: "f",
+      backendChoreographies: null,
+      java: {
+        contract: "contract/scenes.json",
+        domainGenerated: "dg",
+        implementationGenerated: "ig",
+        implementationMain: "im"
+      },
+      rules: [".claude/rules/a.md", ".claude/rules/b.md"],
+      skill: ".claude/skills/robustive"
+    }
+    const ja = claudeSection(input).split("\n")
+    const en = claudeSection({ ...input, language: "en" }).split("\n")
+    expect(en.length).toBe(ja.length)
+    const shape = (l: string): string =>
+      l.startsWith("|")
+        ? "|"
+        : l.startsWith("- ")
+          ? "-"
+          : l.startsWith("#")
+            ? l.replace(/[^#]/g, "")
+            : l === ""
+              ? ""
+              : "x"
+    expect(en.map(shape)).toEqual(ja.map(shape))
+    // 道と命令は、どちらにも同じに出る
+    for (const token of [
+      "`npx robustive check`",
+      "`dg/`",
+      "`ig/`",
+      "`contract/scenes.json`",
+      "`im`",
+      "`.claude/skills/robustive/`",
+      "`.claude/rules/a.md`"
+    ]) {
+      expect(en.join("\n")).toContain(token)
+    }
   })
 
   it("2 度流しても同じ結果（2 度めは全部 [exists]、ファイルは 1 バイトも変わらない）", () => {
@@ -212,7 +325,7 @@ describe("init: まっさらの形（package.json だけ。init.md の 3 節、1
     expect(snapshot(d)).toEqual(before)
   })
 
-  it("init のあと: rules check は 0。check は、定義が 1 つも無いあいだは、今の決まり（config-file.md）どおり 2", () => {
+  it("init のあと: rules check は 0。check は、定義が 1 つも無くても、止めずに言い、0 で終わる（config-file.md の 2 節）", () => {
     const d = freshDir()
     write(join(d, "package.json"), NPM_PACKAGE)
     expect(runIn(d, ["init"]).code).toBe(0)
@@ -222,8 +335,26 @@ describe("init: まっさらの形（package.json だけ。init.md の 3 節、1
       `[ok]: ${shown(d, `.claude/rules/${RULES_FILE}`)}\n[ok]: ${shown(d, "CLAUDE.md")}\n`
     )
     const c = runIn(d, ["check"])
-    expect(c.code).toBe(2)
-    expect(c.stderr).toContain("has no files with definitions")
+    // 画面の一覧が無い、という警告も出さない（図を読まない）
+    expect(c.stderr).toBe("")
+    expect(c.stdout).toBe(
+      [
+        `[INFO]: no use case definitions yet (${shown(d, "src/domain/usecases")})`,
+        `[ok]: ${shown(d, `.claude/rules/${RULES_FILE}`)}`,
+        `[ok]: ${shown(d, "CLAUDE.md")}`,
+        ""
+      ].join("\n")
+    )
+    expect(c.code).toBe(0)
+    // 定義が無くても、規約の写しの古さは見る（1）
+    write(join(d, ".claude/rules", RULES_FILE), "x")
+    expect(runIn(d, ["check"]).code).toBe(1)
+    // visualize と update は、今までどおり 2
+    for (const command of ["visualize", "update"]) {
+      const v = runIn(d, [command])
+      expect(v.code, command).toBe(2)
+      expect(v.stderr).toContain("has no files with definitions")
+    }
   })
 
   it("init のあと、定義を 1 つ置けば、check が 0 で通る（実物の規約の文でも）", () => {
@@ -271,6 +402,9 @@ describe("init: Vite に似た形（init.md の 3 節）", () => {
     expect(r.stdout).toContain(`[exists]: ${shown(d, "tsconfig.json")}\n`)
     expect(r.stdout).toContain(`[rewrite]: ${shown(d, "CLAUDE.md")}\n`)
     expect(r.stdout).toContain("[gen] 3, [rewrite] 2, [exists] 1\n")
+    expect(r.stdout).toContain(
+      '(added @robustive/robustive-ts ^1.5.0, typescript ^5.9.0, vitest ^5.1.0; set scripts.test to "vitest run")'
+    )
     expect(r.stdout).toContain('[INFO]: Run "yarn install" to install the added dependencies\n')
     // 字下げは元の 4 つ。足した欄だけ、鍵を名前の順に並べ直す。ほかの欄の順と中身は、そのまま
     expect(readFileSync(join(d, "package.json"), "utf8")).toBe(`{
@@ -285,7 +419,11 @@ describe("init: Vite に似た形（init.md の 3 節）", () => {
     "devDependencies": {
         "@vitejs/plugin-vue": "^6.0.0",
         "typescript": "^5.9.0",
-        "vite": "^8.0.0"
+        "vite": "^8.0.0",
+        "vitest": "^5.1.0"
+    },
+    "scripts": {
+        "test": "vitest run"
     }
 }
 `)
@@ -296,12 +434,13 @@ describe("init: Vite に似た形（init.md の 3 節）", () => {
     expect(claude).toContain("`yarn robustive scaffold`")
   })
 
-  it("依存がもうあれば、版を触らない（dependencies にも devDependencies にもあれば、package.json を書かない）", () => {
+  it("依存がもうあれば、版を触らない（dependencies にも devDependencies にもあり、scripts.test があれば、package.json を書かない）", () => {
     const d = freshDir()
     const pkg = `{
   "name": "app",
+  "scripts": { "test": "jest" },
   "dependencies": { "@robustive/robustive-ts": "1.4.0" },
-  "devDependencies": { "typescript": "~5.8.0" }
+  "devDependencies": { "typescript": "~5.8.0", "vitest": "^3.0.0" }
 }
 `
     write(join(d, "package.json"), pkg)
@@ -313,18 +452,70 @@ describe("init: Vite に似た形（init.md の 3 節）", () => {
   })
 
   it("typescript が dependencies にあれば、devDependencies に足さない", () => {
-    const r = addDependencies('{"dependencies":{"typescript":"^5.0.0"}}')
+    const r = addDependencies('{"dependencies":{"typescript":"^5.0.0"},"scripts":{"test":"x"}}')
     expect(r).toEqual({
       kind: "ok",
       text: `{
   "dependencies": {
     "@robustive/robustive-ts": "^1.5.0",
     "typescript": "^5.0.0"
+  },
+  "scripts": {
+    "test": "x"
+  },
+  "devDependencies": {
+    "vitest": "^5.1.0"
   }
 }
 `,
-      added: [{ name: "@robustive/robustive-ts", range: "^1.5.0" }]
+      added: [
+        { name: "@robustive/robustive-ts", range: "^1.5.0" },
+        { name: "vitest", range: "^5.1.0" }
+      ],
+      testScript: false
     })
+  })
+
+  it("scripts.test: 無ければ足す（鍵を名前の順に）。npm init の置き物なら、その場で置き換える。ほかの中身は触らない", () => {
+    const deps = `"dependencies":{"@robustive/robustive-ts":"1"},"devDependencies":{"typescript":"5","vitest":"5"}`
+    const none = addDependencies(`{${deps}}`)
+    expect(none.kind === "ok" && none.testScript).toBe(true)
+    expect(none.kind === "ok" ? none.added : null).toEqual([])
+    expect(none.kind === "ok" ? JSON.parse(none.text ?? "{}").scripts : null).toEqual({
+      test: "vitest run"
+    })
+    const other = addDependencies(`{"scripts":{"z":"1","build":"tsc"},${deps}}`)
+    expect(
+      other.kind === "ok" ? Object.entries(JSON.parse(other.text ?? "{}").scripts) : null
+    ).toEqual([
+      ["build", "tsc"],
+      ["test", "vitest run"],
+      ["z", "1"]
+    ])
+    const placeholder = addDependencies(
+      `{"scripts":{"z":"1","test":${JSON.stringify(NPM_TEST_PLACEHOLDER)},"a":"2"},${deps}}`
+    )
+    expect(
+      placeholder.kind === "ok"
+        ? Object.entries(JSON.parse(placeholder.text ?? "{}").scripts)
+        : null
+    ).toEqual([
+      ["z", "1"],
+      ["test", "vitest run"],
+      ["a", "2"]
+    ])
+    expect(addDependencies(`{"scripts":{"test":"jest"},${deps}}`)).toEqual({
+      kind: "ok",
+      text: null,
+      added: [],
+      testScript: false
+    })
+    expect(addDependencies(`{"scripts":[],${deps}}`)).toEqual({
+      kind: "error",
+      message: "package.json: scripts is not an object"
+    })
+    // 言う文: scripts だけを変えたときは、それだけ
+    expect(addedNote([], true)).toBe('set scripts.test to "vitest run"')
   })
 })
 
@@ -373,6 +564,7 @@ export default defineConfig({
   project: "tsconfig.json",
   out: "diagrams",
   architecture: "client-server",
+  subjects: { actors: { nobody: "ゲスト", authenticatedUser: "ユーザ" } },
   code: { backend: "java", java: { basePackage: "com.example.app" } },
   rules: {
     paths: {
@@ -415,6 +607,9 @@ describe("init: 使い方の誤り（init.md の 1 節）", () => {
     [["--backend"], "--backend has no value"],
     [["--backend", "--example"], "--backend has no value"],
     [["--backend", "go"], "--backend must be typescript or java: go"],
+    [["--lang", "fr"], "--lang must be ja or en: fr"],
+    [["--lang"], "--lang has no value"],
+    [["--lang", "en", "--lang=ja"], "--lang given twice"],
     [["--backend=java", "--backend=java"], "--backend given twice"],
     [["--base-package", "com.1x"], "--base-package com.1x: not a Java package name"],
     [
@@ -443,36 +638,51 @@ describe("init: 使い方の誤り（init.md の 1 節）", () => {
   it("--help の使い方の文に init がある", () => {
     const r = runIn(freshDir(), ["--help"])
     expect(r.stdout).toContain(
-      "robustive init [--backend typescript|java] [--base-package <Java package>] [--example|--no-example]"
+      "robustive init [--lang ja|en] [--backend typescript|java] [--base-package <Java package>]\n                   [--example|--no-example]"
     )
     expect(runIn(freshDir(), ["init", "--help"]).stdout).toBe(r.stdout)
   })
 })
 
 describe("init: 訊く所（init.md の 2 節）", () => {
-  it("端末なら、バックエンドと見本を訊く。空の答えは既定（TypeScript、置かない）", () => {
+  it("端末なら、言語、バックエンド、見本を訊く（言語が初め）。空の答えは既定（日本語、TypeScript、置かない）", () => {
     const d = freshDir()
     write(join(d, "package.json"), NPM_PACKAGE)
-    const a = asker(["", ""])
+    const a = asker(["", "", ""])
     const r = runIn(d, ["init"], { ask: a.ask })
     expect(r.code).toBe(0)
-    expect(a.asked).toEqual([INIT_QUESTIONS.backend, INIT_QUESTIONS.example])
+    expect(a.asked).toEqual([
+      INIT_QUESTIONS.language,
+      INIT_QUESTIONS.backend,
+      INIT_QUESTIONS.example
+    ])
     expect(INIT_QUESTIONS).toEqual({
+      language: "Language? [ja/en] (ja) ",
       backend: "Backend language? [typescript/java] (typescript) ",
       basePackage: "Java base package? (e.g. com.example.app) ",
       example: "Add an example use case? [y/N] "
     })
     expect(readFileSync(join(d, "robustive.config.ts"), "utf8")).not.toContain("java")
+    expect(readFileSync(join(d, "robustive.config.ts"), "utf8")).not.toContain("language")
+  })
+
+  it("言語に EN と答えれば、英語（大文字と小文字を区別しない）", () => {
+    const d = freshDir()
+    write(join(d, "package.json"), NPM_PACKAGE)
+    const a = asker(["EN", "", ""])
+    expect(runIn(d, ["init"], { ask: a.ask }).code).toBe(0)
+    expect(readFileSync(join(d, "robustive.config.ts"), "utf8")).toContain('language: "en"')
   })
 
   it("java と答えれば、パッケージの根を訊く", () => {
     const d = freshDir()
     write(join(d, "package.json"), NPM_PACKAGE)
-    const a = asker(["Java", "com.example.shop", "y"])
+    const a = asker(["ja", "Java", "com.example.shop", "y"])
     const r = runIn(d, ["init"], { ask: a.ask })
     expect(r.stderr).toBe("")
     expect(r.code).toBe(0)
     expect(a.asked).toEqual([
+      INIT_QUESTIONS.language,
       INIT_QUESTIONS.backend,
       INIT_QUESTIONS.basePackage,
       INIT_QUESTIONS.example
@@ -485,10 +695,12 @@ describe("init: 訊く所（init.md の 2 節）", () => {
   it("読めない答えは、もう 1 度だけ訊く。2 度めも読めなければ、既定", () => {
     const d = freshDir()
     write(join(d, "package.json"), NPM_PACKAGE)
-    const a = asker(["kotlin", "go", "maybe", "perhaps"])
+    const a = asker(["fr", "de", "kotlin", "go", "maybe", "perhaps"])
     const r = runIn(d, ["init"], { ask: a.ask })
     expect(r.code).toBe(0)
     expect(a.asked).toEqual([
+      INIT_QUESTIONS.language,
+      INIT_QUESTIONS.language,
       INIT_QUESTIONS.backend,
       INIT_QUESTIONS.backend,
       INIT_QUESTIONS.example,
@@ -500,19 +712,20 @@ describe("init: 訊く所（init.md の 2 節）", () => {
   it("読めない答えのあと、2 度めに読めれば、それを使う", () => {
     const d = freshDir()
     write(join(d, "package.json"), NPM_PACKAGE)
-    const a = asker(["kotlin", "java", "com.example", "n"])
+    const a = asker(["", "kotlin", "java", "com.example", "n"])
     expect(runIn(d, ["init"], { ask: a.ask }).code).toBe(0)
-    expect(a.asked).toHaveLength(4)
+    expect(a.asked).toHaveLength(5)
     expect(readFileSync(join(d, "robustive.config.ts"), "utf8")).toContain("java")
   })
 
   it("パッケージの根が 2 度とも読めなければ、使い方の誤り（2）。何も書かない", () => {
     const d = freshDir()
     write(join(d, "package.json"), NPM_PACKAGE)
-    const a = asker(["java", "", "com.class"])
+    const a = asker(["", "java", "", "com.class"])
     const r = runIn(d, ["init"], { ask: a.ask })
     expect(r.code).toBe(2)
     expect(a.asked).toEqual([
+      INIT_QUESTIONS.language,
       INIT_QUESTIONS.backend,
       INIT_QUESTIONS.basePackage,
       INIT_QUESTIONS.basePackage
@@ -523,13 +736,14 @@ describe("init: 訊く所（init.md の 2 節）", () => {
     expect(readdirSync(d)).toEqual(["package.json"])
   })
 
-  it("引数で渡したものは、訊かない。設定のファイルがもうあれば、バックエンドを訊かない", () => {
+  it("引数で渡したものは、訊かない。設定のファイルがもうあれば、言語とバックエンドを訊かない", () => {
     const d = freshDir()
     write(join(d, "package.json"), NPM_PACKAGE)
     const a = asker([])
-    expect(runIn(d, ["init", "--backend", "typescript", "--no-example"], { ask: a.ask }).code).toBe(
-      0
-    )
+    expect(
+      runIn(d, ["init", "--lang", "ja", "--backend", "typescript", "--no-example"], { ask: a.ask })
+        .code
+    ).toBe(0)
     expect(a.asked).toEqual([])
     const b = asker([""])
     expect(runIn(d, ["init"], { ask: b.ask }).code).toBe(0)

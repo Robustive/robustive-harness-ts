@@ -1,4 +1,5 @@
 import { sceneSources, startersOf } from "./diagram.js"
+import { importSpecifier, type ScaffoldImports } from "./importPath.js"
 import { NO_FACTS, type Course, type SceneDef, type UsecaseDef } from "./model.js"
 
 /**
@@ -10,6 +11,8 @@ import { NO_FACTS, type Course, type SceneDef, type UsecaseDef } from "./model.j
 export interface BehaviorSpecTarget {
   readonly domain: string
   readonly usecase: UsecaseDef
+  /** 読み込みの道の材料（SPEC 8.6 節。設定の `code.imports`）。無ければ、別名（`@domain/usecases`）のまま */
+  readonly imports?: ScaffoldImports
 }
 
 /** 道筋の 1 つの要素（コースとシーンの名前） */
@@ -130,13 +133,16 @@ export function scenarioLines(
  */
 export function behaviorSpecText(target: BehaviorSpecTarget, support: string): string {
   const { domain, usecase } = target
+  const usecases = JSON.stringify(
+    importSpecifier("@domain/usecases", "behaviorSpec", target.imports)
+  )
   const describeName = member(`${member("R", domain)}.keys`, usecase.name)
   const basics = usecase.scenes.filter((s) => s.course === "basics")
   const first = basics[0]
   if (first === undefined) {
     return [
       `import { describe, it } from "vitest"`,
-      `import { R } from "@domain/usecases"`,
+      `import { R } from ${usecases}`,
       ``,
       `describe(${describeName}, () => {`,
       `  describe("Basics", () => {`,
@@ -172,7 +178,7 @@ export function behaviorSpecText(target: BehaviorSpecTarget, support: string): s
         ]
   return [
     `import { describe, expect, it } from "vitest"`,
-    `import { R } from "@domain/usecases"`,
+    `import { R } from ${usecases}`,
     `import { todo, useScenarioRunner } from ${JSON.stringify(support)}`,
     ``,
     `describe(${describeName}, () => {`,

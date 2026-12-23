@@ -7,5 +7,7 @@ export default defineConfig({
   project: "tsconfig.json",
   out: "diagrams",
   // The scenes say backend… / frontend…, so the product is client-server
-  architecture: "client-server"
+  architecture: "client-server",
+  // Scaffolds import other files with the aliases (@domain/…, @shared/…); the default is relative paths
+  code: { imports: "alias" }
 })

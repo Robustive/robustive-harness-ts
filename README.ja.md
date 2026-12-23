@@ -256,6 +256,7 @@ export default defineConfig({
 
 | 欄 | 中身 | 当たる引数 |
 | --- | --- | --- |
+| `language` | `"ja"`（既定）か `"en"`。`init` が書く。`init` が書くアクターの名前と、`CLAUDE.md` の robustive の節の言語 | （引数は無い） |
 | `usecases` | 定義のある所（必須）。フォルダか、ファイルの並び | Scenes のファイル |
 | `out` | 図を出すフォルダ（必須） | `--out`（ドメインがあれば `--root`） |
 | `source` | behavior、choreography、画面のコードのフォルダかファイル（文字の並び） | `--source` |
@@ -265,7 +266,7 @@ export default defineConfig({
 | `rules` | 規約の写し先と、`paths:` の指定（[rules sync、rules check](#rules-syncrules-check-規約の文をプロダクトに写す)） | （引数は無い） |
 | `architecture` | プロダクトの作り（[シーンの名前の書き方](#シーンの名前の書き方)）。`"client-server"` か `"standalone"`。省ける（`"standalone"`）。システムのシーンの主語の書き方を決める。`code.backend` が `"java"` なら、`"client-server"` と書く | （引数は無い） |
 | `subjects` | 主語の一覧に足すもの（[シーンの名前の書き方](#シーンの名前の書き方)）。`{ actors, frontend, backend, system }`（どれも、文字の並び。省ける）。`actors` は、`static authorizations` の鍵 → 名前の表（`{ member: "会員" }`。[だれが始められるか](#だれが始められるかstatic-authorizations)）でも書ける | （引数は無い） |
-| `code` | 雛形の置き場と、バックエンドの言語（[scaffold](#scaffold-コードの雛形を作る)、[バックエンドが Java](#scaffoldバックエンドが-java)）。`{ backend, behaviors, backendChoreographies, frontendChoreographies, tests, definitions, java }`（どれも省ける。省けば既定の道。バックエンドは TypeScript） | （引数は無い） |
+| `code` | 雛形の置き場と、バックエンドの言語（[scaffold](#scaffold-コードの雛形を作る)、[バックエンドが Java](#scaffoldバックエンドが-java)）。`{ backend, behaviors, backendChoreographies, frontendChoreographies, tests, definitions, java, imports }`（どれも省ける。省けば既定の道。バックエンドは TypeScript）。`imports` は、雛形がほかのファイルを読み込む書き方: `"relative"`（既定）か `"alias"`（下） | （引数は無い） |
 | `environments` | 画面のまとまり（Web、スマホなど）ごとの、図の読み方。省ける（[下](#environment-画面のまとまりごとに図を作る)） | `--env`（1 つだけを流す） |
 
 - 道は、設定のファイルのあるフォルダから見たものです。
@@ -273,6 +274,7 @@ export default defineConfig({
 - 入口の例外: `entries` に渡したファイルの中では、処理の外でシーンを作ってよい（`R.<domain>.<usecase>.<コース>.<シーン>(…)` を、その入口から入るシーンとして読みます）。理由を、コメントで書いておけます。
 - 設定のファイルがあるとき、Scenes のファイルを渡すと、そのユースケースだけを流します。一緒に渡せる引数は、`visualize` が Scenes のファイルと `--config`、`update` がそれに `--relayout` と `--accept-regressed`、`check` が Scenes のファイル、`--config`、`--strict` です。`environments` があれば、`--env <名前>` も渡せます。ほかの引数を渡すと、引数の誤り（2）です。
 - 知らない欄、型の違う値、必須の欄の不足、読めない設定のファイルも、引数の誤り（2）です。どの欄かを言います。`subjects` で、同じ主語を 2 つの種類に書いたとき（既定の一覧を含めて）と、`subjects.actors` の表の、識別子の形でない鍵、空の名前、2 つの鍵に書いた同じ名前も、同じです。`architecture` に、ほかの値を書いたときと、`code.backend` が `"java"` なのに `architecture: "client-server"` が無いときも、同じです。
+- `code.imports`: `"relative"`（既定）なら、雛形は、ほかのファイルを、置いた場所からの相対の道（`../../../../domain/usecases`）で読み込みます。別名が要らないので、`tsconfig.json`、vitest、Vite の設定に、何も足さなくてよい。定義のファイルは `usecases` から、behavior は `code.behaviors` から道を数えます。ほかの読み込む先は、決まった既定の置き場です（`@domain/*` → `src/domain/*`、`@shared/*` → `src/implementation/shared/*`、`@frontend-shared/*` → `src/implementation/frontend-shared/*`）。`"alias"` なら、前と同じに、prototype-boilerplate の作りの別名（`@domain/usecases`、`@shared/scenarioDelegate` など）で書きます。ほかの値は、引数の誤り（2）です。`language` の、`"ja"` と `"en"` のほかの値も、同じです。
 - 設定のファイルからの import は、`@robustive/robustive-harness-ts` からのものだけにしてください。
 - 同じ意味の引数で流したときと、図も目次も、1 バイトも違いません。
 

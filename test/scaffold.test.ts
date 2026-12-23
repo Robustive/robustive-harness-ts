@@ -242,16 +242,14 @@ export class LendScenario extends Scenario<LendScenes, ResponseDirective> {
     // 権限で断られたときの行き先（書くときは、注釈を外し、返りの型に、Scenario の宣言の型を渡す）:
     // unauthorized: {
     //   basics: {
-    //     [B.ユーザは借りる]: (actor: Actor) =>
-    //       scenario.just(scenario.goals.システムは貸し出しを見せる({ … })),
-    //     [B.ユーザは返す]: (actor: Actor) =>
-    //       scenario.just(scenario.goals.システムは返却を見せる())
+    //     [B.ユーザは借りる]: () => scenario.goals.システムは貸し出しを見せる({ … }),
+    //     [B.ユーザは返す]: () => scenario.goals.システムは返却を見せる()
     //   },
     //   alternatives: {
-    //     [A.延滞の場合_システムは確かめる]: (actor: Actor) =>
+    //     [A.延滞の場合_システムは確かめる]: () =>
     //       // 行き先のゴール（どれか）:
-    //       scenario.just(scenario.goals.システムは貸し出しを見せる({ … }))
-    //       scenario.just(scenario.goals.延滞の場合_システムは断る())
+    //       scenario.goals.システムは貸し出しを見せる({ … })
+    //       scenario.goals.延滞の場合_システムは断る()
     //   }
     // }
   })
@@ -299,9 +297,7 @@ export type HiScenes = typeof HiScenes
       behaviorText(
         targetOf(withGoal.replace(`["ユーザは押す"]`, `["システムは確かめる"]`), "misc", "hi")
       )
-    ).toContain(
-      "    //     [B.システムは確かめる]: (actor: Actor) =>\n    //       scenario.just(scenario.goals.システムは出す())\n"
-    )
+    ).toContain("    //     [B.システムは確かめる]: () => scenario.goals.システムは出す()\n")
     // basics と alternatives にシーンが無い（空の物を返す形）なら、書かない
     const empty = `export const NoneScenes = {
   basics: {},
@@ -673,11 +669,35 @@ describe("robustive scaffold（SPEC 8.6 節）", () => {
     )
     // 色なしのときは、エスケープの文字が 1 つも無い
     expect(r.out()).not.toContain("\u001b")
-    // 雛形の文は、core の文と同じ
+    // 雛形の文は、core の文と同じ。読み込みは、既定（code.imports が "relative"）なので、behavior の置き場からの相対の道。
+    // 定義は、設定の usecases（uc）の実際の道から。ほかは、別名の根の既定の置き場（src/domain など）から
     const t = targetOf(scenesOf("Order"), "shop", "order")
     expect(
       readFileSync(join(d, "src/implementation/shared/behaviors/shop/order.behavior.ts"), "utf8")
-    ).toBe(behaviorText(t))
+    ).toBe(
+      behaviorText(t)
+        .replace('"@domain/actors"', '"../../../../domain/actors"')
+        .replace('"@domain/usecases"', '"../../../../domain/usecases"')
+        .replace('"@domain/usecases/shop/order"', '"../../../../../uc/shop/order"')
+        .replace('"@shared/scenarioDelegate"', '"../../scenarioDelegate"')
+    )
+  })
+
+  it('code.imports が "alias" なら、雛形の読み込みは、別名（前の形）のまま（core の文と 1 バイトも同じ）', () => {
+    const d = setup(`{ usecases: "uc", out: "docs", source: ["src"], code: { imports: "alias" } }`)
+    expect(run(["scaffold"], ioOf(d).io)).toBe(0)
+    const t = targetOf(scenesOf("Order"), "shop", "order")
+    const read = (p: string): string => readFileSync(join(d, "src/implementation", p), "utf8")
+    expect(read("shared/behaviors/shop/order.behavior.ts")).toBe(behaviorText(t))
+    expect(read("backend/choreographies/shop/order.choreography.ts")).toBe(
+      backendChoreographyText(t)
+    )
+    expect(read("frontend-shared/choreographies/shop/order.choreography.ts")).toBe(
+      frontendChoreographyText(t)
+    )
+    expect(read("test/behavior/shop/order.behavior.spec.ts")).toContain(
+      'import { R } from "@domain/usecases"\n'
+    )
   })
 
   it("色ありなら、ラベルの文字だけに色を付け、ファイルの道を OSC 8 のリンク（先は file:// の絶対の道）にする", () => {
@@ -949,8 +969,9 @@ export function createOrderBehavior() {
   })
 
   it("フロントが関わらないユースケース: フロントの choreography は behavior を返すだけ。フロントの試験の骨組みは作らない", () => {
+    // 雛形の全文を、別名の形で見る（code.imports が "alias"）
     const d = setup(
-      `{ usecases: "uc", out: "docs", source: ["src"], architecture: "client-server" }`
+      `{ usecases: "uc", out: "docs", source: ["src"], architecture: "client-server", code: { imports: "alias" } }`
     )
     const remind = write(
       join(d, "uc", "shop", "remind.ts"),

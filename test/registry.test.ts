@@ -345,12 +345,22 @@ describe("ゼロから作る", () => {
     )
     expect(read(join(d, AUTHORIZATION))).toBe(before)
     expect(typeErrors(d)).toEqual([])
-    // visualize、update、check の、定義が無いときの誤りは、変えない
-    for (const command of ["visualize", "update", "check"]) {
+    // visualize と update の、定義が無いときの誤り（2）は、変えない
+    for (const command of ["visualize", "update"]) {
       const c = ioOf()
       expect(run([command, "--config", join(d, "robustive.config.ts")], c.io), command).toBe(2)
       expect(c.err()).toContain("has no files with definitions")
     }
+    // check は、止めずに言い、定義が無くてもできる検査（ここでは、空の登録の表の古さ）を流して 0（config-file.md の 2 節）
+    const c = check(d)
+    expect(c.err).toBe("")
+    expect(c.out).toBe(`[INFO]: no use case definitions yet (${shown(d, "src/domain/usecases")})\n`)
+    expect(c.code).toBe(0)
+    // 空の表が古ければ（手で変えれば）、1
+    write(join(d, REQUIREMENTS), `${read(join(d, REQUIREMENTS))}// x\n`)
+    const stale = check(d)
+    expect(stale.code).toBe(1)
+    expect(stale.err).toContain("the registry table is out of date")
   })
 
   it("見本のユースケースを全部消すと、前にあった表は、空の表に作り直される", () => {
@@ -772,8 +782,11 @@ describe("バックエンドが Java（registration-tables.md の 6、8 節）",
     const files = parsed.fileNames.filter((f) => !f.endsWith("robustive.config.ts"))
     const errors = ts.getPreEmitDiagnostics(ts.createProgram(files, parsed.options))
     expect(errors.map((x) => ts.flattenDiagnosticMessageText(x.messageText, "\n"))).toEqual([])
-    // check は、定義が無いときの誤り（2）のまま
-    expect(check(d).code).toBe(2)
+    // check は、止めずに言い、中立の形と Java の層の比べ（定義が 0 のまま作り直したもの）を流して 0
+    const c = check(d)
+    expect(c.out).toContain("[INFO]: no use case definitions yet (")
+    expect(c.err).toBe("")
+    expect(c.code).toBe(0)
   })
 
   it("指示の型のファイルが、同じ名前の値と型を書き出しても、型は 1 つ", () => {

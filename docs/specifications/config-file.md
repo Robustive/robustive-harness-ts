@@ -1,6 +1,6 @@
 # 設定のファイルの読み方の細かい所
 
-最終更新: 2026-12-23（SPEC から、細かい所を受け取った）
+最終更新: 2026-12-24（欄 language と code.imports を足し、定義が 1 つも無いときの check を、止めない形にした）
 
 正は [SPEC](../SPEC.md) の 8.2 節（細かい所は、案）。ここは、その手順と場合分けの詳しい説明。食い違ったら SPEC が正。根拠は [decisions/021](../decisions/021-exception-entry-and-config-file.md)。見本は [examples/app/robustive.config.ts](../../examples/app/robustive.config.ts)。
 
@@ -8,6 +8,7 @@
 
 | 欄 | 中身 | 当たる引数 |
 | --- | --- | --- |
+| `language` | 言語（SPEC の 8.10 節）。`"ja"`（既定）か `"en"`。省ける。`init` が書き、`init` の書くアクターの名前と、`CLAUDE.md` の robustive の節（[init.md](init.md) の 8 節）の言語を決める。ほかの値は、使い方の誤り（2） | （引数は無い） |
 | `usecases` | 定義のある所。フォルダか、ファイルの並び（1 節） | Scenes のファイル、`--out`、`--root` |
 | `out` | 図を出すフォルダ（必須） | `--out`（ドメインがあれば `--root`） |
 | `source` | behavior、choreography、画面のコードのフォルダかファイル | `--source` |
@@ -17,7 +18,7 @@
 | `rules` | 規約の写し先と、`paths:` の指定（SPEC の 8.3 節。[rules.md](rules.md) の 2 節） | （引数は無い） |
 | `architecture` | プロダクトの作り（SPEC の 4.10 節）。`"client-server"` か `"standalone"`。省ける（`"standalone"`）。システムのシーンの主語の書き方を決める。`code.backend` が `"java"` なら、`"client-server"` と書く（違えば、使い方の誤り 2） | （引数は無い） |
 | `subjects` | 主語の一覧に足すもの（SPEC の 4.10 節）。`{ actors, frontend, backend, system }`（どれも、文字の並び。省ける。`actors` は、アクターの鍵 → 名前の表でも書ける。4.12.1 節。下の subjects の節） | （引数は無い） |
-| `code` | 雛形の置き場と、バックエンドの言語（SPEC の 8.6 節、8.7 節。5 節）。省ける（既定の道を使う。バックエンドは TypeScript） | （引数は無い） |
+| `code` | 雛形の置き場と、バックエンドの言語と、雛形の読み込みの書き方（SPEC の 8.6 節、8.7 節。5 節）。省ける（既定の道を使う。バックエンドは TypeScript。読み込みは相対の道） | （引数は無い） |
 | `environments` | 画面のまとまり（Web、スマホなど）ごとの、図の読み方（下の environment の節）。省ける | `--env`（1 つだけを流す） |
 
 - `robustive visualize`、`robustive check` を、引数なしで流せる（プロダクトの `package.json` は、`"gen:diagram": "robustive visualize"`、`"check": "robustive check"` と書くだけ）。
@@ -60,7 +61,8 @@ code: {
   behaviors: "src/implementation/shared/behaviors", // behavior（<d>/<u>.behavior.ts）
   backendChoreographies: "src/implementation/backend/choreographies", // バックエンドの choreography（<d>/<u>.choreography.ts）
   frontendChoreographies: "src/implementation/frontend-shared/choreographies", // フロントの choreography
-  tests: { backend: "src/implementation/test/backend", frontend: "src/implementation/test/frontend-shared" } // か "beside"
+  tests: { backend: "src/implementation/test/backend", frontend: "src/implementation/test/frontend-shared" }, // か "beside"
+  imports: "relative" // か "alias"（雛形の読み込みの書き方。5.2）
 }
 ```
 
@@ -101,9 +103,17 @@ code: {
 - `scaffold` と `check` が使う。`visualize` と `update` は、使わない（確かめるだけ）。
 - Java の側は、`code.behaviors`（入口の型を読む behavior の置き場）も使う。`code.backendChoreographies` と `code.tests.backend` は、使わない（作らない）。
 
+### 5.2 雛形の読み込みの書き方（`code.imports`。SPEC の 8.6 節）
+
+- `"relative"`（既定）: 雛形（behavior、2 つの choreography、振る舞いの試験の骨組み、バックエンドが Java のときのフロントの試験の骨組み）は、ほかのファイルを、出すファイルの置き場からの相対の道で読み込む（細かい所は [scaffold-typescript.md](scaffold-typescript.md) の 0.1 節）。
+- `"alias"`: prototype-boilerplate の別名（`@domain/…`、`@shared/…`、`@frontend-shared/…`）で読み込む（前の形。1 バイトも同じ）。
+- ほかの値は、使い方の誤り（2）。`scaffold` だけが使う（ほかの命令は、確かめるだけ）。
+- 別名ごとの根（`@domain` → `src/domain` など）は、今は固定の既定（設定の欄は、作らない）。
+
 ## 6. 作りで決めた細かい所（案）
 
-- `usecases` のフォルダの直下に、定義のあるファイルと、ドメインのフォルダの、両方があれば、誤り（2）（直下の図の目次と、全体の目次が、同じファイルになるため）。定義のあるファイルが 1 つも無ければ、誤り（2）。
+- `usecases` のフォルダの直下に、定義のあるファイルと、ドメインのフォルダの、両方があれば、誤り（2）（直下の図の目次と、全体の目次が、同じファイルになるため）。
+- **定義のあるファイルが 1 つも無いとき**（`usecases` がフォルダで、その下に定義が無い。`init` の直後など）: `visualize` と `update` は、誤り（2）。`scaffold` は、空の登録の表を作って 0（[registration-tables.md](registration-tables.md) の 1 節）。`check` は、止めずに、標準出力に `[INFO]: no use case definitions yet (<usecases の道>)` と言い、図の比べを流さずに、定義が無くてもできる検査（規約の写し、`CLAUDE.md` の節、登録の表、バックエンドが Java なら中立の形と Java の層）を流して、その結果の符号で終える（何も悪くなければ 0。[check.md](check.md) の 4 節）。図を読まないので、画面の一覧（`Views`）が無い、という警告も出ない。Scenes のファイルを渡したら、使い方の誤り（2。`usecases` に無いファイル）。
 - `index.ts` も、定義があれば、読む（名前では、飛ばさない。Inspector の `profile/index.ts` には、`ProfileScenes` の定義があり、今のスクリプトは、名前で飛ばしている）。
 - `source` と、`entries` の `files` は、文字の並びだけ（文字 1 つは、型の違い）。
 - 設定のファイルが読めない（`--config` のファイルが無い、構文の誤り、実行中の例外、`export default` が無い、ほかの import）のも、使い方の誤り（2）。

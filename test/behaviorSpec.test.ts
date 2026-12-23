@@ -1124,8 +1124,11 @@ export function createHelloBehavior() {
     const first = scaffold(d)
     expect(first.err).toBe("")
     expect(first.code).toBe(0)
-    // 骨組みの置き場から見た支えの道も、全文の見本と同じ（../../support/scenario）
-    expect(readFileSync(join(d, HELLO_SPEC), "utf8")).toBe(HELLO_NEXT_SPEC)
+    // 骨組みの置き場から見た支えの道も、全文の見本と同じ（../../support/scenario）。R は、既定（code.imports が
+    // "relative"）なので、骨組みの置き場からの相対の道
+    expect(readFileSync(join(d, HELLO_SPEC), "utf8")).toBe(
+      HELLO_NEXT_SPEC.replace('from "@domain/usecases"', 'from "../../../../domain/usecases"')
+    )
     expect(typeErrors(d)).toEqual([])
     const again = scaffold(d)
     expect(again.code).toBe(0)

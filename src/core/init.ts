@@ -18,11 +18,26 @@ export const ROBUSTIVE_TS_RANGE = "^1.5.0"
 /** 足す TypeScript の版の範囲（init.md の 3 節） */
 export const TYPESCRIPT_RANGE = "^5.9.0"
 
+/**
+ * 足す vitest の版の範囲（init.md の 3 節。ここ 1 か所だけで持つ）。道具の作る振る舞いの試験を、このリポジトリは vitest 5.1
+ * で流しているので、それに合わせる
+ */
+export const VITEST_RANGE = "^5.1.0"
+
+/** `npm init` が置く `scripts.test`（これなら、置き換える） */
+export const NPM_TEST_PLACEHOLDER = 'echo "Error: no test specified" && exit 1'
+
+/** init が置く `scripts.test` */
+export const TEST_SCRIPT = "vitest run"
+
 /** init が作るユースケースの定義のフォルダ（init.md の 5 節、6 節） */
 export const INIT_USECASES = "src/domain/usecases"
 
 /** バックエンドの言語 */
 export type InitBackend = "typescript" | "java"
+
+/** 言語（SPEC 8.10 節。設定の language） */
+export type InitLanguage = "ja" | "en"
 
 /** 足した依存（名前と版の範囲） */
 export interface AddedDependency {
@@ -36,6 +51,8 @@ export type PackageJsonEdit =
       readonly kind: "ok"
       readonly text: string | null
       readonly added: readonly AddedDependency[]
+      /** `scripts.test` を `vitest run` にしたか */
+      readonly testScript: boolean
     }
   | { readonly kind: "error"; readonly message: string }
 
@@ -51,7 +68,8 @@ function indentOf(text: string): string {
 /**
  * package.json に、要る依存を足す（init.md の 3 節の 1）。`dependencies` にも `devDependencies` にも無いときだけ足す。
  * もうあれば、版を含めて触らない。足したら、足した欄の鍵を名前の順に並べ直し、ファイル全体を、元の字下げと、終わりの改行 1 つで
- * 書く（text）。足すものが無ければ text は null（書かない）
+ * 書く（text）。`scripts.test` が無いか、`npm init` の置き物なら、`vitest run` にする（置き物は、その場で置き換え、無ければ
+ * 足して、鍵を名前の順に並べ直す。`scripts` が無ければ作る）。足すものが無ければ text は null（書かない）
  */
 export function addDependencies(text: string): PackageJsonEdit {
   let json: unknown
@@ -61,16 +79,35 @@ export function addDependencies(text: string): PackageJsonEdit {
     return { kind: "error", message: "package.json is not valid JSON" }
   }
   if (!isObject(json)) return { kind: "error", message: "package.json is not a JSON object" }
-  for (const field of ["dependencies", "devDependencies"] as const) {
+  for (const field of ["dependencies", "devDependencies", "scripts"] as const) {
     if (json[field] !== undefined && !isObject(json[field])) {
       return { kind: "error", message: `package.json: ${field} is not an object` }
     }
+  }
+  // scripts.test（依存より先に見る。scripts を作るときは、依存の欄より前に置く）
+  let testScript = false
+  const scripts = json.scripts
+  if (!isObject(scripts)) {
+    json.scripts = { test: TEST_SCRIPT }
+    testScript = true
+  } else if (!("test" in scripts)) {
+    const next: Record<string, unknown> = { ...scripts, test: TEST_SCRIPT }
+    json.scripts = Object.fromEntries(
+      Object.keys(next)
+        .sort(compareStrings)
+        .map((k) => [k, next[k]])
+    )
+    testScript = true
+  } else if (scripts.test === NPM_TEST_PLACEHOLDER) {
+    scripts.test = TEST_SCRIPT
+    testScript = true
   }
   const has = (name: string): boolean =>
     [json.dependencies, json.devDependencies].some((d) => isObject(d) && name in d)
   const wanted: readonly (AddedDependency & { field: "dependencies" | "devDependencies" })[] = [
     { field: "dependencies", name: ROBUSTIVE_TS_PACKAGE, range: ROBUSTIVE_TS_RANGE },
-    { field: "devDependencies", name: "typescript", range: TYPESCRIPT_RANGE }
+    { field: "devDependencies", name: "typescript", range: TYPESCRIPT_RANGE },
+    { field: "devDependencies", name: "vitest", range: VITEST_RANGE }
   ]
   const added: AddedDependency[] = []
   for (const w of wanted) {
@@ -87,8 +124,13 @@ export function addDependencies(text: string): PackageJsonEdit {
     )
     added.push({ name: w.name, range: w.range })
   }
-  if (added.length === 0) return { kind: "ok", text: null, added }
-  return { kind: "ok", text: `${JSON.stringify(json, null, indentOf(text))}\n`, added }
+  if (added.length === 0 && !testScript) return { kind: "ok", text: null, added, testScript }
+  return {
+    kind: "ok",
+    text: `${JSON.stringify(json, null, indentOf(text))}\n`,
+    added,
+    testScript
+  }
 }
 
 /** init が作る tsconfig.json（init.md の 4 節） */
@@ -106,21 +148,39 @@ export const INIT_TSCONFIG = `{
 }
 `
 
-/** init が作る robustive.config.ts（init.md の 5 節）。Java なら、architecture、code、rules.paths.java を足す */
-export function initConfigText(backend: InitBackend, basePackage: string | null): string {
+/** アクターの図の名前（init.md の 5 節。言語ごと） */
+export const INIT_ACTOR_NAMES: Readonly<
+  Record<InitLanguage, { readonly nobody: string; readonly authenticatedUser: string }>
+> = {
+  ja: { nobody: "ゲスト", authenticatedUser: "ユーザ" },
+  en: { nobody: "Guest", authenticatedUser: "User" }
+}
+
+/**
+ * init が作る robustive.config.ts（init.md の 5 節）。architecture と subjects は、いつも書く。言語が en なら
+ * `language: "en"` を頭に足し、アクターの名前を英語にする。Java なら、code と rules.paths.java を足す
+ */
+export function initConfigText(
+  backend: InitBackend,
+  basePackage: string | null,
+  language: InitLanguage = "ja"
+): string {
+  const names = INIT_ACTOR_NAMES[language]
   const lines = [
     `import { defineConfig } from "@robustive/robustive-harness-ts"`,
     "",
     "export default defineConfig({",
+    ...(language === "en" ? [`  language: "en",`] : []),
     `  usecases: "${INIT_USECASES}",`,
     `  source: ["src"],`,
     `  project: "tsconfig.json",`,
-    `  out: "diagrams",`
+    `  out: "diagrams",`,
+    `  architecture: "client-server",`,
+    `  subjects: { actors: { nobody: ${JSON.stringify(names.nobody)}, authenticatedUser: ${JSON.stringify(names.authenticatedUser)} } },`
   ]
   const tsPaths = `typescript: ["src/**/*.ts", "src/**/*.tsx", "src/**/*.vue"]`
   if (backend === "java") {
     lines.push(
-      `  architecture: "client-server",`,
       `  code: { backend: "java", java: { basePackage: ${JSON.stringify(basePackage ?? "")} } },`,
       `  rules: {`,
       `    paths: {`,
@@ -192,6 +252,8 @@ export interface ClaudeSectionJava {
 
 /** CLAUDE.md の節の材料（設定から作る。道は、CLAUDE.md のあるフォルダ（設定のファイルのあるフォルダ）から見たもの） */
 export interface ClaudeSectionInput {
+  /** 言語（設定の language。無ければ ja） */
+  readonly language?: InitLanguage
   /** 道具の命令を流す形（toolCommandOf） */
   readonly command: string
   /** ユースケースの定義（設定の usecases。フォルダなら 1 つ、ファイルの並びなら、その全部） */
@@ -212,72 +274,177 @@ export interface ClaudeSectionInput {
 
 const code = (s: string): string => `\`${s}\``
 
+/** CLAUDE.md の節の文（言語ごと。中身の項目は、どちらも同じ） */
+interface ClaudeWords {
+  readonly generated: (init: string, sync: string) => string
+  readonly heading: string
+  readonly intro: (check: string) => string
+  readonly commands: string
+  readonly whenWhat: string
+  readonly scaffold: string
+  readonly check: string
+  readonly visualize: string
+  readonly update: string
+  readonly rulesSync: string
+  readonly untouchable: string
+  readonly diagrams: (files: string, move: string) => string
+  readonly rulesCopies: (list: string) => string
+  readonly skill: (dir: string) => string
+  readonly java: (generated: string, contract: string) => string
+  readonly thisSection: string
+  readonly layout: string
+  readonly whatWhere: string
+  readonly usecases: string
+  readonly behavior: string
+  readonly frontend: string
+  readonly backend: string
+  readonly javaMain: string
+  readonly diagramsFolder: string
+  readonly howTo: string
+  readonly skillGuide: (dir: string) => string
+  readonly rulesGuide: (list: string) => string
+  readonly separator: string
+}
+
+const CLAUDE_WORDS: Readonly<Record<InitLanguage, ClaudeWords>> = {
+  ja: {
+    generated: (init, sync) =>
+      `<!-- この節は、${init} と ${sync} が作る（生成物）。手で直さない。印の外は、自由に書いてよい -->`,
+    heading: "## robustive 駆動開発",
+    intro: (check) =>
+      "このプロダクトは、robustive 駆動開発で作る。ユースケースの定義（Robustive-ts の Scenes）が正。定義から、コードの雛形とロバストネス図を作り、" +
+      `${check} で、定義とコードが合っているかを確かめる。`,
+    commands: "### 流す命令",
+    whenWhat: "| いつ | 命令 |",
+    scaffold: "定義を足した・変えたとき",
+    check: "書き終えたとき",
+    visualize: "図の無いユースケースの図を作るとき",
+    update: "図を作り直すとき",
+    rulesSync: "robustive-harness-ts を上げたとき",
+    untouchable: "### 触らないファイル（道具が作る）",
+    diagrams: (files, move) => `図のファイル（${files}）の中身。位置は、${move} などで直す`,
+    rulesCopies: (list) => `規約の写し（${list}）`,
+    skill: (dir) => `スキル（${dir}）`,
+    java: (generated, contract) =>
+      `Java の生成物のフォルダ（${generated}）と、中立の形（${contract}）`,
+    thisSection: "この節（印の間）",
+    layout: "### フォルダの形",
+    whatWhere: "| 置くもの | 置き場 |",
+    usecases: "ユースケースの定義",
+    behavior: "behavior",
+    frontend: "フロントの choreography",
+    backend: "バックエンドの choreography",
+    javaMain: "バックエンドの振る舞い（Java。手で書く）",
+    diagramsFolder: "図",
+    howTo: "### 書き方と手順",
+    skillGuide: (dir) =>
+      `作業の手順（何を、どの順で行い、何を確かめるか）は、スキル（${dir}）にある。作業を始めるときに呼ぶ。`,
+    rulesGuide: (list) =>
+      `書き方の決まりは、規約の写し（${list}）にある。合うファイルを触るときに読まれる。`,
+    separator: "、"
+  },
+  en: {
+    generated: (init, sync) =>
+      `<!-- This section is generated by ${init} and ${sync}. Do not edit it by hand. Outside the markers, write freely -->`,
+    heading: "## Robustive-driven development",
+    intro: (check) =>
+      "This product is built with robustive-driven development. The use case definitions (Robustive-ts Scenes) are the source of truth. Code skeletons and robustness diagrams are generated from the definitions, and " +
+      `${check} confirms that the definitions and the code agree.`,
+    commands: "### Commands to run",
+    whenWhat: "| When | Command |",
+    scaffold: "After adding or changing a definition",
+    check: "When you have finished writing",
+    visualize: "To create diagrams for use cases that have none",
+    update: "To regenerate diagrams",
+    rulesSync: "After upgrading robustive-harness-ts",
+    untouchable: "### Files not to edit (the tool writes them)",
+    diagrams: (files, move) =>
+      `The contents of the diagram files (${files}). Fix positions with ${move} and the like`,
+    rulesCopies: (list) => `The rules copies (${list})`,
+    skill: (dir) => `The skill (${dir})`,
+    java: (generated, contract) =>
+      `The Java generated folders (${generated}) and the neutral contract (${contract})`,
+    thisSection: "This section (between the markers)",
+    layout: "### Folder layout",
+    whatWhere: "| What | Where |",
+    usecases: "Use case definitions",
+    behavior: "behavior",
+    frontend: "Frontend choreography",
+    backend: "Backend choreography",
+    javaMain: "Backend behavior (Java, written by hand)",
+    diagramsFolder: "Diagrams",
+    howTo: "### How to write, and the procedures",
+    skillGuide: (dir) =>
+      `The procedures for the work (what to do, in which order, and what to confirm) are in the skill (${dir}). Invoke it when you start working.`,
+    rulesGuide: (list) =>
+      `The writing rules are in the rules copies (${list}). They are read when you touch a matching file.`,
+    separator: ", "
+  }
+}
+
 /**
- * CLAUDE.md の節（印を含む。終わりの改行は含まない）。中身は、init.md の 8 節の項目に沿った、短い日本語。時刻は入れない
+ * CLAUDE.md の節（印を含む。終わりの改行は含まない）。中身は、init.md の 8 節の項目に沿った、短い文（設定の language で、
+ * 日本語か英語。項目は、どちらも同じ）。時刻は入れない
  */
 export function claudeSection(input: ClaudeSectionInput): string {
+  const w = CLAUDE_WORDS[input.language ?? "ja"]
   const run = (args: string): string => code(`${input.command} ${args}`)
-  const rulesList = input.rules.map(code).join("、")
+  const rulesList = input.rules.map(code).join(w.separator)
   const lines: string[] = [
     CLAUDE_BEGIN,
-    `<!-- この節は、${code(`${COMMAND_NAME} init`)} と ${code(`${COMMAND_NAME} rules sync`)} が作る（生成物）。手で直さない。印の外は、自由に書いてよい -->`,
+    w.generated(code(`${COMMAND_NAME} init`), code(`${COMMAND_NAME} rules sync`)),
     "",
-    "## robustive 駆動開発",
+    w.heading,
     "",
-    "このプロダクトは、robustive 駆動開発で作る。ユースケースの定義（Robustive-ts の Scenes）が正。定義から、コードの雛形とロバストネス図を作り、" +
-      `${run("check")} で、定義とコードが合っているかを確かめる。`,
+    w.intro(run("check")),
     "",
-    "### 流す命令",
+    w.commands,
     "",
-    "| いつ | 命令 |",
+    w.whenWhat,
     "| --- | --- |",
-    `| 定義を足した・変えたとき | ${run("scaffold")} |`,
-    `| 書き終えたとき | ${run("check")} |`,
-    `| 図の無いユースケースの図を作るとき | ${run("visualize")} |`,
-    `| 図を作り直すとき | ${run("update")} |`,
-    `| robustive-harness-ts を上げたとき | ${run("rules sync")} |`,
+    `| ${w.scaffold} | ${run("scaffold")} |`,
+    `| ${w.check} | ${run("check")} |`,
+    `| ${w.visualize} | ${run("visualize")} |`,
+    `| ${w.update} | ${run("update")} |`,
+    `| ${w.rulesSync} | ${run("rules sync")} |`,
     "",
-    "### 触らないファイル（道具が作る）",
+    w.untouchable,
     "",
     `- ${code("*.generated.ts")}`,
-    `- 図のファイル（${code(`${input.out}/**/*.robustive.svg`)}）の中身。位置は、${run("move")} などで直す`,
-    `- 規約の写し（${rulesList}）`
+    `- ${w.diagrams(code(`${input.out}/**/*.robustive.svg`), run("move"))}`,
+    `- ${w.rulesCopies(rulesList)}`
   ]
-  if (input.skill !== null) lines.push(`- スキル（${code(`${input.skill}/`)}）`)
+  if (input.skill !== null) lines.push(`- ${w.skill(code(`${input.skill}/`))}`)
   if (input.java !== null) {
     lines.push(
-      `- Java の生成物のフォルダ（${code(`${input.java.domainGenerated}/`)}、${code(`${input.java.implementationGenerated}/`)}）と、中立の形（${code(input.java.contract)}）`
+      `- ${w.java(
+        [`${input.java.domainGenerated}/`, `${input.java.implementationGenerated}/`]
+          .map(code)
+          .join(w.separator),
+        code(input.java.contract)
+      )}`
     )
   }
   lines.push(
-    "- この節（印の間）",
+    `- ${w.thisSection}`,
     "",
-    "### フォルダの形",
+    w.layout,
     "",
-    "| 置くもの | 置き場 |",
+    w.whatWhere,
     "| --- | --- |",
-    `| ユースケースの定義 | ${input.usecases.map(code).join("、")} |`,
-    `| behavior | ${code(input.behaviors)} |`,
-    `| フロントの choreography | ${code(input.frontendChoreographies)} |`
+    `| ${w.usecases} | ${input.usecases.map(code).join(w.separator)} |`,
+    `| ${w.behavior} | ${code(input.behaviors)} |`,
+    `| ${w.frontend} | ${code(input.frontendChoreographies)} |`
   )
   if (input.backendChoreographies !== null) {
-    lines.push(`| バックエンドの choreography | ${code(input.backendChoreographies)} |`)
+    lines.push(`| ${w.backend} | ${code(input.backendChoreographies)} |`)
   }
   if (input.java !== null) {
-    lines.push(
-      `| バックエンドの振る舞い（Java。手で書く） | ${code(input.java.implementationMain)} |`
-    )
+    lines.push(`| ${w.javaMain} | ${code(input.java.implementationMain)} |`)
   }
-  lines.push(`| 図 | ${code(input.out)} |`, "", "### 書き方と手順", "")
-  if (input.skill !== null) {
-    lines.push(
-      `- 作業の手順（何を、どの順で行い、何を確かめるか）は、スキル（${code(`${input.skill}/`)}）にある。作業を始めるときに呼ぶ。`
-    )
-  }
-  lines.push(
-    `- 書き方の決まりは、規約の写し（${rulesList}）にある。合うファイルを触るときに読まれる。`,
-    CLAUDE_END
-  )
+  lines.push(`| ${w.diagramsFolder} | ${code(input.out)} |`, "", w.howTo, "")
+  if (input.skill !== null) lines.push(`- ${w.skillGuide(code(`${input.skill}/`))}`)
+  lines.push(`- ${w.rulesGuide(rulesList)}`, CLAUDE_END)
   return lines.join("\n")
 }
 
@@ -340,9 +507,21 @@ export interface InitLine {
   readonly note?: string
 }
 
-/** package.json の行の括弧書き（`added @robustive/robustive-ts ^1.5.0, typescript ^5.9.0`） */
-export const addedNote = (added: readonly AddedDependency[]): string =>
-  `added ${added.map((a) => `${a.name} ${a.range}`).join(", ")}`
+/**
+ * package.json の行の括弧書き（`added @robustive/robustive-ts ^1.5.0, typescript ^5.9.0, vitest ^5.1.0`）。`scripts.test`
+ * を置いたら、`set scripts.test to "vitest run"` を `; ` でつなぐ（依存を足さなければ、それだけ）
+ */
+export const addedNote = (added: readonly AddedDependency[], testScript = false): string =>
+  [
+    ...(added.length > 0 ? [`added ${added.map((a) => `${a.name} ${a.range}`).join(", ")}`] : []),
+    ...(testScript ? [`set scripts.test to ${JSON.stringify(TEST_SCRIPT)}`] : [])
+  ].join("; ")
+
+/**
+ * 英語を選んだときの知らせ（SPEC 8.10 節）: 今ある規約（実装の書き方）は、日本語のまま写す。files は、写しのファイルの名前
+ */
+export const japaneseOnlyNotice = (files: readonly string[]): string =>
+  `the implementation rules (${files.join(", ")}) are available in Japanese only for now`
 
 /**
  * init の言う文（init.md の 10 節）。見出し、空行、置いたもの 1 つ 1 行、空行、数の行。依存を足したときだけ、入れる命令の案内
@@ -350,7 +529,9 @@ export const addedNote = (added: readonly AddedDependency[]): string =>
 export function formatInit(
   lines: readonly InitLine[],
   install: string | null,
-  style: ScaffoldStyle = { color: false }
+  style: ScaffoldStyle = { color: false },
+  /** 終わりに足す知らせ（`[INFO]: ` のあとの文。入れる命令の案内のあと） */
+  infos: readonly string[] = []
 ): string {
   const count = (label: InitLine["label"]): number => lines.filter((l) => l.label === label).length
   const out = ["# init", ""]
@@ -366,15 +547,24 @@ export function formatInit(
   if (install !== null) {
     out.push(`${scaffoldLabel("INFO", style)}: Run "${install}" to install the added dependencies`)
   }
+  for (const info of infos) out.push(`${scaffoldLabel("INFO", style)}: ${info}`)
   return `${out.join("\n")}\n`
 }
 
 /** 訊く文（init.md の 2 節。update の問いと同じに、終わりに空白 1 つ） */
 export const INIT_QUESTIONS = {
+  language: "Language? [ja/en] (ja) ",
   backend: "Backend language? [typescript/java] (typescript) ",
   basePackage: "Java base package? (e.g. com.example.app) ",
   example: "Add an example use case? [y/N] "
 } as const
+
+/** 言語の答え。空は既定（ja）。読めなければ undefined */
+export function languageAnswer(answer: string): InitLanguage | undefined {
+  const a = answer.trim().toLowerCase()
+  if (a === "") return "ja"
+  return a === "ja" || a === "en" ? a : undefined
+}
 
 /** バックエンドの答え。空は既定（typescript）。読めなければ undefined */
 export function backendAnswer(answer: string): InitBackend | undefined {

@@ -97,10 +97,15 @@ import {
   scaffoldText,
   frontendChoreographyName,
   backendChoreographyName,
+  definitionAlias,
+  behaviorAlias,
   type ScaffoldFileResult,
   type ScaffoldKind,
   type ScaffoldTarget,
   type ScaffoldUsecaseResult,
+  ALIAS_ROOTS,
+  DEFAULT_IMPORT_STYLE,
+  type ScaffoldImports,
   addDependencies,
   addedNote,
   backendAnswer,
@@ -121,7 +126,10 @@ import {
   toolCommandOf,
   type ClaudeSectionInput,
   type InitBackend,
-  type InitLine
+  type InitLanguage,
+  type InitLine,
+  japaneseOnlyNotice,
+  languageAnswer
 } from "./core/index.js"
 import {
   DIAGRAM_COMMANDS,
@@ -206,7 +214,8 @@ export const USAGE = `Usage: robustive visualize <scenes file…> [--source <fol
                    [--relayout, --accept-regressed (update only)] [--strict (check only)]
         robustive rules sync|check [--config <config file>]
         robustive scaffold [<scenes file…>] [--config <config file>]
-        robustive init [--backend typescript|java] [--base-package <Java package>] [--example|--no-example]
+        robustive init [--lang ja|en] [--backend typescript|java] [--base-package <Java package>]
+                   [--example|--no-example]
 
   visualize                      Creates diagrams only for scenarios that have none yet. If a scenario that already has
                                  a diagram is named (its scenes file is passed), refuses (1); if not named, skips it (0).
@@ -247,6 +256,8 @@ export const USAGE = `Usage: robustive visualize <scenes file…> [--source <fol
                                  tsconfig.json, robustive.config.ts and the use case folder if missing, copies the
                                  rules, and writes the robustive section of CLAUDE.md (between its markers). Running it
                                  again gives the same result. In a terminal, asks what the arguments do not give
+  --lang ja|en                   init only. The language (default ja): the actor names in the config and the
+                                 robustive section of CLAUDE.md. Kept in the config as language
   --backend typescript|java      init only. The backend language (default typescript)
   --base-package <Java package>  init only. The Java base package (needed with --backend java)
   --example, --no-example        init only. Whether to add an example use case
@@ -598,7 +609,7 @@ function runDiagrams(command: DiagramsCommand, args: readonly string[], io: Io):
           : "--relayout cannot be passed to check (check writes nothing; to lay out again, use robustive update --relayout)"
       )
     }
-    parsed = optionsOf(rest, io)
+    parsed = optionsOf(rest, io, command === "check")
     // 2 つの choreography の表が、同じファイルになる設定は、check も誤り（registration-tables.md の 1 節）
     const conflict =
       command === "check" && parsed.registry !== null ? registryConflictOf(parsed.registry) : null
@@ -656,7 +667,10 @@ function runDiagrams(command: DiagramsCommand, args: readonly string[], io: Io):
     pending: 0,
     nextScenes: new Map()
   }
-  if (envs === null) {
+  if (parsed.noDefinitions !== null) {
+    // 定義が 1 つも無い（config-file.md の 2 節）。図の比べは流さず、言うだけ。定義が無くてもできる検査は、下で流す
+    io.stdout(`[INFO]: no use case definitions yet (${parsed.noDefinitions})\n`)
+  } else if (envs === null) {
     checkRuns(parsed.runs, total, io, reported)
   } else {
     for (const [i, env] of envs.runs.entries()) {
@@ -920,6 +934,7 @@ function claudeTargetOf(configPath: string, config: RobustiveConfig): ClaudeTarg
   return {
     file: relative(process.cwd(), abs) || abs,
     input: {
+      language: config.language ?? "ja",
       command: toolCommandOf(packageManagerAt(root)),
       usecases: typeof config.usecases === "string" ? [config.usecases] : [...config.usecases],
       out: config.out,
@@ -1062,11 +1077,16 @@ function runRules(args: readonly string[], io: Io): number {
     const one = sub === "sync" ? syncClaude(claude, io) : checkClaude(claude, io) ? 0 : 1
     code = Math.max(code, one)
   }
+  // 英語を選んだプロダクトに、今ある規約（実装の書き方）は日本語のまま写したことを言う（SPEC 8.10 節）
+  if (sub === "sync" && claude?.input.language === "en") {
+    io.stdout(`[INFO]: ${japaneseOnlyNotice(targets.map((t) => basename(t.file)))}\n`)
+  }
   return code
 }
 
 /** init の引数（init.md の 1 節）。渡さなかったものは null */
 interface InitArgs {
+  readonly language: InitLanguage | null
   readonly backend: InitBackend | null
   readonly basePackage: string | null
   readonly example: boolean | null
@@ -1090,7 +1110,7 @@ function parseInitArgs(args: readonly string[]): InitArgs {
     }
     const eq = arg.indexOf("=")
     const name = arg.startsWith("--") && eq > 0 ? arg.slice(0, eq) : arg
-    if (name !== "--backend" && name !== "--base-package") {
+    if (name !== "--lang" && name !== "--backend" && name !== "--base-package") {
       throw new UsageError(`unknown argument: ${arg}`)
     }
     let value: string | undefined
@@ -1106,6 +1126,10 @@ function parseInitArgs(args: readonly string[]): InitArgs {
     if (values.has(name)) throw new UsageError(`${name} given twice`)
     values.set(name, value)
   }
+  const language = values.get("--lang") ?? null
+  if (language !== null && language !== "ja" && language !== "en") {
+    throw new UsageError(`--lang must be ja or en: ${language}`)
+  }
   const backend = values.get("--backend") ?? null
   if (backend !== null && backend !== "typescript" && backend !== "java") {
     throw new UsageError(`--backend must be typescript or java: ${backend}`)
@@ -1118,7 +1142,7 @@ function parseInitArgs(args: readonly string[]): InitArgs {
       throw new UsageError("--base-package goes only with --backend java")
     }
   }
-  return { backend, basePackage, example }
+  return { language, backend, basePackage, example }
 }
 
 /**
@@ -1145,7 +1169,7 @@ function exampleWanted(given: InitArgs, io: Io): boolean {
 }
 
 /**
- * `robustive init [--backend typescript|java] [--base-package <パッケージ>] [--example|--no-example]`（SPEC 8.10 節、
+ * `robustive init [--lang ja|en] [--backend typescript|java] [--base-package <パッケージ>] [--example|--no-example]`（SPEC 8.10 節、
  * init.md）。流したフォルダを、プロダクトの根とする。外の命令は呼ばず、ネットワークも使わない
  */
 function runInit(args: readonly string[], io: Io): number {
@@ -1207,12 +1231,19 @@ function runInit(args: readonly string[], io: Io): number {
     return 1
   }
 
-  // 2. 訊く（端末のときだけ。引数で渡したもの、設定から決まるものは、訊かない）
+  // 2. 訊く（端末のときだけ。引数で渡したもの、設定から決まるものは、訊かない）。言語を、いちばん初めに訊く
+  let language: InitLanguage
   let backend: InitBackend
   let basePackage: string | null = null
   if (config !== null) {
+    language = config.language ?? "ja"
     backend = config.code?.backend ?? "typescript"
   } else {
+    language =
+      given.language ??
+      (io.ask === undefined
+        ? "ja"
+        : (askTwice(io.ask, INIT_QUESTIONS.language, languageAnswer) ?? "ja"))
     backend =
       given.backend ??
       (io.ask === undefined
@@ -1263,10 +1294,14 @@ function runInit(args: readonly string[], io: Io): number {
 
   if (packageEdit.text === null) lines.push({ label: "exists", path: show(packagePath) })
   else if (write(packagePath, packageEdit.text)) {
-    lines.push({ label: "rewrite", path: show(packagePath), note: addedNote(packageEdit.added) })
+    lines.push({
+      label: "rewrite",
+      path: show(packagePath),
+      note: addedNote(packageEdit.added, packageEdit.testScript)
+    })
   }
   once(join(root, "tsconfig.json"), INIT_TSCONFIG)
-  once(configAbs, initConfigText(backend, basePackage))
+  once(configAbs, initConfigText(backend, basePackage, language))
   if (config === null && existsSync(configAbs)) {
     try {
       config = loadConfig(show(configAbs))
@@ -1298,7 +1333,8 @@ function runInit(args: readonly string[], io: Io): number {
   }
 
   // 6. 規約の写し（rules sync と同じ。設定を読み直して、同じ写し先へ）。スキルは、段 2
-  for (const target of rulesTargetsOf(configAbs, config, io)) {
+  const rulesTargets = rulesTargetsOf(configAbs, config, io)
+  for (const target of rulesTargets) {
     const label = writeRules(target, io)
     if (label === null) code = 1
     else lines.push({ label, path: target.file })
@@ -1320,7 +1356,12 @@ function runInit(args: readonly string[], io: Io): number {
     packageEdit.text !== null && packageEdit.added.length > 0
       ? installCommandOf(packageManagerAt(root))
       : null
-  io.stdout(formatInit(lines, install, scaffoldStyleOf(io)))
+  // 英語を選んだら、今ある規約（実装の書き方）は、日本語のまま写したことを言う（SPEC 8.10 節）
+  const infos =
+    (config.language ?? "ja") === "en"
+      ? [japaneseOnlyNotice(rulesTargets.map((t) => basename(t.file)))]
+      : []
+  io.stdout(formatInit(lines, install, scaffoldStyleOf(io), infos))
   return code
 }
 
@@ -1384,6 +1425,11 @@ interface ParsedOptions {
   /** 登録の表（SPEC 8.8 節。check が、ファイルがあれば見る）。設定が無いか、usecases がフォルダでなければ null */
   readonly registry: RegistrySetting | null
   /**
+   * 設定の usecases のフォルダに、定義が 1 つも無いとき、そのフォルダ（流したフォルダから見た道）。check だけが、止めずに、
+   * 定義が無くてもできる検査を流す（config-file.md の 2 節）。定義があれば null
+   */
+  readonly noDefinitions: string | null
+  /**
    * 設定に environments があるとき: まとめの目次を書くフォルダ（設定の out）、全部の environment の名前（設定に書いた順）、
    * 流す environment（--env なら 1 つ）。無ければ null
    */
@@ -1423,7 +1469,7 @@ function takeEnv(args: readonly string[]): { env: string | null; rest: string[] 
  * 引数から、流す組と、規約の写し先を作る。設定のファイルがあれば、それから作る（SPEC 8.2 節）。
  * 無ければ、今までどおり、引数だけから 1 組。設定に environments があれば、environment ごとに組を作る（SPEC 8.2.1 節）
  */
-function optionsOf(args: readonly string[], io: Io): ParsedOptions {
+function optionsOf(args: readonly string[], io: Io, allowEmpty = false): ParsedOptions {
   const taken = takeEnv(args)
   const { configPath, rest } = findConfig(taken.rest, io)
   if (configPath === null) {
@@ -1440,6 +1486,7 @@ function optionsOf(args: readonly string[], io: Io): ParsedOptions {
       named: true,
       java: null,
       registry: null,
+      noDefinitions: null,
       environments: null
     }
   }
@@ -1468,6 +1515,33 @@ function optionsOf(args: readonly string[], io: Io): ParsedOptions {
   const config = loadConfig(configPath)
   const java = javaSettingOf(configPath, config)
   const environments = config.environments
+  // 定義が 1 つも無いとき（init の直後など）。check だけは、止めずに、定義が無くてもできる検査を流す（config-file.md の 2 節）
+  const empty = allowEmpty ? emptyUsecasesOf(configPath, config) : null
+  if (empty !== null) {
+    if (taken.env !== null) {
+      const names = Object.keys(environments ?? {})
+      if (environments === undefined) {
+        throw new UsageError(`${configPath} has no environments, so --env cannot be passed`)
+      }
+      if (!names.includes(taken.env)) {
+        throw new UsageError(
+          `${taken.env} in --env is not among the environments in ${configPath} (${names.join(", ")})`
+        )
+      }
+    }
+    const [first] = given
+    if (first !== undefined) throw new UsageError(`${first} is not in usecases in the config`)
+    return {
+      runs: [],
+      rules: rulesTargetsOf(configPath, config, io),
+      claude: claudeTargetOf(configPath, config),
+      named: false,
+      java,
+      registry: registrySettingOf(configPath, config),
+      noDefinitions: empty,
+      environments: null
+    }
+  }
   if (environments === undefined) {
     if (taken.env !== null) {
       throw new UsageError(`${configPath} has no environments, so --env cannot be passed`)
@@ -1479,6 +1553,7 @@ function optionsOf(args: readonly string[], io: Io): ParsedOptions {
       named: given.length > 0,
       java,
       registry: registrySettingOf(configPath, config),
+      noDefinitions: null,
       environments: null
     }
   }
@@ -1513,12 +1588,24 @@ function optionsOf(args: readonly string[], io: Io): ParsedOptions {
     named: given.length > 0,
     java,
     registry: registrySettingOf(configPath, config),
+    noDefinitions: null,
     environments: {
       out: isAbsolute(config.out) ? config.out : join(base, config.out),
       names,
       runs
     }
   }
+}
+
+/**
+ * 設定の usecases がフォルダで、定義のあるファイルが 1 つも無ければ、そのフォルダ（流したフォルダから見た道）。あれば null。
+ * フォルダが読めないなどの誤りは、今までどおり（configGroups が言う）
+ */
+function emptyUsecasesOf(configPath: string, config: RobustiveConfig): string | null {
+  if (typeof config.usecases !== "string") return null
+  const base = relative(process.cwd(), dirname(resolve(configPath)))
+  const usecases = isAbsolute(config.usecases) ? config.usecases : join(base, config.usecases)
+  return configGroups(usecases, usecases, true).length === 0 ? usecases : null
 }
 
 /** 設定から、流す組を作る。道は、設定のファイルのあるフォルダから見たものを、流したフォルダから見たものに直す */
@@ -3005,6 +3092,38 @@ function scaffoldPathsOf(
   })
 }
 
+/** 絶対の道を、`/` 区切りに（読み込みの道の計算は、`/` で行う） */
+const slashed = (p: string): string => resolve(p).split(sep).join("/")
+
+/**
+ * 雛形の読み込みの道の材料（SPEC 8.6 節）。別名の根は、設定のファイルのあるフォルダから見た、既定の置き場（ALIAS_ROOTS）。
+ * 定義のファイルは、その実際の道、behavior は、設定の code の置き場から。道は、どれも絶対の道（`/` 区切り）
+ */
+function scaffoldImportsOf(
+  configPath: string,
+  config: RobustiveConfig
+): (
+  target: Omit<ScaffoldTarget, "imports">,
+  file: string,
+  paths: Readonly<Record<ScaffoldKind, string>>
+) => ScaffoldImports {
+  const root = dirname(resolve(configPath))
+  const style = config.code?.imports ?? DEFAULT_IMPORT_STYLE
+  const roots = Object.fromEntries(
+    Object.entries(ALIAS_ROOTS).map(([alias, p]) => [alias, slashed(resolve(root, p))])
+  )
+  const noExtension = (p: string): string => slashed(p).replace(/\.ts$/, "")
+  return (target, file, paths) => ({
+    style,
+    roots,
+    exact: {
+      [definitionAlias(target)]: noExtension(file),
+      [behaviorAlias(target)]: noExtension(paths.behavior)
+    },
+    files: Object.fromEntries(SCAFFOLD_KINDS.map((k) => [k, slashed(paths[k])]))
+  })
+}
+
 /** 振る舞いの試験の支えのファイル（SPEC 8.9 節。`"beside"` のときは既定。道は、流したフォルダから見たもの） */
 function scenarioSupportOf(config: RobustiveConfig, pathOf: (p: string) => string): string {
   const tests = config.code?.tests
@@ -3046,6 +3165,12 @@ function runScaffold(args: readonly string[], io: Io): number {
   let support: string
   /** 設定の入口（頭と、全部の environment。だれも始められないシーンを言うのに使う。SPEC 4.12.1 節） */
   let entrySpecs: EntrySpec[]
+  /** 雛形 1 つの、読み込みの道の材料（SPEC 8.6 節。設定の code.imports） */
+  let importsOf: (
+    target: Omit<ScaffoldTarget, "imports">,
+    file: string,
+    paths: Readonly<Record<ScaffoldKind, string>>
+  ) => ScaffoldImports
   try {
     const { configPath, rest } = findConfig(args, io)
     if (configPath === null) {
@@ -3075,6 +3200,7 @@ function runScaffold(args: readonly string[], io: Io): number {
     const pathOf = (p: string): string => (isAbsolute(p) ? p : join(base, p))
     pathsOf = scaffoldPathsOf(config, pathOf)
     support = scenarioSupportOf(config, pathOf)
+    importsOf = scaffoldImportsOf(configPath, config)
     entrySpecs = [
       ...(config.entries ?? []),
       ...Object.keys(config.environments ?? {})
@@ -3178,7 +3304,9 @@ function runScaffold(args: readonly string[], io: Io): number {
     definitions.push({ file, domain, module, usecases: result.usecases })
     if (!target) continue
     for (const usecase of result.usecases) {
-      items.push({ target: { domain, usecase, module }, paths: pathsOf(domain, usecase.name) })
+      const paths = pathsOf(domain, usecase.name)
+      const target = { domain, usecase, module }
+      items.push({ target: { ...target, imports: importsOf(target, file, paths) }, paths })
     }
   }
 
@@ -3508,7 +3636,8 @@ function writeRegistry(
 /** 登録の表を見る、ドメインのある全部の定義（読めない定義は、飛ばす。図の読み手が言う） */
 function registryDefinitionsOf(setting: RegistrySetting): RegistryDefinition[] {
   const out: RegistryDefinition[] = []
-  for (const g of configGroups(setting.usecases, setting.usecases)) {
+  // 定義が 1 つも無くても、誤りにしない（空の表と比べる。registration-tables.md の 8 節）
+  for (const g of configGroups(setting.usecases, setting.usecases, true)) {
     if (g.root === null) continue
     const domain = basename(g.out)
     for (const file of g.files) {

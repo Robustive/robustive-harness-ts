@@ -116,6 +116,11 @@ export interface RobustiveCode {
   readonly frontendChoreographies?: string
   /** 試験のフォルダの組か、`"beside"`（choreography の隣に `<ユースケース>.choreography.spec.ts`） */
   readonly tests?: RobustiveCodeTests | "beside"
+  /**
+   * 雛形が、ほかのファイルを読み込む書き方。既定は `"relative"`（出すファイルの置き場からの相対の道。別名が要らない）。
+   * `"alias"` は、prototype-boilerplate の別名（`@domain/…`、`@shared/…`、`@frontend-shared/…`）
+   */
+  readonly imports?: "relative" | "alias"
 }
 
 /**
@@ -142,6 +147,10 @@ export interface RobustiveEnvironment {
 
 /** 設定。道は、設定のファイルのあるフォルダから見たもの */
 export interface RobustiveConfig {
+  /**
+   * 言語（SPEC 8.10 節）。`"ja"`（既定）か `"en"`。`init` が作る設定の、アクターの名前と、CLAUDE.md の節に使う
+   */
+  readonly language?: "ja" | "en"
   /**
    * 定義のある所。フォルダなら、直下の `.ts` のうち定義のあるものを `out` へ、直下のフォルダ（ドメイン）の
    * 直下の `.ts` のうち定義のあるものを `out/<ドメイン>` へ出す。ファイルの並びなら、その全部を `out` へ出す

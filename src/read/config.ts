@@ -160,6 +160,7 @@ export function loadConfigModule(path: string): unknown {
 }
 
 const FIELDS = [
+  "language",
   "usecases",
   "out",
   "source",
@@ -185,8 +186,13 @@ const CODE_FIELDS = [
   "frontendChoreographies",
   "tests",
   "definitions",
-  "java"
+  "java",
+  "imports"
 ] as const
+/** 雛形の読み込みの書き方（SPEC 8.6 節） */
+const CODE_IMPORTS = ["relative", "alias"] as const
+/** 言語（SPEC 8.10 節） */
+const LANGUAGES = ["ja", "en"] as const
 const CODE_TESTS_FIELDS = ["backend", "frontend", "behavior", "scenarioSupport"] as const
 /** 試験の骨組みのフォルダの欄（文字か false） */
 const CODE_TESTS_FOLDERS = ["backend", "frontend", "behavior"] as const
@@ -230,6 +236,9 @@ export function validateConfig(value: unknown, path: string): RobustiveConfig {
     if (!(FIELDS as readonly string[]).includes(key)) throw fail(`unknown field: ${key}`)
   }
   const v = value
+  if (v.language !== undefined && !(LANGUAGES as readonly unknown[]).includes(v.language)) {
+    throw fail(`language must be ${LANGUAGES.map((l) => `"${l}"`).join(" or ")}`)
+  }
   if (v.usecases === undefined) throw fail("missing required field usecases")
   if (!isText(v.usecases) && !(isTextList(v.usecases) && v.usecases.length > 0)) {
     throw fail(
@@ -336,7 +345,7 @@ export function validateConfig(value: unknown, path: string): RobustiveConfig {
   if (v.code !== undefined) {
     if (!isObject(v.code)) {
       throw fail(
-        "code must be an object { backend, behaviors, backendChoreographies, frontendChoreographies, tests, definitions, java }"
+        "code must be an object { backend, behaviors, backendChoreographies, frontendChoreographies, tests, definitions, java, imports }"
       )
     }
     const code = v.code
@@ -368,6 +377,12 @@ export function validateConfig(value: unknown, path: string): RobustiveConfig {
       if (tests.scenarioSupport !== undefined && !isText(tests.scenarioSupport)) {
         throw fail("code.tests.scenarioSupport must be a file (string)")
       }
+    }
+    if (
+      code.imports !== undefined &&
+      !(CODE_IMPORTS as readonly unknown[]).includes(code.imports)
+    ) {
+      throw fail(`code.imports must be ${CODE_IMPORTS.map((i) => `"${i}"`).join(" or ")}`)
     }
     if (
       code.backend !== undefined &&

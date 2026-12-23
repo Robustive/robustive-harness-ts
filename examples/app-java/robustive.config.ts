@@ -13,6 +13,8 @@ export default defineConfig({
   subjects: { actors: { member: "会員", librarian: "司書", scheduler: "タイマー" } },
   code: {
     backend: "java",
-    java: { basePackage: "example.library" }
+    java: { basePackage: "example.library" },
+    // 雛形（scaffold）の読み込みは、別名（@domain/…、@shared/…）で書く（既定は、相対の道）
+    imports: "alias"
   }
 })

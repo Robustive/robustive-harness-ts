@@ -1,6 +1,6 @@
 # `scaffold`（TypeScript の雛形）の細かい所
 
-最終更新: 2026-12-23（SPEC から、細かい所を受け取った）
+最終更新: 2026-12-24（雛形の読み込みを設定 code.imports に従わせ（既定は相対の道）、unauthorized の注釈を、ゴールを返すだけの形にした）
 
 正は [`docs/SPEC.md`](../SPEC.md) の 1.2 節と 8.6 節。ここは、雛形の文の形、言う文、場合分け。文の形は、案（prototype-boilerplate の作りで、型の検査と lint が通ることを、手元で確かめて、固める）。
 
@@ -26,6 +26,39 @@ export type ViewPublicProfileScenes = typeof ViewPublicProfileScenes
 ## 0. 整形
 
 雛形の文は、**決まった 1 つの形**で出す（下の例のとおり。字下げは空白 2 つ、セミコロン無し、ダブルクォート、末尾カンマ無し）。名前の長さで、折り方を変えない: `throw` の行は、長くても 1 行。2 つ以上の名前を読み込む `import` は、いつも、名前ごとに行を分ける。プロダクトの整形の道具（Prettier など）の決まりと幅は、プロダクトごとに違い、全角の文字の幅の数え方も絡むので、道具は、それを真似ない。**作ったあとに、プロダクトの整形の命令を流す**（標準出力の終わりに、1 行で言う）。prototype-boilerplate の写しで確かめたこと（2026-12-15）: `scaffold` が作ったファイルは、型の検査と lint を通る。整形の検査は、behavior の `throw` の行が長いときに、折り直しを求める。
+
+## 0.1 読み込みの道（設定の `code.imports`。SPEC 8.6 節）
+
+下の例（1〜3 節）は、別名の形（`code.imports: "alias"`。prototype-boilerplate の作り）で書いてある。既定（`"relative"`）は、同じ行の並びのまま、別名を、出すファイルの置き場からの相対の道に置き換える。
+
+- **道の作り方**: `./` か `../` で始め、区切りは `/`、拡張子を付けない。`index.ts` を指す読み込み（`@domain/actors`、`@domain/usecases`）は、別名の形と同じに、フォルダで止める（`../../../../domain/usecases`）。
+- **読み込む先の実際の道**:
+  - 定義のファイル（`@domain/usecases/<d>/<file>`）は、そのファイルの実際の道（設定の `usecases` の下）。
+  - behavior（`@shared/behaviors/<d>/<u>.behavior`）は、設定の `code.behaviors` の置き場。
+  - ほかは、別名の根の、既定の置き場（設定のファイルのあるフォルダから見た道）: `@domain/*` → `src/domain/*`、`@shared/*` → `src/implementation/shared/*`、`@frontend-shared/*` → `src/implementation/frontend-shared/*`、`@backend/*` → `src/implementation/backend/*`。根は、今は固定（設定の欄を作らない）。
+- **並び**: 行の並びは、別名の形と同じ（読み込みの道で、並べ直さない）。
+- 振る舞いの試験の骨組み（[behavior-spec.md](behavior-spec.md) の 3 節）の `R`、バックエンドが Java のときの TypeScript の側の雛形（behavior、フロントの choreography）も、同じ決まり。登録の表（[registration-tables.md](registration-tables.md)）は、もとから相対の道（設定によらない）。
+- 計算は、`src/core/importPath.ts` の純粋な関数（`node:path` を使わない）。
+
+既定の置き場で、ドメイン `shop`、ユースケース `order` のとき（behavior、バックエンドとフロントの choreography、試験の骨組みの順）:
+
+```
+import type { Actor } from "../../../../domain/actors"
+import { R } from "../../../../domain/usecases"
+import type { OrderScenes } from "../../../../domain/usecases/shop/order"
+import type { Behavior, Scenario } from "../../scenarioDelegate"
+
+import type { OrderScenes } from "../../../../domain/usecases/shop/order"
+import type { ResponseDirective } from "../../../../domain/usecases/directive"
+} from "../../../shared/behaviors/shop/order.behavior"
+import { notImplemented } from "../../../shared/handOverToBackend"
+import type { Choreography } from "../../../shared/scenarioDelegate"
+
+import type { FrontendChoreographyContext } from "../context"
+
+import { R } from "../../../../domain/usecases"
+import { todo, useScenarioRunner } from "../../support/scenario"
+```
 
 ## 1. behavior
 
@@ -94,16 +127,17 @@ export function createViewPublicProfileBehavior(
       // 権限で断られたときの行き先（書くときは、注釈を外し、返りの型に、Scenario の宣言の型を渡す）:
       // unauthorized: {
       //   basics: {
-      //     [B.バックエンドは貸し出しを記録する]: (actor: Actor) =>
+      //     [B.バックエンドは貸し出しを記録する]: () =>
       //       // 行き先のゴール（どれか）:
-      //       scenario.just(scenario.goals.フロントエンドは貸し出しを表示する({ … }))
-      //       scenario.just(scenario.goals.サインインしていない場合_フロントエンドはサインインを求める())
+      //       scenario.goals.フロントエンドは貸し出しを表示する({ … })
+      //       scenario.goals.サインインしていない場合_フロントエンドはサインインを求める()
       //   }
       // }
   ```
 
   - **載せるシーン**（案）: 定義のファイルの Scenario のクラスの `static authorizations` で、どれかの種別の並びにあるシーン（だれかが始められるシーン）のうち、定義に、ゴールへの線（`@next` か、basics の並びの次がゴール。次のシーンの注釈と同じ線）があるもの。コースは basics、alternatives の順、中は、定義の順。シーンの無いコースは、書かない。
-  - **行き先の候補**（案）: そのシーンから進む先のうち、ゴールの全部（定義の順）。道具には、どのゴールが権限の行き先かは、分からない。1 つなら、`[B.X]: (actor: Actor) =>` の次の行に、式を 1 つ。2 つ以上なら、`// 行き先のゴール（どれか）:` の行のあとに、式を並べる。式の形は、次のシーンの注釈と同じ（`scenario.just(scenario.goals.<ゴール>(…))`）。
+  - **項目の形**（ユーザーの決定。2026-12-24。prototype-boilerplate の形。前は `(actor: Actor) => scenario.just(…)` で、実物と食い違っていた）: `[B.<シーン>]: () => scenario.goals.<ゴール>()`。ゴールを返すだけ（アクターを受けない。`scenario.just(…)` で包まない）。ゴールが値を受ければ、引数は `{ … }`。
+  - **行き先の候補**（案）: そのシーンから進む先のうち、ゴールの全部（定義の順）。道具には、どのゴールが権限の行き先かは、分からない（権限で断られたときのゴールでない、ふつうのゴールも並ぶ。人が、1 つを選ぶ）。1 つなら、`[B.X]: () => scenario.goals.<ゴール>()` を 1 行で。2 つ以上なら、`[B.X]: () =>` の次の行に `// 行き先のゴール（どれか）:`、そのあとに、式を並べる。
   - 同じコースに、載せるシーンが 2 つ以上あれば、項目の終わりの行に `,` を付ける。basics と alternatives の両方があれば、`//   },` でつなぐ（注釈を外せば、そのまま物の書き方になるように）。
   - 載せるシーンが 1 つも無い、Scenario のクラスが無い、`static authorizations` が無いか読めない、のどれかなら、この注釈を、書かない（今までのガワ）。
   - もうある behavior には、何も言わない（足りない行き先を、数えない）。Java の骨組みには、まだ書かない（Java の層を合わせるとき。T-8.18）。

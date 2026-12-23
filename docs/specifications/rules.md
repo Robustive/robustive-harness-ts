@@ -1,6 +1,6 @@
 # 規約の文と、規約を配る命令の細かい所
 
-最終更新: 2026-12-24（rules sync と rules check が、CLAUDE.md の robustive の節も作り直し・見ることを足した）
+最終更新: 2026-12-24（設定の language が en なら、rules sync が、規約は日本語だけだと言うことを足した）
 
 正は [SPEC](../SPEC.md) の 4.9 節（規約の文）と 8.3 節（規約を配る命令。細かい所は、案）、Java の分は 4.11 節。ここは、その手順と場合分けの詳しい説明。食い違ったら SPEC が正。根拠は [decisions/022](../decisions/022-copy-rules-into-product.md)、Java の分は [decisions/032](../decisions/032-java-reader.md)。規約の文そのものは [`rules/typescript.md`](../../rules/typescript.md) と [`rules/java.md`](../../rules/java.md)（5 節）。
 
@@ -70,6 +70,7 @@ rules: {
 - 書けなければ、1。
 - `check` は、図の読み込みに失敗して 1 になるときも、写しを見る。
 - robustive-harness-ts を上げて規約の文が変わったときも、`rules check` は 1 になる。
+- **言語**（SPEC の 8.10 節）: 設定の `language` が `"en"` でも、規約の写しは、日本語のまま写す（訳すのは、別のタスク）。`rules sync` は、終わりに `[INFO]: the implementation rules (<写しのファイルの名前>, …) are available in Japanese only for now` を 1 行言う（ファイルの名前は、言語の順。`init` も、同じ行を言う）。`rules check` は、言わない。`CLAUDE.md` の節は、`language` で、日本語か英語の版を作る（項目は同じ。印も同じ）。
 - **`CLAUDE.md` の節**（[init.md](init.md) の 8 節）: 設定のファイルがあるときだけ、そのフォルダの `CLAUDE.md` に印があれば、`rules sync` は、規約の写しのあとに、印の間を作り直す（変われば `[rewrite]: <道>`、同じなら `[exists]: <道>`）。`rules check` は、古さを見る（`[ERROR]: <道>: the robustive section differs from what rules sync would write` と `[HINT]: run robustive rules sync` で 1。合えば `[ok]: <道>`）。印が無い（か、`CLAUDE.md` が無い）ときは、どちらも、何もしない。印が壊れていれば、書かずに 1（誤りの文は、`init` と同じ）。
 
 ## 4. 合格の条件（申し送り）

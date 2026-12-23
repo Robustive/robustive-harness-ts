@@ -155,7 +155,16 @@ export default rd.defineConfig({ usecases: "src", out: "docs" })
         `{ usecases: "src", out: "docs", entries: [{ boundary: "MCP", actor: "A", files: [], kind: 1 }] }`,
         "unknown field: entries[0].kind"
       ],
-      [`[]`, "is not an object"]
+      [`[]`, "is not an object"],
+      [`{ usecases: "src", out: "docs", language: "fr" }`, 'language must be "ja" or "en"'],
+      [
+        `{ usecases: "src", out: "docs", code: { imports: "paths" } }`,
+        'code.imports must be "relative" or "alias"'
+      ],
+      [
+        `{ usecases: "src", out: "docs", environments: { web: { language: "en" } } }`,
+        "environments.web.language cannot be written in an environment"
+      ]
     ]
     for (const [value, message] of cases) {
       const d = freshDir()

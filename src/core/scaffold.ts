@@ -5,6 +5,7 @@ import {
   placeholderLines,
   type MissingPath
 } from "./behaviorSpec.js"
+import { importSpecifier, type ScaffoldImports } from "./importPath.js"
 import { COURSES, compareStrings, type Course, type SceneDef, type UsecaseDef } from "./model.js"
 import { scaffoldNextScenes } from "./nextScenes.js"
 import { isEnglishName } from "./sceneName.js"
@@ -21,7 +22,23 @@ export interface ScaffoldTarget {
   readonly usecase: UsecaseDef
   /** 定義のファイルの名前（拡張子を除く）。読み込む道（`@domain/usecases/<ドメイン>/<名前>`）に使う */
   readonly module: string
+  /**
+   * 読み込みの道の材料（SPEC 8.6 節。設定の `code.imports`）。無ければ、別名（`@domain/…`）のまま出す
+   */
+  readonly imports?: ScaffoldImports
 }
+
+/** 定義のファイルの別名（`@domain/usecases/<ドメイン>/<名前>`。相対の道のときは、ScaffoldImports の exact で引く） */
+export const definitionAlias = (target: { readonly domain: string; readonly module: string }) =>
+  `@domain/usecases/${target.domain}/${target.module}`
+
+/** behavior のファイルの別名（`@shared/behaviors/<ドメイン>/<ユースケース>.behavior`） */
+export const behaviorAlias = (target: { readonly domain: string; readonly usecase: UsecaseDef }) =>
+  `@shared/behaviors/${target.domain}/${target.usecase.name}.behavior`
+
+/** kind のファイルから見た、別名 alias の読み込みの道（設定の code.imports に従う） */
+const from = (target: ScaffoldTarget, kind: ScaffoldKind, alias: string): string =>
+  JSON.stringify(importSpecifier(alias, kind, target.imports))
 
 /** 「まだ書いていない」の印の頭（SPEC 1.2 節） */
 export const NOT_IMPLEMENTED = "NotImplementedYet"
@@ -135,15 +152,16 @@ function unauthorizedComment(usecase: UsecaseDef): string[] {
     if (entries.length === 0) continue
     const lines = [`//   ${course}: {`]
     entries.forEach((e, i) => {
+      // ゴールを返すだけ（アクターを受けない。scenario.just で包まない。prototype-boilerplate の形）
       const calls = e.goals.map(
-        (g) =>
-          `//       scenario.just(${member("scenario.goals", g.key)}(${g.takesValues === true ? "{ … }" : ""}))`
+        (g) => `${member("scenario.goals", g.key)}(${g.takesValues === true ? "{ … }" : ""})`
       )
-      const entry = [
-        `//     [${member(ALIAS[course], e.key)}]: (actor: Actor) =>`,
-        ...(calls.length > 1 ? ["//       // 行き先のゴール（どれか）:"] : []),
-        ...calls
-      ]
+      const head = `//     [${member(ALIAS[course], e.key)}]: () =>`
+      const [only] = calls
+      const entry =
+        calls.length === 1 && only !== undefined
+          ? [`${head} ${only}`]
+          : [head, "//       // 行き先のゴール（どれか）:", ...calls.map((c) => `//       ${c}`)]
       if (i < entries.length - 1) entry[entry.length - 1] += ","
       lines.push(...entry)
     })
@@ -172,11 +190,13 @@ export function behaviorText(target: ScaffoldTarget): string {
   const deps = `${stem}Dependencies`
   const courses = coursesWithScenes(target.usecase, ["basics", "alternatives"])
   const lines = [
-    `import type { Actor } from "@domain/actors"`,
+    `import type { Actor } from ${from(target, "behavior", "@domain/actors")}`,
     // シーンが 1 つも無ければ、鍵を取り出さないので、R を読み込まない
-    ...(courses.length > 0 ? [`import { R } from "@domain/usecases"`] : []),
-    `import type { ${scenes} } from "@domain/usecases/${target.domain}/${target.module}"`,
-    `import type { Behavior, Scenario } from "@shared/scenarioDelegate"`,
+    ...(courses.length > 0
+      ? [`import { R } from ${from(target, "behavior", "@domain/usecases")}`]
+      : []),
+    `import type { ${scenes} } from ${from(target, "behavior", definitionAlias(target))}`,
+    `import type { Behavior, Scenario } from ${from(target, "behavior", "@shared/scenarioDelegate")}`,
     ``,
     `export type ${deps} = {`,
     `  frontend: Record<never, never>`,
@@ -204,13 +224,13 @@ export function behaviorText(target: ScaffoldTarget): string {
 }
 
 /** choreography が読み込む、behavior（2 つの名前なので、いつも名前ごとに行を分ける） */
-const behaviorImport = (target: ScaffoldTarget): string[] => {
+const behaviorImport = (target: ScaffoldTarget, kind: ScaffoldKind): string[] => {
   const stem = stemOf(target.usecase)
   return [
     `import {`,
     `  create${stem}Behavior,`,
     `  type ${stem}Dependencies`,
-    `} from "@shared/behaviors/${target.domain}/${target.usecase.name}.behavior"`
+    `} from ${from(target, kind, behaviorAlias(target))}`
   ]
 }
 
@@ -229,12 +249,13 @@ export const frontendChoreographyName = (usecase: UsecaseDef): string =>
 /** バックエンドの choreography の雛形（scaffold-typescript.md の 2 節） */
 export function backendChoreographyText(target: ScaffoldTarget): string {
   const stem = stemOf(target.usecase)
+  const k: ScaffoldKind = "backendChoreography"
   return text([
-    `import type { ${stem}Scenes } from "@domain/usecases/${target.domain}/${target.module}"`,
-    `import type { ResponseDirective } from "@domain/usecases/directive"`,
-    ...behaviorImport(target),
-    `import { notImplemented } from "@shared/handOverToBackend"`,
-    `import type { Choreography } from "@shared/scenarioDelegate"`,
+    `import type { ${stem}Scenes } from ${from(target, k, definitionAlias(target))}`,
+    `import type { ResponseDirective } from ${from(target, k, "@domain/usecases/directive")}`,
+    ...behaviorImport(target, k),
+    `import { notImplemented } from ${from(target, k, "@shared/handOverToBackend")}`,
+    `import type { Choreography } from ${from(target, k, "@shared/scenarioDelegate")}`,
     ``,
     `export function ${backendChoreographyName(target.usecase)}(`,
     `  deps: ${stem}Dependencies["backend"]`,
@@ -265,13 +286,14 @@ export const isFrontendLess = (usecase: UsecaseDef): boolean =>
  */
 function frontendLessChoreographyText(target: ScaffoldTarget): string {
   const stem = stemOf(target.usecase)
+  const k: ScaffoldKind = "frontendChoreography"
   return text([
-    `import type { ${stem}Scenes } from "@domain/usecases/${target.domain}/${target.module}"`,
-    `import type { ResponseDirective } from "@domain/usecases/directive"`,
-    `import type { FrontendChoreographyContext } from "@frontend-shared/choreographies/context"`,
-    ...behaviorImport(target),
-    `import { notImplemented } from "@shared/handOverToBackend"`,
-    `import type { Choreography } from "@shared/scenarioDelegate"`,
+    `import type { ${stem}Scenes } from ${from(target, k, definitionAlias(target))}`,
+    `import type { ResponseDirective } from ${from(target, k, "@domain/usecases/directive")}`,
+    `import type { FrontendChoreographyContext } from ${from(target, k, "@frontend-shared/choreographies/context")}`,
+    ...behaviorImport(target, k),
+    `import { notImplemented } from ${from(target, k, "@shared/handOverToBackend")}`,
+    `import type { Choreography } from ${from(target, k, "@shared/scenarioDelegate")}`,
     ``,
     `export function ${frontendChoreographyName(target.usecase)}(`,
     `  _context: FrontendChoreographyContext`,
@@ -292,15 +314,16 @@ export function frontendChoreographyText(target: ScaffoldTarget): string {
   const stem = stemOf(target.usecase)
   const scenes = `${stem}Scenes`
   const courses = coursesWithScenes(target.usecase, ["goals"])
+  const k: ScaffoldKind = "frontendChoreography"
   const lines = [
     // goals のシーンが 1 つも無ければ、鍵を取り出さないので、R を読み込まない
-    ...(courses.length > 0 ? [`import { R } from "@domain/usecases"`] : []),
-    `import type { ${scenes} } from "@domain/usecases/${target.domain}/${target.module}"`,
-    `import type { ResponseDirective } from "@domain/usecases/directive"`,
-    `import type { FrontendChoreographyContext } from "@frontend-shared/choreographies/context"`,
-    ...behaviorImport(target),
-    `import { notImplemented } from "@shared/handOverToBackend"`,
-    `import type { Choreography, Mutation } from "@shared/scenarioDelegate"`,
+    ...(courses.length > 0 ? [`import { R } from ${from(target, k, "@domain/usecases")}`] : []),
+    `import type { ${scenes} } from ${from(target, k, definitionAlias(target))}`,
+    `import type { ResponseDirective } from ${from(target, k, "@domain/usecases/directive")}`,
+    `import type { FrontendChoreographyContext } from ${from(target, k, "@frontend-shared/choreographies/context")}`,
+    ...behaviorImport(target, k),
+    `import { notImplemented } from ${from(target, k, "@shared/handOverToBackend")}`,
+    `import type { Choreography, Mutation } from ${from(target, k, "@shared/scenarioDelegate")}`,
     ``,
     `export function ${frontendChoreographyName(target.usecase)}(`,
     `  _context: FrontendChoreographyContext`,

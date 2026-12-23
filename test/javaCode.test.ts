@@ -142,9 +142,9 @@ describe("TypeScript の線と、Java の線を、足し合わせる（SPEC 4.11
         join(d, "robustive.config.ts"),
         `  code: {
     backend: "java",
-    java: { basePackage: "example.library" }
-  }`,
-        `  code: { backend: "typescript" }`
+    java: { basePackage: "example.library" },`,
+        `  code: {
+    backend: "typescript",`
       )
     const a = setup()
     withoutRecordToShowNext(a)
