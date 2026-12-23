@@ -82,7 +82,12 @@ export default defineConfig({
   subjects: { actors: { nobody: "ゲスト", authenticatedUser: "ユーザ" } },
   rules: {
     paths: {
-      typescript: ["src/implementation/**/*.ts", "src/**/*.tsx", "src/**/*.vue"],
+      typescript: [
+        "src/implementation/**/*.ts",
+        "src/presentation/**/*.ts",
+        "src/**/*.tsx",
+        "src/**/*.vue"
+      ],
       definitions: ["src/domain/**/*.ts"]
     }
   }
