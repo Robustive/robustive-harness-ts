@@ -21,13 +21,28 @@ Robustive-ts の Scenes の定義（`const XxxScenes = { basics: …, alternativ
 
 ## 入れ方
 
-プロダクトに、パッケージ `@robustive/robustive-harness-ts` を、開発の依存として入れます。命令は `robustive` です。Node 20 以上が要ります。`typescript` は、パッケージと一緒に入ります（定義を読むのに使います）。
+プロダクトに、パッケージ `@robustive/robustive-harness-ts` を、開発の依存として入れ、`robustive init` で始めます。命令は `robustive` です。Node 20 以上が要ります。`typescript` は、パッケージと一緒に入ります（定義を読むのに使います）。
 
 ```bash
-yarn add -D @robustive/robustive-harness-ts
-# か
-npm install --save-dev @robustive/robustive-harness-ts
+npm install --save-dev @robustive/robustive-harness-ts   # yarn なら yarn add -D …
+npx robustive init      # 端末では、言語、バックエンドの言語、見本を置くかを訊きます
+npm install             # init が package.json に足した依存を入れます
 ```
+
+`init` は、`package.json` に依存を書き、土台と設定と、エージェント向けの文を置きます（細かい所は [init](#init-robustive-駆動開発を始める)）。
+
+| 置くもの | 持ち主 |
+| --- | --- |
+| `package.json` の依存（`@robustive/robustive-ts`、無ければ `typescript` と `vitest`）と `scripts.test` | プロダクト（無いときだけ足す） |
+| `tsconfig.json`（無いときだけ）、`robustive.config.ts` | プロダクト |
+| 土台のファイル（`src/domain/`、`src/implementation/`）と、空の登録の表 | プロダクト（登録の表は、`scaffold` が作り直す） |
+| 見本のユースケース `notes.addNote`（`--example` のとき） | プロダクト |
+| 規約の写し（`.claude/rules/robustive-*.md`）、スキル（`.claude/skills/robustive/`）、`CLAUDE.md` の印の節 | 道具（`rules sync` が作り直し、`check` が古さを見る） |
+
+初めのユースケース:
+
+- **見本で確かめる**: `npx robustive init --example` → `npm install` → `npm test`（見本の振る舞いの試験が通る）→ `npx robustive visualize`（図ができる）→ `npx robustive check`（0）。
+- **自分で足す**: エージェントに機能を頼むと、スキルの手順（`.claude/skills/robustive/add-usecase.md`）で進みます。定義を書く → `visualize` → `scaffold` → ガワを埋める → 試験を埋める → `update` → `check`（[すすめる流れ](#すすめる流れ)）。
 
 設定のファイル（[下](#設定のファイル-robustiveconfigts)）があれば、`package.json` の `scripts` に、命令を置けます。
 
@@ -70,6 +85,86 @@ npm install --save-dev @robustive/robustive-harness-ts
 9. エージェントが、PR をひらきます（ドラフトを外します）。`check` で、定義と、図と、実装を、比べておきます。警告が無いことを目指します。ふつうでない入口は、人を交えて、設定のファイルで解きます。
 10. 人が、PR で、ロバストネス図とコードを見ます。
 11. 人が、マージします。
+
+### init: robustive 駆動開発を始める
+
+**robustive 駆動開発**は、Robustive-ts と robustive-harness-ts の機能に沿った開発の呼び名です。定義（Scenes）が正で、定義から雛形と図を作り、`check` で、定義とコードが合っているかを確かめます。`robustive init` は、道具を依存に入れただけのプロダクト（`npm init`／`yarn init` だけの所、Vite のスケルトンを作った所）を、この開発を始められる形にします。
+
+```bash
+robustive init [--lang ja|en] [--backend typescript|java] [--base-package <Java のパッケージ>] [--example|--no-example]
+```
+
+- 流したフォルダを、プロダクトの根とします。`package.json` が要ります（無ければ、何も書かずに 2）。
+- 外の命令（npm、yarn、pnpm）を呼ばず、ネットワークも使いません。依存は `package.json` に書くだけで、入れる命令を言います。
+- 標準入力と標準出力が、どちらも端末のときだけ、引数で渡さなかったものを訊きます。端末でなければ（エージェント、CI）、既定です。
+
+| 訊くこと | 訊く文 | 既定 | 訊かない場合 |
+| --- | --- | --- | --- |
+| 言語 | `Language? [ja/en] (ja)` | `ja` | `--lang` がある。設定のファイルがもうある（設定の `language` を使う） |
+| バックエンドの言語 | `Backend language? [typescript/java] (typescript)` | `typescript` | `--backend` がある。設定のファイルがもうある（設定の `code.backend` を使う） |
+| Java のパッケージの根 | `Java base package? (e.g. com.example.app)` | 無い（端末でなく、引数も無ければ 2） | TypeScript のとき。`--base-package` がある。設定のファイルがもうある |
+| 見本のユースケース | `Add an example use case? [y/N]` | 置かない | `--example`／`--no-example` がある |
+
+選んだ言語（設定の `language`）は、アクターの図の名前、見本のユースケースのシーンの名前、土台の注釈、`CLAUDE.md` の節、スキル、定義の規約に及びます。実装の規約（`robustive-typescript.md`、`robustive-java.md`）は、英語を選んでも、今は日本語のまま写します（そう言います）。
+
+置くもの（既定の置き場。無いものだけ作ります）:
+
+| 道 | 役目 |
+| --- | --- |
+| `package.json` | 依存（`dependencies` に `@robustive/robustive-ts`、`devDependencies` に、無ければ `typescript` と `vitest`）。`scripts.test` が無いか、`npm init` の置き物なら `vitest run --passWithNoTests` |
+| `tsconfig.json` | 無いときだけ、小さいもの（`strict`、`moduleResolution: "Bundler"`。別名は書かない） |
+| `robustive.config.ts` | 設定（`usecases`、`source: ["src"]`、`out: "diagrams"`、`architecture: "client-server"`、アクターの名前、`rules.paths`） |
+| `src/domain/actors/index.ts` | アクターの種別（`nobody`、`authenticatedUser`）とクラス |
+| `src/domain/usecases/index.ts`、`directive.ts` | ユースケースの一覧 `R` と型、指示の型（`responseWith`） |
+| `*.generated.ts`（3 つ） | 空の登録の表（あとは `scaffold` が作り直す） |
+| `src/implementation/shared/` | behavior を Robustive-ts につなぐ橋、バックエンドへの口の型（`BackendPort`）、入口の型（`endpoints`） |
+| `src/implementation/frontend-shared/` | フロントの choreography が受けるもの、口の実装、フロントのサービス（`trigger`） |
+| `src/implementation/backend/` | 要求を流す口（`usecaseApi.ts`）と、依存の組み立て（`dependencies.ts`）。バックエンドが TypeScript のときだけ |
+| `src/implementation/test/support/scenario.ts` | 振る舞いの試験の支え。バックエンドが TypeScript のときだけ |
+| `.claude/rules/` | 規約の写し（`robustive-typescript.md`、`robustive-definitions.md`。Java なら `robustive-java.md` も） |
+| `.claude/skills/robustive/` | スキル（`SKILL.md` と、手順 4 つ） |
+| `CLAUDE.md` | 印（`<!-- robustive:begin -->`〜`<!-- robustive:end -->`）で囲んだ節 |
+
+- **持ち主を 2 つに分けます**: 道具が持つもの（規約の写し、スキル、`CLAUDE.md` の印の節）は、`rules sync` が作り直し、`rules check` と `check` が古さを見ます。プロダクトが持つもの（設定、`tsconfig.json`、土台、見本）は、無いときだけ作り、あとは触りません。登録の表は、`scaffold` が毎回作り直します。
+- **エージェントに渡る文は 3 つ**（読まれる時が違います）: `CLAUDE.md` の節（いつも読まれる。robustive 駆動開発であること、流す命令、触らないファイル、フォルダの形、書く言語）、規約の写し（合うファイルを触る時に読まれる。どう書くか。定義の規約は `rules.paths.definitions`、実装の規約は `rules.paths.typescript` に合うファイル）、スキル（作業を始める時に呼ばれる。何を、どの順で行い、何を確かめるか）。
+- **何度流しても、同じ結果**です。2 度めは、全部 `[exists]` です。
+- **もうあるプロダクトで流したとき**: `package.json` にもうある依存は、版を含めて触りません。`scripts.test` がほかの中身なら触りません（`scripts` に足したときは、`scripts` の鍵を名前の順に並べ直します。Vite のスケルトンの `dev`、`build`、`preview` の順も変わります）。`tsconfig.json`（Vite の、参照だけの形も）、`vite.config.ts`、画面のファイルには触りません。設定のファイルがあれば、言語とバックエンドは設定から読み、`--lang`、`--backend`、`--base-package` は使いません。`CLAUDE.md` は、印の間だけを置き換え（印が無ければ、終わりに足す）、印の外は 1 バイトも変えません。印が壊れていれば、何も書かずに 1 です。
+- 置いた直後に、型の検査と試験が通ります（見本を置かなければ、試験は 0 件で 0）。見本を置いたときは、`check` も 0 です。
+
+言う文の例（`npm init -y` だけの所で、`robustive init --lang en --no-example`）:
+
+```text
+# init
+
+[rewrite]: package.json (added @robustive/robustive-ts ^1.5.0, typescript ^5.9.0, vitest ^5.1.0; set scripts.test to "vitest run --passWithNoTests")
+[gen]: tsconfig.json
+[gen]: robustive.config.ts
+[gen]: src/domain/usecases/
+[gen]: src/domain/actors/index.ts
+…
+[gen]: src/implementation/test/support/scenario.ts
+[gen]: .claude/rules/robustive-typescript.md
+[gen]: .claude/rules/robustive-definitions.md
+[gen]: .claude/skills/robustive/SKILL.md
+…
+[gen]: CLAUDE.md
+
+[gen] 26, [rewrite] 1, [exists] 0
+[INFO]: Run "npm install" to install the added dependencies
+[INFO]: the implementation rules (robustive-typescript.md) are available in Japanese only for now
+```
+
+ラベルは `[gen]`（作った）、`[rewrite]`（今あるファイルに足した・節を置き換えた）、`[exists]`（あって、触らなかった）。入れる命令の形（`npm install`／`yarn install`／`pnpm install`）は、`package.json` の `packageManager` か、ロックのファイルで決めます。
+
+| 終わりの符号 | 意味 |
+| --- | --- |
+| 0 | 置いた（か、もうあった） |
+| 1 | 書けない。`CLAUDE.md` の印が壊れている |
+| 2 | 使い方の誤り（`package.json` が無い・読めない、知らない引数、`--backend java` で `--base-package` が無い、など） |
+
+**バックエンドが Java のとき**（`robustive init --backend java --base-package com.example.app`）: 設定に `code: { backend: "java", java: { basePackage: "com.example.app" } }` と `rules.paths.java` を書き、`robustive-java.md` も写します。TypeScript のバックエンドの土台（`backend/`、試験の支え）は置きません。見本は、定義、behavior（入口の型つき）、フロントの choreography までです。そのあと `robustive scaffold` で、中立の形（`contract/scenes.json`）と Java（道具が持つ層と、振る舞いの骨組み）ができます。
+
+**今は無いもの**: Java のビルドの設定（Gradle や Maven、`io.github.robustive:robustive-java` への依存）。バックエンドへの届け方（`BackendPort` の HTTP）と認証。画面（`trigger` の呼び出し、`Boundaries` と `Views`）。英語の実装の規約。
 
 ### visualize: 図の無いシナリオの図を作る
 
@@ -256,14 +351,14 @@ export default defineConfig({
 
 | 欄 | 中身 | 当たる引数 |
 | --- | --- | --- |
-| `language` | `"ja"`（既定）か `"en"`。`init` が書く。`init` が書くアクターの名前と、`CLAUDE.md` の robustive の節の言語 | （引数は無い） |
+| `language` | `"ja"`（既定）か `"en"`。`init` が書く。`init` が書くアクターの名前、見本、土台の注釈、`CLAUDE.md` の robustive の節、定義の規約の写し、スキルの言語 | （引数は無い） |
 | `usecases` | 定義のある所（必須）。フォルダか、ファイルの並び | Scenes のファイル |
 | `out` | 図を出すフォルダ（必須） | `--out`（ドメインがあれば `--root`） |
 | `source` | behavior、choreography、画面のコードのフォルダかファイル（文字の並び） | `--source` |
 | `project` | 使う側の `tsconfig.json` | `--project` |
 | `entries` | 画面の外の入口。`{ boundary, actor, files }` の並び | `--entry` |
 | `maxWidth`、`trigger`、`navigate`、`views` | 同じ名前の引数と同じ | `--max-width` など |
-| `rules` | 規約の写し先と、`paths:` の指定（[rules sync、rules check](#rules-syncrules-check-規約の文をプロダクトに写す)） | （引数は無い） |
+| `rules` | 規約の写し先と、`paths:` の指定（`paths` の鍵は `typescript`、`java`、`definitions`。[rules sync、rules check](#rules-syncrules-check-規約の文をプロダクトに写す)） | （引数は無い） |
 | `architecture` | プロダクトの作り（[シーンの名前の書き方](#シーンの名前の書き方)）。`"client-server"` か `"standalone"`。省ける（`"standalone"`）。システムのシーンの主語の書き方を決める。`code.backend` が `"java"` なら、`"client-server"` と書く | （引数は無い） |
 | `subjects` | 主語の一覧に足すもの（[シーンの名前の書き方](#シーンの名前の書き方)）。`{ actors, frontend, backend, system }`（どれも、文字の並び。省ける）。`actors` は、`static authorizations` の鍵 → 名前の表（`{ member: "会員" }`。[だれが始められるか](#だれが始められるかstatic-authorizations)）でも書ける | （引数は無い） |
 | `code` | 雛形の置き場と、バックエンドの言語（[scaffold](#scaffold-コードの雛形を作る)、[バックエンドが Java](#scaffoldバックエンドが-java)）。`{ backend, behaviors, backendChoreographies, frontendChoreographies, tests, definitions, java, imports }`（どれも省ける。省けば既定の道。バックエンドは TypeScript）。`imports` は、雛形がほかのファイルを読み込む書き方: `"relative"`（既定）か `"alias"`（下） | （引数は無い） |
@@ -394,7 +489,7 @@ code: {
 - 振る舞いの試験は、前の試験の骨組み（`it.todo` だけの `<u>.spec.ts`。バックエンドとフロント）に替わりました。バックエンドが TypeScript なら、前の骨組みは、作らず、言いもしません。`tests.backend` と `tests.frontend` は、バックエンドが Java のときの、フロントの試験の骨組みにだけ使います。
 - `tests: "beside"` にすると、振る舞いの試験は、behavior の隣（`<behaviors>/<d>/<u>.behavior.spec.ts`）です。支えの置き場は、既定のままです（バックエンドが Java のときの、フロントの試験は、フロントの choreography の隣の `<u>.choreography.spec.ts`）。
 - `behavior`（バックエンドが Java なら `frontend`）に `false` を書くと、その試験の骨組みを作りません。作らないものは、行にも数にも出ず、もうあるファイルも見ません。`true` や、文字と `false` のほかの値は、設定の誤り（2）です。
-- 道は、設定のファイルのあるフォルダから見たものです。雛形の文（読み込む別名、型の名前）は、prototype-boilerplate の作りを前提にしています。
+- 道は、設定のファイルのあるフォルダから見たものです。雛形の型の名前は、`init` の置く土台（prototype-boilerplate と同じ作り）を前提にしています。読み込みは、既定では相対の道です（設定の `code.imports`。`"alias"` で、prototype-boilerplate の別名）。
 - シーンごとのガワは、`throw new Error("NotImplementedYet: <d>.<u>.<コース>.<シーン>")` を投げます（場所の文字は、Java の実行の仕組みが作る道と同じ形）。素の `Error` なので、プロダクトは、実行時に、この道具へ依存しません。残っている印は、`check` が数えます。
 - **ガワには、そのシーンから進む先を、コードの形の注釈で書いておきます**（印の行の前）。進む先は、定義だけから取ります（基本コースの並びの次と、`@next`。並びは、その線の順: 基本コースの次が先、あとは、行き先の定義の順）。見出しは、1 つなら `// 次のシーン:`、2 つ以上なら `// 次のシーン（条件を書いて、どれかへ進む）:` です。行き先が値を受ければ、引数は `{ … }`、受けなければ、引数なしです。アクターの主語のシーン（`ユーザは…`。操作は、画面が始める）へ入る、基本コースの並びの次は、書きません（次のシーンの検査と同じ見分け）。進む先が無いガワ（ゴール、次の決まらないシーン）は、今までどおりです。注釈は、100 桁を超えても折りません。書くときは、注釈を外し、条件と値を書いて、印の行を消します。それまで印は残るので、`check` は、まだ書いていないシーンとして数えます。もうある behavior に足りないガワを言う文にも、同じ注釈が付きます。
 
@@ -664,7 +759,7 @@ export function todo(what: string): never {
 
 #### 登録の表
 
-雛形のあとに、`scaffold` は、登録の表を作ります（人が、行を写しません）。載せるのは、ドメインのある**全部の**ユースケースです（Scenes のファイルを渡しても）。並びは、ドメインも、ユースケースも、名前の順です。置き場と名前は、決まりです（設定の欄はありません）。定義が 1 つも無いときも、`scaffold` は、空の表を作って 0 で終わります（見本のユースケースを全部消したプロダクトが、コンパイルできるように。`visualize`、`update`、`check` は、今までどおり 2）。バックエンドが Java で、ユースケースが 0 のときは、指示の型を、指示の型のファイル（`code.definitions.directive`）が書き出す型から読みます。書き出す型が 1 つなら、空の `R` と、空の `BehaviorDelegates` も作り、1 つでなければ作らずに `[INFO]` で言います。`code.frontendChoreographies` と `code.backendChoreographies` の親が同じだと（バックエンドが TypeScript のとき）、2 つの表が同じファイルになるので、`scaffold` と `check` は、何も書かずに 2 です。
+雛形のあとに、`scaffold` は、登録の表を作ります（人が、行を写しません）。載せるのは、ドメインのある**全部の**ユースケースです（Scenes のファイルを渡しても）。並びは、ドメインも、ユースケースも、名前の順です。置き場と名前は、決まりです（設定の欄はありません）。定義が 1 つも無いときも、`scaffold` は、空の表を作って 0 で終わります（見本のユースケースを全部消したプロダクトが、コンパイルできるように。`visualize` と `update` は、今までどおり 2。`check` は、止めずに `[INFO]: no use case definitions yet (<usecases>)` と言い、空の表と比べる）。バックエンドが Java で、ユースケースが 0 のときは、指示の型を、指示の型のファイル（`code.definitions.directive`）が書き出す型から読みます。書き出す型が 1 つなら、空の `R` と、空の `BehaviorDelegates` も作り、1 つでなければ作らずに `[INFO]` で言います。`code.frontendChoreographies` と `code.backendChoreographies` の親が同じだと（バックエンドが TypeScript のとき）、2 つの表が同じファイルになるので、`scaffold` と `check` は、何も書かずに 2 です。
 
 | 表 | ファイル | 扱い |
 | --- | --- | --- |
@@ -1227,6 +1322,46 @@ scenes with no incoming edge (1):
 
 ## 困ったとき
 
+### `init --no-example` の直後、`visualize` が 2 で止まる
+
+定義が 1 つも無い間、`visualize` と `update` は `[ERROR]: usecases (src/domain/usecases) has no files with definitions` と言って 2 で終わります（`check` は止めずに `[INFO]: no use case definitions yet (src/domain/usecases)` と言い、0 です）。
+
+- **直し方**: 定義を 1 つ書いてから流します（`visualize <定義のファイル>`）。
+
+### `the screen list "Views" is not found in --source` と、毎回言われる
+
+画面の一覧（`Views`）が無い間は、操作を受けるバウンダリの名前が、`trigger` を書いたファイルの名前（`App` など）になる、という知らせです。画面がまだ無い間は、気にしなくてかまいません。
+
+- **直し方**: 画面ができたら、画面の一覧を `Boundaries` と `Views` の形で書きます（規約の写し `robustive-typescript.md` の決まり 8）。
+
+### Vue のスケルトンで、`tsc -p tsconfig.app.json` が `.vue` を読めない
+
+`tsc` は `.vue` を読まないので、`Cannot find module './App.vue'` で止まります（道具の土台のせいではありません）。
+
+- **直し方**: スケルトンの `npm run build`（`vue-tsc -b`）か、`npx vue-tsc --noEmit -p tsconfig.app.json` で確かめます。道具は、参照だけの `tsconfig.json`（`files: []` と `references`）の参照の先を、それぞれ読みます。
+
+### 定義を足したあと、`check` が「登録の表が古い」で 1 になる
+
+`init` が登録の表を置くので、定義を足して `scaffold` を流さないと、表が古くなります。
+
+- **直し方**: 定義を足したら `scaffold` を流します（[すすめる流れ](#すすめる流れ)）。
+
+### behavior の依存を足すと、フロントの choreography と `dependencies.ts` で型の検査が止まる
+
+雛形のフロントの choreography は `frontend: {}` を渡し、バックエンドの依存は `dependencies.ts` の `backendDependencies` から渡ります。behavior の `<Usecase>Dependencies` に項目を足すと、渡す所で止まります（書き忘れを止めるため）。
+
+- **直し方**: 画面のシーンが入口のシーンをバックエンドへ渡す（`frontend.handOverToBackend(…)`）なら、フロントの choreography で `frontend: { handOverToBackend: createHandOverToBackend(context.backend) }` を渡します（読み込みは `../../handOverToBackend`。見本の `notes.addNote` と同じ）。バックエンドの依存は、`backendDependencies` に `<ドメイン>: { <ユースケース>: { … } }` を足します。
+
+### 振る舞いの試験で、道筋ごとに、アクターやバックエンドの状態を変えたい
+
+試験の骨組みのアクターの置き物は、どの道筋も、初めのシーンを始められる人（`todo("アクター（authenticatedUser）")`）です。`dependencies.ts` の依存は、同じファイルの試験の間で共有されます。
+
+- **直し方**: 試験の支えの 3 つめの引数（`ScenarioOptions`）を使います。サインインしていない人が断られる道筋は、アクターを `new Nobody()` に、バックエンドでだけ断られる道筋は `{ backendActor: new Nobody() }`、違う状態が要る道筋は `{ backend: createBackendChoreographies({ <ドメイン>: { <ユースケース>: { … } } }) }`（`backend/choreographies.generated.ts`）にします。
+
+### 言語を `en` にしても、雛形の注釈と試験の置き物が日本語
+
+`scaffold` の作る雛形の注釈（`// 次のシーン:` など）と、振る舞いの試験の置き物（`todo("初めのシーンの値")`）は、今は日本語です。どれも、書き換えるときに消える所なので、そのまま進めてかまいません。
+
 ### Java の入口で、来た値の形が悪いとき、実行が例外で止まる
 
 骨組みや見本の入口は、来た値を `raw.bookId().orElseThrow()` のように取り出します。値が無ければ、ここで例外（`NoSuchElementException`）が出ます。
@@ -1287,6 +1422,8 @@ scenes with no incoming edge (1):
 ## まだ決まっていないこと
 
 まだ決まっていないこと（エディタの配り方、`gen:code` の細かい所、ユースケースをまたぐつながりを図に出すか、など）は、[docs/SPEC.md](docs/SPEC.md) の 10 節にあります。
+
+`init` の書く `rules.paths.typescript`（`src/**/*.ts` など）は、今は定義のファイル（`src/domain/**`）にも当たるので、定義を触ると、実装の規約も読まれます。分け方は、決めているところです。
 
 ## ライセンス
 

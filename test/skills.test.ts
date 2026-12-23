@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { describe, expect, it } from "vitest"
 import { run, type Io } from "../src/command.js"
-import { SKILL_FILES, skillCopy } from "../src/core/index.js"
+import { exampleFiles, initBaseFiles, SKILL_FILES, skillCopy } from "../src/core/index.js"
 import { packageSkill } from "../src/read/rules.js"
 import { ROOT } from "./helpers.js"
 
@@ -134,6 +134,69 @@ describe("スキルの文（SPEC 8.10 節）", () => {
     }
     expect([...flags].sort()).toEqual(["--accept-regressed", "--json", "--relayout", "--strict"])
     for (const flag of flags) expect(usage, flag).toContain(flag)
+  })
+
+  it("ユースケースを足す手順が名指しする土台の名前は、init の置くファイル（見本つき）に本当にある", () => {
+    // 手順だけで書けるように、手順は、土台の関数・型・欄の名前を名指しする。土台を直して名前が消えたら、ここで止める
+    const named = [
+      "createHandOverToBackend",
+      "createFrontendService",
+      "createBackendChoreographies",
+      "backendActor",
+      "ScenarioOptions",
+      "Nobody",
+      "BackendPort",
+      "InvalidEntryValues",
+      "handOverToBackend",
+      "unauthorized",
+      "mutation",
+      "dependencies.ts",
+      "frontend-shared/service.ts",
+      "scenario.ts"
+    ]
+    for (const language of LANGUAGES) {
+      const files = [
+        ...initBaseFiles(
+          {
+            language,
+            backend: "typescript",
+            paths: {
+              usecases: "src/domain/usecases",
+              frontendChoreographies: "src/implementation/frontend-shared/choreographies",
+              backendChoreographies: "src/implementation/backend/choreographies",
+              scenarioSupport: "src/implementation/test/support/scenario.ts"
+            }
+          },
+          true
+        ),
+        ...exampleFiles(
+          {
+            language,
+            backend: "typescript",
+            paths: {
+              usecases: "src/domain/usecases",
+              frontendChoreographies: "src/implementation/frontend-shared/choreographies",
+              backendChoreographies: "src/implementation/backend/choreographies",
+              scenarioSupport: "src/implementation/test/support/scenario.ts"
+            }
+          },
+          {
+            behavior: "src/implementation/shared/behaviors/notes/addNote.behavior.ts",
+            frontendChoreography:
+              "src/implementation/frontend-shared/choreographies/notes/addNote.choreography.ts",
+            backendChoreography:
+              "src/implementation/backend/choreographies/notes/addNote.choreography.ts",
+            behaviorSpec: "src/implementation/test/behavior/notes/addNote.behavior.spec.ts"
+          }
+        )
+      ]
+      const placed = files.map((f) => `${f.path}\n${f.text}`).join("\n")
+      const steps = read(language, "add-usecase.md")
+      for (const name of named) {
+        expect(steps, `${language}/add-usecase.md: ${name}`).toContain(name)
+        expect(placed, `${language}: ${name}`).toContain(name)
+      }
+    }
   })
 
   it("パッケージの中のスキルを読む。package.json の files に skills がある", () => {

@@ -1,6 +1,6 @@
 # 規約の文と、規約を配る命令の細かい所
 
-最終更新: 2026-12-24（定義のための規約（日本語と英語）と、スキルの写し、rules.paths.definitions、言語での版の選び方を足した）
+最終更新: 2026-12-24（段 5: スキルの、ユースケースを足す手順が名指しする土台の名前を、試験で確かめる）
 
 正は [SPEC](../SPEC.md) の 4.9 節（規約の文）と 8.3 節（規約を配る命令。細かい所は、案）、Java の分は 4.11 節、定義のための規約とスキルは 8.10 節。ここは、その手順と場合分けの詳しい説明。食い違ったら SPEC が正。根拠は [decisions/022](../decisions/022-copy-rules-into-product.md)、Java の分は [decisions/032](../decisions/032-java-reader.md)。規約の文そのものは [`rules/typescript.md`](../../rules/typescript.md) と [`rules/java.md`](../../rules/java.md)（5 節）、[`rules/definitions.md`](../../rules/definitions.md) と [`rules/definitions.en.md`](../../rules/definitions.en.md)（6 節）。スキルの文は [`skills/robustive/`](../../skills/robustive/)（7 節）。
 
@@ -138,7 +138,7 @@ rules: {
 - 置き場は `skills/robustive/ja/` と `skills/robustive/en/`。ファイルは、どちらも同じ 5 つ: `SKILL.md`（入口）、`add-usecase.md`、`change-usecase.md`、`fix-check.md`、`diagram.md`（手順）。パッケージに入れる（`package.json` の `files` の `skills`）。
 - `SKILL.md` は、初めの行から前書き（`name: robustive`、`description:`）。本文は、短い入口（考え方、作業ごとの手順のファイル、流す命令、規約の写しへの案内）。手順のファイルは、どれも「手順」（番号つき）と「確かめること」。書き方の決まりは、書かずに、規約の写しを案内する。
 - 命令は `robustive <命令>` と書き、頭の `npx`／`yarn`／`pnpm` は、`CLAUDE.md` の節の形に合わせる、と 1 行で案内する（パッケージマネージャで、スキルの中身が変わらないように）。
-- 試験は `test/skills.test.ts`: ファイルの組（言語ごとに、余りも無い）、前書きの形、2 つの言葉の版のずれ（ファイルごとに、見出しの数と並び、番号つきの手順の数、表の行の数、コードのかたまりの数、手順のファイルへの案内）、書いた命令と引数が本当にあること（`robustive <命令>` の名前と、`--` の引数が、使い方の文にあり、`--help` が 0）、写しの形。
+- 試験は `test/skills.test.ts`: ファイルの組（言語ごとに、余りも無い）、前書きの形、2 つの言葉の版のずれ（ファイルごとに、見出しの数と並び、番号つきの手順の数、表の行の数、コードのかたまりの数、手順のファイルへの案内）、書いた命令と引数が本当にあること（`robustive <命令>` の名前と、`--` の引数が、使い方の文にあり、`--help` が 0）、ユースケースを足す手順（`add-usecase.md`）が名指しする土台の名前（`createHandOverToBackend`、`ScenarioOptions` など）が、`init` の置くファイル（見本つき）に本当にあること、写しの形。
 
 ### 7.2 写し方
 

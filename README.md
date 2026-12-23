@@ -23,13 +23,28 @@ The specification and design decisions are in [docs/SPEC.md](docs/SPEC.md) (Japa
 
 ## Installation
 
-Install the package `@robustive/robustive-harness-ts` into your product as a dev dependency. The command is `robustive`. You need Node 20 or later. `typescript` comes with the package (it reads your definitions with it).
+Install the package `@robustive/robustive-harness-ts` into your product as a dev dependency, and start with `robustive init`. The command is `robustive`. You need Node 20 or later. `typescript` comes with the package (it reads your definitions with it).
 
 ```bash
-yarn add -D @robustive/robustive-harness-ts
-# or
-npm install --save-dev @robustive/robustive-harness-ts
+npm install --save-dev @robustive/robustive-harness-ts   # with yarn: yarn add -D …
+npx robustive init      # In a terminal, it asks for the language, the backend language, and whether to add an example
+npm install             # Installs the dependencies init added to package.json
 ```
+
+`init` writes the dependencies into `package.json`, and places the base, the config, and the texts for agents (details in [init](#init-start-robustive-driven-development)).
+
+| What it places | Owner |
+| --- | --- |
+| Dependencies in `package.json` (`@robustive/robustive-ts`, and `typescript` and `vitest` when missing) and `scripts.test` | The product (added only when missing) |
+| `tsconfig.json` (only when missing), `robustive.config.ts` | The product |
+| The base files (`src/domain/`, `src/implementation/`) and empty registration tables | The product (`scaffold` regenerates the registration tables) |
+| The example use case `notes.addNote` (with `--example`) | The product |
+| The rules copies (`.claude/rules/robustive-*.md`), the skill (`.claude/skills/robustive/`), the marked section of `CLAUDE.md` | The tool (`rules sync` regenerates them, `check` looks for stale ones) |
+
+Your first use case:
+
+- **Try the example**: `npx robustive init --example` → `npm install` → `npm test` (the example's behavior tests pass) → `npx robustive visualize` (creates the diagram) → `npx robustive check` (0).
+- **Add your own**: ask an agent for a feature; it follows the skill's procedure (`.claude/skills/robustive/add-usecase.md`): write the definition → `visualize` → `scaffold` → fill in the shells → fill in the tests → `update` → `check` ([Recommended workflow](#recommended-workflow)).
 
 With a config file ([below](#config-file-robustiveconfigts)), you can put the commands in the `scripts` of your `package.json`:
 
@@ -72,6 +87,86 @@ The intended use is to start from a boilerplate and build the product by adding 
 9. The agent opens the PR (takes it out of draft). Before that, it runs `check` to compare the definitions, the diagrams, and the implementation. The goal is no warnings. Unusual entry points are resolved in the config file, with a person involved.
 10. A person reviews the robustness diagrams and the code in the PR.
 11. A person merges it.
+
+### init: start robustive-driven development
+
+**Robustive-driven development** is the name for developing along the features of Robustive-ts and robustive-harness-ts. The definitions (Scenes) are the source of truth: skeletons and diagrams are generated from them, and `check` confirms that the definitions and the code agree. `robustive init` sets up a product that has only installed the tool (a folder with only `npm init`/`yarn init`, or a fresh Vite skeleton) so it can start this way of working.
+
+```bash
+robustive init [--lang ja|en] [--backend typescript|java] [--base-package <Java package>] [--example|--no-example]
+```
+
+- The folder you run it in is the product root. It needs `package.json` (without one, it writes nothing and exits 2).
+- It runs no outside commands (npm, yarn, pnpm) and uses no network. It only writes the dependencies into `package.json` and tells you the command to install them.
+- Only when both standard input and standard output are terminals does it ask for what the arguments don't give. Otherwise (agents, CI) it uses the defaults.
+
+| Question | Prompt | Default | Not asked when |
+| --- | --- | --- | --- |
+| Language | `Language? [ja/en] (ja)` | `ja` | `--lang` is given. The config file already exists (its `language` is used) |
+| Backend language | `Backend language? [typescript/java] (typescript)` | `typescript` | `--backend` is given. The config file already exists (its `code.backend` is used) |
+| Java base package | `Java base package? (e.g. com.example.app)` | None (outside a terminal with no argument: 2) | TypeScript backend. `--base-package` is given. The config file already exists |
+| Example use case | `Add an example use case? [y/N]` | Not added | `--example`/`--no-example` is given |
+
+The language you pick (`language` in the config) applies to the actor names in diagrams, the scene names of the example, the comments in the base, the `CLAUDE.md` section, the skill, and the rules for definitions. The implementation rules (`robustive-typescript.md`, `robustive-java.md`) are copied in Japanese for now even if you pick English (it says so).
+
+What it places (default locations; only what is missing is created):
+
+| Path | Role |
+| --- | --- |
+| `package.json` | Dependencies (`@robustive/robustive-ts` in `dependencies`; `typescript` and `vitest` in `devDependencies` when missing). `scripts.test` becomes `vitest run --passWithNoTests` when it is missing or is the `npm init` placeholder |
+| `tsconfig.json` | Only when missing, a small one (`strict`, `moduleResolution: "Bundler"`, no path aliases) |
+| `robustive.config.ts` | The config (`usecases`, `source: ["src"]`, `out: "diagrams"`, `architecture: "client-server"`, the actor names, `rules.paths`) |
+| `src/domain/actors/index.ts` | The actor kinds (`nobody`, `authenticatedUser`) and their classes |
+| `src/domain/usecases/index.ts`, `directive.ts` | The use case list `R` and its types, and the directive type (`responseWith`) |
+| `*.generated.ts` (3 files) | Empty registration tables (`scaffold` regenerates them afterwards) |
+| `src/implementation/shared/` | The bridge from behaviors to Robustive-ts, the type of the port to the backend (`BackendPort`), and the endpoint types (`endpoints`) |
+| `src/implementation/frontend-shared/` | What frontend choreographies receive, the port implementation, and the frontend service (`trigger`) |
+| `src/implementation/backend/` | The API that runs requests (`usecaseApi.ts`) and the dependency wiring (`dependencies.ts`). TypeScript backend only |
+| `src/implementation/test/support/scenario.ts` | The behavior test support. TypeScript backend only |
+| `.claude/rules/` | The rules copies (`robustive-typescript.md`, `robustive-definitions.md`; also `robustive-java.md` with a Java backend) |
+| `.claude/skills/robustive/` | The skill (`SKILL.md` and four procedures) |
+| `CLAUDE.md` | The section between the markers `<!-- robustive:begin -->` and `<!-- robustive:end -->` |
+
+- **Two owners.** What the tool owns (the rules copies, the skill, the marked section of `CLAUDE.md`) is regenerated by `rules sync`, and `rules check` and `check` look for stale copies. What the product owns (the config, `tsconfig.json`, the base, the example) is created only when missing and never touched afterwards. `scaffold` regenerates the registration tables every time.
+- **Three texts reach the agent** (each is read at a different time): the `CLAUDE.md` section (always read: that this is robustive-driven development, the commands to run, the files not to edit, the folder layout, the language to write in), the rules copies (read when a matching file is touched: how to write things; the rules for definitions match `rules.paths.definitions`, the implementation rules match `rules.paths.typescript`), and the skill (invoked when work starts: what to do, in which order, and what to confirm).
+- **Running it again gives the same result.** The second run lists everything as `[exists]`.
+- **In an existing product**: dependencies already in `package.json` are not touched, versions included. `scripts.test` with other contents is not touched (when it adds to `scripts`, it sorts the `scripts` keys by name, so the order of a Vite skeleton's `dev`, `build`, `preview` changes). It doesn't touch `tsconfig.json` (including Vite's references-only form), `vite.config.ts`, or your screens. If the config file exists, the language and the backend come from it, and `--lang`, `--backend`, and `--base-package` are not used. In `CLAUDE.md` it replaces only what is between the markers (or appends the section when there are none), and doesn't change a byte outside them. With broken markers it writes nothing and exits 1.
+- Right after it, the type check and the tests pass (with no example, there are 0 tests and the result is 0). With the example, `check` is 0 too.
+
+Example output (in a folder with only `npm init -y`, `robustive init --lang en --no-example`):
+
+```text
+# init
+
+[rewrite]: package.json (added @robustive/robustive-ts ^1.5.0, typescript ^5.9.0, vitest ^5.1.0; set scripts.test to "vitest run --passWithNoTests")
+[gen]: tsconfig.json
+[gen]: robustive.config.ts
+[gen]: src/domain/usecases/
+[gen]: src/domain/actors/index.ts
+…
+[gen]: src/implementation/test/support/scenario.ts
+[gen]: .claude/rules/robustive-typescript.md
+[gen]: .claude/rules/robustive-definitions.md
+[gen]: .claude/skills/robustive/SKILL.md
+…
+[gen]: CLAUDE.md
+
+[gen] 26, [rewrite] 1, [exists] 0
+[INFO]: Run "npm install" to install the added dependencies
+[INFO]: the implementation rules (robustive-typescript.md) are available in Japanese only for now
+```
+
+The labels are `[gen]` (created), `[rewrite]` (added to an existing file, or replaced the section), and `[exists]` (already there; not touched). The install command (`npm install`/`yarn install`/`pnpm install`) is chosen from `packageManager` in `package.json`, or from the lock file.
+
+| Exit code | Meaning |
+| --- | --- |
+| 0 | Placed (or already there) |
+| 1 | A file can't be written. The `CLAUDE.md` markers are broken |
+| 2 | Usage error (`package.json` missing or unreadable, an unknown argument, `--backend java` without `--base-package`, and so on) |
+
+**With a Java backend** (`robustive init --backend java --base-package com.example.app`): the config gets `code: { backend: "java", java: { basePackage: "com.example.app" } }` and `rules.paths.java`, and `robustive-java.md` is copied too. The TypeScript backend base (`backend/`, the test support) is not placed. The example stops at the definition, the behavior (with the endpoint types), and the frontend choreography. Then `robustive scaffold` creates the neutral contract (`contract/scenes.json`) and the Java code (the tool-owned layer and the behavior skeletons).
+
+**Not there yet**: the Java build setup (Gradle or Maven, the dependency on `io.github.robustive:robustive-java`); how requests reach the backend (HTTP for `BackendPort`) and authentication; screens (`trigger` calls, `Boundaries` and `Views`); English implementation rules.
 
 ### visualize: create diagrams for scenarios that have none
 
@@ -261,14 +356,14 @@ export default defineConfig({
 
 | Field                                  | Contents                                                                                                                  | Matching argument                       |
 | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- |
-| `language`                             | `"ja"` (default) or `"en"`. `init` writes it; it picks the language of the actor names that `init` writes and of the robustive section of `CLAUDE.md` | (no argument)                           |
+| `language`                             | `"ja"` (default) or `"en"`. `init` writes it; it picks the language of the actor names, the example, and the base comments that `init` writes, of the robustive section of `CLAUDE.md`, of the rules for definitions, and of the skill | (no argument)                           |
 | `usecases`                             | Where the definitions are (required). A folder, or a list of files                                                        | Scenes files                            |
 | `out`                                  | Folder to write diagrams to (required)                                                                                    | `--out` (`--root` when there are domains) |
 | `source`                               | Folders or files with behavior, choreography, and screen code (list of strings)                                           | `--source`                              |
 | `project`                              | Your project's `tsconfig.json`                                                                                            | `--project`                             |
 | `entries`                              | Entry points outside the screens. A list of `{ boundary, actor, files }`                                                  | `--entry`                               |
 | `maxWidth`, `trigger`, `navigate`, `views` | Same as the arguments with the same names                                                                             | `--max-width` and so on                 |
-| `rules`                                | Where to copy the coding rules, and the `paths:` setting ([rules sync, rules check](#rules-sync-rules-check-copy-the-coding-rules-into-your-product)) | (no argument)                           |
+| `rules`                                | Where to copy the coding rules, and the `paths:` setting (the keys of `paths` are `typescript`, `java`, and `definitions`; [rules sync, rules check](#rules-sync-rules-check-copy-the-coding-rules-into-your-product)) | (no argument)                           |
 | `architecture`                         | How the product is built ([Scene names](#scene-names)). `"client-server"` or `"standalone"`. Optional (`"standalone"`). Decides how system scenes name their subject. Write `"client-server"` when `code.backend` is `"java"` | (no argument)                           |
 | `subjects`                             | Subjects to add to the subject list ([Scene names](#scene-names)). `{ actors, frontend, backend, system }`, each a list of strings and optional. `actors` may also be a table from `static authorizations` keys to names (`{ member: "会員" }`; [Who may start a use case](#who-may-start-a-use-case-static-authorizations)) | (no argument)                           |
 | `code`                                 | Where the code skeletons go, and the backend language ([scaffold](#scaffold-create-code-skeletons), [Java backend](#scaffold-with-a-java-backend)). `{ backend, behaviors, backendChoreographies, frontendChoreographies, tests, definitions, java, imports }`, all optional (defaults are used when omitted; the backend defaults to TypeScript). `imports` is how the skeletons import other files: `"relative"` (default) or `"alias"` (below) | (no argument)                           |
@@ -399,7 +494,7 @@ code: {
 - The behavior tests replace the old test skeletons (`<u>.spec.ts` with only `it.todo`, for the backend and the frontend): with a TypeScript backend those are no longer created or listed. `tests.backend` and `tests.frontend` are used only for the frontend test skeletons when the backend is Java.
 - With `tests: "beside"`, the behavior test goes next to the behavior (`<behaviors>/<d>/<u>.behavior.spec.ts`), and the support file stays at its default place. (With a Java backend, the frontend tests go next to the frontend choreography as `<u>.choreography.spec.ts`.)
 - Set `behavior` (or, with a Java backend, `frontend`) to `false` to skip those test skeletons. A skipped kind is not listed or counted, and existing files there are not looked at. `true`, or any value other than a string or `false`, is a configuration error (2).
-- Paths are relative to the folder that contains the config file. The skeleton text (import aliases, type names) assumes the prototype-boilerplate layout.
+- Paths are relative to the folder that contains the config file. The type names in the skeletons assume the base that `init` places (the same layout as prototype-boilerplate). Imports are relative paths by default (`code.imports` in the config; `"alias"` gives the prototype-boilerplate aliases).
 - Each scene's shell throws `throw new Error("NotImplementedYet: <d>.<u>.<course>.<scene>")` (the same place format as the paths the Java runtime builds). It is a plain `Error`, so your product does not depend on this tool at run time. `check` counts the markers that remain.
 - **Each shell lists where the scene goes next**, as comments in the form of code, before the marker: the next one in the basic-course order and the `@next` targets, taken from the definitions only (in the order of those edges: the next in the basic course first, then in the order the targets are defined). The heading is `// 次のシーン:` ("next scene") for one target and `// 次のシーン（条件を書いて、どれかへ進む）:` ("write the conditions and go to one of them") for two or more. A target that takes values gets `{ … }`; one that doesn't gets no argument. The next one in the basic-course order is left out when it is a scene whose subject is an actor (`ユーザは…`; the screen starts that operation), the same as the next-scene check. A shell with nowhere to go (a goal, a scene with no next scene yet) is written as before. Comments are not wrapped at 100 columns. When implementing, uncomment the line(s), write the conditions and values, and delete the marker line; the marker stays until then, so `check` keeps counting the scene as not written. The shells printed for an existing behavior carry the same comments.
 
@@ -669,7 +764,7 @@ Behavior tests are not created when the backend is Java. Details are in [docs/sp
 
 #### Registration tables
 
-After the skeletons, `scaffold` writes the registration tables, so nobody copies rows by hand. They list **every** use case that has a domain (even when you name Scenes files), domains and use cases in name order. The places and names are fixed (no config fields). With no definitions at all, `scaffold` still writes empty tables and exits 0 (so a product whose sample use cases were all deleted still compiles; `visualize`, `update`, and `check` still fail with 2). With a Java backend and no use cases, the directive type is taken from the type that `code.definitions.directive` exports (if it exports exactly one), so an empty `R` and an empty `BehaviorDelegates` are still generated; otherwise they are not, and an `[INFO]` line says so. If `code.frontendChoreographies` and `code.backendChoreographies` share a parent folder (TypeScript backend), both tables would be the same file: `scaffold` and `check` write nothing and exit 2.
+After the skeletons, `scaffold` writes the registration tables, so nobody copies rows by hand. They list **every** use case that has a domain (even when you name Scenes files), domains and use cases in name order. The places and names are fixed (no config fields). With no definitions at all, `scaffold` still writes empty tables and exits 0 (so a product whose sample use cases were all deleted still compiles; `visualize` and `update` still fail with 2, while `check` goes on, says `[INFO]: no use case definitions yet (<usecases>)`, and compares with the empty tables). With a Java backend and no use cases, the directive type is taken from the type that `code.definitions.directive` exports (if it exports exactly one), so an empty `R` and an empty `BehaviorDelegates` are still generated; otherwise they are not, and an `[INFO]` line says so. If `code.frontendChoreographies` and `code.backendChoreographies` share a parent folder (TypeScript backend), both tables would be the same file: `scaffold` and `check` write nothing and exit 2.
 
 | Table | File | Handling |
 | --- | --- | --- |
@@ -1242,6 +1337,46 @@ scenes with no incoming edge (1):
 
 ## Troubleshooting
 
+### Right after `init --no-example`, `visualize` stops with 2
+
+While there are no definitions, `visualize` and `update` say `[ERROR]: usecases (src/domain/usecases) has no files with definitions` and exit 2 (`check` goes on, says `[INFO]: no use case definitions yet (src/domain/usecases)`, and exits 0).
+
+- **How to fix it**: write one definition first, then run it (`visualize <definition file>`).
+
+### `the screen list "Views" is not found in --source` appears every time
+
+While there is no screen list (`Views`), the boundary that receives an operation is named after the file that calls `trigger` (`App` and so on); this line says so. You can ignore it while there are no screens.
+
+- **How to fix it**: once you have screens, write the screen list in the `Boundaries` and `Views` form (rule 8 of the rules copy `robustive-typescript.md`).
+
+### In the Vue skeleton, `tsc -p tsconfig.app.json` can't read `.vue`
+
+`tsc` doesn't read `.vue` files, so it stops with `Cannot find module './App.vue'` (this is not caused by the tool's base).
+
+- **How to fix it**: check with the skeleton's `npm run build` (`vue-tsc -b`) or `npx vue-tsc --noEmit -p tsconfig.app.json`. The tool reads each project referenced by a references-only `tsconfig.json` (`files: []` and `references`).
+
+### After adding a definition, `check` exits 1 because the registration tables are out of date
+
+`init` places the registration tables, so adding a definition without running `scaffold` leaves them stale.
+
+- **How to fix it**: run `scaffold` after adding a definition ([Recommended workflow](#recommended-workflow)).
+
+### After adding behavior dependencies, the type check stops in the frontend choreography and `dependencies.ts`
+
+The skeleton's frontend choreography passes `frontend: {}`, and the backend dependencies come from `backendDependencies` in `dependencies.ts`. When you add fields to a behavior's `<Usecase>Dependencies`, the type check stops where they are passed (so none is forgotten).
+
+- **How to fix it**: if a screen scene hands an endpoint scene to the backend (`frontend.handOverToBackend(…)`), pass `frontend: { handOverToBackend: createHandOverToBackend(context.backend) }` in the frontend choreography (imported from `../../handOverToBackend`, as in the example `notes.addNote`). For backend dependencies, add `<domain>: { <usecase>: { … } }` to `backendDependencies`.
+
+### In behavior tests, you want a different actor or backend state per path
+
+The actor placeholder in the test skeleton is, on every path, someone who may start the first scene (`todo("アクター（authenticatedUser）")`). The dependencies in `dependencies.ts` are shared by the tests in the same file.
+
+- **How to fix it**: use the third argument of the test support (`ScenarioOptions`). For a path where someone not signed in is refused, make the actor `new Nobody()`; for a path refused only by the backend, pass `{ backendActor: new Nobody() }`; for a path that needs other state, pass `{ backend: createBackendChoreographies({ <domain>: { <usecase>: { … } } }) }` (from `backend/choreographies.generated.ts`).
+
+### With `en`, the skeleton comments and test placeholders are still in Japanese
+
+The comments in the skeletons that `scaffold` writes (`// 次のシーン:` and so on) and the placeholders in the behavior tests (`todo("初めのシーンの値")`) are in Japanese for now. They all go away as you fill them in, so you can go on as they are.
+
 ### A Java entry point stops with an exception when the incoming values are malformed
 
 The skeleton's and the example's entry points take the incoming values out like `raw.bookId().orElseThrow()`. When the value is missing, this throws (`NoSuchElementException`).
@@ -1302,6 +1437,8 @@ With a Java backend, a type like `{ readonly accountId: AccountId } & { readonly
 ## Open questions
 
 Questions not yet decided (how the editor is distributed, the details of `gen:code`, whether to show connections across use cases, and so on) are in section 10 of [docs/SPEC.md](docs/SPEC.md) (Japanese).
+
+The `rules.paths.typescript` that `init` writes (`src/**/*.ts` and so on) currently matches the definition files (`src/domain/**`) too, so touching a definition also loads the implementation rules. How to split them is being decided.
 
 ## License
 
