@@ -1,6 +1,6 @@
 # TASK-TREE
 
-最終更新: 2026-12-24（T-10.1: `init` の段 1 が済んだ。段 3 の調べが済み、決めることを訊いている）
+最終更新: 2026-12-24（T-10: 段 3 の下調べのあとの決定を書き、段を組み直した）
 
 状態: `[ ]` 未着手、`[~]` 進行中、`[x]` 完了、`[?]` ユーザーの確かめ待ち。節の番号は、`docs/SPEC.md` の節。作業の仕方の学びは `docs/LESSONS.md`、直ったが説明できていないことは `docs/UNRESOLVED.md` に書く（ここには溜めない）。
 
@@ -368,9 +368,13 @@
 - [x] T-10.0 決めること（ユーザーに訊いた）: 持ち主（スキルは道具、`CLAUDE.md` は印の節）、依存（`package.json` に書き、命令を言う。`tsconfig.json` は無ければ作る）、置くコード（土台まで。見本は `--example`、端末では訊く）、バックエンド（端末では訊く。引数も）、スキルの分け方（1 つと、手順ごとのファイル）、Robustive-ts の書き方（定義のための規約 `rules/definitions.md` を足す）。SPEC 8.10 節と `specifications/init.md` に書いた
 - [x] T-10.1 段 1: `init` の骨（`package.json`、`tsconfig.json`、設定のファイル、フォルダ、`CLAUDE.md` の節、規約の写し、訊く所、言う文）。済（サブエージェント。`src/core/init.ts`、`src/command.ts` の `runInit`。`rules sync` が節を作り直し、`rules check` と `check` が節の古さを見る。メインが確かめた: 試験 862 件、lint、型の検査、もうある `CLAUDE.md`（改行で終わらない）と yarn の形で流して、印の外が変わらないこと、2 度めが全部 `[exists]`）
   - [ ] 残り: `init` の直後（ユースケースが 0 個）の `check` が 2 で止まる（`usecases … has no files with definitions`。今の決まり）。0 個のときの扱いを、段 3 で決める
-- [ ] T-10.2 段 2: スキル（`.claude/skills/robustive/`。入口と、手順ごとのファイル）。`rules sync` が作り直し、`check` が古さを見る
-- [ ] T-10.3 段 3: 定義のための規約（`rules/definitions.md`）、土台のファイル、見本のユースケース。先に調べる: Robustive-ts の今の版の形と、prototype-boilerplate の土台の形（このリポジトリの見本は、置き物の `src/lib/robustive.ts` を使っていて、本物の Robustive-ts では動いていない）。調べは済（2026-12-24。本物の Robustive-ts 1.5.0 で、ユースケース 0 個で `tsc` が通り、定義 1 つ → `scaffold` → 埋める → 試験 3 件 → `check` が通る最小の土台を、スクラッチで組んで確かめた。約 590 行。置き場 `/private/tmp/claude-501/s/476261596076/scratchpad/initbase`）。決めること（ユーザーに訊く。深い順）: 読み込みの書き方（雛形は `@domain/*` などの別名を前提にしているが、`init` の `tsconfig.json` には `paths` が無い）、置く範囲、アクターと指示の既定、バックエンドが受けるシーンの絞り方、`unauthorized` の表の形（道具の注釈と pb が食い違う）、vitest、設定の `architecture`
-- [ ] T-10.4 まっさらのフォルダ（`npm init` だけ、Vite のスケルトン）で、`init` → 入れる → 定義を 1 つ → `scaffold` → `check` を、通しで確かめる。README（英語と日本語）に書く
+- [x] T-10.1a 段 3 の下調べのあとの決定（ユーザー。2026-12-24）: 雛形の読み込みは相対の道（既定。別名は `code.imports: "alias"`）、土台は流せる所まで、vitest を用意する、アクターは `nobody` と `authenticatedUser`、`architecture: "client-server"`、`endpoints` を土台に入れる、`unauthorized` の表は pb の形、言語（`--lang ja|en`。設定の `language`。新しく書くものは全部 2 つの言葉で。今ある 2 つの規約は日本語のまま）。SPEC 8.10 節、8.6 節、`specifications/init.md` に書いた
+- [ ] T-10.2 段 2: `scaffold` の直し（読み込みを相対の道に。`code.imports`。`unauthorized` の注釈を pb の形に）、ユースケースが 0 個のときの `check`（止めずに `[INFO]` で 0）、言語（`--lang`、設定の `language`、`CLAUDE.md` の節の英語の版）。作業中（サブエージェント）
+- [ ] T-10.3 段 3: 土台のファイル（2 つの言葉の注釈）、vitest、TypeScript の雛形の `endpoints`、見本のユースケース。道具の試験で、本物の Robustive-ts に当てる。先に、`endpoints` の形を、pb の実物から調べて案を出す（調べ中。サブエージェント、読むだけ）。下調べの土台の案は `/private/tmp/claude-501/s/476261596076/scratchpad/initbase`
+- [ ] T-10.4 段 4: 定義のための規約（`rules/definitions.md`。日本語と英語）と、スキル（`.claude/skills/robustive/`。入口と、手順ごとのファイル。日本語と英語）。`rules sync` が作り直し、`check` が古さを見る
+- [ ] T-10.5 段 5: まっさらのフォルダ（`npm init` だけ、Vite のスケルトン）で、`init` → 入れる → 定義を 1 つ → `scaffold` → 試験 → `check` を、通しで確かめる。README（英語と日本語）に書く。prototype-boilerplate と Inspector へ、既定が相対の道になったこと（`code.imports: "alias"`）を知らせる（訊いてから）
+- [ ] T-10.6 あとで: 今ある 2 つの規約（`rules/typescript.md`、`rules/java.md`）の英語の版
+- 下調べで気づいた、道具の側の点（まだ決めていない）: 振る舞いの試験の骨組みのアクターの置き物は、断られる道筋でも「始められる初めの 1 人」になる（その道筋は、始められない人で流さないと通らない）。`unauthorized` の注釈が、ふつうのゴールも候補に並べる。Java の中立の形の読み手は、`tsconfig.json` の参照の先をたどらない（Vite の形の `tsconfig.json` で、型が読めない恐れ）
 
 ## T-7 書き方の決まりの正を、robustive-harness-ts に置く（robustive-java-poc の申し送り）
 

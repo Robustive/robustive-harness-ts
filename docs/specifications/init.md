@@ -1,13 +1,13 @@
 # `init`（robustive 駆動開発を始める）
 
-最終更新: 2026-12-24（段 1 の実装で決めた細かい所を足した: 答えの見方、設定がもうあるとき、節に版を入れないこと）
+最終更新: 2026-12-24（言語、土台の一覧、vitest、設定の `architecture` と `subjects` を足した）
 
 正は [SPEC](../SPEC.md) の 8.10 節。ここは、引数、手順、置くファイルの形、言う文の細かい所（案）。決定と食い違ったら SPEC が正。
 
 ## 1. 引数
 
 ```
-robustive init [--backend typescript|java] [--base-package <Java のパッケージ>] [--example|--no-example]
+robustive init [--lang ja|en] [--backend typescript|java] [--base-package <Java のパッケージ>] [--example|--no-example]
 ```
 
 - 流したフォルダを、プロダクトの根とする。`package.json` が無ければ、何も書かずに 2（`[ERROR]: package.json not found (run "npm init" or "yarn init" first)`）。
@@ -20,6 +20,7 @@ robustive init [--backend typescript|java] [--base-package <Java のパッケー
 
 | 訊くこと | 訊く文 | 既定 | 訊かない場合 |
 | --- | --- | --- | --- |
+| 言語 | `Language? [ja/en] (ja)` | `ja` | `--lang` がある。設定のファイルがもうある（設定の `language` を使う。無ければ `ja`） |
 | バックエンドの言語 | `Backend language? [typescript/java] (typescript)` | `typescript` | `--backend` がある。設定のファイルがもうある（設定の `code.backend` を使う） |
 | Java のパッケージの根 | `Java base package? (e.g. com.example.app)` | 無い（端末でなく、引数も無ければ、使い方の誤り 2） | TypeScript。`--base-package` がある。設定のファイルがもうある |
 | 見本のユースケース | `Add an example use case? [y/N]` | 置かない | `--example`／`--no-example` がある |
@@ -36,6 +37,8 @@ robustive init [--backend typescript|java] [--base-package <Java のパッケー
 1. **`package.json`**: 次が無ければ足す（`dependencies` にも `devDependencies` にも無いとき）。もうあれば、版を含めて触らない。
    - `dependencies` に `"@robustive/robustive-ts": "^1.5.0"`（道具が確かめている版の範囲。道具の中の定数）。
    - `devDependencies` に `"typescript": "^5.9.0"`。
+   - `devDependencies` に `"vitest"`（版の範囲は、道具の中の定数。段 3 で決める）。
+   - `scripts.test` が無いか、`npm init` の置き物（`echo \"Error: no test specified\" && exit 1`）なら、`"vitest run"` にする。ほかの中身なら、触らない。
    - 書くときは、足した欄の鍵を名前の順に並べ直し、ファイル全体を、元の字下げ（頭の字下げの幅を見る。分からなければ 2 つの空白）と、終わりの改行 1 つで書く。ほかの欄の順と中身は、変えない。JSON として読めなければ、書かずに 2。
 2. **`tsconfig.json`**: 無ければ、小さいものを作る（4 節）。あれば、触らない。
 3. **`robustive.config.ts`**: 無ければ作る（5 節）。あれば、触らない（バックエンドは、その設定から読む）。
@@ -63,7 +66,7 @@ robustive init [--backend typescript|java] [--base-package <Java のパッケー
 }
 ```
 
-`baseUrl` と `paths` は、書かない（TypeScript 7 が `baseUrl` を断る。土台のファイルは、相対の道で読み込む）。
+`baseUrl` と `paths` は、書かない（TypeScript 7 が `baseUrl` を断る。土台のファイルも、`scaffold` の出す雛形も、相対の道で読み込む。SPEC 8.6 節）。`vitest.config.ts` も、作らない（別名が無いので、要らない）。
 
 ## 5. `robustive.config.ts`（無いときだけ）
 
@@ -75,17 +78,38 @@ export default defineConfig({
   source: ["src"],
   project: "tsconfig.json",
   out: "diagrams",
+  architecture: "client-server",
+  subjects: { actors: { nobody: "ゲスト", authenticatedUser: "ユーザ" } },
   rules: { paths: { typescript: ["src/**/*.ts", "src/**/*.tsx", "src/**/*.vue"] } }
 })
 ```
 
+- 言語が `en` のときは、`language: "en"` を足し（`ja` は既定なので、書かない）、アクターの名前を `Guest`、`User` にする。
+- `architecture` は、いつも `"client-server"`（土台が、フロントとバックエンドに分かれた作りのため）。
+
 - `source` は `["src"]`（Vite のスケルトンの画面を、今の場所から読む。画面を動かさない）。
 - `code` は、書かない（既定の置き場を使う。[config-file.md](config-file.md) の 5 節）。
-- バックエンドが Java のときは、`architecture: "client-server"` と、`code: { backend: "java", java: { basePackage: "<渡したパッケージ>" } }` を足し、`rules.paths` に `java: ["java/**/*.java"]` を足す。
+- バックエンドが Java のときは、`code: { backend: "java", java: { basePackage: "<渡したパッケージ>" } }` を足し、`rules.paths` に `java: ["java/**/*.java"]` を足す。
 
 ## 6. フォルダと、土台のファイル（無いものだけ）
 
-土台のファイルの中身（Robustive-ts の使い方そのもの）は、段 3 で決める（Robustive-ts の今の版の形と、prototype-boilerplate の形を調べてから）。それまでは、フォルダ（`src/domain/usecases`）だけを作る。
+既定の置き場で、次を置く（中身は、段 3 で書く。注釈は、選んだ言語）。どれも、Robustive-ts の公開の型だけで書く。
+
+| 道 | 役目 |
+| --- | --- |
+| `src/domain/actors/index.ts` | アクターの種別（`nobody`、`authenticatedUser`）とクラス、`Actor` |
+| `src/domain/usecases/index.ts` | `R = new Robustive(requirements)` と、型（`DomainKeys`、`UsecaseKeys`、`Usecase`、`Scenes`、`Directive`） |
+| `src/domain/usecases/directive.ts` | 指示の型（`responseWith`） |
+| `src/domain/usecases/requirements.generated.ts` と、フロント・バックエンドの `choreographies.generated.ts` | 空の登録の表（`scaffold` が 0 個のときに作る文と、1 バイトも同じ。あとは `scaffold` が作り直す） |
+| `src/implementation/shared/scenarioDelegate.ts` | behavior を Robustive-ts の delegate につなぐ（`Behavior`、`Scenario`、`Choreography`、`Mutation`） |
+| `src/implementation/shared/handOverToBackend.ts` | フロントからバックエンドへの口の型（`BackendPort`）と、`notImplemented` |
+| `src/implementation/shared/endpoints.ts` | 入口の型（バックエンドが受けるシーンの絞り。形は、段 3 で決める） |
+| `src/implementation/frontend-shared/choreographies/context.ts` | フロントの choreography が受けるもの |
+| `src/implementation/frontend-shared/handOverToBackend.ts`、`service.ts` | 口の実装と、フロントの `trigger` |
+| `src/implementation/backend/usecaseApi.ts`、`dependencies.ts` | 要求を流す口と、バックエンドの依存の組み立て（バックエンドが TypeScript のときだけ） |
+| `src/implementation/test/support/scenario.ts` | 振る舞いの試験の支え（バックエンドが TypeScript のときだけ） |
+
+ユースケースが 0 個でも、型の検査が通ること（道具の試験で、本物の Robustive-ts に当てて確かめる）。
 
 ## 7. 見本のユースケース
 
