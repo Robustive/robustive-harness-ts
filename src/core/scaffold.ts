@@ -152,8 +152,10 @@ function unauthorizedComment(target: ScaffoldTarget): string[] {
   const usecase = target.usecase
   const grants = (usecase.scenarioClasses ?? []).flatMap((c) => c.grants ?? [])
   // 型で鍵を確かめるための、Scenario のクラス（`satisfies UnauthorizedGoals<typeof <クラス>.authorizations, …>`）
-  const scenarioClass = (usecase.scenarioClasses ?? []).find((c) => (c.grants ?? []).length > 0)
+  const scenarioClass = grantedClass(usecase)
   if (grants.length === 0 || scenarioClass === undefined) return []
+  // 入口のガワを出すなら、クラスは、もう読み込んである（`WithEndpoints` の 4 つめの型引数）
+  const classImported = endpointCandidates(usecase).length > 0
   const words = scaffoldWords(target.language)
   const nexts = scaffoldNextScenes(usecase)
   const order = (scene: SceneDef): number => usecase.scenes.indexOf(scene)
@@ -191,13 +193,32 @@ function unauthorizedComment(target: ScaffoldTarget): string[] {
   if (blocks.length === 0) return []
   const scenes = `${stemOf(usecase)}Scenes`
   return [
-    words.unauthorizedHeading,
-    `//   import type { ${scenarioClass.name} } from ${from(target, "behavior", definitionAlias(target))}`,
+    classImported ? words.unauthorizedHeadingOne : words.unauthorizedHeading,
+    ...(classImported
+      ? []
+      : [
+          `//   import type { ${scenarioClass.name} } from ${from(target, "behavior", definitionAlias(target))}`
+        ]),
     `//   import type { UnauthorizedGoals } from ${from(target, "behavior", "@shared/scenarioDelegate")}`,
     "// unauthorized: {",
     ...blocks.flatMap((b, i) => (i < blocks.length - 1 ? [...b.slice(0, -1), "//   },"] : b)),
     `// } satisfies UnauthorizedGoals<typeof ${scenarioClass.name}.authorizations, ${scenes}>`
   ]
+}
+
+/**
+ * `static authorizations` を読めた、初めの Scenario のクラス（権限の行き先の注釈と、入口の `actor` の型を絞る
+ * `WithEndpoints` の 4 つめの型引数 `typeof <クラス>.authorizations` が指す）。無ければ undefined
+ */
+const grantedClass = (usecase: UsecaseDef) =>
+  (usecase.scenarioClasses ?? []).find((c) => (c.grants ?? []).length > 0)
+
+/** 1 行が 100 桁を超えるなら、型引数を 1 つ 1 行に折る（Prettier と同じ折り方） */
+const typeArgsLines = (head: string, args: readonly string[], tail: string): string[] => {
+  const one = `${head}<${args.join(", ")}>${tail}`
+  return one.length <= 100
+    ? [one]
+    : [`${head}<`, ...args.map((a, i) => `  ${a}${i < args.length - 1 ? "," : ""}`), `>${tail}`]
 }
 
 /** 入口の鍵を取り出す別名（basics: EB、alternatives: EA。SPEC 8.6 節） */
@@ -275,7 +296,7 @@ function endpointShellLines(
     const entries = candidates.filter((e) => e.course === course)
     entries.forEach(({ scene }, i) => {
       lines.push(
-        `        [${member(ENTRY_ALIAS[course], scene.key)}]: async (_raw) => {`,
+        `        [${member(ENTRY_ALIAS[course], scene.key)}]: async () => {`,
         `          ${words.entryCheck}`,
         `          ${nextSceneHeading(1, words)}`,
         `          //   return scenario.just(${member(`scenario.${course}`, scene.key)}(${scene.takesValues === true ? "{ … }" : ""}))`,
@@ -295,6 +316,18 @@ const scenesOf = (usecase: UsecaseDef, courses: readonly Course[]) =>
 
 const text = (lines: readonly string[]): string => `${lines.join("\n")}\n`
 
+/** 型だけの読み込み（名前は、文字の順。1 行が 100 桁を超えるなら、名前を 1 つ 1 行に折る。Prettier と同じ折り方） */
+function importTypeLines(names: readonly string[], source: string): string[] {
+  const sorted = [...names].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+  const one = `import type { ${sorted.join(", ")} } from ${source}`
+  if (one.length <= 100 || sorted.length === 1) return [one]
+  return [
+    `import type {`,
+    ...sorted.map((n, i) => `  ${n}${i < sorted.length - 1 ? "," : ""}`),
+    `} from ${source}`
+  ]
+}
+
 /** behavior の雛形（scaffold-typescript.md の 1 節） */
 export function behaviorText(target: ScaffoldTarget): string {
   const stem = stemOf(target.usecase)
@@ -305,6 +338,8 @@ export function behaviorText(target: ScaffoldTarget): string {
   const candidates = endpointCandidates(target.usecase)
   const entries = candidates.length > 0
   const handOver = handsOverToBackend(target.usecase)
+  // 入口の候補は、宣言を読めたクラスがあるときだけなので、入口があれば、いつもある
+  const scenarioClass = grantedClass(target.usecase)
   const entryKeys = entryCourses(candidates)
     .map((c) => `${c}: ${ENTRY_ALIAS[c]}`)
     .join(", ")
@@ -314,7 +349,11 @@ export function behaviorText(target: ScaffoldTarget): string {
     ...(courses.length > 0
       ? [`import { R } from ${from(target, "behavior", "@domain/usecases")}`]
       : []),
-    `import type { ${scenes} } from ${from(target, "behavior", definitionAlias(target))}`,
+    ...importTypeLines(
+      // 入口のガワを出すなら、Scenario のクラスも読み込む（入口の `actor` の型を、宣言から絞る）
+      [scenes, ...(entries && scenarioClass !== undefined ? [scenarioClass.name] : [])],
+      from(target, "behavior", definitionAlias(target))
+    ),
     ...(entries
       ? [
           `import type { Endpoints, WithEndpoints } from ${from(target, "behavior", "@shared/endpoints")}`
@@ -347,9 +386,18 @@ export function behaviorText(target: ScaffoldTarget): string {
     `): (`,
     `  actor: Actor,`,
     `  scenario: Scenario<${scenes}>`,
-    entries
-      ? `) => WithEndpoints<Behavior<${scenes}>, ${scenes}, ${stem}Endpoints> {`
-      : `) => Behavior<${scenes}> {`
+    ...(entries
+      ? typeArgsLines(
+          ") => WithEndpoints",
+          [
+            `Behavior<${scenes}>`,
+            scenes,
+            `${stem}Endpoints`,
+            `typeof ${scenarioClass?.name ?? ""}.authorizations`
+          ],
+          " {"
+        )
+      : [`) => Behavior<${scenes}> {`])
   ]
   const head = `  return (_actor: Actor, _scenario: Scenario<${scenes}>) => ({`
   if (courses.length === 0) {

@@ -513,7 +513,7 @@ code: {
         throw new Error("NotImplementedYet: application.hello.basics.システムはActorを確認する")
       },
   ```
-- **behavior の返す物の、終わりのガワのあとに、権限で断られたときの行き先を、注釈で書いておきます**（Robustive-ts 1.5.0 の `unauthorized`。`unauthorized:` の行も注釈です。行き先の候補が 2 つ以上のことがあり、値を受けるゴールの引数が `{ … }` なので、本物の項目にすると、雛形がコンパイルできません）。載せるのは、Scenario のクラスの `static authorizations` のどれかの種別の並びにあるシーン（だれかが始められるシーン）のうち、次のシーンの注釈と同じ線で、ゴールへ進むものです（コースは basics、alternatives の順、中は定義の順）。行き先の候補は、そのシーンから進むゴールの全部（定義の順）です。道具には、どのゴールが権限の行き先かは分からないので、2 つ以上なら `// 行き先のゴール（どれか）:` のあとに並べます。載せるシーンが無い、Scenario のクラスが無い、`static authorizations` が無いか読めない、のどれかなら、書きません。もうある behavior には、何も言いません。書くときは、注釈を外し、行き先を 1 つ選び、注釈にある 2 つの読み込みを足します（閉じの `satisfies UnauthorizedGoals<…>` が、鍵の過不足を型の検査で止めます。`UnauthorizedGoals` は、`init` が置く土台の型です）。
+- **behavior の返す物の、終わりのガワのあとに、権限で断られたときの行き先を、注釈で書いておきます**（Robustive-ts 1.5.0 の `unauthorized`。`unauthorized:` の行も注釈です。行き先の候補が 2 つ以上のことがあり、値を受けるゴールの引数が `{ … }` なので、本物の項目にすると、雛形がコンパイルできません）。載せるのは、Scenario のクラスの `static authorizations` のどれかの種別の並びにあるシーン（だれかが始められるシーン）のうち、次のシーンの注釈と同じ線で、ゴールへ進むものです（コースは basics、alternatives の順、中は定義の順）。行き先の候補は、そのシーンから進むゴールの全部（定義の順）です。道具には、どのゴールが権限の行き先かは分からないので、2 つ以上なら `// 行き先のゴール（どれか）:` のあとに並べます。載せるシーンが無い、Scenario のクラスが無い、`static authorizations` が無いか読めない、のどれかなら、書きません。もうある behavior には、何も言いません。書くときは、注釈を外し、行き先を 1 つ選び、注釈にある読み込みを足します（Scenario のクラスと `UnauthorizedGoals` の 2 つ。入口のガワを出すユースケースは、クラスをもう読み込んでいるので、`UnauthorizedGoals` だけ。閉じの `satisfies UnauthorizedGoals<…>` が、鍵の過不足を型の検査で止めます。`UnauthorizedGoals` は、`init` が置く土台の型です）。
 
   ```ts
       [B.バックエンドは貸し出しを記録する]: () => {
@@ -522,8 +522,7 @@ code: {
         //   return scenario.just(scenario.goals.サインインしていない場合_フロントエンドはサインインを求める())
         throw new Error("NotImplementedYet: lending.borrowBook.basics.バックエンドは貸し出しを記録する")
       }
-      // 権限で断られたときの行き先（書くときは、注釈を外し、ゴールを 1 つ選び、次の 2 つを読み込む）:
-      //   import type { BorrowBookScenario } from "../../../../domain/usecases/lending/borrowBook"
+      // 権限で断られたときの行き先（書くときは、注釈を外し、ゴールを 1 つ選び、次を読み込む）:
       //   import type { UnauthorizedGoals } from "../../scenarioDelegate"
       // unauthorized: {
       //   basics: {
@@ -534,7 +533,7 @@ code: {
       //   }
       // } satisfies UnauthorizedGoals<typeof BorrowBookScenario.authorizations, BorrowBookScenes>
   ```
-- **バックエンドの入口（`endpoints`）のガワを出します**。入口の候補は、basics と alternatives のシーンのうち、主語がバックエンド（`バックエンド`／`backend` と、設定で足したバックエンドの主語）で、Scenario のクラスの `static authorizations` のどれかの種別の並びにあるものです。候補があれば、入口の型 `<Usecase>Endpoints`（値の形は、同じ名前のシーンの値の型から `Pick` で導きます）と、返す物の頭の `endpoints` の表（コースで分けます）を出し、返りの型を `WithEndpoints<Behavior<Z>, Z, <Usecase>Endpoints>` にします。入口の関数は、確かめる前の値を受け、アクターを受けません（責務は、来た値の形のチェックだけ。形が悪ければ `InvalidEntryValues` を投げます）。印は `NotImplementedYet: <d>.<u>.endpoints.<コース>.<シーン>` で、`check` が `[pending]: entry of …` と数えます。アクターが主語のシーン（`サービスは…`）は、主語から側が決まらないので、出しません。候補が無ければ、入口の型もガワも出しません。
+- **バックエンドの入口（`endpoints`）のガワを出します**。入口の候補は、basics と alternatives のシーンのうち、主語がバックエンド（`バックエンド`／`backend` と、設定で足したバックエンドの主語）で、Scenario のクラスの `static authorizations` のどれかの種別の並びにあるものです。候補があれば、入口の型 `<Usecase>Endpoints`（値の形は、同じ名前のシーンの値の型から `Pick` で導きます）と、返す物の頭の `endpoints` の表（コースで分けます）を出し、返りの型を `WithEndpoints<Behavior<Z>, Z, <Usecase>Endpoints, typeof <クラス>.authorizations>` にします（定義の読み込みに、Scenario のクラスも足します）。入口の関数は、確かめる前の値と、アクターを受けます（`(raw, actor) => …`。`actor` の型は、4 つめの型引数の宣言から、そのシーンを始められる種別のアクターだけに絞られます）。責務は、来た値の形のチェックだけです（権限は確かめません。形が悪ければ `InvalidEntryValues` を投げます）。ガワは、引数を書かない `async () =>` です（使わない引数は、eslint の既定に当たるため。埋めるときに `async (raw, actor) =>` と書けば、型が付きます）。印は `NotImplementedYet: <d>.<u>.endpoints.<コース>.<シーン>` で、`check` が `[pending]: entry of …` と数えます。アクターが主語のシーン（`サービスは…`）は、主語から側が決まらないので、出しません。候補が無ければ、入口の型もガワも出しません。
 
   ```ts
   const { basics: EB } = R.lending.borrowBook.keys
@@ -545,11 +544,18 @@ code: {
     Pick<BorrowBookScenes["basics"], typeof EB.バックエンドは貸し出しを記録する>
   >
   …
+  ) => WithEndpoints<
+    Behavior<BorrowBookScenes>,
+    BorrowBookScenes,
+    BorrowBookEndpoints,
+    typeof BorrowBookScenario.authorizations
+  > {
+  …
     return (_actor: Actor, _scenario: Scenario<BorrowBookScenes>) => ({
       endpoints: {
         basics: {
-          [EB.バックエンドは貸し出しを記録する]: async (_raw) => {
-            // 入口は、来た値の形のチェックだけ（形が悪ければ throw new InvalidEntryValues("<項目>")）
+          [EB.バックエンドは貸し出しを記録する]: async () => {
+            // 入口は (raw, actor) を受け、来た値の形のチェックだけ（形が悪ければ throw new InvalidEntryValues("<項目>")）
             // 次のシーン:
             //   return scenario.just(scenario.basics.バックエンドは貸し出しを記録する())
             throw new Error("NotImplementedYet: lending.borrowBook.endpoints.basics.バックエンドは貸し出しを記録する")

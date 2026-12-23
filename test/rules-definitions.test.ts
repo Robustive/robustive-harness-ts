@@ -44,12 +44,18 @@ interface Block {
 
 const MARK = /^<!-- example: (\S+) (good|bad|common) (\S+) -->$/
 
+/**
+ * 実装の規約（rules/typescript.md）のうち、init の土台に当てる例の印（決まり 15〜18。メモの題材。specifications/rules.md の
+ * 1 節）。rules.test.ts の印（図書館の題材。読み手に流す）とは、別の印
+ */
+const INIT_MARK = /^<!-- example-init: (\S+) (good|bad) (\S+) -->$/
+
 /** 印のあるコードブロックを、書かれた順に取り出す（rules.test.ts と同じ読み方） */
-function extractBlocks(file: string): Block[] {
+function extractBlocks(file: string, mark: RegExp = MARK): Block[] {
   const lines = readFileSync(file, "utf8").split("\n")
   const blocks: Block[] = []
   for (let i = 0; i < lines.length; i++) {
-    const m = MARK.exec(lines[i] ?? "")
+    const m = mark.exec(lines[i] ?? "")
     if (!m) continue
     const fence = /^(`{3,})\S*$/.exec(lines[i + 1] ?? "")
     if (!fence) throw new Error(`${file}:${i + 1}: 印のすぐ次の行が、コードブロックでない`)
@@ -103,6 +109,16 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
   "entity-type": { kind: "good" },
   // 13. 画面の一覧
   boundaries: { kind: "good" }
+  // 14. DB の事実から作る証拠は、決まり 11 の例（note-evidence）に、ファイルを足して確かめる
+}
+
+/** 実装の規約の、init の土台に当てる例（日本語の版だけ。実装の規約は、日本語だけ） */
+const TYPESCRIPT_FILE = join(ROOT, "rules", "typescript.md")
+const EXPECTED_INIT: Readonly<Record<string, Expected>> = {
+  // 15. 認証の違いは、口の手前でアクターに揃える
+  "actor-of": { kind: "good" },
+  // 17. 委譲は ScenarioDelegateWrapper を継いで足す
+  "logged-delegate": { kind: "good" }
 }
 
 const TSC = join(ROOT, "node_modules", "typescript", "bin", "tsc")
@@ -154,6 +170,20 @@ const key = (language: Language, name: string): string => `${language}:${name}`
 
 beforeAll(async () => {
   const pending: Promise<void>[] = []
+  /** 土台を写したフォルダに、例のファイルを書き、scaffold、型の検査、check を流す */
+  const runIn = (base: string, d: string, files: readonly Block[], id: string): void => {
+    cpSync(base, d, { recursive: true, verbatimSymlinks: true })
+    for (const b of files) {
+      mkdirSync(dirname(join(d, b.path)), { recursive: true })
+      writeFileSync(join(d, b.path), b.code)
+    }
+    const scaffold = cli(d, ["scaffold"])
+    pending.push(
+      typeCheck(d).then((tsc) => {
+        outcomes.set(id, { base, scaffold, tsc, check: cli(d, ["check"]) })
+      })
+    )
+  }
   for (const language of LANGUAGES) {
     const base = join(dir, `base-${language}`)
     mkdirSync(base, { recursive: true })
@@ -169,19 +199,20 @@ beforeAll(async () => {
     const common = blocks.filter((b) => b.kind === "common")
     const names = [...new Set(blocks.filter((b) => b.kind !== "common").map((b) => b.name))]
     for (const name of names) {
-      const d = join(dir, `${language}-${name}`)
-      cpSync(base, d, { recursive: true, verbatimSymlinks: true })
       const own = blocks.filter((b) => b.name === name)
-      for (const b of [...common.filter((c) => !own.some((o) => o.path === c.path)), ...own]) {
-        mkdirSync(dirname(join(d, b.path)), { recursive: true })
-        writeFileSync(join(d, b.path), b.code)
+      const files = [...common.filter((c) => !own.some((o) => o.path === c.path)), ...own]
+      runIn(base, join(dir, `${language}-${name}`), files, key(language, name))
+    }
+    if (language === "ja") {
+      const ts = extractBlocks(TYPESCRIPT_FILE, INIT_MARK)
+      for (const name of new Set(ts.map((b) => b.name))) {
+        runIn(
+          base,
+          join(dir, `ts-${name}`),
+          ts.filter((b) => b.name === name),
+          `ts:${name}`
+        )
       }
-      const scaffold = cli(d, ["scaffold"])
-      pending.push(
-        typeCheck(d).then((tsc) => {
-          outcomes.set(key(language, name), { base, scaffold, tsc, check: cli(d, ["check"]) })
-        })
-      )
     }
   }
   await Promise.all(pending)
@@ -229,6 +260,28 @@ describe("定義のための規約の例（本物の Robustive-ts と、init の
         }
       })
     }
+  }
+
+  const tsBlocks = extractBlocks(TYPESCRIPT_FILE, INIT_MARK)
+
+  it("実装の規約の、土台に当てる例の名前と、試験の表の名前が、過不足なく合う", () => {
+    expect([...new Set(tsBlocks.map((b) => b.name))].sort()).toEqual(
+      Object.keys(EXPECTED_INIT).sort()
+    )
+    for (const b of tsBlocks) expect(b.kind, b.name).toBe(EXPECTED_INIT[b.name]?.kind)
+  })
+
+  for (const name of Object.keys(EXPECTED_INIT)) {
+    it(`実装の規約: ${name}（通る）`, () => {
+      const o = outcomes.get(`ts:${name}`)
+      expect(o).toBeDefined()
+      if (o === undefined) return
+      expect(o.scaffold.code, o.scaffold.out).toBe(0)
+      expect(o.tsc.out).toBe("")
+      expect(o.tsc.code).toBe(0)
+      expect(o.check.out).not.toContain("[ERROR]")
+      expect(o.check.code, o.check.out).toBe(0)
+    })
   }
 
   it("入口の表の抜けは、型で止まる（規約の決まり 9 の「見る検査」。よい例から、入口を外して確かめる）", async () => {
@@ -280,7 +333,7 @@ describe("2 つの言葉の版が、ずれない（SPEC 8.10 節）", () => {
   it("見出しの数と並び（決まりの番号）、表の行の数、コードの例の数、例の印が同じ", () => {
     expect(shape(FILES.en)).toEqual(shape(FILES.ja))
     expect(shape(FILES.ja).headings.filter((h) => /\d/.test(h))).toEqual(
-      Array.from({ length: 13 }, (_, i) => `##${i + 1}.`)
+      Array.from({ length: 15 }, (_, i) => `##${i + 1}.`)
     )
   })
 })

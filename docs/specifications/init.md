@@ -1,6 +1,6 @@
 # `init`（robustive 駆動開発を始める）
 
-最終更新: 2026-12-24（土台の口が、外から来た値の印の鍵と `__proto__` などを捨て、goals と物でない値を断るようにした）
+最終更新: 2026-12-24（土台の入口の関数が、宣言で絞ったアクターも受けるようにした: `(raw, actor)`、`WithEndpoints` の 4 つめの型引数）
 
 正は [SPEC](../SPEC.md) の 8.10 節。ここは、引数、手順、置くファイルの形、言う文の細かい所（案）。決定と食い違ったら SPEC が正。
 
@@ -113,7 +113,7 @@ export default defineConfig({
 | `src/domain/usecases/requirements.generated.ts` と、フロント・バックエンドの `choreographies.generated.ts` | 空の登録の表（`scaffold` が 0 個のときに作る文と、1 バイトも同じ。あとは `scaffold` が作り直す） |
 | `src/implementation/shared/scenarioDelegate.ts` | behavior を Robustive-ts の delegate につなぐ（`Behavior`、`Scenario`、`Choreography`、`Mutation`） |
 | `src/implementation/shared/handOverToBackend.ts` | フロントからバックエンドへの口の型（`BackendPort`）と、`notImplemented` |
-| `src/implementation/shared/endpoints.ts` | バックエンドの入口の型（`Endpoints`、`WithEndpoints`）と、形の悪い値を断る `InvalidEntryValues`（SPEC 8.6 節） |
+| `src/implementation/shared/endpoints.ts` | バックエンドの入口の型（`Endpoints`、`WithEndpoints`、`EntryActor`）と、形の悪い値を断る `InvalidEntryValues`（SPEC 8.6 節） |
 | `src/implementation/frontend-shared/choreographies/context.ts` | フロントの choreography が受けるもの |
 | `src/implementation/frontend-shared/handOverToBackend.ts`、`service.ts` | 口の実装と、フロントの `trigger` |
 | `src/implementation/backend/usecaseApi.ts`、`dependencies.ts` | 要求を流す口と、バックエンドの依存の組み立て（バックエンドが TypeScript のときだけ） |
@@ -125,6 +125,7 @@ export default defineConfig({
 - 置き場のうち、設定で変わるのは、`usecases`（`index.ts`、`directive.ts`、表）、2 つの choreography の表、試験の支え。ほかは、既定の置き場に固定。土台どうしの読み込みは、実際の道から計算した相対の道。
 - `backend/dependencies.ts` は、依存の無いユースケースを書かなくても、型が通る（雛形のままのユースケースは、書かずに済む。依存の項目を足したユースケースだけ、書き忘れると、型の検査が止める）。
 - 試験の支えは、`run(usecase, actor, options?)` の `options.backendActor` で、バックエンドの側のアクターを、フロントと別にできる（権限で断られる道筋を、試験で流すため）。
+- 入口の関数（SPEC 8.6 節）: `(raw, actor) => Promise<Context<Z>>`。`raw` は、確かめる前の値（`RawOf<E[K]>`）。`actor` の型は `EntryActor<T, C, K>`（Robustive-ts の `EntriesOf` と `AuthorizedKinds` で、宣言 T から、コース C のシーン K を始められる種別を引き、`Actor` をその種別に絞ったもの）。T は `WithEndpoints<B, Z, E, T>` の 4 つめの型引数（`typeof <クラス>.authorizations`）。バックエンドの委譲は、宣言の確かめ（Robustive-ts が、次の 1 歩より先に行う）を通ったアクターを、そのまま入口に渡す。入口の責務は、来た値の形のチェックだけ（権限は、確かめない）。
 - バックエンドの口の応答: 入口のシーンは 200。入口でないシーン（フロントのシーン、流れの途中のシーン、goals、コースの違う入口）は、だれが送っても 404。物でない値（`null`、配列、文字など）と、形の悪い値は 400。行き先の無い断りは 401。
 - 外から来た値: バックエンドの口は、`usecaseFrom` に渡す前に、フロントの渡す口は、応答の本文をゴールにする前に、`meta`、`scene`、`course`、`directive`、`__proto__`、`constructor`、`prototype` を捨てる（`shared/handOverToBackend.ts` の `withoutDroppedKeys`）。バックエンドの口は、名前が文字でないか、コースが `basics`／`alternatives` でなければ、`usecaseFrom` を呼ばずに 404。フロントの渡す口は、本文が物でないか、`course` が `goals` でないか、`scene` が `Object.prototype` にある名前なら、`UsecaseApiError`。
 - `init` が登録の表を置くので、そのあと、定義を置いただけで `scaffold` を流さないと、`check` が「登録の表が古い」で 1 になる（定義を足したら `scaffold`、の流れどおり）。

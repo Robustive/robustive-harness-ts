@@ -119,10 +119,11 @@ export function usecaseApiText({ language: l, paths }: InitBaseOptions): string 
     `    }`,
     pick(
       l,
-      `    // 入口には、いつも物を渡す（値は、まだ信頼しない。形は、入口が確かめる）`,
-      `    // Always pass an object to the endpoint (the values are not trusted yet; the endpoint checks the shape)`
+      `    // 入口には、いつも物と、アクターを渡す（値は、まだ信頼しない。形は、入口が確かめる。アクターは、宣言で通った種別）`,
+      `    // Always pass an object and the actor to the endpoint (the values are not trusted yet; the endpoint checks the shape.`
     ),
-    `    return endpoint(values) as Promise<ContextOrg<Z, V>>`,
+    ...(l === "ja" ? [] : [`    // The actor is of a kind the declaration let through)`]),
+    `    return endpoint(values, actor as unknown as Actor) as Promise<ContextOrg<Z, V>>`,
     `  }`,
     ``,
     `  override unauthorized<A extends IActor<NOCARE>, S extends ScenarioOrg<Z, V>>(`,

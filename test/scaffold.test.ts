@@ -347,22 +347,22 @@ export type SyncEndpoints = Endpoints<
     expect(text).toContain(`  return (_actor: Actor, _scenario: Scenario<SyncScenes>) => ({
     endpoints: {
       basics: {
-        [EB.バックエンドは取り込む]: async (_raw) => {
-          // 入口は、来た値の形のチェックだけ（形が悪ければ throw new InvalidEntryValues("<項目>")）
+        [EB.バックエンドは取り込む]: async () => {
+          // 入口は (raw, actor) を受け、来た値の形のチェックだけ（形が悪ければ throw new InvalidEntryValues("<項目>")）
           // 次のシーン:
           //   return scenario.just(scenario.basics.バックエンドは取り込む({ … }))
           throw new Error("NotImplementedYet: data.sync.endpoints.basics.バックエンドは取り込む")
         },
-        [EB.バックエンドは確かめる]: async (_raw) => {
-          // 入口は、来た値の形のチェックだけ（形が悪ければ throw new InvalidEntryValues("<項目>")）
+        [EB.バックエンドは確かめる]: async () => {
+          // 入口は (raw, actor) を受け、来た値の形のチェックだけ（形が悪ければ throw new InvalidEntryValues("<項目>")）
           // 次のシーン:
           //   return scenario.just(scenario.basics.バックエンドは確かめる())
           throw new Error("NotImplementedYet: data.sync.endpoints.basics.バックエンドは確かめる")
         }
       },
       alternatives: {
-        [EA.古い場合_バックエンドは捨てる]: async (_raw) => {
-          // 入口は、来た値の形のチェックだけ（形が悪ければ throw new InvalidEntryValues("<項目>")）
+        [EA.古い場合_バックエンドは捨てる]: async () => {
+          // 入口は (raw, actor) を受け、来た値の形のチェックだけ（形が悪ければ throw new InvalidEntryValues("<項目>")）
           // 次のシーン:
           //   return scenario.just(scenario.alternatives.古い場合_バックエンドは捨てる())
           throw new Error("NotImplementedYet: data.sync.endpoints.alternatives.古い場合_バックエンドは捨てる")

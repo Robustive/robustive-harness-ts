@@ -42,7 +42,7 @@ All of these fail even without `--strict`.
 | `[pending]: …` | Rewrite the shell with the `NotImplementedYet` mark into the `return` to the next scene (`--strict` fails on it) |
 | `overlaps (…): …` | Run `robustive update`. If they remain, fix them with the steps in [diagram.md](diagram.md) |
 
-Use `robustive update --accept-regressed` only when the `regressed` items are red marks left on purpose (such as "no call site" for a screen not built yet) and a person has approved them. Never use it to keep unread expressions.
+If you added errors (red marks), fix them or write the reason in the PR description (the screen comes in a later step, for example). Use `robustive update --accept-regressed` only when the `regressed` items are red marks left on purpose (such as "no call site" for a screen not built yet) and a person has approved them. Never use it to keep unread expressions.
 
 ## Out-of-date copies and tables
 

@@ -1,6 +1,6 @@
 # View a diagram, and fix positions
 
-A diagram (`<usecase>.robustive.svg`) holds a picture and the position data. The definitions and the code are the source of truth for its contents (symbols and edges). Do not rewrite a diagram file by hand. Fix positions with the commands (positions fixed this way survive regenerating with `update`).
+A diagram (`<usecase>.robustive.svg`) holds a picture and the position data. The definitions and the code are the source of truth for its contents (symbols and edges). Do not rewrite a diagram file by hand. Fix positions with the commands, or with the editor (the VS Code extension Robustive-diagram Editor: open the diagram file with "Open With…" and drag symbols from cell to cell). Positions fixed this way survive regenerating with `update`.
 
 ## Steps
 

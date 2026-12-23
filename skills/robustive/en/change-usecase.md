@@ -1,6 +1,6 @@
 # Change an existing use case
 
-These are the steps for a TypeScript backend (for Java, the "recommended flow" in `robustive-java.md`). Follow the rules copies (the domain's `robustive-definitions.md`, the implementation's `robustive-typescript.md`) for how to write things. This file gives only the order and what to confirm. The definition is the source of truth for branches, so change the definition before the code.
+These are the steps for a TypeScript backend (for Java, the "recommended flow" in `robustive-java.md`). Follow the rules copies (the domain's `robustive-definitions.md`, the implementation's `robustive-typescript.md`) for how to write things. This file gives only the order and what to confirm. The definition is the source of truth for branches, so change the definition before the code. Besides the definition and the behavior, regenerate the diagrams also when you change `trigger` in screens, `Boundaries`, or an entry outside the screens (the code behind `entries` in the config) (step 8).
 
 ## Steps
 
@@ -12,6 +12,7 @@ These are the steps for a TypeScript backend (for Java, the "recommended flow" i
 6. Run the product's type check (`tsc --noEmit` or the like) and fix where it stops.
 7. Fix the tests and run them. Add the paths with no test that `robustive scaffold` reports.
 8. Regenerate the diagram with `robustive update`, and run `robustive check`. Fix what it reports with the steps in [fix-check.md](fix-check.md).
+9. Put the regenerated diagrams in the same PR as the code you changed. When PRs that touched the same diagram conflict, merge main first and regenerate with `robustive update` (do not merge diagram files by hand).
 
 ## What to confirm
 

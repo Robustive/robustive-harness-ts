@@ -18,11 +18,13 @@ These rules are for what you write in `src/domain` (the use case definitions, th
 | 6 | To add an actor, change four places: the kind, the class, `Actor`, and `subjects.actors` in the config | Types |
 | 7 | After adding a definition, follow the recommended flow. Do not edit the registration tables (`*.generated.ts`) by hand | Out-of-date registration tables (`check` fails) |
 | 8 | Do not write a delegate in the constructor of the `Scenario` class. Write the processing in the behavior's table | Text only |
-| 9 | A backend endpoint (`endpoints`) checks only the shape of the values it receives. If the shape is wrong, it throws | Types (missing or extra endpoints, the keys of `unauthorized`). The contents are text only |
+| 9 | A backend endpoint (`endpoints`) checks only the shape of the values it receives. If the shape is wrong, it throws. It takes the actor, but checks no permission | Types (missing or extra endpoints, the keys of `unauthorized`, the kind of the endpoint's `actor`). The contents are text only |
 | 10 | Do not pass the scenario factories or `keys` to `await`, `JSON.stringify` or `toEqual`. Do not name a domain `keys`, `typeGuards` or `usecaseFrom` | Runtime exceptions |
-| 11 | Write the types of evidence that permissions were checked as named types with the tool's `Evidence<…>`. The function that makes one takes the actor and checks | `scaffold` and `check` when the backend is Java |
+| 11 | Write the types of evidence that permissions were checked as named types with the tool's `Evidence<…>`. Evidence is made in two places (a function that takes the actor, and `*.attester.ts`) | `scaffold` and `check` when the backend is Java |
 | 12 | Put `@entity` on the entity types to show in diagrams | Text only |
 | 13 | Keep the list of screens, `Boundaries`, in `src/domain`, with only ids and names. `Views` belongs to the screen side | Text only |
+| 14 | Make evidence that comes from facts in the database in `*.attester.ts`; a repository's read function returns it through a Policy. Repository functions take evidence, not raw ids | Types (a raw value cannot be passed where evidence is asked for). The rest is text only |
+| 15 | Do not take the identity from the request body, and do not put it in scene values. The values of a first scene are only the values that came from outside | Text only |
 
 ## The example
 
@@ -479,10 +481,11 @@ Text only.
 
 The backend API accepts from outside only the scenes a behavior lists as endpoints (`endpoints`). A scene that is not an endpoint is not found, whoever sends it (404). The endpoint candidates are the basics or alternatives scenes whose subject is the backend and that some list in `static authorizations` has. `scaffold` creates the endpoint types and shells.
 
-- An endpoint only checks the shape of the values (types, lengths, the form of ids: what the sent values alone decide). It reads no data, writes nothing, and does not look at the actor. If the values pass, it goes on to the scene of the same name. That scene's handler checks identity and permissions.
+- An endpoint function takes the unchecked values and the actor (`(raw, actor) => …`; leave out parameters it does not use). The fourth type argument of `WithEndpoints` (`typeof XxxScenario.authorizations`) narrows `actor` to the kinds that may start that scene (a refused actor never reaches an endpoint).
+- An endpoint only checks the shape of the values (types, lengths, the form of ids: what the sent values alone decide). It reads no data, writes nothing, and checks no permission (no branches on the kind). If the values pass, it goes on to the scene of the same name. That scene's handler checks identity, permissions, and whatever depends on data.
 - If the shape is wrong, throw `InvalidEntryValues` (the API answers 400). The definition then needs no goal per endpoint. Only for an endpoint whose error the screen should show, write a goal and `@next` in the definition, and return the goal.
 - Derive the endpoint type from the scene value types (`Pick<XxxScenes["basics"], typeof EB.<scene>>`).
-- Where a refused start goes, `unauthorized`, is a table of functions that just return a goal (`[B.<scene>]: () => scenario.goals.<goal>()`). Its keys are exactly the scenes a signed-in user can start. It is used only when someone not signed in is refused. In the definition, write `@next` from that starting scene to that goal.
+- Where a refused start goes, `unauthorized`, is a table of functions that just return a goal (`[B.<scene>]: () => scenario.goals.<goal>()`). Its keys are exactly the scenes a signed-in user can start. It is used only when someone not signed in is refused (when to write it, and the responses to a refusal: rule 15 of the implementation rules). In the definition, write `@next` from that starting scene to that goal.
 
 ### Good example
 
@@ -516,7 +519,12 @@ export function createAddNoteBehavior({
 }: AddNoteDependencies): (
   actor: Actor,
   scenario: Scenario<AddNoteScenes>
-) => WithEndpoints<Behavior<AddNoteScenes>, AddNoteScenes, AddNoteEndpoints> {
+) => WithEndpoints<
+  Behavior<AddNoteScenes>,
+  AddNoteScenes,
+  AddNoteEndpoints,
+  typeof AddNoteScenario.authorizations
+> {
   const { basics: B, alternatives: A } = R.notes.addNote.keys
 
   return (_actor: Actor, scenario: Scenario<AddNoteScenes>) => ({
@@ -555,10 +563,10 @@ export function createAddNoteBehavior({
 
 ### Bad example
 
-The endpoint reads data and looks at the actor. An endpoint is called for anyone, before permissions are checked. On a path that does not go through the endpoint, the check is skipped.
+The endpoint checks the kind again and reads data. The declaration already narrows the kind. Checks that depend on data belong to the scene's handler (one job each; a path that starts the scene without the endpoint does not skip the check).
 
 ```ts
-[EB.backendRecordsNote]: async ({ text }) => {
+[EB.backendRecordsNote]: async ({ text }, actor) => {
   if (!isAuthenticatedUser(actor)) throw new InvalidEntryValues("actor")
   const count = await notes.countBy(actor.account.id)
   // …
@@ -567,7 +575,7 @@ The endpoint reads data and looks at the actor. An endpoint is called for anyone
 
 ### Checked by
 
-Missing or extra endpoints, and missing or extra keys of `unauthorized`, stop the type check. The contents of an endpoint are text only.
+Missing or extra endpoints, and missing or extra keys of `unauthorized`, stop the type check. Treating an endpoint's `actor` as a kind that may not start the scene stops the type check. The contents of an endpoint are text only.
 
 ## 10. Pitfalls
 
@@ -598,7 +606,7 @@ A type mark sets apart the values that prove a permission was checked ("may writ
 
 - Write it with the tool's type `Evidence<name, fields>` (`import type { Evidence } from "@robustive/robustive-harness-ts"`; a type only). Make it a named type (`export type X = Evidence<…>`) and put it in a file under `src/domain`. The fields are types that can be turned into Java.
 - Marks stack with intersections (`NoteWriteAccess & Evidence<"NoteDelete">` can be passed where `NoteWriteAccess` is asked for; not the other way round).
-- Put the function that makes it in the same file, and make it with `as`. It does not take a raw id; it takes the actor and checks inside. If it cannot confirm, it returns `null`.
+- **Evidence is made in two forms.** Evidence the actor alone can confirm (the example below): put the function that makes it in the same file as the type; it takes the actor and checks inside (no raw id; `null` if it cannot confirm). Evidence that comes from facts in the database (being the owner, for example): put what makes it in `*.attester.ts` (rule 14). These two are the only places that may make evidence with `as`.
 - When the backend is Java, write in TypeScript only the evidence that Scenes carry (values of backend scenes, and directives). `scaffold` creates a sealed interface per evidence type and the skeleton of a class named after the file (`noteEvidence.ts` → `NoteEvidence`). Evidence that no scene carries is written by hand in Java. When the backend is TypeScript too, write all of it with `Evidence<…>`.
 - Where it cannot go (when the backend is Java): entry point values, values of scenes with an entry point, and values of frontend scenes and goals.
 
@@ -687,3 +695,131 @@ export const Boundaries = {
 ### Checked by
 
 Text only.
+
+## 14. Make evidence that comes from facts in the database in `*.attester.ts`, and let the repository return it
+
+### Why
+
+"Is the owner" cannot be confirmed from the actor alone. Keep the check in one place, and close the ways to make evidence without checking.
+
+- **What makes it lives in `*.attester.ts`.** Only the repository implementations (`src/dependencies` in the example below) and tests may import it (stop the rest with lint's `no-restricted-imports`). A behavior uses only the evidence a repository returns.
+- **The rule (is the owner, takes part) lives in one Policy in the domain.** A repository implementation reads the facts and turns them into evidence with the attester (which goes through the Policy).
+- **Repository functions take evidence, not raw ids.** Do not keep an old form that takes raw ids next to it. A write function takes the identity and the target id from the evidence (the id of someone added, or the new id of something created, may come raw).
+- **Missing and not visible give the same answer** (both `undefined`; do not leak that it exists).
+- Name it `<target><right>Access`. Write includes Read (stack them with intersections, like `NoteEditAccess & Evidence<"NoteDelete">`).
+- **Keep the permission conditions inside SQL** (evidence is a fact at the time it was taken and can go stale; the condition guards the moment of writing). When different identities (the user, and a scheduled job, say) call the same operation, split the function.
+- For what stays outside evidence (reads anyone may see), write the reason in the function's comment.
+
+### Good example
+
+<!-- example: note-evidence good src/domain/models/noteOwnership.ts -->
+```ts
+import type { Evidence } from "@robustive/robustive-harness-ts"
+
+/** The ownership rule (in this one place) */
+export const NoteOwnershipPolicy = {
+  isOwner: (accountId: string, ownerId: string): boolean => accountId === ownerId
+} as const
+
+/** Evidence that one may rewrite one's own note (made from facts in the database) */
+export type NoteEditAccess = Evidence<
+  "NoteEdit",
+  { readonly accountId: string; readonly noteId: string }
+>
+```
+
+<!-- example: note-evidence good src/domain/models/noteOwnership.attester.ts -->
+```ts
+import type { NoteWriteAccess } from "./noteEvidence"
+import { type NoteEditAccess, NoteOwnershipPolicy } from "./noteOwnership"
+
+/** Turns the facts read into evidence through the Policy. null if they do not pass */
+export function noteEditAccessFrom(
+  account: NoteWriteAccess,
+  noteId: string,
+  ownerId: string
+): NoteEditAccess | null {
+  if (!NoteOwnershipPolicy.isOwner(account.accountId, ownerId)) return null
+  return { accountId: account.accountId, noteId } as NoteEditAccess
+}
+```
+
+<!-- example: note-evidence good src/domain/repositories/note.repository.ts -->
+```ts
+import type { NoteWriteAccess } from "../models/noteEvidence"
+import type { NoteEditAccess } from "../models/noteOwnership"
+
+export interface NoteRepository {
+  /** Evidence that one may rewrite one's own note. undefined for a missing note and for someone else's */
+  findEditAccess(account: NoteWriteAccess, noteId: string): Promise<NoteEditAccess | undefined>
+  /** Rewrites it (the identity and the target come from the evidence). false if it cannot */
+  rewrite(access: NoteEditAccess, text: string): Promise<boolean>
+}
+```
+
+<!-- example: note-evidence good src/dependencies/memoryNoteRepository.ts -->
+```ts
+import { noteEditAccessFrom } from "../domain/models/noteOwnership.attester"
+import type { NoteRepository } from "../domain/repositories/note.repository"
+
+type Row = { readonly ownerId: string; readonly text: string }
+
+/** An in-memory implementation (with SQL, keep the owner condition in the statement too) */
+export function memoryNoteRepository(rows: Map<string, Row>): NoteRepository {
+  return {
+    findEditAccess: async (account, noteId) => {
+      const row = rows.get(noteId)
+      if (row === undefined) return undefined
+      return noteEditAccessFrom(account, noteId, row.ownerId) ?? undefined
+    },
+    rewrite: async (access, text) => {
+      const row = rows.get(access.noteId)
+      if (row === undefined || row.ownerId !== access.accountId) return false
+      rows.set(access.noteId, { ...row, text })
+      return true
+    }
+  }
+}
+```
+
+### Bad example
+
+A behavior makes evidence with `as`. A repository takes a raw id (either way, anyone can rewrite someone else's note).
+
+```ts
+const access = { accountId: actor.account.id, noteId } as NoteEditAccess
+rewriteById(noteId: string, text: string): Promise<boolean>
+```
+
+### Checked by
+
+Passing a raw object where evidence is asked for stops the type check. Where `as` makes evidence, who imports the attester, the SQL conditions, and the comments are text only.
+
+## 15. Do not put the identity in scene values. The values of a first scene are only the values that came from outside
+
+### Why
+
+The values of a scene that can be started from outside are made from the request body. With the identity in the values, anyone could send any identity.
+
+- Do not take the identity (the account id) from the body, and do not put it in scene values. The handler takes it from the actor (rule 11).
+- The values of a first scene (a scene listed in `static authorizations`) are only the values that came from outside. Pass what the handler read (evidence and the like) in the values of the next scene. Do not put that scene in any kind's list (do not make it an endpoint).
+
+### Good example
+
+```ts
+basics: {
+  userRewritesNote: withValues<{ noteId: string; text: string }>(),
+  backendChecksOwner: withValues<{ noteId: string; text: string }>(),
+  backendRewritesNote: withValues<{ access: NoteEditAccess; text: string }>()
+},
+```
+
+### Bad example
+
+```ts
+backendRecordsNote: withValues<{ text: string; accountId: string }>()
+```
+
+### Checked by
+
+Text only (the tool does not look at the names of value fields). When the backend is Java, putting evidence in the values of an endpoint scene stops `scaffold` (rule 11).

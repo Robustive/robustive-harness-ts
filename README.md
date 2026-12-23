@@ -518,7 +518,7 @@ code: {
         throw new Error("NotImplementedYet: application.hello.basics.システムはActorを確認する")
       },
   ```
-- **After the last shell in the object the behavior returns, the skeleton lists where a refused start goes, as comments** (Robustive-ts 1.5.0's `unauthorized`; the `unauthorized:` line is a comment too, because there may be two or more candidate goals and a goal that takes values gets `{ … }`, so a real field would keep the skeleton from compiling). It lists the scenes some actor kind may start (in some list of the `Scenario` class's `static authorizations`) that go on to a goal along the same edges as the next-scene comments (courses in the order basics, alternatives; scenes in the order they are defined). The candidates are all the goals that scene goes to (in the order they are defined). The tool can't tell which goal is meant for a refusal, so two or more are listed after `// 行き先のゴール（どれか）:` ("goal to go to (one of these)"). Nothing is written when no scene qualifies, there is no `Scenario` class, or its `static authorizations` is missing or can't be read. Nothing is said about an existing behavior. When implementing, uncomment it, pick one goal, and add the two imports in the comment (the closing `satisfies UnauthorizedGoals<…>` stops missing or extra keys in the type check; `UnauthorizedGoals` is a type in the base that `init` places).
+- **After the last shell in the object the behavior returns, the skeleton lists where a refused start goes, as comments** (Robustive-ts 1.5.0's `unauthorized`; the `unauthorized:` line is a comment too, because there may be two or more candidate goals and a goal that takes values gets `{ … }`, so a real field would keep the skeleton from compiling). It lists the scenes some actor kind may start (in some list of the `Scenario` class's `static authorizations`) that go on to a goal along the same edges as the next-scene comments (courses in the order basics, alternatives; scenes in the order they are defined). The candidates are all the goals that scene goes to (in the order they are defined). The tool can't tell which goal is meant for a refusal, so two or more are listed after `// 行き先のゴール（どれか）:` ("goal to go to (one of these)"). Nothing is written when no scene qualifies, there is no `Scenario` class, or its `static authorizations` is missing or can't be read. Nothing is said about an existing behavior. When implementing, uncomment it, pick one goal, and add the imports in the comment (the `Scenario` class and `UnauthorizedGoals`; a use case with endpoint shells already imports the class, so only `UnauthorizedGoals`; the closing `satisfies UnauthorizedGoals<…>` stops missing or extra keys in the type check; `UnauthorizedGoals` is a type in the base that `init` places).
 
   ```ts
       [B.バックエンドは貸し出しを記録する]: () => {
@@ -527,8 +527,7 @@ code: {
         //   return scenario.just(scenario.goals.サインインしていない場合_フロントエンドはサインインを求める())
         throw new Error("NotImplementedYet: lending.borrowBook.basics.バックエンドは貸し出しを記録する")
       }
-      // 権限で断られたときの行き先（書くときは、注釈を外し、ゴールを 1 つ選び、次の 2 つを読み込む）:
-      //   import type { BorrowBookScenario } from "../../../../domain/usecases/lending/borrowBook"
+      // 権限で断られたときの行き先（書くときは、注釈を外し、ゴールを 1 つ選び、次を読み込む）:
       //   import type { UnauthorizedGoals } from "../../scenarioDelegate"
       // unauthorized: {
       //   basics: {
@@ -539,7 +538,7 @@ code: {
       //   }
       // } satisfies UnauthorizedGoals<typeof BorrowBookScenario.authorizations, BorrowBookScenes>
   ```
-- **The skeleton has shells for the backend endpoints (`endpoints`).** The candidates are the basics and alternatives scenes whose subject is the backend (`バックエンド`/`backend`, and backend subjects added in the config) and that are in some list of the `Scenario` class's `static authorizations`. If there are any, the behavior gets the endpoint type `<Usecase>Endpoints` (the value shapes are derived with `Pick` from the values of the scenes of the same names), an `endpoints` table at the head of the returned object (split by course), and the return type `WithEndpoints<Behavior<Z>, Z, <Usecase>Endpoints>`. An endpoint function takes the unchecked values and no actor (its only job is to check the shape of the values; if the shape is wrong, it throws `InvalidEntryValues`). The marker is `NotImplementedYet: <d>.<u>.endpoints.<course>.<scene>`, which `check` counts as `[pending]: entry of …`. Scenes whose subject is an actor (`サービスは…`) are left out, because the subject doesn't tell which side runs them. With no candidates, neither the type nor the shells are written.
+- **The skeleton has shells for the backend endpoints (`endpoints`).** The candidates are the basics and alternatives scenes whose subject is the backend (`バックエンド`/`backend`, and backend subjects added in the config) and that are in some list of the `Scenario` class's `static authorizations`. If there are any, the behavior gets the endpoint type `<Usecase>Endpoints` (the value shapes are derived with `Pick` from the values of the scenes of the same names), an `endpoints` table at the head of the returned object (split by course), and the return type `WithEndpoints<Behavior<Z>, Z, <Usecase>Endpoints, typeof <Class>.authorizations>` (the import of the definition gets the `Scenario` class too). An endpoint function takes the unchecked values and the actor (`(raw, actor) => …`; the fourth type argument, the declaration, narrows `actor` to the kinds that may start that scene). Its only job is still to check the shape of the values (it checks no permission; if the shape is wrong, it throws `InvalidEntryValues`). The shell is `async () =>` with no parameters (unused parameters trip eslint's defaults; write `async (raw, actor) =>` when filling it in, and the types follow). The marker is `NotImplementedYet: <d>.<u>.endpoints.<course>.<scene>`, which `check` counts as `[pending]: entry of …`. Scenes whose subject is an actor (`サービスは…`) are left out, because the subject doesn't tell which side runs them. With no candidates, neither the type nor the shells are written.
 
   ```ts
   const { basics: EB } = R.lending.borrowBook.keys
@@ -550,11 +549,18 @@ code: {
     Pick<BorrowBookScenes["basics"], typeof EB.バックエンドは貸し出しを記録する>
   >
   …
+  ) => WithEndpoints<
+    Behavior<BorrowBookScenes>,
+    BorrowBookScenes,
+    BorrowBookEndpoints,
+    typeof BorrowBookScenario.authorizations
+  > {
+  …
     return (_actor: Actor, _scenario: Scenario<BorrowBookScenes>) => ({
       endpoints: {
         basics: {
-          [EB.バックエンドは貸し出しを記録する]: async (_raw) => {
-            // 入口は、来た値の形のチェックだけ（形が悪ければ throw new InvalidEntryValues("<項目>")）
+          [EB.バックエンドは貸し出しを記録する]: async () => {
+            // 入口は (raw, actor) を受け、来た値の形のチェックだけ（形が悪ければ throw new InvalidEntryValues("<項目>")）
             // 次のシーン:
             //   return scenario.just(scenario.basics.バックエンドは貸し出しを記録する())
             throw new Error("NotImplementedYet: lending.borrowBook.endpoints.basics.バックエンドは貸し出しを記録する")

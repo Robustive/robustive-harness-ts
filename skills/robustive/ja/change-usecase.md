@@ -1,6 +1,6 @@
 # 今あるユースケースを変える
 
-バックエンドが TypeScript のときの手順（Java なら、`robustive-java.md` の「すすめる流れ」）。書き方は、規約の写し（ドメインの `robustive-definitions.md`、実装の `robustive-typescript.md`）に従う。この文は、順番と、確かめることだけ。分岐の正は定義なので、コードより先に、定義を直す。
+バックエンドが TypeScript のときの手順（Java なら、`robustive-java.md` の「すすめる流れ」）。書き方は、規約の写し（ドメインの `robustive-definitions.md`、実装の `robustive-typescript.md`）に従う。この文は、順番と、確かめることだけ。分岐の正は定義なので、コードより先に、定義を直す。定義と behavior のほか、画面の `trigger`、`Boundaries`、画面の外の入口（設定の `entries` の元のコード）を変えたときも、図を作り直す（8）。
 
 ## 手順
 
@@ -12,6 +12,7 @@
 6. プロダクトの型の検査（`tsc --noEmit` など）を流し、止まった所を直す。
 7. 試験を直して、流す。`robustive scaffold` が言う、試験の無い道筋を足す。
 8. `robustive update` で図を作り直し、`robustive check` を流す。言われたことは [fix-check.md](fix-check.md) の手順で直す。
+9. 作り直した図を、変えたコードと同じ PR に入れる。同じ図を触った PR どうしがぶつかったら、main を取り込んだあとで `robustive update` で作り直す（図のファイルを、手で混ぜない）。
 
 ## 確かめること
 

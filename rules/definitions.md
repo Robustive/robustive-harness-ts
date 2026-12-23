@@ -18,11 +18,13 @@
 | 6 | アクターを足すときは、種別、クラス、`Actor`、設定の `subjects.actors` の 4 か所 | 型 |
 | 7 | 定義を足したら、すすめる流れで進める。登録の表（`*.generated.ts`）は、手で直さない | 登録の表が古い（`check` が落とす） |
 | 8 | delegate を、`Scenario` のクラスのコンストラクタに書かない。処理は behavior の表に書く | 文だけ |
-| 9 | バックエンドの入口（`endpoints`）は、来た値の形だけを確かめる。形が悪ければ投げる | 型（入口の表の抜けと余り、`unauthorized` の鍵）。中身は文だけ |
+| 9 | バックエンドの入口（`endpoints`）は、来た値の形だけを確かめる。形が悪ければ投げる。アクターは受けるが、権限は確かめない | 型（入口の表の抜けと余り、`unauthorized` の鍵、入口の `actor` の種別）。中身は文だけ |
 | 10 | シナリオのファクトリと `keys` を、`await`、`JSON.stringify`、`toEqual` に渡さない。ドメインの名前に `keys`、`typeGuards`、`usecaseFrom` を使わない | 実行時の例外 |
-| 11 | 権限を確かめた証拠の型は、道具の `Evidence<…>` で、名前つきの型に書く。作る関数は、アクターを受けて確かめる | バックエンドが Java の `scaffold` と `check` |
+| 11 | 権限を確かめた証拠の型は、道具の `Evidence<…>` で、名前つきの型に書く。作る所は 2 つ（アクターを受ける関数と、`*.attester.ts`） | バックエンドが Java の `scaffold` と `check` |
 | 12 | 図に出すエンティティの型に、`@entity` を付ける | 文だけ |
 | 13 | 画面の一覧 `Boundaries` は、`src/domain` に、id と名前だけで持つ。`Views` は、画面の側 | 文だけ |
+| 14 | DB の事実から作る証拠は、`*.attester.ts` で作り、リポジトリの読む関数が、Policy を通して返す。リポジトリの関数は、生の id でなく、証拠を受ける | 型（証拠を求める関数に、生の値を渡せない）。ほかは文だけ |
+| 15 | 名義を、要求の本文から受けず、シーンの値にも載せない。初めのシーンの値は、外から来た値だけ | 文だけ |
 
 ## 例の題材
 
@@ -478,10 +480,11 @@ export class DeleteNoteScenario extends Scenario<DeleteNoteScenes, ResponseDirec
 
 バックエンドの口は、behavior が入口（`endpoints`）に書いたシーンだけを、外から受ける（入口に無いシーンは、だれが送っても 404）。入口の候補は、主語がバックエンドで、だれかの `static authorizations` の並びにある、basics か alternatives のシーン。`scaffold` が、入口の型とガワを出す。
 
-- 入口の責務は、来た値の形のチェックだけ（型、長さ、id の形など、送られた値だけで決まること）。データを読まない、書かない、アクターを見ない。通れば、同じ名前のシーンへ進む。名義と権限は、そのシーンの処理が確かめる。
+- 入口の関数は、確かめる前の値と、アクターを受ける（`(raw, actor) => …`。使わない引数は書かない）。`actor` の型は、`WithEndpoints` の 4 つめの型引数（`typeof XxxScenario.authorizations`）で、そのシーンを始められる種別に絞られる（断られたアクターは、入口まで来ない）。
+- 入口の責務は、来た値の形のチェックだけ（型、長さ、id の形など、送られた値だけで決まること）。データを読まない、書かない、権限を確かめない（種別の分岐を書かない）。通れば、同じ名前のシーンへ進む。名義と権限、データに依る確かめは、そのシーンの処理が行う。
 - 形が悪ければ、`InvalidEntryValues` を投げる（口は 400）。定義に、入口ごとのゴールが要らない。画面に誤りを見せたい入口だけ、定義にゴールと `@next` を書き、ゴールで返す。
 - 入口の型は、シーンの値の型から導く（`Pick<XxxScenes["basics"], typeof EB.<シーン>>`）。
-- 権限で断られたときの行き先 `unauthorized` は、ゴールを返すだけの関数の表（`[B.<シーン>]: () => scenario.goals.<ゴール>()`）。鍵は、サインインした人が始められるシーンの、ちょうど全部。使うのは、だれでもない人が断られたときだけ。定義には、その始めるシーンから、そのゴールへの `@next` を書く。
+- 権限で断られたときの行き先 `unauthorized` は、ゴールを返すだけの関数の表（`[B.<シーン>]: () => scenario.goals.<ゴール>()`）。鍵は、サインインした人が始められるシーンの、ちょうど全部。使うのは、だれでもない人が断られたときだけ（書く場合と、断られたときの応答は、実装の規約の決まり 15）。定義には、その始めるシーンから、そのゴールへの `@next` を書く。
 
 ### よい例
 
@@ -515,7 +518,12 @@ export function createAddNoteBehavior({
 }: AddNoteDependencies): (
   actor: Actor,
   scenario: Scenario<AddNoteScenes>
-) => WithEndpoints<Behavior<AddNoteScenes>, AddNoteScenes, AddNoteEndpoints> {
+) => WithEndpoints<
+  Behavior<AddNoteScenes>,
+  AddNoteScenes,
+  AddNoteEndpoints,
+  typeof AddNoteScenario.authorizations
+> {
   const { basics: B, alternatives: A } = R.notes.addNote.keys
 
   return (_actor: Actor, scenario: Scenario<AddNoteScenes>) => ({
@@ -554,10 +562,10 @@ export function createAddNoteBehavior({
 
 ### 悪い例
 
-入口で、データを読み、アクターを見ている。入口は、権限の確かめより先に、だれに対しても呼ばれる。入口を通らない道では、確かめが飛ぶ。
+入口で、種別を確かめ直し、データを読んでいる。種別は、宣言が絞っている。データに依る確かめは、シーンの処理に書く（役割を 1 つにする。入口を通らずにシーンを始める道でも、確かめが飛ばない）。
 
 ```ts
-[EB.バックエンドはメモを記録する]: async ({ text }) => {
+[EB.バックエンドはメモを記録する]: async ({ text }, actor) => {
   if (!isAuthenticatedUser(actor)) throw new InvalidEntryValues("actor")
   const count = await notes.countBy(actor.account.id)
   // …
@@ -566,7 +574,7 @@ export function createAddNoteBehavior({
 
 ### 見る検査
 
-入口の表の抜けと余り、`unauthorized` の鍵の過不足は、型で止まる。入口の中身は、文だけ。
+入口の表の抜けと余り、`unauthorized` の鍵の過不足は、型で止まる。入口の `actor` を、そのシーンを始められない種別として扱うと、型で止まる。入口の中身は、文だけ。
 
 ## 10. 落とし穴
 
@@ -597,7 +605,7 @@ expect(R.notes.addNote.keys.basics).toEqual({ ユーザはメモを書く: "ユ�
 
 - 道具の型 `Evidence<名前, 項目>` で書く（`import type { Evidence } from "@robustive/robustive-harness-ts"`。型だけ）。名前つきの型（`export type X = Evidence<…>`）にし、`src/domain` のファイルに置く。項目は、Java に直せる型。
 - 印は、交わりで重なる（`NoteWriteAccess & Evidence<"NoteDelete">` は、`NoteWriteAccess` を求める所に渡せる。逆は、渡せない）。
-- 作る関数は、同じファイルに置き、`as` で作る。生の id を受けず、アクターを受けて、中で確かめる。確かめられなければ `null`。
+- **作る所は、2 つの形。** アクターだけで確かめられる証拠（下の例）は、作る関数を型と同じファイルに置き、アクターを受けて、中で確かめる（生の id を受けない。確かめられなければ `null`）。DB の事実から作る証拠（持ち主である、など）は、作る口を `*.attester.ts` に置く（決まり 14）。`as` で証拠を作ってよいのは、この 2 か所だけ。
 - バックエンドが Java なら、TypeScript に書く証拠は、Scenes が運ぶもの（バックエンドのシーンの値と、指示）だけ。`scaffold` が、証拠の型ごとに sealed な interface と、ファイルの名前のクラス（`noteEvidence.ts` → `NoteEvidence`）の骨組みを作る。シーンに出ない証拠は、Java に手で書く。バックエンドも TypeScript なら、全部 `Evidence<…>` で書く。
 - 置けない所（バックエンドが Java のとき）: 入口の値、入口のあるシーンの値、フロントエンドのシーンと goals の値。
 
@@ -686,3 +694,131 @@ export const Boundaries = {
 ### 見る検査
 
 文だけ。
+
+## 14. DB の事実から作る証拠は、`*.attester.ts` で作り、リポジトリが返す
+
+### 理由
+
+「持ち主である」は、アクターだけでは確かめられない。確かめる所を 1 か所に絞り、確かめずに証拠を作る道を塞ぐ。
+
+- **作る口は `*.attester.ts`。** 読んでよいのは、リポジトリの実装（下の例では `src/dependencies`）と試験だけ（lint の `no-restricted-imports` で止めるとよい）。behavior は、リポジトリが返した証拠だけを使う。
+- **決まり（持ち主か、参加しているか）は、ドメインの Policy の 1 か所。** リポジトリの実装は、事実を読み、attester（Policy を通す）で証拠にして返す。
+- **リポジトリの関数は、生の id でなく、証拠を受ける。** 生の id を受ける古い形を、並べて残さない。書く関数は、名義と対象の id を、証拠から取る（足す相手の id、作る物の新しい id は、生で受けてよい）。
+- **無いものと、見られないものは、同じ答え**（どちらも `undefined`。在ることを漏らさない）。
+- 名前は `<対象><権利>Access`。Write は Read を含む（`NoteEditAccess & Evidence<"NoteDelete">` のように、交わりで重ねる）。
+- **SQL の中の権限の条件は、残す**（証拠は、取った時点の事実で、古くなりうる。書く瞬間の守りは、文の条件）。同じ操作を、違う名義（本人と、定期の仕事など）が呼ぶなら、関数を分ける。
+- 証拠の外に残すもの（だれでも見られる読み）は、関数の注釈に、理由を書く。
+
+### よい例
+
+<!-- example: note-evidence good src/domain/models/noteOwnership.ts -->
+```ts
+import type { Evidence } from "@robustive/robustive-harness-ts"
+
+/** 持ち主の決まり（ここ 1 か所） */
+export const NoteOwnershipPolicy = {
+  isOwner: (accountId: string, ownerId: string): boolean => accountId === ownerId
+} as const
+
+/** 自分のメモを書き換えられる証拠（DB の事実から作る） */
+export type NoteEditAccess = Evidence<
+  "NoteEdit",
+  { readonly accountId: string; readonly noteId: string }
+>
+```
+
+<!-- example: note-evidence good src/domain/models/noteOwnership.attester.ts -->
+```ts
+import type { NoteWriteAccess } from "./noteEvidence"
+import { type NoteEditAccess, NoteOwnershipPolicy } from "./noteOwnership"
+
+/** 読んだ事実を、Policy に通して証拠にする。通らなければ null */
+export function noteEditAccessFrom(
+  account: NoteWriteAccess,
+  noteId: string,
+  ownerId: string
+): NoteEditAccess | null {
+  if (!NoteOwnershipPolicy.isOwner(account.accountId, ownerId)) return null
+  return { accountId: account.accountId, noteId } as NoteEditAccess
+}
+```
+
+<!-- example: note-evidence good src/domain/repositories/note.repository.ts -->
+```ts
+import type { NoteWriteAccess } from "../models/noteEvidence"
+import type { NoteEditAccess } from "../models/noteOwnership"
+
+export interface NoteRepository {
+  /** 自分のメモの、書き換えられる証拠。無いメモと、ほかの人のメモは、どちらも undefined */
+  findEditAccess(account: NoteWriteAccess, noteId: string): Promise<NoteEditAccess | undefined>
+  /** 書き換える（名義と対象は、証拠から取る）。書けなければ false */
+  rewrite(access: NoteEditAccess, text: string): Promise<boolean>
+}
+```
+
+<!-- example: note-evidence good src/dependencies/memoryNoteRepository.ts -->
+```ts
+import { noteEditAccessFrom } from "../domain/models/noteOwnership.attester"
+import type { NoteRepository } from "../domain/repositories/note.repository"
+
+type Row = { readonly ownerId: string; readonly text: string }
+
+/** メモリの中の実装（SQL なら、持ち主の条件を、文にも残す） */
+export function memoryNoteRepository(rows: Map<string, Row>): NoteRepository {
+  return {
+    findEditAccess: async (account, noteId) => {
+      const row = rows.get(noteId)
+      if (row === undefined) return undefined
+      return noteEditAccessFrom(account, noteId, row.ownerId) ?? undefined
+    },
+    rewrite: async (access, text) => {
+      const row = rows.get(access.noteId)
+      if (row === undefined || row.ownerId !== access.accountId) return false
+      rows.set(access.noteId, { ...row, text })
+      return true
+    }
+  }
+}
+```
+
+### 悪い例
+
+behavior が `as` で証拠を作る。リポジトリが生の id を受ける（どちらも、ほかの人のメモを書き換えられる）。
+
+```ts
+const access = { accountId: actor.account.id, noteId } as NoteEditAccess
+rewriteById(noteId: string, text: string): Promise<boolean>
+```
+
+### 見る検査
+
+証拠を求める関数に、生の物を渡すと、型で止まる。`as` で作る所、attester を読む所、SQL の条件、注釈は、文だけ。
+
+## 15. 名義を、シーンの値に載せない。初めのシーンの値は、外から来た値だけ
+
+### 理由
+
+外から始められるシーンの値は、要求の本文から作られる。名義を値に載せると、好きな名義を送れる。
+
+- 名義（アカウントの id）は、本文から受けず、シーンの値にも載せない。処理が、アクターから取る（決まり 11）。
+- 初めのシーン（`static authorizations` に並べたシーン）の値は、外から来た値だけ。処理が読んだもの（証拠など）は、次のシーンの値で渡す。そのシーンは、どの種別の並びにも書かない（入口にしない）。
+
+### よい例
+
+```ts
+basics: {
+  ユーザはメモを書き換える: withValues<{ noteId: string; text: string }>(),
+  バックエンドは持ち主を確かめる: withValues<{ noteId: string; text: string }>(),
+  バックエンドはメモを書き換える: withValues<{ access: NoteEditAccess; text: string }>()
+},
+```
+
+### 悪い例
+
+```ts
+バックエンドはメモを記録する: withValues<{ text: string; accountId: string }>()
+```
+
+### 見る検査
+
+文だけ（道具は、値の項目の名前を見ない）。バックエンドが Java なら、証拠を入口のシーンの値に置くと、`scaffold` が止める（決まり 11）。

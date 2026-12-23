@@ -383,25 +383,29 @@ export function sharedHandOverText({ language: l }: InitBaseOptions): string {
 export function endpointsText({ language: l }: InitBaseOptions): string {
   const self = BASE_FILES.endpoints
   return text([
-    `import type { Scenes } from "@robustive/robustive-ts"`,
+    `import type { AuthorizedKinds, EntriesOf, Scenes } from "@robustive/robustive-ts"`,
+    `import type { Actor } from ${from(self, BASE_FILES.actors)}`,
     `import type { Context } from ${from(self, BASE_FILES.scenarioDelegate)}`,
     ``,
     `/*`,
     ...(l === "ja"
       ? [
           ` * 入口（\`endpoints\`）。バックエンドの口が、外から受けるシーンを、behavior が書いた入口だけに絞る。`,
-          ` * 口は、最初の 1 歩だけ、シーンの処理ではなく、\`endpoints\` の、同じコースの表の、同じ名前の関数を、確かめる前の値で呼ぶ。`,
-          ` * 入口は、来た値の形だけを確かめて、同じ名前のシーンへ進む（データを読まない、書かない、アクターを見ない）。`,
-          ` * 形が悪ければ、\`InvalidEntryValues\` を投げる（口は 400）。名義と権限は、同じ名前のシーンの処理が確かめる。`,
-          ` * 入口に無いシーンは、だれが送っても、無いシーン（口は 404）`
+          ` * 口は、最初の 1 歩だけ、シーンの処理ではなく、\`endpoints\` の、同じコースの表の、同じ名前の関数を、確かめる前の値と`,
+          ` * アクターで呼ぶ（アクターの型は、宣言 \`static authorizations\` で、そのシーンを始められる種別に絞ってある。断られた`,
+          ` * アクターは、入口まで来ない）。入口は、来た値の形だけを確かめて、同じ名前のシーンへ進む（データを読まない、書かない、`,
+          ` * 権限を確かめない）。形が悪ければ、\`InvalidEntryValues\` を投げる（口は 400）。名義と権限は、同じ名前のシーンの処理が`,
+          ` * 確かめる。入口に無いシーンは、だれが送っても、無いシーン（口は 404）`
         ]
       : [
           ` * Endpoints (\`endpoints\`). The backend API accepts from outside only the scenes a behavior lists as endpoints.`,
           ` * For the first step only, the API calls the function of the same name in the same course of \`endpoints\`, with the`,
-          ` * unchecked values, instead of the scene handler. An endpoint only checks the shape of the values and goes on to the`,
-          ` * scene of the same name (it reads no data, writes nothing, and does not look at the actor). If the shape is wrong, it`,
-          ` * throws \`InvalidEntryValues\` (the API answers 400). The handler of that scene checks identity and permissions.`,
-          ` * A scene that is not an endpoint is not found, whoever sends it (the API answers 404)`
+          ` * unchecked values and the actor, instead of the scene handler (the actor's type is narrowed, by the declaration`,
+          ` * \`static authorizations\`, to the kinds that may start that scene; a refused actor never reaches an endpoint). An`,
+          ` * endpoint only checks the shape of the values and goes on to the scene of the same name (it reads no data, writes`,
+          ` * nothing, and checks no permission). If the shape is wrong, it throws \`InvalidEntryValues\` (the API answers 400).`,
+          ` * The handler of that scene checks identity and permissions. A scene that is not an endpoint is not found, whoever`,
+          ` * sends it (the API answers 404)`
         ]),
     ` */`,
     ``,
@@ -464,9 +468,34 @@ export function endpointsText({ language: l }: InitBaseOptions): string {
     `  ? never`,
     `  : Extract<keyof E, keyof Z[C]>`,
     ``,
-    pick(l, `/** 1 つのコースの、入口の関数の表 */`, `/** The endpoint functions of one course */`),
-    `type CourseHandlers<Z extends Scenes, E, C extends EntryCourse> = {`,
-    `  readonly [K in EntryNamesIn<Z, E, C>]: (raw: RawOf<E[K]>) => Promise<Context<Z>>`,
+    pick(
+      l,
+      `/** 宣言 T（\`static authorizations\` の型）で、コース C のシーン S を始められる種別（どの種別も並べていなければ never） */`,
+      `/** The kinds that may start scene S of course C in the declaration T (the type of \`static authorizations\`; never if none) */`
+    ),
+    `type EntryKinds<T, C extends EntryCourse, S> =`,
+    `  S extends EntriesOf<T, C> ? AuthorizedKinds<T, C, S> : never`,
+    ``,
+    pick(
+      l,
+      `/** 宣言 T で、コース C のシーン S を始められるアクター（種別で絞った型） */`,
+      `/** The actors that may start scene S of course C in the declaration T (narrowed by kind) */`
+    ),
+    `export type EntryActor<T, C extends EntryCourse, S> = Extract<`,
+    `  Actor,`,
+    `  { readonly kind: EntryKinds<T, C, S> }`,
+    `>`,
+    ``,
+    pick(
+      l,
+      `/** 1 つのコースの、入口の関数の表（確かめる前の値と、そのシーンを始められるアクターを受ける） */`,
+      `/** The endpoint functions of one course (they take the unchecked values and an actor that may start the scene) */`
+    ),
+    `type CourseHandlers<Z extends Scenes, E, T, C extends EntryCourse> = {`,
+    `  readonly [K in EntryNamesIn<Z, E, C>]: (`,
+    `    raw: RawOf<E[K]>,`,
+    `    actor: EntryActor<T, C, K>`,
+    `  ) => Promise<Context<Z>>`,
     `}`,
     ``,
     pick(
@@ -474,19 +503,26 @@ export function endpointsText({ language: l }: InitBaseOptions): string {
       `/** 入口の関数の表（コースごと。入口の無いコースは、書かない） */`,
       `/** The endpoint functions per course (a course with no endpoint is not written) */`
     ),
-    `export type EndpointHandlers<Z extends Scenes, E> = {`,
+    `export type EndpointHandlers<Z extends Scenes, E, T> = {`,
     `  readonly [C in EntryCourse as [EntryNamesIn<Z, E, C>] extends [never]`,
     `    ? never`,
-    `    : C]: CourseHandlers<Z, E, C>`,
+    `    : C]: CourseHandlers<Z, E, T, C>`,
     `}`,
     ``,
+    `/**`,
     pick(
       l,
-      `/** \`endpoints\` を持つ behavior（\`create…Behavior\` の返り値の型。書き漏れと、余りは、型の検査で止まる） */`,
-      `/** A behavior with \`endpoints\` (the return type of \`create…Behavior\`; a missing or extra one stops the type check) */`
+      ` * \`endpoints\` を持つ behavior（\`create…Behavior\` の返り値の型。書き漏れと、余りは、型の検査で止まる）。`,
+      ` * A behavior with \`endpoints\` (the return type of \`create…Behavior\`; a missing or extra one stops the type check).`
     ),
-    `export type WithEndpoints<B, Z extends Scenes, E> = B & {`,
-    `  readonly endpoints: EndpointHandlers<Z, E>`,
+    pick(
+      l,
+      ` * T は、Scenario のクラスの宣言の型（\`typeof XxxScenario.authorizations\`）。入口の関数の \`actor\` の型を、そこから絞る`,
+      ` * T is the type of the Scenario class's declaration (\`typeof XxxScenario.authorizations\`); it narrows each \`actor\``
+    ),
+    ` */`,
+    `export type WithEndpoints<B, Z extends Scenes, E, T> = B & {`,
+    `  readonly endpoints: EndpointHandlers<Z, E, T>`,
     `}`,
     ``,
     pick(
@@ -545,7 +581,7 @@ export function endpointsText({ language: l }: InitBaseOptions): string {
     `  behavior: object,`,
     `  course: string,`,
     `  scene: string`,
-    `): ((raw: Readonly<Record<string, unknown>>) => Promise<unknown>) | undefined {`,
+    `): ((raw: Readonly<Record<string, unknown>>, actor: Actor) => Promise<unknown>) | undefined {`,
     `  if (!hasOwn(behavior, "endpoints")) return undefined`,
     `  const endpoints: unknown = Reflect.get(behavior, "endpoints")`,
     `  if (typeof endpoints !== "object" || endpoints === null || !hasOwn(endpoints, course)) {`,
@@ -555,7 +591,7 @@ export function endpointsText({ language: l }: InitBaseOptions): string {
     `  if (typeof table !== "object" || table === null || !hasOwn(table, scene)) return undefined`,
     `  const endpoint: unknown = Reflect.get(table, scene)`,
     `  return typeof endpoint === "function"`,
-    `    ? (endpoint as (raw: Readonly<Record<string, unknown>>) => Promise<unknown>)`,
+    `    ? (endpoint as (raw: Readonly<Record<string, unknown>>, actor: Actor) => Promise<unknown>)`,
     `    : undefined`,
     `}`
   ])

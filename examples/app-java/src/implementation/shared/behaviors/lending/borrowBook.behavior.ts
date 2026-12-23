@@ -1,6 +1,6 @@
 import type { Actor } from "@domain/actors"
 import { R } from "@domain/usecases"
-import type { BorrowBookScenes } from "@domain/usecases/lending/borrowBook"
+import type { BorrowBookScenario, BorrowBookScenes } from "@domain/usecases/lending/borrowBook"
 import type { Endpoints, WithEndpoints } from "@shared/endpoints"
 import type { Behavior, Scenario } from "@shared/scenarioDelegate"
 
@@ -35,7 +35,12 @@ export function createBorrowBookBehavior(
 ): (
   actor: Actor,
   scenario: Scenario<BorrowBookScenes>
-) => WithEndpoints<Behavior<BorrowBookScenes>, BorrowBookScenes, BorrowBookEndpoints> {
+) => WithEndpoints<
+  Behavior<BorrowBookScenes>,
+  BorrowBookScenes,
+  BorrowBookEndpoints,
+  typeof BorrowBookScenario.authorizations
+> {
   const { basics: B, alternatives: A } = R.lending.borrowBook.keys
 
   return (_actor: Actor, scenario: Scenario<BorrowBookScenes>) => ({

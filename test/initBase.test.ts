@@ -130,7 +130,7 @@ const usecaseApiSpec = (names: {
 import { AuthenticatedUser, Nobody } from "../../../domain/actors"
 import { R } from "../../../domain/usecases"
 import { createBackendChoreographyTable } from "../../backend/dependencies"
-import { createUsecaseApi } from "../../backend/usecaseApi"
+import { type BackendChoreographies, createUsecaseApi } from "../../backend/usecaseApi"
 
 const keys = R.notes.addNote.keys
 const write = keys.basics.${names.write}
@@ -176,7 +176,68 @@ describe("usecase API", () => {
     expect(response.status).toBe(401)
     expect(response.body).toMatchObject({ course: "goals" })
   })
+
+  it("passes the actor to the endpoint, per kind (a refused kind never reaches it)", async () => {
+    const real = createBackendChoreographyTable()
+    const seen: unknown[] = []
+    const spied: BackendChoreographies = {
+      notes: {
+        addNote: () => {
+          const c = real.notes.addNote()
+          return {
+            ...c,
+            behavior: (actor, scenario) => {
+              // 委譲は、endpoints を、型でなく、名前で引く（Choreography の型には、入口が無い）
+              const b = c.behavior(actor, scenario) as unknown as Record<string, any>
+              return {
+                ...b,
+                endpoints: {
+                  basics: {
+                    [record]: (raw: unknown, who: unknown) => {
+                      seen.push(who)
+                      return b.endpoints.basics[record](raw, who)
+                    }
+                  }
+                }
+              } as never
+            }
+          }
+        }
+      }
+    }
+    const spiedApi = createUsecaseApi({ choreographies: spied })
+    expect((await spiedApi(request("basics", record, { text: "x" }), user)).status).toBe(200)
+    expect(seen).toEqual([user])
+    expect(seen[0]).toBe(user)
+    expect((await spiedApi(request("basics", record, { text: "x" }), new Nobody())).status).toBe(401)
+    expect(seen).toEqual([user])
+  })
 })
+`
+
+/**
+ * 入口の関数の `actor` の型が、宣言（`static authorizations`）から絞られていることを、型の検査で見る（プロダクトの中に置く。
+ * vitest は流さない）。見本の入口（記録のシーン）を始められるのは、サインインした人だけ
+ */
+const endpointActorTypeTest = (names: {
+  readonly record: string
+}): string => `import { AuthenticatedUser, Nobody } from "../../../domain/actors"
+import { R } from "../../../domain/usecases"
+import type { AddNoteScenario } from "../../../domain/usecases/notes/addNote"
+import type { EntryActor } from "../../shared/endpoints"
+import type { createAddNoteBehavior } from "../../shared/behaviors/notes/addNote.behavior"
+
+const record = R.notes.addNote.keys.basics.${names.record}
+type Endpoint = ReturnType<ReturnType<typeof createAddNoteBehavior>>["endpoints"]["basics"][typeof record]
+type Starter = Parameters<Endpoint>[1]
+type Declared = EntryActor<typeof AddNoteScenario.authorizations, "basics", typeof record>
+
+export const signedIn: Starter = new AuthenticatedUser({ id: "u-1" })
+export const declared: Declared = signedIn
+// @ts-expect-error だれでもない人は、宣言に無いので、入口のアクターにならない
+export const nobody: Starter = new Nobody()
+// @ts-expect-error 宣言に無い名前は、始められる種別が無い（never）
+export const none: EntryActor<typeof AddNoteScenario.authorizations, "basics", "nope"> = signedIn
 `
 
 /**
@@ -217,9 +278,9 @@ function spied(seen: { raw: Loose[]; scene: Loose[] }): BackendChoreographies {
               ...b,
               endpoints: {
                 basics: {
-                  [record]: (raw: Loose) => {
+                  [record]: (raw: Loose, actor: unknown) => {
                     seen.raw.push(raw)
-                    return b.endpoints.basics[record](raw)
+                    return b.endpoints.basics[record](raw, actor)
                   }
                 }
               },
@@ -464,6 +525,10 @@ describe("init の土台（本物の Robustive-ts に当てる）", { timeout: 1
         join(d, "src/implementation/test/frontend/hostile.spec.ts"),
         hostileHandOverSpec(NAMES[lang])
       )
+      writeFileSync(
+        join(d, "src/implementation/test/backend/endpointActor.types.ts"),
+        endpointActorTypeTest(NAMES[lang])
+      )
       expectTypeChecks(d)
       // init のあとに scaffold を流しても、何も作らず、足りないものも無い（登録の表も、1 バイトも同じ）
       const before = snapshot(d)
@@ -473,9 +538,9 @@ describe("init の土台（本物の Robustive-ts に当てる）", { timeout: 1
       expect(s.out).toContain("[gen] 0, [exists] 4, [missing] 0\n")
       expect(s.out).not.toContain("[rewrite]")
       expect(snapshot(d)).toEqual(before)
-      // 振る舞いの試験（見本の 4 つ）、口の試験（4 つ）、悪い要求の試験（バックエンドの口に 5 つ、フロントの渡す口に 2 つ）
+      // 振る舞いの試験（見本の 4 つ）、口の試験（5 つ）、悪い要求の試験（バックエンドの口に 5 つ、フロントの渡す口に 2 つ）
       const v = spawn(d, [VITEST, "run"])
-      expect(v.out).toMatch(/Tests\s+15 passed \(15\)/)
+      expect(v.out).toMatch(/Tests\s+16 passed \(16\)/)
       expect(v.code).toBe(0)
       const c = cli(d, ["check"])
       expect(c.err).not.toContain("[ERROR]")

@@ -185,7 +185,12 @@ function behaviorHead(o: InitBaseOptions, paths: InitExamplePaths, java: boolean
     `}: AddNoteDependencies): (`,
     `  actor: Actor,`,
     `  scenario: Scenario<AddNoteScenes>`,
-    `) => WithEndpoints<Behavior<AddNoteScenes>, AddNoteScenes, AddNoteEndpoints> {`,
+    `) => WithEndpoints<`,
+    `  Behavior<AddNoteScenes>,`,
+    `  AddNoteScenes,`,
+    `  AddNoteEndpoints,`,
+    `  typeof AddNoteScenario.authorizations`,
+    `> {`,
     `  const { basics: B, alternatives: A } = R.notes.addNote.keys`,
     ``,
     `  return (_actor: Actor, scenario: Scenario<AddNoteScenes>) => ({`

@@ -1,6 +1,9 @@
 import type { Actor } from "@domain/actors"
 import { R } from "@domain/usecases"
-import type { RemindOverdueLoansScenes } from "@domain/usecases/lending/remindOverdueLoans"
+import type {
+  RemindOverdueLoansScenario,
+  RemindOverdueLoansScenes
+} from "@domain/usecases/lending/remindOverdueLoans"
 import type { Endpoints, WithEndpoints } from "@shared/endpoints"
 import type { Behavior, Scenario } from "@shared/scenarioDelegate"
 
@@ -38,7 +41,8 @@ export function createRemindOverdueLoansBehavior(
 ) => WithEndpoints<
   Behavior<RemindOverdueLoansScenes>,
   RemindOverdueLoansScenes,
-  RemindOverdueLoansEndpoints
+  RemindOverdueLoansEndpoints,
+  typeof RemindOverdueLoansScenario.authorizations
 > {
   const { basics: B, alternatives: A } = R.lending.remindOverdueLoans.keys
 

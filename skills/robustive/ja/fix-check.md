@@ -42,7 +42,7 @@
 | `[pending]: …` | `NotImplementedYet` の印のガワを、次のシーンへの `return` に書き換える（`--strict` で落ちる） |
 | `overlaps (…): …` | `robustive update` を流す。残れば、[diagram.md](diagram.md) の手順で直す |
 
-`robustive update --accept-regressed` を使ってよいのは、`regressed` が、分かっていて残す赤（画面をまだ作っていない「呼び出し箇所なし」など）で、人が認めたときだけ。読めなかった式を残すためには使わない。
+誤り（赤）を増やしたら、直すか、PR の説明に理由を書く（画面をあとの段で作る、など）。`robustive update --accept-regressed` を使ってよいのは、`regressed` が、分かっていて残す赤（画面をまだ作っていない「呼び出し箇所なし」など）で、人が認めたときだけ。読めなかった式を残すためには使わない。
 
 ## 写しと表の古さ
 

@@ -12,6 +12,8 @@ export interface ScaffoldWords {
   readonly nextMany: string
   /** 権限で断られたときの行き先の、注釈の見出し */
   readonly unauthorizedHeading: string
+  /** 権限で断られたときの行き先の、注釈の見出し（Scenario のクラスを、もう読み込んであるとき。読み込みは 1 つ） */
+  readonly unauthorizedHeadingOne: string
   /** 権限で断られたときの行き先の候補が 2 つ以上のときの、見出し（`//` のあと） */
   readonly unauthorizedGoals: string
   /** 入口の型の頭の注釈 */
@@ -50,10 +52,12 @@ export const SCAFFOLD_WORDS: Readonly<Record<TextLanguage, ScaffoldWords>> = {
     nextMany: "// 次のシーン（条件を書いて、どれかへ進む）:",
     unauthorizedHeading:
       "// 権限で断られたときの行き先（書くときは、注釈を外し、ゴールを 1 つ選び、次の 2 つを読み込む）:",
+    unauthorizedHeadingOne:
+      "// 権限で断られたときの行き先（書くときは、注釈を外し、ゴールを 1 つ選び、次を読み込む）:",
     unauthorizedGoals: "// 行き先のゴール（どれか）:",
     endpointsDoc: "/** 入口（バックエンドが外から受けるシーンと、来る値の形） */",
     entryCheck:
-      '// 入口は、来た値の形のチェックだけ（形が悪ければ throw new InvalidEntryValues("<項目>")）',
+      '// 入口は (raw, actor) を受け、来た値の形のチェックだけ（形が悪ければ throw new InvalidEntryValues("<項目>")）',
     basicsTodo: "基本コース",
     frontendTestTitle: "フロントのサービス",
     actor: "アクター",
@@ -75,11 +79,13 @@ export const SCAFFOLD_WORDS: Readonly<Record<TextLanguage, ScaffoldWords>> = {
     nextMany: "// Next scenes (write the conditions, and go on to one of them):",
     unauthorizedHeading:
       "// Where to go when the authorizations refuse the actor (to write it, uncomment it, pick one goal, and add these two imports):",
+    unauthorizedHeadingOne:
+      "// Where to go when the authorizations refuse the actor (to write it, uncomment it, pick one goal, and add this import):",
     unauthorizedGoals: "// The goal to go to (one of these):",
     endpointsDoc:
       "/** Endpoints: the scenes the backend accepts from outside, and the shape of the values */",
     entryCheck:
-      '// An endpoint only checks the shape of the values (if it is wrong, throw new InvalidEntryValues("<field>"))',
+      '// An endpoint takes (raw, actor) and only checks the shape of the values (if it is wrong, throw new InvalidEntryValues("<field>"))',
     basicsTodo: "basics",
     frontendTestTitle: "Frontend service",
     actor: "actor",
