@@ -1,6 +1,6 @@
 # TASK-TREE
 
-最終更新: 2026-12-24（T-10.5: 段 5（通しの確かめと README）が済んだ。決めることを訊いている）
+最終更新: 2026-12-24（T-10: 段 5 のあとの決定を書き、段 6 を始めた）
 
 状態: `[ ]` 未着手、`[~]` 進行中、`[x]` 完了、`[?]` ユーザーの確かめ待ち。節の番号は、`docs/SPEC.md` の節。作業の仕方の学びは `docs/LESSONS.md`、直ったが説明できていないことは `docs/UNRESOLVED.md` に書く（ここには溜めない）。
 
@@ -378,7 +378,9 @@
   - [ ] 残り: 定義のファイルを触ると、実装の規約（`src/**/*.ts` に当たる）も読まれる（SPEC 8.10 節の「定義を触る時は、定義の規約だけ」と合わない）。`init` が書く `rules.paths.typescript` を、どう絞るか。今ある `typescript.md` の決まり 10・11・13 と、定義の規約の決まり 4・3・5 が重なる（T-10.6 で整理）。pb の例外（画面が無く、バックエンドで終わる流れの goals の主語）は、SPEC に無いので、規約に書いていない
   - 影響: 設定に `rules` があるプロダクト（prototype-boilerplate）は、手元の `dist` が新しいので、`rules sync` を流すまで `check` が 1 になる（定義の規約とスキルの写しが無いため）
 - [x] T-10.5 段 5: 通しで確かめた（サブエージェント。道具は `yarn pack` の tarball。置き場 `/private/tmp/claude-501/s/476261596076/scratchpad/stage5/case1`〜`case5`）。5 つの場合が、どれも終わりまで通った: `npm init` だけ（日本語・見本あり）、`npm init` だけ（英語・見本なし。スキルの手順と規約だけで `todos.addTodo` を足した）、Vite の vue-ts（画面から `trigger` で始め、「呼び出し箇所なし」が消える所まで）、Vite の react-ts（TypeScript 7.1）、Java（JDK 25 と robustive-java 0.1.0 で `javac` と試験）。道具のコードの不具合は、見つからなかった。手順の抜け 5 つを、スキル（`add-usecase.md`。日本語と英語）に足した（フロントの choreography に `createHandOverToBackend` を渡す、依存を足したあと型の検査をもう一度、`unauthorized` の注釈と `mutation`、試験のアクターと依存、`trigger` の出どころ）。README（英語と日本語）を、`init` から始める形に書き直した。メインが確かめた: 試験 931 件、lint、型の検査、`case3`（vue）で `npm run build`・試験 4 件・`check` 0、`case2`（手順だけで足した英語のユースケース）で `tsc`・試験 4 件・`check` 0。README の全文と、`case1`・`case4`・`case5` は、メインは流していない
-  - [ ] 決めること（ユーザーに訊く）: `init` が書く `rules.paths.typescript`（定義を触ると、実装の規約も読まれる）、設定の `language` を `scaffold` の雛形の注釈にも及ぼすか、フロントの依存（`handOverToBackend`）を雛形の時点で出すか、断られる道筋の試験の置き物の文、定義が 0 個のときの `visualize`／`update`（今は 2 と、長い使い方の文）、Java のときのスキルの手順
+  - [x] 決まった（ユーザー。2026-12-24）: 定義の規約を `src/domain` の規約に広げ（証拠の型、`@entity`、画面の一覧）、実装の規約は `src/implementation` と画面に絞る。設定の `language` を、`scaffold` の出すものの注釈（TypeScript も Java も）にも及ぼす。フロントからバックエンドへ渡す口を、雛形に出す。Java のときのスキルの手順は、今回は作らない（スキルの頭で断る）。メインの案: 定義が 0 個のときの `visualize`／`update` は `[INFO]` で 0、断られる道筋の試験の置き物は、流せる人の名前を言う。SPEC 8.10 節、8.6 節、`init.md` に書いた
+- [ ] T-10.7 段 6（コードの側）: 渡す口を雛形に、言語を `scaffold` の注釈に（TypeScript と Java）、定義が 0 個のときの `visualize`／`update`、試験の置き物の文。作業中（サブエージェント）
+- [ ] T-10.8 段 7（文の側）: 定義の規約に、証拠の型・`@entity`・画面の一覧を足す（日本語と英語）、`rules.paths.typescript` を絞る、`CLAUDE.md` の節の案内、スキルの頭の断り、スキルの手順を段 6 の雛形に合わせる。段 6 のあと
   - [ ] 残り: prototype-boilerplate・robustive-java-poc・Inspector へ、道具が変わったことを知らせる（訊いている）。`init` を含む版を npm に出す（版は、ユーザーに訊く）。画面が無い間、毎回 `Views` の警告が出る。`init` が `scripts` の鍵を名前の順に並べ直す（Vite の `dev`・`build`・`preview` の順が変わる）
 - [ ] T-10.6 あとで: 今ある 2 つの規約（`rules/typescript.md`、`rules/java.md`）の英語の版
 - 下調べで気づいた、道具の側の点（まだ決めていない）: 振る舞いの試験の骨組みのアクターの置き物は、断られる道筋でも「始められる初めの 1 人」になる（その道筋は、始められない人で流さないと通らない）。`unauthorized` の注釈が、ふつうのゴールも候補に並べる。Java の中立の形の読み手は、`tsconfig.json` の参照の先をたどらない（Vite の形の `tsconfig.json` で、型が読めない恐れ）

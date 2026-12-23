@@ -1,6 +1,6 @@
 # `init`（robustive 駆動開発を始める）
 
-最終更新: 2026-12-24（段 4: 定義の規約とスキルを置く。設定の `rules.paths.definitions`）
+最終更新: 2026-12-24（`rules.paths.typescript` を、実装と画面に絞った。`CLAUDE.md` の節に、画面の側の `.ts` の案内）
 
 正は [SPEC](../SPEC.md) の 8.10 節。ここは、引数、手順、置くファイルの形、言う文の細かい所（案）。決定と食い違ったら SPEC が正。
 
@@ -82,7 +82,7 @@ export default defineConfig({
   subjects: { actors: { nobody: "ゲスト", authenticatedUser: "ユーザ" } },
   rules: {
     paths: {
-      typescript: ["src/**/*.ts", "src/**/*.tsx", "src/**/*.vue"],
+      typescript: ["src/implementation/**/*.ts", "src/**/*.tsx", "src/**/*.vue"],
       definitions: ["src/domain/**/*.ts"]
     }
   }
@@ -146,6 +146,7 @@ export default defineConfig({
 - 節は、設定のファイルのあるフォルダの `CLAUDE.md` に置き、設定から作る。設定のファイルが無ければ、`rules sync`、`rules check`、`check` は、節を見ない。
 - スキルへの案内の行は、いつも出す（`init` と `rules sync` が、スキルを置くため）。「触らないファイル」に、スキルと、定義の規約の写しも並べる。
 - 印は、行の全体が印のときだけ、印と見る（終わりの `\r` は許す）。
+- 画面の側の `.ts`（`src/main.ts`、ルーターなど。どの規約の `paths` にも当たらない）で、ユースケースを始める・画面を移るコードを書くときは、実装の規約の写しを読む、と 1 行で案内する。
 - **プロダクトの言語を、はっきり書く**（Anthropic の多言語の手引きの「入力と出力の言語を、はっきり書く」に沿う）: 「シーンの名前、コードの注釈は、<言語> で書く」の 1 行。規約の写しがどちらの言葉でも、エージェントが書くものの言葉は、ここで決まる。
 - **2 つの言葉の版が、ずれないことを、試験で見る**（この節、スキル、定義のための規約）: 見出しの数と並び、表の行の数、コードの例の数が、同じ。
 - この節も、道具が持つ: `rules sync` が作り直し、`rules check` と `check` が、古さを見る（印があるときだけ。印が無い `CLAUDE.md` は、見ない）。
