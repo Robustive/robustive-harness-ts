@@ -1,6 +1,6 @@
 # robustive-harness-ts の仕様
 
-最終更新: 2026-12-23（役目の違う所を外した: 1.5 節の、古くなった予定と、8.4 節と重なる表。10 節の、もう決まった項目）
+最終更新: 2026-12-23（8.7.1 節: TypeScript に書く証拠は、Scenes が運ぶものだけ。シーンに出ない証拠は Java に手で書き、道具は、手書きの子を `permits` につなぐ）
 
 Robustive-ts の Scenes の定義から、ロバストネス図を作る CLI の、仕様と決定。「案」は、まだユーザーに確かめていない設計。「未確定」は、確かめるまで作らない所（10 節）。
 
@@ -994,6 +994,21 @@ Application の層を `application` と呼ばない（名前の順に並べる�
 - **実装（`<型>Value`）の骨組みは、`equals`、`hashCode`、`toString` も出す**（ユーザーの決定。無いと、試験で、証拠を持つ値を比べにくい）: 項目をすべて比べる（record と同じ比べ方。同じクラスで、項目がすべて `Objects.equals` なら、等しい。`toString` は `<型>[<項目>=<値>, …]`）。項目の無い証拠は、同じクラスなら、等しい。足りない実装を言うとき（`[missing]`）の、足す形も、同じ。手書きの所なので、項目を足したときは、人が直す（忘れても、Java のコンパイルは通る。道具は、見ない）。
   - 作れるのは、このファイルの中だけ（interface は `permits` で、実装は private のコンストラクタで、絞る）。Generics（`Evidence<M, T>`）には、しない（Java には、型に別の名前を付ける仕組みが無く、使う所が長くなる。印を含む関係を、型で素直に表せない。キャストで、別の印の証拠に化けさせられる）。
   - 定義に項目を足すと、道具が interface を直し、手書きの実装が古ければ、Java のコンパイルが止める。定義に証拠の型を足したのに、手書きのファイルに実装が無ければ、`scaffold` が、足りない実装を言う（振る舞いの、足りないガワと同じ）。`check` は、無い骨組みを、言って 1。
+- **TypeScript に書く証拠は、Scenes の定義が運ぶもの（バックエンドのシーンの値と、指示に出るもの）だけ**（ユーザーの決定）。シーンに出ない証拠（リポジトリの関数が受けるだけのもの）は、バックエンドが Java なら、Java でしか使わない。TypeScript には書かず、Java に、interface ごと手で書く（sealed と、private のコンストラクタも、人が書く。道具は、形を見ない）。道具は、定義の中を探して、シーンに出ない証拠を拾わない。
+  - **手書きの子を、生成物の `permits` につなぐ**: 手で書く証拠が、道具の作る証拠を含むとき（`AccountWriteAccess extends AccountReadAccess`）、生成物の `permits` に名前が無いと、Java のコンパイルが止まる。道具は、手書きの `<base>.domain.models` のフォルダ（`domainMain` の下）の `.java` に宣言された interface（ファイルの頭のものと、クラスのじかの中のもの）のうち、`extends` に、道具の作る証拠の interface を書いたものを、その interface の `permits` に足す（名前の順。クラスの中のものは `<外のクラス>.<名前>`）。
+
+    ```java
+    // 手書き（AccountEvidence.java の中）。TypeScript には、書かない
+    public sealed interface AccountWriteAccess extends AccountReadAccess
+        permits AccountWriteAccessValue {}
+
+    // 道具が作る（AccountReadAccess は、シーンに出るので、TypeScript にある）
+    public sealed interface AccountReadAccess
+        permits AccountEvidence.AccountWriteAccess, AccountEvidence.AccountReadAccessValue { … }
+    ```
+
+  - 手書きの子を足したあとは、`scaffold` を流す（生成物が古いままなら、`check` が、ほかの生成物と同じに、言って 1）。親も子もシーンに出ない証拠は、道具と関わらない。
+  - バックエンドも TypeScript のプロダクトは、証拠を全部、手書きの `Evidence<…>` で書く（型の宣言が、定義の役をする。証拠の定義から型を作る形は、持たない: 書く量が減らず、作る段が増える）。
 - **置けない所**: 外から来る値（入口の型）と、入口のあるシーンの値（入口は、来た値の形のチェックだけ。証拠は、作れない）、フロントエンドのシーンと goals の値（フロントエンドへ渡る）。置いたら、誤り（`証拠の型は、言語の境目を越える所に置けない`）。置ける所: 入口の無い、バックエンドのシーンの値と、指示（応答の本文に出すかは、プロダクトの責任）。
 
 ### 8.8 登録の表を、道具が作る（ユーザーの決定。細かい所は、案）

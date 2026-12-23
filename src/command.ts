@@ -139,7 +139,13 @@ import {
 } from "./core/contract/format.js"
 import { describeContractDifference, describeDifference } from "./core/contract/diff.js"
 import { writeJava, type JavaTarget, type SkeletonNexts } from "./core/contract/javaWrite.js"
-import { applyJavaFiles, checkJavaFiles, isClean, readJavaMarks } from "./read/contract/files.js"
+import {
+  applyJavaFiles,
+  checkJavaFiles,
+  isClean,
+  readHandwrittenModels,
+  readJavaMarks
+} from "./read/contract/files.js"
 import {
   ContractReadError,
   formatViolation,
@@ -3119,7 +3125,9 @@ function javaFilesOf(java: JavaSetting, text: string, io: Io, nexts?: SkeletonNe
     }
     throw e
   }
-  const written = writeJava(contract, java.target, nexts)
+  // 手書きの証拠の子（シーンに出ない証拠。生成物の permits につなぐ。SPEC 8.7.1 節）
+  const handwritten = readHandwrittenModels(java.root, java.target.layout, java.target.basePackage)
+  const written = writeJava(contract, java.target, nexts, handwritten)
   if (!written.ok) {
     io.stderr(`誤り: Java に書けない所がある（${written.problems.length} 件）:\n`)
     for (const problem of written.problems) io.stderr(`  ${problem}\n`)

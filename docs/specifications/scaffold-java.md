@@ -1,6 +1,6 @@
 # `scaffold`（バックエンドが Java の雛形）の細かい所
 
-最終更新: 2026-12-22（中立の形の版を、リリースまで 1 にした）
+最終更新: 2026-12-23（6.7: 手書きの証拠の子を、生成物の permits につなぐ）
 
 正は [`docs/SPEC.md`](../SPEC.md) の 8.7 節（と 1.2 節、8.4 節）。ここは、流れ、読むもの、中立の形の書式、止まる条件、Java に作るもの、言う文。根拠は [decisions/031](../decisions/031-scaffold-java.md) と [decisions/033](../decisions/033-java-runtime-shape.md)。見本は [examples/app-java](../../examples/app-java/)（設定、中立の形、作った Java をコミットしてある。試験が、作り直した結果と 1 バイトずつ比べる）。
 
@@ -21,7 +21,7 @@ TypeScript の定義 ──(読む)──▶ contract/scenes.json ──(読み�
 - Scenes のファイルを名指ししても、Java の側は、全部のユースケースで作る（中立の形は 1 つなので）。TypeScript の側は、名指ししたユースケースだけ。名指ししたときは、その旨を 1 行で言う。
 - `check` は、同じ読み方で作り直したものと、置いてあるものを比べる（5 節）。ファイルは書き換えない。
 
-作りの置き場: 読む所は `src/read/contract/read.ts`（TypeScript のコンパイラ API）、中立の形の型・検証・書き出しは `src/core/contract/format.ts`、Java の文は `src/core/contract/javaWrite.ts`（と `javaText.ts`、`names.ts`）、Java の印を数える所は `src/core/contract/javaMarks.ts`、ファイルの読み書きは `src/read/contract/files.ts` と `src/command.ts`。道具が出す型 `Evidence<…>` は `src/evidence.ts`（`src/index.ts` から書き出す）。`src/core/contract/` は、`node:` と `typescript` を読み込まない。
+作りの置き場: 読む所は `src/read/contract/read.ts`（TypeScript のコンパイラ API）、中立の形の型・検証・書き出しは `src/core/contract/format.ts`、Java の文は `src/core/contract/javaWrite.ts`（と `javaText.ts`、`names.ts`）、Java の印を数える所は `src/core/contract/javaMarks.ts`、手書きの Java の宣言を読む字句の道具は `src/core/contract/javaTokens.ts`、ファイルの読み書きは `src/read/contract/files.ts` と `src/command.ts`。道具が出す型 `Evidence<…>` は `src/evidence.ts`（`src/index.ts` から書き出す）。`src/core/contract/` は、`node:` と `typescript` を読み込まない。
 
 ## 2. 読むもの
 
@@ -36,6 +36,7 @@ TypeScript の定義 ──(読む)──▶ contract/scenes.json ──(読み�
 | アクターの種別と、だれが始められるか | 全部の Scenario のクラス（`requirements` から辿る）の `static authorizations`（SPEC 4.12 節） | 物の書き方で、じかに書いた形だけ（4.12 節の読める形）。種別は、鍵を、定義の順に、初めて出た順で集める。無いか、読めない Scenario が 1 つでもあれば、名指しで全部言って、止まる。権限の表のファイル（`definitions.authorization`）は、読まない（設定に書いてあれば、読まなくなったと 1 行で知らせる） |
 | 名前つきの型 | どこでも（シーンの引数から辿れるもの） | 言語をまたぐ所と、指示から辿れるものだけ |
 | 証拠の型（SPEC 8.7.1 節） | 名前つきの型のうち、道具の `Evidence<…>` の印を持つもの | 2.2 節 |
+| 手書きの証拠の子（SPEC 8.7.1 節） | `code.java.domainMain`（`java/domain/src/main/java`）の下の `<base>/domain/models` の、じかの `.java`（下のフォルダは読まない） | Java の文を字句に分けて読む（6.7）。中立の形には載せない（Java を書く所が、読む所から受け取る） |
 
 - 定義のファイル（3 つ）が無い、`tsconfig.json` が読めないときは、1（何も書かない）。
 - 試作の、アクターの呼び名の表（`ACTOR_SCENE_NAMES`）は、読まない。注記 `@frontend` も、読まない。
@@ -272,7 +273,7 @@ lending
 設定の `code.backend` が `"java"` なら、`check` は、図の比べ（今までどおり）に加えて:
 
 - **中立の形**を、今の定義から作り直し、置いてあるものと 1 バイトずつ比べる。違えば、標準エラーに、違う所の名前（`足された: <ドメイン.ユースケース.コース.シーン>`、`変わった: …`、`消えた: …`。言語をまたぐものからフロントの中だけに変わったユースケースは、先頭に `バックエンドから外れる: …`）と、違う行（`<行> 行目から違う` と、前と後ろの行）を言って、1。無ければ、`誤り: <道>: 中立の形が無い` で 1。
-- **道具が持つ層**を作り直し、生成のフォルダのファイルと比べる。違う（無いを含む）ものは `  違う: <道>` と違う行、道具が作らないファイルは `  道具が作らないファイル: <道>` で、1。
+- **道具が持つ層**を作り直し（手書きの証拠の子も読む。6.7）、生成のフォルダのファイルと比べる。違う（無いを含む）ものは `  違う: <道>` と違う行、道具が作らないファイルは `  道具が作らないファイル: <道>` で、1。
 - **無い骨組み**（`  無い: <道>`。証拠の型の手書きのクラスも）、**余りの骨組み**、**生成物と同じ名前の手書き**も、1。手書きのクラスの中の、足りない実装（6.7）は、見ない（Java のコンパイルが止める）。
 - 直せるもの（中立の形、道具が持つ層、無い骨組み）があれば、`直し方: robustive scaffold を流す` を 1 行。
 - 落とすのは、`--strict` でなくても（規約の写しの古さと同じ強さ）。全部が合っていれば、標準出力に `合っている: contract/scenes.json と、Java の道具が持つ層と骨組み`。
@@ -600,7 +601,12 @@ public final class MemberEvidence {
 }
 ```
 
-- **interface**（道具が持つ層。毎回）: 証拠の型ごとに 1 つ。`public sealed interface <型> extends <じかの親…（名前の順）> permits <じかの子の interface…（名前の順）>, <手書きのクラス>.<型>Value`。1 行に収まらなければ、`extends` と `permits` の前で折る（字下げ 4）。メソッドは、親に無い項目ごと（項目の型の出し方は、record の部品と同じ。`null` を許すか省ける項目は、箱の型。`@Omittable` は付けない）。名前の無い入れ子の型は、interface の中の入れ子の型（`<型>.<項目の頭を大文字に>`）。中身が無ければ `{}`。説明は、`$defs` の説明。`$defs` の物から、record は作らない。
+- **interface**（道具が持つ層。毎回）: 証拠の型ごとに 1 つ。`public sealed interface <型> extends <じかの親…（名前の順）> permits <じかの子の interface…（名前の順）>, <手書きのクラス>.<型>Value`。じかの子の interface は、生成物の子（じかの親にこの型を持つ証拠の型）と、手書きの子（下）を合わせて、`permits` に書く名前の順（同じ名前は 1 度だけ）。`<型>Value` は、いつも終わり。1 行に収まらなければ、`extends` と `permits` の前で折る（字下げ 4）。メソッドは、親に無い項目ごと（項目の型の出し方は、record の部品と同じ。`null` を許すか省ける項目は、箱の型。`@Omittable` は付けない）。名前の無い入れ子の型は、interface の中の入れ子の型（`<型>.<項目の頭を大文字に>`）。中身が無ければ `{}`。説明は、`$defs` の説明。`$defs` の物から、record は作らない。
+- **手書きの子**（シーンに出ない証拠。SPEC 8.7.1 節）: 手書きの `<base>.domain.models` のフォルダ（`domainMain` の下。じかのファイルだけ）の `.java` に宣言された interface のうち、ファイルの頭のものと、クラスか interface のじかの中のもの（1 段。record、enum の中と、2 段より深いものは、見ない）で、`extends` に、道具の作る証拠の名前（`<型>` か、`<base>.domain.models.<型>`）を書いたもの。`permits` に書く名前は、ファイルの頭のものは `<名前>`、クラスの中のものは `<外のクラス>.<名前>`。
+  - 読み方: 構文木は作らず、5 節の「まだ書いていない印」と同じ字句の分け方で読む（注釈と文字のリテラルの中は、読まない）。波括弧の深さで、頭とじかの中を見分ける。`extends` は、型の引数（`<…>`）を除いて、`,` で区切った名前を、書いたとおりに比べる（別のパッケージの同じ名前 `other.<型>` は、拾わない）。注釈の型（`@interface`）は、数えない。
+  - 形は見ない（`sealed` か、`non-sealed` か、`permits` があるかは、人が書く。Java のコンパイルが見る）。中立の形には、載せない（TypeScript だけから作る）。
+  - 例（見本の `MemberEvidence.java` に、`MemberWriteAccess extends MemberReadAccess` を手で書いたとき）: `public sealed interface MemberReadAccess`（改行）`    permits MemberEvidence.MemberWriteAccess, MemberEvidence.MemberReadAccessValue {`。
+  - 手書きの子を足したあと、`scaffold` を流す前は、`check` が、ほかの生成物と同じに `違う: <interface の道>` と言って、1（5 節）。
 - **手書きのクラス**（骨組み。無いときだけ）: 定義のファイルごとに 1 つ（中立の形の `holder`）。中の並びは、証拠の型の名前の順。private のコンストラクタ。証拠の型ごとに、作る関数のガワ `public static <型> <型の名前の頭を小文字に>Of()`（印は `throw new NotImplementedYet("<手書きのクラス>.<作る関数>")`）と、実装 `static final class <型>Value implements <型>`（項目の private final のフィールド、private のコンストラクタ、項目ごとの `@Override` のメソッド、`equals`、`hashCode`、`toString`。項目は、親の項目も含めて全部。並びは `$defs` の物の順）。
   - `equals`、`hashCode`、`toString`（SPEC 8.7.1 節。record と同じ比べ方）: `equals` は `return other instanceof <型>Value that && Objects.equals(this.<項目>, that.<項目>) && …;`（実装は final なので、`instanceof` が「同じクラス」。自分の項目に `this.` を付けて、引数 `other` と同じ名前の項目でも取り違えない）。`hashCode` は `return Objects.hash(<項目>, …);`。`toString` は `return "<型>[<項目>=" + <項目> + ", <項目>=" + <項目> + "]";`（型の名前は、証拠の interface の名前）。項目の無い証拠は、`return other instanceof <型>Value;`、`return 0;`（record と同じ）、`return "<型>[]";`。1 行に収まらなければ、`&&` と `+` の前で折る（字下げ 4。google-java-format の形）。`Objects.hash` の並びは、呼び出しの折り返し（`wrapCall`）。`java.util.Objects` は、項目のある証拠があるときだけ読み込む。
   - 印の文字は、振る舞いの印（`<ドメイン>.<ユースケース>.<コース>.<シーン>`）と別の形にした。シーンの道でないので、`check` の「まだ書いていない」は、数えない（`check` が読むのは、`implementationMain` だけ）。

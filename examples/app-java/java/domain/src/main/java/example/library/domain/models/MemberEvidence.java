@@ -59,4 +59,54 @@ public final class MemberEvidence {
       return "MemberReadAccess[memberId=" + memberId + "]";
     }
   }
+
+  /**
+   * 会員の情報を書き換えてよい証拠（書ける証拠は、読める証拠でもある）。シーンに出ない証拠なので、TypeScript には書かず、
+   * ここに interface ごと手で書く。道具の作る {@link MemberReadAccess} を extends に書いたので、{@code robustive scaffold}
+   * が、生成物の {@code permits} に、これをつなぐ
+   */
+  public sealed interface MemberWriteAccess extends MemberReadAccess
+      permits MemberWriteAccessValue {}
+
+  /**
+   * {@link MemberWriteAccess} を作る。アクターが司書のときだけ、その会員の id で作る。ほかのアクターには、空を返す
+   *
+   * @param actor ユースケースを始めたアクター
+   */
+  public static Optional<MemberWriteAccess> memberWriteAccessOf(Actor actor) {
+    return switch (actor) {
+      case LibraryActor.Librarian l -> Optional.of(new MemberWriteAccessValue(l.memberId()));
+      case null, default -> Optional.empty();
+    };
+  }
+
+  /** {@link MemberWriteAccess} の実装（作れるのは、このファイルの中だけ。コンストラクタは private のまま） */
+  static final class MemberWriteAccessValue implements MemberWriteAccess {
+    private final MemberId memberId;
+
+    private MemberWriteAccessValue(MemberId memberId) {
+      this.memberId = memberId;
+    }
+
+    @Override
+    public MemberId memberId() {
+      return memberId;
+    }
+
+    @Override
+    public boolean equals(Object other) {
+      return other instanceof MemberWriteAccessValue that
+          && Objects.equals(this.memberId, that.memberId);
+    }
+
+    @Override
+    public int hashCode() {
+      return Objects.hash(memberId);
+    }
+
+    @Override
+    public String toString() {
+      return "MemberWriteAccess[memberId=" + memberId + "]";
+    }
+  }
 }

@@ -157,3 +157,89 @@ export function declaredJavaClasses(text: string): Set<string> {
   })
   return out
 }
+
+/** Java の文の中の、interface の宣言（名前と、`extends` に書いた名前） */
+export interface JavaInterfaceDecl {
+  /** ファイルの頭のものは `<名前>`、クラス（か interface）のじかの中のものは `<外のクラス>.<名前>` */
+  readonly name: string
+  /** `extends` に書いた名前（書いたとおり。`a.b.C` のような完全な名前も、そのまま。型の引数は除く） */
+  readonly extends: readonly string[]
+}
+
+/**
+ * Java の文の中で宣言している interface のうち、ファイルの頭のものと、クラス（か interface）のじかの中のもの（1 段）。
+ * 注釈と文字のリテラルの中は、読まない。注釈の型（`@interface`）は、数えない（手書きの証拠の子を、生成物の permits に
+ * つなぐ。SPEC 8.7.1 節）
+ */
+export function declaredJavaInterfaces(text: string): JavaInterfaceDecl[] {
+  const list = javaTokens(text)
+  const out: JavaInterfaceDecl[] = []
+  /** 開いている波括弧ごとの、型の宣言（型の宣言の本体でなければ null） */
+  const stack: ({ readonly kind: string; readonly name: string } | null)[] = []
+  let pending: { readonly kind: string; readonly name: string } | null = null
+  for (let i = 0; i < list.length; i++) {
+    const token = list[i] as JavaToken
+    if (isJavaPunct(token, "{")) {
+      stack.push(pending)
+      pending = null
+      continue
+    }
+    if (isJavaPunct(token, "}")) {
+      stack.pop()
+      pending = null
+      continue
+    }
+    if (token.kind !== "name" || !["class", "record", "interface", "enum"].includes(token.text)) {
+      continue
+    }
+    if (isJavaPunct(list[i - 1], ".")) continue
+    const next = list[i + 1]
+    if (next === undefined || next.kind !== "name") continue
+    pending = { kind: token.text, name: next.text }
+    if (token.text !== "interface" || isJavaPunct(list[i - 1], "@")) continue
+    const outer = stack[0]
+    let name: string
+    if (stack.length === 0) name = next.text
+    else if (
+      stack.length === 1 &&
+      outer !== null &&
+      outer !== undefined &&
+      (outer.kind === "class" || outer.kind === "interface")
+    ) {
+      name = `${outer.name}.${next.text}`
+    } else continue
+    out.push({ name, extends: extendsNames(list, i + 2) })
+  }
+  return out
+}
+
+/** interface の名前のあと（型の引数を含む）の `extends` に書いた名前。`permits` か `{` で終わる */
+function extendsNames(list: readonly JavaToken[], start: number): string[] {
+  let i = start
+  let depth = 0
+  // 型の引数（`interface X<T extends Y>`）を飛ばす
+  if (isJavaPunct(list[i], "<")) {
+    for (; i < list.length; i++) {
+      if (isJavaPunct(list[i], "<")) depth++
+      else if (isJavaPunct(list[i], ">")) depth--
+      if (depth === 0) break
+    }
+    i++
+  }
+  if (!isJavaName(list[i], "extends")) return []
+  const names: string[] = []
+  let current = ""
+  for (i++; i < list.length; i++) {
+    const token = list[i] as JavaToken
+    if (depth === 0 && (isJavaPunct(token, "{") || isJavaName(token, "permits"))) break
+    if (isJavaPunct(token, "<")) depth++
+    else if (isJavaPunct(token, ">")) depth--
+    else if (depth === 0 && isJavaPunct(token, ",")) {
+      if (current !== "") names.push(current)
+      current = ""
+    } else if (depth === 0 && token.kind === "name") current += token.text
+    else if (depth === 0 && isJavaPunct(token, ".")) current += "."
+  }
+  if (current !== "") names.push(current)
+  return names
+}

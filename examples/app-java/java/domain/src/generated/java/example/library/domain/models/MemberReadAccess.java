@@ -2,6 +2,7 @@
 package example.library.domain.models;
 
 /** 会員を確かめた証拠（バックエンドが、アクターから会員を引いて確かめた所だけが作る）。項目は、確かめた会員の id */
-public sealed interface MemberReadAccess permits MemberEvidence.MemberReadAccessValue {
+public sealed interface MemberReadAccess
+    permits MemberEvidence.MemberWriteAccess, MemberEvidence.MemberReadAccessValue {
   MemberId memberId();
 }

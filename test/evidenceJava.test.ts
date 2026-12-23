@@ -18,7 +18,7 @@ import {
   validateContract,
   type SceneContract
 } from "../src/core/contract/format.js"
-import { declaredJavaClasses } from "../src/core/contract/javaTokens.js"
+import { declaredJavaClasses, declaredJavaInterfaces } from "../src/core/contract/javaTokens.js"
 import { writeJava } from "../src/core/contract/javaWrite.js"
 import { evidenceHolderName } from "../src/read/contract/read.js"
 import { linkTool, ROOT } from "./helpers.js"
@@ -655,5 +655,147 @@ describe("scaffold と check（証拠の型の、手書きのクラス）", () =
     const r = scaffold(d)
     expect(r.code).toBe(2)
     expect(r.err).toContain("domainMain")
+  })
+})
+
+/** 手書きの、シーンに出ない証拠（MemberEvidence の中。道具の作る MemberReadAccess を含む） */
+const NESTED_CHILD = `
+  public sealed interface MemberWriteAccess extends MemberReadAccess
+      permits MemberWriteAccessValue {}
+
+  static final class MemberWriteAccessValue implements MemberWriteAccess {
+    private final MemberId memberId;
+
+    private MemberWriteAccessValue(MemberId memberId) {
+      this.memberId = memberId;
+    }
+
+    @Override
+    public MemberId memberId() {
+      return memberId;
+    }
+  }
+}
+`
+
+/** 手書きのクラスの終わりの「}」の前に、文を足す */
+function appendToHolder(d: string, text: string): void {
+  const path = join(d, HOLDER)
+  const current = readFileSync(path, "utf8")
+  writeFileSync(path, current.replace(/}\n$/, text))
+}
+
+describe("手書きの子を、生成物の permits につなぐ（SPEC 8.7.1 節）", () => {
+  it("読む所: ファイルの頭と、クラス（か interface）のじかの中の interface。extends は書いたとおり。注釈と文字の中は読まない", () => {
+    const text = [
+      "package example.library.domain.models;",
+      "// interface Comment extends MemberReadAccess {}",
+      "/* public interface Block extends MemberReadAccess {} */",
+      "public sealed interface Top extends example.library.domain.models.MemberReadAccess, Map<String, List<X>>",
+      "    permits A, B {}",
+      "public final class Holder {",
+      '  String s = "interface InString extends MemberReadAccess {}";',
+      "  public interface Inner<T extends Comparable<T>> extends MemberReadAccess {}",
+      "  public @interface Mark {}",
+      "  static final class Nested {",
+      "    interface Deep extends MemberReadAccess {}",
+      "  }",
+      "  void run() { Object o = Holder.class; }",
+      "  interface Plain {}",
+      "}",
+      "record R() { interface InRecord extends MemberReadAccess {} }"
+    ].join("\n")
+    expect(declaredJavaInterfaces(text)).toEqual([
+      { name: "Top", extends: ["example.library.domain.models.MemberReadAccess", "Map"] },
+      { name: "Holder.Inner", extends: ["MemberReadAccess"] },
+      { name: "Holder.Plain", extends: [] }
+    ])
+  })
+
+  it("クラスの中の手書きの子は <外のクラス>.<名前>、ファイルの頭のものは <名前> で、Value の前に、名前の順で足す", () => {
+    const d = setup()
+    expect(scaffold(d).code).toBe(0)
+    appendToHolder(d, NESTED_CHILD)
+    write(
+      join(d, "java/domain/src/main/java/example/library/domain/models/AuditAccess.java"),
+      [
+        "package example.library.domain.models;",
+        "",
+        "public non-sealed interface AuditAccess extends example.library.domain.models.MemberReadAccess {}",
+        ""
+      ].join("\n")
+    )
+    // 道具の作る証拠でない interface を extends するもの、下のフォルダのものは、拾わない
+    write(
+      join(d, "java/domain/src/main/java/example/library/domain/models/Other.java"),
+      "package example.library.domain.models;\n\npublic interface Other extends Comparable<Other> {}\n"
+    )
+    write(
+      join(d, "java/domain/src/main/java/example/library/domain/models/sub/Below.java"),
+      "package example.library.domain.models.sub;\n\npublic interface Below extends example.library.domain.models.MemberReadAccess {}\n"
+    )
+    const r = scaffold(d)
+    expect(r.err).toBe("")
+    expect(r.code).toBe(0)
+    expect(read(d, `${MODELS}/MemberReadAccess.java`)).toContain(
+      [
+        "public sealed interface MemberReadAccess",
+        "    permits AuditAccess, MemberEvidence.MemberWriteAccess, MemberEvidence.MemberReadAccessValue {",
+        "  MemberId memberId();",
+        "}",
+        ""
+      ].join("\n")
+    )
+    // 中立の形は、変えない（TypeScript だけから作る）
+    expect(Object.keys(contractOf(d).evidences)).toEqual(["MemberReadAccess"])
+  })
+
+  it("手書きの子を足したあと、scaffold を流す前は check が 1。流したあとは 0。2 度流しても、1 バイトも違わない", () => {
+    const d = setup()
+    expect(scaffold(d).code).toBe(0)
+    expect(runIn(d, ["check"]).code).toBe(0)
+    appendToHolder(d, NESTED_CHILD)
+    const before = runIn(d, ["check"])
+    expect(before.code).toBe(1)
+    expect(before.err).toContain("誤り: Java の道具が持つ層が、今の定義と違う:\n")
+    expect(before.err).toContain(
+      `  違う: ${relative(process.cwd(), join(d, MODELS, "MemberReadAccess.java"))}\n`
+    )
+    expect(before.err).toContain("直し方: robustive scaffold を流す\n")
+    expect(scaffold(d).code).toBe(0)
+    const once = read(d, `${MODELS}/MemberReadAccess.java`)
+    expect(once).toContain("MemberEvidence.MemberWriteAccess, MemberEvidence.MemberReadAccessValue")
+    expect(runIn(d, ["check"]).code).toBe(0)
+    expect(scaffold(d).code).toBe(0)
+    expect(read(d, `${MODELS}/MemberReadAccess.java`)).toBe(once)
+  })
+
+  it("書き手: 手書きの interface の extends に、道具の作る証拠の名前（短い名前か、完全な名前）があるときだけ足す", () => {
+    const contract = parseContract(readFileSync(join(EXAMPLE, "contract/scenes.json"), "utf8"))
+    const target = {
+      layout: {
+        domainGenerated: "g",
+        domainMain: "m",
+        implementationGenerated: "ig",
+        implementationMain: "im",
+        implementationTest: "it"
+      },
+      basePackage: "example.library",
+      runtimePackage: "io.github.robustive",
+      contractFile: "contract/scenes.json"
+    }
+    const result = writeJava(contract, target, undefined, [
+      { name: "Z.Child", extends: ["MemberReadAccess"] },
+      { name: "Full", extends: ["example.library.domain.models.MemberReadAccess"] },
+      { name: "Wrong", extends: ["other.MemberReadAccess", "MemberId"] },
+      { name: "Z.Child", extends: ["MemberReadAccess"] }
+    ])
+    if (!result.ok) throw new Error(result.problems.join("\n"))
+    const file = result.files.find(
+      (f) => f.path === "g/example/library/domain/models/MemberReadAccess.java"
+    )
+    expect(file?.content).toContain(
+      "public sealed interface MemberReadAccess\n    permits Full, Z.Child, MemberEvidence.MemberReadAccessValue {\n"
+    )
   })
 })

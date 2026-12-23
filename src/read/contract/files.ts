@@ -11,7 +11,11 @@ import {
 import { dirname, join, relative, sep } from "node:path"
 import { describeDifference } from "../../core/contract/diff.js"
 import { javaNotImplementedMarks } from "../../core/contract/javaMarks.js"
-import { declaredJavaClasses } from "../../core/contract/javaTokens.js"
+import {
+  declaredJavaClasses,
+  declaredJavaInterfaces,
+  type JavaInterfaceDecl
+} from "../../core/contract/javaTokens.js"
 import type { GeneratedFile, JavaLayout } from "../../core/contract/javaWrite.js"
 import type { NotImplementedMark } from "../../core/scaffold.js"
 
@@ -88,6 +92,22 @@ function shadowedFiles(
       .map((file) => `${main}/${file.path.slice(prefix.length)}`)
       .filter((path) => existsSync(join(root, path)))
   })
+}
+
+/**
+ * 手書きの `<base>.domain.models` のフォルダ（domainMain の下。じかのファイルだけ）の `.java` に宣言された interface（ファイルの
+ * 頭のものと、クラスのじかの中のもの）。道具の作る証拠の permits に、手書きの子をつなぐために読む（SPEC 8.7.1 節）。
+ * 並びは、ファイルの道の順、ファイルの中の順。フォルダが無ければ、空
+ */
+export function readHandwrittenModels(
+  root: string,
+  layout: JavaLayout,
+  basePackage: string
+): JavaInterfaceDecl[] {
+  const models = `${layout.domainMain}/${basePackage.split(".").join("/")}/domain/models`
+  return listFiles(root, models)
+    .filter((path) => path.endsWith(".java") && !path.slice(models.length + 1).includes("/"))
+    .flatMap((path) => declaredJavaInterfaces(readFileSync(join(root, path), "utf8")))
 }
 
 /** もうある骨組みに、足りないクラス（requiredClasses のうち、ファイルの中で宣言していないもの） */

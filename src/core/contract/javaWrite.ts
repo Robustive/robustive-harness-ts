@@ -37,6 +37,7 @@ import {
 } from "./javaText.js"
 import { ENDPOINTS_SEGMENT, nextSceneHeading } from "../scaffold.js"
 import { fieldNameProblem } from "./names.js"
+import type { JavaInterfaceDecl } from "./javaTokens.js"
 
 // ---- 置き場と、名前 ----
 
@@ -995,7 +996,8 @@ function sealedInterfaceHeader(
 
 /**
  * 証拠の型（中立の形の `evidences`）から、道具が持つ層の sealed な interface（毎回）と、手書きのクラスの骨組み（無いときだけ）
- * を作る。interface は、親に無い項目ごとのメソッドを持ち、親を extends し、じかの子と、手書きのクラスの `<型>Value` を
+ * を作る。interface は、親に無い項目ごとのメソッドを持ち、親を extends し、じかの子（生成物の子と、手書きの
+ * `<base>.domain.models` の interface のうち、extends にその証拠を書いたもの）と、手書きのクラスの `<型>Value` を
  * permits する。手書きのクラスは、private のコンストラクタと、証拠の型ごとの、作る関数のガワと、実装（final のクラス。
  * コンストラクタは private。項目は、親の項目も含めて全部）
  */
@@ -1004,7 +1006,8 @@ function writeEvidences(
   builder: TypeBuilder,
   problems: Problems,
   pkgs: Packages,
-  contractFile: string
+  contractFile: string,
+  handwritten: readonly JavaInterfaceDecl[]
 ): { readonly interfaces: FileBody[]; readonly holders: FileBody[] } {
   const evidences = contract.evidences
   const names = Object.keys(evidences).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
@@ -1065,7 +1068,15 @@ function writeEvidences(
     const entry = evidences[name]
     if (entry === undefined) continue
     const decl = own.get(name) as Extract<Decl, { kind: "record" }>
-    const children = names.filter((other) => evidences[other]?.extends.includes(name))
+    // じかの子の interface: 生成物の子と、手書きの子（extends に、この証拠の名前を書いたもの）を合わせて、名前の順
+    const extendsThis = (written: string): boolean =>
+      written === name || written === `${pkgs.models}.${name}`
+    const children = [
+      ...new Set([
+        ...names.filter((other) => evidences[other]?.extends.includes(name)),
+        ...handwritten.filter((decl) => decl.extends.some(extendsThis)).map((decl) => decl.name)
+      ])
+    ].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
     const permits = [...children, `${entry.holder}.${evidenceValueClass(name)}`]
     const fqn = `${pkgs.models}.${name}`
     const imports = new Imports(pkgs.models, declaredNames([decl]), fqn)
@@ -2462,12 +2473,15 @@ export type SkeletonNexts = (domain: string, usecase: string, scene: string) => 
 
 /**
  * 中立の形から、Java の型と骨組みの中身を作る。書けない所があれば、全部を集めて返す。nexts を渡さなければ、骨組みに、
- * 進む先と、権限で断られたときの行き先の注釈を書かない（道具が持つ層は、nexts で変わらない）
+ * 進む先と、権限で断られたときの行き先の注釈を書かない（道具が持つ層は、nexts で変わらない）。handwritten は、手書きの
+ * `<base>.domain.models` のフォルダ（domainMain の下）の interface（読む所が渡す）。道具の作る証拠を extends するものを、
+ * その証拠の permits に足す（SPEC 8.7.1 節）
  */
 export function writeJava(
   contract: SceneContract,
   target: JavaTarget,
-  nexts?: SkeletonNexts
+  nexts?: SkeletonNexts,
+  handwritten: readonly JavaInterfaceDecl[] = []
 ): WriteResult {
   const pkgs = packagesOf(target)
   const { layout, contractFile } = target
@@ -2560,7 +2574,7 @@ export function writeJava(
   for (const file of writeModels(contract, builder, problems, pkgs, contractFile)) {
     add(layout.domainGenerated, file)
   }
-  const evidenceFiles = writeEvidences(contract, builder, problems, pkgs, contractFile)
+  const evidenceFiles = writeEvidences(contract, builder, problems, pkgs, contractFile, handwritten)
   for (const file of evidenceFiles.interfaces) add(layout.domainGenerated, file)
   for (const file of evidenceFiles.holders) add(layout.domainMain, file)
   add(layout.domainGenerated, writeActors(contract, pkgs, contractFile))

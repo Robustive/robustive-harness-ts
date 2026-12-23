@@ -39,7 +39,7 @@
 | 11 | シーンの名前の主語は、主語の一覧（既定と、設定の `subjects`）にあるものを書く。システムのシーンは、フロントエンドとバックエンドに分かれたプロダクト（設定の `architecture: "client-server"`）では、`フロントエンドは…`／`バックエンドは…` と書き分け、分かれていないプロダクト（`"standalone"`。書かなければ、これ）では、`システムは…` と書く。goals の主語は、システムの側。英語の名前は、キャメルケースと `_` で書く。シーンの名前は、シナリオ全体（basics、alternatives、goals を通して）で 1 つだけ | 一覧に無い主語の警告、goals の主語の警告、`check` が落とす、`architecture` と合わない主語、同じ名前のシーン（定義の誤り。`check` が落とす） |
 | 12 | 雛形のガワ（`throw new Error("NotImplementedYet: …")`）は、次のシーンへの return に書き換える。return の行き先は、定義の `@next` に合わせる。印の文字は、書き換えるまで、形を変えない | `check` が数える印、`check` が落とす、次のシーンの食い違い |
 | 13 | 全部の Scenario（`Scenario` を継ぐクラス）に、だれが始められるか（`static authorizations`）を、物の書き方で、じかに書く（Robustive-ts 1.5.0） | 定義の誤り（`check` が落とす） |
-| 14 | 権限を確かめた証拠の型は、道具の `Evidence<…>` で、名前つきの型に書く（自前の `unique symbol` で書かない）。証拠は、入口の値、入口のあるシーンの値、フロントエンドのシーンと goals の値に置かない（バックエンドが Java のとき） | バックエンドが Java の `scaffold` と `check`（Java に直せない型、置けない所の誤り） |
+| 14 | 権限を確かめた証拠の型は、道具の `Evidence<…>` で、名前つきの型に書く（自前の `unique symbol` で書かない）。証拠は、入口の値、入口のあるシーンの値、フロントエンドのシーンと goals の値に置かない（バックエンドが Java のとき）。TypeScript に書く証拠は、Scenes が運ぶものだけ | バックエンドが Java の `scaffold` と `check`（Java に直せない型、置けない所の誤り） |
 
 「読めなかった式」は、`visualize`、`update`、`check` の終わりに出る、「読めなかった、シーンを作る式」の一覧。1 件に、ファイルと行、作っているシーン、理由、直し方が出る。理由は、次の 3 つ。
 
@@ -1136,6 +1136,7 @@ export class HoldBookScenario extends Scenario<HoldBookScenes, ResponseDirective
 - 印は、交わり（`&`）で重なる。書ける証拠を `AccountReadAccess & Evidence<"AccountWrite">` と書けば、読める証拠を求める所に渡せる（逆は、渡せない）。
 - 作る関数は、証拠の型と同じファイルに置き、`as` で作る。権限を確かめた所からだけ呼ぶ。生の id を受けず、アクターを受けて、中で確かめる（id を受けると、だれでも、好きな id で作れる）。確かめられなければ、`null` を返す。
 - バックエンドが Java なら、`scaffold` が、証拠の型ごとに sealed な interface と、手書きのクラス（ファイルの名前から。`accountEvidence.ts` → `AccountEvidence`）の骨組みを作る（`robustive-java.md` の決まり 12）。道具が証拠と見るのは、`Evidence<…>` で書いた型だけ。自前の `unique symbol` の印は、Java に直せない型として止まる。
+- **TypeScript に書く証拠は、Scenes が運ぶもの（バックエンドのシーンの値と指示）だけ。** シーンに出ない証拠は、バックエンドが Java なら Java に手で書く（道具の作る証拠を含むなら、`extends` に書けば、`scaffold` が `permits` につなぐ。`robustive-java.md` の決まり 12）。バックエンドも TypeScript なら、全部 `Evidence<…>` で書く。道具は、定義の中を探して、シーンに出ない証拠を拾わない。
 - **置けない所**（バックエンドが Java のとき）: 入口の値（`<Usecase>Endpoints`。外から来る値）、入口のあるシーンの値（入口は、来た値の形のチェックだけで、証拠を作れない）、フロントエンドのシーンと goals の値（フロントエンドへ渡る）。置ける所は、入口の無いバックエンドのシーンの値と、指示。
 
 ### よい例

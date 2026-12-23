@@ -107,10 +107,6 @@ const shown = (d: string, p: string): string => relative(process.cwd(), join(d, 
  */
 const WRITTEN: readonly (readonly [string, string])[] = [
   [
-    "java/domain/src/main/java/example/library/domain/models/MemberEvidence.java",
-    "throw new NotImplementedYet("
-  ],
-  [
     "java/implementation/src/main/java/example/library/implementation/behaviors/lending/BorrowBookBehavior.java",
     "throw new NotImplementedYet("
   ],
@@ -127,6 +123,17 @@ const WRITTEN: readonly (readonly [string, string])[] = [
     "void まだ書いていない()"
   ]
 ]
+
+/**
+ * 見本の、証拠の型の手書きのクラス。手で書いた子（MemberWriteAccess。シーンに出ない証拠）が、生成物の permits に入る
+ * （SPEC 8.7.1 節）ので、空から作って比べるときは、先に写しておく（scaffold は、書き換えない）
+ */
+const HAND_EVIDENCE = "java/domain/src/main/java/example/library/domain/models/MemberEvidence.java"
+
+function copyHandEvidence(d: string): void {
+  mkdirSync(join(d, HAND_EVIDENCE, ".."), { recursive: true })
+  cpSync(join(EXAMPLE, HAND_EVIDENCE), join(d, HAND_EVIDENCE))
+}
 
 /** 見本で、プロダクトだけが手で書くファイル（scaffold は、骨組みも作らない）。比べるときは除く */
 const HAND_ONLY: readonly string[] = [
@@ -203,6 +210,7 @@ function scaffold(d: string, args: readonly string[] = []) {
 describe("robustive scaffold（バックエンドが Java。SPEC 8.7 節）", () => {
   it("見本（examples/app-java）の中立の形と Java を、空から作ると、コミットしたものと 1 バイトも違わない", () => {
     const d = setup()
+    copyHandEvidence(d)
     const r = scaffold(d)
     expect(r.err).toBe("")
     expect(r.code).toBe(0)
@@ -297,6 +305,7 @@ describe("robustive scaffold（バックエンドが Java。SPEC 8.7 節）", ()
 
   it("Scenes のファイルを名指ししても、Java は、全部のユースケースで作る（その旨を 1 行で言う）", () => {
     const d = setup()
+    copyHandEvidence(d)
     const r = scaffold(d, [join(d, USECASES, "catalog/searchBooks.ts")])
     expect(r.code).toBe(0)
     expect(r.out).toContain(

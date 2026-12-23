@@ -8,6 +8,7 @@ import example.library.domain.models.BookId;
 import example.library.domain.models.Loan;
 import example.library.domain.models.MemberEvidence;
 import example.library.domain.models.MemberId;
+import example.library.domain.models.MemberReadAccess;
 import example.library.domain.usecases.R;
 import example.library.domain.usecases.ResponseDirective;
 import example.library.domain.usecases.lending.BorrowBookUsecase.BorrowBook;
@@ -180,6 +181,17 @@ class BorrowBookBehaviorTest {
     assertThat(first.toString()).isEqualTo("MemberReadAccess[memberId=" + MEMBER + "]");
     var other = MemberEvidence.memberReadAccessOf(new LibraryActor.Member(new MemberId("member-2")));
     assertThat(other).hasValueSatisfying(access -> assertThat(access).isNotEqualTo(first));
+  }
+
+  @Test
+  void 手書きの書ける証拠は_司書にだけ返り_読める証拠として渡せる() {
+    var librarian = new MemberId("librarian-1");
+    var write =
+        MemberEvidence.memberWriteAccessOf(new LibraryActor.Librarian(librarian)).orElseThrow();
+    MemberReadAccess read = write;
+    assertThat(read.memberId()).isEqualTo(librarian);
+    assertThat(MemberEvidence.memberWriteAccessOf(new LibraryActor.Member(MEMBER))).isEmpty();
+    assertThat(MemberEvidence.memberWriteAccessOf(new LibraryActor.Nobody())).isEmpty();
   }
 
   @Test

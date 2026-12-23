@@ -38,7 +38,7 @@
 | 9 | 入口の責務は、来た値の形のチェックだけ（アクターも `deps` も使わない）。名義を取る、データを引く、権限を確かめるのは、同じ名前のシーンの本体 | 文だけ |
 | 10 | `deps` と `actor` は、メソッドの中で使う（欄の初期化の式の中で、じかに読まない） | 文だけ |
 | 11 | 権限の行き先（`unauthorized` の欄のメソッド）がゴールを返すのは、だれでもない人（`ActorKind.nobody`）が断られたときだけ。ほかの種別は `null` を返す | 文だけ |
-| 12 | 証拠の型（権限を確かめた証拠）の interface は、道具が作る。実装と作る関数は、手書きの 1 ファイル（`<…>Evidence`）の中だけに書く。実装のコンストラクタは private のまま。証拠は、権限を確かめた所（シーンの本体）で作り、入口では作らない | Java のコンパイル（`permits` と private のコンストラクタ）、`scaffold` の足りない実装、`check` の無い骨組み |
+| 12 | 証拠の型（権限を確かめた証拠）の interface は、道具が作る。実装と作る関数は、手書きの 1 ファイル（`<…>Evidence`）の中だけに書く。実装のコンストラクタは private のまま。証拠は、権限を確かめた所（シーンの本体）で作り、入口では作らない。シーンに出ない証拠は、Java に interface ごと手で書く（道具の作る証拠を含むなら、`extends` に書けば、`scaffold` が `permits` につなぐ） | Java のコンパイル（`permits` と private のコンストラクタ）、`scaffold` の足りない実装、`check` の無い骨組みと、古い生成物 |
 
 「読めなかった式」は、`visualize`、`update`、`check` の終わりに出る、「読めなかった、シーンを作る式」の一覧。1 件に、ファイルと行、作っているシーン、理由、直し方が出る。Java の理由は、次の 4 つ。
 
@@ -984,6 +984,7 @@ Java は、フィールドの初めの値（3 つの欄の `new Scenes() { … }
 
 - **interface は、道具が作る**（`<base>.domain.models.<型>`。`sealed`。毎回、作り直す）。項目ごとのメソッドを持ち、実装してよいクラスを `permits` で名指しする。印を含む関係（書ける証拠は、読める証拠でもある）は、`extends` になる。手で直さない。
 - **実装と、作る関数は、手書きの 1 ファイルの中だけ**（定義のファイルの名前から。`accountEvidence.ts` → `AccountEvidence`。`code.java.domainMain` の下。無いときだけ、`scaffold` が骨組みを作る）。実装（`<型>Value`）は final のクラスで、コンストラクタは private のまま。`equals`、`hashCode`、`toString` も持つ（record と同じ比べ方: 同じクラスで、項目がすべて `Objects.equals` なら等しい。`hashCode` は `Objects.hash(項目…)`。`toString` は `<型>[<項目>=<値>, …]`。項目の無い証拠は、同じクラスなら等しい。骨組みが出す。項目を足したときは、3 つも、人が直す。道具は、見ない）。作れるのは、同じファイルの中の作る関数（`<型の名前の頭を小文字に>Of`）だけ。引数と中身は、プロダクトが書く。作る関数は、生の id を受けず、アクターを受けて、中で確かめる（id を受けると、だれでも、好きな id で作れる）。
+- **TypeScript に書く証拠は、Scenes が運ぶもの（バックエンドのシーンの値と指示）だけ。** シーンに出ない証拠は、バックエンドが Java なら Java に手で書く（道具の作る証拠を含むなら、`extends` に書けば、`scaffold` が `permits` につなぐ）。バックエンドも TypeScript なら、全部 `Evidence<…>` で書く。手で書く証拠は、interface ごと、手書きの `<base>.domain.models` のフォルダ（`code.java.domainMain` の下）に書く（`sealed` と、実装の private のコンストラクタも、人が書く。道具は、形を見ない）。道具は、そのフォルダの `.java`（じかのファイル）に宣言された interface のうち、ファイルの頭のものと、クラス（か interface）のじかの中のもので、`extends` に道具の作る証拠の名前（短い名前か、完全な名前）を書いたものを、その証拠の `permits` に足す（クラスの中のものは `<外のクラス>.<名前>`）。注釈と文字の中は、読まない。足したあとは、`scaffold` を流す（流す前は、`check` が、古い生成物を言って落とす）。
 - **証拠は、権限を確かめた所で作る。入口では作らない。** 入口の責務は、来た値の形のチェックだけ（決まり 9）。アクターから名義を引き、データを引いて確かめるのは、シーンの本体。そこで作った証拠を、次のシーン（入口の無いバックエンドのシーン）の値に渡す。証拠は、入口の値、入口のあるシーンの値、フロントエンドのシーンと goals の値に置けない（道具が、定義の誤りとして止める）。
 
 ### よい例
@@ -1032,6 +1033,33 @@ public final class MemberEvidence {
       return "MemberReadAccess[memberId=" + memberId + "]";
     }
   }
+}
+```
+
+シーンに出ない証拠（リポジトリの関数が受けるだけのもの）は、同じファイルに、interface ごと手で書く（TypeScript には書かない）。道具の作る `MemberReadAccess` を `extends` に書けば、`scaffold` が、生成物の `permits` に `MemberEvidence.MemberWriteAccess` を足す。
+
+```java
+  public sealed interface MemberWriteAccess extends MemberReadAccess
+      permits MemberWriteAccessValue {}
+
+  /** アクターが司書のときだけ、その会員の id で作る。ほかのアクターには、空を返す */
+  public static Optional<MemberWriteAccess> memberWriteAccessOf(Actor actor) {
+    return switch (actor) {
+      case LibraryActor.Librarian l -> Optional.of(new MemberWriteAccessValue(l.memberId()));
+      case null, default -> Optional.empty();
+    };
+  }
+
+  static final class MemberWriteAccessValue implements MemberWriteAccess {
+    … // MemberReadAccessValue と同じ形（private のコンストラクタ、equals、hashCode、toString）
+  }
+```
+
+```java
+// 道具が作る（scaffold を流したあと）
+public sealed interface MemberReadAccess
+    permits MemberEvidence.MemberWriteAccess, MemberEvidence.MemberReadAccessValue {
+  MemberId memberId();
 }
 ```
 
@@ -1094,4 +1122,4 @@ final class FakeAccess implements MemberReadAccess {
 
 ### 見る検査
 
-Java のコンパイル（ファイルの外の実装は `permits` が、ファイルの外からの `new` は private のコンストラクタが止める。定義に項目を足すと、道具が interface を直し、古い実装は、コンパイルが止める）。定義に証拠の型を足したのに、手書きのファイルに `<型>Value` が無ければ、`scaffold` が `[missing]: 足りない証拠の実装（このクラスに足す。作る関数も、足す）:` と、足す形を言う（書き換えない）。手書きのファイルが無ければ、`check` が `無い: <道>` と言って落とす（`scaffold` を流せば、骨組みができる）。コンストラクタを広げること（b）、入口で作ること（c）、作る関数が生の id を受けること（d）は、文だけ（道具は、中身を見ない）。
+Java のコンパイル（ファイルの外の実装は `permits` が、ファイルの外からの `new` は private のコンストラクタが止める。定義に項目を足すと、道具が interface を直し、古い実装は、コンパイルが止める）。定義に証拠の型を足したのに、手書きのファイルに `<型>Value` が無ければ、`scaffold` が `[missing]: 足りない証拠の実装（このクラスに足す。作る関数も、足す）:` と、足す形を言う（書き換えない）。手書きのファイルが無ければ、`check` が `無い: <道>` と言って落とす（`scaffold` を流せば、骨組みができる）。手で書く証拠の子を足したのに `scaffold` を流していなければ、`check` が `違う: <生成物の道>` と言って落とす（流せば、`permits` に足される）。コンストラクタを広げること（b）、入口で作ること（c）、作る関数が生の id を受けること（d）は、文だけ（道具は、中身を見ない）。
