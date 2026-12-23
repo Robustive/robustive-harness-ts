@@ -274,10 +274,74 @@ describe("environment ごとに、図を作る（SPEC 8.2.1 節）", () => {
     expect(buildEnvironmentsToc(["web", "mobile"])).toBe(summary)
     // 見出しの 1 行を出してから、今までの出力（設定に書いた順）
     const out = r.out()
-    expect(out.indexOf("environment: web\n")).toBe(0)
-    expect(out.indexOf("environment: mobile\n")).toBeGreaterThan(out.indexOf("send.robustive.svg"))
-    expect(out).toContain(
-      `作った: ${join(relative(process.cwd(), app), "diagrams", "README.md")}\n`
+    const d = join(relative(process.cwd(), app), "diagrams")
+    const created = (env: string, domain: string, name: string) =>
+      join(d, env, domain, `${name}.robustive.svg`)
+    expect(out).toBe(
+      [
+        "# environment: web",
+        "",
+        "account",
+        "  └─ signIn",
+        `        [gen]: ${created("web", "account", "signIn")}`,
+        "",
+        "messaging",
+        "  └─ send",
+        `        [gen]: ${created("web", "messaging", "send")}`,
+        "",
+        "[gen] 2、[exists] 0",
+        `作った: ${join(d, "web", "account", "README.md")}`,
+        `作った: ${join(d, "web", "messaging", "README.md")}`,
+        `作った: ${join(d, "web", "README.md")}`,
+        "",
+        "# environment: mobile",
+        "",
+        "account",
+        "  ├─ googleOnMobile",
+        `  │     [gen]: ${created("mobile", "account", "googleOnMobile")}`,
+        "  └─ signIn",
+        `        [gen]: ${created("mobile", "account", "signIn")}`,
+        "",
+        "[gen] 2、[exists] 0",
+        `作った: ${join(d, "mobile", "account", "README.md")}`,
+        `作った: ${join(d, "mobile", "README.md")}`,
+        `作った: ${join(d, "README.md")}`,
+        ""
+      ].join("\n")
+    )
+    expect(out).not.toContain("deviated")
+    // 流し直すと、全部が [exists]。INFO は、environment ごとに 1 度だけ
+    const second = ioOf(app)
+    expect(run(["visualize"], second.io)).toBe(0)
+    const notice =
+      "[INFO]: 図がもうあるシナリオは、作り直していない（作り直すのは、robustive update）"
+    expect(second.out()).toBe(
+      [
+        "# environment: web",
+        "",
+        "account",
+        "  └─ signIn",
+        `        [exists]: ${created("web", "account", "signIn")}`,
+        "",
+        "messaging",
+        "  └─ send",
+        `        [exists]: ${created("web", "messaging", "send")}`,
+        "",
+        "[gen] 0、[exists] 2",
+        notice,
+        "",
+        "# environment: mobile",
+        "",
+        "account",
+        "  ├─ googleOnMobile",
+        `  │     [exists]: ${created("mobile", "account", "googleOnMobile")}`,
+        "  └─ signIn",
+        `        [exists]: ${created("mobile", "account", "signIn")}`,
+        "",
+        "[gen] 0、[exists] 2",
+        notice,
+        ""
+      ].join("\n")
     )
     // 同じ設定から流し直しても、1 バイトも違わない（check は unchanged、--strict も通る）
     const before = filesOf(join(app, "diagrams"))
@@ -329,15 +393,15 @@ describe("environment ごとに、図を作る（SPEC 8.2.1 節）", () => {
     const app = setup()
     const r = ioOf(app)
     expect(run(["visualize", "--env", "mobile"], r.io)).toBe(0)
-    expect(r.out()).toContain("environment: mobile\n")
-    expect(r.out()).not.toContain("environment: web")
+    expect(r.out()).toContain("# environment: mobile\n\n")
+    expect(r.out()).not.toContain("# environment: web")
     expect(existsSync(join(app, "diagrams", "web"))).toBe(false)
     expect(readFileSync(join(app, "diagrams", "README.md"), "utf8")).toBe(
       buildEnvironmentsToc(["web", "mobile"])
     )
     const eq = ioOf(app)
     expect(run(["check", "--env=mobile"], eq.io)).toBe(0)
-    expect(eq.out()).toContain("environment: mobile\n")
+    expect(eq.out()).toContain("# environment: mobile\n\n")
     const unknown = ioOf(app)
     expect(run(["check", "--env", "tv"], unknown.io)).toBe(2)
     expect(unknown.err()).toContain("--env の tv は")
@@ -362,8 +426,8 @@ describe("environment ごとに、図を作る（SPEC 8.2.1 節）", () => {
     const google = join(app, "uc", "account", "googleOnMobile.ts")
     const r = ioOf(app)
     expect(run(["visualize", google], r.io)).toBe(0)
-    expect(r.out()).not.toContain("environment: web")
-    expect(r.out()).toContain("environment: mobile\n")
+    expect(r.out()).not.toContain("# environment: web")
+    expect(r.out()).toContain("# environment: mobile\n\n")
     expect([...filesOf(join(app, "diagrams")).keys()]).toEqual([
       "README.md",
       join("mobile", "README.md"),
@@ -372,8 +436,8 @@ describe("environment ごとに、図を作る（SPEC 8.2.1 節）", () => {
     ])
     const signIn = ioOf(app)
     expect(run(["visualize", join(app, "uc", "account", "signIn.ts")], signIn.io)).toBe(0)
-    expect(signIn.out()).toContain("environment: web\n")
-    expect(signIn.out()).toContain("environment: mobile\n")
+    expect(signIn.out()).toContain("# environment: web\n\n")
+    expect(signIn.out()).toContain("# environment: mobile\n\n")
     // 外した environment だけを --env で選ぶ
     const excluded = ioOf(app)
     expect(run(["check", google, "--env", "web"], excluded.io)).toBe(2)
@@ -390,14 +454,17 @@ describe("check と update（SPEC 8.2.1 節）", () => {
     const r = ioOf(app)
     expect(run(["check"], r.io)).toBe(1)
     const out = r.out()
-    expect(out).toContain("environment: web\nregressed  signIn\n")
-    expect(out).toMatch(/environment: mobile\nunchanged {2}googleOnMobile\nunchanged {2}signIn\n/)
+    expect(out.startsWith("# environment: web\n\nregressed  signIn\n")).toBe(true)
+    expect(out).toMatch(
+      /\n\n# environment: mobile\n\nunchanged {2}googleOnMobile\nunchanged {2}signIn\n/
+    )
     // mobile だけなら、0
     expect(run(["check", "--env", "mobile"], ioOf(app).io)).toBe(0)
     // update は、regressed の web の signIn を書き換えず 1。mobile は流す
     const u = ioOf(app)
     expect(run(["update"], u.io)).toBe(1)
-    expect(u.out()).toContain("environment: mobile\n")
+    expect(u.out().startsWith("# environment: web\n\n")).toBe(true)
+    expect(u.out()).toContain("\n\n# environment: mobile\n\n")
     expect(u.err()).toContain("regressed のシナリオは、書き換えなかった: signIn")
     // 元に戻すと 0
     writeScreens(app, "web", "Webのサインイン", `${SIGN_IN}\n${SEND}`)
@@ -471,7 +538,9 @@ describe("check と update（SPEC 8.2.1 節）", () => {
     expect(run(["check"], r.io)).toBe(0)
     expect(r.out().match(/合っている: /g)?.length).toBe(1)
     // 規約の行は、終わりの environment の出力のあと
-    expect(r.out().indexOf("合っている: ")).toBeGreaterThan(r.out().indexOf("environment: mobile"))
+    expect(r.out().indexOf("合っている: ")).toBeGreaterThan(
+      r.out().indexOf("# environment: mobile")
+    )
   })
 })
 

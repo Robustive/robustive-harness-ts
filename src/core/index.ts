@@ -243,6 +243,7 @@ export {
   scaffoldLabel,
   scaffoldPath,
   scaffoldText,
+  treeLines,
   typescriptHeading,
   type EndpointNotice,
   type JavaFileReport,
@@ -256,8 +257,15 @@ export {
   type ScaffoldLabel,
   type ScaffoldStyle,
   type ScaffoldTarget,
-  type ScaffoldUsecaseResult
+  type ScaffoldUsecaseResult,
+  type TreeUsecase
 } from "./scaffold.js"
+export {
+  environmentHeading,
+  formatVisualize,
+  VISUALIZE_EXISTS_NOTICE,
+  type VisualizeUsecaseReport
+} from "./visualizeReport.js"
 export {
   behaviorSpecText,
   missingPathLines,

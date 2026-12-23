@@ -78,8 +78,19 @@ robustive visualize \
 図は、ユースケースごとに `<ユースケース>.robustive.svg` として出します（`SignInScenes` なら `signIn.robustive.svg`）。1 つの画面から 2 つ以上の操作が始まるユースケースは、操作ごとの図に分けます（[図が分かれる決まり](#図が分かれる決まり)）。
 
 - 図がもうあるシナリオは作りません。Scenes のファイルを名指しして、その図がもうあれば、何も書かずに断ります（終わりの符号は 1）。作り直すのは `update` です。
-- 名指ししない（設定のファイルの全部を流す）ときは、図の無いシナリオだけを作り、もうあるものは `飛ばした:` と 1 行で言って飛ばします（0）。
-- 作ったシナリオは、`check` と同じ形のログに、`deviated`（図が無い）と出ます。
+- 名指ししない（設定のファイルの全部を流す）ときは、図の無いシナリオだけを作り、もうあるものは飛ばします（0）。
+- 標準出力は、`scaffold` と同じ形です。ドメインごとの木に、シナリオを並べ、その下に、図のファイルごとの 1 行を出します。`[gen]`（緑）は作った図、`[exists]`（グレー）は、飛ばしたシナリオの、今ある図です（操作ごとに分かれた図は、図の数だけ並びます）。そのあと、空行を 1 つ置いて、数の行 `[gen] <数>、[exists] <数>`（ファイルの数）。飛ばしたものがあれば、その下に 1 度だけ、`robustive update` を案内する `[INFO]` の行を出します。ドメインの無い流し方（引数でファイルを渡す。設定の `usecases` にドメインのフォルダが無い）では、木のドメインの段を省きます。色とリンクの決まりは `scaffold` と同じです。作った図について、`check` と同じ形の比べのログは出しません。赤くしたものの一覧と、読めなかった式の警告は、今までどおり、数の行のあとに出します。
+
+```
+account
+  ├─ signIn
+  │     [exists]: diagrams/account/signIn.robustive.svg
+  └─ viewPublicProfile
+        [gen]: diagrams/account/viewPublicProfile.robustive.svg
+
+[gen] 1、[exists] 1
+[INFO]: 図がもうあるシナリオは、作り直していない（作り直すのは、robustive update）
+```
 - `--relayout` は渡せません（引数の誤りで、2 です）。
 
 | 引数 | 意味 |
@@ -255,7 +266,7 @@ export default defineConfig({
 - environment に書けるのは、図を読むための欄だけです: `source`、`entries`（どちらも、頭の欄のあとに足す）、`views`、`trigger`、`navigate`（書けば、頭の欄の代わりに使う）、`exclude`。ほかの欄は、引数の誤り（2）です。`usecases`、`project`、`out`、`maxWidth`、`rules`、`architecture`、`subjects`、`code` は、頭だけに書きます。
 - `exclude`: この environment の図に出さないもの。`"<ドメイン>"` はドメインごと、`"<ドメイン>/<ユースケース>"` はその 1 つ（ドメインの無いユースケースは `"<ユースケース>"`。ユースケースの名前は、定義のファイルの名前から拡張子を除いたもの）。書かなければ、全部が出ます（ユースケースを足せば、何もしなくても、全部の environment に出ます）。定義に無い名前、同じものを 2 度書くこと、全部を外すことは、引数の誤り（2）です。
 - 出し先: environment ごとに `<out>/<名前>` の下に、environment の無いときと同じ形で出します（`diagrams/web/messaging/…`、全体の目次は `diagrams/web/README.md`）。`<out>/README.md` は、environment の目次へのリンクを、設定に書いた順に並べるだけの、まとめの目次になります。`visualize` と `update` が書きます（`--env` で 1 つだけを流したときも、全部の environment を並べます）。`check` は、無い・違うときに知らせます（落としません。`--strict` は 1）。
-- `visualize`、`update`、`check` は、全部の environment を、設定に書いた順に流します。environment ごとに、見出しの 1 行（`environment: <名前>`）を出してから、今までの出力を出します。終わりの符号は、いちばん大きいものです。1 つが誤りで止まっても、残りを流します。端末での `update` の「書く前に訊く」は、environment ごとです。`--env <名前>` で、1 つだけを流します（設定に無い名前、`environments` の無い設定での `--env` は、引数の誤り 2）。Scenes のファイルを渡したときは、そのユースケースを、外していない environment の全部で流します。
+- `visualize`、`update`、`check` は、全部の environment を、設定に書いた順に流します。environment ごとに、見出しの 1 行（`# environment: <名前>`）を出してから、今までの出力を出します（`scaffold` の見出しと同じ形で、見出しのあとに空行を 1 つ。2 つめからの見出しは、前にも空行を 1 つ）。終わりの符号は、いちばん大きいものです。1 つが誤りで止まっても、残りを流します。端末での `update` の「書く前に訊く」は、environment ごとです。`--env <名前>` で、1 つだけを流します（設定に無い名前、`environments` の無い設定での `--env` は、引数の誤り 2）。Scenes のファイルを渡したときは、そのユースケースを、外していない environment の全部で流します。
 - `check` が見る、規約の写しと、中立の形と Java の生成物（バックエンドが Java のとき）は、environment ごとに繰り返さず、1 回だけ見ます。
 - `scaffold`、`rules sync`、`rules check` は、environment を見ません（`--env` は、引数の誤り 2）。
 - `environments` の無い設定は、今までと、1 バイトも違わない動きです。

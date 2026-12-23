@@ -78,8 +78,11 @@ import {
   SHELL_COURSES,
   isFrontendLess,
   contractNoticeLines,
+  environmentHeading,
   formatJavaBackend,
   formatNotice,
+  formatVisualize,
+  type VisualizeUsecaseReport,
   formatScaffold,
   scaffoldCounts,
   missingShells,
@@ -108,6 +111,7 @@ import {
   CONFIG_FILE,
   ConfigError,
   configGroups,
+  domainOf,
   excludedGroups,
   loadConfig,
   usecaseNameOf
@@ -181,8 +185,8 @@ export const USAGE = `使い方: robustive visualize <Scenes のファイル…>
         robustive scaffold [<Scenes のファイル…>] [--config <設定のファイル>]
 
   visualize                      図の無いシナリオの図だけを、初めて作る。図がもうあるシナリオを、名指し（Scenes の
-                                 ファイルを渡す）すれば断り（1）、名指ししなければ、1 行で言って飛ばす（0）。作り直すのは
-                                 update。作ったシナリオは、check と同じ形のログに、deviated（図が無い）と出る
+                                 ファイルを渡す）すれば断り（1）、名指ししなければ、飛ばす（0）。作り直すのは update。
+                                 言う文は、scaffold と同じ形の木（作った図は [gen]、飛ばしたシナリオの図は [exists]）と、数の行
   update                         check と同じに比べ、同じログを出してから、図と目次を作り直す（位置は引き継ぐ。図の無い
                                  シナリオも作る）。regressed のシナリオは書き換えず、1。端末では、書き換える前に訊く
   check                          基準（今の図と目次）と、今の定義とコードを比べ、違いを resolved、deviated、
@@ -372,6 +376,11 @@ interface GenerateOptions {
    * Java の読み手が、その振る舞いのクラスの中を読まない（SPEC 4.11 節）。environments を使わない流し方では、空
    */
   readonly javaExcluded: readonly string[]
+  /**
+   * ドメインの名前（設定の usecases のフォルダの直下のフォルダ）。visualize が、言う文の木に使う。ドメインの無い組と、
+   * 引数だけの流し方では null
+   */
+  readonly domain: string | null
 }
 
 class UsageError extends Error {}
@@ -483,6 +492,7 @@ function parseGenerateArgs(args: readonly string[]): GenerateOptions {
     architecture: null,
     javaMain: null,
     javaExcluded: [],
+    domain: null,
     project: single.get("--project") ?? null,
     trigger: single.get("--trigger") ?? "trigger",
     navigate: single.get("--navigate") ?? "navigateTo",
@@ -578,8 +588,8 @@ function runDiagrams(command: DiagramsCommand, args: readonly string[], io: Io):
     // environment ごとに、見出しの 1 行を出してから、今までどおりに流す（SPEC 8.2.1 節）。終わりの符号は、いちばん大きいもの
     let code = 0
     let declined = 0
-    for (const env of envs.runs) {
-      io.stdout(`environment: ${env.name}\n`)
+    for (const [i, env] of envs.runs.entries()) {
+      io.stdout(environmentHeading(env.name, i === 0))
       if (command === "visualize") {
         code = Math.max(code, visualize(env.runs, parsed.named, io, reported))
       } else {
@@ -606,8 +616,8 @@ function runDiagrams(command: DiagramsCommand, args: readonly string[], io: Io):
   if (envs === null) {
     checkRuns(parsed.runs, total, io, reported)
   } else {
-    for (const env of envs.runs) {
-      io.stdout(`environment: ${env.name}\n`)
+    for (const [i, env] of envs.runs.entries()) {
+      io.stdout(environmentHeading(env.name, i === 0))
       checkRuns(env.runs, total, io, reported)
     }
     if (checkEnvironmentsToc(envs.out, envs.names, io)) total.tocDiffers = true
@@ -1114,7 +1124,8 @@ function configRuns(
     subjects: subjectListOf(config.subjects),
     architecture: config.architecture ?? "standalone",
     javaMain: java === null ? null : java.pathOf(java.target.layout.implementationMain),
-    javaExcluded
+    javaExcluded,
+    domain: domainOf(g)
   }))
 }
 
@@ -1989,7 +2000,8 @@ function stamper(io: Io): (scenesFile: string) => TocRowStamp {
 
 /**
  * 作った図を書く。中身が今のファイルと同じなら、書かない（書いたものだけを、作った: と言う）。書いた図の、目次の行の値を
- * changed に入れる。もう作らない図（作る前にあり、今回作らなかったもの）を消し、消した: と言う（SPEC 8.4 節）
+ * changed に入れる。もう作らない図（作る前にあり、今回作らなかったもの）を消し、消した: と言う（SPEC 8.4 節）。
+ * announce でなければ、言わない（visualize は、まとめて木で言う）。書いた図の道を返す
  */
 function writeBuilt(
   out: string,
@@ -1997,9 +2009,11 @@ function writeBuilt(
   changed: Map<string, TocRowStamp>,
   stampOf: (scenesFile: string) => TocRowStamp,
   io: Io,
-  skip: ReadonlySet<string> = new Set()
-): void {
+  skip: ReadonlySet<string> = new Set(),
+  announce = true
+): string[] {
   mkdirSync(out, { recursive: true })
+  const written: string[] = []
   for (const f of b.files) {
     // 書かない図（重なりが残る。SPEC 6.3 節）は、今のファイルのまま（消しもしない）
     if (skip.has(f.fileName)) continue
@@ -2008,13 +2022,15 @@ function writeBuilt(
     if (old === f.svg) continue
     changed.set(f.fileName, stampOf(b.file))
     writeFileSync(path, f.svg, "utf8")
-    io.stdout(`作った: ${path}\n`)
+    written.push(path)
+    if (announce) io.stdout(`作った: ${path}\n`)
   }
   for (const f of removedFiles(b, skip)) {
     const path = join(out, f)
     unlinkSync(path)
-    io.stdout(`消した: ${path}\n`)
+    if (announce) io.stdout(`消した: ${path}\n`)
   }
+  return written
 }
 
 /** 書き換えるものがあるか（中身の違う図、無い図、もう作らない図） */
@@ -2038,8 +2054,9 @@ const onlyUsecases = (read: LoadResult, names: ReadonlySet<string>): LoadResult 
 
 /**
  * `visualize`（SPEC 8.5 節）: 図の無いシナリオの図だけを、初めて作る。図がもうあるシナリオ（出力先に、そのユースケースの
- * 図のファイルが 1 つでもある）は、作らない。名指し（named）なら、断る（1。何も書かない）。名指しでなければ、1 行で
- * 言って飛ばす。作ったシナリオは、check と同じ形のログに、deviated（図が無い）と出る（符号は変えない）
+ * 図のファイルが 1 つでもある）は、作らない。名指し（named）なら、断る（1。何も書かない）。名指しでなければ、飛ばす。
+ * 言う文は、scaffold と同じ形の木（visualize-update-check.md の 1.1）: 全部の組の図を書いてから、木と数の行を出し、
+ * そのあとに、赤くしたものの一覧と、読めなかった式（標準エラー）、目次を書く。作った図の、比べの文は出さない
  */
 function visualize(
   runs: readonly GenerateOptions[],
@@ -2077,22 +2094,54 @@ function visualize(
   const anyCreated = loaded.some(({ options, read }) =>
     read.items.some((item) => exists(options, item).length === 0)
   )
+  const reports: VisualizeUsecaseReport[] = []
+  const written: {
+    options: GenerateOptions
+    read: LoadResult
+    built: Built[]
+    changed: Map<string, TocRowStamp>
+    nowWarnings: TocWarning[]
+  }[] = []
   for (const { options, read } of loaded) {
     const baseWarnings = baselineWarningsOf(options.out)
     const nowWarnings = unreadWarningsOf(read, options.out)
     const built: Built[] = []
     for (const item of read.items) {
-      if (exists(options, item).length > 0) {
-        io.stdout(
-          `飛ばした: ${item.file}: ${item.usecase.name} の図は、もうある（作り直すのは、robustive update）\n`
-        )
+      const files = exists(options, item)
+      if (files.length > 0) {
+        reports.push({
+          domain: options.domain,
+          usecase: item.usecase.name,
+          label: "exists",
+          paths: files.map((f) => join(options.out, f))
+        })
         continue
       }
       built.push(build(options, item, baseWarnings, io))
     }
+    const changed = new Map<string, TocRowStamp>()
+    for (const b of built) {
+      const paths = writeBuilt(options.out, b, changed, stampOf, io, new Set(), false)
+      reports.push({
+        domain: options.domain,
+        usecase: b.usecase.name,
+        label: "gen",
+        paths: paths.sort(compareStrings)
+      })
+    }
+    written.push({ options, read, built, changed, nowWarnings })
+  }
+  io.stdout(formatVisualize(reports, scaffoldStyleOf(io)))
+  for (const { read, built } of written) {
+    if (built.length === 0) continue
+    printRedList(
+      built.flatMap((b) => b.red.map((r) => ({ usecase: b.usecase.name, red: r }))),
+      io
+    )
+    printUnreadList(onlyUsecases(read, new Set(built.map((b) => b.usecase.name))), io)
+  }
+  for (const { options, built, changed, nowWarnings } of written) {
     if (built.length > 0) {
-      const changed = new Map<string, TocRowStamp>()
-      for (const b of built) writeBuilt(options.out, b, changed, stampOf, io)
       const names = new Set(built.map((b) => b.usecase.name))
       writeToc(
         options.out,
@@ -2100,28 +2149,17 @@ function visualize(
         { regenerated: names, lines: nowWarnings.filter((w) => names.has(w.usecase)) },
         io
       )
-      io.stdout(
-        formatComparison(
-          compareBaseline(
-            built.map((b) => ({
-              ...b.input,
-              currentWarnings: warningTextsOf(nowWarnings, b.usecase.name)
-            })),
-            terminalWarningOf(options.out)
-          ),
-          io.color === true
-        )
-      )
-      printRedList(
-        built.flatMap((b) => b.red.map((r) => ({ usecase: b.usecase.name, red: r }))),
-        io
-      )
-      printUnreadList(onlyUsecases(read, names), io)
     }
     if (options.root !== null && anyCreated) writeRootToc(options.root, io)
   }
   return code
 }
+
+/** 色とリンクは、io.color のときだけ。リンクの先は、流したフォルダから見た道を、file:// の絶対の道にしたもの */
+const scaffoldStyleOf = (io: Io): ScaffoldStyle => ({
+  color: io.color === true,
+  url: (p) => pathToFileURL(resolve(p)).href
+})
 
 /** update の、1 組の計画（比べたあと、書く前） */
 interface UpdatePlan {
@@ -2707,11 +2745,7 @@ function runScaffold(args: readonly string[], io: Io): number {
     }
     results.push({ target, files: fileResults })
   }
-  // 色とリンクは、io.color のときだけ。リンクの先は、流したフォルダから見た道を、file:// の絶対の道にしたもの
-  const style: ScaffoldStyle = {
-    color: io.color === true,
-    url: (p) => pathToFileURL(resolve(p)).href
-  }
+  const style = scaffoldStyleOf(io)
   // 振る舞いの試験の骨組みを作る（見る）のに、支えのファイルが無ければ、数の行の前に言う（behavior-spec.md の 2 節）
   const specs = kinds.includes("behaviorSpec") && items.length > 0
   const missingSupport = specs && !existsSync(support) ? support : null

@@ -521,8 +521,9 @@ export const scaffoldFileLine = (
 const SUB_INDENT = "      "
 
 /** 木の 1 つのユースケース（名前と、その下の行。行は、木の字下げを除いたもの） */
-interface TreeUsecase {
-  readonly domain: string
+export interface TreeUsecase {
+  /** ドメインの名前。ドメインの無いユースケースは null（木の 1 段めを省く。visualize-update-check.md の 1.1） */
+  readonly domain: string | null
   readonly name: string
   readonly lines: readonly string[]
 }
@@ -530,14 +531,16 @@ interface TreeUsecase {
 /**
  * ドメインごとの木（scaffold-typescript.md の 5 節）。ドメインは名前の順、ドメインの中のユースケースは名前の順。
  * ドメインとドメインの間に、空行を 1 つ。終わりでないユースケースは `  ├─ `、終わりは `  └─ `。ユースケースの下の行は、
- * `  │     `（終わりは、空白 8 つ）のあと
+ * `  │     `（終わりは、空白 8 つ）のあと。ドメインの無いユースケースは、ドメインの行を出さない（頭に並べる）
  */
-function treeLines(usecases: readonly TreeUsecase[]): string[] {
-  const domains = [...new Set(usecases.map((u) => u.domain))].sort(compareStrings)
+export function treeLines(usecases: readonly TreeUsecase[]): string[] {
+  const domains = [...new Set(usecases.map((u) => u.domain))].sort((a, b) =>
+    a === null ? (b === null ? 0 : -1) : b === null ? 1 : compareStrings(a, b)
+  )
   const lines: string[] = []
   domains.forEach((domain, d) => {
     if (d > 0) lines.push("")
-    lines.push(domain)
+    if (domain !== null) lines.push(domain)
     const inDomain = usecases
       .filter((u) => u.domain === domain)
       .sort((a, b) => compareStrings(a.name, b.name))

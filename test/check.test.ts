@@ -768,16 +768,22 @@ export const behavior = {
       )
     })
 
-    it("初めて作ると deviated（図が無い）。visualize でも update でも", () => {
-      for (const command of ["visualize", "update"]) {
-        const p = product()
-        rmSync(p.out, { recursive: true })
-        const r = cli([command, ...p.args])
-        expect(r.code).toBe(0)
-        expect(r.stdout).toContain(
-          `deviated   order\n  deviated   図が無い（基準の図が無い）\n${SUMMARY(0, 1, 0, 0)}`
-        )
-      }
+    it("update で初めて作ると deviated（図が無い）。visualize は、比べの文を出さず、[gen] の木で言う", () => {
+      const p = product()
+      rmSync(p.out, { recursive: true })
+      const r = cli(["update", ...p.args])
+      expect(r.code).toBe(0)
+      expect(r.stdout).toContain(
+        `deviated   order\n  deviated   図が無い（基準の図が無い）\n${SUMMARY(0, 1, 0, 0)}`
+      )
+      const q = product()
+      rmSync(q.out, { recursive: true })
+      const v = cli(["visualize", ...q.args])
+      expect(v.code).toBe(0)
+      expect(v.stdout).toBe(
+        `  └─ order\n        [gen]: ${join(q.out, "order.robustive.svg")}\n\n[gen] 1、[exists] 0\n作った: ${join(q.out, "README.md")}\n`
+      )
+      expect(v.stdout).not.toContain("deviated")
     })
 
     it("--relayout で位置だけ変わっても unchanged", () => {

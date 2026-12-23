@@ -1,6 +1,6 @@
 # robustive-harness-ts の仕様
 
-最終更新: 2026-12-23（8.7.1 節: TypeScript に書く証拠は、Scenes が運ぶものだけ。シーンに出ない証拠は Java に手で書き、道具は、手書きの子を `permits` につなぐ）
+最終更新: 2026-12-23（8.5 節: `visualize` の言う文を、`scaffold` と同じ形にした。8.2.1 節: environment の見出しは `# environment: <名前>`）
 
 Robustive-ts の Scenes の定義から、ロバストネス図を作る CLI の、仕様と決定。「案」は、まだユーザーに確かめていない設計。「未確定」は、確かめるまで作らない所（10 節）。
 
@@ -784,7 +784,7 @@ export default defineConfig({
 - **environment に書ける欄**は、図を読むためのものだけ: `source`、`entries`（どちらも、頭の欄に**足す**）、`views`、`trigger`、`navigate`（頭の欄の代わりに使う）、`exclude`。ほかの欄は、使い方の誤り（2）。`usecases`、`project`、`out`、`maxWidth`、`rules`、`subjects`、`code` は、頭だけ。
 - **`exclude`**: この environment の図に出さないもの。`"<ドメイン>"`（ドメインごと）か、`"<ドメイン>/<ユースケース>"`（ドメインの無いユースケースは `"<ユースケース>"`）。**書かなければ、全部が出る**（ユースケースを足したとき、何もしなくても、全部の environment に出る）。定義に無い名前は、使い方の誤り（2）。
 - **出し先**: `<out>/<environment の名前>` の下に、environment の無いときと同じ形で出す（`diagrams/web/messaging/…`、全体の目次は `diagrams/web/README.md`）。`<out>` には、**まとめの目次**（`README.md`。environment の目次へのリンクを、設定に書いた順に並べるだけ）を書く。
-- **命令**: `visualize`、`update`、`check` は、全部の environment を、設定に書いた順に流す（environment ごとに、見出しの 1 行を出す）。終わりの符号は、いちばん大きいもの。`--env <名前>` で、1 つだけを流す。`scaffold` と `rules` は、environment を見ない（頭の欄だけ。`--env` は、使い方の誤り）。
+- **命令**: `visualize`、`update`、`check` は、全部の environment を、設定に書いた順に流す（environment ごとに、見出しの 1 行 `# environment: <名前>` を出す。`scaffold` の見出しと同じ形。3 つの命令とも）。終わりの符号は、いちばん大きいもの。`--env <名前>` で、1 つだけを流す。`scaffold` と `rules` は、environment を見ない（頭の欄だけ。`--env` は、使い方の誤り）。
 - **`environments` の無い設定は、今までと、1 バイトも違わない動き。**
 
 ### 8.3 規約を配る命令（ユーザーの決定。細かい所は、案）
@@ -853,7 +853,20 @@ export default defineConfig({
 
 言葉: **シナリオ**は、Scenes のファイル 1 つ（= ユースケース 1 つ）。絞れる単位は、シナリオ（Scenes のファイルを、引数に渡す）。
 
-- **`visualize`**: 図がもうあるシナリオ（出力先に、そのシナリオの図のファイルが 1 つでもある）は、作らない。名指ししたシナリオの図がもうあれば、断る（1。「もうある。`robustive update` を使う」と言う）。名指ししないときは、図の無いシナリオだけを作り、もうあるものは、1 行で言って飛ばす（0）。`--relayout` は、渡せない（2）。
+- **`visualize`**: 図がもうあるシナリオ（出力先に、そのシナリオの図のファイルが 1 つでもある）は、作らない。名指ししたシナリオの図がもうあれば、断る（1。「もうある。`robustive update` を使う」と言う）。名指ししないときは、図の無いシナリオだけを作り、もうあるものは、飛ばす（0）。`--relayout` は、渡せない（2）。
+  - **言う文は、`scaffold` と同じ形**（ユーザーの決定）: ドメインごとの木に、シナリオを並べ、その下に、図のファイルごとの 1 行。作った図は `[gen]: <道>`、もうあって飛ばしたシナリオの図は `[exists]: <道>`（操作ごとに分かれた図は、図の数だけ並ぶ）。終わりに、数の行（`[gen] <数>、[exists] <数>`）。`[exists]` が 1 つでもあれば、その下に 1 度だけ、作り直す命令（`robustive update`）を案内する。ドメインの無い流し方では、木の 1 段めを省く。
+
+    ```
+    authentication
+      ├─ issueNonce
+      │     [gen]: diagrams/authentication/issueNonce.robustive.svg
+      └─ signIn
+            [exists]: diagrams/authentication/signIn.robustive.svg
+
+    [gen] 1、[exists] 1
+    ```
+
+  - **作った図について、比べの文（`deviated`「図が無い」）は、出さない**（ユーザーの決定。`visualize` は、図の無いシナリオだけを作るので、作った図の全部に、いつも同じ文が出る。`[gen]` の行が、同じことを言う）。赤い線の一覧と、読めなかった式の警告は、数の行のあとに出す。
 - **`update`**: `check` と同じに比べ、同じログを出してから、書き換える。位置は、引き継ぐ（`--relayout` で、置き直す）。図の無いシナリオも作る。
   - **`regressed` のシナリオは、書き換えない**（そのシナリオだけを止める。ほかは、書き換える。ユーザーの決定）。1 つでも止めたら、終わりの符号は 1。分かっていて通すときは、`--accept-regressed`（シナリオを変えて、未実装の赤が出た図を、人のレビューに出すとき。ログには、`regressed` の行が残る）。
   - **端末（標準入力と標準出力が、どちらも端末）では、書き換える前に訊く**: 「図を作り直しますか？ [Y/n]」。n なら、書き換えずに 0。

@@ -1,6 +1,6 @@
 # 設定のファイルの読み方の細かい所
 
-最終更新: 2026-12-22（code.java に domainMain（証拠の型の、手書きのクラスの置き場。SPEC 8.7.1 節）を足した）
+最終更新: 2026-12-23（environment の見出しを、`# environment: <名前>` にした）
 
 正は [SPEC](../SPEC.md) の 8.2 節（細かい所は、案）。ここは、その手順と場合分けの詳しい説明。食い違ったら SPEC が正。根拠は [decisions/021](../decisions/021-exception-entry-and-config-file.md)。見本は [examples/app/robustive.config.ts](../../examples/app/robustive.config.ts)。
 
@@ -98,7 +98,7 @@ code: {
 - **`exclude`**: 文字の並び。`"<ドメイン>"` は、そのドメインの全部。`"<ドメイン>/<ユースケース>"` は、その 1 つ（ユースケースの名前は、定義のファイルの名前から拡張子を除いたもの。ドメインの無いユースケースは、名前だけ）。定義に無いドメイン、ユースケース、同じものを 2 度書くことは、使い方の誤り（2。どれかを言う）。全部を外した environment も、誤り。
 - **出し先**: environment `e` の根は `<out>/<e>`。その下は、environment の無い設定で `out` を `<out>/<e>` にしたときと、1 バイトも違わない（ドメインのフォルダ、フォルダの目次、全体の目次）。外したユースケースの図は、作らず、もうあれば、余る図として扱う（今ある決まりのまま）。
 - **まとめの目次**（`<out>/README.md`）: 1 行めは、道具が作った印（フォルダの目次と同じ形の注釈）。見出し `# ロバストネス図` と、environment ごとの 1 行 `- [<名前>](<名前>/README.md)`（設定に書いた順）。日時などは、書かない（同じ設定から、1 バイトも違わない）。`visualize` と `update` が書く（`--env` で 1 つだけを流したときも、全部の environment を並べる）。`check` は、違えば知らせ（落とさない。`--strict` は 1）。
-- **命令**: `visualize`、`update`、`check` は、environment ごとに、見出しの 1 行（`environment: <名前>`）を出してから、今までの出力を出す。終わりの符号は、いちばん大きいもの。1 つが誤りで止まっても、残りを流す（`update` の、端末での「書く前に訊く」は、environment ごと）。`--env <名前>` は、1 つだけ（設定に無い名前、`environments` の無い設定での `--env` は、使い方の誤り 2）。Scenes のファイルを渡したときは、そのユースケースを、外していない environment の全部で流す。
+- **命令**: `visualize`、`update`、`check` は、environment ごとに、見出しの 1 行（`# environment: <名前>`）を出してから、今までの出力を出す（`visualize` は、environment ごとの木と数の行。[visualize-update-check.md](visualize-update-check.md) の 1.1）。見出しは、`scaffold` の `# backend: Java` と同じ形で、見出しのあとに空行を 1 つ。2 つめからの見出しは、前にも空行を 1 つ。3 つの命令とも同じ。終わりの符号は、いちばん大きいもの。1 つが誤りで止まっても、残りを流す（`update` の、端末での「書く前に訊く」は、environment ごと）。`--env <名前>` は、1 つだけ（設定に無い名前、`environments` の無い設定での `--env` は、使い方の誤り 2）。Scenes のファイルを渡したときは、そのユースケースを、外していない environment の全部で流す。
 - **`scaffold`、`rules sync`、`rules check`**: environment を見ない。`check` が見る、規約の写しと、中立の形と Java の生成物は、1 回だけ見る（environment ごとに繰り返さない）。
 - **移すとき**: `environments` を足す前に `<out>` の直下にあった図と目次は、道具は消さない。人が消す（`<out>/README.md` は、まとめの目次に置き換わる）。
 - **作りで決めた細かい所（案）**:

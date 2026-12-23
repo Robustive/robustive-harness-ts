@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { join, relative } from "node:path"
 import { afterAll, describe, expect, it, vi } from "vitest"
 import { REGENERATE_QUESTION, run, type Io } from "../src/command.js"
 import type { DiagramData } from "../src/core/index.js"
@@ -151,7 +151,7 @@ describe("visualize: 図の無いシナリオの図だけを作る（SPEC 8.5 �
     expect(existsSync(p.svg("cart"))).toBe(false)
   })
 
-  it("名指ししない（設定の全部）ときは、無いものだけを作り（0）、もうあるものは 1 行で言って飛ばす", () => {
+  it("名指ししない（設定の全部）ときは、無いものだけを作り（0）、もうあるものは [exists] で言って飛ばす", () => {
     const p = product()
     rmSync(p.svg("cart"))
     // order は、定義から作るものと違うが、もうあるので、書き換えない
@@ -159,31 +159,48 @@ describe("visualize: 図の無いシナリオの図だけを作る（SPEC 8.5 �
     const order = p.read("order")
     const r = cli(["visualize", ...p.config])
     expect(r.code).toBe(0)
-    // 道は、設定のファイルのあるフォルダから見たものを、流したフォルダから見たものに直したもの
-    expect(r.stdout).toMatch(
-      /^飛ばした: \S*uc\/order\.ts: order の図は、もうある（作り直すのは、robustive update）$/m
+    // 道は、設定のファイルのあるフォルダから見たものを、流したフォルダから見たものに直したもの。ドメインが無いので、
+    // 木の 1 段め（ドメイン）は無い。作った図の、比べの文（deviated、図が無い）は出さない
+    const out = relative(process.cwd(), p.out)
+    expect(r.stdout).toBe(
+      [
+        "  ├─ cart",
+        `  │     [gen]: ${join(out, "cart.robustive.svg")}`,
+        "  └─ order",
+        `        [exists]: ${join(out, "order.robustive.svg")}`,
+        "",
+        "[gen] 1、[exists] 1",
+        "[INFO]: 図がもうあるシナリオは、作り直していない（作り直すのは、robustive update）",
+        ""
+      ].join("\n")
     )
-    expect(r.stdout).toMatch(/^作った: \S*diagrams\/cart\.robustive\.svg$/m)
-    // ログは、作ったシナリオの分だけ（deviated、図が無い）
-    expect(r.stdout).toContain(
-      "deviated   cart\n  deviated   図が無い（基準の図が無い）\nresolved 0、deviated 1、regressed 0、unchanged 0\n"
-    )
-    expect(r.stdout).not.toContain("order\n")
+    expect(r.stdout).not.toContain("deviated")
     expect(p.read("order")).toBe(order)
     // 全部あれば、飛ばすだけ。何も書かない
     const toc = p.toc()
     const again = cli(["visualize", ...p.config])
     expect(again.code).toBe(0)
-    expect(
-      again.stdout
-        .split("\n")
-        .filter((l) => l !== "")
-        .map((l) => l.replace(/^飛ばした: \S*uc\//, "飛ばした: uc/"))
-    ).toEqual([
-      "飛ばした: uc/cart.ts: cart の図は、もうある（作り直すのは、robustive update）",
-      "飛ばした: uc/order.ts: order の図は、もうある（作り直すのは、robustive update）"
-    ])
+    expect(again.stdout).toBe(
+      [
+        "  ├─ cart",
+        `  │     [exists]: ${join(out, "cart.robustive.svg")}`,
+        "  └─ order",
+        `        [exists]: ${join(out, "order.robustive.svg")}`,
+        "",
+        "[gen] 0、[exists] 2",
+        "[INFO]: 図がもうあるシナリオは、作り直していない（作り直すのは、robustive update）",
+        ""
+      ].join("\n")
+    )
     expect(p.toc()).toBe(toc)
+  })
+
+  it("色: io.color なら、ラベルに scaffold と同じ色を付け、道をリンクにする", () => {
+    const p = product(false)
+    const r = cli(["visualize", ...p.args], { color: true })
+    expect(r.code).toBe(0)
+    expect(r.stdout).toContain("\u001b[32m[gen]\u001b[0m: \u001b]8;;file://")
+    expect(r.stdout).toContain("\u001b[32m[gen]\u001b[0m 2、\u001b[90m[exists]\u001b[0m 0\n")
   })
 
   it("名前が前から重なる、別のシナリオの図とは、取り違えない", () => {
@@ -204,7 +221,8 @@ describe("visualize: 図の無いシナリオの図だけを作る（SPEC 8.5 �
     )
     const r = cli(["visualize", signIn, "--out", out])
     expect(r.code).toBe(0)
-    expect(r.stdout).toContain(`作った: ${join(out, "signIn.robustive.svg")}\n`)
+    expect(r.stdout).toContain(`[gen]: ${join(out, "signIn.robustive.svg")}\n`)
+    expect(r.stdout).toContain("[gen] 1、[exists] 0\n")
     expect(cli(["visualize", signIn, "--out", out]).code).toBe(1)
   })
 

@@ -82,8 +82,21 @@ robustive visualize \
 Each use case gets one diagram, `<usecase>.robustive.svg` (`signIn.robustive.svg` for `SignInScenes`). If two or more operations start from one screen, the use case is split into one diagram per operation ([When a diagram is split](#when-a-diagram-is-split)).
 
 - `visualize` does not create a diagram for a scenario that already has one. If you name a Scenes file and its diagram already exists, it refuses and writes nothing (exit code 1). Use `update` to regenerate.
-- If you don't name any files (and run everything in the config file), it creates diagrams only for scenarios that have none, and skips the rest with a one-line `飛ばした:` ("skipped:") message (exit code 0).
-- Created scenarios appear as `deviated` (no diagram) in a log with the same format as `check`.
+- If you don't name any files (and run everything in the config file), it creates diagrams only for scenarios that have none, and skips the rest (exit code 0).
+- Standard output has the same shape as `scaffold`: a tree by domain, with one line per diagram file under each scenario. `[gen]` (green) is a diagram it created, and `[exists]` (gray) is an existing diagram of a scenario it skipped (a scenario split per operation lists every diagram). Then a blank line and the count line `[gen] <n>、[exists] <n>` (the number of files). If anything was skipped, one `[INFO]` line follows, pointing to `robustive update`. When there are no domains (you pass the files as arguments, or the config's `usecases` has no domain folders), the domain level of the tree is left out. Colors and links follow the same rules as `scaffold`. The `check`-style comparison log is not printed for the diagrams it creates. The list of red marks and the warnings for expressions it could not read come after the count line, as before.
+
+```
+account
+  ├─ signIn
+  │     [exists]: diagrams/account/signIn.robustive.svg
+  └─ viewPublicProfile
+        [gen]: diagrams/account/viewPublicProfile.robustive.svg
+
+[gen] 1、[exists] 1
+[INFO]: 図がもうあるシナリオは、作り直していない（作り直すのは、robustive update）
+```
+
+(The `[INFO]` line says "Scenarios that already have diagrams were not regenerated (to regenerate them, use robustive update)".)
 - `--relayout` is not accepted (it is an argument error, exit code 2).
 
 | Argument                                       | Meaning                                                                                                                                                                                                                                                                  |
@@ -261,7 +274,7 @@ export default defineConfig({
 - An environment may only have the fields for reading the diagrams: `source` and `entries` (added after the top-level ones), `views`, `trigger`, and `navigate` (used instead of the top-level ones when present), and `exclude`. Any other field is an argument error (2). `usecases`, `project`, `out`, `maxWidth`, `rules`, `architecture`, `subjects`, and `code` are top-level only.
 - `exclude`: what this environment's diagrams leave out. `"<domain>"` leaves out the whole domain, `"<domain>/<use case>"` one use case (a use case without a domain is just `"<use case>"`; the use case name is the definition file's name without the extension). Without `exclude`, every use case appears (a use case you add shows up in every environment). A name that isn't in the definitions, the same entry twice, and leaving out every use case are argument errors (2).
 - Output: each environment goes under `<out>/<name>`, in the same shape as without environments (`diagrams/web/messaging/…`, with the overall index at `diagrams/web/README.md`). `<out>/README.md` becomes a summary index that only links to each environment's index, in the order written in the config. `visualize` and `update` write it (even with `--env`, it lists every environment); `check` reports when it is missing or different (it doesn't fail; `--strict` exits with 1).
-- `visualize`, `update`, and `check` run every environment in the order written in the config, printing a heading line `environment: <name>` before each environment's usual output. The exit code is the largest one. When one environment stops on an error, the rest still run. In a terminal, `update` asks before writing once per environment. `--env <name>` runs only that one (a name not in the config, or `--env` without `environments`, is an argument error, 2). When you pass Scenes files, those use cases run in every environment that doesn't exclude them.
+- `visualize`, `update`, and `check` run every environment in the order written in the config, printing a heading line `# environment: <name>` before each environment's usual output (the same shape as the `scaffold` headings: a blank line after it, and a blank line before every heading after the first). The exit code is the largest one. When one environment stops on an error, the rest still run. In a terminal, `update` asks before writing once per environment. `--env <name>` runs only that one (a name not in the config, or `--env` without `environments`, is an argument error, 2). When you pass Scenes files, those use cases run in every environment that doesn't exclude them.
 - `check` looks at the coding rules copy, and (with a Java backend) the neutral contract and the generated Java, only once, not per environment.
 - `scaffold`, `rules sync`, and `rules check` ignore environments (`--env` is an argument error, 2).
 - Without `environments`, everything behaves exactly as before.
