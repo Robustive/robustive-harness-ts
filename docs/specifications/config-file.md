@@ -1,6 +1,6 @@
 # 設定のファイルの読み方の細かい所
 
-最終更新: 2026-12-24（rules.paths.definitions（定義のための規約の paths:）と、language がスキルと定義の規約の版を決めることを足した）
+最終更新: 2026-12-24（language が scaffold の出すものの注釈も決めること、定義が無いときの visualize と update が言って 0 で終わることを書いた）
 
 正は [SPEC](../SPEC.md) の 8.2 節（細かい所は、案）。ここは、その手順と場合分けの詳しい説明。食い違ったら SPEC が正。根拠は [decisions/021](../decisions/021-exception-entry-and-config-file.md)。見本は [examples/app/robustive.config.ts](../../examples/app/robustive.config.ts)。
 
@@ -8,7 +8,7 @@
 
 | 欄 | 中身 | 当たる引数 |
 | --- | --- | --- |
-| `language` | 言語（SPEC の 8.10 節）。`"ja"`（既定）か `"en"`。省ける。`init` が書き、`init` の書くアクターの名前と、`CLAUDE.md` の robustive の節（[init.md](init.md) の 8 節）、定義のための規約の写しと、スキルの写し（[rules.md](rules.md) の 6 節）の言語を決める。ほかの値は、使い方の誤り（2） | （引数は無い） |
+| `language` | 言語（SPEC の 8.10 節）。`"ja"`（既定）か `"en"`。省ける。`init` が書き、`init` の書くアクターの名前と、`CLAUDE.md` の robustive の節（[init.md](init.md) の 8 節）、定義のための規約の写しと、スキルの写し（[rules.md](rules.md) の 6 節）の言語を決める。`scaffold` の出すものの注釈と置き物の文（TypeScript の雛形、振る舞いの試験の骨組み、登録の表の頭の行と注釈、Java の生成物と骨組みの注釈。[scaffold-typescript.md](scaffold-typescript.md) の 4.1 節、[scaffold-java.md](scaffold-java.md) の 5.1 節）の言語も決める（印の文字 `NotImplementedYet: …`、シーンの名前、型の名前は、変えない）。途中で変えると、登録の表と Java の生成物は、`check` が古いと言い、`scaffold` で作り直る。もうある雛形と骨組みは、書き換えない。ほかの値は、使い方の誤り（2） | （引数は無い） |
 | `usecases` | 定義のある所。フォルダか、ファイルの並び（1 節） | Scenes のファイル、`--out`、`--root` |
 | `out` | 図を出すフォルダ（必須） | `--out`（ドメインがあれば `--root`） |
 | `source` | behavior、choreography、画面のコードのフォルダかファイル | `--source` |
@@ -114,7 +114,7 @@ code: {
 ## 6. 作りで決めた細かい所（案）
 
 - `usecases` のフォルダの直下に、定義のあるファイルと、ドメインのフォルダの、両方があれば、誤り（2）（直下の図の目次と、全体の目次が、同じファイルになるため）。
-- **定義のあるファイルが 1 つも無いとき**（`usecases` がフォルダで、その下に定義が無い。`init` の直後など）: `visualize` と `update` は、誤り（2）。`scaffold` は、空の登録の表を作って 0（[registration-tables.md](registration-tables.md) の 1 節）。`check` は、止めずに、標準出力に `[INFO]: no use case definitions yet (<usecases の道>)` と言い、図の比べを流さずに、定義が無くてもできる検査（規約の写し、`CLAUDE.md` の節、登録の表、バックエンドが Java なら中立の形と Java の層）を流して、その結果の符号で終える（何も悪くなければ 0。[check.md](check.md) の 4 節）。図を読まないので、画面の一覧（`Views`）が無い、という警告も出ない。Scenes のファイルを渡したら、使い方の誤り（2。`usecases` に無いファイル）。
+- **定義のあるファイルが 1 つも無いとき**（`usecases` がフォルダで、その下に定義が無い。`init` の直後など）: `visualize` と `update` は、標準出力に `[INFO]: no use case definitions yet (<usecases の道>)` と言い、図を作らずに 0（ユーザーの決定。2026-12-24。前は、誤り（2）。`init` の直後に流しても、止まらないように）。`scaffold` は、同じ 1 行を頭に言い、空の登録の表を作って 0（[registration-tables.md](registration-tables.md) の 1 節）。`check` は、止めずに、標準出力に `[INFO]: no use case definitions yet (<usecases の道>)` と言い、図の比べを流さずに、定義が無くてもできる検査（規約の写し、`CLAUDE.md` の節、登録の表、バックエンドが Java なら中立の形と Java の層）を流して、その結果の符号で終える（何も悪くなければ 0。[check.md](check.md) の 4 節）。図を読まないので、画面の一覧（`Views`）が無い、という警告も出ない。Scenes のファイルを渡したら、どの命令も、使い方の誤り（2。`usecases` に無いファイル）。
 - `index.ts` も、定義があれば、読む（名前では、飛ばさない。Inspector の `profile/index.ts` には、`ProfileScenes` の定義があり、今のスクリプトは、名前で飛ばしている）。
 - `source` と、`entries` の `files` は、文字の並びだけ（文字 1 つは、型の違い）。
 - 設定のファイルが読めない（`--config` のファイルが無い、構文の誤り、実行中の例外、`export default` が無い、ほかの import）のも、使い方の誤り（2）。

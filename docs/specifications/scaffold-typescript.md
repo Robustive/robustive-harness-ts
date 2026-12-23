@@ -1,6 +1,6 @@
 # `scaffold`（TypeScript の雛形）の細かい所
 
-最終更新: 2026-12-24（behavior に入口の型とガワを出し、unauthorized の注釈を satisfies UnauthorizedGoals の形にし、R と指示の型を設定の usecases から読み込むようにした）
+最終更新: 2026-12-24（入口のあるユースケースに、フロントからバックエンドへ渡す口を出し、注釈の言葉を設定の language に従わせ、定義が無いときに 1 行言うようにした）
 
 正は [`docs/SPEC.md`](../SPEC.md) の 1.2 節と 8.6 節。ここは、雛形の文の形、言う文、場合分け。文の形は、案（prototype-boilerplate の作りで、型の検査と lint が通ることを、手元で確かめて、固める）。
 
@@ -153,6 +153,7 @@ export function createViewPublicProfileBehavior(
   import { R } from "@domain/usecases"
   import type { BorrowBookScenes } from "@domain/usecases/lending/borrowBook"
   import type { Endpoints, WithEndpoints } from "@shared/endpoints"
+  import type { HandOverToBackend } from "@shared/handOverToBackend"
   import type { Behavior, Scenario } from "@shared/scenarioDelegate"
 
   const { basics: EB } = R.lending.borrowBook.keys
@@ -164,7 +165,7 @@ export function createViewPublicProfileBehavior(
   >
 
   export type BorrowBookDependencies = {
-    frontend: Record<never, never>
+    frontend: { handOverToBackend: HandOverToBackend<BorrowBookScenes, BorrowBookEndpoints> }
     backend: Record<never, never>
   }
 
@@ -188,6 +189,10 @@ export function createViewPublicProfileBehavior(
         }
       },
       [B.ユーザは本を借りる]: () => {
+        // 次のシーン:
+        //   return frontend.handOverToBackend(scenario.basics.バックエンドは貸し出しを記録する(), scenario)
+        throw new Error("NotImplementedYet: lending.borrowBook.basics.ユーザは本を借りる")
+      },
   ```
 
   - **入口の候補**（SPEC 1.2 節）: basics と alternatives のシーンのうち、主語がバックエンド（`バックエンド`／`backend` と、設定の `subjects` で足したバックエンドの主語）で、Scenario のクラスの `static authorizations` の、どれかの種別の並びにあるもの。並びは、定義の順（basics、alternatives）。アクターが主語のシーン（`サービスは…`）は、主語から側が決まらないので、出さない（人が足す）。`static authorizations` が無いか読めなければ、候補は無い。
@@ -196,6 +201,10 @@ export function createViewPublicProfileBehavior(
   - **ガワ**: 返す物の頭に `endpoints: { <コース>: { [EB.<シーン>]: async (_raw) => { … } } },`（表は、コースで分ける。prototype-boilerplate の形）。中は、責務の注釈 1 行、次のシーンの注釈（入口は、同じ名前のシーンへ進むので、いつも 1 つ: `// 次のシーン:` と `//   return scenario.just(scenario.<コース>.<シーン>(…))`。シーンが値を受ければ `{ … }`）、印 `throw new Error("NotImplementedYet: <d>.<u>.endpoints.<コース>.<シーン>")`（Java の入口の印と同じ形。`check` が `[pending]: entry of …` と数える。7 節）。同じコースの 2 つめ以降、コースの 2 つめは、前の閉じに `,` を付ける。
   - 入口の関数は、アクターを受けない（SPEC 8.6 節。責務は、来た値の形のチェックだけ）。形が悪いときは、土台の `InvalidEntryValues` を投げる（口が 400）。ゴールで返す形も、型が許す。
   - 違うシーンを入口にするときは、人が書き換える（雛形は、無いときだけ作る）。もうある behavior には、足りない入口を言わない（どれを入口にするかは、人が決めるため）。
+  - **フロントからバックエンドへ渡す口**（ユーザーの決定。2026-12-24。SPEC 8.6 節。通しの確かめで、いちばん迷った所）: 入口の候補があり、フロントが関わるユースケース（5 節の、フロントが関わらないユースケースでない）では、依存の型の `frontend` を `{ handOverToBackend: HandOverToBackend<<Usecase>Scenes, <Usecase>Endpoints> }` にし、読み込みに `import type { HandOverToBackend } from "@shared/handOverToBackend"` を足す（`endpoints` の次、`scenarioDelegate` の前）。型の名前と置き場は、`init` の土台（SPEC 8.10 節。`shared/handOverToBackend.ts` の型、`frontend-shared/handOverToBackend.ts` の `createHandOverToBackend`、`FrontendChoreographyContext` の `backend`）の形。`init --example` の見本の behavior は、この雛形を埋めたもの（依存の型と読み込みの並びが、同じ）。
+    - 次のシーンの注釈のうち、主語がバックエンドでないシーンから、入口の候補へ進む先は、口へ渡す形で書く: `//   return frontend.handOverToBackend(scenario.<コース>.<シーン>(…), scenario)`（上の例）。ほかの進む先は、今までどおり `scenario.just(…)`。
+    - 依存の引数は、今までどおり `_dependencies`（雛形のままで、型の検査の「使わない引数」に当たらないように）。注釈の式は、埋めたあとの書き方（`{ frontend }` で受ける。見本と同じ）。
+    - フロントの choreography は、口を作って渡す（3 節）。フロントが関わらないユースケースは、口を出さない（渡すシーンが無い。依存の型の `frontend` は `Record<never, never>` のまま）。
   - バックエンドが Java のときの TypeScript の behavior も、同じ形（Java の読み手が、入口の型 `<Usecase>Endpoints` と、`WithEndpoints` の 3 つめの型引数を読む。[scaffold-java.md](scaffold-java.md)）。入口の型があるので、`scaffold` を流した直後から、Java の入口のメソッドができる（`Endpoint Not Defined` の知らせは、アクターが主語の入口だけになる）。
 - 印の文字は、`NotImplementedYet: <ドメイン>.<ユースケース>.<コース>.<シーンの鍵>`（コースは `basics`／`alternatives`／`goals`。Java の実行の仕組みが作る道と同じ形。SPEC 1.2 節）。鍵は、定義のまま（条件つきの名前は、`_` を含む全部）。
 - basics と alternatives に、シーンが 1 つも無ければ、behavior は、空の物を返す。
@@ -268,6 +277,23 @@ export function createFrontendViewPublicProfileChoreography(
 ```
 
 - `rewind` は、出さない（省ける欄。エージェントが、要れば足す）。
+- **入口のあるユースケースは、口を作って渡す**（ユーザーの決定。2026-12-24。1 節の「フロントからバックエンドへ渡す口」）: 読み込みに `import { createHandOverToBackend } from "@frontend-shared/handOverToBackend"` を足し（behavior の読み込みの次、`notImplemented` の前）、引数を `context` にし（使うので、`_` を付けない）、behavior に渡す `frontend` を、口にする。`init` の見本のフロントの choreography と同じ形（`mutation` の中身のほかは）。
+
+  ```ts
+  import {
+    createBorrowBookBehavior,
+    type BorrowBookDependencies
+  } from "@shared/behaviors/lending/borrowBook.behavior"
+  import { createHandOverToBackend } from "@frontend-shared/handOverToBackend"
+  import { notImplemented } from "@shared/handOverToBackend"
+  import type { Choreography, Mutation } from "@shared/scenarioDelegate"
+
+  export function createFrontendBorrowBookChoreography(
+    context: FrontendChoreographyContext
+  ): () => Choreography<"lending", "borrowBook", BorrowBookScenes, ResponseDirective> {
+  ```
+
+  返す物は、`frontend: { handOverToBackend: createHandOverToBackend(context.backend) },`（型の引数は、behavior の依存の型から決まるので、書かない）。
 
 ## 4. 試験
 
@@ -292,7 +318,14 @@ describe("フロントのサービス: account.viewPublicProfile", () => {
 ```
 
 - 代替コースのシーンがあれば、シーンごとに `it.todo("<シーンの鍵>")` を、定義の順に足す。
-- `describe` の文は、シナリオの全部のシーンの名前が英語（4.10 節）なら、英語（`Usecase API: …`、`Frontend service: …`、`it.todo("basics")`）。
+- `describe` の文は、設定の `language` が `en` か、シナリオの全部のシーンの名前が英語（4.10 節）なら、英語（`Usecase API: …`、`Frontend service: …`、`it.todo("basics")`）。
+
+## 4.1 注釈の言葉（設定の `language`。SPEC 8.10 節）
+
+- 雛形（behavior、choreography、試験の骨組み）の注釈と置き物の文、登録の表の頭の行と注釈は、設定の `language` の言葉で出す（ユーザーの決定。2026-12-24）。既定（`ja`）は、この文書の例のまま（1 バイトも変えない）。`en` なら、英語（例: `// Next scene:`、`// Next scenes (write the conditions, and go on to one of them):`、`/** Endpoints: the scenes the backend accepts from outside, and the shape of the values */`、`// An endpoint only checks the shape of the values (if it is wrong, throw new InvalidEntryValues("<field>"))`。`init` の英語の土台と、言い方をそろえる）。
+- **言葉で変えないもの**: 印の文字（`NotImplementedYet: …`。`check` が数える）、シーンの名前、型と関数の名前、`describe`／`it` の名前（`Basics`、`should reach` など。もとから英語）、標準出力の文（もとから英語。足りないガワの注釈の行は、雛形と同じ言葉）。
+- 文は、`src/core/scaffoldWords.ts` に、言葉ごとの表で持つ（2 つの言葉の鍵の組が同じことを、型で保つ）。
+- もうあるファイルを読んで見る所（足りないガワ、試験の無い道筋、置き物のままの基本コースのゴール）は、注釈と置き物の文を見ない（鍵の書き方と、配列の形と、`todo(…)` の呼び出しだけを見る）ので、言葉を途中で変えたプロダクトでも、同じに動く。
 
 ## 5. 標準出力
 

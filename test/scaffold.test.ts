@@ -24,8 +24,15 @@ import {
   frontendTestText,
   pendingLines,
   pendingMarks,
+  SCAFFOLD_WORDS,
   type ScaffoldTarget
 } from "../src/core/index.js"
+import { JAVA_WORDS } from "../src/core/contract/javaWords.js"
+import {
+  backendChoreographiesText,
+  frontendChoreographiesText,
+  requirementsTableText
+} from "../src/core/registry.js"
 import { readCode } from "../src/read/code.js"
 import { readNotImplementedMarks } from "../src/read/scaffold.js"
 import { parseScenesSource } from "../src/read/scenes.js"
@@ -139,7 +146,7 @@ describe("雛形の文（SPEC 8.6 節。scaffold-typescript.md の 1〜4 節）"
     // 箇条の中の塊（次のシーンの注釈の例、権限で断られたときの行き先の注釈の例と、フロントが関わらないユースケースの
     // 形の目安）は、別に見る
     expect(SPEC_BLOCKS).toHaveLength(6)
-    expect(SPEC_ITEM_BLOCKS).toHaveLength(4)
+    expect(SPEC_ITEM_BLOCKS).toHaveLength(5)
     const t = targetOf(SPEC_SCENES)
     // 1 節の例は、次のシーンの注釈（1 節の箇条）を、まだ書いていない。書いてあれば、そのまま比べる
     const shell = `    [B.ユーザは公開のプロフィールを開く]: () => {\n`
@@ -221,6 +228,85 @@ export type HelloScenes = typeof HelloScenes
     expect(none).not.toContain("endpoints")
     expect(none).not.toContain("Endpoints")
     expect(none).toContain(") => Behavior<BorrowBookScenes> {\n")
+    // 入口が無ければ、口も出さない（依存の型も、フロントの choreography も、今までの形）
+    expect(none).toContain("  frontend: Record<never, never>\n")
+    expect(none).not.toContain("HandOverToBackend")
+  })
+
+  it("注釈の言葉（4.1 節）: language が en なら、雛形と登録の表に、シーンの名前のほかの日本語の文字が無い。印の文字は変えない", () => {
+    const ja = targetOf(BORROW_BOOK, "lending", "borrowBook")
+    const t: ScaffoldTarget = { ...ja, language: "en" }
+    const names = t.usecase.scenes.map((s) => s.key)
+    const strip = (text: string): string =>
+      names.reduce((rest, name) => rest.replaceAll(name, ""), text)
+    const texts = [
+      behaviorText(t),
+      backendChoreographyText(t),
+      frontendChoreographyText(t),
+      backendTestText(t),
+      frontendTestText(t),
+      requirementsTableText([], "en"),
+      frontendChoreographiesText(
+        "c",
+        [{ domain: "d", usecase: "u", fn: "f", takesArgument: true }],
+        "en"
+      ),
+      backendChoreographiesText(
+        "c",
+        [{ domain: "d", usecase: "u", fn: "f", takesArgument: true }],
+        "en"
+      )
+    ]
+    for (const text of texts) expect(strip(text)).not.toMatch(/[぀-ヿ一-鿿]/)
+    const behavior = behaviorText(t)
+    expect(behavior).toContain("      // Next scene:\n")
+    expect(behavior).toContain(
+      "      // Next scenes (write the conditions, and go on to one of them):\n"
+    )
+    expect(behavior).toContain(
+      `throw new Error("NotImplementedYet: lending.borrowBook.basics.ユーザは本を借りる")`
+    )
+    expect(frontendTestText(t)).toContain(
+      `describe("Frontend service: lending.borrowBook", () => {`
+    )
+    // 注釈のほか（コードの行）は、言葉で変わらない
+    const code = (text: string): string =>
+      text
+        .split("\n")
+        .filter((l) => !/^\s*(\/\/|\/\*\*)/.test(l))
+        .join("\n")
+    expect(code(behaviorText(t))).toBe(code(behaviorText(ja)))
+    expect(code(frontendChoreographyText(t))).toBe(code(frontendChoreographyText(ja)))
+  })
+
+  it("言葉の表は、2 つの言葉で、鍵の組が同じ", () => {
+    expect(Object.keys(SCAFFOLD_WORDS.en).sort()).toEqual(Object.keys(SCAFFOLD_WORDS.ja).sort())
+    expect(Object.keys(JAVA_WORDS.en).sort()).toEqual(Object.keys(JAVA_WORDS.ja).sort())
+  })
+
+  it("フロントからバックエンドへ渡す口（3 節の箇条の例と、空白・改行まで同じ）: 入口のあるユースケースは、口を作って behavior に渡す", () => {
+    const t = targetOf(BORROW_BOOK, "lending", "borrowBook")
+    const front = frontendChoreographyText(t)
+    expect(front).toContain(SPEC_ITEM_BLOCKS[3])
+    expect(front).toContain(
+      '    behavior: createBorrowBookBehavior({\n      frontend: { handOverToBackend: createHandOverToBackend(context.backend) },\n      backend: notImplemented<BorrowBookDependencies["backend"]>()\n    }),\n'
+    )
+    // 入口が無ければ、今までの形（引数に _ を付け、frontend は空）
+    const none = frontendChoreographyText(
+      targetOf(
+        BORROW_BOOK.replace(
+          `["ユーザは本を借りる", "バックエンドは貸し出しを記録する"]`,
+          `["ユーザは本を借りる"]`
+        ),
+        "lending",
+        "borrowBook"
+      )
+    )
+    expect(none).toContain("  _context: FrontendChoreographyContext\n")
+    expect(none).toContain("      frontend: {},\n")
+    expect(none).not.toContain("createHandOverToBackend")
+    // バックエンドから入口へ進む線（バックエンドどうし）は、口へ渡さない
+    expect(behaviorText(t)).not.toContain("frontend.handOverToBackend(scenario.goals")
   })
 
   it("入口のガワ: 2 つのコース、同じコースに 2 つ、値を受けないシーン、アクターが主語のシーンは出さない", () => {

@@ -107,7 +107,7 @@ robustive init [--lang ja|en] [--backend typescript|java] [--base-package <Java 
 | Java base package | `Java base package? (e.g. com.example.app)` | None (outside a terminal with no argument: 2) | TypeScript backend. `--base-package` is given. The config file already exists |
 | Example use case | `Add an example use case? [y/N]` | Not added | `--example`/`--no-example` is given |
 
-The language you pick (`language` in the config) applies to the actor names in diagrams, the scene names of the example, the comments in the base, the `CLAUDE.md` section, the skill, and the rules for definitions. The implementation rules (`robustive-typescript.md`, `robustive-java.md`) are copied in Japanese for now even if you pick English (it says so).
+The language you pick (`language` in the config) applies to the actor names in diagrams, the scene names of the example, the comments in the base, the `CLAUDE.md` section, the skill, the rules for definitions, and the comments and placeholders in what `scaffold` writes. The implementation rules (`robustive-typescript.md`, `robustive-java.md`) are copied in Japanese for now even if you pick English (it says so).
 
 What it places (default locations; only what is missing is created):
 
@@ -356,7 +356,7 @@ export default defineConfig({
 
 | Field                                  | Contents                                                                                                                  | Matching argument                       |
 | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- |
-| `language`                             | `"ja"` (default) or `"en"`. `init` writes it; it picks the language of the actor names, the example, and the base comments that `init` writes, of the robustive section of `CLAUDE.md`, of the rules for definitions, and of the skill | (no argument)                           |
+| `language`                             | `"ja"` (default) or `"en"`. `init` writes it; it picks the language of the actor names, the example, and the base comments that `init` writes, of the robustive section of `CLAUDE.md`, of the rules for definitions, of the skill, and of the comments and placeholders in what `scaffold` writes (skeletons, behavior tests, the registration tables, and the Java layers). The `NotImplementedYet: …` markers, scene names, and type names stay as they are | (no argument)                           |
 | `usecases`                             | Where the definitions are (required). A folder, or a list of files                                                        | Scenes files                            |
 | `out`                                  | Folder to write diagrams to (required)                                                                                    | `--out` (`--root` when there are domains) |
 | `source`                               | Folders or files with behavior, choreography, and screen code (list of strings)                                           | `--source`                              |
@@ -474,7 +474,7 @@ robustive scaffold [<scenes-file…>] [--config <config-file>]
 
 | File                      | Location (`code` field, and default)                                                                       | Contents                                                       |
 | ------------------------- | ---------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
-| behavior                  | `behaviors` (`src/implementation/shared/behaviors`)`/<d>/<u>.behavior.ts`                                  | A shell per basics and alternatives scene. Dependency types (empty) |
+| behavior                  | `behaviors` (`src/implementation/shared/behaviors`)`/<d>/<u>.behavior.ts`                                  | A shell per basics and alternatives scene. Dependency types (empty, or the hand-over port when there are endpoints) |
 | Backend choreography      | `backendChoreographies` (`src/implementation/backend/choreographies`)`/<d>/<u>.choreography.ts`            | A fixed form that only creates the behavior                    |
 | Frontend choreography     | `frontendChoreographies` (`src/implementation/frontend-shared/choreographies`)`/<d>/<u>.choreography.ts`   | The behavior, and a `mutation` shell per goal                  |
 | Behavior test             | `tests.behavior` (`src/implementation/test/behavior`)`/<d>/<u>.behavior.spec.ts`                           | A scenario test of the basic course (see [Behavior tests](#behavior-tests)) |
@@ -550,11 +550,26 @@ code: {
         }
       },
   ```
+- **With endpoints, the skeleton also wires the port that hands a scene from the frontend to the backend** (the form of the base that `init` places, and of the example `notes.addNote`). The behavior's dependency type becomes `frontend: { handOverToBackend: HandOverToBackend<<Usecase>Scenes, <Usecase>Endpoints> }`, the frontend choreography creates the port and passes it (`frontend: { handOverToBackend: createHandOverToBackend(context.backend) }`), and the next-scene comment of a non-backend scene that goes on to an endpoint scene shows the hand-over form. The example's behavior and frontend choreography are this skeleton, filled in. A use case the frontend doesn't take part in gets no port.
+
+  ```ts
+  export type BorrowBookDependencies = {
+    frontend: { handOverToBackend: HandOverToBackend<BorrowBookScenes, BorrowBookEndpoints> }
+    backend: Record<never, never>
+  }
+  …
+      [B.ユーザは本を借りる]: () => {
+        // 次のシーン:
+        //   return frontend.handOverToBackend(scenario.basics.バックエンドは貸し出しを記録する(), scenario)
+        throw new Error("NotImplementedYet: lending.borrowBook.basics.ユーザは本を借りる")
+      },
+  ```
 - Read-only entry points (GET) and screen calls (`trigger(…)`) are not generated.
 - **The tool writes the registries** (see [Registration tables](#registration-tables) below): the use case table and the choreography tables are regenerated every time. The permission table (`USECASE_AUTHORIZATION`) is not touched (since Robustive-ts 1.5.0, who may start a use case is written in the `Scenario` class: see [Who may start a use case](#who-may-start-a-use-case-static-authorizations)).
 - **A use case the frontend doesn't take part in** (only scenes whose subject is `バックエンド`/backend or an actor other than `ユーザ`/user, such as `サービス` or actors added in `subjects`) gets a frontend choreography that only returns the behavior (no `mutation`, no `keys`), and no frontend test skeleton. An existing frontend choreography for it is only reported as existing. If any scene says `システムは…`, the tool can't tell, so it uses the usual form.
 - **Existing files are never rewritten.** If the behavior already exists, the tool prints the shells for scenes that have no key (`[B.X]`, `[A.X]`) in it; if the frontend choreography exists, it prints the `mutation` shells for goals that have no key (`[G.X]`). For a file whose keys it can't read, it says so in one line.
-- The `describe` and `it.todo` text in the Java backend's frontend test skeletons is English when every scene name in the scenario is English.
+- **The comments and placeholders follow `language` in the config.** With `"en"`, the skeletons, the behavior tests, the registration tables, and the Java layers are written with English comments (`// Next scene:`, `// Next scenes (write the conditions, and go on to one of them):`, `todo("values of the first scene")`, and so on); the default `"ja"` gives the Japanese shown here. The `NotImplementedYet: …` markers, scene names, and type names don't change. If you switch the language in the middle, `check` says the registration tables (and, with a Java backend, the generated Java) are out of date, and `scaffold` rewrites them; skeletons that already exist are not rewritten.
+- The `describe` and `it.todo` text in the Java backend's frontend test skeletons is English when `language` is `"en"` or every scene name in the scenario is English.
 - Skeletons are written in one fixed form (the same definitions always give byte-for-byte identical output). The tool doesn't imitate your formatter's rules; you may run your product's formatter (Prettier and so on) afterwards (optional; don't reformat the generated Java folders or the contract).
 
 ```text
@@ -595,7 +610,7 @@ The skeleton text and the cases are covered in [docs/specifications/scaffold-typ
 
 #### Behavior tests
 
-For a TypeScript backend, `scaffold` creates `<u>.behavior.spec.ts` for every use case that has a domain (only when it doesn't exist yet). The test runs the use case from the first scene of the basic course, through the frontend and the backend as one run, and checks the sequence of scenes it passed (`result.path`). Scene and use case names are never written as strings: they come from Robustive-ts `keys`, so a rename shows up in the type check. Right after it is created the test is red: `todo(…)` placeholders (the actor, the first scene's values, and the basic course goal when the definition doesn't settle it) throw, and so do the behavior shells. The actor placeholder names who may start the first scene of the basic course: the first `static authorizations` key, in definition order, whose list has that scene (`todo("アクター（member）")`; the examples below assume `member` may start the first scene). The name is the key itself, not its display name from `subjects.actors`. If nobody may start it (no readable `authorizations`, or the scene is in no list), it stays `todo("アクター")`. Fill them in and implement, and it passes. Functional tests (permissions, limits, response shapes) are yours to write in other files.
+For a TypeScript backend, `scaffold` creates `<u>.behavior.spec.ts` for every use case that has a domain (only when it doesn't exist yet). The test runs the use case from the first scene of the basic course, through the frontend and the backend as one run, and checks the sequence of scenes it passed (`result.path`). Scene and use case names are never written as strings: they come from Robustive-ts `keys`, so a rename shows up in the type check. Right after it is created the test is red: `todo(…)` placeholders (the actor, the first scene's values, and the basic course goal when the definition doesn't settle it) throw, and so do the behavior shells. The actor placeholder names who may start the first scene of the basic course: the first `static authorizations` key, in definition order, whose list has that scene (`todo("アクター（member）")`; the examples below assume `member` may start the first scene). On a path where the authorizations refuse the actor, it names who is refused instead: `todo("アクター（nobody）")` when the first scene refuses, or `todo("アクター（authenticatedUser。<scene> では nobody として断られる）")` ("refused as nobody at <scene>") when a later scene refuses someone who may start the first. The tool tells such a path from the definitions alone: it ends with a goal that every scene in the `static authorizations` lists (two or more of them, each refusing some known kind) can go on to; the known kinds are the keys of `subjects.actors` in the config and of `static authorizations`. The number of paths doesn't change. The name is the key itself, not its display name from `subjects.actors`. If nobody may start it (no readable `authorizations`, or the scene is in no list), it stays `todo("アクター")`. Fill them in and implement, and it passes. Functional tests (permissions, limits, response shapes) are yours to write in other files.
 
 ```ts
 import { describe, expect, it } from "vitest"
@@ -764,7 +779,7 @@ Behavior tests are not created when the backend is Java. Details are in [docs/sp
 
 #### Registration tables
 
-After the skeletons, `scaffold` writes the registration tables, so nobody copies rows by hand. They list **every** use case that has a domain (even when you name Scenes files), domains and use cases in name order. The places and names are fixed (no config fields). With no definitions at all, `scaffold` still writes empty tables and exits 0 (so a product whose sample use cases were all deleted still compiles; `visualize` and `update` still fail with 2, while `check` goes on, says `[INFO]: no use case definitions yet (<usecases>)`, and compares with the empty tables). With a Java backend and no use cases, the directive type is taken from the type that `code.definitions.directive` exports (if it exports exactly one), so an empty `R` and an empty `BehaviorDelegates` are still generated; otherwise they are not, and an `[INFO]` line says so. If `code.frontendChoreographies` and `code.backendChoreographies` share a parent folder (TypeScript backend), both tables would be the same file: `scaffold` and `check` write nothing and exit 2.
+After the skeletons, `scaffold` writes the registration tables, so nobody copies rows by hand. They list **every** use case that has a domain (even when you name Scenes files), domains and use cases in name order. The places and names are fixed (no config fields). With no definitions at all, `scaffold` says `[INFO]: no use case definitions yet (<usecases>)`, still writes empty tables, and exits 0 (so a product whose sample use cases were all deleted still compiles; `visualize` and `update` say the same line and exit 0 without making diagrams, while `check` goes on, says it too, and compares with the empty tables). With a Java backend and no use cases, the directive type is taken from the type that `code.definitions.directive` exports (if it exports exactly one), so an empty `R` and an empty `BehaviorDelegates` are still generated; otherwise they are not, and an `[INFO]` line says so. If `code.frontendChoreographies` and `code.backendChoreographies` share a parent folder (TypeScript backend), both tables would be the same file: `scaffold` and `check` write nothing and exit 2.
 
 | Table | File | Handling |
 | --- | --- | --- |
@@ -1337,11 +1352,11 @@ scenes with no incoming edge (1):
 
 ## Troubleshooting
 
-### Right after `init --no-example`, `visualize` stops with 2
+### Right after `init --no-example`, `visualize` makes nothing
 
-While there are no definitions, `visualize` and `update` say `[ERROR]: usecases (src/domain/usecases) has no files with definitions` and exit 2 (`check` goes on, says `[INFO]: no use case definitions yet (src/domain/usecases)`, and exits 0).
+While there are no definitions, `visualize`, `update`, `check`, and `scaffold` say `[INFO]: no use case definitions yet (src/domain/usecases)` and exit 0 (`visualize` and `update` make no diagrams). Passing a Scenes file that is not in `usecases` is still an argument error (2).
 
-- **How to fix it**: write one definition first, then run it (`visualize <definition file>`).
+- **What to do**: write one definition, then run `scaffold` and `visualize`.
 
 ### `the screen list "Views" is not found in --source` appears every time
 
@@ -1363,19 +1378,19 @@ While there is no screen list (`Views`), the boundary that receives an operation
 
 ### After adding behavior dependencies, the type check stops in the frontend choreography and `dependencies.ts`
 
-The skeleton's frontend choreography passes `frontend: {}`, and the backend dependencies come from `backendDependencies` in `dependencies.ts`. When you add fields to a behavior's `<Usecase>Dependencies`, the type check stops where they are passed (so none is forgotten).
+The skeleton's frontend choreography passes `frontend: {}` (or, for a use case with endpoints, the hand-over port `frontend: { handOverToBackend: createHandOverToBackend(context.backend) }`), and the backend dependencies come from `backendDependencies` in `dependencies.ts`. When you add fields to a behavior's `<Usecase>Dependencies`, the type check stops where they are passed (so none is forgotten).
 
-- **How to fix it**: if a screen scene hands an endpoint scene to the backend (`frontend.handOverToBackend(…)`), pass `frontend: { handOverToBackend: createHandOverToBackend(context.backend) }` in the frontend choreography (imported from `../../handOverToBackend`, as in the example `notes.addNote`). For backend dependencies, add `<domain>: { <usecase>: { … } }` to `backendDependencies`.
+- **How to fix it**: pass the new frontend fields in the frontend choreography (next to `handOverToBackend`, if it is there). For backend dependencies, add `<domain>: { <usecase>: { … } }` to `backendDependencies`.
 
 ### In behavior tests, you want a different actor or backend state per path
 
-The actor placeholder in the test skeleton is, on every path, someone who may start the first scene (`todo("アクター（authenticatedUser）")`). The dependencies in `dependencies.ts` are shared by the tests in the same file.
+The actor placeholder in the test skeleton names who can run the path: someone who may start the first scene (`todo("アクター（authenticatedUser）")`), or, on a path the authorizations refuse, who is refused (`todo("アクター（nobody）")`, or `todo("アクター（authenticatedUser。<scene> では nobody として断られる）")` for a path refused only at a later scene). The dependencies in `dependencies.ts` are shared by the tests in the same file.
 
 - **How to fix it**: use the third argument of the test support (`ScenarioOptions`). For a path where someone not signed in is refused, make the actor `new Nobody()`; for a path refused only by the backend, pass `{ backendActor: new Nobody() }`; for a path that needs other state, pass `{ backend: createBackendChoreographies({ <domain>: { <usecase>: { … } } }) }` (from `backend/choreographies.generated.ts`).
 
-### With `en`, the skeleton comments and test placeholders are still in Japanese
+### After switching `language`, old skeletons keep their Japanese comments
 
-The comments in the skeletons that `scaffold` writes (`// 次のシーン:` and so on) and the placeholders in the behavior tests (`todo("初めのシーンの値")`) are in Japanese for now. They all go away as you fill them in, so you can go on as they are.
+`scaffold` writes comments in the language of `language` in the config, but never rewrites a skeleton that already exists, so skeletons written before the switch keep their comments (the registration tables and the generated Java are rewritten; `check` says they are out of date until you run `scaffold`). The comments go away as you fill the skeletons in, so you can go on as they are.
 
 ### A Java entry point stops with an exception when the incoming values are malformed
 

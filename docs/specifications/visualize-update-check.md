@@ -1,10 +1,12 @@
 # `visualize`、`update` の動きの細かい所
 
-最終更新: 2026-12-23（SPEC から、細かい所を受け取った）
+最終更新: 2026-12-24（定義が 1 つも無いとき、visualize と update が、言って 0 で終わることを書いた）
 
 正は [SPEC](../SPEC.md) の 8.5 節（細かい所は、案）。`check` の比べ方は [check.md](check.md)。ここは、手順と場合分けの詳しい説明。食い違ったら SPEC が正。根拠は [decisions/026](../decisions/026-separate-generate-update-check.md)。
 
 言葉: **シナリオ**は、Scenes のファイル 1 つ（= ユースケース 1 つ）。絞れる単位は、シナリオ（Scenes のファイルを、引数に渡す）。1 つのファイルに Scenes の定義が 2 つ以上あれば、それぞれ図にする。
+
+**定義が 1 つも無いとき**（ユーザーの決定。2026-12-24。設定のファイルを使い、設定の `usecases` のフォルダに、定義のあるファイルが 1 つも無い。`init --no-example` の直後など）: `visualize` も `update` も、標準出力に `[INFO]: no use case definitions yet (<usecases の道>)`（道は、流したフォルダから見たもの。`check` と同じ文）を 1 行言い、図も目次も作らずに 0 で終わる（前は、誤り（2）と、長い使い方の文）。environment のある設定でも、この 1 行だけ。Scenes のファイルを渡したときは、今までどおり、使い方の誤り（2。`usecases` に無いファイル）。引数だけで流すとき（設定のファイルが無い）は、Scenes のファイルを必ず渡すので、この場合に当たらない（無いファイルは、今までどおり誤り）。[config-file.md](config-file.md) の 2 節。
 
 ## 1. `visualize`
 

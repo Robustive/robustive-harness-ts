@@ -29,8 +29,8 @@ export {
 } from "./example.js"
 
 /**
- * 登録の表（ユースケースの表と、choreography の表）。文は、scaffold と同じ所（registry.ts）で作る（文を 2 か所に持たない）。
- * 見本を置くなら、見本のユースケースを載せた表（scaffold が、見本を置いたあとに作るものと、1 バイトも同じ）
+ * 登録の表（ユースケースの表と、choreography の表）。文は、scaffold と同じ所（registry.ts）で作る（文を 2 か所に持たない。
+ * 注釈の言葉も、設定の language で、scaffold と同じ）。見本を置くなら、見本のユースケースを載せた表（scaffold が、見本を置いたあとに作るものと、1 バイトも同じ）
  */
 function registryFiles(o: InitBaseOptions, example: boolean): InitFile[] {
   const requirements: RequirementsEntry[] = example
@@ -56,17 +56,20 @@ function registryFiles(o: InitBaseOptions, example: boolean): InitFile[] {
       : []
   const front = o.paths.frontendChoreographies
   const files: InitFile[] = [
-    { path: usecasesFiles(o.paths).requirements, text: requirementsTableText(requirements) },
+    {
+      path: usecasesFiles(o.paths).requirements,
+      text: requirementsTableText(requirements, o.language)
+    },
     {
       path: choreographiesTable(front),
-      text: frontendChoreographiesText(folderName(front), entry("Frontend"))
+      text: frontendChoreographiesText(folderName(front), entry("Frontend"), o.language)
     }
   ]
   if (o.backend === "typescript") {
     const back = o.paths.backendChoreographies
     files.push({
       path: choreographiesTable(back),
-      text: backendChoreographiesText(folderName(back), entry("Backend"))
+      text: backendChoreographiesText(folderName(back), entry("Backend"), o.language)
     })
   }
   return files

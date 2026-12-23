@@ -632,7 +632,8 @@ function runDiagrams(command: DiagramsCommand, args: readonly string[], io: Io):
           : "--relayout cannot be passed to check (check writes nothing; to lay out again, use robustive update --relayout)"
       )
     }
-    parsed = optionsOf(rest, io, command === "check")
+    // 定義が 1 つも無いとき（init の直後など）は、どの命令も、止めずに言う（config-file.md の 2 節）
+    parsed = optionsOf(rest, io, true)
     // 2 つの choreography の表が、同じファイルになる設定は、check も誤り（registration-tables.md の 1 節）
     const conflict =
       command === "check" && parsed.registry !== null ? registryConflictOf(parsed.registry) : null
@@ -657,6 +658,11 @@ function runDiagrams(command: DiagramsCommand, args: readonly string[], io: Io):
     architecture: new Set()
   }
   if (command === "visualize" || command === "update") {
+    if (parsed.noDefinitions !== null) {
+      // 定義が 1 つも無い（config-file.md の 2 節）。作る図も、比べる図も無いので、言うだけで 0（check と同じ文）
+      io.stdout(`[INFO]: no use case definitions yet (${parsed.noDefinitions})\n`)
+      return 0
+    }
     if (envs === null) {
       return command === "visualize"
         ? visualize(parsed.runs, parsed.named, io, reported)
@@ -1736,7 +1742,8 @@ function optionsOf(args: readonly string[], io: Io, allowEmpty = false): ParsedO
   const config = loadConfig(configPath)
   const java = javaSettingOf(configPath, config)
   const environments = config.environments
-  // 定義が 1 つも無いとき（init の直後など）。check だけは、止めずに、定義が無くてもできる検査を流す（config-file.md の 2 節）
+  // 定義が 1 つも無いとき（init の直後など）。止めずに、言う（visualize と update は、言うだけで 0。check は、定義が無くても
+  // できる検査を流す。config-file.md の 2 節）
   const empty = allowEmpty ? emptyUsecasesOf(configPath, config) : null
   if (empty !== null) {
     if (taken.env !== null) {
@@ -3397,6 +3404,8 @@ function runScaffold(args: readonly string[], io: Io): number {
   let allFiles: { file: string; domain: string | null }[]
   let registry: RegistrySetting | null
   let support: string
+  /** 設定の usecases がフォルダで、定義のあるファイルが 1 つも無ければ、そのフォルダ（言うだけ。config-file.md の 2 節） */
+  let noDefinitions: string | null
   /** 設定の入口（頭と、全部の environment。だれも始められないシーンを言うのに使う。SPEC 4.12.1 節） */
   let entrySpecs: EntrySpec[]
   /** 雛形 1 つの、読み込みの道の材料（SPEC 8.6 節。設定の code.imports） */
@@ -3451,6 +3460,7 @@ function runScaffold(args: readonly string[], io: Io): number {
     files = groups.flatMap((g) =>
       g.files.map((file) => ({ file, domain: g.root === null ? null : basename(g.out) }))
     )
+    noDefinitions = typeof usecases === "string" && files.length === 0 ? usecases : null
     allFiles = files
     if (named) {
       const all = new Map(files.map((f) => [resolve(f.file), f]))
@@ -3476,6 +3486,8 @@ function runScaffold(args: readonly string[], io: Io): number {
   }
 
   let code = 0
+  // 定義が 1 つも無い（init の直後など）: visualize、update、check と同じ 1 行を、頭に言う。空の表は、今までどおり作る
+  if (noDefinitions !== null) io.stdout(`[INFO]: no use case definitions yet (${noDefinitions})\n`)
   const items: ScaffoldItem[] = []
   const reported: Reported = {
     next: new Set(),
@@ -3540,7 +3552,15 @@ function runScaffold(args: readonly string[], io: Io): number {
     for (const usecase of result.usecases) {
       const paths = pathsOf(domain, usecase.name)
       const target = { domain, usecase, module }
-      items.push({ target: { ...target, imports: importsOf(target, file, paths) }, paths })
+      items.push({
+        target: {
+          ...target,
+          imports: importsOf(target, file, paths),
+          // 注釈と置き物の文の言葉（SPEC 8.10 節。設定の language）
+          ...(config.language === undefined ? {} : { language: config.language })
+        },
+        paths
+      })
     }
   }
 
@@ -3686,6 +3706,8 @@ interface RegistrySetting {
   readonly backendChoreographies: string | null
   /** 主語の一覧（定義を読むため） */
   readonly subjects: SubjectList
+  /** 表の注釈の言葉（SPEC 8.10 節。設定の language） */
+  readonly language: TextLanguage
 }
 
 /** 登録の表の置き場を、設定から決める。usecases がフォルダでなければ、表は作らない（null） */
@@ -3709,7 +3731,8 @@ function registrySettingOf(configPath: string, config: RobustiveConfig): Registr
       code.backend === "java"
         ? null
         : pathOf(code.backendChoreographies ?? CODE_DEFAULTS.backendChoreographies),
-    subjects: subjectListOf(config.subjects)
+    subjects: subjectListOf(config.subjects),
+    language: config.language ?? "ja"
   }
 }
 
@@ -3794,13 +3817,14 @@ function buildRegistry(
   const files = [
     {
       path: join(setting.usecases, REQUIREMENTS_TABLE_FILE),
-      text: requirementsTableText(dedupeImports(requirements))
+      text: requirementsTableText(dedupeImports(requirements), setting.language)
     },
     {
       path: choreographiesTableOf(setting.frontendChoreographies),
       text: frontendChoreographiesText(
         basename(setting.frontendChoreographies),
-        choreographies(setting.frontendChoreographies, frontendChoreographyName)
+        choreographies(setting.frontendChoreographies, frontendChoreographyName),
+        setting.language
       )
     }
   ]
@@ -3809,7 +3833,8 @@ function buildRegistry(
       path: choreographiesTableOf(setting.backendChoreographies),
       text: backendChoreographiesText(
         basename(setting.backendChoreographies),
-        choreographies(setting.backendChoreographies, backendChoreographyName)
+        choreographies(setting.backendChoreographies, backendChoreographyName),
+        setting.language
       )
     })
   }
@@ -3996,7 +4021,9 @@ function javaSettingOf(configPath: string, config: RobustiveConfig): JavaSetting
       basePackage: java.basePackage ?? JAVA_DEFAULTS.basePackage,
       runtimePackage: java.runtimePackage ?? JAVA_DEFAULTS.runtimePackage,
       contractFile: java.contract ?? JAVA_DEFAULTS.contract,
-      ...(java.actorType === undefined ? {} : { actorType: java.actorType })
+      ...(java.actorType === undefined ? {} : { actorType: java.actorType }),
+      // 生成物と骨組みの注釈の言葉（SPEC 8.10 節。設定の language）
+      ...(config.language === undefined ? {} : { language: config.language })
     }
   }
 }

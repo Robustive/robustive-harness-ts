@@ -247,6 +247,7 @@ export {
   frontendChoreographyName,
   frontendChoreographyText,
   frontendTestText,
+  handsOverToBackend,
   missingShells,
   notImplementedText,
   pendingLines,
@@ -273,6 +274,7 @@ export {
   type ScaffoldUsecaseResult,
   type TreeUsecase
 } from "./scaffold.js"
+export { SCAFFOLD_WORDS, scaffoldWords, type ScaffoldWords } from "./scaffoldWords.js"
 export {
   environmentHeading,
   formatVisualize,

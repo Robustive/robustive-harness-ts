@@ -1,6 +1,8 @@
 import { sceneSources, startersOf } from "./diagram.js"
 import { importSpecifier, type ScaffoldImports } from "./importPath.js"
 import { NO_FACTS, type Course, type SceneDef, type UsecaseDef } from "./model.js"
+import type { TextLanguage } from "./rules.js"
+import { scaffoldWords, type ScaffoldWords } from "./scaffoldWords.js"
 
 /**
  * 振る舞いの試験の骨組み（`<ユースケース>.behavior.spec.ts`。SPEC 8.9 節）の文と、試験の無い道筋。文の処理だけ
@@ -13,6 +15,8 @@ export interface BehaviorSpecTarget {
   readonly usecase: UsecaseDef
   /** 読み込みの道の材料（SPEC 8.6 節。設定の `code.imports`）。無ければ、別名（`@domain/usecases`）のまま */
   readonly imports?: ScaffoldImports
+  /** 注釈と置き物の文の言葉（SPEC 8.10 節。設定の `language`）。省けば、日本語 */
+  readonly language?: TextLanguage
 }
 
 /** 道筋の 1 つの要素（コースとシーンの名前） */
@@ -58,24 +62,114 @@ const member = (obj: string, name: string): string =>
 const keyExpression = (step: PathStep): string => member(`U.keys.${step.course}`, step.key)
 
 /**
- * アクターの置き物（SPEC 8.9 節）: 道筋の初めのシーン（基本コースの初めのシーン）を始められる人（`static authorizations` の鍵。
- * 図と同じ startersOf）のうち、定義の順で初めの 1 人の名前つき（`todo("アクター（member）")`）。いなければ `todo("アクター")`
+ * 知っているアクターの種別（定義の順）: 設定の `subjects.actors` の鍵（書いた順）のあとに、Scenario のクラスの
+ * `static authorizations` の鍵（書いた順）。重なりは 1 つ
  */
-function actorPlaceholder(usecase: UsecaseDef, first: SceneDef): string {
-  const kind = startersOf(usecase, first)?.[0]
-  return `todo(${JSON.stringify(kind === undefined ? "アクター" : `アクター（${kind}）`)})`
+function knownKinds(usecase: UsecaseDef): string[] {
+  const kinds: string[] = []
+  const add = (kind: string): void => {
+    if (!kinds.includes(kind)) kinds.push(kind)
+  }
+  for (const [kind] of usecase.actorNames ?? []) add(kind)
+  for (const c of usecase.scenarioClasses ?? []) for (const g of c.grants ?? []) add(g.kind)
+  return kinds
 }
 
-/** 1 つの `it`（字下げなし。行の並び）。name は、`it` の名前の式 */
-function itLines(usecase: UsecaseDef, name: string, expected: readonly string[]): string[] {
+/** そのシーンを始められる種別（`static authorizations` の並びにある種別。goals は、空） */
+function grantedKinds(usecase: UsecaseDef, scene: PathStep): string[] {
+  if (scene.course === "goals") return []
+  const kinds: string[] = []
+  for (const c of usecase.scenarioClasses ?? []) {
+    for (const g of c.grants ?? []) {
+      if (g[scene.course].includes(scene.key) && !kinds.includes(g.kind)) kinds.push(g.kind)
+    }
+  }
+  return kinds
+}
+
+/**
+ * 権限で断られる道筋か（SPEC 8.9 節。behavior-spec.md の 3 節）。定義だけから見分ける（behavior の `unauthorized` の表は、
+ * 骨組みを作るときには、まだ注釈なので）: 道筋の終わりが、`static authorizations` の並びにあるシーン S からゴール G への線で、
+ * S を始められない種別（知っている種別のうち、S の並びに無いもの）があり、G が「断りのゴール」のとき。断りのゴールは、
+ * 始められない種別のある、並びのシーンの全部（2 つ以上）から、定義の線（basics の並びの次と `@next`）で進めるゴール
+ * （`unauthorized` の表は、並びのシーンの全部を、同じゴールへ送る形なので）。並びのシーンが 1 つだけなら、ふつうの
+ * ゴールと見分けが付かないので、見分けない。見分けたら、S と、S で断られる種別（定義の順）
+ */
+function refusalOf(
+  usecase: UsecaseDef,
+  steps: readonly PathStep[]
+): { readonly scene: PathStep; readonly refused: readonly string[] } | null {
+  const goal = steps[steps.length - 1]
+  const scene = steps[steps.length - 2]
+  if (goal === undefined || scene === undefined || goal.course !== "goals") return null
+  const kinds = knownKinds(usecase)
+  const refusedAt = (s: PathStep): string[] => {
+    const granted = grantedKinds(usecase, s)
+    return granted.length === 0 ? [] : kinds.filter((k) => !granted.includes(k))
+  }
+  const refused = refusedAt(scene)
+  if (refused.length === 0) return null
+  const checked = usecase.scenes.filter(
+    (s) => s.course !== "goals" && refusedAt({ course: s.course, key: s.key }).length > 0
+  )
+  if (checked.length < 2) return null
+  const lines = scenarioLines(usecase)
+  const reaches = (from: string): boolean => lines.some((l) => l.from === from && l.to === goal.key)
+  return checked.every((s) => reaches(s.key)) ? { scene, refused } : null
+}
+
+/**
+ * アクターの置き物（SPEC 8.9 節）: その道筋を流せる人。ふつうの道筋は、初めのシーン（基本コースの初めのシーン）を始められる人
+ * （`static authorizations` の鍵。図と同じ startersOf）のうち、定義の順で初めの 1 人の名前つき（`todo("アクター（member）")`）。
+ * 権限で断られる道筋（refusalOf）は、断られる人: 初めのシーンで断られるなら、断られる種別の初めの 1 人。あとのシーンで
+ * 断られるなら、初めのシーンを始められて、そのシーンで断られる人。いなければ、始められる人と、そのシーンで断られる種別を
+ * 並べる（フロントではサインインしているのに、バックエンドでは切れている、など）。始められる人がいなければ `todo("アクター")`
+ */
+function actorPlaceholder(
+  usecase: UsecaseDef,
+  first: SceneDef,
+  steps: readonly PathStep[] | null,
+  words: ScaffoldWords
+): string {
+  const starters = startersOf(usecase, first) ?? []
+  const refusal = steps === null ? null : refusalOf(usecase, steps)
+  const say = (what: string): string => `todo(${JSON.stringify(what)})`
+  if (refusal !== null) {
+    const [refused] = refusal.refused
+    if (refusal.scene.key === first.key && refusal.scene.course === first.course) {
+      if (refused !== undefined) return say(words.actorOf(refused))
+    } else {
+      const both = starters.find((k) => refusal.refused.includes(k))
+      if (both !== undefined) return say(words.actorOf(both))
+      const [starter] = starters
+      if (starter !== undefined && refused !== undefined) {
+        return say(words.actorRefusedAt(starter, refusal.scene.key, refused))
+      }
+    }
+  }
+  const [kind] = starters
+  return say(kind === undefined ? words.actor : words.actorOf(kind))
+}
+
+/**
+ * 1 つの `it`（字下げなし。行の並び）。name は、`it` の名前の式。steps は、道筋（権限で断られる道筋かを見る。基本コースは
+ * null: 見ない）
+ */
+function itLines(
+  usecase: UsecaseDef,
+  name: string,
+  expected: readonly string[],
+  steps: readonly PathStep[] | null,
+  words: ScaffoldWords
+): string[] {
   const first = usecase.scenes.find((s) => s.course === "basics")
   if (first === undefined) return []
-  const call = `${member("U.basics", first.key)}(${first.takesValues === true ? `todo("初めのシーンの値")` : ""})`
+  const call = `${member("U.basics", first.key)}(${first.takesValues === true ? `todo(${JSON.stringify(words.firstValues)})` : ""})`
   return [
     `it(${name}, async () => {`,
     `  const result = await scenario.run(`,
     `    ${call},`,
-    `    ${actorPlaceholder(usecase, first)}`,
+    `    ${actorPlaceholder(usecase, first, steps, words)}`,
     `  )`,
     `  expect(result.path).toEqual([`,
     ...expected.map((e, i) => `    ${e}${i < expected.length - 1 ? "," : ""}`),
@@ -133,6 +227,7 @@ export function scenarioLines(
  */
 export function behaviorSpecText(target: BehaviorSpecTarget, support: string): string {
   const { domain, usecase } = target
+  const words = scaffoldWords(target.language)
   const usecases = JSON.stringify(
     importSpecifier("@domain/usecases", "behaviorSpec", target.imports)
   )
@@ -165,7 +260,7 @@ export function behaviorSpecText(target: BehaviorSpecTarget, support: string): s
           ...basics.map(keyExpression),
           goals.length === 1 && goal !== undefined
             ? keyExpression(goal)
-            : `todo("基本コースのゴール")`
+            : `todo(${JSON.stringify(words.basicsGoal)})`
         ]
   const alternativeLines =
     alternatives.length === 0
@@ -173,7 +268,7 @@ export function behaviorSpecText(target: BehaviorSpecTarget, support: string): s
       : [
           ``,
           `  describe("Alternatives", () => {`,
-          ...missingPathLines(usecase, alternatives).map((l) => `    ${l}`),
+          ...missingPathLines(usecase, alternatives, target.language).map((l) => `    ${l}`),
           `  })`
         ]
   return [
@@ -186,9 +281,10 @@ export function behaviorSpecText(target: BehaviorSpecTarget, support: string): s
     `  const scenario = useScenarioRunner()`,
     ``,
     `  describe("Basics", () => {`,
-    ...describeLines(keyExpression(first), itLines(usecase, BASICS_IT_NAME, expected)).map(
-      (l) => `    ${l}`
-    ),
+    ...describeLines(
+      keyExpression(first),
+      itLines(usecase, BASICS_IT_NAME, expected, null, words)
+    ).map((l) => `    ${l}`),
     `  })`,
     ...alternativeLines,
     `})`,
@@ -326,10 +422,14 @@ export function missingPaths(
 }
 
 /** 基本コースのゴールが置き物のままのときの、見出しと、書き換える先（字下げなし） */
-export function placeholderLines(path: MissingPath): { head: string; goal: string } {
+export function placeholderLines(
+  path: MissingPath,
+  language?: TextLanguage
+): { head: string; goal: string } {
   const goal = path.steps[path.steps.length - 1] as PathStep
+  const placeholder = `todo(${JSON.stringify(scaffoldWords(language).basicsGoal)})`
   return {
-    head: `the basics goal is still a placeholder (replace todo("基本コースのゴール") with the line below):`,
+    head: `the basics goal is still a placeholder (replace ${placeholder} with the line below):`,
     goal: keyExpression(goal)
   }
 }
@@ -341,7 +441,12 @@ export const missingPathPlace = (group: PathGroup): string => `describe(${JSON.s
  * `[missing]` の下に出す、足す文（字下げなし）。paths は、1 つの足す所（Basics か Alternatives）の、試験の無い道筋。
  * 入れ子の `describe` ごとに、その中の `it` を、道筋の順に並べる。外の段は、シナリオの順。中の段は、初めに出た順
  */
-export function missingPathLines(usecase: UsecaseDef, paths: readonly MissingPath[]): string[] {
+export function missingPathLines(
+  usecase: UsecaseDef,
+  paths: readonly MissingPath[],
+  language?: TextLanguage
+): string[] {
+  const words = scaffoldWords(language)
   const nest = (list: readonly MissingPath[], depth: number): string[] => {
     const order: string[] = []
     const byName = new Map<string, MissingPath[]>()
@@ -357,7 +462,9 @@ export function missingPathLines(usecase: UsecaseDef, paths: readonly MissingPat
     }
     for (const p of list) {
       if (p.describes[depth] === undefined) {
-        lines.push(...itLines(usecase, p.name, p.steps.map(keyExpression)))
+        // 基本コースの道筋は、断られる道筋と見ない（ふつうの道筋）
+        const steps = p.group === "Basics" ? null : p.steps
+        lines.push(...itLines(usecase, p.name, p.steps.map(keyExpression), steps, words))
       }
     }
     return [

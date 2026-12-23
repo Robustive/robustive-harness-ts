@@ -146,6 +146,88 @@ describe("振る舞いの試験の骨組みの文（behavior-spec.md の 3 節�
     }
   })
 
+  it("権限で断られる道筋は、断られる人を言う（SPEC 8.9 節）: 初めのシーンで断られる人、あとのシーンで断られる人。道筋の数は変えない", () => {
+    // init の見本と同じ形: 並びのシーン 2 つ（書く、記録する）の両方から、同じゴール（サインインを求める）へ進める
+    const text = `export const AddNoteScenes = {
+  basics: {
+    /** @next サインインしていない場合_フロントエンドはサインインを求める */
+    ユーザはメモを書く: withValues<{ text: string }>(),
+    /**
+     * @next フロントエンドは足したメモを表示する
+     * @next 重なる場合_フロントエンドは重なりを伝える
+     * @next サインインしていない場合_フロントエンドはサインインを求める
+     */
+    バックエンドはメモを記録する: withValues<{ text: string }>()
+  },
+  alternatives: empty,
+  goals: {
+    フロントエンドは足したメモを表示する: empty,
+    重なる場合_フロントエンドは重なりを伝える: empty,
+    サインインしていない場合_フロントエンドはサインインを求める: empty
+  }
+} satisfies Scenes
+export type AddNoteScenes = typeof AddNoteScenes
+export class AddNoteScenario extends Scenario<AddNoteScenes, ResponseDirective> {
+  static readonly scenes = AddNoteScenes
+  static readonly authorizations = {
+    authenticatedUser: { basics: ["ユーザはメモを書く", "バックエンドはメモを記録する"] }
+  }
+}
+`
+    const base = targetOf(text, "notes")
+    // 知っている種別は、設定の subjects.actors（nobody）と、authorizations の鍵
+    const t: BehaviorSpecTarget = {
+      ...base,
+      usecase: {
+        ...base.usecase,
+        actorNames: [
+          ["nobody", "ゲスト"],
+          ["authenticatedUser", "ユーザ"]
+        ]
+      }
+    }
+    const spec = behaviorSpecText(t, "./s")
+    const actors = [...spec.matchAll(/^ +(todo\("アクター[^"]*"\))$/gm)].map((m) => m[1])
+    // 基本コース、書くで断られる、重なる（ふつうの道筋）、記録するで断られる（フロントでは始められる人）
+    expect(actors).toEqual([
+      `todo("アクター（authenticatedUser）")`,
+      `todo("アクター（nobody）")`,
+      `todo("アクター（authenticatedUser）")`,
+      `todo("アクター（authenticatedUser。バックエンドはメモを記録する では nobody として断られる）")`
+    ])
+    // 英語（設定の language が en）
+    const en = behaviorSpecText({ ...t, language: "en" }, "./s")
+    expect(en).toContain(`todo("actor (nobody)")`)
+    expect(en).toContain(
+      `todo("actor (authenticatedUser, refused as nobody at バックエンドはメモを記録する)")`
+    )
+    // 知っている種別が、始められる人だけなら、だれも断られない（ふつうの道筋の置き物）
+    expect(behaviorSpecText(base, "./s")).not.toContain("nobody")
+    // 並びのシーンが 1 つだけなら、断りのゴールと、ふつうのゴールの見分けが付かないので、見分けない
+    const one: BehaviorSpecTarget = {
+      ...t,
+      usecase: {
+        ...t.usecase,
+        scenarioClasses: (t.usecase.scenarioClasses ?? []).map((c) => ({
+          ...c,
+          grants: (c.grants ?? []).map((g) => ({ ...g, basics: ["ユーザはメモを書く"] }))
+        }))
+      }
+    }
+    expect(behaviorSpecText(one, "./s")).not.toContain("nobody")
+  })
+
+  it("英語（設定の language が en）: 置き物の文は英語。シーンの名前のほかに、日本語の文字が無い", () => {
+    const t = targetOf(RETURN_BOOK + RETURN_BOOK_SCENARIO)
+    const en = behaviorSpecText({ ...t, language: "en" }, "./s")
+    expect(en).toContain(`U.basics.ユーザは返却する(todo("values of the first scene")),\n`)
+    expect(en).toContain(`          todo("actor (member)")\n`)
+    expect(en).toContain(`          todo("goal of the basic course")\n`)
+    const names = t.usecase.scenes.map((s) => s.key)
+    const rest = names.reduce((text, name) => text.replaceAll(name, ""), en)
+    expect(rest).not.toMatch(/[぀-ヿ一-鿿]/)
+  })
+
   it("初めのシーンが値を受けなければ、引数なしで呼ぶ。ゴールが 1 つなら、終わりにそのゴールを書く", () => {
     const t = targetOf(
       `export const SearchBooksScenes = {

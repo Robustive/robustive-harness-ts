@@ -1,13 +1,15 @@
 import { compareStrings } from "./model.js"
+import type { TextLanguage } from "./rules.js"
 import { scaffoldFileLine, type ScaffoldStyle } from "./scaffold.js"
+import { SCAFFOLD_WORDS, scaffoldWords } from "./scaffoldWords.js"
 
 /**
  * 登録の表（SPEC 8.8 節。docs/specifications/registration-tables.md）の文を作る所。生成の表（ユースケースの表と、2 つの
  * choreography の表）の文と、標準出力の `# Registry` の節。文の処理だけ（ファイルを読まない・書かない）
  */
 
-/** 生成の表の 1 行め（registration-tables.md の 4 節） */
-export const GENERATED_TS_HEAD = "// robustive scaffold が作る。手で直さない（作り直すと、消える）"
+/** 生成の表の 1 行め（registration-tables.md の 4 節。日本語の文。言葉ごとの文は SCAFFOLD_WORDS） */
+export const GENERATED_TS_HEAD = SCAFFOLD_WORDS.ja.generatedHead
 
 /** ユースケースの表のファイルの名前（`<usecases>/requirements.generated.ts`） */
 export const REQUIREMENTS_TABLE_FILE = "requirements.generated.ts"
@@ -73,13 +75,17 @@ export interface RequirementsEntry {
 }
 
 /** ユースケースの表（`requirements.generated.ts`。registration-tables.md の 2 節） */
-export function requirementsTableText(entries: readonly RequirementsEntry[]): string {
+export function requirementsTableText(
+  entries: readonly RequirementsEntry[],
+  language?: TextLanguage
+): string {
+  const words = scaffoldWords(language)
   const groups = byDomain(entries)
   const imports = groups.flatMap((g) =>
     g.entries.map((e) => `import { ${e.className} } from "./${g.domain}/${e.module}"`)
   )
-  const lines = [GENERATED_TS_HEAD, ...imports, ""]
-  lines.push("/** ドメインごとのユースケースの一覧（項目の値は、Scenario を継ぐクラス） */")
+  const lines = [words.generatedHead, ...imports, ""]
+  lines.push(words.requirementsDoc)
   if (groups.length === 0) lines.push("export const requirements = {}")
   else {
     lines.push(
@@ -127,21 +133,23 @@ const returnLines = (
  */
 export function frontendChoreographiesText(
   folder: string,
-  entries: readonly ChoreographyEntry[]
+  entries: readonly ChoreographyEntry[],
+  language?: TextLanguage
 ): string {
+  const words = scaffoldWords(language)
   const groups = byDomain(entries)
-  const lines = [GENERATED_TS_HEAD, ...choreographyImports(folder, groups), ""]
+  const lines = [words.generatedHead, ...choreographyImports(folder, groups), ""]
   // 引数を取る作り手のうち、並びの初めのものの、引数の型
   const first = groups.flatMap((g) => g.entries).find((e) => e.takesArgument)
   if (first !== undefined) {
     lines.push(
-      "/** choreography の作り手に渡す値（作り手の引数の型） */",
+      words.frontendContextDoc,
       `export type FrontendChoreographyContext = Parameters<typeof ${first.fn}>[0]`,
       ""
     )
   }
   lines.push(
-    "/** ドメインごとの、ユースケースの choreography の表（呼ぶたびに、新しく作る） */",
+    words.choreographiesDoc,
     first === undefined
       ? "export function createFrontendChoreographies() {"
       : "export function createFrontendChoreographies(context: FrontendChoreographyContext) {",
@@ -154,17 +162,19 @@ export function frontendChoreographiesText(
 /** バックエンドの choreography の表（`createBackendChoreographies`。registration-tables.md の 3 節） */
 export function backendChoreographiesText(
   folder: string,
-  entries: readonly ChoreographyEntry[]
+  entries: readonly ChoreographyEntry[],
+  language?: TextLanguage
 ): string {
+  const words = scaffoldWords(language)
   const groups = byDomain(entries)
-  const lines = [GENERATED_TS_HEAD, ...choreographyImports(folder, groups), ""]
+  const lines = [words.generatedHead, ...choreographyImports(folder, groups), ""]
   // 型に載るのは、引数を取る作り手だけ。1 つも無いドメインは、型に出さない
   const typed = groups
     .map((g) => ({ domain: g.domain, entries: g.entries.filter((e) => e.takesArgument) }))
     .filter((g) => g.entries.length > 0)
   if (typed.length > 0) {
     lines.push(
-      "/** ユースケースごとの、choreography の作り手に渡す依存（作り手の引数の型） */",
+      words.backendDepsDoc,
       "export type BackendChoreographyDependencies = {",
       ...nestedLines(typed, "  ", (e) => `Parameters<typeof ${e.fn}>[0]`, ""),
       "}",
@@ -172,7 +182,7 @@ export function backendChoreographiesText(
     )
   }
   lines.push(
-    "/** ドメインごとの、ユースケースの choreography の表（呼ぶたびに、新しく作る） */",
+    words.choreographiesDoc,
     typed.length === 0
       ? "export function createBackendChoreographies() {"
       : "export function createBackendChoreographies(deps: BackendChoreographyDependencies) {",

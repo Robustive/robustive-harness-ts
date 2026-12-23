@@ -8,7 +8,9 @@ import {
 import { importSpecifier, type ScaffoldImports } from "./importPath.js"
 import { COURSES, compareStrings, type Course, type SceneDef, type UsecaseDef } from "./model.js"
 import { scaffoldNextScenes } from "./nextScenes.js"
+import type { TextLanguage } from "./rules.js"
 import { isEnglishName } from "./sceneName.js"
+import { scaffoldWords, SCAFFOLD_WORDS, type ScaffoldWords } from "./scaffoldWords.js"
 
 /**
  * `scaffold`（SPEC 1.2 節、8.6 節）の、雛形の文と、標準出力の文を作る。文の処理だけ（ファイルを読まない・書かない）。
@@ -26,6 +28,8 @@ export interface ScaffoldTarget {
    * 読み込みの道の材料（SPEC 8.6 節。設定の `code.imports`）。無ければ、別名（`@domain/…`）のまま出す
    */
   readonly imports?: ScaffoldImports
+  /** 注釈と置き物の文の言葉（SPEC 8.10 節。設定の `language`）。省けば、日本語 */
+  readonly language?: TextLanguage
 }
 
 /** 定義のファイルの別名（`@domain/usecases/<ドメイン>/<名前>`。相対の道のときは、ScaffoldImports の exact で引く） */
@@ -97,34 +101,46 @@ function shellLines(
   const nexts = scaffoldNextScenes(target.usecase)
   return scenes.flatMap(({ course, key }, i) => [
     `${indent}[${member(ALIAS[course], key)}]: () => {`,
-    ...nextSceneComment(nexts.get(key) ?? []).map((l) => `${indent}  ${l}`),
+    ...nextSceneComment(target, key, nexts.get(key) ?? []).map((l) => `${indent}  ${l}`),
     `${indent}  throw new Error(${JSON.stringify(notImplementedText(target.domain, target.usecase.name, course, key))})`,
     `${indent}}${i < scenes.length - 1 ? "," : ""}`
   ])
 }
 
 /** 進む先の注釈の見出し（1 つなら `次のシーン:`、2 つ以上なら、条件を書いてどれかへ進む。Java の骨組みと同じ） */
-export const nextSceneHeading = (count: number): string =>
-  count === 1 ? "// 次のシーン:" : "// 次のシーン（条件を書いて、どれかへ進む）:"
+export const nextSceneHeading = (
+  count: number,
+  words: ScaffoldWords = SCAFFOLD_WORDS.ja
+): string => (count === 1 ? words.nextOne : words.nextMany)
 
 /**
  * ガワの、印の行の前に置く、進む先の注釈（scaffold-typescript.md の 1 節）。字下げなし。進む先が無ければ、空。
- * 式は、本物の書き方と同じ（`scenario.just(scenario.<コース>.<シーン>(…))`）。注釈は、100 桁を超えても折らない
+ * 式は、本物の書き方と同じ（`scenario.just(scenario.<コース>.<シーン>(…))`）。注釈は、100 桁を超えても折らない。
+ * フロントからバックエンドへ渡す口を出すユースケースで、バックエンドでないシーンから、入口の候補へ進む先は、口へ渡す形
+ * （`frontend.handOverToBackend(scenario.<コース>.<シーン>(…), scenario)`。SPEC 8.6 節）
  */
-function nextSceneComment(nexts: readonly SceneDef[]): string[] {
+function nextSceneComment(
+  target: ScaffoldTarget,
+  key: string,
+  nexts: readonly SceneDef[]
+): string[] {
   if (nexts.length === 0) return []
+  const from = target.usecase.scenes.find((s) => s.key === key)
+  const entries = handsOverToBackend(target.usecase)
+    ? endpointCandidates(target.usecase).map((e) => e.scene)
+    : []
+  const handOver = (s: SceneDef): boolean =>
+    from !== undefined && from.subject !== "backend" && entries.includes(s)
   return [
-    nextSceneHeading(nexts.length),
-    ...nexts.map(
-      (s) =>
-        `//   return scenario.just(${member(`scenario.${s.course}`, s.key)}(${s.takesValues === true ? "{ … }" : ""}))`
-    )
+    nextSceneHeading(nexts.length, scaffoldWords(target.language)),
+    ...nexts.map((s) => {
+      const scene = `${member(`scenario.${s.course}`, s.key)}(${s.takesValues === true ? "{ … }" : ""})`
+      return handOver(s)
+        ? `//   return frontend.handOverToBackend(${scene}, scenario)`
+        : `//   return scenario.just(${scene})`
+    })
   ]
 }
-
-/** 権限で断られたときの行き先の、注釈の見出し（scaffold-typescript.md の 1 節） */
-const UNAUTHORIZED_HEADING =
-  "// 権限で断られたときの行き先（書くときは、注釈を外し、ゴールを 1 つ選び、次の 2 つを読み込む）:"
 
 /**
  * behavior の、終わりのガワのあとに置く、権限で断られたときの行き先の注釈（scaffold-typescript.md の 1 節。字下げなし）。
@@ -138,6 +154,7 @@ function unauthorizedComment(target: ScaffoldTarget): string[] {
   // 型で鍵を確かめるための、Scenario のクラス（`satisfies UnauthorizedGoals<typeof <クラス>.authorizations, …>`）
   const scenarioClass = (usecase.scenarioClasses ?? []).find((c) => (c.grants ?? []).length > 0)
   if (grants.length === 0 || scenarioClass === undefined) return []
+  const words = scaffoldWords(target.language)
   const nexts = scaffoldNextScenes(usecase)
   const order = (scene: SceneDef): number => usecase.scenes.indexOf(scene)
   const blocks: string[][] = []
@@ -164,7 +181,7 @@ function unauthorizedComment(target: ScaffoldTarget): string[] {
       const entry =
         calls.length === 1 && only !== undefined
           ? [`${head} ${only}`]
-          : [head, "//       // 行き先のゴール（どれか）:", ...calls.map((c) => `//       ${c}`)]
+          : [head, `//       ${words.unauthorizedGoals}`, ...calls.map((c) => `//       ${c}`)]
       if (i < entries.length - 1) entry[entry.length - 1] += ","
       lines.push(...entry)
     })
@@ -174,7 +191,7 @@ function unauthorizedComment(target: ScaffoldTarget): string[] {
   if (blocks.length === 0) return []
   const scenes = `${stemOf(usecase)}Scenes`
   return [
-    UNAUTHORIZED_HEADING,
+    words.unauthorizedHeading,
     `//   import type { ${scenarioClass.name} } from ${from(target, "behavior", definitionAlias(target))}`,
     `//   import type { UnauthorizedGoals } from ${from(target, "behavior", "@shared/scenarioDelegate")}`,
     "// unauthorized: {",
@@ -206,6 +223,13 @@ export function endpointCandidates(
   })
 }
 
+/**
+ * フロントからバックエンドへ渡す口を、雛形に出すか（SPEC 8.6 節）: 入口の候補があり、フロントが関わるユースケース
+ * （フロントが関わらないユースケースには、口へ渡すシーンが無い）
+ */
+export const handsOverToBackend = (usecase: UsecaseDef): boolean =>
+  endpointCandidates(usecase).length > 0 && !isFrontendLess(usecase)
+
 /** 入口の候補のあるコース（定義の順） */
 const entryCourses = (candidates: ReturnType<typeof endpointCandidates>) =>
   (["basics", "alternatives"] as const).filter((c) => candidates.some((e) => e.course === c))
@@ -227,7 +251,7 @@ function endpointsTypeLines(
     return `Pick<${stem}Scenes[${JSON.stringify(course)}], ${names}>`
   })
   return [
-    "/** 入口（バックエンドが外から受けるシーンと、来る値の形） */",
+    scaffoldWords(target.language).endpointsDoc,
     `export type ${stem}Endpoints = Endpoints<`,
     `  ${stem}Scenes,`,
     `  ${picks.join(" & ")}`,
@@ -244,6 +268,7 @@ function endpointShellLines(
   candidates: ReturnType<typeof endpointCandidates>
 ): string[] {
   const courses = entryCourses(candidates)
+  const words = scaffoldWords(target.language)
   const lines = ["    endpoints: {"]
   courses.forEach((course, c) => {
     lines.push(`      ${course}: {`)
@@ -251,8 +276,8 @@ function endpointShellLines(
     entries.forEach(({ scene }, i) => {
       lines.push(
         `        [${member(ENTRY_ALIAS[course], scene.key)}]: async (_raw) => {`,
-        `          // 入口は、来た値の形のチェックだけ（形が悪ければ throw new InvalidEntryValues("<項目>")）`,
-        `          ${nextSceneHeading(1)}`,
+        `          ${words.entryCheck}`,
+        `          ${nextSceneHeading(1, words)}`,
         `          //   return scenario.just(${member(`scenario.${course}`, scene.key)}(${scene.takesValues === true ? "{ … }" : ""}))`,
         `          throw new Error(${JSON.stringify(`${NOT_IMPLEMENTED}: ${target.domain}.${target.usecase.name}.${ENDPOINTS_SEGMENT}.${course}.${scene.key}`)})`,
         `        }${i < entries.length - 1 ? "," : ""}`
@@ -279,6 +304,7 @@ export function behaviorText(target: ScaffoldTarget): string {
   // 入口の候補が無ければ、入口の型もガワも出さない（今までの形。SPEC 8.6 節）
   const candidates = endpointCandidates(target.usecase)
   const entries = candidates.length > 0
+  const handOver = handsOverToBackend(target.usecase)
   const entryKeys = entryCourses(candidates)
     .map((c) => `${c}: ${ENTRY_ALIAS[c]}`)
     .join(", ")
@@ -294,6 +320,11 @@ export function behaviorText(target: ScaffoldTarget): string {
           `import type { Endpoints, WithEndpoints } from ${from(target, "behavior", "@shared/endpoints")}`
         ]
       : []),
+    ...(handOver
+      ? [
+          `import type { HandOverToBackend } from ${from(target, "behavior", "@shared/handOverToBackend")}`
+        ]
+      : []),
     `import type { Behavior, Scenario } from ${from(target, "behavior", "@shared/scenarioDelegate")}`,
     ``,
     ...(entries
@@ -305,7 +336,9 @@ export function behaviorText(target: ScaffoldTarget): string {
         ]
       : []),
     `export type ${deps} = {`,
-    `  frontend: Record<never, never>`,
+    handOver
+      ? `  frontend: { handOverToBackend: HandOverToBackend<${scenes}, ${stem}Endpoints> }`
+      : `  frontend: Record<never, never>`,
     `  backend: Record<never, never>`,
     `}`,
     ``,
@@ -424,6 +457,8 @@ export function frontendChoreographyText(target: ScaffoldTarget): string {
   const scenes = `${stem}Scenes`
   const courses = coursesWithScenes(target.usecase, ["goals"])
   const k: ScaffoldKind = "frontendChoreography"
+  // 入口の候補があれば、口を作って behavior に渡す（SPEC 8.6 節。init の土台の createHandOverToBackend）
+  const handOver = handsOverToBackend(target.usecase)
   const lines = [
     // goals のシーンが 1 つも無ければ、鍵を取り出さないので、R を読み込まない
     ...(courses.length > 0 ? [`import { R } from ${from(target, k, "@domain/usecases")}`] : []),
@@ -431,11 +466,16 @@ export function frontendChoreographyText(target: ScaffoldTarget): string {
     `import type { ResponseDirective } from ${from(target, k, "@domain/usecases/directive")}`,
     `import type { FrontendChoreographyContext } from ${from(target, k, "@frontend-shared/choreographies/context")}`,
     ...behaviorImport(target, k),
+    ...(handOver
+      ? [
+          `import { createHandOverToBackend } from ${from(target, k, "@frontend-shared/handOverToBackend")}`
+        ]
+      : []),
     `import { notImplemented } from ${from(target, k, "@shared/handOverToBackend")}`,
     `import type { Choreography, Mutation } from ${from(target, k, "@shared/scenarioDelegate")}`,
     ``,
     `export function ${frontendChoreographyName(target.usecase)}(`,
-    `  _context: FrontendChoreographyContext`,
+    `  ${handOver ? "context" : "_context"}: FrontendChoreographyContext`,
     `): () => ${choreographyType(target)} {`
   ]
   const head = `  const mutation = (): Mutation<${scenes}> => ({`
@@ -450,7 +490,9 @@ export function frontendChoreographyText(target: ScaffoldTarget): string {
     ``,
     `  return () => ({`,
     `    behavior: create${stem}Behavior({`,
-    `      frontend: {},`,
+    handOver
+      ? `      frontend: { handOverToBackend: createHandOverToBackend(context.backend) },`
+      : `      frontend: {},`,
     `      backend: notImplemented<${stem}Dependencies["backend"]>()`,
     `    }),`,
     `    mutation`,
@@ -465,14 +507,16 @@ const isEnglishScenario = (usecase: UsecaseDef): boolean =>
   usecase.scenes.every((s) => isEnglishName(s.key))
 
 /** 試験の雛形（scaffold-typescript.md の 4 節） */
-function testText(target: ScaffoldTarget, title: { ja: string; en: string }): string {
-  const english = isEnglishScenario(target.usecase)
+function testText(target: ScaffoldTarget, title: (words: ScaffoldWords) => string): string {
+  // 文の言葉は、設定の language が en なら英語。ja（既定）なら、今までどおり、シーンの名前の形で決める
+  const english = target.language === "en" || isEnglishScenario(target.usecase)
+  const words = SCAFFOLD_WORDS[english ? "en" : "ja"]
   const name = `${target.domain}.${target.usecase.name}`
-  const todos = [english ? "basics" : "基本コース", ...keysOf(target.usecase, "alternatives")]
+  const todos = [words.basicsTodo, ...keysOf(target.usecase, "alternatives")]
   return text([
     `import { describe, it } from "vitest"`,
     ``,
-    `describe(${JSON.stringify(`${english ? title.en : title.ja}: ${name}`)}, () => {`,
+    `describe(${JSON.stringify(`${title(words)}: ${name}`)}, () => {`,
     ...todos.map((t) => `  it.todo(${JSON.stringify(t)})`),
     `})`
   ])
@@ -480,11 +524,11 @@ function testText(target: ScaffoldTarget, title: { ja: string; en: string }): st
 
 /** バックエンドの試験の雛形 */
 export const backendTestText = (target: ScaffoldTarget): string =>
-  testText(target, { ja: "Usecase API", en: "Usecase API" })
+  testText(target, () => "Usecase API")
 
 /** フロントの試験の雛形 */
 export const frontendTestText = (target: ScaffoldTarget): string =>
-  testText(target, { ja: "フロントのサービス", en: "Frontend service" })
+  testText(target, (words) => words.frontendTestTitle)
 
 /**
  * 雛形のファイルの種類（SPEC 8.6 節の表の順。終わりに、振る舞いの試験の骨組み。SPEC 8.9 節）。
@@ -859,7 +903,7 @@ function usecaseLines(r: ScaffoldUsecaseResult, style: ScaffoldStyle): string[] 
     // 試験の無い道筋は、足す所（Basics、Alternatives の順）ごとに、見出しと、describe ごとの it（behavior-spec.md の 4 節）
     // 基本コースのゴールが置き物のままなら、it を足さず、置き物を書き換えると言う（behavior-spec.md の 4 節）
     for (const p of (f.missingPaths ?? []).filter((m) => m.placeholder === true)) {
-      const { head, goal } = placeholderLines(p)
+      const { head, goal } = placeholderLines(p, r.target.language)
       lines.push(
         `${SUB_INDENT}${scaffoldLabel("missing", style)}: ${head}`,
         `${SUB_INDENT}  ${goal}`
@@ -873,7 +917,11 @@ function usecaseLines(r: ScaffoldUsecaseResult, style: ScaffoldStyle): string[] 
       lines.push(
         `${SUB_INDENT}${scaffoldLabel("missing", style)}: untested paths (add to ${missingPathPlace(group)}):`
       )
-      lines.push(...missingPathLines(r.target.usecase, paths).map((l) => `${SUB_INDENT}  ${l}`))
+      lines.push(
+        ...missingPathLines(r.target.usecase, paths, r.target.language).map(
+          (l) => `${SUB_INDENT}  ${l}`
+        )
+      )
     }
   }
   // 登録は、道具が作る（`# Registry` の節。SPEC 8.8 節）。前の「登録が要る」の行は、やめた

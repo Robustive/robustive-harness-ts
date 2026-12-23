@@ -105,7 +105,7 @@ robustive init [--lang ja|en] [--backend typescript|java] [--base-package <Java 
 | Java のパッケージの根 | `Java base package? (e.g. com.example.app)` | 無い（端末でなく、引数も無ければ 2） | TypeScript のとき。`--base-package` がある。設定のファイルがもうある |
 | 見本のユースケース | `Add an example use case? [y/N]` | 置かない | `--example`／`--no-example` がある |
 
-選んだ言語（設定の `language`）は、アクターの図の名前、見本のユースケースのシーンの名前、土台の注釈、`CLAUDE.md` の節、スキル、定義の規約に及びます。実装の規約（`robustive-typescript.md`、`robustive-java.md`）は、英語を選んでも、今は日本語のまま写します（そう言います）。
+選んだ言語（設定の `language`）は、アクターの図の名前、見本のユースケースのシーンの名前、土台の注釈、`CLAUDE.md` の節、スキル、定義の規約、`scaffold` の作るものの注釈と置き物に及びます。実装の規約（`robustive-typescript.md`、`robustive-java.md`）は、英語を選んでも、今は日本語のまま写します（そう言います）。
 
 置くもの（既定の置き場。無いものだけ作ります）:
 
@@ -351,7 +351,7 @@ export default defineConfig({
 
 | 欄 | 中身 | 当たる引数 |
 | --- | --- | --- |
-| `language` | `"ja"`（既定）か `"en"`。`init` が書く。`init` が書くアクターの名前、見本、土台の注釈、`CLAUDE.md` の robustive の節、定義の規約の写し、スキルの言語 | （引数は無い） |
+| `language` | `"ja"`（既定）か `"en"`。`init` が書く。`init` が書くアクターの名前、見本、土台の注釈、`CLAUDE.md` の robustive の節、定義の規約の写し、スキル、`scaffold` の作るもの（雛形、振る舞いの試験、登録の表、Java の層）の注釈と置き物の言語。印 `NotImplementedYet: …`、シーンの名前、型の名前は、変わらない | （引数は無い） |
 | `usecases` | 定義のある所（必須）。フォルダか、ファイルの並び | Scenes のファイル |
 | `out` | 図を出すフォルダ（必須） | `--out`（ドメインがあれば `--root`） |
 | `source` | behavior、choreography、画面のコードのフォルダかファイル（文字の並び） | `--source` |
@@ -469,7 +469,7 @@ robustive scaffold [<Scenes のファイル…>] [--config <設定のファイ�
 
 | ファイル | 置き場（設定の `code` の欄と、既定） | 中身 |
 | --- | --- | --- |
-| behavior | `behaviors`（`src/implementation/shared/behaviors`）`/<d>/<u>.behavior.ts` | basics と alternatives のシーンごとの、ガワ。依存の型（空） |
+| behavior | `behaviors`（`src/implementation/shared/behaviors`）`/<d>/<u>.behavior.ts` | basics と alternatives のシーンごとの、ガワ。依存の型（空か、入口があれば、バックエンドへ渡す口） |
 | バックエンドの choreography | `backendChoreographies`（`src/implementation/backend/choreographies`）`/<d>/<u>.choreography.ts` | behavior を作るだけの、決まった形 |
 | フロントの choreography | `frontendChoreographies`（`src/implementation/frontend-shared/choreographies`）`/<d>/<u>.choreography.ts` | behavior と、goals ごとの `mutation` のガワ |
 | 振る舞いの試験 | `tests.behavior`（`src/implementation/test/behavior`）`/<d>/<u>.behavior.spec.ts` | 基本コースの、シナリオの試験（下の[振る舞いの試験](#振る舞いの試験)） |
@@ -545,11 +545,26 @@ code: {
         }
       },
   ```
+- **入口があれば、フロントからバックエンドへ渡す口も、雛形に出します**（`init` の土台と、見本の `notes.addNote` の形）。behavior の依存の型を `frontend: { handOverToBackend: HandOverToBackend<<Usecase>Scenes, <Usecase>Endpoints> }` にし、フロントの choreography で、口を作って渡し（`frontend: { handOverToBackend: createHandOverToBackend(context.backend) }`）、バックエンドでないシーンから入口のシーンへ進む、次のシーンの注釈を、口へ渡す形で書きます。見本の behavior とフロントの choreography は、この雛形を埋めたものです。フロントが関わらないユースケースには、口を出しません。
+
+  ```ts
+  export type BorrowBookDependencies = {
+    frontend: { handOverToBackend: HandOverToBackend<BorrowBookScenes, BorrowBookEndpoints> }
+    backend: Record<never, never>
+  }
+  …
+      [B.ユーザは本を借りる]: () => {
+        // 次のシーン:
+        //   return frontend.handOverToBackend(scenario.basics.バックエンドは貸し出しを記録する(), scenario)
+        throw new Error("NotImplementedYet: lending.borrowBook.basics.ユーザは本を借りる")
+      },
+  ```
 - 読むだけの入口（GET）と、画面の呼び出し（`trigger(…)`）は、作りません。
 - **登録の表は、道具が作ります**（下の[登録の表](#登録の表)）。ユースケースの表と、choreography の表は、毎回作り直します。権限の表（`USECASE_AUTHORIZATION`）には、触りません（Robustive-ts 1.5.0 から、だれが始められるかは、Scenario のクラスに書きます。[だれが始められるか](#だれが始められるかstatic-authorizations)）。
 - **フロントが関わらないユースケース**（主語が `バックエンド` と、`ユーザ` のほかのアクター（`サービス` など。設定の `subjects` で足したものも）のシーンだけのもの）は、フロントの choreography を、behavior を返すだけの形で作り（`mutation` と `keys` の取り出しが無い）、フロントの試験の骨組みは作りません。もうあるフロントの choreography は、「もうある」と言うだけです。`システムは…` のシーンがあれば、見分けられないので、ふつうの形です。
 - **もうあるファイルは、書き換えません。** behavior がもうあれば、鍵（`[B.X]`、`[A.X]`）の無いシーンのガワを、フロントの choreography がもうあれば、鍵（`[G.X]`）の無い goals の `mutation` のガワを、標準出力に言います。鍵が読めない書き方のファイルは、言えないことを 1 行で言います。
-- バックエンドが Java のときの、フロントの試験の骨組みの `describe` と `it.todo` の文は、シナリオの全部のシーンの名前が英語なら、英語です。
+- **注釈と置き物は、設定の `language` の言葉です。** `"en"` なら、雛形、振る舞いの試験、登録の表、Java の層の注釈を、英語で書きます（`// Next scene:`、`// Next scenes (write the conditions, and go on to one of them):`、`todo("values of the first scene")` など）。既定の `"ja"` は、ここに載せた日本語です。印 `NotImplementedYet: …`、シーンの名前、型の名前は、変わりません。途中で言葉を変えると、`check` は、登録の表（バックエンドが Java なら、Java の生成物も）が古いと言い、`scaffold` が作り直します。もうある雛形は、書き換えません。
+- バックエンドが Java のときの、フロントの試験の骨組みの `describe` と `it.todo` の文は、`language` が `"en"` か、シナリオの全部のシーンの名前が英語なら、英語です。
 - 雛形は、決まった 1 つの形で出します（同じ定義からは、1 バイトも違いません）。プロダクトの整形の決まりは真似ないので、作ったあとに、プロダクトの整形の命令（Prettier など）を流してもかまいません（任意です。生成のフォルダの中の Java と、中立の形は、整形しません）。
 
 ```text
@@ -590,7 +605,7 @@ account
 
 #### 振る舞いの試験
 
-バックエンドが TypeScript なら、`scaffold` は、ドメインのある全部のユースケースに、`<u>.behavior.spec.ts` を作ります（無いときだけ）。ユースケースを、基本コースの初めのシーンから、フロントとバックエンドをつないで 1 本で流し、通ったシーンの並び（`result.path`）を確かめる試験です。ユースケースとシーンの名前は、文字でじかに書かず、Robustive-ts の `keys` で書きます（名前を変えれば、型の検査で分かります）。作った直後は、赤です: 置き物 `todo(…)`（アクター、初めのシーンの値、定義から基本コースのゴールが決まらないときのゴール）が投げ、behavior のガワも投げます。アクターの置き物は、基本コースの初めのシーンを始められる人（`static authorizations` の鍵のうち、そのシーンが並びにあるもの。定義の順で初めの 1 人）の名前つきです（`todo("アクター（member）")`。下の例は、`member` が初めのシーンを始められる定義のとき）。名前は、鍵そのまま（`subjects.actors` の名前でなく）。始められる人がいなければ（読める `authorizations` が無い、どの並びにも無い）、`todo("アクター")` のままです。値を埋め、実装すると、通ります。機能の試験（権限、上限、応答の形）は、別のファイルに書きます。
+バックエンドが TypeScript なら、`scaffold` は、ドメインのある全部のユースケースに、`<u>.behavior.spec.ts` を作ります（無いときだけ）。ユースケースを、基本コースの初めのシーンから、フロントとバックエンドをつないで 1 本で流し、通ったシーンの並び（`result.path`）を確かめる試験です。ユースケースとシーンの名前は、文字でじかに書かず、Robustive-ts の `keys` で書きます（名前を変えれば、型の検査で分かります）。作った直後は、赤です: 置き物 `todo(…)`（アクター、初めのシーンの値、定義から基本コースのゴールが決まらないときのゴール）が投げ、behavior のガワも投げます。アクターの置き物は、基本コースの初めのシーンを始められる人（`static authorizations` の鍵のうち、そのシーンが並びにあるもの。定義の順で初めの 1 人）の名前つきです（`todo("アクター（member）")`。下の例は、`member` が初めのシーンを始められる定義のとき）。名前は、鍵そのまま（`subjects.actors` の名前でなく）。始められる人がいなければ（読める `authorizations` が無い、どの並びにも無い）、`todo("アクター")` のままです。権限で断られる道筋は、断られる人を言います: 初めのシーンで断られるなら `todo("アクター（nobody）")`、あとのシーンで、初めのシーンを始められる人が断られるなら `todo("アクター（authenticatedUser。<シーン> では nobody として断られる）")`。断られる道筋は、定義だけから見分けます: 道筋の終わりのゴールが、`static authorizations` の並びにあるシーン（だれかを断るものが 2 つ以上）の全部から進めるゴールのとき（知っている種別は、設定の `subjects.actors` と、`static authorizations` の鍵）。道筋の数は、変わりません。値を埋め、実装すると、通ります。機能の試験（権限、上限、応答の形）は、別のファイルに書きます。
 
 ```ts
 import { describe, expect, it } from "vitest"
@@ -759,7 +774,7 @@ export function todo(what: string): never {
 
 #### 登録の表
 
-雛形のあとに、`scaffold` は、登録の表を作ります（人が、行を写しません）。載せるのは、ドメインのある**全部の**ユースケースです（Scenes のファイルを渡しても）。並びは、ドメインも、ユースケースも、名前の順です。置き場と名前は、決まりです（設定の欄はありません）。定義が 1 つも無いときも、`scaffold` は、空の表を作って 0 で終わります（見本のユースケースを全部消したプロダクトが、コンパイルできるように。`visualize` と `update` は、今までどおり 2。`check` は、止めずに `[INFO]: no use case definitions yet (<usecases>)` と言い、空の表と比べる）。バックエンドが Java で、ユースケースが 0 のときは、指示の型を、指示の型のファイル（`code.definitions.directive`）が書き出す型から読みます。書き出す型が 1 つなら、空の `R` と、空の `BehaviorDelegates` も作り、1 つでなければ作らずに `[INFO]` で言います。`code.frontendChoreographies` と `code.backendChoreographies` の親が同じだと（バックエンドが TypeScript のとき）、2 つの表が同じファイルになるので、`scaffold` と `check` は、何も書かずに 2 です。
+雛形のあとに、`scaffold` は、登録の表を作ります（人が、行を写しません）。載せるのは、ドメインのある**全部の**ユースケースです（Scenes のファイルを渡しても）。並びは、ドメインも、ユースケースも、名前の順です。置き場と名前は、決まりです（設定の欄はありません）。定義が 1 つも無いときも、`scaffold` は、`[INFO]: no use case definitions yet (<usecases>)` と言い、空の表を作って 0 で終わります（見本のユースケースを全部消したプロダクトが、コンパイルできるように。`visualize` と `update` も、同じ 1 行を言い、図を作らずに 0。`check` は、止めずに同じ 1 行を言い、空の表と比べる）。バックエンドが Java で、ユースケースが 0 のときは、指示の型を、指示の型のファイル（`code.definitions.directive`）が書き出す型から読みます。書き出す型が 1 つなら、空の `R` と、空の `BehaviorDelegates` も作り、1 つでなければ作らずに `[INFO]` で言います。`code.frontendChoreographies` と `code.backendChoreographies` の親が同じだと（バックエンドが TypeScript のとき）、2 つの表が同じファイルになるので、`scaffold` と `check` は、何も書かずに 2 です。
 
 | 表 | ファイル | 扱い |
 | --- | --- | --- |
@@ -1322,11 +1337,11 @@ scenes with no incoming edge (1):
 
 ## 困ったとき
 
-### `init --no-example` の直後、`visualize` が 2 で止まる
+### `init --no-example` の直後、`visualize` が何も作らない
 
-定義が 1 つも無い間、`visualize` と `update` は `[ERROR]: usecases (src/domain/usecases) has no files with definitions` と言って 2 で終わります（`check` は止めずに `[INFO]: no use case definitions yet (src/domain/usecases)` と言い、0 です）。
+定義が 1 つも無い間、`visualize`、`update`、`check`、`scaffold` は、`[INFO]: no use case definitions yet (src/domain/usecases)` と言って 0 で終わります（`visualize` と `update` は、図を作りません）。`usecases` に無い Scenes のファイルを渡せば、今までどおり、引数の誤り（2）です。
 
-- **直し方**: 定義を 1 つ書いてから流します（`visualize <定義のファイル>`）。
+- **すること**: 定義を 1 つ書いてから、`scaffold` と `visualize` を流します。
 
 ### `the screen list "Views" is not found in --source` と、毎回言われる
 
@@ -1348,19 +1363,19 @@ scenes with no incoming edge (1):
 
 ### behavior の依存を足すと、フロントの choreography と `dependencies.ts` で型の検査が止まる
 
-雛形のフロントの choreography は `frontend: {}` を渡し、バックエンドの依存は `dependencies.ts` の `backendDependencies` から渡ります。behavior の `<Usecase>Dependencies` に項目を足すと、渡す所で止まります（書き忘れを止めるため）。
+雛形のフロントの choreography は `frontend: {}`（入口のあるユースケースなら、バックエンドへ渡す口 `frontend: { handOverToBackend: createHandOverToBackend(context.backend) }`）を渡し、バックエンドの依存は `dependencies.ts` の `backendDependencies` から渡ります。behavior の `<Usecase>Dependencies` に項目を足すと、渡す所で止まります（書き忘れを止めるため）。
 
-- **直し方**: 画面のシーンが入口のシーンをバックエンドへ渡す（`frontend.handOverToBackend(…)`）なら、フロントの choreography で `frontend: { handOverToBackend: createHandOverToBackend(context.backend) }` を渡します（読み込みは `../../handOverToBackend`。見本の `notes.addNote` と同じ）。バックエンドの依存は、`backendDependencies` に `<ドメイン>: { <ユースケース>: { … } }` を足します。
+- **直し方**: フロントの項目は、フロントの choreography で渡します（`handOverToBackend` があれば、その隣に）。バックエンドの依存は、`backendDependencies` に `<ドメイン>: { <ユースケース>: { … } }` を足します。
 
 ### 振る舞いの試験で、道筋ごとに、アクターやバックエンドの状態を変えたい
 
-試験の骨組みのアクターの置き物は、どの道筋も、初めのシーンを始められる人（`todo("アクター（authenticatedUser）")`）です。`dependencies.ts` の依存は、同じファイルの試験の間で共有されます。
+試験の骨組みのアクターの置き物は、その道筋を流せる人です: 初めのシーンを始められる人（`todo("アクター（authenticatedUser）")`）か、権限で断られる道筋では、断られる人（`todo("アクター（nobody）")`。あとのシーンでだけ断られる道筋は `todo("アクター（authenticatedUser。<シーン> では nobody として断られる）")`）。`dependencies.ts` の依存は、同じファイルの試験の間で共有されます。
 
 - **直し方**: 試験の支えの 3 つめの引数（`ScenarioOptions`）を使います。サインインしていない人が断られる道筋は、アクターを `new Nobody()` に、バックエンドでだけ断られる道筋は `{ backendActor: new Nobody() }`、違う状態が要る道筋は `{ backend: createBackendChoreographies({ <ドメイン>: { <ユースケース>: { … } } }) }`（`backend/choreographies.generated.ts`）にします。
 
-### 言語を `en` にしても、雛形の注釈と試験の置き物が日本語
+### 言語（`language`）を途中で変えると、前の雛形の注釈が日本語のまま
 
-`scaffold` の作る雛形の注釈（`// 次のシーン:` など）と、振る舞いの試験の置き物（`todo("初めのシーンの値")`）は、今は日本語です。どれも、書き換えるときに消える所なので、そのまま進めてかまいません。
+`scaffold` は、設定の `language` の言葉で注釈を書きますが、もうある雛形は書き換えないので、変える前に作った雛形の注釈は、そのままです（登録の表と、Java の生成物は、作り直します。`scaffold` を流すまで、`check` は古いと言います）。注釈は、書き埋めるときに消える所なので、そのまま進めてかまいません。
 
 ### Java の入口で、来た値の形が悪いとき、実行が例外で止まる
 

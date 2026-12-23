@@ -258,6 +258,13 @@ describe("init の土台（本物の Robustive-ts に当てる）", { timeout: 1
       expect(s.out).not.toContain("Endpoint Not Defined")
       expectTypeChecks(d)
       expect(cli(d, ["check"]).code).toBe(0)
+      // 英語なら、Java の生成物と骨組みにも、日本語の文字が無い（SPEC 8.10 節。入口の値の読み手の型の名前
+      // `入口の値_<シーン>` は、型の名前なので、言葉で変えない）
+      if (lang === "en") {
+        for (const [path, text] of snapshot(join(d, "java"))) {
+          expect(text.replaceAll("入口の値_", ""), path).not.toMatch(JAPANESE)
+        }
+      }
     })
 
     it(`${lang}: 見本を置かずに、定義を 1 つ手で置き、scaffold の雛形のままで、型の検査が通る`, () => {
@@ -284,6 +291,44 @@ describe("init の土台（本物の Robustive-ts に当てる）", { timeout: 1
         "utf8"
       )
       expect(behavior).toContain("export type AddNoteEndpoints = Endpoints<")
+      // 見本（init --example）は、この雛形を埋めたもの: 読み込む先の並び、入口と依存の型、behavior に渡す口が、同じ
+      const example = new Map(
+        exampleFiles(options, EXAMPLE_PATHS).map((f) => [f.path, f.text] as const)
+      )
+      const front = readFileSync(join(d, EXAMPLE_PATHS.frontendChoreography), "utf8")
+      for (const [path, text] of [
+        [EXAMPLE_PATHS.behavior, behavior],
+        [EXAMPLE_PATHS.frontendChoreography, front]
+      ] as const) {
+        expect(importsOf(text), path).toEqual(importsOf(example.get(path) ?? ""))
+      }
+      for (const block of [
+        /export type AddNoteEndpoints = [\s\S]*?\n>\n/,
+        /export type AddNoteDependencies = \{[\s\S]*?\n\}\n/
+      ]) {
+        expect(behavior.match(block)?.[0]).toBe(
+          example.get(EXAMPLE_PATHS.behavior)?.match(block)?.[0]
+        )
+      }
+      const handOver = / {2}return \(\) => \(\{\n {4}behavior: [\s\S]*?\n {2}\}\)\n/
+      expect(front.match(handOver)?.[0]).toContain("createHandOverToBackend(context.backend)")
+      expect(front.match(handOver)?.[0]).toBe(
+        example.get(EXAMPLE_PATHS.frontendChoreography)?.match(handOver)?.[0]
+      )
+      // 英語なら、scaffold が作ったものの全部に、日本語の文字が無い（SPEC 8.10 節。シーンの名前も英語の定義）
+      if (lang === "en") {
+        const made = [
+          ...Object.values(EXAMPLE_PATHS).filter((p) => p !== EXAMPLE_PATHS.behaviorSpec),
+          EXAMPLE_PATHS.behaviorSpec,
+          "src/domain/usecases/requirements.generated.ts",
+          "src/implementation/frontend-shared/choreographies.generated.ts",
+          "src/implementation/backend/choreographies.generated.ts"
+        ]
+        for (const path of made) {
+          expect(readFileSync(join(d, path), "utf8"), path).not.toMatch(JAPANESE)
+        }
+        expect(s.out).not.toMatch(JAPANESE)
+      }
       expectTypeChecks(d)
       // 雛形のままの check は 0（まだ書いていない印を数える。入口の印も）
       const c = cli(d, ["check"])
@@ -301,6 +346,13 @@ describe("init の土台（本物の Robustive-ts に当てる）", { timeout: 1
     expect(snapshot(d)).toEqual(before)
   })
 })
+
+/** 日本語の文字（ひらがな、カタカナ、漢字） */
+const JAPANESE = /[぀-ヿ一-鿿]/
+
+/** 読み込む先の並び（行の頭の `import …` と `} from "…"` の道。注釈の中の読み込みは、数えない） */
+const importsOf = (text: string): string[] =>
+  [...text.matchAll(/^(?:import |\} ).* from ("[^"]+")$/gm)].map((m) => m[1] ?? "")
 
 /** 見本の置き場（既定の設定のとき） */
 const EXAMPLE_PATHS: InitExamplePaths = {

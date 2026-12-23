@@ -455,11 +455,14 @@ export default defineConfig({
     expect(runIn(d, ["check"]).stderr).toContain(`${SKILL_DIR}/SKILL.md: no skill copy`)
     write(join(d, ".claude/rules", RULES_FILE), "x")
     expect(runIn(d, ["check"]).code).toBe(1)
-    // visualize と update は、今までどおり 2
+    // visualize と update も、check と同じ 1 行を言って 0（config-file.md の 2 節）
     for (const command of ["visualize", "update"]) {
       const v = runIn(d, [command])
-      expect(v.code, command).toBe(2)
-      expect(v.stderr).toContain("has no files with definitions")
+      expect(v.code, command).toBe(0)
+      expect(v.stderr, command).toBe("")
+      expect(v.stdout, command).toBe(
+        `[INFO]: no use case definitions yet (${shown(d, "src/domain/usecases")})\n`
+      )
     }
   })
 

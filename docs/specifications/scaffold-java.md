@@ -1,6 +1,6 @@
 # `scaffold`（バックエンドが Java の雛形）の細かい所
 
-最終更新: 2026-12-23（SPEC から、細かい所を受け取った）
+最終更新: 2026-12-24（生成物と骨組みの注釈と例外の文を、設定の language の言葉で出すことを書いた）
 
 正は [`docs/SPEC.md`](../SPEC.md) の 8.7 節（と 1.2 節、8.4 節）。ここは、流れ、読むもの、中立の形の書式、止まる条件、Java に作るもの、言う文。根拠は [decisions/031](../decisions/031-scaffold-java.md) と [decisions/033](../decisions/033-java-runtime-shape.md)。見本は [examples/app-java](../../examples/app-java/)（設定、中立の形、作った Java をコミットしてある。試験が、作り直した結果と 1 バイトずつ比べる）。
 
@@ -337,6 +337,9 @@ code: {
 | 試験の骨組み（`<Usecase>BehaviorTest`） | `implementationTest/<base>/implementation/behaviors/<ドメイン>/` | 同上 |
 
 - 道具が持つ層は、頭に `// 生成物。手で直さない（robustive scaffold で作り直す）。定義: <定義のファイル>` を書く。整形の検査（Spotless など）の対象から外す前提で、道具が決まった形で出す。骨組みは、google-java-format の形に寄せて出す（行の幅 100。UTF-16 の単位で数える）。
+- **注釈の言葉**（ユーザーの決定。2026-12-24。SPEC 8.10 節）: 道具が持つ層と骨組みの注釈（頭の 1 行、javadoc、骨組みの注釈）、生成物が投げる例外の文（`このプロダクトのアクターでない: `、`goals は流さない: `）、試験の骨組みのメソッドの名前は、設定の `language` の言葉で出す。既定（`ja`）は、この文書の例のまま。`en` なら、頭の 1 行は `// Generated. Do not edit by hand (robustive scaffold makes it again). Definitions: <定義のファイル>`、試験の骨組みのメソッドは `void notImplementedYet()`（例外の文は `not an actor of this product: `、`goals do not run: `）。文は `src/core/contract/javaWords.ts` に、言葉ごとの表で持つ（2 つの言葉の鍵の組が同じことを、型で保つ）。説明の 1 行目から取る題（`<題>（<d>.<u>）`）は、`en` なら `<題> (<d>.<u>)`（題は、`usecase: ` のあとの、` (` か `. ` の前まで）。
+  - **言葉で変えないもの**: 印の文字（`NotImplementedYet("<ドメイン>.<ユースケース>.…")`。`check` が数える）、シーンの名前、型とメソッドの名前（入口の値の読み手 `入口の値_<シーン>` も。手で書く振る舞いが、この名前で読み込むので、言葉で変えると、言葉を途中で変えたプロダクトの、もうある骨組みが、コンパイルできなくなる）、中立の形（注釈を持たない）。
+  - 言葉を途中で変えると、道具が持つ層は、`check` が古いと言い（作り直したものと比べるので。正しい動き）、`scaffold` で作り直る。骨組みは、書き換えない。
 - 生成のフォルダの中の、道具が作らないファイルは、`scaffold` が消す（前の形の `<Usecase>.java`、`<Usecase>Courses.java`、`<Usecase>BehaviorBase.java`、`FrontendOnlyDelegate.java`、`UsecaseAuthorization.java` も、これで消える）。生成のフォルダの外は、消さない。
 - **作るのは、言語をまたぐユースケースの分だけ**。フロントの中だけのユースケースは、`UsecaseCatalog` に載るだけ（`R` にも、`FACTORIES` にも、載せない）。`FrontendOnlyDelegate` は、作らない。フロントの中だけのユースケースが叩かれたら、定義に無い名前と同じ（`R.FACTORIES` が、見つけない）。
 
