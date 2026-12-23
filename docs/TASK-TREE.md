@@ -1,6 +1,6 @@
 # TASK-TREE
 
-最終更新: 2026-12-23（T-5.3: 公開された robustive-java 0.1.0 の jar で、見本の Java が通ることを確かめた）
+最終更新: 2026-12-23（T-10: `init` を始めた。決定を SPEC 8.10 節に書いた）
 
 状態: `[ ]` 未着手、`[~]` 進行中、`[x]` 完了、`[?]` ユーザーの確かめ待ち。節の番号は、`docs/SPEC.md` の節。作業の仕方の学びは `docs/LESSONS.md`、直ったが説明できていないことは `docs/UNRESOLVED.md` に書く（ここには溜めない）。
 
@@ -362,6 +362,14 @@
 - [x] T-8.6 通しの確かめ（要求 → Scenes → 雛形 → 図 → 実装 → `check`）
   - [x] TypeScript／TypeScript（2026-12-15。prototype-boilerplate の写しで。写しは作業用のフォルダ。元のリポジトリは触っていない）: 仮のユースケースの Scenes を書く → 登録の 5 か所に足す → `scaffold`（5 つのファイル）→ 整形 → 型の検査と lint が通る → `check` が印を 5 つ言い、`--strict` は 1 → return と入口を書き入れる → 型の検査と lint が通る → `visualize` で図（基本コース、代替コース、2 つの goals の線が出る。画面が無いので、操作は「呼び出し箇所なし」の赤）→ `check` は 0 で、残りの印（フロントの `mutation` の 2 つ）を言う。
   - [x] TypeScript／Java（2026-12-16）: 見本（`examples/app-java/`）で、定義 → `scaffold`（中立の形と Java）→ Java に return を書き入れる → 図（TypeScript の線と Java の線の足し合わせ）→ `check`（0。印 6 つを言う）→ Java のコンパイル（JDK 25。robustive-java のソースと合わせて、誤り 0）→ 試験（JUnit。6 件が通る。入口から流す形と、シーンから流す形）。骨組みのまま（書き入れる前）のコンパイルも通る。
+
+## T-10 `init`（robustive 駆動開発を始める命令。SPEC の 8.10 節。ユーザーの案と決定、2026-12-23）
+
+- [x] T-10.0 決めること（ユーザーに訊いた）: 持ち主（スキルは道具、`CLAUDE.md` は印の節）、依存（`package.json` に書き、命令を言う。`tsconfig.json` は無ければ作る）、置くコード（土台まで。見本は `--example`、端末では訊く）、バックエンド（端末では訊く。引数も）、スキルの分け方（1 つと、手順ごとのファイル）、Robustive-ts の書き方（定義のための規約 `rules/definitions.md` を足す）。SPEC 8.10 節と `specifications/init.md` に書いた
+- [ ] T-10.1 段 1: `init` の骨（`package.json`、`tsconfig.json`、設定のファイル、フォルダ、`CLAUDE.md` の節、規約の写し、訊く所、言う文）。作業中（サブエージェント）
+- [ ] T-10.2 段 2: スキル（`.claude/skills/robustive/`。入口と、手順ごとのファイル）。`rules sync` が作り直し、`check` が古さを見る
+- [ ] T-10.3 段 3: 定義のための規約（`rules/definitions.md`）、土台のファイル、見本のユースケース。先に調べる: Robustive-ts の今の版の形と、prototype-boilerplate の土台の形（このリポジトリの見本は、置き物の `src/lib/robustive.ts` を使っていて、本物の Robustive-ts では動いていない）。調べ中（サブエージェント。読むだけ）
+- [ ] T-10.4 まっさらのフォルダ（`npm init` だけ、Vite のスケルトン）で、`init` → 入れる → 定義を 1 つ → `scaffold` → `check` を、通しで確かめる。README（英語と日本語）に書く
 
 ## T-7 書き方の決まりの正を、robustive-harness-ts に置く（robustive-java-poc の申し送り）
 

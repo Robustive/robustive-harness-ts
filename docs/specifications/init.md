@@ -1,0 +1,128 @@
+# `init`（robustive 駆動開発を始める）
+
+最終更新: 2026-12-23（初めの版。ユーザーの決定と、細かい所の案）
+
+正は [SPEC](../SPEC.md) の 8.10 節。ここは、引数、手順、置くファイルの形、言う文の細かい所（案）。決定と食い違ったら SPEC が正。
+
+## 1. 引数
+
+```
+robustive init [--backend typescript|java] [--base-package <Java のパッケージ>] [--example|--no-example]
+```
+
+- 流したフォルダを、プロダクトの根とする。`package.json` が無ければ、何も書かずに 2（`[ERROR]: package.json not found (run "npm init" or "yarn init" first)`）。
+- 知らない引数、値の無い引数、`typescript`／`java` でない `--backend`、Java の識別子の並びでない `--base-package`、`--example` と `--no-example` の両方は、使い方の誤り（2）。
+- `--base-package` は、バックエンドが Java のときだけ使う（TypeScript のときに渡したら、使い方の誤り）。
+
+## 2. 訊くこと
+
+標準入力と標準出力が、どちらも端末のときだけ訊く（`update` の「作り直すか」と同じ見分け）。引数で渡したものは、訊かない。端末でなければ、既定。
+
+| 訊くこと | 訊く文 | 既定 | 訊かない場合 |
+| --- | --- | --- | --- |
+| バックエンドの言語 | `Backend language? [typescript/java] (typescript)` | `typescript` | `--backend` がある。設定のファイルがもうある（設定の `code.backend` を使う） |
+| Java のパッケージの根 | `Java base package? (e.g. com.example.app)` | 無い（端末でなく、引数も無ければ、使い方の誤り 2） | TypeScript。`--base-package` がある。設定のファイルがもうある |
+| 見本のユースケース | `Add an example use case? [y/N]` | 置かない | `--example`／`--no-example` がある |
+
+- 答えが読めない文字なら、同じ問いを、もう 1 度だけ訊く。2 度めも読めなければ、既定（Java のパッケージの根は、使い方の誤り 2）。
+- 空の答えは、既定。
+
+## 3. 手順（この順。どれも、何度流しても同じ結果）
+
+1. **`package.json`**: 次が無ければ足す（`dependencies` にも `devDependencies` にも無いとき）。もうあれば、版を含めて触らない。
+   - `dependencies` に `"@robustive/robustive-ts": "^1.5.0"`（道具が確かめている版の範囲。道具の中の定数）。
+   - `devDependencies` に `"typescript": "^5.9.0"`。
+   - 書くときは、足した欄の鍵を名前の順に並べ直し、ファイル全体を、元の字下げ（頭の字下げの幅を見る。分からなければ 2 つの空白）と、終わりの改行 1 つで書く。ほかの欄の順と中身は、変えない。JSON として読めなければ、書かずに 2。
+2. **`tsconfig.json`**: 無ければ、小さいものを作る（4 節）。あれば、触らない。
+3. **`robustive.config.ts`**: 無ければ作る（5 節）。あれば、触らない（バックエンドは、その設定から読む）。
+4. **フォルダと、土台のファイル**: 無いものだけ作る（6 節）。
+5. **見本のユースケース**: 置く、と決まったときだけ。無いものだけ作る（7 節）。
+6. **規約の写しと、スキル**: `rules sync` と同じ動き（[rules.md](rules.md)）。
+7. **`CLAUDE.md` の節**: 8 節。
+
+外の命令（npm、yarn、pnpm）は、呼ばない。ネットワークは、使わない。
+
+## 4. `tsconfig.json`（無いときだけ）
+
+```json
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true
+  },
+  "include": ["src", "robustive.config.ts"]
+}
+```
+
+`baseUrl` と `paths` は、書かない（TypeScript 7 が `baseUrl` を断る。土台のファイルは、相対の道で読み込む）。
+
+## 5. `robustive.config.ts`（無いときだけ）
+
+```ts
+import { defineConfig } from "@robustive/robustive-harness-ts"
+
+export default defineConfig({
+  usecases: "src/domain/usecases",
+  source: ["src"],
+  project: "tsconfig.json",
+  out: "diagrams",
+  rules: { paths: { typescript: ["src/**/*.ts", "src/**/*.tsx", "src/**/*.vue"] } }
+})
+```
+
+- `source` は `["src"]`（Vite のスケルトンの画面を、今の場所から読む。画面を動かさない）。
+- `code` は、書かない（既定の置き場を使う。[config-file.md](config-file.md) の 5 節）。
+- バックエンドが Java のときは、`architecture: "client-server"` と、`code: { backend: "java", java: { basePackage: "<渡したパッケージ>" } }` を足し、`rules.paths` に `java: ["java/**/*.java"]` を足す。
+
+## 6. フォルダと、土台のファイル（無いものだけ）
+
+土台のファイルの中身（Robustive-ts の使い方そのもの）は、段 3 で決める（Robustive-ts の今の版の形と、prototype-boilerplate の形を調べてから）。それまでは、フォルダ（`src/domain/usecases`）だけを作る。
+
+## 7. 見本のユースケース
+
+段 3 で決める。
+
+## 8. `CLAUDE.md` の節
+
+- 印: `<!-- robustive:begin -->` と `<!-- robustive:end -->`（それぞれ、1 行）。
+- `CLAUDE.md` が無ければ、節だけのファイルを作る。あって、印が無ければ、終わりに、空行 1 つを置いて足す。印があれば、その間だけを置き換える。印の外は、1 バイトも変えない。
+- 始めの印はあるのに終わりの印が無い、印が 2 組ある、順が逆、のときは、書かずに 1（`[ERROR]: CLAUDE.md: the robustive markers are broken (expected one "<!-- robustive:begin -->" followed by one "<!-- robustive:end -->")`）。
+- 中身（日本語。規約の写しと同じ言葉）は、設定から作る。時刻は、入れない。
+  - 見出しと、robustive 駆動開発であること（定義が正。定義から雛形と図を作り、`check` で確かめる）。
+  - 流す命令（定義を変えたら `scaffold`、書き終えたら `check`、図は `visualize`／`update`、道具を上げたら `rules sync`）。パッケージマネージャに合わせた形（`yarn robustive …`／`npx robustive …`／`pnpm robustive …`）。
+  - 触らないファイル（`*.generated.ts`、図のファイルの中身、規約の写し、スキル、この節。バックエンドが Java なら、`generated` のフォルダと中立の形）。
+  - フォルダの形（設定の `usecases`、`code` の置き場、`out` を、表で）。
+  - スキル（`.claude/skills/robustive/`）と、規約の写しへの案内。
+- この節も、道具が持つ: `rules sync` が作り直し、`rules check` と `check` が、古さを見る（印があるときだけ。印が無い `CLAUDE.md` は、見ない）。
+
+## 9. パッケージマネージャの見分け（言う文のためだけ）
+
+`package.json` の `packageManager`（`yarn@…`、`pnpm@…`、`npm@…`）。無ければ、ロックのファイル（`yarn.lock` → yarn、`pnpm-lock.yaml` → pnpm、`package-lock.json` → npm）。どれも無ければ npm。
+
+## 10. 言う文
+
+形は `scaffold` と同じ（SPEC 8 節）。見出しは `# init`。置いたものを 1 つ 1 行。
+
+```
+# init
+
+[rewrite]: package.json (added @robustive/robustive-ts ^1.5.0, typescript ^5.9.0)
+[gen]: tsconfig.json
+[gen]: robustive.config.ts
+[gen]: src/domain/usecases/
+[gen]: .claude/rules/robustive-typescript.md
+[gen]: .claude/skills/robustive/SKILL.md
+[rewrite]: CLAUDE.md
+
+[gen] 5, [rewrite] 2, [exists] 0
+[INFO]: Run "yarn install" to install the added dependencies
+```
+
+- ラベル: `[gen]`（作った）、`[rewrite]`（今あるファイルに足した・節を置き換えた）、`[exists]`（あって、触らなかった・同じ中身）。
+- `[INFO]: Run "<命令>" …` は、`package.json` に足したときだけ。
+- 終わりの符号: 0。使い方の誤りは 2。書けないとき、`CLAUDE.md` の印が壊れているときは 1。
