@@ -1,6 +1,6 @@
 # TASK-TREE
 
-最終更新: 2026-12-23（T-5.1: `@robustive/robustive-harness-ts@0.1.0` が npm に出た）
+最終更新: 2026-12-23（T-5.3: 公開された robustive-java 0.1.0 の jar で、見本の Java が通ることを確かめた）
 
 状態: `[ ]` 未着手、`[~]` 進行中、`[x]` 完了、`[?]` ユーザーの確かめ待ち。節の番号は、`docs/SPEC.md` の節。作業の仕方の学びは `docs/LESSONS.md`、直ったが説明できていないことは `docs/UNRESOLVED.md` に書く（ここには溜めない）。
 
@@ -85,6 +85,7 @@
 ## T-5 配る（T-0.2 の答えによる）
 
 - [x] T-5.1 npm に登録する（2026-12-23 に決まった: 名前は `@robustive/robustive-harness-ts`、だれでも入れられる、Apache-2.0、初めの版は 0.1.0、`v<版>` のタグで GitHub Actions が出す。準備は済（サブエージェント。メインが、`package.json` の差分を読み、試験 819 件・lint・型の検査・見本の作り直し（図と Java の生成物の差分 0）・3 つの見本の `check`（0）を流した。配布物を空のフォルダに入れた試し（命令、型の import、`rules sync`、`check`、`scaffold`）と、定義の手順を手元で流したこと、`yarn npm publish --dry-run` は、サブエージェントの報告）。`NPM_TOKEN` は、リポジトリの Secrets に置かれた（ユーザー）。`v0.1.0` のタグを push した（2026-12-23）が、GitHub Actions は `yarn npm publish` で落ちた（PUT が 404。lint・型の検査・組み立て・試験までは通過。npm には出ていない。Release も無い）。原因: `.yarnrc.yml` に公開先が無く、Yarn 4 の既定の中継（registry.yarnpkg.com）へ出していた（robustive-ts は `npmPublishRegistry` を持つ。メインが、写すときに見落とした。トークンは正しかった）。`.yarnrc.yml` に足し、push して、タグ `v0.1.0` を付け直した（`bf5e285`）。GitHub Actions は通り、Release `v0.1.0` もできた。ただし npm には、まだ `0.1.0` が見えない: あるのは `0.0.0-stage`（説明は `Temporary package placeholder for staged publishing`。2 ファイル）だけ。npm の「段階つきの公開」で、`0.1.0` は承認待ち、と見ている。→ 承認の操作は要らなかった: 2 分あと（11:59 UTC）に、`0.1.0` が自動で出た（`latest` は `0.1.0`。仮の版 `0.0.0-stage` は残る）。メインが、空のフォルダに npm から入れて、`npx robustive --help` が動くことを確かめた。済。残り: 3 つのセッションへ知らせる。気づき: 古い名前で `Evidence` を import した定義は、分かりにくい止まり方をする（`a type whose name cannot be resolved`）。見本の tsconfig の `baseUrl` は、TypeScript 7 が断る）。前の文: npm に登録する（ユーザーの決定: 登録し、プロダクトの依存として使う。SPEC の 1.1 節）。名前は、決まった（`robustive-harness-ts`。命令は `robustive`）。確かめ待ち: 公開の範囲、時期（SPEC の 10 節の 2）
+- [x] T-5.3 robustive-java の公開された jar（Maven Central の `io.github.robustive:robustive-java:0.1.0`。2026-12-23 に先方が公開。`e79b0fe`）に、雛形の出したものを当てる。メインが、見本 `examples/app-java` の Java（道具の作った層、骨組み、手書き）を、公開された jar でコンパイルし、試験 12 件が通ることを確かめた（手元の SNAPSHOT の jar のときと同じ）。SPEC 8.7 節の座標は、もう合っている。手元で見本を流すときの jar は、このあと、公開された 0.1.0 を使う
 - [~] T-5.2 Inspector で使い始める（ユーザーの決定: 手元の robustive-harness-ts で図を作る（依存は足さない）。置き場は `docs/robustness-diagrams/`（古い手描きの図は残す）。全部のユースケース。`check` は、手で流すスクリプトだけ）
   - [x] T-5.2.1 全部のユースケース（7 つのドメイン、40 ほど）で作って、読めない図と、読み方の拾い漏れを洗い出す（robustive-harness-ts の側）
   - [x] T-5.2.4 目次の日時、ブランチ、コミットを、図ごとの行に持つ（5.3 節。PR どうしが、1 行でぶつからないように）
