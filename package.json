@@ -1,6 +1,6 @@
 {
   "name": "@robustive/robustive-harness-ts",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "A CLI that generates robustness diagrams and code scaffolds (TypeScript and Java) from Robustive-ts Scenes definitions",
   "keywords": [
     "robustive",
