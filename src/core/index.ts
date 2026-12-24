@@ -119,6 +119,7 @@ export {
   compareBaseline,
   comparisonCounts,
   formatComparison,
+  formatPendingOnly,
   paintLabel,
   DIFF_WEIGHT,
   UPDATE_HINT,
@@ -131,6 +132,8 @@ export {
 export {
   COMMAND_NAME,
   DEFAULT_RULES_OUT,
+  isRulesCopyText,
+  PROJECT_RULES_PATHS,
   RULES_FILE,
   RULES_FILE_DEFINITIONS,
   RULES_FILE_JAVA,
@@ -140,10 +143,13 @@ export {
   rulesSourceFile,
   rulesTextLanguage,
   SKILL_DIR,
+  SKILL_DIRS,
   SKILL_FILES,
+  SKILL_FILES_OF,
   skillCopy,
   type RulesLanguage,
   type RulesSource,
+  type SkillRole,
   type SkillSource,
   type TextLanguage
 } from "./rules.js"
@@ -326,6 +332,17 @@ export {
   type PackageJsonEdit,
   type PackageManager
 } from "./init.js"
+export {
+  backendSection,
+  childCommandOf,
+  coordinatorSection,
+  frontendSection,
+  type ChildCommand,
+  type CoordinatorSectionInput,
+  type LayoutKey,
+  type ProjectRow,
+  type SideSectionInput
+} from "./projectSections.js"
 export {
   ALIAS_ROOTS,
   DEFAULT_IMPORT_STYLE,

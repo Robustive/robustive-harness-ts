@@ -491,6 +491,26 @@ projects: {
 - A missing frontend root is named, and the command exits with 1: `[ERROR]: the project "frontend: admin-frontend" is not found (admin-frontend); robustive runs with all the projects side by side`.
 - A table with one frontend (`{ "frontend": ["member"] }`) is the same as a single string, except that it narrows by kinds (no scaffolds for use cases no frontend starts); the diagram folder is not split.
 
+##### What agents read (rules copies, the `CLAUDE.md` sections, skills), and `check --project`
+
+With `projects`, `rules sync` does not gather what agents read in the parent; it places each item **in the root of the project whose role it serves** (nothing is placed twice).
+
+| Location | `CLAUDE.md` section (only where the markers are) | Rules copy (`.claude/rules/`) | Skill (`.claude/skills/`) |
+| --- | --- | --- | --- |
+| Parent (the config folder) | The overall guide and the coordinator's role | None | `robustive/` (the overall flow) |
+| Contract root | None | `robustive-definitions.md` | None |
+| Frontend root (each frontend) | The frontend's role | `robustive-typescript.md` | `robustive-frontend/` |
+| Backend root | The backend's role | `robustive-java.md` | `robustive-backend/` |
+
+- The `paths:` of a copy are relative to its root (by default `src/implementation/**/*.ts` and the like for the implementation rules, `**/*.java` for the Java rules, and `src/domain/**/*.ts` for the domain rules; `rules.paths`, if written, is copied as is, as paths relative to that root). `rules.out` cannot be written (argument error 2). If copies of the earlier layout remain in the parent's `.claude/rules/`, a line tells you to remove them (the tool does not delete them).
+- The `CLAUDE.md` sections are regenerated only in a `CLAUDE.md` that has the markers (`<!-- robustive:begin -->` and `<!-- robustive:end -->`): the parent, the frontend roots, and the backend root. `rules check` and `check` check the copies, skills, and sections of every root, naming the stale ones.
+- **Each side learns what it has to write with `check --project <name>`** (the name is the last folder name of a frontend or backend root; an argument of `check` only). The tool writes no hand-over files. Because each side reads the current state, the list never goes stale.
+  - A frontend's name: runs only that frontend's flow, and the `[pending]` lines (and their count) are only those for files under that frontend's root. Everything else is the same as a usual `check`.
+  - The backend's name: runs every check (the exit code is that of a usual `check`), and prints only the heading `# backend: <name>`, a tree with only the `[pending]` lines under the backend root, the count line, and the checks of the neutral contract and the Java layer, the Java rules copy, the section, and the skill. If the exit code comes from something outside those, a final line says `[INFO]: check found problems outside this project; …`.
+  - It can be run from a child folder with one command (the tool is installed in the parent): with npm, `npx --prefix .. robustive check --config ../robustive.config.ts --project <name>` (paths relative to the folder you run in); with yarn, `yarn --cwd .. robustive check --project <name>`; with pnpm, `pnpm --dir .. robustive check --project <name>` (these move to the parent to run, so paths are relative to the parent). The child's `CLAUDE.md` section shows this form.
+- **The layout is the same with one agent or three.** A single agent opened in the parent follows the parent's skill, and hands the frontend and backend parts to other agents or moves into each root itself and continues (following the section, rules, and skill there). Only the parent (the coordinator) writes the definitions and the endpoint types, and runs the commands that write files (`scaffold`, `visualize`, `update`, `rules sync`).
+- With `environments`, the default of the top-level `source` (`<f>/src`) is not added. A `<name>.endpoints.ts` beside the definitions that matches no use case stops the reading of the neutral contract as an error.
+
 ### rules sync, rules check: copy the coding rules into your product
 
 These commands copy the coding rules ([rules/typescript.md](rules/typescript.md), Japanese), which describe the cues robustive-harness-ts uses to read your code, into your product. The copy is a generated file; don't edit it by hand.

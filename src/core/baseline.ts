@@ -501,6 +501,29 @@ export const UPDATE_HINT =
   '[INFO]: Run "robustive update" with the same arguments to regenerate the diagrams'
 
 /**
+ * check --project <バックエンド> の文（projects.md の 10 節）: ドメインの木に、[pending] の行のあるユースケースだけを、1 度ずつ
+ * （同じドメインとユースケースが、いくつかの組に出ても、初めの 1 つ）。違いの行は、出さない。木のあとに空行と、数の行
+ * `[pending] <数>`（木が無ければ、数の行だけ）
+ */
+export function formatPendingOnly(reports: readonly ComparisonReport[]): string {
+  const seen = new Set<string>()
+  const usecases: { domain: string | null; name: string; lines: string[] }[] = []
+  for (const { domain, comparison, pending = [] } of reports) {
+    const key = `${domain ?? ""}\0${comparison.usecase}`
+    if (pending.length === 0 || seen.has(key)) continue
+    seen.add(key)
+    usecases.push({
+      domain,
+      name: comparison.usecase,
+      lines: pending.map((p) => `${PENDING_LABEL}: ${p}`)
+    })
+  }
+  const tree = treeLines(usecases)
+  const marks = usecases.reduce((n, u) => n + u.lines.length, 0)
+  return `${[...(tree.length > 0 ? [...tree, ""] : []), `${PENDING_LABEL} ${marks}`].join("\n")}\n`
+}
+
+/**
  * 比べの文（SPEC 8.4 節の出し方）。形は scaffold と同じ: ドメインごとの木に、ユースケースを並べ、その下に、違いを 1 つ
  * 1 行（`[<ラベル>]: <文>`）。違いの無いユースケースは `[unchanged]` の 1 行。そのあとに、「まだ書いていない」の印の行
  * （`[pending]: <文>`）。木のあとに空行と、数の行（`[resolved] <数>, [deviated] <数>, [regressed] <数>, [unchanged] <数>`。

@@ -1,0 +1,27 @@
+# Fix what `robustive check --project` reports (frontend)
+
+The frontend fixes the TypeScript code and tests in this folder (making them fit the definitions). Ask the coordinator for what is on the side of the definitions, the diagrams, the generated files and the copies (when alone, move into the parent folder and fix it with the procedures of the parent's skill `robustive`).
+
+## Steps
+
+1. Run `robustive check --project <this frontend's name>` and read all of standard output and standard error (`[ERROR]:`, `[WARN]:`, `[HINT]:`).
+2. Fix the lines whose paths are under this folder, as the table below says.
+3. Ask the coordinator for the rest (errors in the definitions, diagram differences, stale copies or generated files, lines for files of other sides), with the reported text attached.
+4. Run it again, and repeat from 2 until nothing remains for this folder.
+
+## What to fix in this folder
+
+| What it reports | How to fix it |
+| --- | --- |
+| `[pending]: …` | Rewrite the marked shell into a `return` to the next scene (for backend scenes and entry points, step 5 of [implement.md](implement.md)) |
+| `[regressed]: operation with no call site: …` | Start the use case at that scene from a screen (`trigger(R.<domain>.<usecase>.<course>.<scene>(…))`) |
+| `the code does not go to the next scene "…" in the definition`, `the code goes to the next scene "…", which is not in the definition` | Align the destination of the behavior's `return` with the definition. To change the scenario instead, ask the coordinator |
+| The list of `unread scene expressions`, `[regressed]: unread scene expression: …` | Move the expression that makes the scene into the behavior's handler, or into a function in the same file that the handler calls. Write handler keys with the `keys` aliases |
+| `the entry point types disagree` | Make the third type argument of the behavior's `WithEndpoints` the `<Usecase>Endpoints` imported from the file beside the definition |
+| `the entry point type … is declared in the behavior` | Delete the declaration of `<Usecase>Endpoints` in the behavior, and import it from the file beside the definition |
+| `the rules copy differs …`, `the skill copy differs …`, `the robustive section differs …` for this folder | Ask the coordinator to run `robustive rules sync` (do not fix by hand) |
+
+## What to confirm
+
+- `robustive check --project <this frontend's name>` ends with 0 and no `[pending]` line remains.
+- You have not rewritten the definitions, the diagrams, the copies or the generated files by hand.

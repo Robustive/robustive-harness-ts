@@ -1,6 +1,6 @@
 # `check` の比べ方と出し方の細かい所
 
-最終更新: 2026-12-24（定義のための規約の写しと、スキルの写しの古さも、規約の写しと同じ強さで落とすことを足した）
+最終更新: 2026-12-25（9 節: projects を書いた形の写しの見方と、check --project を、projects.md へ案内した）
 
 正は [SPEC](../SPEC.md) の 8.4 節（細かい所は、案）と 1.3 節。ここは、その手順と場合分けの詳しい説明。食い違ったら SPEC が正。根拠は [decisions/025](../decisions/025-check-compares-with-baseline.md)。
 
@@ -131,3 +131,7 @@ SPEC の 8.7 節。細かい所は [scaffold-java.md](scaffold-java.md) の 5 �
 - Java の手で書く層（`code.java.implementationMain`）の `throw new NotImplementedYet("<d>.<u>.<コース>.<シーン>")` と、入口の `throw new NotImplementedYet("<d>.<u>.endpoints.<コース>.<シーン>")` を数え、TypeScript の印（6 節）と同じ一覧に入れる（ユースケースの下の `[pending]:` の行と、数の行の数。落とすのは `--strict` だけ）。ファイルの道は、流したフォルダから見たもの。
 - Scenes のファイルを渡して絞ったときも、中立の形と Java は、全部を見る。印は、流したユースケースの分だけを数える。
 - `code.backend` が `"typescript"` なら、出力は、今までと 1 バイトも違わない。
+
+## 9. `projects` を書いた形
+
+`projects` を書いた形では、規約の写し、スキル、`CLAUDE.md` の節を、役目ごとの根について見る（[projects.md](projects.md) の 9 節）。`check --project <名前>`（その側の書く所だけを言う）は [projects.md](projects.md) の 10 節。

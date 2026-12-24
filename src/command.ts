@@ -31,6 +31,7 @@ import {
   compareBaseline,
   comparisonCounts,
   formatComparison,
+  formatPendingOnly,
   tocWarnings,
   UPDATE_HINT,
   type BaselineInput,
@@ -68,14 +69,18 @@ import {
   type UsecaseDef,
   type UsecaseFacts,
   DEFAULT_RULES_OUT,
+  isRulesCopyText,
+  PROJECT_RULES_PATHS,
   RULES_FILES,
   type RulesLanguage,
   rulesCopy,
   rulesTextLanguage,
   type RulesSource,
   SKILL_DIR,
-  SKILL_FILES,
+  SKILL_DIRS,
+  SKILL_FILES_OF,
   skillCopy,
+  type SkillRole,
   type SkillSource,
   type TextLanguage,
   NOT_IMPLEMENTED,
@@ -148,7 +153,12 @@ import {
   normalizePath,
   type InitBaseOptions,
   type InitExamplePaths,
-  BASE_FILES
+  BASE_FILES,
+  backendSection,
+  childCommandOf,
+  coordinatorSection,
+  frontendSection,
+  type LayoutKey
 } from "./core/index.js"
 import {
   DIAGRAM_COMMANDS,
@@ -239,6 +249,7 @@ export const USAGE = `Usage: robustive visualize <scenes file…> [--source <fol
         robustive check <same arguments as visualize> [--strict]
         robustive visualize|update|check [<scenes file…>] [--config <config file>] [--env <name>]
                    [--relayout, --accept-regressed (update only)] [--strict (check only)]
+        robustive check [--config <config file>] --project <name>
         robustive rules sync|check [--config <config file>]
         robustive scaffold [<scenes file…>] [--config <config file>]
         robustive init [--lang ja|en] [--backend typescript|java] [--base-package <Java package>]
@@ -269,11 +280,15 @@ export const USAGE = `Usage: robustive visualize <scenes file…> [--source <fol
   --accept-regressed             update only. Writes regressed scenarios too (when you pass them knowingly)
   --strict                       check only. Exits 1 if anything is not unchanged (resolved, deviated, regressed), the
                                  table of contents differs (or is missing), or "not written yet" marks remain (for CI)
+  --project <name>               check only, with projects in the config. A frontend's or the backend's folder name.
+                                 Reports only the "not written yet" marks under that project (for the backend, only
+                                 those and the checks of what the backend holds; the exit code is that of check)
   rules sync                     Copies the rules text into the product (default .claude/rules/${RULES_FILES.typescript}
                                  and ${RULES_FILES.definitions}, the domain rules; also ${RULES_FILES.java} if
                                  code.backend is "java"), and the skill (${SKILL_DIR}/). The destination and paths: go
                                  in the rules of the config. The domain rules and the skill follow language in
-                                 the config
+                                 the config. With projects in the config, copies them, the skills and the CLAUDE.md
+                                 sections to the root of each project by role
   rules check                    Checks that the rules copies and the skill match what rules sync would write (writes
                                  nothing)
   scaffold                       Creates code skeletons (behavior, choreography, tests) for use cases that have a
@@ -346,9 +361,10 @@ export interface Io {
    */
   readonly rulesSource?: (language: RulesLanguage, text: TextLanguage) => RulesSource
   /**
-   * スキルの文と、パッケージの名前と版（SPEC 8.10 節）。引数は、文の言語。無ければ、パッケージの中から読む（試験が差し替える）
+   * スキルの文と、パッケージの名前と版（SPEC 8.10 節）。引数は、文の言語と、スキルの役目（projects.md の 9.3 節）。無ければ、
+   * パッケージの中から読む（試験が差し替える）
    */
-  readonly skillSource?: (text: TextLanguage) => SkillSource
+  readonly skillSource?: (text: TextLanguage, role: SkillRole) => SkillSource
   /**
    * `check` のラベル（resolved など）に、ANSI の色を付けるか（SPEC 8.4 節）。無ければ、付けない。
    * CLI（cli.ts）は、標準出力が端末で、NO_COLOR が無いときに true を渡す（colorOf）
@@ -816,7 +832,7 @@ function runDiagrams(command: DiagramsCommand, args: readonly string[], io: Io):
       )
     }
     // 定義が 1 つも無いとき（init の直後など）は、どの命令も、止めずに言う（config-file.md の 2 節）
-    parsed = optionsOf(rest, io, true)
+    parsed = optionsOf(rest, io, true, command === "check")
     // 2 つの choreography の表が、同じファイルになる設定は、check も誤り（registration-tables.md の 1 節）
     const conflict =
       command === "check" && parsed.registry !== null ? registryConflictOf(parsed.registry) : null
@@ -875,25 +891,40 @@ function runDiagrams(command: DiagramsCommand, args: readonly string[], io: Io):
   }
 
   // 設定のファイルで、ドメインごとに分けたときは、組ごとに流す（引数で、ドメインごとに流すのと同じ）。全部を流してから、符号を決める
-  const { rules } = parsed
+  const { rules, project } = parsed
+  // check --project（projects.md の 10 節）: [pending] の行は、その側の根の下のファイルのものだけ。バックエンドの名前なら、検査は
+  // 全部を流し、言うのは、バックエンドの [pending] と、バックエンドの持ち物（中立の形と Java の層、Java の規約の写し、節、
+  // スキル）の検査だけ（ほかの検査の文は、言わない）
+  const backendProject = project?.side === "backend" ? project : null
+  const backendView = backendProject !== null
+  const quiet: Io = { ...io, stdout: () => undefined, stderr: () => undefined }
+  /** バックエンドの見方で、言わない検査の出口（ほかは、いつもの出口） */
+  const hiddenIo = backendView ? quiet : io
+  const pendingRoot = project?.root ?? null
   const total: CheckTotal = {
     code: 0,
     labels: new Set(),
     tocDiffers: false,
     pending: 0,
-    nextScenes: new Map()
+    nextScenes: new Map(),
+    reports: []
   }
   if (parsed.noDefinitions !== null) {
     // 定義が 1 つも無い（config-file.md の 2 節）。図の比べは流さず、言うだけ。定義が無くてもできる検査は、下で流す
-    io.stdout(`[INFO]: no use case definitions yet (${parsed.noDefinitions})\n`)
+    hiddenIo.stdout(`[INFO]: no use case definitions yet (${parsed.noDefinitions})\n`)
   } else if (envs === null) {
-    checkRuns(parsed.runs, total, io, reported)
+    checkRuns(parsed.runs, total, hiddenIo, reported, pendingRoot)
   } else {
     for (const [i, env] of envs.runs.entries()) {
-      io.stdout(headingOf(env, i === 0))
-      checkRuns(env.runs, total, io, reported)
+      hiddenIo.stdout(headingOf(env, i === 0))
+      checkRuns(env.runs, total, hiddenIo, reported, pendingRoot)
     }
-    if (checkEnvironmentsToc(envs.out, envs.names, io)) total.tocDiffers = true
+    if (checkEnvironmentsToc(envs.out, envs.names, hiddenIo)) total.tocDiffers = true
+  }
+  if (backendView) {
+    // 見出し、ドメインの木（ユースケースごとに 1 度、[pending] の行だけ）、数の行
+    io.stdout(projectHeading("backend", backendProject.name, true))
+    io.stdout(formatPendingOnly(total.reports))
   }
   let code = total.code
   const { labels, tocDiffers, pending } = total
@@ -902,46 +933,48 @@ function runDiagrams(command: DiagramsCommand, args: readonly string[], io: Io):
   const twins = [...reported.next].filter((line) => line.includes(TWIN_SCENE_MARK)).length
   const nextErrors = reported.next.size - twins
   if (nextErrors > 0) {
-    io.stderr(
+    hiddenIo.stderr(
       `[ERROR]: the definitions have @next errors (${nextErrors}; see the warnings above)\n`
     )
-    io.stderr(
+    hiddenIo.stderr(
       `[HINT]: fix the annotations in the definitions (write @next on the source scene, with the name of the destination scene)\n`
     )
     code = Math.max(code, 1)
   }
   if (twins > 0) {
-    io.stderr(
+    hiddenIo.stderr(
       `[ERROR]: the definitions have scenes with the same name (${twins}; see the warnings above)\n`
     )
-    io.stderr(
+    hiddenIo.stderr(
       `[HINT]: if the processing differs, give the scenes different names (if it is the same, make it one scene and connect it with @next)\n`
     )
     code = Math.max(code, 1)
   }
   // どの定義の authorizations にも無い種別を書いたフロントも、落とす（projects.md の 8 節）
-  for (const line of parsed.unknownKinds) io.stderr(`${line}\n`)
+  for (const line of parsed.unknownKinds) hiddenIo.stderr(`${line}\n`)
   if (parsed.unknownKinds.length > 0) code = Math.max(code, 1)
   // static authorizations の無い Scenario も、--strict でなくても、落とす（SPEC 4.12 節、8.4 節。@next の誤りとは別に数える）
   if (reported.authorizations.size > 0) {
-    io.stderr(
+    hiddenIo.stderr(
       `[ERROR]: some Scenario classes have no static authorizations (${reported.authorizations.size}; see the warnings above)\n`
     )
     code = Math.max(code, 1)
   }
   // だれも始められないシーンも、--strict でなくても、落とす（SPEC 4.12.1 節。@next の誤りとは別に数える）
   if (reported.unstartable.size > 0) {
-    io.stderr(
+    hiddenIo.stderr(
       `[ERROR]: the definitions have scenes nobody can start (${reported.unstartable.size}; see the warnings above)\n`
     )
     code = Math.max(code, 1)
   }
   // 主語が、設定の architecture と合わないシーンも、--strict でなくても、落とす（SPEC 4.10 節、8.4 節。違いの数には入れない）
   if (reported.architecture.size > 0) {
-    io.stderr(
+    hiddenIo.stderr(
       `[ERROR]: some scenes have a subject that does not match the architecture in the config (${reported.architecture.size}; see the warnings above)\n`
     )
-    io.stderr(`[HINT]: fix the subject in the scene name (or fix the architecture in the config)\n`)
+    hiddenIo.stderr(
+      `[HINT]: fix the subject in the scene name (or fix the architecture in the config)\n`
+    )
     code = Math.max(code, 1)
   }
   // 定義とコードの、次のシーンの食い違いも、--strict でなくても、落とす（SPEC 4.7 節、8.4 節。regressed には数えない）。
@@ -950,30 +983,43 @@ function runDiagrams(command: DiagramsCommand, args: readonly string[], io: Io):
     .sort(([a], [b]) => compareStrings(a, b))
     .flatMap(([, input]) => nextSceneMismatches(input))
   if (mismatches.length > 0) {
-    for (const m of mismatches) io.stderr(`[ERROR]: ${nextSceneMismatchText(m)}\n`)
-    io.stderr(
+    for (const m of mismatches) hiddenIo.stderr(`[ERROR]: ${nextSceneMismatchText(m)}\n`)
+    hiddenIo.stderr(
       `[ERROR]: the definitions and the code disagree on next scenes (${mismatches.length})\n`
     )
-    io.stderr(
+    hiddenIo.stderr(
       `[HINT]: make the code match the definitions; to change the scenario, fix @next in the definitions and check the diagram again\n`
     )
     code = Math.max(code, 1)
   }
+  // バックエンドの見方で言う、バックエンドの持ち物（中立の形と Java の層、Java の規約の写し、節、スキル）か
+  const backendRoot = backendProject?.root ?? null
+  const ownedByBackend = (file: string): boolean =>
+    backendRoot !== null && isInside(backendRoot, resolve(file))
   // check は、規約の写しも見る（SPEC 8.3 節）。設定に rules があるか、既定の写し先に写しがあるときだけ。言語ごとに
   // （Java の写しは、code.backend が "java" のときだけ）
   for (const target of rules) {
+    if (ownedByBackend(target.file)) continue
     if (target.required || existsSync(target.file)) {
-      if (!checkRules(target, io)) code = Math.max(code, 1)
+      if (!checkRules(target, hiddenIo)) code = Math.max(code, 1)
     }
   }
   // スキルの写しも、同じ強さで見る（SPEC 8.10 節。設定に rules があるか、スキルのフォルダがあるときだけ）
-  if (skillWanted(parsed.skill) && !checkSkill(parsed.skill, io)) code = Math.max(code, 1)
+  for (const skill of parsed.skills) {
+    if (ownedByBackend(skill.dir)) continue
+    if (skillWanted(skill) && !checkSkill(skill, hiddenIo)) code = Math.max(code, 1)
+  }
   // CLAUDE.md の節も、規約の写しと同じ強さで見る（init.md の 8 節。印があるときだけ）
-  if (parsed.claude !== null && !checkClaude(parsed.claude, io)) code = Math.max(code, 1)
+  for (const claude of parsed.claudes) {
+    if (ownedByBackend(claude.file)) continue
+    if (!checkClaude(claude, hiddenIo)) code = Math.max(code, 1)
+  }
   // 登録の表（SPEC 8.8 節）。生成の表は、ファイルがあるときだけ見る
-  if (parsed.registry !== null && !checkRegistry(parsed.registry, io)) code = Math.max(code, 1)
+  if (parsed.registry !== null && !checkRegistry(parsed.registry, hiddenIo)) {
+    code = Math.max(code, 1)
+  }
   // バックエンドが Java なら、中立の形と、Java の道具が持つ層と骨組みも見る（SPEC 8.7 節。規約の写しと同じ強さ）
-  if (parsed.java !== null && !checkJava(parsed.java, io)) code = Math.max(code, 1)
+  if (!backendView && parsed.java !== null && !checkJava(parsed.java, io)) code = Math.max(code, 1)
   // --strict: unchanged でないものか、目次の違い（無いを含む）があれば、1（SPEC 8.4 節）
   if (strict) {
     const reasons: string[] = []
@@ -987,20 +1033,44 @@ function runDiagrams(command: DiagramsCommand, args: readonly string[], io: Io):
     if (pending > 0)
       reasons.push(`"not written yet" marks (${NOT_IMPLEMENTED}) remain (${pending})`)
     if (reasons.length > 0) {
-      io.stderr(`[ERROR]: --strict: ${reasons.join("; ")}\n`)
+      hiddenIo.stderr(`[ERROR]: --strict: ${reasons.join("; ")}\n`)
       if (diagramReasons > 0) {
-        io.stderr(
+        hiddenIo.stderr(
           `[HINT]: run robustive update with the same arguments (without --strict), and commit the regenerated diagrams and table of contents\n`
         )
       }
       if (pending > 0)
-        io.stderr(`[HINT]: write the parts not written yet, and remove the throws of the marks\n`)
+        hiddenIo.stderr(
+          `[HINT]: write the parts not written yet, and remove the throws of the marks\n`
+        )
       code = Math.max(code, 1)
     }
+  }
+  if (backendView) {
+    // バックエンドの持ち物の検査を、言う（中立の形と Java の層、Java の規約の写し、節、スキルの順）
+    const hidden = code
+    let own = 0
+    if (parsed.java !== null && !checkJava(parsed.java, io)) own = 1
+    for (const target of rules.filter((t) => ownedByBackend(t.file))) {
+      if ((target.required || existsSync(target.file)) && !checkRules(target, io)) own = 1
+    }
+    for (const claude of parsed.claudes.filter((c) => ownedByBackend(c.file))) {
+      if (!checkClaude(claude, io)) own = 1
+    }
+    for (const skill of parsed.skills.filter((t) => ownedByBackend(t.dir))) {
+      if (skillWanted(skill) && !checkSkill(skill, io)) own = 1
+    }
+    // 符号が 0 でなく、その理由が、上に出したものの外にあれば、1 行で言う
+    if (hidden > 0) io.stdout(`${OUTSIDE_PROJECT_NOTICE}\n`)
+    code = Math.max(hidden, own)
   }
   // check は、訊かない（作り直すのは update。SPEC 8.4 節、8.5 節）
   return code
 }
+
+/** check --project <バックエンド> で、符号を 1 にした理由が、言ったものの外にあるときの 1 行（projects.md の 10 節） */
+const OUTSIDE_PROJECT_NOTICE =
+  "[INFO]: check found problems outside this project; run `robustive check` in the folder of robustive.config.ts"
 
 /** environment か、フロントかバックエンド（フロントが 2 つ以上のとき）の、見出しの 1 行 */
 const headingOf = (env: EnvironmentRun, first: boolean): string =>
@@ -1016,6 +1086,8 @@ interface CheckTotal {
   pending: number
   /** 次のシーンの食い違いを比べる材料（鍵は `<ユースケース>\0<定義のファイル>`。SPEC 4.7 節） */
   readonly nextScenes: Map<string, NextScenesAccumulator>
+  /** 全部の組の、ユースケースごとの結果（check --project のバックエンドの見方が、[pending] の木を作る） */
+  readonly reports: ComparisonReport[]
 }
 
 /** 1 つのユースケースの、次のシーンの食い違いを比べる材料（組と environment をまたいで、足す） */
@@ -1035,15 +1107,18 @@ function checkRuns(
   runs: readonly GenerateOptions[],
   total: CheckTotal,
   io: Io,
-  reported: Reported
+  reported: Reported,
+  /** [pending] の行を、この根（絶対の道）の下のファイルのものだけにする（check --project。projects.md の 10 節）。null なら全部 */
+  pendingRoot: string | null = null
 ): void {
   const parts: CheckPart[] = []
   for (const options of runs) {
-    const part = check(options, io, reported, total.nextScenes)
+    const part = check(options, io, reported, total.nextScenes, pendingRoot)
     if (part === null) total.code = Math.max(total.code, 1)
     else parts.push(part)
   }
   const reports = parts.flatMap((p) => p.reports)
+  total.reports.push(...reports)
   io.stdout(formatComparison(reports, io.color === true))
   const counts = comparisonCounts(reports.map((r) => r.comparison))
   if (counts.resolved > 0 || counts.deviated > 0) io.stdout(`${UPDATE_HINT}\n`)
@@ -1096,8 +1171,14 @@ function definitionsPathsOf(config: LoadedConfig | null): readonly string[] | un
 function rulesTargetsOf(
   configPath: string | null,
   config: LoadedConfig | null,
-  io: Io
+  io: Io,
+  /** projects を書いた設定でも、親に写す（init。projects を書いた形の init は、次の段） */
+  single = false
 ): RulesTarget[] {
+  if (!single && configPath !== null && config !== null) {
+    const roots = projectRootsAt(configPath, config)
+    if (roots !== null) return projectRulesTargetsOf(roots, config)
+  }
   const base = rulesBaseOf(configPath, io)
   const out = config?.rules?.out ?? DEFAULT_RULES_OUT
   const languages: RulesLanguage[] =
@@ -1118,6 +1199,55 @@ function rulesTargetsOf(
   })
 }
 
+/**
+ * projects を書いた形の写し先（projects.md の 9.1 節）: 実装の規約はフロントの根ごと（設定に書いた順）、Java の規約は
+ * バックエンドの根、ドメインの規約は約束の根の `.claude/rules/`。`paths:` は、その根から見た道（書けば、書いたとおり）
+ */
+function projectRulesTargetsOf(roots: ProjectRoots, config: LoadedConfig): RulesTarget[] {
+  const text = config.language ?? "ja"
+  const target = (language: RulesLanguage, root: string): RulesTarget => ({
+    language,
+    text: rulesTextLanguage(language, text),
+    file: shown(join(root, DEFAULT_RULES_OUT, RULES_FILES[language])),
+    paths: config.rules?.paths?.[language] ?? PROJECT_RULES_PATHS[language],
+    required: config.rules !== undefined
+  })
+  return [
+    ...roots.frontends.map((f) => target("typescript", f)),
+    target("java", roots.backend),
+    target("definitions", roots.contract)
+  ]
+}
+
+/**
+ * projects を書いた形で、親の `.claude/rules/` に残る、前の形の写し（`robustive-*.md`）を、消すように 1 行ずつ知らせる
+ * （projects.md の 9.1 節。道具は、消さない。符号は変えない）。名前が合っても、道具の写しの印（生成物のコメント）の無い
+ * ファイル（プロダクトが手で書いた規約）は、言わない。projects が無ければ、何もしない
+ */
+function warnLegacyRules(configPath: string | null, config: LoadedConfig | null, io: Io): void {
+  if (configPath === null || config === null || projectRootsAt(configPath, config) === null) return
+  const dir = join(dirname(resolve(configPath)), DEFAULT_RULES_OUT)
+  let names: string[]
+  try {
+    names = readdirSync(dir)
+  } catch {
+    return
+  }
+  const copies = names.filter((n) => {
+    if (!/^robustive-.*\.md$/.test(n)) return false
+    try {
+      return isRulesCopyText(readFileSync(join(dir, n), "utf8"))
+    } catch {
+      return false
+    }
+  })
+  for (const name of copies.sort(compareStrings)) {
+    io.stderr(
+      `[WARN]: ${shown(join(dir, name))}: a rules copy from before projects remains; remove it (with projects, the rules copies are under the root of each project)\n`
+    )
+  }
+}
+
 /** 写しの、あるべき中身 */
 function rulesTextOf(target: RulesTarget, io: Io): string {
   return rulesCopy(
@@ -1128,8 +1258,9 @@ function rulesTextOf(target: RulesTarget, io: Io): string {
 }
 
 /** 英語を選んでも日本語のまま写す、実装の書き方の規約の写し（SPEC 8.10 節。定義のための規約は、英語がある） */
-const japaneseOnlyCopies = (targets: readonly RulesTarget[]): string[] =>
-  targets.filter((t) => t.language !== "definitions").map((t) => basename(t.file))
+const japaneseOnlyCopies = (targets: readonly RulesTarget[]): string[] => [
+  ...new Set(targets.filter((t) => t.language !== "definitions").map((t) => basename(t.file)))
+]
 
 /** 規約の写しを見る。無い、違う、は、落とす（書き換えない） */
 function checkRules(target: RulesTarget, io: Io): boolean {
@@ -1182,6 +1313,8 @@ interface SkillTarget {
   readonly text: TextLanguage
   /** 設定に欄 rules があるか（あれば、check は、写しが無くても見る） */
   readonly required: boolean
+  /** スキルの役目（projects.md の 9.3 節。projects を書かない形は single） */
+  readonly role: SkillRole
 }
 
 /**
@@ -1196,16 +1329,41 @@ function skillTargetOf(
   return {
     dir: shown(join(rulesBaseOf(configPath, io), SKILL_DIR)),
     text: config?.language ?? "ja",
-    required: config?.rules !== undefined
+    required: config?.rules !== undefined,
+    role: "single"
   }
+}
+
+/**
+ * スキルの写し先の全部（rules sync、rules check、check）。projects を書いた形では、役目ごとの根（projects.md の 9.3 節）:
+ * 親の `robustive/`（コーディネーター）、フロントの根ごとの `robustive-frontend/`、バックエンドの根の `robustive-backend/`
+ */
+function skillTargetsOf(
+  configPath: string | null,
+  config: LoadedConfig | null,
+  io: Io
+): SkillTarget[] {
+  const roots = configPath === null || config === null ? null : projectRootsAt(configPath, config)
+  if (roots === null || config === null) return [skillTargetOf(configPath, config, io)]
+  const target = (root: string, role: SkillRole): SkillTarget => ({
+    dir: shown(join(root, SKILL_DIRS[role])),
+    text: config.language ?? "ja",
+    required: config.rules !== undefined,
+    role
+  })
+  return [
+    target(roots.config, "coordinator"),
+    ...roots.frontends.map((f) => target(f, "frontend")),
+    target(roots.backend, "backend")
+  ]
 }
 
 /** スキルのファイルごとの、道と、あるべき中身（SKILL_FILES の順） */
 function skillFilesOf(target: SkillTarget, io: Io): { file: string; text: string }[] {
-  const source = (io.skillSource ?? packageSkill)(target.text)
-  return SKILL_FILES.map((name) => ({
+  const source = (io.skillSource ?? packageSkill)(target.text, target.role)
+  return SKILL_FILES_OF[target.role].map((name) => ({
     file: join(target.dir, name),
-    text: skillCopy(source, source.files[name], target.text)
+    text: skillCopy(source, source.files[name] ?? "", target.text)
   }))
 }
 
@@ -1267,17 +1425,25 @@ function checkSkill(target: SkillTarget, io: Io): boolean {
 /** check が、スキルの写しを見るか（設定に rules があるか、スキルのフォルダがあるとき。規約の写しと同じ考え方） */
 const skillWanted = (target: SkillTarget): boolean => target.required || existsSync(target.dir)
 
-/** CLAUDE.md の節（init.md の 8 節）の置き場と、中身の材料 */
+/** CLAUDE.md の節（init.md の 8 節。projects を書いた形は projects.md の 9.2 節）の置き場と、中身 */
 interface ClaudeTarget {
   /** CLAUDE.md（流したフォルダから見た道。外なら、絶対の道） */
   readonly file: string
-  readonly input: ClaudeSectionInput
+  /** 節の文（印を含む） */
+  readonly section: string
+  /** 節の言葉（設定の language） */
+  readonly language: InitLanguage
+  /** 印が壊れているときの文（`[ERROR]: ` のあと） */
+  readonly broken: string
 }
 
 /**
  * CLAUDE.md の節の置き場（設定のファイルのあるフォルダの CLAUDE.md）と、中身の材料（設定と、その根のパッケージマネージャ）。道は、設定のファイルのあるフォルダから見たもの（設定に書いたとおり）
  */
-function claudeTargetOf(configPath: string, config: LoadedConfig): ClaudeTarget {
+function claudeTargetOf(
+  configPath: string,
+  config: LoadedConfig
+): ClaudeTarget & { readonly input: ClaudeSectionInput } {
   const root = dirname(resolve(configPath))
   const code = config.code ?? {}
   const java = code.backend === "java" ? (code.java ?? {}) : null
@@ -1288,46 +1454,206 @@ function claudeTargetOf(configPath: string, config: LoadedConfig): ClaudeTarget 
   // 土台のファイルの有り無し（設定のファイルのあるフォルダから見た道）。あれば、その道。無ければ null
   const present = (p: string): string | null =>
     existsSync(isAbsolute(p) ? p : join(root, p)) ? p : null
+  const input: ClaudeSectionInput = {
+    language: config.language ?? "ja",
+    command: toolCommandOf(packageManagerAt(root)),
+    usecases: typeof config.usecases === "string" ? [config.usecases] : [...config.usecases],
+    out: config.out,
+    behaviors: code.behaviors ?? CODE_DEFAULTS.behaviors,
+    frontendChoreographies: code.frontendChoreographies ?? CODE_DEFAULTS.frontendChoreographies,
+    backendChoreographies:
+      java !== null ? null : (code.backendChoreographies ?? CODE_DEFAULTS.backendChoreographies),
+    java:
+      java === null
+        ? null
+        : {
+            contract: java.contract ?? JAVA_DEFAULTS.contract,
+            domainGenerated: java.domainGenerated ?? JAVA_DEFAULTS.domainGenerated,
+            implementationGenerated:
+              java.implementationGenerated ?? JAVA_DEFAULTS.implementationGenerated,
+            implementationMain: java.implementationMain ?? JAVA_DEFAULTS.implementationMain
+          },
+    // 土台の置き場（init.md の 6 節。設定で変わらない。試験の支えは、設定の code.tests.scenarioSupport）。
+    // 無いファイルの行は、出さない（init.md の 8 節）。口は、設定の code.backendApi を書けば、その道（有り無しは見ない）
+    actors: present(BASE_FILES.actors),
+    endpoints: present(BASE_FILES.endpoints),
+    usecaseApi: java !== null ? null : (code.backendApi ?? present(BASE_FILES.usecaseApi)),
+    actorResolver: java !== null ? null : (code.actorResolver ?? null),
+    scenarioSupport:
+      java !== null
+        ? null
+        : present(
+            (code.tests === undefined || code.tests === "beside"
+              ? undefined
+              : code.tests.scenarioSupport) ?? CODE_DEFAULTS.scenarioSupport
+          ),
+    repositories: java !== null ? null : INIT_DEPENDENCIES,
+    rules: languages.map((l) => `${rulesOut}/${RULES_FILES[l]}`),
+    skill: SKILL_DIR
+  }
   return {
     file: relative(process.cwd(), abs) || abs,
-    input: {
-      language: config.language ?? "ja",
-      command: toolCommandOf(packageManagerAt(root)),
-      usecases: typeof config.usecases === "string" ? [config.usecases] : [...config.usecases],
-      out: config.out,
-      behaviors: code.behaviors ?? CODE_DEFAULTS.behaviors,
-      frontendChoreographies: code.frontendChoreographies ?? CODE_DEFAULTS.frontendChoreographies,
-      backendChoreographies:
-        java !== null ? null : (code.backendChoreographies ?? CODE_DEFAULTS.backendChoreographies),
-      java:
-        java === null
-          ? null
-          : {
-              contract: java.contract ?? JAVA_DEFAULTS.contract,
-              domainGenerated: java.domainGenerated ?? JAVA_DEFAULTS.domainGenerated,
-              implementationGenerated:
-                java.implementationGenerated ?? JAVA_DEFAULTS.implementationGenerated,
-              implementationMain: java.implementationMain ?? JAVA_DEFAULTS.implementationMain
-            },
-      // 土台の置き場（init.md の 6 節。設定で変わらない。試験の支えは、設定の code.tests.scenarioSupport）。
-      // 無いファイルの行は、出さない（init.md の 8 節）。口は、設定の code.backendApi を書けば、その道（有り無しは見ない）
-      actors: present(BASE_FILES.actors),
-      endpoints: present(BASE_FILES.endpoints),
-      usecaseApi: java !== null ? null : (code.backendApi ?? present(BASE_FILES.usecaseApi)),
-      actorResolver: java !== null ? null : (code.actorResolver ?? null),
-      scenarioSupport:
-        java !== null
-          ? null
-          : present(
-              (code.tests === undefined || code.tests === "beside"
-                ? undefined
-                : code.tests.scenarioSupport) ?? CODE_DEFAULTS.scenarioSupport
-            ),
-      repositories: java !== null ? null : INIT_DEPENDENCIES,
-      rules: languages.map((l) => `${rulesOut}/${RULES_FILES[l]}`),
-      skill: SKILL_DIR
+    input,
+    section: claudeSection(input),
+    language: input.language ?? "ja",
+    broken: CLAUDE_BROKEN_MESSAGE
+  }
+}
+
+/** 道を、`/` 区切りの、from から見た相対の道にする（どちらも絶対の道。同じなら `.`） */
+const relativeFrom = (from: string, to: string): string =>
+  relative(from, to).split(sep).join("/") || "."
+
+/**
+ * CLAUDE.md の節の置き場の全部（rules sync、rules check、check）。projects を書かない形は、設定のファイルのあるフォルダの 1 つ。
+ * projects を書いた形は、親（コーディネーター）、フロントの根ごと、バックエンドの根（projects.md の 9.2 節。約束の根には
+ * 置かない）。どれも、印があるときだけ、作り直す・古さを見る
+ */
+function claudeTargetsOf(configPath: string, config: LoadedConfig): ClaudeTarget[] {
+  const roots = projectRootsAt(configPath, config)
+  if (roots === null) return [claudeTargetOf(configPath, config)]
+  const base = roots.config
+  const language = config.language ?? "ja"
+  const pm = packageManagerAt(base)
+  const configFile = basename(configPath)
+  const declared = config.declared ?? config
+  const fronts = frontendsOf(declared)
+  const frontConfigs = frontendConfigsOf(config)
+  const multi = fronts.length >= 2
+  const code = config.code ?? {}
+  const java = code.java ?? {}
+  /** 設定のフォルダから見た道（設定に書いたとおり）を、絶対の道に */
+  const abs = (p: string): string => resolve(base, p)
+  const usecases = typeof config.usecases === "string" ? [config.usecases] : [...config.usecases]
+  const contract = java.contract ?? JAVA_DEFAULTS.contract
+  const domainGenerated = java.domainGenerated ?? JAVA_DEFAULTS.domainGenerated
+  const implementationGenerated =
+    java.implementationGenerated ?? JAVA_DEFAULTS.implementationGenerated
+  const implementationMain = java.implementationMain ?? JAVA_DEFAULTS.implementationMain
+  const implementationTest = java.implementationTest ?? JAVA_DEFAULTS.implementationTest
+  const domainMain = java.domainMain ?? JAVA_DEFAULTS.domainMain
+  const rulesOf = (root: string, language: RulesLanguage): string =>
+    join(root, DEFAULT_RULES_OUT, RULES_FILES[language])
+  const definitionsRules = rulesOf(roots.contract, "definitions")
+  const nameOf = (root: string): string => basename(root)
+  const checkOf = (root: string): ReturnType<typeof childCommandOf> =>
+    childCommandOf(pm, relativeFrom(root, base), configFile, nameOf(root))
+  const target = (root: string, section: string): ClaudeTarget => {
+    const file = join(root, CLAUDE_FILE)
+    const shownFile = shown(file)
+    return {
+      file: shownFile,
+      section,
+      language,
+      broken:
+        root === base
+          ? CLAUDE_BROKEN_MESSAGE
+          : CLAUDE_BROKEN_MESSAGE.replace(/^CLAUDE\.md/, shownFile)
     }
   }
+  const parent = coordinatorSection({
+    language,
+    command: toolCommandOf(pm),
+    projects: [
+      { role: "contract", folder: relativeFrom(base, roots.contract), kinds: null },
+      ...fronts.map((f, i) => ({
+        role: "frontend" as const,
+        folder: relativeFrom(base, roots.frontends[i] ?? roots.frontend),
+        kinds: f.kinds
+      })),
+      { role: "backend", folder: relativeFrom(base, roots.backend), kinds: null }
+    ],
+    usecases,
+    out: config.out,
+    contract,
+    javaGenerated: [domainGenerated, implementationGenerated],
+    children: [...roots.frontends, roots.backend].map((root) => ({
+      folder: relativeFrom(base, root),
+      command: checkOf(root).command
+    })),
+    rules: {
+      definitions: relativeFrom(base, definitionsRules),
+      typescript: roots.frontends.map((f) => relativeFrom(base, rulesOf(f, "typescript"))),
+      java: relativeFrom(base, rulesOf(roots.backend, "java"))
+    },
+    skills: [
+      SKILL_DIRS.coordinator,
+      ...roots.frontends.map((f) => relativeFrom(base, join(f, SKILL_DIRS.frontend))),
+      relativeFrom(base, join(roots.backend, SKILL_DIRS.backend))
+    ]
+  })
+  /** 土台のファイル（あるときだけ、その道） */
+  const present = (from: string, file: string): string[] =>
+    existsSync(file) ? [relativeFrom(from, file)] : []
+  const frontTargets = roots.frontends.map((root, i) => {
+    const fc = frontConfigs[i] ?? config
+    const fcode = fc.code ?? {}
+    const from = (p: string): string => relativeFrom(root, abs(p))
+    const layout: { key: LayoutKey; paths: string[] }[] = [
+      { key: "usecases", paths: usecases.map(from) },
+      { key: "behavior", paths: [from(fcode.behaviors ?? CODE_DEFAULTS.behaviors)] },
+      {
+        key: "frontendChoreography",
+        paths: [from(fcode.frontendChoreographies ?? CODE_DEFAULTS.frontendChoreographies)]
+      },
+      { key: "actors", paths: present(root, join(roots.contract, BASE_FILES.actors)) },
+      { key: "endpointsBase", paths: present(root, join(root, BASE_FILES.endpoints)) },
+      {
+        key: "diagrams",
+        paths: [relativeFrom(root, multi ? join(abs(config.out), nameOf(root)) : abs(config.out))]
+      }
+    ]
+    return target(
+      root,
+      frontendSection({
+        language,
+        name: nameOf(root),
+        up: relativeFrom(root, base),
+        kinds: multi ? (fronts[i]?.kinds ?? null) : null,
+        check: checkOf(root),
+        usecases: usecases.map(from),
+        layout: layout.filter((l) => l.paths.length > 0),
+        generated: ["*.generated.ts"],
+        rules: relativeFrom(root, rulesOf(root, "typescript")),
+        definitionsRules: relativeFrom(root, definitionsRules),
+        skill: SKILL_DIRS.frontend
+      })
+    )
+  })
+  const back = roots.backend
+  const fromBack = (p: string): string => relativeFrom(back, abs(p))
+  const backTarget = target(
+    back,
+    backendSection({
+      language,
+      name: nameOf(back),
+      up: relativeFrom(back, base),
+      kinds: null,
+      check: checkOf(back),
+      usecases: usecases.map(fromBack),
+      layout: [
+        { key: "usecases", paths: usecases.map(fromBack) },
+        { key: "contract", paths: [fromBack(contract)] },
+        { key: "javaMain", paths: [fromBack(implementationMain)] },
+        { key: "javaTest", paths: [fromBack(implementationTest)] },
+        { key: "domainMain", paths: [fromBack(domainMain)] },
+        {
+          key: "javaGenerated",
+          paths: [fromBack(domainGenerated), fromBack(implementationGenerated)]
+        },
+        { key: "diagrams", paths: [fromBack(config.out)] }
+      ],
+      generated: [
+        `${fromBack(domainGenerated)}/`,
+        `${fromBack(implementationGenerated)}/`,
+        fromBack(contract)
+      ],
+      rules: relativeFrom(back, rulesOf(back, "java")),
+      definitionsRules: relativeFrom(back, definitionsRules),
+      skill: SKILL_DIRS.backend
+    })
+  )
+  return [target(base, parent), ...frontTargets, backTarget]
 }
 
 /**
@@ -1406,9 +1732,9 @@ function syncClaude(target: ClaudeTarget, io: Io): number {
   if (current === null) return 0
   const state = claudeMarkersState(current)
   if (state === "none") return 0
-  const merged = mergeClaudeSection(current, claudeSection(target.input))
+  const merged = mergeClaudeSection(current, target.section)
   if (merged.kind === "broken") {
-    io.stderr(`[ERROR]: ${CLAUDE_BROKEN_MESSAGE}\n`)
+    io.stderr(`[ERROR]: ${target.broken}\n`)
     return 1
   }
   if (merged.text === current) {
@@ -1432,9 +1758,9 @@ function syncClaude(target: ClaudeTarget, io: Io): number {
 function checkClaude(target: ClaudeTarget, io: Io): boolean {
   const current = readClaude(target)
   if (current === null || claudeMarkersState(current) === "none") return true
-  const merged = mergeClaudeSection(current, claudeSection(target.input))
+  const merged = mergeClaudeSection(current, target.section)
   if (merged.kind === "broken") {
-    io.stderr(`[ERROR]: ${CLAUDE_BROKEN_MESSAGE}\n`)
+    io.stderr(`[ERROR]: ${target.broken}\n`)
     return false
   }
   if (merged.text !== current) {
@@ -1456,8 +1782,10 @@ function runRules(args: readonly string[], io: Io): number {
   }
   const [sub, ...rest] = args
   let targets: RulesTarget[]
-  let skill: SkillTarget
-  let claude: ClaudeTarget | null = null
+  let skills: SkillTarget[]
+  let claudes: ClaudeTarget[] = []
+  let configPath: string | null
+  let config: LoadedConfig | null
   try {
     if (sub !== "sync" && sub !== "check") {
       throw new UsageError(
@@ -1471,12 +1799,13 @@ function runRules(args: readonly string[], io: Io): number {
     }
     if (other !== undefined)
       throw new UsageError(`unknown argument: ${other} (rules takes only --config)`)
-    const config = found.configPath === null ? null : loadConfig(found.configPath)
+    configPath = found.configPath
+    config = found.configPath === null ? null : loadConfig(found.configPath)
     if (found.configPath !== null && config !== null) requireProjectRoots(found.configPath, config)
     targets = rulesTargetsOf(found.configPath, config, io)
-    skill = skillTargetOf(found.configPath, config, io)
+    skills = skillTargetsOf(found.configPath, config, io)
     if (found.configPath !== null && config !== null) {
-      claude = claudeTargetOf(found.configPath, config)
+      claudes = claudeTargetsOf(found.configPath, config)
     }
   } catch (e) {
     if (e instanceof MissingProjectsError) {
@@ -1495,15 +1824,19 @@ function runRules(args: readonly string[], io: Io): number {
     const one = sub === "sync" ? syncRules(target, io) : checkRules(target, io) ? 0 : 1
     code = Math.max(code, one)
   }
-  // スキル（SPEC 8.10 節）。規約の写しのあと
-  code = Math.max(code, sub === "sync" ? syncSkill(skill, io) : checkSkill(skill, io) ? 0 : 1)
-  // CLAUDE.md の節（init.md の 8 節。印があるときだけ）。規約の写しのあと
-  if (claude !== null) {
+  // projects を書いた形で、親に残る前の形の写しを知らせる（projects.md の 9.1 節。符号は変えない）
+  warnLegacyRules(configPath, config, io)
+  // スキル（SPEC 8.10 節。projects を書いた形は、役目ごとの根。projects.md の 9.3 節）。規約の写しのあと
+  for (const skill of skills) {
+    code = Math.max(code, sub === "sync" ? syncSkill(skill, io) : checkSkill(skill, io) ? 0 : 1)
+  }
+  // CLAUDE.md の節（init.md の 8 節、projects.md の 9.2 節。印があるときだけ）。スキルのあと
+  for (const claude of claudes) {
     const one = sub === "sync" ? syncClaude(claude, io) : checkClaude(claude, io) ? 0 : 1
     code = Math.max(code, one)
   }
   // 英語を選んだプロダクトに、今ある規約（実装の書き方）は日本語のまま写したことを言う（SPEC 8.10 節）
-  if (sub === "sync" && claude?.input.language === "en") {
+  if (sub === "sync" && claudes[0]?.language === "en") {
     io.stdout(`[INFO]: ${japaneseOnlyNotice(japaneseOnlyCopies(targets))}\n`)
   }
   return code
@@ -1765,7 +2098,8 @@ function runInit(args: readonly string[], io: Io): number {
   for (const file of files) once(join(root, file.path), file.text)
 
   // 6. 規約の写しと、スキル（rules sync と同じ。設定を読み直して、同じ写し先へ）
-  const rulesTargets = rulesTargetsOf(configAbs, config, io)
+  // projects を書いた形の init は、次の段（今は、今までどおり、親に写す）
+  const rulesTargets = rulesTargetsOf(configAbs, config, io, true)
   for (const target of rulesTargets) {
     const label = writeRules(target, io)
     if (label === null) code = 1
@@ -1854,10 +2188,18 @@ interface ParsedOptions {
   /** environment の無いときの、流す組（environment のあるときは、空） */
   readonly runs: readonly GenerateOptions[]
   readonly rules: readonly RulesTarget[]
-  /** スキルの写し（SPEC 8.10 節。check が、写しがあるか、設定に rules があれば、古さを見る） */
-  readonly skill: SkillTarget
-  /** CLAUDE.md の節（init.md の 8 節。check が、印があれば古さを見る）。設定のファイルが無ければ null */
-  readonly claude: ClaudeTarget | null
+  /**
+   * スキルの写し（SPEC 8.10 節。check が、写しがあるか、設定に rules があれば、古さを見る）。projects を書いた形は、役目ごと
+   * （projects.md の 9.3 節）
+   */
+  readonly skills: readonly SkillTarget[]
+  /**
+   * CLAUDE.md の節（init.md の 8 節。check が、印があれば古さを見る）。設定のファイルが無ければ空。projects を書いた形は、
+   * 親、フロントごと、バックエンド（projects.md の 9.2 節）
+   */
+  readonly claudes: readonly ClaudeTarget[]
+  /** `check --project <名前>`（projects.md の 10 節）。渡さなければ null */
+  readonly project: ProjectChoice | null
   readonly named: boolean
   readonly java: JavaSetting | null
   /** 登録の表（SPEC 8.8 節。check が、ファイルがあれば見る）。設定が無いか、usecases がフォルダでなければ null */
@@ -1908,13 +2250,100 @@ function takeEnv(args: readonly string[]): { env: string | null; rest: string[] 
   return { env, rest }
 }
 
+/** check --project の選んだ側（projects.md の 10 節） */
+interface ProjectChoice {
+  readonly side: "frontend" | "backend"
+  /** 根の終わりのフォルダの名前 */
+  readonly name: string
+  /** その側の根（絶対の道） */
+  readonly root: string
+}
+
+/** `--project <名前>`（`--project=<名前>`）を取り出す（projects.md の 10 節）。無ければ name は null。rest は、ほかの引数 */
+function takeProject(args: readonly string[]): { name: string | null; rest: string[] } {
+  let name: string | null = null
+  const rest: string[] = []
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i] ?? ""
+    let value: string | undefined
+    if (arg === "--project") {
+      value = args[i + 1]
+      i++
+    } else if (arg.startsWith("--project=")) {
+      value = arg.slice("--project=".length)
+    } else {
+      rest.push(arg)
+      continue
+    }
+    if (value === undefined || value === "" || value.startsWith("--")) {
+      throw new UsageError("--project has no value")
+    }
+    if (name !== null) throw new UsageError("--project given twice")
+    name = value
+  }
+  return { name, rest }
+}
+
+/**
+ * `--project <名前>` の側を決める（projects.md の 10 節）。projects を書いた設定だけ。名前は、フロントかバックエンドの、根の終わりの
+ * フォルダの名前（約束の根の名前と、知らない名前は、誤り。使える名前を並べる）。`--env` と一緒には、書けない
+ */
+function projectChoiceOf(
+  configPath: string,
+  config: LoadedConfig,
+  name: string,
+  env: string | null
+): ProjectChoice {
+  const roots = projectRootsAt(configPath, config)
+  if (roots === null) {
+    throw new UsageError(
+      `--project <name> goes with projects in the config (${configPath} has no projects)`
+    )
+  }
+  if (env !== null) throw new UsageError("--project and --env cannot be passed together")
+  const choices: ProjectChoice[] = [
+    ...roots.frontends.map((root) => ({ side: "frontend" as const, name: basename(root), root })),
+    { side: "backend", name: basename(roots.backend), root: roots.backend }
+  ]
+  const names = choices.map((c) => c.name).join(", ")
+  const matched = choices.filter((c) => c.name === name)
+  if (matched.length > 1) {
+    throw new UsageError(
+      `${name} in --project names more than one project (the folders of projects.frontend and projects.backend end with the same name)`
+    )
+  }
+  const [choice] = matched
+  if (choice === undefined) {
+    throw new UsageError(
+      name === basename(roots.contract)
+        ? `${name} in --project is the contract project; pass a frontend or the backend (${names})`
+        : `${name} in --project is not a frontend or the backend in ${configPath} (${names})`
+    )
+  }
+  return choice
+}
+
 /**
  * 引数から、流す組と、規約の写し先を作る。設定のファイルがあれば、それから作る（SPEC 8.2 節）。
  * 無ければ、今までどおり、引数だけから 1 組。設定に environments があれば、environment ごとに組を作る（SPEC 8.2.1 節）
  */
-function optionsOf(args: readonly string[], io: Io, allowEmpty = false): ParsedOptions {
+function optionsOf(
+  args: readonly string[],
+  io: Io,
+  allowEmpty = false,
+  /** `--project <名前>` を、側の名前として読むか（check だけ。projects.md の 10 節） */
+  projectAllowed = false
+): ParsedOptions {
   const taken = takeEnv(args)
-  const { configPath, rest } = findConfig(taken.rest, io)
+  const found = findConfig(taken.rest, io)
+  const { configPath } = found
+  // 設定のファイルがあるときの check だけ、`--project <名前>` を側の名前として取り出す（設定のファイルが無い流し方の
+  // `--project <tsconfig>` は、今までどおり）
+  const pickedProject =
+    configPath !== null && projectAllowed
+      ? takeProject(found.rest)
+      : { name: null, rest: found.rest }
+  const { rest } = pickedProject
   if (configPath === null) {
     if (taken.env !== null) {
       throw new UsageError(
@@ -1925,8 +2354,9 @@ function optionsOf(args: readonly string[], io: Io, allowEmpty = false): ParsedO
     return {
       runs: [parseGenerateArgs(rest)],
       rules: rulesTargetsOf(null, null, io),
-      skill: skillTargetOf(null, null, io),
-      claude: null,
+      skills: skillTargetsOf(null, null, io),
+      claudes: [],
+      project: null,
       named: true,
       java: null,
       registry: null,
@@ -1959,6 +2389,16 @@ function optionsOf(args: readonly string[], io: Io, allowEmpty = false): ParsedO
   }
   const config = loadConfig(configPath)
   requireProjectRoots(configPath, config)
+  const project =
+    pickedProject.name === null
+      ? null
+      : projectChoiceOf(configPath, config, pickedProject.name, taken.env)
+  // フロントの名前を渡したら、フロントが 2 つ以上なら、`--env <名前>` と同じ流れ（projects.md の 10 節）
+  const envName =
+    taken.env ??
+    (project?.side === "frontend" && frontendsOf(config.declared ?? config).length >= 2
+      ? project.name
+      : null)
   const java = javaSettingOf(configPath, config)
   const environments = config.environments
   // 定義が 1 つも無いとき（init の直後など）。止めずに、言う（visualize と update は、言うだけで 0。check は、定義が無くても
@@ -1968,14 +2408,14 @@ function optionsOf(args: readonly string[], io: Io, allowEmpty = false): ParsedO
   const fronts = frontendConfigsOf(config)
   const multi = fronts.length >= 2
   if (empty !== null) {
-    if (taken.env !== null) {
+    if (envName !== null) {
       const names = multi ? splitNamesOf(config, fronts) : Object.keys(environments ?? {})
       if (environments === undefined && !multi) {
         throw new UsageError(`${configPath} has no environments, so --env cannot be passed`)
       }
-      if (!names.includes(taken.env)) {
+      if (!names.includes(envName)) {
         throw new UsageError(
-          `${taken.env} in --env is not among the ${multi ? "frontends and the backend" : "environments"} in ${configPath} (${names.join(", ")})`
+          `${envName} in --env is not among the ${multi ? "frontends and the backend" : "environments"} in ${configPath} (${names.join(", ")})`
         )
       }
     }
@@ -1984,8 +2424,9 @@ function optionsOf(args: readonly string[], io: Io, allowEmpty = false): ParsedO
     return {
       runs: [],
       rules: rulesTargetsOf(configPath, config, io),
-      skill: skillTargetOf(configPath, config, io),
-      claude: claudeTargetOf(configPath, config),
+      skills: skillTargetsOf(configPath, config, io),
+      claudes: claudeTargetsOf(configPath, config),
+      project,
       named: false,
       java,
       registry: registrySettingOf(configPath, config),
@@ -2009,13 +2450,13 @@ function optionsOf(args: readonly string[], io: Io, allowEmpty = false): ParsedO
   if (multi) {
     const splits = projectSplitsOf(config, fronts, kindsOfFile)
     const names = splits.filter((sp) => sp.used).map((sp) => sp.split.name)
-    if (taken.env !== null && !splits.some((sp) => sp.split.name === taken.env)) {
+    if (envName !== null && !splits.some((sp) => sp.split.name === envName)) {
       throw new UsageError(
-        `${taken.env} in --env is not among the frontends and the backend in ${configPath} (${splits.map((sp) => sp.split.name).join(", ")})`
+        `${envName} in --env is not among the frontends and the backend in ${configPath} (${splits.map((sp) => sp.split.name).join(", ")})`
       )
     }
     const runs = splits
-      .filter((sp) => taken.env === null || sp.split.name === taken.env)
+      .filter((sp) => envName === null || sp.split.name === envName)
       .map((sp) => ({
         name: sp.split.name,
         side: sp.split.side,
@@ -2024,17 +2465,18 @@ function optionsOf(args: readonly string[], io: Io, allowEmpty = false): ParsedO
       .filter((e) => e.runs.length > 0)
     if (runs.length === 0) {
       throw new UsageError(
-        taken.env === null
+        envName === null
           ? "no frontend or backend has use cases to run"
-          : `the use cases of the given scenes files are not in ${taken.env}`
+          : `the use cases of the given scenes files are not in ${envName}`
       )
     }
     const base = relative(process.cwd(), dirname(resolve(configPath)))
     return {
       runs: [],
       rules: rulesTargetsOf(configPath, config, io),
-      skill: skillTargetOf(configPath, config, io),
-      claude: claudeTargetOf(configPath, config),
+      skills: skillTargetsOf(configPath, config, io),
+      claudes: claudeTargetsOf(configPath, config),
+      project,
       named: given.length > 0,
       java,
       registry: registrySettingOf(configPath, config),
@@ -2048,14 +2490,15 @@ function optionsOf(args: readonly string[], io: Io, allowEmpty = false): ParsedO
     }
   }
   if (environments === undefined) {
-    if (taken.env !== null) {
+    if (envName !== null) {
       throw new UsageError(`${configPath} has no environments, so --env cannot be passed`)
     }
     return {
       runs: configRuns(configPath, config, given, relayout, java),
       rules: rulesTargetsOf(configPath, config, io),
-      skill: skillTargetOf(configPath, config, io),
-      claude: claudeTargetOf(configPath, config),
+      skills: skillTargetsOf(configPath, config, io),
+      claudes: claudeTargetsOf(configPath, config),
+      project,
       named: given.length > 0,
       java,
       registry: registrySettingOf(configPath, config),
@@ -2065,9 +2508,9 @@ function optionsOf(args: readonly string[], io: Io, allowEmpty = false): ParsedO
     }
   }
   const names = Object.keys(environments)
-  if (taken.env !== null && !names.includes(taken.env)) {
+  if (envName !== null && !names.includes(envName)) {
     throw new UsageError(
-      `${taken.env} in --env is not among the environments in ${configPath} (${names.join(", ")})`
+      `${envName} in --env is not among the environments in ${configPath} (${names.join(", ")})`
     )
   }
   // 全部の environment の組を作る（exclude の誤りは、--env で 1 つだけを流すときも、全部を見る）
@@ -2079,20 +2522,21 @@ function optionsOf(args: readonly string[], io: Io, allowEmpty = false): ParsedO
     })
   }))
   // Scenes のファイルを渡したときは、そのユースケースを、外していない environment の全部で流す
-  const runs = all.filter((e) => (taken.env === null || e.name === taken.env) && e.runs.length > 0)
+  const runs = all.filter((e) => (envName === null || e.name === envName) && e.runs.length > 0)
   if (runs.length === 0) {
     throw new UsageError(
-      taken.env === null
+      envName === null
         ? "the use cases of the given scenes files are excluded by exclude in every environment"
-        : `the use cases of the given scenes files are excluded by exclude in environment ${taken.env}`
+        : `the use cases of the given scenes files are excluded by exclude in environment ${envName}`
     )
   }
   const base = relative(process.cwd(), dirname(resolve(configPath)))
   return {
     runs: [],
     rules: rulesTargetsOf(configPath, config, io),
-    skill: skillTargetOf(configPath, config, io),
-    claude: claudeTargetOf(configPath, config),
+    skills: skillTargetsOf(configPath, config, io),
+    claudes: claudeTargetsOf(configPath, config),
+    project,
     named: given.length > 0,
     java,
     registry: registrySettingOf(configPath, config),
@@ -3551,7 +3995,8 @@ function check(
   options: GenerateOptions,
   io: Io,
   reported: Reported,
-  nextScenes: Map<string, NextScenesAccumulator>
+  nextScenes: Map<string, NextScenesAccumulator>,
+  pendingRoot: string | null = null
 ): CheckPart | null {
   const read = load(options, io, reported)
   if (read === null) return null
@@ -3638,7 +4083,17 @@ function check(
     ],
     read.items.map((i) => ({ domain: basename(dirname(i.file)), usecase: i.usecase }))
   )
-  const pendingOf = pendingLines(pending)
+  // check --project（projects.md の 10 節）: 言うのは、その側の根の下のファイルの印だけ（食い違いの材料は、全部）
+  // projects を書いた形では、道を、流したフォルダから見た、いちばん短い道にする（子のフォルダから流したとき、
+  // `../backend/…` でなく `implementation/…`。projects.md の 10 節）
+  const shownPending = (
+    pendingRoot === null ? pending : pending.filter((m) => isInside(pendingRoot, resolve(m.file)))
+  ).map((m) =>
+    options.projectRoots === null || options.projectRoots === undefined
+      ? m
+      : { ...m, file: relative(process.cwd(), resolve(m.file)) || m.file }
+  )
+  const pendingOf = pendingLines(shownPending)
   // 次のシーンの食い違い（SPEC 4.7 節）の材料を足す。言うのは、全部の組と environment を見たあと（runDiagrams）
   for (const { file, usecase, facts } of read.items) {
     const key = `${usecase.name}\0${file}`
@@ -3656,7 +4111,7 @@ function check(
       comparison,
       pending: pendingOf.get(comparison.usecase) ?? []
     })),
-    pending: pending.length,
+    pending: shownPending.length,
     after: () => {
       // 目次の違いは、落とさない（1 行で言う。--strict だけが落とす）
       let tocDiffers = checkToc(out, io)

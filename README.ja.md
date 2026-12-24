@@ -486,6 +486,26 @@ projects: {
 - フロントの根が無ければ、名指しで言って 1 で止まります: `[ERROR]: the project "frontend: admin-frontend" is not found (admin-frontend); robustive runs with all the projects side by side`。
 - フロントが 1 つの物（`{ "frontend": ["member"] }`）は、種別で絞ること（どのフロントも始めないユースケースの雛形を作らない）のほかは、文字 1 つと同じです（図のフォルダを分けません）。
 
+##### エージェントが読むもの（規約の写し、`CLAUDE.md` の節、スキル）と、`check --project`
+
+`projects` を書くと、`rules sync` は、エージェントが読むものを、親に固めず、**その役目のプロジェクトの根**に配ります（同じものを 2 か所に置きません）。
+
+| 置き場 | `CLAUDE.md` の節（印のあるときだけ） | 規約の写し（`.claude/rules/`） | スキル（`.claude/skills/`） |
+| --- | --- | --- | --- |
+| 親（設定のフォルダ） | 全体の案内と、コーディネーターの役目 | 置かない | `robustive/`（全体の流れ） |
+| contract の根 | 置かない | `robustive-definitions.md` | 置かない |
+| フロントの根（フロントごと） | フロントの役目 | `robustive-typescript.md` | `robustive-frontend/` |
+| バックエンドの根 | バックエンドの役目 | `robustive-java.md` | `robustive-backend/` |
+
+- 写しの `paths:` は、その根から見た道です（既定は、実装の規約が `src/implementation/**/*.ts` など、Java の規約が `**/*.java`、ドメインの規約が `src/domain/**/*.ts`。`rules.paths` を書けば、その根から見た道として、そのまま写します）。`rules.out` は書けません（引数の誤り 2）。親の `.claude/rules/` に前の形の写しが残っていれば、消すように 1 行で知らせます（道具は、消しません）。
+- `CLAUDE.md` の節は、印（`<!-- robustive:begin -->` と `<!-- robustive:end -->`）を置いた `CLAUDE.md` だけを作り直します（親、フロントの根、バックエンドの根）。`rules check` と `check` は、全部の根の写し、スキル、節の古さを見て、古いものを名指しします。
+- **それぞれの側は、`check --project <名前>` で、自分の書く所を知ります**（名前は、フロントかバックエンドの根の終わりのフォルダの名前。`check` だけの引数）。道具は、渡すためのファイルを作りません。今の状態から知るので、一覧が古くなりません。
+  - フロントの名前: そのフロントの流れだけを流し、`[pending]` の行（と数）は、そのフロントの根の下のファイルのものだけ。ほかは、いつもの `check` と同じです。
+  - バックエンドの名前: 検査は全部を流し（終わりの符号は、いつもの `check` と同じ）、出すのは、見出し `# backend: <名前>`、バックエンドの根の下の `[pending]` だけの木、数の行、中立の形と Java の層、Java の規約の写し、節、スキルの検査です。符号の理由がその外にあれば、終わりに `[INFO]: check found problems outside this project; …` の 1 行を出します。
+  - 子のフォルダから、1 つの命令で流せます（道具は、親に入れます）: npm は `npx --prefix .. robustive check --config ../robustive.config.ts --project <名前>`（道は、流したフォルダから）。yarn は `yarn --cwd .. robustive check --project <名前>`、pnpm は `pnpm --dir .. robustive check --project <名前>`（親へ移って流れるので、道は、親から）。子の `CLAUDE.md` の節に、この形が出ます。
+- **エージェントが 1 人でも 3 人でも、同じ置き方です。** 親で開いた 1 人のエージェントは、親のスキルの手順で進め、フロントとバックエンドの所は、ほかのエージェントに渡すか、自分でそれぞれの根へ移って続けます（そこの節、規約、スキルに従います）。定義と入口の型を書き、書き換える命令（`scaffold`、`visualize`、`update`、`rules sync`）を流すのは、親（コーディネーター）だけです。
+- `environments` を書けば、頭の `source` の既定（`<f>/src`）を足しません。定義の隣の `<名前>.endpoints.ts` が、どのユースケースにも当たらなければ、中立の形の読みの誤りとして止まります。
+
 ### rules sync、rules check: 規約の文をプロダクトに写す
 
 robustive-harness-ts が何を手がかりにコードを読むかを書いた規約の文（[rules/typescript.md](rules/typescript.md)）を、プロダクトに写します。写しは生成物なので、手で直さないでください。

@@ -1116,6 +1116,8 @@ class Reader {
     const directives: { symbol: ts.Symbol; node: ts.Node; at: ts.Node }[] = []
     /** requirements の、ユースケースごとの behavior のファイルの道（当たらないファイルを見つけるため） */
     const expectedBehaviors = new Set<string>()
+    /** requirements の、ユースケースごとの入口の型のファイルの道（projects を書いた形。当たらないファイルを見つけるため） */
+    const expectedEndpoints = new Set<string>()
     for (const domainProperty of literal.properties) {
       if (
         !ts.isPropertyAssignment(domainProperty) ||
@@ -1133,6 +1135,9 @@ class Reader {
         const name = usecaseProperty.name?.getText()
         if (name !== undefined) {
           expectedBehaviors.add(join(behaviorsDir, domain, `${name}.behavior.ts`))
+          if (this.endpointsDir !== undefined) {
+            expectedEndpoints.add(endpointsFileOf(this.endpointsDir, domain, name))
+          }
         }
         const usecase = this.readUsecase(domain, usecaseProperty, behaviorsDir, directives)
         if (usecase) usecases.push(usecase)
@@ -1146,6 +1151,8 @@ class Reader {
       domains.push({ name: domain, usecases })
     }
     this.checkStrayBehaviors(behaviorsDir, expectedBehaviors)
+    if (this.endpointsDir !== undefined)
+      this.checkStrayEndpoints(this.endpointsDir, expectedEndpoints)
     const actors = this.actorsOf(domains)
     // ユースケースが 1 つも無ければ、指示の型は、指示の型のファイルが書き出す型から読む（registration-tables.md の 1 節）
     if (domains.every((d) => d.usecases.length === 0)) {
@@ -1560,6 +1567,29 @@ class Reader {
       this.violate(
         `a behavior file that matches no use case (it has the entry point type ${marker.name}); requirements has no ${domain}.${usecase} (if you renamed the use case or the domain, also align the file path and the name of the entry point type)`,
         marker.node,
+        { scope: { kind: "usecase", domain, usecase }, field: "" }
+      )
+    }
+  }
+
+  /**
+   * どのユースケースにも当たらない、入口の型のファイル（`<ドメイン>/<名前>.endpoints.ts`。projects.md の 11 節）を止める。
+   * 入口の型は、ファイルの道で引くので、ファイルの名前を間違えると、そのユースケースの入口が、黙って消えるため
+   * （当たらない behavior のファイルと、同じ扱い）
+   */
+  checkStrayEndpoints(endpointsDir: string, expected: ReadonlySet<string>): void {
+    const prefix = endpointsDir.endsWith(sep) ? endpointsDir : `${endpointsDir}${sep}`
+    for (const file of this.program.getSourceFiles()) {
+      const path = resolve(file.fileName)
+      if (!path.startsWith(prefix) || !path.endsWith(".endpoints.ts") || expected.has(path))
+        continue
+      const parts = relative(endpointsDir, path).split(sep)
+      const usecase = parts.pop()?.replace(/\.endpoints\.ts$/, "") ?? "?"
+      const domain = parts.join(".")
+      const [first] = file.statements
+      this.violate(
+        `a file of entry point types that matches no use case; requirements has no ${domain}.${usecase} (if you renamed the use case or the domain, also align the file path)`,
+        first ?? file,
         { scope: { kind: "usecase", domain, usecase }, field: "" }
       )
     }

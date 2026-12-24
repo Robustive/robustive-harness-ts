@@ -46,6 +46,22 @@ export function rulesSourceFile(language: RulesLanguage, text: TextLanguage = "j
 export const rulesTextLanguage = (language: RulesLanguage, text: TextLanguage): TextLanguage =>
   language === "definitions" ? text : "ja"
 
+/**
+ * projects を書いた形の、写しの `paths:` の既定（projects.md の 9.1 節。どれも、写しのある根から見た道）。実装の規約は、`init` の
+ * 書くものと同じ。Java の規約は、`init --backend java` の書く glob から、根までの頭（`java/`）を除いたもの。ドメインの規約は
+ * `src/domain` の下
+ */
+export const PROJECT_RULES_PATHS: Readonly<Record<RulesLanguage, readonly string[]>> = {
+  typescript: [
+    "src/implementation/**/*.ts",
+    "src/presentation/**/*.ts",
+    "src/**/*.tsx",
+    "src/**/*.vue"
+  ],
+  java: ["**/*.java"],
+  definitions: ["src/domain/**/*.ts"]
+}
+
 /** 写し先の既定のフォルダ（設定のファイルのあるフォルダ、か、流したフォルダから見た道） */
 export const DEFAULT_RULES_OUT = ".claude/rules"
 
@@ -72,6 +88,14 @@ function generatedComment(
   const name = what === "rules" ? "規約" : "スキル"
   return `<!-- ${source.name} ${source.version} の${name}の写し（生成物）。手で直さない。直すときは、${source.name} の${name}の文を直し、${sync} を流す -->`
 }
+
+/**
+ * 規約の写し（道具が書いたもの）の文か（projects.md の 9.1 節。親に残る、前の形の写しを見分ける）: 生成物であることを言う
+ * コメントの行（言語に依らない）があるか。プロダクトが手で書いた、似た名前の規約（`robustive-ts.md` など）は、写しでない
+ */
+export const isRulesCopyText = (text: string): boolean =>
+  /^<!-- \S+ \S+ の規約の写し（生成物）。/m.test(text) ||
+  /^<!-- A copy of the rules from /m.test(text)
 
 /**
  * 写しの文。頭に `paths:` の前書き（渡して、空でないときだけ）、次に生成物であることを言うコメント 1 行、
@@ -104,12 +128,34 @@ export const SKILL_FILES = [
   "diagram.md"
 ] as const
 
+/**
+ * スキルの役目（projects.md の 9.3 節）。`single` は、`projects` を書かない形の、今のスキル（`skills/robustive/<言語>/`）。
+ * ほかの 3 つは、`projects` を書いた形の、役目ごとのスキル（`skills/projects/<言語>/<役目>/`）
+ */
+export type SkillRole = "single" | "coordinator" | "frontend" | "backend"
+
+/** 役目ごとの、スキルのフォルダ（その根から見た道。projects.md の 9.3 節。名前を分けて、1 人で全部を読んでもぶつからない） */
+export const SKILL_DIRS: Readonly<Record<SkillRole, string>> = {
+  single: SKILL_DIR,
+  coordinator: SKILL_DIR,
+  frontend: ".claude/skills/robustive-frontend",
+  backend: ".claude/skills/robustive-backend"
+}
+
+/** 役目ごとの、スキルのファイル（入口と、手順ごとのファイル。写す・見る・言う順） */
+export const SKILL_FILES_OF: Readonly<Record<SkillRole, readonly string[]>> = {
+  single: SKILL_FILES,
+  coordinator: ["SKILL.md", "add-usecase.md", "change-usecase.md", "fix-check.md", "diagram.md"],
+  frontend: ["SKILL.md", "implement.md", "fix-check.md"],
+  backend: ["SKILL.md", "implement.md", "fix-check.md"]
+}
+
 /** スキルの元（パッケージの名前と版、ファイルごとの文） */
 export interface SkillSource {
   readonly name: string
   readonly version: string
-  /** ファイルの名前（SKILL_FILES）ごとの文 */
-  readonly files: Readonly<Record<(typeof SKILL_FILES)[number], string>>
+  /** ファイルの名前（SKILL_FILES_OF の役目の並び）ごとの文 */
+  readonly files: Readonly<Record<string, string>>
 }
 
 /**

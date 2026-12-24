@@ -2,7 +2,14 @@ import { readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { describe, expect, it } from "vitest"
 import { run, type Io } from "../src/command.js"
-import { exampleFiles, initBaseFiles, SKILL_FILES, skillCopy } from "../src/core/index.js"
+import {
+  exampleFiles,
+  initBaseFiles,
+  SKILL_FILES,
+  SKILL_FILES_OF,
+  skillCopy,
+  type SkillRole
+} from "../src/core/index.js"
 import { packageSkill } from "../src/read/rules.js"
 import { ROOT } from "./helpers.js"
 
@@ -217,5 +224,138 @@ describe("スキルの文（SPEC 8.10 節）", () => {
     expect(skillCopy(id, "# B\n", "en")).toBe(
       "<!-- A copy of the skill from @robustive/robustive-harness-ts 9.9.9 (generated). Do not edit it by hand. To change it, change the skill text in @robustive/robustive-harness-ts and run `robustive rules sync` -->\n\n# B\n"
     )
+  })
+})
+
+/*
+ * プロジェクトを分けた形のスキル（skills/projects/<言語>/<役目>/。projects.md の 9.3 節）: ファイルの組、前書きの名前、
+ * 2 つの言葉の版のずれ、書いた命令と引数が本当にあること、手順のファイルへの案内
+ */
+describe("プロジェクトを分けた形のスキル（projects.md の 9.3 節）", () => {
+  const ROLES: readonly Exclude<SkillRole, "single">[] = ["coordinator", "frontend", "backend"]
+  const NAMES: Readonly<Record<Exclude<SkillRole, "single">, string>> = {
+    coordinator: "robustive",
+    frontend: "robustive-frontend",
+    backend: "robustive-backend"
+  }
+  const roleDir = (language: string, role: string): string =>
+    join(ROOT, "skills", "projects", language, role)
+  const readRole = (language: string, role: string, file: string): string =>
+    readFileSync(join(roleDir(language, role), file), "utf8")
+
+  it("言葉と役目ごとに、同じファイルの組（SKILL_FILES_OF）。余りのファイルは無い", () => {
+    expect(readdirSync(join(ROOT, "skills", "projects")).sort()).toEqual([...LANGUAGES].sort())
+    for (const language of LANGUAGES) {
+      expect(readdirSync(join(ROOT, "skills", "projects", language)).sort()).toEqual(
+        [...ROLES].sort()
+      )
+      for (const role of ROLES) {
+        expect(readdirSync(roleDir(language, role)).sort()).toEqual(
+          [...SKILL_FILES_OF[role]].sort()
+        )
+      }
+    }
+  })
+
+  it("SKILL.md は、初めの行から前書き（name は役目ごと、description は短く、山括弧を含まない）", () => {
+    for (const language of LANGUAGES) {
+      for (const role of ROLES) {
+        const text = readRole(language, role, "SKILL.md")
+        const m = /^---\nname: ([a-z-]+)\ndescription: ([^\n]+)\n---\n\n# /.exec(text)
+        expect(m, `${language}/${role}`).not.toBeNull()
+        expect(m?.[1]).toBe(NAMES[role])
+        expect((m?.[2] ?? "").length).toBeLessThan(400)
+        expect(m?.[2]).not.toMatch(/[<>]/)
+      }
+    }
+  })
+
+  it("SKILL.md は、手順のファイルの全部を案内する。手順のファイルは、「手順」と「確かめること」を持つ", () => {
+    for (const language of LANGUAGES) {
+      for (const role of ROLES) {
+        const steps = SKILL_FILES_OF[role].filter((f) => f !== "SKILL.md")
+        expect(new Set(shape(readRole(language, role, "SKILL.md")).links)).toEqual(new Set(steps))
+        for (const file of steps) {
+          const text = readRole(language, role, file)
+          expect(shape(text).steps, `${language}/${role}/${file}`).toBeGreaterThan(0)
+          expect(text).toContain(language === "ja" ? "\n## 手順\n" : "\n## Steps\n")
+          expect(text).toContain(
+            language === "ja" ? "\n## 確かめること\n" : "\n## What to confirm\n"
+          )
+          // 案内は、同じスキルの中のファイルだけ
+          for (const link of shape(text).links) expect(steps).toContain(link)
+        }
+      }
+    }
+  })
+
+  it("2 つの言葉の版が、ずれない（役目とファイルごとに、見出しの数と並び、手順の数、表の行、コードのかたまり、案内）", () => {
+    for (const role of ROLES) {
+      for (const file of SKILL_FILES_OF[role]) {
+        expect(shape(readRole("en", role, file)), `${role}/${file}`).toEqual(
+          shape(readRole("ja", role, file))
+        )
+      }
+    }
+  })
+
+  it("書いた命令と引数が、本当にある（命令の名前と、-- の引数は、使い方の文にある）", () => {
+    const usage = cli(["--help"]).out
+    const commands = new Set<string>()
+    const flags = new Set<string>()
+    for (const language of LANGUAGES) {
+      for (const role of ROLES) {
+        for (const file of SKILL_FILES_OF[role]) {
+          for (const span of codeSpans(readRole(language, role, file))) {
+            const c = /^robustive ([a-z]+)(?: ([a-z]+))?/.exec(span)
+            if (c) commands.add(c[1] === "rules" ? `rules ${c[2] ?? ""}` : (c[1] ?? ""))
+            if (c === null && !/^--[a-z][a-z-]*$/.test(span)) continue
+            for (const f of span.matchAll(/(?:^|\s)(--[a-z][a-z-]*)/g)) flags.add(f[1] ?? "")
+          }
+        }
+      }
+    }
+    expect(commands.has("check")).toBe(true)
+    for (const command of commands) {
+      expect(usage, command).toMatch(new RegExp(`(^|\\n)\\s+(robustive )?${command}\\b`))
+      expect(cli([...command.split(" "), "--help"]).code, command).toBe(0)
+    }
+    expect(flags.has("--project")).toBe(true)
+    for (const flag of flags) expect(usage, flag).toContain(flag)
+    expect(usage).toContain("robustive check [--config <config file>] --project <name>")
+  })
+
+  it("同じ文を、2 つのスキルに書かない（入口と手順の、文の行。表の行と、見出しと、短い行は見ない）", () => {
+    for (const language of LANGUAGES) {
+      const seen = new Map<string, string>()
+      for (const role of ROLES) {
+        for (const file of SKILL_FILES_OF[role]) {
+          const sentences = readRole(language, role, file)
+            .split("\n")
+            .filter((l) => !l.startsWith("|") && !l.startsWith("#") && !l.startsWith("---"))
+            .flatMap((l) => l.split(language === "ja" ? "。" : ". "))
+            .map((s) => s.replace(/^\s*(\d+\.|-)\s*/, "").trim())
+            .filter((s) => s.length >= 40)
+          for (const s of sentences) {
+            const other = seen.get(s)
+            if (other !== undefined && !other.startsWith(`${role}/`)) {
+              expect.fail(`${language}: "${s}" is in both ${other} and ${role}/${file}`)
+            }
+            seen.set(s, `${role}/${file}`)
+          }
+        }
+      }
+    }
+  })
+
+  it("パッケージの中のスキルを、役目ごとに読む", () => {
+    for (const language of LANGUAGES) {
+      for (const role of ROLES) {
+        const source = packageSkill(language, role)
+        for (const file of SKILL_FILES_OF[role]) {
+          expect(source.files[file]).toBe(readRole(language, role, file))
+        }
+      }
+    }
   })
 })

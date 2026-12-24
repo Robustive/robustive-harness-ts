@@ -566,6 +566,12 @@ function validateProjects(
   }
   const code = config.code
   if (!isObject(code) || code.backend !== "java") throw fail('projects needs code.backend "java"')
+  // 規約の写しの置き場は、役目ごとの根で決まる（projects.md の 9.1 節）
+  if (isObject(config.rules) && config.rules.out !== undefined) {
+    throw fail(
+      "rules.out cannot be written with projects (the rules copies go to .claude/rules under the root of each project)"
+    )
+  }
   // フロントが 2 つ以上（projects.md の 8 節）: 根の終わりのフォルダの名前が、図のフォルダの名前になる
   const fronts = roots.filter((r) => r.key.startsWith("frontend["))
   if (fronts.length < 2) return
@@ -843,7 +849,9 @@ export function expandProjects(config: RobustiveConfig, frontend = 0): LoadedCon
     declared: config,
     // 定義（src/domain）は、中立の形の根に置く（フロントが 2 つ以上になっても、約束が 1 か所にそろう）
     usecases: config.usecases ?? c(ROOTED_DEFAULTS.usecases),
-    source: config.source ?? [f(ROOTED_DEFAULTS.source)],
+    // environments があれば、頭の source の既定を足さない（environment の source は、頭の source に足されるので、既定が
+    // あると、ほかの組の Views が先に見つかる。projects.md の 11 節）
+    source: config.source ?? (config.environments !== undefined ? [] : [f(ROOTED_DEFAULTS.source)]),
     project: config.project ?? f(ROOTED_DEFAULTS.project),
     out: config.out ?? c(ROOTED_DEFAULTS.out),
     code: {
