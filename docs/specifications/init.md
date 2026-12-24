@@ -150,6 +150,8 @@ export default defineConfig({
   - 流す命令（定義を変えたら `scaffold`、書き終えたら `check`、図は `visualize`／`update`、道具を上げたら `rules sync`）。パッケージマネージャに合わせた形（`yarn robustive …`／`npx robustive …`／`pnpm robustive …`）。
   - 触らないファイル（`*.generated.ts`、図のファイルの中身、規約の写し、スキル、この節。バックエンドが Java なら、`generated` のフォルダと中立の形）。
   - フォルダの形（設定の `usecases`、`code` の置き場、`out` を、表で）。バックエンドが TypeScript なら、リポジトリの実装（DB を読む・書くコード）の置き場 `src/dependencies` の行も。
+    - 土台の行（アクター `src/domain/actors/index.ts`、入口の型 `src/implementation/shared/endpoints.ts`、バックエンドの口 `src/implementation/backend/usecaseApi.ts`、試験の支え）は、**そのファイルがあるときだけ**出す（読む所 `src/command.ts` が、有り無しを見て、純粋な関数に渡す。`init` は、土台を置いたあとで見るので、初めから出る）。
+    - 設定の `code.backendApi` を書けば、バックエンドの口の行は、その道（有り無しは見ない）。`code.actorResolver` を書けば、「要求から、アクターを決める所」（英語は `Actor resolver`）の行を、バックエンドの口の次に出す（書かなければ、行は無い）。どちらも、バックエンドが TypeScript のときだけ。
   - スキル（`.claude/skills/robustive/`）と、規約の写しへの案内。規約の案内は、バックエンドが TypeScript なら「ドメイン（`src/domain`）と、リポジトリの実装（`src/dependencies`）の規約は …」。
 - 節には、道具の版を入れない（道具を上げただけでは、節は古くならない。中身が変わったときだけ、古くなる）。パッケージマネージャは、命令の形として中身に入る。
 - 節は、設定のファイルのあるフォルダの `CLAUDE.md` に置き、設定から作る。設定のファイルが無ければ、`rules sync`、`rules check`、`check` は、節を見ない。
