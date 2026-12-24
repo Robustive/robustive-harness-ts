@@ -1,6 +1,6 @@
 # 申し送り: 道具の規約・スキル・`CLAUDE.md` の節を、今あるプロダクトに取り入れる（0.2.0）
 
-最終更新: 2026-12-24（初めの版）
+最終更新: 2026-12-24（`code.imports` は、別名のプロダクトが足すもの、と直した。prototype-boilerplate の指摘）
 
 宛先: `@robustive/robustive-harness-ts` を使う、今あるプロダクト（prototype-boilerplate、Inspector、robustive-java-poc）のセッション。
 出どころ: robustive-harness-ts のセッション。ここに書いた動きは、0.2.0 で、空のフォルダに流して確かめた。
@@ -29,6 +29,7 @@
 2. **設定（`robustive.config.ts`）を見る。**
    - `rules.paths.definitions`: 書かなければ、`usecases` のフォルダの下だけ。証拠の型、`@entity`、画面の一覧、リポジトリの決まりも読ませるには、`src/domain` の全体と、リポジトリの実装の置き場を書く。例: `definitions: ["src/domain/**/*.ts", "src/dependencies/**/*.ts"]`（置き場は、プロダクトに合わせる）。
    - `rules.paths.typescript`: **書かなければ、写しに `paths:` が付かず、いつも読まれる**（83 KB）。behavior・choreography・画面のファイルに絞る。例は [../init.md](../init.md) の 3 節。
+   - `code.imports`: 別名で読み込むプロダクトは、`code: { imports: "alias" }` を**足す**（0.2.0 から、書かなければ相対の道）。
    - `language`: 定義とシーンの名前が英語なら `"en"`（ドメインの規約とスキルが、英語の版になる。実装の規約は、今は日本語だけ）。
 3. **`CLAUDE.md` に、印を 2 行だけ足す**（節を置きたい所に。中身は書かない）。印が無ければ、`rules sync` は `CLAUDE.md` に触らない。印の外は、1 バイトも変わらない。
    ```md
@@ -61,7 +62,7 @@
 
 プロダクトごとの注意:
 
-- **prototype-boilerplate**: 設定が `imports: "alias"`。渡す口の形が違うままだと、入口のある新しいユースケースを `scaffold` したとき、フロントの choreography が型の検査で止まる。
+- **prototype-boilerplate**: 別名（`@domain/…` など）で読み込む作り。0.1.0 は別名が既定だったが、0.2.0 から、既定が相対の道に変わった。**設定に `code: { imports: "alias" }` を足す**（足さないと、次に `scaffold` が作る雛形が、相対の道になる。上げた時点では何も起きないので、気づきにくい）。渡す口の形が違うままだと、入口のある新しいユースケースを `scaffold` したとき、フロントの choreography が型の検査で止まる。
 - **Inspector**: `scaffold` を使っていない。設定に `architecture` が無く（standalone）、シーンの主語が `システムは…`。道具の規約の例は、`フロントエンドは…`／`バックエンドは…`。スキルの手順は `scaffold` を通る形なので、使うかどうかも、確かめる。
 - **robustive-java-poc**: バックエンドが Java。スキルの手順は、今は、バックエンドが TypeScript の形だけ（Java のときは、頭で断る）。規約の写し（`robustive-java.md` を含む）と、`CLAUDE.md` の節は、そのまま使える。
 
