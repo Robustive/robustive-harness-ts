@@ -273,11 +273,18 @@ export interface ClaudeSectionInput {
   readonly backendChoreographies: string | null
   /** バックエンドが Java のときの置き場。TypeScript なら null */
   readonly java: ClaudeSectionJava | null
-  /** 土台の置き場（init.md の 6 節）: アクター、入口の型 */
-  readonly actors: string
-  readonly endpoints: string
-  /** バックエンドの口と、振る舞いの試験の支え（バックエンドが TypeScript のときだけ。Java なら null） */
+  /**
+   * 土台の置き場（init.md の 6 節）: アクター、入口の型。そのファイルが無ければ null（行を出さない。有り無しは、読む所が見る）
+   */
+  readonly actors: string | null
+  readonly endpoints: string | null
+  /**
+   * バックエンドの口と、振る舞いの試験の支え（バックエンドが TypeScript のときだけ。Java なら null）。口は、設定の
+   * code.backendApi か、既定のファイルがあるときの、その道。試験の支えは、ファイルがあるときだけ
+   */
   readonly usecaseApi: string | null
+  /** 要求から、アクターを決める所（設定の code.actorResolver。書かなければ、か、Java なら null） */
+  readonly actorResolver: string | null
   readonly scenarioSupport: string | null
   /** リポジトリの実装の置き場（バックエンドが TypeScript のときだけ。Java なら null） */
   readonly repositories: string | null
@@ -318,6 +325,7 @@ interface ClaudeWords {
   readonly actors: string
   readonly endpoints: string
   readonly usecaseApi: string
+  readonly actorResolver: string
   readonly scenarioSupport: string
   readonly repositories: string
   readonly diagramsFolder: string
@@ -365,6 +373,7 @@ const CLAUDE_WORDS: Readonly<Record<InitLanguage, ClaudeWords>> = {
     actors: "アクター",
     endpoints: "入口（バックエンドが外から受けるシーン）の型",
     usecaseApi: "バックエンドの口",
+    actorResolver: "要求から、アクターを決める所",
     scenarioSupport: "振る舞いの試験の支え",
     repositories: "リポジトリの実装（DB を読む・書くコード）",
     diagramsFolder: "図",
@@ -410,6 +419,7 @@ const CLAUDE_WORDS: Readonly<Record<InitLanguage, ClaudeWords>> = {
     actors: "Actors",
     endpoints: "Endpoint types (the scenes the backend accepts from outside)",
     usecaseApi: "Backend API",
+    actorResolver: "Actor resolver",
     scenarioSupport: "Behavior test support",
     repositories: "Repository implementations (the code that reads and writes the DB)",
     diagramsFolder: "Diagrams",
@@ -497,11 +507,12 @@ export function claudeSection(input: ClaudeSectionInput): string {
   if (input.java !== null) {
     lines.push(`| ${w.javaMain} | ${code(input.java.implementationMain)} |`)
   }
-  lines.push(
-    `| ${w.actors} | ${code(input.actors)} |`,
-    `| ${w.endpoints} | ${code(input.endpoints)} |`
-  )
+  if (input.actors !== null) lines.push(`| ${w.actors} | ${code(input.actors)} |`)
+  if (input.endpoints !== null) lines.push(`| ${w.endpoints} | ${code(input.endpoints)} |`)
   if (input.usecaseApi !== null) lines.push(`| ${w.usecaseApi} | ${code(input.usecaseApi)} |`)
+  if (input.actorResolver !== null) {
+    lines.push(`| ${w.actorResolver} | ${code(input.actorResolver)} |`)
+  }
   if (input.scenarioSupport !== null) {
     lines.push(`| ${w.scenarioSupport} | ${code(input.scenarioSupport)} |`)
   }

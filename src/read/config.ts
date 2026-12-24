@@ -187,7 +187,9 @@ const CODE_FIELDS = [
   "tests",
   "definitions",
   "java",
-  "imports"
+  "imports",
+  "backendApi",
+  "actorResolver"
 ] as const
 /** 雛形の読み込みの書き方（SPEC 8.6 節） */
 const CODE_IMPORTS = ["relative", "alias"] as const
@@ -345,7 +347,7 @@ export function validateConfig(value: unknown, path: string): RobustiveConfig {
   if (v.code !== undefined) {
     if (!isObject(v.code)) {
       throw fail(
-        "code must be an object { backend, behaviors, backendChoreographies, frontendChoreographies, tests, definitions, java, imports }"
+        "code must be an object { backend, behaviors, backendChoreographies, frontendChoreographies, tests, definitions, java, imports, backendApi, actorResolver }"
       )
     }
     const code = v.code
@@ -356,6 +358,13 @@ export function validateConfig(value: unknown, path: string): RobustiveConfig {
     for (const key of ["behaviors", "backendChoreographies", "frontendChoreographies"] as const) {
       if (code[key] !== undefined && !isText(code[key]))
         throw fail(`code.${key} must be a folder (string)`)
+    }
+    // CLAUDE.md の節の表のためだけの欄（init.md の 8 節）。道があるかは、確かめない
+    if (code.backendApi !== undefined && !isText(code.backendApi)) {
+      throw fail("code.backendApi must be a file or a folder (string)")
+    }
+    if (code.actorResolver !== undefined && !isText(code.actorResolver)) {
+      throw fail("code.actorResolver must be a file (string)")
     }
     if (code.tests !== undefined && code.tests !== "beside") {
       if (!isObject(code.tests)) {

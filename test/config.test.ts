@@ -162,6 +162,22 @@ export default rd.defineConfig({ usecases: "src", out: "docs" })
         'code.imports must be "relative" or "alias"'
       ],
       [
+        `{ usecases: "src", out: "docs", code: { backendApi: "" } }`,
+        "code.backendApi must be a file or a folder (string)"
+      ],
+      [
+        `{ usecases: "src", out: "docs", code: { backendApi: ["a"] } }`,
+        "code.backendApi must be a file or a folder (string)"
+      ],
+      [
+        `{ usecases: "src", out: "docs", code: { actorResolver: 1 } }`,
+        "code.actorResolver must be a file (string)"
+      ],
+      [
+        `{ usecases: "src", out: "docs", code: { actorResolvers: "a.ts" } }`,
+        "unknown field: code.actorResolvers"
+      ],
+      [
         `{ usecases: "src", out: "docs", environments: { web: { language: "en" } } }`,
         "environments.web.language cannot be written in an environment"
       ]

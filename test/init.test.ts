@@ -371,6 +371,7 @@ export default defineConfig({
       actors: "src/domain/actors/index.ts",
       endpoints: "src/implementation/shared/endpoints.ts",
       usecaseApi: "api.ts",
+      actorResolver: "src/implementation/backend/actorResolver.ts",
       scenarioSupport: "support.ts",
       repositories: "src/dependencies",
       rules: [".claude/rules/a.md", ".claude/rules/b.md"],
@@ -789,6 +790,26 @@ export default defineConfig({
     expect(again.stdout).toContain("[gen] 0, [rewrite] 0, [exists] 24\n")
   })
 
+  it("Java のときは、code.backendApi と code.actorResolver を書いても、口とアクターを決める所の行は出さない", () => {
+    const d = freshDir()
+    write(join(d, "package.json"), NPM_PACKAGE)
+    expect(runIn(d, ["init", "--backend", "java", "--base-package", "com.example"]).code).toBe(0)
+    const fresh = readFileSync(join(d, "CLAUDE.md"), "utf8")
+    const configFile = join(d, "robustive.config.ts")
+    write(
+      configFile,
+      readFileSync(configFile, "utf8").replace(
+        'backend: "java",',
+        'backend: "java", backendApi: "src/api", actorResolver: "src/actor.ts",'
+      )
+    )
+    expect(runIn(d, ["rules", "check"]).code).toBe(0)
+    expect(readFileSync(join(d, "CLAUDE.md"), "utf8")).toBe(fresh)
+    expect(fresh).toContain("| アクター | `src/domain/actors/index.ts` |\n")
+    expect(fresh).not.toContain("| バックエンドの口 |")
+    expect(fresh).not.toContain("| 要求から、アクターを決める所 |")
+  })
+
   it("--backend java で --base-package が無く、端末でなければ、使い方の誤り（2）", () => {
     const d = freshDir()
     write(join(d, "package.json"), NPM_PACKAGE)
@@ -963,6 +984,7 @@ describe("init: CLAUDE.md の節（init.md の 8 節）", () => {
     actors: "src/domain/actors/index.ts",
     endpoints: "src/implementation/shared/endpoints.ts",
     usecaseApi: null,
+    actorResolver: null,
     scenarioSupport: null,
     repositories: null,
     rules: [".claude/rules/robustive-typescript.md", ".claude/rules/robustive-definitions.md"],
@@ -1086,6 +1108,85 @@ describe("init: CLAUDE.md の節（init.md の 8 節）", () => {
     const b = runIn(d, ["check"])
     expect(b.code).toBe(1)
     expect(b.stderr).toContain(`[ERROR]: ${CLAUDE_BROKEN_MESSAGE}\n`)
+  })
+
+  it("土台の行は、そのファイルがあるときだけ。口の行の次に、アクターを決める所（書いたときだけ）", () => {
+    const rows = (text: string): string[] => text.split("\n").filter((l) => l.startsWith("| "))
+    const none = claudeSection({
+      ...input,
+      actors: null,
+      endpoints: null,
+      usecaseApi: null,
+      scenarioSupport: null
+    })
+    expect(none).not.toContain("| アクター |")
+    expect(none).not.toContain("| 入口（")
+    expect(none).not.toContain("| バックエンドの口 |")
+    expect(none).not.toContain("| 振る舞いの試験の支え |")
+    expect(none).not.toContain("| 要求から、アクターを決める所 |")
+    const all = rows(
+      claudeSection({
+        ...input,
+        usecaseApi: "src/api",
+        actorResolver: "src/api/actor.ts",
+        scenarioSupport: "s.ts"
+      })
+    )
+    const api = all.indexOf("| バックエンドの口 | `src/api` |")
+    expect(api).toBeGreaterThan(-1)
+    expect(all[api + 1]).toBe("| 要求から、アクターを決める所 | `src/api/actor.ts` |")
+    expect(all[api + 2]).toBe("| 振る舞いの試験の支え | `s.ts` |")
+    const en = claudeSection({ ...input, language: "en", actorResolver: "a.ts" })
+    expect(en).toContain("| Actor resolver | `a.ts` |")
+  })
+
+  it("init のあとは、土台の行が全部出る。口のファイルを消せば古くなり、rules sync で行が消える。設定の code.backendApi と code.actorResolver の道が出る", () => {
+    const d = freshDir()
+    write(join(d, "package.json"), NPM_PACKAGE)
+    expect(runIn(d, ["init"]).code).toBe(0)
+    const claude = (): string => readFileSync(join(d, "CLAUDE.md"), "utf8")
+    const fresh = claude()
+    for (const row of [
+      "| アクター | `src/domain/actors/index.ts` |",
+      "| 入口（バックエンドが外から受けるシーン）の型 | `src/implementation/shared/endpoints.ts` |",
+      "| バックエンドの口 | `src/implementation/backend/usecaseApi.ts` |",
+      "| 振る舞いの試験の支え | `src/implementation/test/support/scenario.ts` |"
+    ]) {
+      expect(fresh).toContain(`${row}\n`)
+    }
+    expect(fresh).not.toContain("| 要求から、アクターを決める所 |")
+    expect(runIn(d, ["rules", "check"]).code).toBe(0)
+
+    // 口のファイルを消す → 節が古い（1）→ rules sync で、口の行が消える
+    rmSync(join(d, "src/implementation/backend/usecaseApi.ts"))
+    const stale = runIn(d, ["rules", "check"])
+    expect(stale.code).toBe(1)
+    expect(stale.stderr).toBe(
+      `[ERROR]: ${shown(d, "CLAUDE.md")}: the robustive section differs from what rules sync would write\n[HINT]: run robustive rules sync\n`
+    )
+    expect(runIn(d, ["rules", "sync"]).code).toBe(0)
+    expect(claude()).not.toContain("| バックエンドの口 |")
+    expect(claude()).toBe(
+      fresh.replace("| バックエンドの口 | `src/implementation/backend/usecaseApi.ts` |\n", "")
+    )
+    expect(runIn(d, ["rules", "check"]).code).toBe(0)
+
+    // 設定に道を書く → 古い → rules sync で、その道が出る（口は、有り無しを見ない）
+    const configFile = join(d, "robustive.config.ts")
+    const config = readFileSync(configFile, "utf8")
+    write(
+      configFile,
+      config.replace(
+        "  rules: {",
+        '  code: { backendApi: "src/implementation/backend/api", actorResolver: "src/implementation/backend/api/actor.ts" },\n  rules: {'
+      )
+    )
+    expect(runIn(d, ["rules", "check"]).code).toBe(1)
+    expect(runIn(d, ["rules", "sync"]).code).toBe(0)
+    expect(claude()).toContain(
+      "| バックエンドの口 | `src/implementation/backend/api` |\n| 要求から、アクターを決める所 | `src/implementation/backend/api/actor.ts` |\n| 振る舞いの試験の支え |"
+    )
+    expect(runIn(d, ["rules", "check"]).code).toBe(0)
   })
 
   it("印の無い CLAUDE.md は、check が見ない", () => {
