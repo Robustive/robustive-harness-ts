@@ -1,6 +1,6 @@
 # TASK-TREE
 
-最終更新: 2026-12-24（T-10.13: prototype-boilerplate の 0.2.0 のフィードバック 6 点。4 つを決め、実装と調べを進めている）
+最終更新: 2026-12-24（T-10.13: prototype-boilerplate のフィードバック 6 点が済んだ。まだ npm に出していない）
 
 状態: `[ ]` 未着手、`[~]` 進行中、`[x]` 完了、`[?]` ユーザーの確かめ待ち。節の番号は、`docs/SPEC.md` の節。作業の仕方の学びは `docs/LESSONS.md`、直ったが説明できていないことは `docs/UNRESOLVED.md` に書く（ここには溜めない）。
 
@@ -391,13 +391,15 @@
   - [ ] 残り: 雛形の、絞り方の注釈は、バックエンドが Java の behavior にも出る（本体は Java に書くので、場違い）。先方の `entrypointAt`（委譲が入口を呼ぶ直前の確かめ）は、足していない
   - 先方の見立て: prototype-boilerplate の規約は 306 行のうち 60〜70 行、Inspector は 95 行のうち半分ほどが消せる。どちらも、ファイルは残る（先方だけの仕組みの決まり）。先方のファイルを変えるのは、ユーザーの指示で、先方のセッションが行う
   - [ ] 未決（前から）: 証拠の型への `as` を、型のファイルと `*.attester.ts` の外で見つけたら、`check` が落とすか（先方から、どうなったかを訊かれている）
-- [~] T-10.13 prototype-boilerplate が 0.2.0 を取り入れたフィードバック（`~/Documents/sync/handoff/2026-12-24 feedback-0.2.0-from-prototype-boilerplate.md`。6 点。どれも、コードと規約に当てて、事実と確かめた）
+- [x] T-10.13 prototype-boilerplate が 0.2.0 を取り入れたフィードバック（`~/Documents/sync/handoff/2026-12-24 feedback-0.2.0-from-prototype-boilerplate.md`。6 点。どれも、コードと規約に当てて、事実と確かめた）
   - [x] 6: 申し送りの「設定が `imports: "alias"`」は、私の誤り（別名のプロダクトが**足す**もの）。申し送りを直した（`cc5009c`）
-  - [~] 1: `CLAUDE.md` の節の表に、無いファイルを出さない。口の置き場を、設定（`code.backendApi`、`code.actorResolver`）で書ける（ユーザーの決定。SPEC 8.10 節に書いた。実装は、サブエージェント）
+  - [x] 1: `CLAUDE.md` の節の表に、無いファイルを出さない。口の置き場を、設定（`code.backendApi`、`code.actorResolver`）で書ける（ユーザーの決定。SPEC 8.10 節に書いた。済。`5390b40`。メインが、差分を読み、試験 950 件・lint・型の検査・3 つの見本の `check`・空のフォルダの通しを流した）
   - [x] 2: 節の命令は、道具の命令の形のまま（ユーザーの決定。自分のスクリプトを持つのは prototype-boilerplate と robustive-java-poc だけ。`init` は、道具を呼ぶスクリプトを作らない。対応は、プロダクトの手書きの規約に）
-  - [~] 4: 雛形の `createHandOverToBackend(context.backend)` は、固定のまま（ユーザーの決定）。スキルに、土台の形が違えば直す、と 1 行足す（サブエージェント）
-  - [~] 5: 実装の規約の言葉の表に、Usecase、Scene、Scenario を足す（サブエージェント）
-  - [~] 3: 画面の無いアクター（prototype-boilerplate の `chatMaster`）が主語のシーンを、設定で言い、`scaffold` が入口を出す（ユーザーの決定）。調べている（サブエージェント。読むだけ）。設定の鍵の名前と形は、調べのあとで、ユーザーに訊く
+  - [x] 4: 雛形の `createHandOverToBackend(context.backend)` は、固定のまま（ユーザーの決定）。スキルに、土台の形が違えば直す、と 1 行足す（サブエージェント）
+  - [x] 5: 実装の規約の言葉の表に、Usecase、Scene、Scenario を足す（サブエージェント）
+  - [x] 3: バックエンドの中で動くアクター（prototype-boilerplate の `chatMaster`）が主語の入口。調べた（サブエージェント。読むだけ）: 図と `check` は今のままで正しい。`scaffold` は入口を出さず、次のシーンの注釈が `frontend.handOverToBackend(…)` と出る。「画面の無い」では見分けられない（フロントで動く `サービスは…` がある）。**ユーザーの決定: 設定の欄は足さず、今のまま（手で足す）。規約の決まり 9 に、その形を書く**（済。サブエージェント。日本語と英語、実装の規約の 3 行、README の 2 つ。例は、型の検査に掛けない抜き書き。メインが、日本語の差分を読み、試験 950 件・lint・型の検査を流した。英語の文は読んでいない）
+    - [ ] あとで（要ると分かったら）: 設定で言い（案は `subjects.backendActors: ["chatMaster"]`）、`scaffold` が入口の型・ガワと、`scenario.just` の注釈を出す。一緒に直す所: `nextSceneComment`、試験の骨組みの `refusalOf`、`init` の土台の試験の支え（バックエンドから流す道）、alternatives の入口から始まる道筋
+    - [ ] 今ある穴: 雛形の `unauthorized` の注釈は、`authorizations` に並ぶシーンを全部載せるが、`init` の土台の `UnauthorizedGoals` の鍵は、`authenticatedUser` が始められるシーンだけ。ほかの種別だけのシーン（`サービスは…`、`ChatMasterは…`）の行は、注釈を外すと、型の検査で止まる見立て（コンパイルでは確かめていない）。見本 `examples/app` は種別が違う（`member` など）ので、絞り方は、土台ごとに違う。決めていない
 - [x] T-10.10 段 8: 済（サブエージェント。メインが確かめた: 試験 946 件、lint、型の検査、見本の差分は `examples/app-java` の 3 つ（入口の型）だけ、3 つの見本の `check` が 0、英語の通しのフォルダで `tsc`・試験 4 件・`check` が 0、実装の規約の決まり 15 を読んだ。決まり 16〜18、ドメインの 14・15、英語の版、スキルの直しは、読んでいない。Java の試験 12 件と、日本語の通しは、サブエージェントの報告）
   - 入口の関数が `(raw, actor)` を受ける（`actor` は、Robustive-ts の `EntriesOf`・`AuthorizedKinds` で、宣言から絞る。`WithEndpoints<B, Z, E, T>` の 4 つめが `typeof XxxScenario.authorizations`）。雛形の入口のガワは、引数なしの `async () =>`（使わない引数が eslint の既定に掛かるため。注釈で `(raw, actor)` を言う）
   - 規約: 実装に 15（名義と、通す・断る）、16（外から来た値）、17（委譲と、側の境）、18（言葉と落とし穴）。ドメインに 14（DB の事実から作る証拠は `*.attester.ts`）、15（名義を値に載せない）。ドメインの 9・11 と、実装の 14 を、書き直した。大きさ: 実装 81 KB、ドメイン 46 KB／42 KB

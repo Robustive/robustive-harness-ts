@@ -18,7 +18,7 @@
 | 6 | アクターを足すときは、種別、クラス、`Actor`、設定の `subjects.actors` の 4 か所 | 型 |
 | 7 | 定義を足したら、すすめる流れで進める。登録の表（`*.generated.ts`）は、手で直さない | 登録の表が古い（`check` が落とす） |
 | 8 | delegate を、`Scenario` のクラスのコンストラクタに書かない。処理は behavior の表に書く | 文だけ |
-| 9 | バックエンドの入口（`endpoints`）は、来た値の形だけを確かめる。形が悪ければ投げる。アクターは受けるが、権限は確かめない | 型（入口の表の抜けと余り、`unauthorized` の鍵、入口の `actor` の種別）。中身は文だけ |
+| 9 | バックエンドの入口（`endpoints`）は、来た値の形だけを確かめる。形が悪ければ投げる。アクターは受けるが、権限は確かめない。バックエンドの中で動くアクターが主語のシーンも入口にでき、その入口は手で足す | 型（入口の表の抜けと余り、`unauthorized` の鍵、入口の `actor` の種別）。中身は文だけ |
 | 10 | シナリオのファクトリと `keys` を、`await`、`JSON.stringify`、`toEqual` に渡さない。ドメインの名前に `keys`、`typeGuards`、`usecaseFrom` を使わない | 実行時の例外 |
 | 11 | 権限を確かめた証拠の型は、道具の `Evidence<…>` で、名前つきの型に書く。作る所は 2 つ（絞った型のアクターを受ける関数と、`*.attester.ts`） | バックエンドが Java の `scaffold` と `check` |
 | 12 | 図に出すエンティティの型に、`@entity` を付ける | 文だけ |
@@ -276,7 +276,7 @@ export class DeleteNoteScenario extends Scenario<DeleteNoteScenes, ResponseDirec
 Robustive-ts 1.5.0 は、だれが、どのシーンから始められるかを、`Scenario` のクラスの `static authorizations` で決める（無ければ、型と実行の両方で断る）。道具は、この表を構文で読み、図のアクター、雛形の入口と、権限で断られたときの行き先を作る。
 
 - 鍵は、アクターの種別（`ActorKind`）。値は、コースごとの、その種別が始められるシーンの名前の並び。
-- 並べるのは、始められるシーンの全部: 画面が始めるシーン（`ユーザは…`）、バックエンドの入口（外から受けるシーン）、サーバーの中から始めるシーン（`サービスは…`）。流れの途中で着くだけのシーンと、goals は、書かない。
+- 並べるのは、始められるシーンの全部: 画面が始めるシーン（`ユーザは…`）、バックエンドの入口（外から受けるシーン。バックエンドの中で動くアクターが主語のシーンも。決まり 9）、サーバーの中から、バックエンドの口を通らずに始めるシーン（`サービスは…`）。流れの途中で着くだけのシーンと、goals は、書かない。
 - どの種別も並べていないシーンからは、だれも始められない。`nobody: {}` は、書かないのと同じ。
 - 物をそのまま書き、`satisfies Authorizations<XxxScenes, ActorKind>` を付ける。展開、計算、別のファイルの値にしない（道具が読めない）。
 - `static readonly scenes = XxxScenes` も、同じクラスに書く（無ければ、作るときに例外）。
@@ -478,7 +478,12 @@ export class DeleteNoteScenario extends Scenario<DeleteNoteScenes, ResponseDirec
 
 ### 理由
 
-バックエンドの口は、behavior が入口（`endpoints`）に書いたシーンだけを、外から受ける（入口に無いシーンは、だれが送っても 404）。入口の候補は、主語がバックエンドで、だれかの `static authorizations` の並びにある、basics か alternatives のシーン。`scaffold` が、入口の型とガワを出す。
+バックエンドの口は、behavior が入口（`endpoints`）に書いたシーンだけを、外から受ける（入口に無いシーンは、だれが送っても 404）。入口にできるのは、バックエンドが外から受けるシーン。`scaffold` が、入口の型とガワを出すのは、主語がバックエンドで、だれかの `static authorizations` の並びにある、basics か alternatives のシーン。
+
+- 入口は、主語がバックエンドのシーンに限らない。**バックエンドの中で動くアクター**（エージェントなど。画面を持たず、サーバーの中から、バックエンドの口を呼ぶ）**が主語のシーンも、入口にできる。** そのシーンは、そのアクターの種別の `static authorizations` に並べる。手前に、要らない `バックエンドは…` のシーンをはさまない。
+- 見分けるのは、「画面が無いか」ではなく、「どちらの側で動くか」。フロントで動くアクター（画面の側のタイマーが始める `サービスは…` など）のシーンは、入口にしない。フロントのシーンとして書き、渡す口（`handOverToBackend`）で、入口へ渡す。
+- アクターが主語の入口は、`scaffold` が出さないので、手で足す: (a) 入口の型（`Pick<…>`）に、そのシーンを足す（alternatives のシーンなら、alternatives の `Pick` を `&` でつなぐ）。(b) `endpoints` の、そのコースの表に、入口の関数（`(raw, actor)`。形のチェックだけ）を書く。(c) シーンの本体は、アクターを宣言で絞り（`entrypointsOf(…)…canBeInteractedBy(actor)`）、バックエンドの中で、そのまま次へ進む（`scenario.just(…)`）。雛形の「次のシーン」の注釈に `frontend.handOverToBackend(…)` と出ても、使わない（渡す口は、フロントからバックエンドへ渡すためのもの）。
+- 設定の `entries`（画面の外の入口。実装の規約の決まり 9）は、図のためのもの（どのコードが、画面の外からユースケースを始めるかを言い、図にバウンダリを出す）。behavior の `endpoints`（バックエンドが受けるシーン）とは、別の軸。
 
 - 入口の関数は、確かめる前の値と、アクターを受ける（`(raw, actor) => …`。使わない引数は書かない）。`actor` の型は、`WithEndpoints` の 4 つめの型引数（`typeof XxxScenario.authorizations`）で、そのシーンを始められる種別に絞られる（断られたアクターは、入口まで来ない）。
 - 入口の責務は、来た値の形のチェックだけ（型、長さ、id の形など、送られた値だけで決まること）。データを読まない、書かない、権限を確かめない（種別の分岐を書かない）。通れば、同じ名前のシーンへ進む。名義と権限、データに依る確かめは、そのシーンの処理が行う。
@@ -572,6 +577,42 @@ export function createAddNoteBehavior({
       )
   })
 }
+```
+
+バックエンドの中で動くアクター（種別 `agent`）が主語の入口を、手で足す形（抜き書き。ユースケースは、メモをまとめる `notes.summarizeNotes`）。
+
+```ts
+// 定義: エージェントのシーンを、そのまま入口にする（手前に `バックエンドは…` をはさまない）
+basics: {
+  /** @next バックエンドはまとめを記録する */
+  エージェントはメモをまとめる: withValues<{ summary: string }>(),
+  バックエンドはまとめを記録する: withValues<{ summary: string }>()
+},
+static readonly authorizations = {
+  agent: { basics: ["エージェントはメモをまとめる"] }
+} satisfies Authorizations<SummarizeNotesScenes, ActorKind>
+
+// behavior: (a) 入口の型に足す
+export type SummarizeNotesEndpoints = Endpoints<
+  SummarizeNotesScenes,
+  Pick<SummarizeNotesScenes["basics"], typeof EB.エージェントはメモをまとめる>
+>
+// (b) 入口の関数は、形のチェックだけ
+endpoints: {
+  basics: {
+    [EB.エージェントはメモをまとめる]: async ({ summary }) => {
+      if (typeof summary !== "string") throw new InvalidEntryValues("summary")
+      return scenario.just(scenario.basics.エージェントはメモをまとめる({ summary }))
+    }
+  }
+},
+// (c) 本体は、アクターを宣言で絞り、バックエンドの中で、そのまま次へ進む（渡す口は使わない）
+[B.エージェントはメモをまとめる]: ({ summary }) => {
+  if (!entrypoints.basics[B.エージェントはメモをまとめる].canBeInteractedBy(actor)) {
+    return Promise.reject(entryRefusalOf(actor, B.エージェントはメモをまとめる))
+  }
+  return scenario.just(scenario.basics.バックエンドはまとめを記録する({ summary }))
+},
 ```
 
 ### 悪い例
@@ -816,7 +857,7 @@ rewriteById(noteId: string, text: string): Promise<boolean>
 外から始められるシーンの値は、要求の本文から作られる。名義を値に載せると、好きな名義を送れる。
 
 - 名義（アカウントの id）は、本文から受けない。外から始められるシーン（宣言に並べたシーン）の値に、名義を載せない（載せても、名義として信じない）。処理が、アクターから取る（決まり 11）。goals の値で、アカウントを画面へ返すのは、よい。
-- 入口（`endpoints`）のシーンの値は、外から来た値だけ。処理が読んだもの（証拠など）は、次のシーンの値で渡す。そのシーンは、入口にしない（宣言には、サーバーの中から始めるシーンも並び、その値は、サーバーが作る）。
+- 入口（`endpoints`）のシーンの値は、外から来た値だけ。処理が読んだもの（証拠など）は、次のシーンの値で渡す。そのシーンは、入口にしない（宣言には、サーバーの中から、バックエンドの口を通らずに始めるシーンも並び、その値は、サーバーが作る。口を通して始めるシーンは、入口。決まり 9）。
 
 ### よい例
 
