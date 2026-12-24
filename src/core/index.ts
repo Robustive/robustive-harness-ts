@@ -281,6 +281,7 @@ export {
 export { SCAFFOLD_WORDS, scaffoldWords, type ScaffoldWords } from "./scaffoldWords.js"
 export {
   environmentHeading,
+  projectHeading,
   formatVisualize,
   VISUALIZE_EXISTS_NOTICE,
   type VisualizeUsecaseReport

@@ -363,7 +363,7 @@ export default defineConfig({
 | `subjects` | 主語の一覧に足すもの（[シーンの名前の書き方](#シーンの名前の書き方)）。`{ actors, frontend, backend, system }`（どれも、文字の並び。省ける）。`actors` は、`static authorizations` の鍵 → 名前の表（`{ member: "会員" }`。[だれが始められるか](#だれが始められるかstatic-authorizations)）でも書ける | （引数は無い） |
 | `code` | 雛形の置き場と、バックエンドの言語（[scaffold](#scaffold-コードの雛形を作る)、[バックエンドが Java](#scaffoldバックエンドが-java)）。`{ backend, behaviors, backendChoreographies, frontendChoreographies, tests, definitions, java, imports, backendApi, actorResolver }`（どれも省ける。省けば既定の道。バックエンドは TypeScript）。`imports` は、雛形がほかのファイルを読み込む書き方: `"relative"`（既定）か `"alias"`（下）。`backendApi` と `actorResolver` は、`CLAUDE.md` の節の、フォルダの形の表のためだけ（下） | （引数は無い） |
 | `environments` | 画面のまとまり（Web、スマホなど）ごとの、図の読み方。省ける（[下](#environment-画面のまとまりごとに図を作る)） | `--env`（1 つだけを流す） |
-| `projects` | フロント、バックエンド、約束（contract）を、別々のプロジェクトとして並べるときの、3 つの根: `{ frontend, backend, contract }`。省ける。`code.backend` が `"java"` のときだけ（[下](#プロジェクトを分けた形-フロントバックエンドcontract-を並べる)） | （引数は無い） |
+| `projects` | フロント、バックエンド、約束（contract）を、別々のプロジェクトとして並べるときの、3 つの根: `{ frontend, backend, contract }`（フロントが 2 つ以上なら、`frontend` は、根 → アクターの種別の並びの物）。省ける。`code.backend` が `"java"` のときだけ（[下](#プロジェクトを分けた形-フロントバックエンドcontract-を並べる)） | （引数は無い） |
 
 - 道は、設定のファイルのあるフォルダから見たものです。
 - `usecases` がフォルダのときは、直下の `.ts` のうち、定義（`<名前>Scenes` の型）のあるものを `out` に出します。直下のフォルダ（1 段だけ）はドメインとして、`out/<ドメイン>` に出し、`out` に全体の目次を書きます。
@@ -465,6 +465,26 @@ export default defineConfig({
 - 入口の表の形を確かめる型 `Endpoints` は、contract の土台 `<usecases>/endpoints.ts` に置きます（プロダクトのファイル。道具は、まだ作りません。中身は、`init` の土台 `shared/endpoints.ts` の `Endpoints` の型と同じ）。フロントの `shared/endpoints.ts` は、それを読み込んで、`WithEndpoints` などに使います。contract のファイルは、フロントのファイルを読み込みません。
 - `check` は書き換えないので、子のプロジェクトからも流せます: `npx robustive check --config ../robustive.config.ts`。道は、流したフォルダに依らず、設定のファイルのあるフォルダから見て決まります。
 - `projects` の無い設定は、今までと、1 バイトも違わない動きです。
+
+##### フロントが 2 つ以上（例: 利用者の画面と、管理の画面）
+
+`projects.frontend` に、文字 1 つの代わりに、**フロントの根 → そのフロントのアクターの種別の並び**の物を書きます。種別は、定義の `static authorizations` の鍵（`ActorKind`）です。
+
+```ts
+projects: {
+  frontend: { "user-frontend": ["userGuest", "user"], "admin-frontend": ["adminGuest", "admin"] },
+  backend: "backend",
+  contract: "usecase-contract"
+}
+```
+
+- どのフロントが、どのユースケースを始めるかは、定義で決まります: Scenario のクラスの `static authorizations` に、そのフロントの種別が 1 つでも並んでいれば、そのフロントのユースケースです（設定に、ユースケースの一覧は書きません）。同じ種別を 2 つのフロントに並べてもよく（`nobody` を両方に並べれば、`nobody` が始めるユースケースは、両方のものです）、どのフロントにも並ばない種別（タイマー、エージェントなど）は、フロントを持たないアクターです。
+- **フロントごと**: 読むコード（`<f>/src`）と `tsconfig.json`、雛形（behavior、フロントの choreography、その登録の表、試験の骨組み。そのフロントのユースケースだけ）、図（`<out>/<根の終わりのフォルダの名前>/…`。図のアクターは、そのフロントの種別と、どのフロントにも並ばない種別）。`check`、`visualize`、`update` は、フロントごとに `# frontend: <名前>` の見出しを出してから、今までの出力を出し、`--env <名前>` で 1 つだけを流せます。まとめの目次（`<out>/README.md`）も作ります。
+- **どのフロントも始めないユースケース**（タイマーだけが始めるものなど）: TypeScript の雛形は作りません。図は `<out>/<バックエンドの根の終わりのフォルダの名前>/…` に出します（見出しは `# backend: <名前>`）。
+- **1 つだけのもの**: 定義、入口の型、ユースケースの登録の表、中立の形、Java。入口の型の確かめは、behavior のある全部のフロントで行います。
+- フロントが 2 つ以上のとき、`source`、`project`、`code.behaviors`、`code.frontendChoreographies`、`code.tests`、`environments` は書けません（どれも、そのフロントの根の下の既定の道）。根の終わりのフォルダの名前は、フロントどうしと、バックエンドと重ならず、小文字の英字で始まり、小文字の英字、数字、`-` だけです。空の物、空の並び、文字でない種別も、引数の誤り（2）です。どの定義の `authorizations` にも無い種別を書くと、`check` と `scaffold` が、名指しで言って 1 にします。
+- フロントの根が無ければ、名指しで言って 1 で止まります: `[ERROR]: the project "frontend: admin-frontend" is not found (admin-frontend); robustive runs with all the projects side by side`。
+- フロントが 1 つの物（`{ "frontend": ["member"] }`）は、種別で絞ること（どのフロントも始めないユースケースの雛形を作らない）のほかは、文字 1 つと同じです（図のフォルダを分けません）。
 
 ### rules sync、rules check: 規約の文をプロダクトに写す
 

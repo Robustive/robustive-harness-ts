@@ -162,8 +162,12 @@ export interface RobustiveEnvironment {
  * 書けば、省いた欄の既定の道が、それぞれの根から決まる
  */
 export interface RobustiveProjects {
-  /** TypeScript のプロジェクト（フロントと BFF）の根 */
-  readonly frontend: string
+  /**
+   * TypeScript のプロジェクト（フロントと BFF）の根。フロントが 2 つ以上なら、根 → そのフロントのアクターの種別
+   * （`static authorizations` の鍵）の並びの物（`{ "user-frontend": ["userGuest", "user"], … }`）。種別が 1 つでも並ぶ
+   * ユースケースが、そのフロントのもの
+   */
+  readonly frontend: string | Readonly<Record<string, readonly string[]>>
   /** Java のプロジェクトの根（根に domain/、implementation/） */
   readonly backend: string
   /** 定義（src/domain）、中立の形（scenes.json）、図の根 */

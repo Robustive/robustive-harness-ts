@@ -1036,3 +1036,502 @@ describe("既定の道（projects.md の 3 節）", () => {
     expect(expandProjects(plain)).toBe(plain)
   })
 })
+
+describe("フロントのプロジェクトが 2 つ以上（projects.md の 8 節）", () => {
+  const v: Variant = { imports: "alias", language: "ja" }
+
+  interface MultiNames {
+    readonly member: string
+    readonly staff: string
+    readonly backend: string
+    readonly contract: string
+  }
+
+  const MULTI: MultiNames = {
+    member: "member-frontend",
+    staff: "staff-frontend",
+    backend: "backend",
+    contract: "usecase-contract"
+  }
+
+  const BEHAVIORS = "src/implementation/shared/behaviors"
+  const CHOREOGRAPHIES = "src/implementation/frontend-shared/choreographies"
+  const TABLE = "src/implementation/frontend-shared/choreographies.generated.ts"
+
+  /**
+   * 返す（returnBook）を、会員だけのユースケースにする（片方のフロントだけのユースケース）。借りる、探すは両方、延滞を
+   * 知らせる（タイマーだけ）は、どのフロントも始めない
+   */
+  function memberOnlyReturn(contract: string): void {
+    const path = join(contract, "src", "domain", "usecases", "lending", "returnBook.ts")
+    writeFileSync(
+      path,
+      readFileSync(path, "utf8").replace('    librarian: { basics: ["ユーザは本を返す"] }\n', "")
+    )
+    const text = readFileSync(path, "utf8")
+    writeFileSync(
+      path,
+      text.replace(
+        'member: { basics: ["ユーザは本を返す"] },',
+        'member: { basics: ["ユーザは本を返す"] }'
+      )
+    )
+  }
+
+  /** フロントの設定の欄（frontend の値の文） */
+  const multiFrontend = (names: MultiNames): string =>
+    `{ "${names.member}": ["member"], "${names.staff}": ["librarian"] }`
+
+  /**
+   * 分けた形（setupSplit）のフロントを、会員のフロントと司書のフロントの 2 つにする。フロントの土台（shared、tsconfig）は、
+   * 2 つに写す。今ある behavior と choreography は、authorizations を見て振り分ける（延滞を知らせるは、どちらにも置かない）
+   */
+  function setupMulti(names: MultiNames = MULTI, frontend = multiFrontend(names)): string {
+    const d = setupSplit(v, {
+      frontend: names.member,
+      backend: names.backend,
+      contract: names.contract
+    })
+    memberOnlyReturn(join(d, names.contract))
+    const member = join(d, names.member)
+    const staff = join(d, names.staff)
+    cpSync(member, staff, { recursive: true })
+    for (const front of [member, staff]) {
+      rmSync(join(front, BEHAVIORS, "lending", "remindOverdueLoans.behavior.ts"), { force: true })
+    }
+    rmSync(join(staff, BEHAVIORS, "lending", "returnBook.behavior.ts"))
+    rmSync(join(staff, CHOREOGRAPHIES, "lending", "returnBook.choreography.ts"), { force: true })
+    const config = join(d, "robustive.config.ts")
+    writeFileSync(
+      config,
+      readFileSync(config, "utf8").replace(`frontend: "${names.member}"`, `frontend: ${frontend}`)
+    )
+    return d
+  }
+
+  /** 中立の形、Java、ユースケースの登録の表（フロントの数に依らず、1 つのもの） */
+  const sharedOutputs = (d: string, names: { backend: string; contract: string }) => {
+    const out = new Map<string, string>()
+    out.set("scenes.json", readFileSync(join(d, names.contract, "scenes.json"), "utf8"))
+    out.set(
+      "requirements",
+      readFileSync(
+        join(d, names.contract, "src", "domain", "usecases", "requirements.generated.ts"),
+        "utf8"
+      )
+    )
+    for (const [k, val] of filesOf(join(d, names.backend))) out.set(`java/${k}`, val)
+    return out
+  }
+
+  /** 図のフォルダの、全部のファイル */
+  const diagramsOf = (d: string, contract = MULTI.contract) =>
+    filesOf(join(d, contract, "diagrams"))
+
+  describe("設定の誤り（2）", () => {
+    const base = { architecture: "client-server", code: { backend: "java" } }
+    const two = { "user-frontend": ["user"], "admin-frontend": ["admin"] }
+    const projects = (frontend: unknown, rest: Record<string, unknown> = {}) => ({
+      ...base,
+      ...rest,
+      projects: { frontend, backend: "backend", contract: "usecase-contract" }
+    })
+    const fails = (value: unknown, message: string): void => {
+      expect(() => validateConfig(value, "c.ts")).toThrow(ConfigError)
+      expect(() => validateConfig(value, "c.ts")).toThrow(`c.ts: ${message}`)
+    }
+
+    it("2 つの物、1 つの物は、通る", () => {
+      expect(() => validateConfig(projects(two), "c.ts")).not.toThrow()
+      expect(() => validateConfig(projects({ frontend: ["member"] }), "c.ts")).not.toThrow()
+      // 同じ種別を、2 つのフロントに並べてよい
+      expect(() =>
+        validateConfig(projects({ a: ["nobody", "user"], b: ["nobody", "admin"] }), "c.ts")
+      ).not.toThrow()
+    })
+
+    it("空の物、空の並び、文字でない種別", () => {
+      fails(projects({}), "projects.frontend is empty (write at least one frontend)")
+      fails(
+        projects({ a: [] }),
+        'projects.frontend["a"] must be a non-empty list of actor kinds (an array of strings)'
+      )
+      fails(
+        projects({ a: "user" }),
+        'projects.frontend["a"] must be a non-empty list of actor kinds (an array of strings)'
+      )
+      fails(
+        projects({ a: ["user", 1] }),
+        'projects.frontend["a"] must be a list of actor kinds (non-empty strings)'
+      )
+      fails(
+        projects({ a: [""] }),
+        'projects.frontend["a"] must be a list of actor kinds (non-empty strings)'
+      )
+    })
+
+    it("根の道の誤り（2 節と同じ決まり）。フロントどうしも、同じ道・入れ子は、誤り", () => {
+      fails(
+        projects({ "/srv/a": ["user"] }),
+        'projects.frontend["/srv/a"] (/srv/a) must be a relative path from the folder of the config file'
+      )
+      fails(
+        projects({ "../a": ["user"] }),
+        'projects.frontend["../a"] (../a) goes outside the folder of the config file'
+      )
+      fails(
+        projects({ a: ["user"], "./a/": ["admin"] }),
+        'projects.frontend["a"] (a) and projects.frontend["./a/"] (./a/) are the same folder'
+      )
+      fails(
+        projects({ a: ["user"], "a/admin": ["admin"] }),
+        'projects.frontend["a/admin"] (a/admin) is inside projects.frontend["a"] (a)'
+      )
+      fails(
+        projects({ "backend/web": ["user"], b: ["admin"] }),
+        'projects.frontend["backend/web"] (backend/web) is inside projects.backend (backend)'
+      )
+    })
+
+    it("根の終わりのフォルダの名前: ほかのフロントと同じ、名前の決まりに合わない、バックエンドと同じ", () => {
+      fails(
+        projects({ "apps/web": ["user"], "admin/web": ["admin"] }),
+        'projects.frontend["apps/web"] and projects.frontend["admin/web"] end with the same folder name web (the diagram folders would collide)'
+      )
+      fails(
+        projects({ User: ["user"], admin: ["admin"] }),
+        'the folder name User of projects.frontend["User"] does not match the form of a frontend name (starts with a lowercase letter; only lowercase letters, digits and -)'
+      )
+      fails(projects({ web_user: ["user"], admin: ["admin"] }), "the folder name web_user of")
+      fails(
+        projects({ "apps/backend": ["user"], admin: ["admin"] }),
+        'projects.frontend["apps/backend"] and projects.backend end with the same folder name backend (the diagram folders would collide)'
+      )
+      // フロントが 1 つなら、図のフォルダを分けないので、名前の決まりは見ない
+      expect(() => validateConfig(projects({ Web_App: ["user"] }), "c.ts")).not.toThrow()
+    })
+
+    it("フロントが 2 つ以上のとき、フロントごとの欄（source、project、code.behaviors、code.frontendChoreographies、code.tests、environments）を書いたら誤り", () => {
+      const tail =
+        "cannot be written when projects.frontend has two or more frontends (each frontend uses the default paths under its root)"
+      fails(projects(two, { source: ["x"] }), `source ${tail}`)
+      fails(projects(two, { project: "x/tsconfig.json" }), `project ${tail}`)
+      fails(projects(two, { environments: { web: {} } }), `environments ${tail}`)
+      for (const key of ["behaviors", "frontendChoreographies"]) {
+        fails(projects(two, { code: { backend: "java", [key]: "x" } }), `code.${key} ${tail}`)
+      }
+      fails(projects(two, { code: { backend: "java", tests: "beside" } }), `code.tests ${tail}`)
+      // フロントが 1 つなら、書ける
+      expect(() =>
+        validateConfig(projects({ web: ["user"] }, { source: ["web/src"] }), "c.ts")
+      ).not.toThrow()
+    })
+  })
+
+  describe("scaffold", () => {
+    it("両方が始めるユースケースは両方に、片方だけは片方に、どのフロントも始めないものは TypeScript の雛形なし。中立の形・Java・ユースケースの登録の表は、フロントが 1 つの形と 1 バイトも違わない", () => {
+      const d = setupMulti()
+      const s = runAt(d, ["scaffold"])
+      expect(s.err).toBe("")
+      expect(s.code).toBe(0)
+      const has = (front: string, rel: string): boolean => existsSync(join(d, front, rel))
+      for (const front of [MULTI.member, MULTI.staff]) {
+        expect(has(front, `${BEHAVIORS}/catalog/searchBooks.behavior.ts`)).toBe(true)
+        expect(has(front, `${BEHAVIORS}/lending/borrowBook.behavior.ts`)).toBe(true)
+        expect(has(front, `${CHOREOGRAPHIES}/lending/borrowBook.choreography.ts`)).toBe(true)
+        expect(has(front, "src/implementation/test/frontend-shared/borrowBook.spec.ts")).toBe(true)
+        // どのフロントも始めない（タイマーだけ）
+        expect(has(front, `${BEHAVIORS}/lending/remindOverdueLoans.behavior.ts`)).toBe(false)
+        expect(has(front, `${CHOREOGRAPHIES}/lending/remindOverdueLoans.choreography.ts`)).toBe(
+          false
+        )
+        expect(
+          has(front, "src/implementation/test/frontend-shared/remindOverdueLoans.spec.ts")
+        ).toBe(false)
+      }
+      // 片方だけ（会員）
+      expect(has(MULTI.member, `${CHOREOGRAPHIES}/lending/returnBook.choreography.ts`)).toBe(true)
+      expect(has(MULTI.member, "src/implementation/test/frontend-shared/returnBook.spec.ts")).toBe(
+        true
+      )
+      expect(has(MULTI.staff, `${BEHAVIORS}/lending/returnBook.behavior.ts`)).toBe(false)
+      expect(has(MULTI.staff, `${CHOREOGRAPHIES}/lending/returnBook.choreography.ts`)).toBe(false)
+      expect(has(MULTI.staff, "src/implementation/test/frontend-shared/returnBook.spec.ts")).toBe(
+        false
+      )
+      // フロントの choreography の登録の表は、フロントごとに、そのフロントのユースケースだけ
+      const memberTable = readFileSync(join(d, MULTI.member, TABLE), "utf8")
+      const staffTable = readFileSync(join(d, MULTI.staff, TABLE), "utf8")
+      expect(memberTable).toContain("returnBook: createFrontendReturnBookChoreography(context)")
+      expect(memberTable).toContain("borrowBook: createFrontendBorrowBookChoreography(context)")
+      expect(memberTable).not.toContain("remindOverdueLoans")
+      expect(staffTable).toContain("borrowBook: createFrontendBorrowBookChoreography(context)")
+      expect(staffTable).not.toContain("returnBook")
+      expect(staffTable).not.toContain("remindOverdueLoans")
+      // 言う文: 2 つのフロントの道が並ぶ
+      expect(s.out).toContain(
+        `[gen]: ${MULTI.member}/src/implementation/test/frontend-shared/borrowBook.spec.ts`
+      )
+      expect(s.out).toContain(
+        `[gen]: ${MULTI.staff}/src/implementation/test/frontend-shared/borrowBook.spec.ts`
+      )
+      expect(s.out).toContain(`[gen]: ${MULTI.staff}/${TABLE}\n`)
+      // Java の側と中立の形は、全部のユースケース。フロントが 1 つの形（同じ定義）と 1 バイトも違わない
+      const single = setupSplit(v)
+      memberOnlyReturn(join(single, "usecase-contract"))
+      expect(runAt(single, ["scaffold"]).code).toBe(0)
+      const a = sharedOutputs(single, NAMES)
+      const b = sharedOutputs(d, MULTI)
+      expect([...b.keys()]).toEqual([...a.keys()])
+      for (const [k, text] of a) expect(b.get(k), k).toBe(text)
+      expect(a.get("scenes.json")).toContain('"remindOverdueLoans"')
+      // 2 度めは、何も作らない。もうあるファイルは、書き換えない
+      const behavior = join(d, MULTI.staff, BEHAVIORS, "lending", "borrowBook.behavior.ts")
+      writeFileSync(behavior, `${readFileSync(behavior, "utf8")}// 手で書いた\n`)
+      const before = filesOf(d)
+      const again = runAt(d, ["scaffold"])
+      expect(again.code).toBe(0)
+      expect(again.out).toMatch(/\[gen\] 0, \[exists\] \d+, \[missing\] 0\n/)
+      expect(again.out).toMatch(/\[gen\] 0, \[exists\] \d+, \[delete\] 0, \[scaffold\] 0\n$/)
+      expect(filesOf(d)).toEqual(before)
+    })
+
+    it("両方が始める新しいユースケース: 入口の型のファイルは 1 つ、behavior などは 2 つのフロントに", () => {
+      const d = setupMulti()
+      generate(d)
+      const usecases = join(d, MULTI.contract, "src", "domain", "usecases")
+      const borrow = readFileSync(join(usecases, "lending", "borrowBook.ts"), "utf8")
+      writeFileSync(
+        join(usecases, "lending", "lendBook.ts"),
+        borrow
+          .replaceAll("BorrowBook", "LendBook")
+          .replace("usecase: 本を借りる", "usecase: 本を貸す")
+      )
+      const s = runAt(d, ["scaffold"])
+      expect(s.code).toBe(0)
+      const gen = s.out.split("\n").filter((l) => l.includes("[gen]: ") && l.includes("lendBook"))
+      expect(gen).toEqual([
+        `  │     [gen]: ${MULTI.contract}/src/domain/usecases/lending/lendBook.endpoints.ts`,
+        `  │     [gen]: ${MULTI.member}/${BEHAVIORS}/lending/lendBook.behavior.ts`,
+        `  │     [gen]: ${MULTI.member}/${CHOREOGRAPHIES}/lending/lendBook.choreography.ts`,
+        `  │     [gen]: ${MULTI.member}/src/implementation/test/frontend-shared/lendBook.spec.ts`,
+        `  │     [gen]: ${MULTI.staff}/${BEHAVIORS}/lending/lendBook.behavior.ts`,
+        `  │     [gen]: ${MULTI.staff}/${CHOREOGRAPHIES}/lending/lendBook.choreography.ts`,
+        `  │     [gen]: ${MULTI.staff}/src/implementation/test/frontend-shared/lendBook.spec.ts`
+      ])
+      expect(existsSync(join(d, MULTI.member, "src", "domain"))).toBe(false)
+      expect(runAt(d, ["check"]).code).toBe(0)
+    })
+
+    it("どの定義の authorizations にも無い種別を書いたら、scaffold と check が、名指しで言って 1", () => {
+      const d = setupMulti(
+        MULTI,
+        `{ "${MULTI.member}": ["member", "memberGuest"], "${MULTI.staff}": ["librarian"] }`
+      )
+      const line =
+        '[ERROR]: robustive.config.ts: projects.frontend["member-frontend"]: the actor kind memberGuest is in no static authorizations of the definitions\n'
+      const s = runAt(d, ["scaffold"])
+      expect(s.code).toBe(1)
+      expect(s.err).toBe(line)
+      runAt(d, ["visualize"])
+      const c = runAt(d, ["check"])
+      expect(c.code).toBe(1)
+      expect(c.err).toContain(line)
+    })
+  })
+
+  describe("図と、visualize、update、check", () => {
+    it("図は <out>/<フロントの名前>/… に、そのフロントのユースケースだけ。どのフロントも始めないものは <out>/<バックエンドの名前>/…。まとめの目次", () => {
+      const d = setupMulti()
+      generate(d)
+      const files = [...diagramsOf(d).keys()].filter((k) => k.endsWith(".svg"))
+      expect(files).toEqual([
+        "backend/lending/remindOverdueLoans.robustive.svg",
+        "member-frontend/catalog/searchBooks.robustive.svg",
+        "member-frontend/lending/borrowBook.robustive.svg",
+        "member-frontend/lending/returnBook.robustive.svg",
+        "staff-frontend/catalog/searchBooks.robustive.svg",
+        "staff-frontend/lending/borrowBook.robustive.svg"
+      ])
+      expect(diagramsOf(d).get("README.md")).toBe(
+        "<!-- robustive: この目次は、visualize と update が作る。手で直さない -->\n# ロバストネス図\n\n" +
+          "- [member-frontend](member-frontend/README.md)\n- [staff-frontend](staff-frontend/README.md)\n- [backend](backend/README.md)\n"
+      )
+      expect(diagramsOf(d).has("member-frontend/README.md")).toBe(true)
+      expect(diagramsOf(d).has("backend/README.md")).toBe(true)
+    })
+
+    it("図のアクターは、そのフロントの種別と、どのフロントにも並ばない種別。同じユースケースの図は、アクターの所だけ違う", () => {
+      const d = setupMulti()
+      generate(d)
+      const dia = diagramsOf(d)
+      const search = (front: string) => dia.get(`${front}/catalog/searchBooks.robustive.svg`) ?? ""
+      // nobody は、どのフロントにも並ばない種別（両方に出る）
+      expect(search(MULTI.member)).toContain('"label":"nobody / 会員"')
+      expect(search(MULTI.member)).not.toContain("司書")
+      expect(search(MULTI.staff)).toContain('"label":"nobody / 司書"')
+      expect(search(MULTI.staff)).not.toContain("会員")
+      // アクターの所（id、名前）を入れ替えると、同じ図
+      const normalized = (text: string, kind: string, name: string) =>
+        text.replaceAll(kind, "<kind>").replaceAll(name, "<name>")
+      for (const usecase of ["catalog/searchBooks", "lending/borrowBook"]) {
+        const a = dia.get(`${MULTI.member}/${usecase}.robustive.svg`) ?? ""
+        const b = dia.get(`${MULTI.staff}/${usecase}.robustive.svg`) ?? ""
+        expect(a).not.toBe(b)
+        expect(normalized(a, "member", "会員")).toBe(normalized(b, "librarian", "司書"))
+      }
+      // どのフロントも始めないユースケースの図は、タイマー
+      expect(dia.get("backend/lending/remindOverdueLoans.robustive.svg")).toContain(
+        '"label":"タイマー"'
+      )
+    })
+
+    it("check、visualize、update は、フロントごとの見出しを出す。--env で 1 つだけ。check は 0", () => {
+      const d = setupMulti()
+      generate(d)
+      const headings = (text: string) => text.split("\n").filter((l) => l.startsWith("# "))
+      const expected = [
+        "# frontend: member-frontend",
+        "# frontend: staff-frontend",
+        "# backend: backend"
+      ]
+      const c = runAt(d, ["check"])
+      expect(c.code).toBe(0)
+      expect(c.err).not.toContain("[ERROR]")
+      expect(headings(c.out).filter((h) => !h.startsWith("# backend: Java"))).toEqual(
+        expected.concat([])
+      )
+      const u = runAt(d, ["update"])
+      expect(u.code).toBe(0)
+      expect(headings(u.out)).toEqual(expected)
+      const before = diagramsOf(d)
+      rmSync(join(d, MULTI.contract, "diagrams", MULTI.staff), { recursive: true })
+      const one = runAt(d, ["visualize", "--env", MULTI.staff])
+      expect(one.code).toBe(0)
+      expect(headings(one.out)).toEqual(["# frontend: staff-frontend"])
+      expect(diagramsOf(d)).toEqual(before)
+      const c1 = runAt(d, ["check", "--env", "backend"])
+      expect(c1.code).toBe(0)
+      expect(headings(c1.out)[0]).toBe("# backend: backend")
+      const bad = runAt(d, ["check", "--env", "web"])
+      expect(bad.code).toBe(2)
+      expect(bad.err).toContain(
+        "web in --env is not among the frontends and the backend in robustive.config.ts (member-frontend, staff-frontend, backend)"
+      )
+    })
+
+    it("子のフォルダ（どのフロントからでも）から check --config ../robustive.config.ts", () => {
+      const d = setupMulti()
+      generate(d)
+      for (const child of [MULTI.member, MULTI.staff, MULTI.backend]) {
+        const r = runAt(join(d, child), ["check", "--config", "../robustive.config.ts"])
+        expect(r.code, child).toBe(0)
+        expect(r.out).toContain("# frontend: staff-frontend")
+      }
+    })
+
+    it("フロントが 1 つの物は、種別で絞ることのほかは、文字 1 つと同じ出力（図のフォルダを分けない）", () => {
+      const plain = setupSplit(v)
+      const one = setupSplit(v)
+      const config = join(one, "robustive.config.ts")
+      writeFileSync(
+        config,
+        readFileSync(config, "utf8").replace(
+          'frontend: "frontend"',
+          'frontend: { frontend: ["member", "librarian"] }'
+        )
+      )
+      generate(plain)
+      generate(one)
+      const a = outputsOfSplit(plain)
+      const b = outputsOfSplit(one)
+      // 種別で絞る: どのフロントも始めないユースケース（タイマーだけ）の TypeScript の雛形と、表の行が無い
+      const timer = (k: string) =>
+        k.includes("remindOverdueLoans") && (k.includes(".choreography.") || k.includes("/test/"))
+      const table = `src/${TABLE.slice("src/".length)}`
+      expect([...a.keys()].filter(timer)).not.toEqual([])
+      expect([...b.keys()].filter(timer)).toEqual([])
+      expect(a.get(table)).toContain("remindOverdueLoans")
+      expect(b.get(table)).not.toContain("remindOverdueLoans")
+      for (const [k, text] of a) {
+        if (timer(k) || k === table) continue
+        expect(b.get(k), k).toBe(text)
+      }
+      expect([...b.keys()].some((k) => k.startsWith("diagrams/frontend/"))).toBe(false)
+      expect(runAt(one, ["check"]).out).not.toContain("# frontend:")
+    })
+
+    it("フォルダの名前を変えても、中立の形と Java は変わらない。図は、フォルダの名前のほかは同じ", () => {
+      const renamed: MultiNames = {
+        member: "patron",
+        staff: "desk",
+        backend: "server",
+        contract: "contract"
+      }
+      const a = setupMulti()
+      const b = setupMulti(renamed)
+      generate(a)
+      generate(b)
+      const x = sharedOutputs(a, MULTI)
+      const y = sharedOutputs(b, renamed)
+      expect([...y.keys()]).toEqual([...x.keys()])
+      for (const [k, text] of x) expect(y.get(k), k).toBe(text)
+      const rename = (k: string) =>
+        k
+          .replace(/^patron\//, "member-frontend/")
+          .replace(/^desk\//, "staff-frontend/")
+          .replace(/^server\//, "backend/")
+      const da = diagramsOf(a)
+      const db = new Map([...diagramsOf(b, "contract")].map(([k, t]) => [rename(k), t]))
+      expect([...db.keys()].sort()).toEqual([...da.keys()].sort())
+      for (const [k, text] of da) {
+        if (k === "README.md") continue
+        expect(db.get(k), k).toBe(text)
+      }
+    })
+  })
+
+  describe("入口の型の確かめと、根が無いとき", () => {
+    it("入口の型の確かめは、behavior のある全部のフロントで（片方の E が違えば止まる。どのフロントのファイルかが分かる）", () => {
+      const d = setupMulti()
+      generate(d)
+      const behavior = join(d, MULTI.staff, BEHAVIORS, "lending", "borrowBook.behavior.ts")
+      const text = readFileSync(behavior, "utf8")
+      expect(text).toContain("  BorrowBookEndpoints,\n")
+      writeFileSync(
+        behavior,
+        text.replace(
+          "  BorrowBookEndpoints,\n",
+          "  { [B.バックエンドは貸し出しを記録する]: { bookId: number } },\n"
+        )
+      )
+      const c = runAt(d, ["check"])
+      expect(c.code).toBe(1)
+      expect(c.err).toMatch(
+        /\n {2}staff-frontend\/src\/implementation\/shared\/behaviors\/lending\/borrowBook\.behavior\.ts:\d+: the entry point types disagree: BorrowBookEndpoints \(usecase-contract\/src\/domain\/usecases\/lending\/borrowBook\.endpoints\.ts\) differs/
+      )
+      expect(c.err).not.toContain("member-frontend/src/implementation/shared/behaviors")
+      const before = readFileSync(join(d, MULTI.contract, "scenes.json"), "utf8")
+      const s = runAt(d, ["scaffold"])
+      expect(s.code).toBe(1)
+      expect(readFileSync(join(d, MULTI.contract, "scenes.json"), "utf8")).toBe(before)
+    })
+
+    it("フロントの 1 つが無ければ、名指しで 1（何も書かない）", () => {
+      const d = setupMulti()
+      rmSync(join(d, MULTI.staff), { recursive: true })
+      rmSync(join(d, MULTI.backend), { recursive: true })
+      const before = filesOf(d)
+      for (const argv of [["check"], ["scaffold"], ["visualize"]]) {
+        const r = runAt(d, argv)
+        expect(r.code).toBe(1)
+        expect(r.out).toBe("")
+        expect(r.err).toBe(
+          '[ERROR]: the project "frontend: staff-frontend" is not found (staff-frontend); robustive runs with all the projects side by side\n' +
+            '[ERROR]: the project "backend" is not found (backend); robustive runs with all the projects side by side\n'
+        )
+      }
+      expect(filesOf(d)).toEqual(before)
+    })
+  })
+})

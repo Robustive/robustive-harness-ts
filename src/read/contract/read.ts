@@ -75,6 +75,17 @@ export interface ReadContractOptions {
   readonly endpoints?: string
   /** 主語の一覧（既定と、設定の `subjects`） */
   readonly subjects: SubjectList
+  /**
+   * フロントが 2 つ以上のとき（projects.md の 8 節）、フロントごとの tsconfig と behavior のフォルダと根（絶対の道。設定に
+   * 書いた順）。フロントごとに読み、入口の型の確かめを、behavior のある全部のフロントで行う。中立の形は、初めのフロントで
+   * 読んだもの（定義の隣の入口の型から作るので、どのフロントでも同じ）。違反の、フロントのファイルの道は、設定のファイルの
+   * あるフォルダから見た道（どのフロントのファイルかが分かるように）。省けば、tsconfig と behaviors だけ
+   */
+  readonly frontends?: readonly {
+    readonly tsconfig: string
+    readonly behaviors: string
+    readonly root: string
+  }[]
 }
 
 /** 定義のファイルが無い、tsconfig が読めないなど、読み始められない（終わりの符号 1） */
@@ -246,7 +257,9 @@ class Reader {
     /** projects の根（ReadContractOptions.projectRoots） */
     private readonly projectRoots: readonly string[] = [],
     /** 入口の型のファイルの根（ReadContractOptions.endpoints）。無ければ、入口の型は behavior から */
-    private readonly endpointsDir: string | undefined = undefined
+    private readonly endpointsDir: string | undefined = undefined,
+    /** 違反の場所の道を、根から見ずに、root から見る根（フロントが 2 つ以上のときの、フロントの根） */
+    private readonly unrootedForViolations: readonly string[] = []
   ) {
     this.checker = program.getTypeChecker()
     this.markSymbol = this.toolMarkSymbol(from)
@@ -379,7 +392,7 @@ class Reader {
   locate(node: ts.Node): SourceLocation {
     const sourceFile = node.getSourceFile()
     const { line } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile))
-    return { file: this.fileOf(node), line: line + 1 }
+    return { file: this.fileOf(node, this.unrootedForViolations), line: line + 1 }
   }
 
   /** 中立の形の場所（`definedAt`。ファイルだけ） */
@@ -387,10 +400,11 @@ class Reader {
     return { file: this.fileOf(node) }
   }
 
-  fileOf(node: ts.Node): string {
+  fileOf(node: ts.Node, unrooted: readonly string[] = []): string {
     const file = node.getSourceFile().fileName
     // そのファイルを持つプロジェクトの根から見た道（projects.md の 4 節）。どの根の下でもなければ、設定のフォルダから
     const owner = this.projectRoots.find((r) => {
+      if (unrooted.includes(r)) return false
       const rel = relative(r, file)
       return rel !== "" && !rel.startsWith("..") && !isAbsolute(rel)
     })
@@ -2064,6 +2078,35 @@ export const endpointsFileOf = (root: string, domain: string, usecase: string): 
 
 /** 定義を読んで、中立の形を作る。線の外の型と、名前の問題があれば、全部を返す */
 export function readContract(options: ReadContractOptions): ReadContractResult {
+  const fronts = options.frontends ?? []
+  if (fronts.length < 2) return readContractOnce(options)
+  // フロントごとに読む（projects.md の 8 節）。違反は、全部のフロントのものを、同じ順と重なりの除き方で並べる
+  const unrooted = fronts.map((f) => resolve(f.root))
+  const results = fronts.map((f) =>
+    readContractOnce({ ...options, tsconfig: f.tsconfig, behaviors: f.behaviors }, unrooted)
+  )
+  const violations = results.flatMap((r) => (r.ok ? [] : r.violations))
+  const [first] = results
+  if (violations.length === 0 && first !== undefined) return first
+  violations.sort(
+    (a, b) =>
+      byCodeUnit(a.location.file, b.location.file) ||
+      a.location.line - b.location.line ||
+      byCodeUnit(formatViolation(a), formatViolation(b))
+  )
+  return {
+    ok: false,
+    violations: violations.filter(
+      (v, i) => i === 0 || formatViolation(v) !== formatViolation(violations[i - 1] as Violation)
+    )
+  }
+}
+
+/** 1 つの tsconfig と behavior のフォルダで、定義を読む（unrooted は、違反の道を根から見ない根） */
+function readContractOnce(
+  options: ReadContractOptions,
+  unrooted: readonly string[] = []
+): ReadContractResult {
   const root = resolve(options.root)
   const tsconfig = resolve(options.tsconfig)
   const requirements = resolve(options.requirements)
@@ -2101,9 +2144,13 @@ export function readContract(options: ReadContractOptions): ReadContractResult {
     options: { ...parsed.options, noEmit: true, composite: false, incremental: false }
   })
   const projectRoots = (options.projectRoots ?? []).map((r) => resolve(r))
-  return new Reader(root, program, options.subjects, requirements, projectRoots, endpointsDir).read(
+  return new Reader(
+    root,
+    program,
+    options.subjects,
     requirements,
-    behaviorsDir,
-    directive
-  )
+    projectRoots,
+    endpointsDir,
+    unrooted
+  ).read(requirements, behaviorsDir, directive)
 }

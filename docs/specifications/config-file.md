@@ -1,6 +1,6 @@
 # 設定のファイルの読み方の細かい所
 
-最終更新: 2026-12-24（欄の一覧に projects を足した）
+最終更新: 2026-12-24（projects の frontend に、根 → 種別の並びの物の形を足した）
 
 正は [SPEC](../SPEC.md) の 8.2 節（細かい所は、案）。ここは、その手順と場合分けの詳しい説明。食い違ったら SPEC が正。根拠は [decisions/021](../decisions/021-exception-entry-and-config-file.md)。見本は [examples/app/robustive.config.ts](../../examples/app/robustive.config.ts)。
 
@@ -20,7 +20,7 @@
 | `subjects` | 主語の一覧に足すもの（SPEC の 4.10 節）。`{ actors, frontend, backend, system }`（どれも、文字の並び。省ける。`actors` は、アクターの鍵 → 名前の表でも書ける。4.12.1 節。下の subjects の節） | （引数は無い） |
 | `code` | 雛形の置き場と、バックエンドの言語と、雛形の読み込みの書き方（SPEC の 8.6 節、8.7 節。5 節）。省ける（既定の道を使う。バックエンドは TypeScript。読み込みは相対の道） | （引数は無い） |
 | `environments` | 画面のまとまり（Web、スマホなど）ごとの、図の読み方（下の environment の節）。省ける | `--env`（1 つだけを流す） |
-| `projects` | プロジェクトを分けた形の、3 つの根（SPEC の 8.11 節）。`{ frontend, backend, contract }`。省ける。書けば、`usecases` と `out` を含め、省いた欄の既定の道が、根から決まる。`code.backend` が `"java"` のときだけ。欄の読み方、既定の道、生成物の中の道、根が無いときは [projects.md](projects.md) | （引数は無い） |
+| `projects` | プロジェクトを分けた形の、3 つの根（SPEC の 8.11 節）。`{ frontend, backend, contract }`。`frontend` は、文字 1 つか、フロントが 2 つ以上なら、フロントの根 → そのフロントのアクターの種別の並びの物（`{ "user-frontend": ["userGuest", "user"], "admin-frontend": ["adminGuest", "admin"] }`。[projects.md](projects.md) の 8 節）。省ける。書けば、`usecases` と `out` を含め、省いた欄の既定の道が、根から決まる。`code.backend` が `"java"` のときだけ。欄の読み方、既定の道、生成物の中の道、根が無いときは [projects.md](projects.md) | （引数は無い） |
 
 - `robustive visualize`、`robustive check` を、引数なしで流せる（プロダクトの `package.json` は、`"gen:diagram": "robustive visualize"`、`"check": "robustive check"` と書くだけ）。
 

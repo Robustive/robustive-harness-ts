@@ -87,6 +87,7 @@ import {
   isFrontendLess,
   contractNoticeLines,
   environmentHeading,
+  projectHeading,
   formatJavaBackend,
   formatNotice,
   formatVisualize,
@@ -163,10 +164,13 @@ import {
   configGroups,
   domainOf,
   excludedGroups,
+  frontendConfigsOf,
+  frontendsOf,
   JAVA_DEFAULTS,
   loadConfig,
   projectRootsOf,
   usecaseNameOf,
+  type FrontendProject,
   type LoadedConfig
 } from "./read/config.js"
 import type { RobustiveEnvironment } from "./config.js"
@@ -471,12 +475,20 @@ interface GenerateOptions {
    * 道を、根を重ねた所から見た道にする。無ければ null（省けば null）
    */
   readonly projectRoots?: ProjectRoots | null
+  /**
+   * 図のアクターに出さない種別（フロントが 2 つ以上のとき、ほかのフロントにだけ並ぶ種別。projects.md の 8 節）。定義の
+   * `static authorizations` から、この種別の行を除いてから、図を作る。省けば、全部を出す
+   */
+  readonly hiddenKinds?: ReadonlySet<string>
 }
 
 /** 設定のファイルのあるフォルダと、3 つの根（絶対の道。projects.md の 4 節） */
 interface ProjectRoots {
   readonly config: string
+  /** この流れのフロントの根（フロントが 2 つ以上なら、そのうちの 1 つ） */
   readonly frontend: string
+  /** 全部のフロントの根（設定に書いた順） */
+  readonly frontends: readonly string[]
   readonly backend: string
   readonly contract: string
 }
@@ -489,6 +501,7 @@ function projectRootsAt(configPath: string, config: LoadedConfig): ProjectRoots 
   return {
     config: base,
     frontend: resolve(base, roots.frontend),
+    frontends: roots.frontends.map((f) => resolve(base, f)),
     backend: resolve(base, roots.backend),
     contract: resolve(base, roots.contract)
   }
@@ -564,9 +577,21 @@ class MissingProjectsError extends Error {
 function requireProjectRoots(configPath: string, config: LoadedConfig): void {
   const roots = projectRootsAt(configPath, config)
   if (roots === null) return
+  // フロントが 2 つ以上なら、フロントを 1 つずつ、名前つきで言う（projects.md の 8 節）
+  const fronts = frontendsOf(config.declared ?? config)
+  const multi = fronts.length >= 2
   const lines: string[] = []
-  for (const key of ["frontend", "backend", "contract"] as const) {
-    const abs = roots[key]
+  const checks: { label: string; abs: string }[] = [
+    ...(multi
+      ? fronts.map((f, i) => ({
+          label: `frontend: ${f.name}`,
+          abs: roots.frontends[i] ?? roots.frontend
+        }))
+      : [{ label: "frontend", abs: roots.frontend }]),
+    { label: "backend", abs: roots.backend },
+    { label: "contract", abs: roots.contract }
+  ]
+  for (const { label, abs } of checks) {
     let found: boolean
     try {
       found = statSync(abs).isDirectory()
@@ -575,11 +600,48 @@ function requireProjectRoots(configPath: string, config: LoadedConfig): void {
     }
     if (!found) {
       lines.push(
-        `[ERROR]: the project "${key}" is not found (${relative(process.cwd(), abs) || "."}); robustive runs with all three projects side by side`
+        `[ERROR]: the project "${label}" is not found (${relative(process.cwd(), abs) || "."}); robustive runs with all ${multi ? "the" : "three"} projects side by side`
       )
     }
   }
   if (lines.length > 0) throw new MissingProjectsError(lines)
+}
+
+/** 定義の、`static authorizations` の種別（中身を読めたクラスの鍵。書いた順） */
+const authorizationKindsOf = (usecase: UsecaseDef): string[] => [
+  ...new Set((usecase.scenarioClasses ?? []).flatMap((c) => (c.grants ?? []).map((g) => g.kind)))
+]
+
+/** そのフロントが始めるユースケースか（projects.md の 8 節）。種別を言わないフロント（文字 1 つ）は、全部 */
+const startedBy = (usecase: UsecaseDef, front: FrontendProject): boolean =>
+  front.kinds === null || authorizationKindsOf(usecase).some((k) => front.kinds?.includes(k))
+
+/** 定義のファイルの、全部のユースケースの `static authorizations` の種別。読めなければ空（あとで、今までどおり言う） */
+function fileKindsOf(file: string): ReadonlySet<string> {
+  try {
+    return new Set(readScenesFile(file).usecases.flatMap(authorizationKindsOf))
+  } catch {
+    return new Set()
+  }
+}
+
+/**
+ * どの定義の `static authorizations` にも無い種別を書いたフロント（projects.md の 8 節）の、誤りの行（フロントの順、種別の
+ * 順）。種別を言わないフロントは、見ない。kinds は、定義の全部の種別
+ */
+function unknownKindLines(
+  configPath: string,
+  fronts: readonly FrontendProject[],
+  kinds: ReadonlySet<string>
+): string[] {
+  return fronts.flatMap((f) =>
+    (f.kinds ?? [])
+      .filter((k) => !kinds.has(k))
+      .map(
+        (k) =>
+          `[ERROR]: ${configPath}: projects.frontend[${JSON.stringify(f.root)}]: the actor kind ${k} is in no static authorizations of the definitions`
+      )
+  )
 }
 
 /** 値を 1 つ取る引数 */
@@ -797,7 +859,7 @@ function runDiagrams(command: DiagramsCommand, args: readonly string[], io: Io):
     let code = 0
     let declined = 0
     for (const [i, env] of envs.runs.entries()) {
-      io.stdout(environmentHeading(env.name, i === 0))
+      io.stdout(headingOf(env, i === 0))
       if (command === "visualize") {
         code = Math.max(code, visualize(env.runs, parsed.named, io, reported))
       } else {
@@ -828,7 +890,7 @@ function runDiagrams(command: DiagramsCommand, args: readonly string[], io: Io):
     checkRuns(parsed.runs, total, io, reported)
   } else {
     for (const [i, env] of envs.runs.entries()) {
-      io.stdout(environmentHeading(env.name, i === 0))
+      io.stdout(headingOf(env, i === 0))
       checkRuns(env.runs, total, io, reported)
     }
     if (checkEnvironmentsToc(envs.out, envs.names, io)) total.tocDiffers = true
@@ -857,6 +919,9 @@ function runDiagrams(command: DiagramsCommand, args: readonly string[], io: Io):
     )
     code = Math.max(code, 1)
   }
+  // どの定義の authorizations にも無い種別を書いたフロントも、落とす（projects.md の 8 節）
+  for (const line of parsed.unknownKinds) io.stderr(`${line}\n`)
+  if (parsed.unknownKinds.length > 0) code = Math.max(code, 1)
   // static authorizations の無い Scenario も、--strict でなくても、落とす（SPEC 4.12 節、8.4 節。@next の誤りとは別に数える）
   if (reported.authorizations.size > 0) {
     io.stderr(
@@ -936,6 +1001,12 @@ function runDiagrams(command: DiagramsCommand, args: readonly string[], io: Io):
   // check は、訊かない（作り直すのは update。SPEC 8.4 節、8.5 節）
   return code
 }
+
+/** environment か、フロントかバックエンド（フロントが 2 つ以上のとき）の、見出しの 1 行 */
+const headingOf = (env: EnvironmentRun, first: boolean): string =>
+  env.side === undefined
+    ? environmentHeading(env.name, first)
+    : projectHeading(env.side, env.name, first)
 
 /** check の、全部の組を合わせた結果（--strict に使う） */
 interface CheckTotal {
@@ -1774,6 +1845,8 @@ function findConfig(
 interface EnvironmentRun {
   readonly name: string
   readonly runs: readonly GenerateOptions[]
+  /** フロントが 2 つ以上のときの、フロントかバックエンドか（見出しの形。projects.md の 8 節）。environment なら省く */
+  readonly side?: "frontend" | "backend"
 }
 
 /** 引数と設定から決めた、流すもの */
@@ -1794,6 +1867,11 @@ interface ParsedOptions {
    * 定義が無くてもできる検査を流す（config-file.md の 2 節）。定義があれば null
    */
   readonly noDefinitions: string | null
+  /**
+   * どの定義の `static authorizations` にも無い種別を書いたフロントの、誤りの行（projects.md の 8 節。check が言って 1）。
+   * 無ければ空
+   */
+  readonly unknownKinds: readonly string[]
   /**
    * 設定に environments があるとき: まとめの目次を書くフォルダ（設定の out）、全部の environment の名前（設定に書いた順）、
    * 流す environment（--env なら 1 つ）。無ければ null
@@ -1853,6 +1931,7 @@ function optionsOf(args: readonly string[], io: Io, allowEmpty = false): ParsedO
       java: null,
       registry: null,
       noDefinitions: null,
+      unknownKinds: [],
       environments: null
     }
   }
@@ -1885,15 +1964,18 @@ function optionsOf(args: readonly string[], io: Io, allowEmpty = false): ParsedO
   // 定義が 1 つも無いとき（init の直後など）。止めずに、言う（visualize と update は、言うだけで 0。check は、定義が無くても
   // できる検査を流す。config-file.md の 2 節）
   const empty = allowEmpty ? emptyUsecasesOf(configPath, config) : null
+  // フロントが 2 つ以上なら、フロント（と、バックエンド）ごとに流す（projects.md の 8 節）
+  const fronts = frontendConfigsOf(config)
+  const multi = fronts.length >= 2
   if (empty !== null) {
     if (taken.env !== null) {
-      const names = Object.keys(environments ?? {})
-      if (environments === undefined) {
+      const names = multi ? splitNamesOf(config, fronts) : Object.keys(environments ?? {})
+      if (environments === undefined && !multi) {
         throw new UsageError(`${configPath} has no environments, so --env cannot be passed`)
       }
       if (!names.includes(taken.env)) {
         throw new UsageError(
-          `${taken.env} in --env is not among the environments in ${configPath} (${names.join(", ")})`
+          `${taken.env} in --env is not among the ${multi ? "frontends and the backend" : "environments"} in ${configPath} (${names.join(", ")})`
         )
       }
     }
@@ -1908,7 +1990,61 @@ function optionsOf(args: readonly string[], io: Io, allowEmpty = false): ParsedO
       java,
       registry: registrySettingOf(configPath, config),
       noDefinitions: empty,
+      unknownKinds: [],
       environments: null
+    }
+  }
+  // どの定義の authorizations にも無い種別（projects.md の 8 節）。種別を書いたフロントがあるときだけ、定義を読む
+  const declaredFronts = frontendsOf(config.declared ?? config)
+  const files =
+    declaredFronts.some((f) => f.kinds !== null) || multi
+      ? definitionFilesOf(configPath, config)
+      : []
+  const kindsOfFile = new Map(files.map((f) => [f, fileKindsOf(f)]))
+  const unknownKinds = unknownKindLines(
+    configPath,
+    declaredFronts,
+    new Set([...kindsOfFile.values()].flatMap((k) => [...k]))
+  )
+  if (multi) {
+    const splits = projectSplitsOf(config, fronts, kindsOfFile)
+    const names = splits.filter((sp) => sp.used).map((sp) => sp.split.name)
+    if (taken.env !== null && !splits.some((sp) => sp.split.name === taken.env)) {
+      throw new UsageError(
+        `${taken.env} in --env is not among the frontends and the backend in ${configPath} (${splits.map((sp) => sp.split.name).join(", ")})`
+      )
+    }
+    const runs = splits
+      .filter((sp) => taken.env === null || sp.split.name === taken.env)
+      .map((sp) => ({
+        name: sp.split.name,
+        side: sp.split.side,
+        runs: configRuns(configPath, sp.config, given, relayout, java, null, sp.split)
+      }))
+      .filter((e) => e.runs.length > 0)
+    if (runs.length === 0) {
+      throw new UsageError(
+        taken.env === null
+          ? "no frontend or backend has use cases to run"
+          : `the use cases of the given scenes files are not in ${taken.env}`
+      )
+    }
+    const base = relative(process.cwd(), dirname(resolve(configPath)))
+    return {
+      runs: [],
+      rules: rulesTargetsOf(configPath, config, io),
+      skill: skillTargetOf(configPath, config, io),
+      claude: claudeTargetOf(configPath, config),
+      named: given.length > 0,
+      java,
+      registry: registrySettingOf(configPath, config),
+      noDefinitions: null,
+      unknownKinds,
+      environments: {
+        out: isAbsolute(config.out) ? config.out : join(base, config.out),
+        names,
+        runs
+      }
     }
   }
   if (environments === undefined) {
@@ -1924,6 +2060,7 @@ function optionsOf(args: readonly string[], io: Io, allowEmpty = false): ParsedO
       java,
       registry: registrySettingOf(configPath, config),
       noDefinitions: null,
+      unknownKinds,
       environments: null
     }
   }
@@ -1960,12 +2097,76 @@ function optionsOf(args: readonly string[], io: Io, allowEmpty = false): ParsedO
     java,
     registry: registrySettingOf(configPath, config),
     noDefinitions: null,
+    unknownKinds,
     environments: {
       out: isAbsolute(config.out) ? config.out : join(base, config.out),
       names,
       runs
     }
   }
+}
+
+/** 設定の usecases の、定義のあるファイルの全部（絶対の道。configGroups の順） */
+function definitionFilesOf(configPath: string, config: LoadedConfig): string[] {
+  const base = dirname(resolve(configPath))
+  const usecases =
+    typeof config.usecases === "string"
+      ? resolve(base, config.usecases)
+      : config.usecases.map((f) => resolve(base, f))
+  return configGroups(usecases, base).flatMap((g) => g.files.map((f) => resolve(f)))
+}
+
+/**
+ * フロントが 2 つ以上のときの、流れの名前（フロントの順、終わりにバックエンド。projects.md の 8 節）。`--env` で選べる名前
+ */
+function splitNamesOf(config: LoadedConfig, fronts: readonly LoadedConfig[]): string[] {
+  const backend = projectRootsOf(config)?.backend ?? ""
+  return [...fronts.map((f) => f.frontend?.name ?? ""), basename(backend)]
+}
+
+/**
+ * フロントが 2 つ以上のときの、流れ（projects.md の 8 節）: フロントごと（設定に書いた順）と、どのフロントも始めない
+ * ユースケースのバックエンド。used は、その流れにユースケースがあるか（まとめの目次に並べるか）。kindsOfFile は、定義の
+ * ファイル（絶対の道）→ そのファイルの `static authorizations` の種別
+ */
+function projectSplitsOf(
+  config: LoadedConfig,
+  fronts: readonly LoadedConfig[],
+  kindsOfFile: ReadonlyMap<string, ReadonlySet<string>>
+): { split: ProjectSplit; config: LoadedConfig; used: boolean }[] {
+  const kindsOf = (f: LoadedConfig): readonly string[] => f.frontend?.kinds ?? []
+  const frontKinds = new Set(fronts.flatMap(kindsOf))
+  const starts = (front: LoadedConfig, file: string): boolean =>
+    [...(kindsOfFile.get(file) ?? [])].some((k) => kindsOf(front).includes(k))
+  const files = [...kindsOfFile.keys()]
+  const out = fronts.map((front): { split: ProjectSplit; config: LoadedConfig; used: boolean } => {
+    const own = new Set(kindsOf(front))
+    const keep = (file: string): boolean => starts(front, file)
+    return {
+      split: {
+        side: "frontend",
+        name: front.frontend?.name ?? "",
+        keep,
+        // ほかのフロントにだけ並ぶ種別は、図のアクターに出さない
+        hiddenKinds: new Set([...frontKinds].filter((k) => !own.has(k)))
+      },
+      config: front,
+      used: files.some(keep)
+    }
+  })
+  const backendKeep = (file: string): boolean => !fronts.some((f) => starts(f, file))
+  const [first] = fronts
+  out.push({
+    split: {
+      side: "backend",
+      name: basename(projectRootsOf(config)?.backend ?? ""),
+      keep: backendKeep,
+      hiddenKinds: new Set()
+    },
+    config: first ?? config,
+    used: files.some(backendKeep)
+  })
+  return out
 }
 
 /**
@@ -1986,16 +2187,20 @@ function configRuns(
   given: readonly string[],
   relayout: boolean,
   java: JavaSetting | null,
-  env: (RobustiveEnvironment & { readonly name: string }) | null = null
+  env: (RobustiveEnvironment & { readonly name: string }) | null = null,
+  split: ProjectSplit | null = null
 ): GenerateOptions[] {
   const base = relative(process.cwd(), dirname(resolve(configPath)))
   const pathOf = (p: string): string => (isAbsolute(p) ? p : join(base, p))
   // environment の source と entries は、頭のものに足す。views、trigger、navigate は、あれば代わりに使う（SPEC 8.2.1 節）
-  const sources = [...(config.source ?? []), ...(env?.source ?? [])].map(pathOf)
+  // どのフロントも始めないユースケースの流れは、フロントのコードを読まない（projects.md の 8 節）
+  const sources =
+    split?.side === "backend" ? [] : [...(config.source ?? []), ...(env?.source ?? [])].map(pathOf)
   const trigger = env?.trigger ?? config.trigger
   const navigate = env?.navigate ?? config.navigate
   const views = env?.views ?? config.views
   if (
+    split?.side !== "backend" &&
     sources.length === 0 &&
     (trigger !== undefined || navigate !== undefined || views !== undefined)
   ) {
@@ -2005,13 +2210,21 @@ function configRuns(
   }
   const usecases =
     typeof config.usecases === "string" ? pathOf(config.usecases) : config.usecases.map(pathOf)
-  // environment の根は <out>/<名前>（その下は、environment の無いときと同じ形）
-  const out = env === null ? pathOf(config.out) : join(pathOf(config.out), env.name)
+  // environment の根は <out>/<名前>（その下は、environment の無いときと同じ形）。フロントが 2 つ以上なら、フロント（と、
+  // バックエンド）ごとに、同じ並び（projects.md の 8 節）
+  const name = env?.name ?? split?.name
+  const out = name === undefined ? pathOf(config.out) : join(pathOf(config.out), name)
   let groups = configGroups(usecases, out)
   const all = new Set(groups.flatMap((g) => g.files.map((f) => resolve(f))))
   // この environment が使わないユースケースを外す（定義に無い名前、全部を外すことは、誤り）
   if (env?.exclude !== undefined) {
     groups = excludedGroups(groups, env.exclude, `${configPath}: environments.${env.name}`)
+  }
+  // このフロントが始めないユースケースを外す（projects.md の 8 節。全部が外れても、誤りにしない）
+  if (split !== null) {
+    groups = groups
+      .map((g) => ({ ...g, files: g.files.filter((f) => split.keep(resolve(f))) }))
+      .filter((g) => g.files.length > 0)
   }
   // 外したユースケース（絞る前と、絞ったあとの差）。Scenes のファイルを渡して、さらに絞ったものは、含めない
   const kept = new Set(groups.flatMap((g) => g.files.map((f) => resolve(f))))
@@ -2049,8 +2262,23 @@ function configRuns(
     javaMain: java === null ? null : java.pathOf(java.target.layout.implementationMain),
     javaExcluded,
     domain: domainOf(g),
-    projectRoots: projectRootsAt(configPath, config)
+    projectRoots: projectRootsAt(configPath, config),
+    ...(split === null || split.hiddenKinds.size === 0 ? {} : { hiddenKinds: split.hiddenKinds })
   }))
+}
+
+/**
+ * フロントが 2 つ以上のときの、1 つの流れ（projects.md の 8 節）: フロントか、どのフロントも始めないユースケースの
+ * バックエンド。図は `<out>/<name>/…`
+ */
+interface ProjectSplit {
+  readonly side: "frontend" | "backend"
+  /** 根の終わりのフォルダの名前 */
+  readonly name: string
+  /** この流れのユースケースか（定義のファイルの絶対の道） */
+  readonly keep: (file: string) => boolean
+  /** 図のアクターに出さない種別（ほかのフロントにだけ並ぶ種別） */
+  readonly hiddenKinds: ReadonlySet<string>
 }
 
 interface Loaded {
@@ -2199,6 +2427,8 @@ function reportArchitectureErrors(
  */
 function load(options: GenerateOptions, io: Io, reported: Reported): LoadResult | null {
   const all: { file: string; usecase: UsecaseDef }[] = []
+  /** 種別を除いた定義 → 書いたままの定義（だれも始められないシーンは、書いたままの定義で言う） */
+  const declaredOf = new Map<UsecaseDef, UsecaseDef>()
   let failed = false
   for (const file of options.files) {
     let result
@@ -2225,7 +2455,11 @@ function load(options: GenerateOptions, io: Io, reported: Reported): LoadResult 
         failed = true
         continue
       }
-      all.push({ file, usecase })
+      // 図のアクターに出さない種別（ほかのフロントにだけ並ぶ種別。projects.md の 8 節）の行を除く。誤りは、書いたままの
+      // 定義で言う
+      const shown = withoutKinds(usecase, options.hiddenKinds)
+      if (shown !== usecase) declaredOf.set(shown, usecase)
+      all.push({ file, usecase: shown })
       reportDefinitionErrors(file, usecase, reported, io)
       reportAuthorizationErrors(file, usecase, reported, io)
       reportArchitectureErrors(file, usecase, options.architecture, reported, io)
@@ -2347,8 +2581,34 @@ function load(options: GenerateOptions, io: Io, reported: Reported): LoadResult 
     }
   }))
   // だれも始められないシーン（SPEC 4.12.1 節）は、入口を読んでから言う
-  for (const item of items) reportUnstartable(item.file, item.usecase, item.facts, reported, io)
+  for (const item of items) {
+    reportUnstartable(
+      item.file,
+      declaredOf.get(item.usecase) ?? item.usecase,
+      item.facts,
+      reported,
+      io
+    )
+  }
   return { items, code, sourceFiles }
+}
+
+/**
+ * 定義の `static authorizations` から、種別 hidden の行を除いたもの（図のアクターを、そのフロントの種別と、どのフロントにも
+ * 並ばない種別にする。projects.md の 8 節）。除くものが無ければ、そのまま
+ */
+function withoutKinds(usecase: UsecaseDef, hidden: ReadonlySet<string> | undefined): UsecaseDef {
+  if (hidden === undefined || hidden.size === 0) return usecase
+  const classes = usecase.scenarioClasses
+  if (classes === undefined || !authorizationKindsOf(usecase).some((k) => hidden.has(k))) {
+    return usecase
+  }
+  return {
+    ...usecase,
+    scenarioClasses: classes.map((c) =>
+      c.grants === undefined ? c : { ...c, grants: c.grants.filter((g) => !hidden.has(g.kind)) }
+    )
+  }
 }
 
 /**
@@ -3412,6 +3672,14 @@ function check(
 interface ScaffoldItem {
   readonly target: ScaffoldTarget
   readonly paths: Readonly<Record<ScaffoldKind, string>>
+  /** 振る舞いの試験の支えのファイル（流したフォルダから見た道。フロントごと） */
+  readonly support: string
+  /**
+   * 作るファイルの絞り（フロントの種別を書いたとき。projects.md の 8 節）。`"endpoints"` は入口の型のファイルだけ（どの
+   * フロントも始めないユースケース）、`"frontend"` は入口の型のファイルのほか（2 つめからのフロント。入口の型は 1 つ）。
+   * 省けば、全部
+   */
+  readonly only?: "endpoints" | "frontend"
 }
 
 /** 設定の code.tests で、作らないと選んだ試験の骨組み（`false` を書いた側） */
@@ -3554,22 +3822,28 @@ function runScaffold(args: readonly string[], io: Io): number {
   }
   let files: { file: string; domain: string | null }[]
   let config: LoadedConfig
-  let pathsOf: (domain: string, usecase: string) => Record<ScaffoldKind, string>
+  /** フロントごとの、雛形の置き場と読み込みの道の材料（frontendConfigsOf の順。projects が無ければ 1 つ） */
+  let frontScaffolds: {
+    readonly front: FrontendProject | null
+    readonly pathsOf: (domain: string, usecase: string) => Record<ScaffoldKind, string>
+    readonly support: string
+    readonly importsOf: (
+      target: Omit<ScaffoldTarget, "imports">,
+      file: string,
+      paths: Readonly<Record<ScaffoldKind, string>>
+    ) => ScaffoldImports
+  }[]
+  /** フロントの種別を書いたか（projects.md の 8 節。書けば、雛形は、そのフロントが始めるユースケースだけ） */
+  let byKinds: boolean
+  let configPathOf: string
   let named: boolean
   let java: JavaSetting | null
   let allFiles: { file: string; domain: string | null }[]
   let registry: RegistrySetting | null
-  let support: string
   /** 設定の usecases がフォルダで、定義のあるファイルが 1 つも無ければ、そのフォルダ（言うだけ。config-file.md の 2 節） */
   let noDefinitions: string | null
   /** 設定の入口（頭と、全部の environment。だれも始められないシーンを言うのに使う。SPEC 4.12.1 節） */
   let entrySpecs: EntrySpec[]
-  /** 雛形 1 つの、読み込みの道の材料（SPEC 8.6 節。設定の code.imports） */
-  let importsOf: (
-    target: Omit<ScaffoldTarget, "imports">,
-    file: string,
-    paths: Readonly<Record<ScaffoldKind, string>>
-  ) => ScaffoldImports
   /** 設定に projects があれば、入口の型のファイルを置く根（projects.md の 7 節）。無ければ null */
   let endpointsRoot: string | null
   try {
@@ -3601,9 +3875,15 @@ function runScaffold(args: readonly string[], io: Io): number {
     const base = relative(process.cwd(), dirname(resolve(configPath)))
     const pathOf = (p: string): string => (isAbsolute(p) ? p : join(base, p))
     endpointsRoot = endpointsRootAt(configPath, config)
-    pathsOf = scaffoldPathsOf(config, pathOf, endpointsRoot)
-    support = scenarioSupportOf(config, pathOf)
-    importsOf = scaffoldImportsOf(configPath, config)
+    configPathOf = configPath
+    byKinds = frontendsOf(config.declared ?? config).some((f) => f.kinds !== null)
+    // 雛形の置き場は、フロントごと（projects.md の 8 節）。入口の型のファイルの道は、どのフロントでも同じ
+    frontScaffolds = frontendConfigsOf(config).map((f) => ({
+      front: f.frontend ?? null,
+      pathsOf: scaffoldPathsOf(f, pathOf, endpointsRoot),
+      support: scenarioSupportOf(f, pathOf),
+      importsOf: scaffoldImportsOf(configPath, f)
+    }))
     entrySpecs = [
       ...(config.entries ?? []),
       ...Object.keys(config.environments ?? {})
@@ -3714,20 +3994,49 @@ function runScaffold(args: readonly string[], io: Io): number {
     definitions.push({ file, domain, module, usecases: result.usecases })
     if (!target) continue
     for (const usecase of result.usecases) {
-      const paths = pathsOf(domain, usecase.name)
-      const target = { domain, usecase, module }
-      items.push({
-        target: {
-          ...target,
-          imports: importsOf(target, file, paths),
-          // 注釈と置き物の文の言葉（SPEC 8.10 節。設定の language）
-          ...(config.language === undefined ? {} : { language: config.language }),
-          // projects を書けば、入口の型は、定義の隣のファイルに（projects.md の 7 節）
-          ...(endpointsRoot === null ? {} : { endpointsBeside: true })
-        },
-        paths
-      })
+      // フロントの種別を書いたときは、そのユースケースを始めるフロントだけに、雛形を作る。どのフロントも始めないなら、
+      // 入口の型のファイルだけ（約束の側。projects.md の 8 節）。入口の型のファイルは、初めの 1 つで
+      const starting = byKinds
+        ? frontScaffolds.filter((f) => f.front !== null && startedBy(usecase, f.front))
+        : frontScaffolds
+      const [firstFront] = frontScaffolds
+      const places =
+        starting.length > 0
+          ? starting.map((f, i) => ({
+              f,
+              only: byKinds && i > 0 ? ("frontend" as const) : undefined
+            }))
+          : firstFront === undefined
+            ? []
+            : [{ f: firstFront, only: "endpoints" as const }]
+      for (const { f, only } of places) {
+        const paths = f.pathsOf(domain, usecase.name)
+        const target = { domain, usecase, module }
+        items.push({
+          target: {
+            ...target,
+            imports: f.importsOf(target, file, paths),
+            // 注釈と置き物の文の言葉（SPEC 8.10 節。設定の language）
+            ...(config.language === undefined ? {} : { language: config.language }),
+            // projects を書けば、入口の型は、定義の隣のファイルに（projects.md の 7 節）
+            ...(endpointsRoot === null ? {} : { endpointsBeside: true })
+          },
+          paths,
+          support: f.support,
+          ...(only === undefined ? {} : { only })
+        })
+      }
     }
+  }
+  // どの定義の authorizations にも無い種別を書いたフロント（projects.md の 8 節）。言って 1。定義が無いときは、見ない
+  if (noDefinitions === null) {
+    const lines = unknownKindLines(
+      configPathOf,
+      frontendsOf(config.declared ?? config),
+      new Set(definitions.flatMap((d) => d.usecases.flatMap(authorizationKindsOf)))
+    )
+    for (const line of lines) io.stderr(`${line}\n`)
+    if (lines.length > 0) code = 1
   }
 
   // バックエンドが Java なら、TypeScript の側は、behavior、フロントの choreography、フロントの試験だけ（SPEC 8.7 節）。
@@ -3743,12 +4052,18 @@ function runScaffold(args: readonly string[], io: Io): number {
         )
   ).filter((k) => !skipped.has(k) && (k !== "endpoints" || endpointsRoot !== null))
   const results: ScaffoldUsecaseResult[] = []
-  for (const { target, paths } of items) {
-    const fileResults: ScaffoldFileResult[] = []
+  for (const { target, paths, support, only } of items) {
+    // 同じユースケースの、2 つめからのフロントのファイルは、初めのフロントの行に続ける（projects.md の 8 節）
+    const last = results[results.length - 1]
+    const fileResults: ScaffoldFileResult[] =
+      last !== undefined && last.target.usecase === target.usecase ? [...last.files] : []
+    if (fileResults.length > 0) results.pop()
     // フロントが関わらないユースケースは、フロントの試験の骨組みを作らない。もうあるフロントの choreography は、
     // 「もうある」と言うだけ（足りないガワも、鍵が読めないことも、言わない。SPEC 8.6 節）
     const frontendLess = isFrontendLess(target.usecase)
     for (const kind of kinds) {
+      if (only === "endpoints" && kind !== "endpoints") continue
+      if (only === "frontend" && kind === "endpoints") continue
       if (frontendLess && kind === "frontendTest") continue
       // 入口の候補の無いユースケースには、入口の型のファイルを作らない（behavior の雛形が、入口の型を出さないのと同じ）
       if (kind === "endpoints" && endpointCandidates(target.usecase).length === 0) continue
@@ -3811,12 +4126,15 @@ function runScaffold(args: readonly string[], io: Io): number {
       }
       fileResults.push({ kind, path, state: "created" })
     }
-    results.push({ target, files: fileResults })
+    // 作るファイルの無いユースケース（どのフロントも始めず、入口の候補も無い）は、行を出さない
+    if (fileResults.length > 0) results.push({ target, files: fileResults })
   }
   const style = scaffoldStyleOf(io)
   // 振る舞いの試験の骨組みを作る（見る）のに、支えのファイルが無ければ、数の行の前に言う（behavior-spec.md の 2 節）
   const specs = kinds.includes("behaviorSpec") && items.length > 0
-  const missingSupport = specs && !existsSync(support) ? support : null
+  const missingSupport = specs
+    ? (items.map((i) => i.support).find((p) => !existsSync(p)) ?? null)
+    : null
   io.stdout(formatScaffold(results, style, java !== null, missingSupport))
   let scaffolded = scaffoldCounts(results).created
   // 登録の表（SPEC 8.8 節）。Java の側は、表を書いてから、定義を読む
@@ -3877,6 +4195,12 @@ interface RegistrySetting {
   readonly subjects: SubjectList
   /** 表の注釈の言葉（SPEC 8.10 節。設定の language） */
   readonly language: TextLanguage
+  /**
+   * フロントの種別を書いたとき（projects.md の 8 節）、フロントごとの、フロントの choreography のフォルダと、そのフロント。
+   * フロントの choreography の表は、フロントごとに、そのフロントのユースケースだけ。省けば、frontendChoreographies に
+   * 全部のユースケース
+   */
+  readonly frontendTables?: readonly { readonly folder: string; readonly front: FrontendProject }[]
 }
 
 /** 登録の表の置き場を、設定から決める。usecases がフォルダでなければ、表は作らない（null） */
@@ -3901,9 +4225,23 @@ function registrySettingOf(configPath: string, config: LoadedConfig): RegistrySe
         ? null
         : pathOf(code.backendChoreographies ?? CODE_DEFAULTS.backendChoreographies),
     subjects: subjectListOf(config.subjects),
-    language: config.language ?? "ja"
+    language: config.language ?? "ja",
+    ...(frontendsOf(config.declared ?? config).every((f) => f.kinds === null)
+      ? {}
+      : {
+          frontendTables: frontendConfigsOf(config).map((f) => ({
+            folder: pathOf(f.code?.frontendChoreographies ?? CODE_DEFAULTS.frontendChoreographies),
+            front: f.frontend ?? { root: ".", name: "", kinds: null }
+          }))
+        })
   }
 }
+
+/** フロントの choreography の表を作る、フォルダと、載せるユースケースの絞り（無ければ、全部） */
+const frontendTablesOf = (
+  setting: RegistrySetting
+): readonly { readonly folder: string; readonly front: FrontendProject | null }[] =>
+  setting.frontendTables ?? [{ folder: setting.frontendChoreographies, front: null }]
 
 /**
  * フロントとバックエンドの choreography の表が、同じファイルになる設定か（registration-tables.md の 1 節）。なれば、誤りの文。
@@ -3957,11 +4295,14 @@ function buildRegistry(
   }
   const choreographies = (
     folder: string,
-    fnOf: (usecase: UsecaseDef) => string
+    fnOf: (usecase: UsecaseDef) => string,
+    front: FrontendProject | null = null
   ): ChoreographyEntry[] => {
     const entries: ChoreographyEntry[] = []
     for (const def of definitions) {
       for (const u of def.usecases) {
+        // フロントの種別を書いたときは、そのフロントが始めるユースケースだけ（projects.md の 8 節）
+        if (front !== null && !startedBy(u, front)) continue
         const path = join(folder, def.domain, `${u.name}.choreography.ts`)
         if (!existsSync(path)) continue
         const fn = fnOf(u)
@@ -3988,14 +4329,14 @@ function buildRegistry(
       path: join(setting.usecases, REQUIREMENTS_TABLE_FILE),
       text: requirementsTableText(dedupeImports(requirements), setting.language)
     },
-    {
-      path: choreographiesTableOf(setting.frontendChoreographies),
+    ...frontendTablesOf(setting).map(({ folder, front }) => ({
+      path: choreographiesTableOf(folder),
       text: frontendChoreographiesText(
-        basename(setting.frontendChoreographies),
-        choreographies(setting.frontendChoreographies, frontendChoreographyName),
+        basename(folder),
+        choreographies(folder, frontendChoreographyName, front),
         setting.language
       )
-    }
+    }))
   ]
   if (setting.backendChoreographies !== null) {
     files.push({
@@ -4088,7 +4429,7 @@ function registryDefinitionsOf(setting: RegistrySetting): RegistryDefinition[] {
 function checkRegistry(setting: RegistrySetting, io: Io): boolean {
   const tables = [
     join(setting.usecases, REQUIREMENTS_TABLE_FILE),
-    choreographiesTableOf(setting.frontendChoreographies),
+    ...frontendTablesOf(setting).map((t) => choreographiesTableOf(t.folder)),
     ...(setting.backendChoreographies === null
       ? []
       : [choreographiesTableOf(setting.backendChoreographies)])
@@ -4164,6 +4505,7 @@ function javaSettingOf(configPath: string, config: LoadedConfig): JavaSetting | 
   // behavior を指す道はフロントの根から、頭の注釈の中立の形の道は、中立の形の根から
   const roots = projectRootsAt(configPath, config)
   const endpoints = endpointsRootAt(configPath, config)
+  const fronts = frontendConfigsOf(config)
   return {
     endpointsRoot: endpoints,
     generatedRequirements: definitions.requirements === undefined ? pathOf(generated) : null,
@@ -4173,8 +4515,21 @@ function javaSettingOf(configPath: string, config: LoadedConfig): JavaSetting | 
     contract,
     read: {
       root,
-      // 定義と behavior を指す道は、そのファイルを持つプロジェクトの根から（projects.md の 4 節）
-      ...(roots === null ? {} : { projectRoots: projectRootList(roots) }),
+      // 定義と behavior を指す道は、そのファイルを持つプロジェクトの根から（projects.md の 4 節）。フロントが 2 つ以上なら、
+      // 全部のフロントの根
+      ...(roots === null
+        ? {}
+        : { projectRoots: [...roots.frontends, roots.backend, roots.contract] }),
+      // フロントが 2 つ以上なら、入口の型の確かめを、全部のフロントで（projects.md の 8 節）
+      ...(fronts.length < 2
+        ? {}
+        : {
+            frontends: fronts.map((f) => ({
+              tsconfig: fromRoot(f.project ?? "tsconfig.json"),
+              behaviors: fromRoot(f.code?.behaviors ?? CODE_DEFAULTS.behaviors),
+              root: fromRoot(f.frontend?.root ?? ".")
+            }))
+          }),
       // projects を書けば、入口の型は、定義の隣のファイルから読む（projects.md の 7 節）
       ...(endpoints === null ? {} : { endpoints }),
       // validateConfig が、Java なら project があることを確かめてある

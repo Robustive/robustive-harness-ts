@@ -368,7 +368,7 @@ export default defineConfig({
 | `subjects`                             | Subjects to add to the subject list ([Scene names](#scene-names)). `{ actors, frontend, backend, system }`, each a list of strings and optional. `actors` may also be a table from `static authorizations` keys to names (`{ member: "会員" }`; [Who may start a use case](#who-may-start-a-use-case-static-authorizations)) | (no argument)                           |
 | `code`                                 | Where the code skeletons go, and the backend language ([scaffold](#scaffold-create-code-skeletons), [Java backend](#scaffold-with-a-java-backend)). `{ backend, behaviors, backendChoreographies, frontendChoreographies, tests, definitions, java, imports, backendApi, actorResolver }`, all optional (defaults are used when omitted; the backend defaults to TypeScript). `imports` is how the skeletons import other files: `"relative"` (default) or `"alias"` (below). `backendApi` and `actorResolver` are for the folder layout table of the `CLAUDE.md` section only (below) | (no argument)                           |
 | `environments`                         | How to read the diagrams for each group of screens (web, mobile, and so on). Optional ([below](#environments-diagrams-for-each-group-of-screens)) | `--env` (run only one)                  |
-| `projects`                             | The three project roots when the frontend, the backend, and the contract are separate projects side by side: `{ frontend, backend, contract }`. Optional; only with `code.backend: "java"` ([below](#split-projects-frontend-backend-and-contract-side-by-side)) | (no argument)                           |
+| `projects`                             | The three project roots when the frontend, the backend, and the contract are separate projects side by side: `{ frontend, backend, contract }` (with two or more frontends, `frontend` is a table from roots to lists of actor kinds). Optional; only with `code.backend: "java"` ([below](#split-projects-frontend-backend-and-contract-side-by-side)) | (no argument)                           |
 
 - Paths are relative to the folder that contains the config file.
 - When `usecases` is a folder, every `.ts` file directly inside it that contains a definition (a `<Name>Scenes` type) is written to `out`. Each folder directly inside it (one level only) is treated as a domain and written to `out/<domain>`, and an overall index is written to `out`.
@@ -470,6 +470,26 @@ export default defineConfig({
 - The `Endpoints` type, which checks the shape of an endpoint table, goes in the contract's base file `<usecases>/endpoints.ts` (a file of your product; the tool doesn't create it yet. Its contents are the same as the `Endpoints` type in the `init` base `shared/endpoints.ts`). The frontend's `shared/endpoints.ts` imports it and uses it for `WithEndpoints` and the rest. Contract files don't import frontend files.
 - `check` writes nothing, so you can also run it from a child project: `npx robustive check --config ../robustive.config.ts`. Paths are decided from the config folder, whatever folder you run in.
 - Without `projects`, everything behaves exactly as before.
+
+##### Two or more frontends (for example, a user app and an admin app)
+
+Instead of a single string, write `projects.frontend` as **a table from each frontend root to the actor kinds of that frontend**. The kinds are the keys of `static authorizations` in the definitions (`ActorKind`).
+
+```ts
+projects: {
+  frontend: { "user-frontend": ["userGuest", "user"], "admin-frontend": ["adminGuest", "admin"] },
+  backend: "backend",
+  contract: "usecase-contract"
+}
+```
+
+- The definitions decide which frontend starts which use case: a use case belongs to a frontend when any kind of that frontend appears in `static authorizations` of its Scenario class (you don't list use cases in the config). The same kind may be listed for two frontends (list `nobody` for both, and the use cases `nobody` starts belong to both); a kind listed for no frontend (a timer, an agent) is an actor without a frontend.
+- **Per frontend**: the code read (`<f>/src`) and `tsconfig.json`, the scaffolds (behavior, frontend choreography, its registry table, test skeletons; only the use cases of that frontend), and the diagrams (`<out>/<last folder name of the root>/…`; the actors are the kinds of that frontend and the kinds listed for no frontend). `check`, `visualize`, and `update` print a heading `# frontend: <name>` before the usual output for each frontend, and `--env <name>` runs only one. A summary table of contents (`<out>/README.md`) is written too.
+- **Use cases no frontend starts** (for example, only a timer starts them): no TypeScript scaffolds. Their diagrams go to `<out>/<last folder name of the backend root>/…` (heading `# backend: <name>`).
+- **Only one of each**: the definitions, the endpoint types, the use case registry table, the neutral contract, and Java. The endpoint types are checked against the behaviors of every frontend.
+- With two or more frontends, `source`, `project`, `code.behaviors`, `code.frontendChoreographies`, `code.tests`, and `environments` cannot be written (each is the default path under the frontend root). The last folder names of the roots must not collide with each other or with the backend's, and must start with a lowercase letter and contain only lowercase letters, digits, and `-`. An empty table, an empty list, and a kind that isn't a string are argument errors (2) too. A kind that is in no `authorizations` of the definitions makes `check` and `scaffold` name it and exit with 1.
+- A missing frontend root is named, and the command exits with 1: `[ERROR]: the project "frontend: admin-frontend" is not found (admin-frontend); robustive runs with all the projects side by side`.
+- A table with one frontend (`{ "frontend": ["member"] }`) is the same as a single string, except that it narrows by kinds (no scaffolds for use cases no frontend starts); the diagram folder is not split.
 
 ### rules sync, rules check: copy the coding rules into your product
 

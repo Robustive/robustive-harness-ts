@@ -3,7 +3,7 @@ import { basename, extname, join, posix } from "node:path"
 import { runInThisContext } from "node:vm"
 import ts from "typescript"
 import * as api from "../config.js"
-import type { RobustiveCode, RobustiveConfig, RobustiveProjects } from "../config.js"
+import type { RobustiveCode, RobustiveConfig } from "../config.js"
 import { packageNameProblem, qualifiedTypeNameProblem } from "../core/contract/names.js"
 import { ARCHITECTURES, subjectConflicts, subjectListOf } from "../core/sceneName.js"
 import { readScenesFile } from "./scenes.js"
@@ -244,7 +244,7 @@ export function validateConfig(value: unknown, path: string): RobustiveConfig {
     throw fail(`language must be ${LANGUAGES.map((l) => `"${l}"`).join(" or ")}`)
   }
   // projects を書けば、usecases と out は省ける（既定の道が、根から決まる。projects.md の 3 節）
-  if (v.projects !== undefined) validateProjects(v.projects, v.code, fail)
+  if (v.projects !== undefined) validateProjects(v.projects, v, fail)
   const rooted = v.projects !== undefined
   if (v.usecases === undefined && !rooted) throw fail("missing required field usecases")
   if (
@@ -483,11 +483,13 @@ const normalizeRoot = (p: string): string => posix.normalize(p).replace(/\/+$/, 
 
 /**
  * projects を確かめる（projects.md の 2 節）。物でない、知らない鍵、欠け、空か文字でない値、絶対の道、`..` で設定のフォルダの
- * 外へ出る道、同じ道か、片方がもう片方の中にある道、`code.backend` が `"java"` でない、は、どの欄かを言って、誤り
+ * 外へ出る道、同じ道か、片方がもう片方の中にある道、`code.backend` が `"java"` でない、は、どの欄かを言って、誤り。
+ * フロントが根 → 種別の並びの物なら、空の物、空の並び、文字でない種別も誤り。フロントが 2 つ以上なら、根の終わりのフォルダの
+ * 名前の重なり（フロントどうしと、バックエンドと）と形、フロントごとの欄を書くこと、も誤り（projects.md の 8 節）
  */
 function validateProjects(
   value: unknown,
-  code: unknown,
+  config: Record<string, unknown>,
   fail: (message: string) => ConfigError
 ): void {
   if (!isObject(value)) throw fail(`projects must be an object { ${PROJECT_FIELDS.join(", ")} }`)
@@ -497,10 +499,8 @@ function validateProjects(
     }
   }
   const roots: { key: string; given: string; path: string }[] = []
-  for (const key of PROJECT_FIELDS) {
-    const given = value[key]
-    if (given === undefined) throw fail(`missing required field projects.${key}`)
-    if (!isText(given)) throw fail(`projects.${key} must be a folder (a non-empty string)`)
+  /** 根の道を確かめて、並びに足す（2 節の決まり。key は、言うときの欄の名前） */
+  const addRoot = (key: string, given: string): void => {
     if (posix.isAbsolute(given) || /^[A-Za-z]:[\\/]/.test(given) || given.startsWith("\\")) {
       throw fail(
         `projects.${key} (${given}) must be a relative path from the folder of the config file`
@@ -511,6 +511,38 @@ function validateProjects(
       throw fail(`projects.${key} (${given}) goes outside the folder of the config file`)
     }
     roots.push({ key, given, path })
+  }
+  for (const key of PROJECT_FIELDS) {
+    const given = value[key]
+    if (given === undefined) throw fail(`missing required field projects.${key}`)
+    // フロントは、根 → 種別の並びの物でもよい（projects.md の 8 節）
+    if (key === "frontend" && isObject(given)) {
+      const keys = Object.keys(given)
+      if (keys.length === 0) {
+        throw fail("projects.frontend is empty (write at least one frontend)")
+      }
+      for (const root of keys) {
+        const field = frontendField(root)
+        if (root === "") throw fail(`${field} must be a folder (a non-empty string)`)
+        const kinds = given[root]
+        if (!Array.isArray(kinds) || kinds.length === 0) {
+          throw fail(`${field} must be a non-empty list of actor kinds (an array of strings)`)
+        }
+        if (!kinds.every(isText)) {
+          throw fail(`${field} must be a list of actor kinds (non-empty strings)`)
+        }
+        addRoot(field.slice("projects.".length), root)
+      }
+      continue
+    }
+    if (!isText(given)) {
+      throw fail(
+        key === "frontend"
+          ? "projects.frontend must be a folder (a non-empty string) or a table from frontend folders to lists of actor kinds"
+          : `projects.${key} must be a folder (a non-empty string)`
+      )
+    }
+    addRoot(key, given)
   }
   for (let i = 0; i < roots.length; i++) {
     for (let j = i + 1; j < roots.length; j++) {
@@ -532,8 +564,52 @@ function validateProjects(
       }
     }
   }
+  const code = config.code
   if (!isObject(code) || code.backend !== "java") throw fail('projects needs code.backend "java"')
+  // フロントが 2 つ以上（projects.md の 8 節）: 根の終わりのフォルダの名前が、図のフォルダの名前になる
+  const fronts = roots.filter((r) => r.key.startsWith("frontend["))
+  if (fronts.length < 2) return
+  const seen = new Map<string, string>()
+  for (const r of fronts) {
+    const name = posix.basename(r.path)
+    if (!ENVIRONMENT_NAME.test(name)) {
+      throw fail(
+        `the folder name ${name} of projects.${r.key} does not match the form of a frontend name (starts with a lowercase letter; only lowercase letters, digits and -)`
+      )
+    }
+    const other = seen.get(name)
+    if (other !== undefined) {
+      throw fail(
+        `projects.${other} and projects.${r.key} end with the same folder name ${name} (the diagram folders would collide)`
+      )
+    }
+    seen.set(name, r.key)
+  }
+  const backend = roots.find((r) => r.key === "backend")
+  const backendName = backend === undefined ? "" : posix.basename(backend.path)
+  const same = seen.get(backendName)
+  if (same !== undefined) {
+    throw fail(
+      `projects.${same} and projects.backend end with the same folder name ${backendName} (the diagram folders would collide)`
+    )
+  }
+  // フロントごとのもの（どれも、そのフロントの根の下の、既定の道）は、書けない
+  const written = [
+    ...(["source", "project", "environments"] as const).filter((k) => config[k] !== undefined),
+    ...(["behaviors", "frontendChoreographies", "tests"] as const)
+      .filter((k) => code[k] !== undefined)
+      .map((k) => `code.${k}`)
+  ]
+  const [first] = written
+  if (first !== undefined) {
+    throw fail(
+      `${first} cannot be written when projects.frontend has two or more frontends (each frontend uses the default paths under its root)`
+    )
+  }
 }
+
+/** フロントの根の欄の名前（言うときの形。`projects.frontend["user-frontend"]`） */
+const frontendField = (root: string): string => `projects.frontend[${JSON.stringify(root)}]`
 
 /** 入口の並び（頭の entries と、environment の entries）を確かめる。field は、言うときの欄の名前 */
 function validateEntries(
@@ -633,6 +709,48 @@ function validateEnvironments(value: unknown, fail: (message: string) => ConfigE
 export type LoadedConfig = RobustiveConfig & {
   readonly usecases: string | readonly string[]
   readonly out: string
+  /**
+   * projects を書いたとき、フロントの既定の道を決めたフロント（frontendsOf の 1 つ。expandProjects の 2 つめの引数）。
+   * 省けば、projects が無い
+   */
+  readonly frontend?: FrontendProject
+  /** projects を書いたとき、書いたままの設定（フロントごとに、既定の道を決め直すため）。省けば、projects が無い */
+  readonly declared?: RobustiveConfig
+}
+
+/** フロントのプロジェクト（projects.md の 8 節） */
+export interface FrontendProject {
+  /** 根の道（設定のファイルのあるフォルダから見たもの。`./a/` → `a`、区切りは `/`） */
+  readonly root: string
+  /** 根の終わりのフォルダの名前（フロントが 2 つ以上のとき、図のフォルダと見出しの名前） */
+  readonly name: string
+  /** そのフロントのアクターの種別（書いた順）。文字 1 つで書いたフロントは null（全部のユースケースが、そのフロントのもの） */
+  readonly kinds: readonly string[] | null
+}
+
+/** 設定のフロントのプロジェクト（書いた順）。projects が無ければ空 */
+export function frontendsOf(config: RobustiveConfig): readonly FrontendProject[] {
+  const frontend = config.projects?.frontend
+  if (frontend === undefined) return []
+  const of = (p: string): string => normalizeRoot(p.split("\\").join("/"))
+  if (typeof frontend === "string") {
+    const root = of(frontend)
+    return [{ root, name: posix.basename(root), kinds: null }]
+  }
+  return Object.entries(frontend).map(([given, kinds]) => {
+    const root = of(given)
+    return { root, name: posix.basename(root), kinds: [...kinds] }
+  })
+}
+
+/**
+ * フロントごとの設定（frontendsOf の順。どれも、そのフロントの根から既定の道を決めたもの）。projects が無ければ、その設定
+ * 1 つ
+ */
+export function frontendConfigsOf(config: LoadedConfig): readonly LoadedConfig[] {
+  const declared = config.declared
+  if (declared === undefined) return [config]
+  return frontendsOf(declared).map((_, i) => expandProjects(declared, i))
 }
 
 /** 雛形の置き場の既定（SPEC 8.6 節。根の無い形の道。projects を書けば、頭に <projects.frontend>/ を足す） */
@@ -677,13 +795,27 @@ const ROOTED_DEFAULTS = {
   implementationTest: "implementation/src/test/java"
 } as const
 
+/** 根の道（設定のファイルのあるフォルダから見たもの） */
+export interface ProjectRootPaths {
+  /** 既定の道を決めたフロントの根（LoadedConfig の frontend。無ければ、初めのフロント） */
+  readonly frontend: string
+  /** 全部のフロントの根（書いた順） */
+  readonly frontends: readonly string[]
+  readonly backend: string
+  readonly contract: string
+}
+
 /** 根の道（設定のファイルのあるフォルダから見たもの。`./a/` → `a`、区切りは `/`） */
-export function projectRootsOf(config: RobustiveConfig): RobustiveProjects | null {
+export function projectRootsOf(
+  config: RobustiveConfig & { readonly frontend?: FrontendProject }
+): ProjectRootPaths | null {
   const projects = config.projects
   if (projects === undefined) return null
   const of = (p: string): string => normalizeRoot(p.split("\\").join("/"))
+  const frontends = frontendsOf(config).map((f) => f.root)
   return {
-    frontend: of(projects.frontend),
+    frontend: config.frontend?.root ?? frontends[0] ?? "",
+    frontends,
     backend: of(projects.backend),
     contract: of(projects.contract)
   }
@@ -691,11 +823,13 @@ export function projectRootsOf(config: RobustiveConfig): RobustiveProjects | nul
 
 /**
  * projects を書いた設定の、省いた欄に、根から決まる既定の道を埋める（projects.md の 3 節）。書いた欄は、そのまま（根を、
- * 頭に足さない）。projects を書かない設定は、そのまま返す
+ * 頭に足さない）。projects を書かない設定は、そのまま返す。フロントの既定の道は、frontend 番めのフロント（書いた順。
+ * 既定は初めの 1 つ）の根から決める（projects.md の 8 節）
  */
-export function expandProjects(config: RobustiveConfig): LoadedConfig {
-  const roots = projectRootsOf(config)
-  if (roots === null) return config as LoadedConfig
+export function expandProjects(config: RobustiveConfig, frontend = 0): LoadedConfig {
+  const front = frontendsOf(config)[frontend]
+  const roots = projectRootsOf(front === undefined ? config : { ...config, frontend: front })
+  if (roots === null || front === undefined) return config as LoadedConfig
   const f = (p: string): string => `${roots.frontend}/${p}`
   const b = (p: string): string => `${roots.backend}/${p}`
   const c = (p: string): string => `${roots.contract}/${p}`
@@ -705,6 +839,8 @@ export function expandProjects(config: RobustiveConfig): LoadedConfig {
   const definitions = code.definitions ?? {}
   return {
     ...config,
+    frontend: front,
+    declared: config,
     // 定義（src/domain）は、中立の形の根に置く（フロントが 2 つ以上になっても、約束が 1 か所にそろう）
     usecases: config.usecases ?? c(ROOTED_DEFAULTS.usecases),
     source: config.source ?? [f(ROOTED_DEFAULTS.source)],
