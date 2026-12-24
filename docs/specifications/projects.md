@@ -1,6 +1,6 @@
 # プロジェクトを分けた形（`projects`）
 
-最終更新: 2026-12-24（初めの版。段 1: 設定の欄、既定の道、生成物の中の道、根が無いとき）
+最終更新: 2026-12-24（定義（src/domain）の置き場を、フロントから usecase-contract へ変えた）
 
 正は [SPEC](../SPEC.md) の 8.11 節。ここは、欄の読み方、既定の道、言う文の細かい所（案）。決定と食い違ったら SPEC が正。
 
@@ -8,9 +8,9 @@
 
 ```
 parent/                 # git。robustive.config.ts、CLAUDE.md、.claude/、道具を入れる package.json
-  frontend/             # 別の git。TypeScript（フロントと BFF）。定義（src/domain）も、ここ
+  frontend/             # 別の git。TypeScript（フロントと BFF）。behavior、choreography、画面
   backend/              # 別の git。Java（Gradle。根に domain/、implementation/）
-  usecase-contract/     # 別の git。中立の形（scenes.json）と、図（diagrams/）
+  usecase-contract/     # 別の git。定義（src/domain。TypeScript）、中立の形（scenes.json）、図（diagrams/）
 ```
 
 フォルダの名前は、設定で決める（上は、例）。道具は、git かどうかを見ない。
@@ -22,7 +22,7 @@ export default defineConfig({
   projects: {
     frontend: "frontend", // TypeScript のプロジェクトの根
     backend: "backend", // Java のプロジェクトの根
-    contract: "usecase-contract" // 中立の形と、図の根
+    contract: "usecase-contract" // 定義、中立の形、図の根
   },
   architecture: "client-server",
   subjects: { actors: { nobody: "ゲスト", authenticatedUser: "ユーザ" } },
@@ -40,17 +40,19 @@ export default defineConfig({
 
 | 欄 | 既定（`<f>`＝`projects.frontend`、`<b>`＝`projects.backend`、`<c>`＝`projects.contract`） |
 | --- | --- |
-| `usecases` | `<f>/src/domain/usecases` |
+| `usecases` | `<c>/src/domain/usecases`（定義は、約束の側に置く。フロントが 2 つ以上になっても、1 か所にそろう。SPEC 8.11 節） |
 | `source` | `["<f>/src"]` |
 | `project` | `<f>/tsconfig.json` |
 | `out` | `<c>/diagrams`（`projects` があれば、`out` は省ける） |
-| `code.behaviors`、`code.frontendChoreographies`、`code.tests` の中、`code.definitions` の中 | 今の既定の頭に `<f>/`（たとえば `<f>/src/implementation/shared/behaviors`） |
+| `code.definitions` の中 | 今の既定の頭に `<c>/` |
+| `code.behaviors`、`code.frontendChoreographies`、`code.tests` の中 | 今の既定の頭に `<f>/`（たとえば `<f>/src/implementation/shared/behaviors`） |
 | `code.java.contract` | `<c>/scenes.json` |
 | `code.java.domainGenerated`、`domainMain` | `<b>/domain/src/generated/java`、`<b>/domain/src/main/java` |
 | `code.java.implementationGenerated`、`implementationMain`、`implementationTest` | `<b>/implementation/src/generated/java`、`…/main/java`、`…/test/java` |
 
 - Java の既定は、Gradle の、根にモジュールが並ぶ形（`projects` を書かないときの `java/…` の頭は、付かない）。
-- 雛形の読み込みの書き方（`code.imports`）は、フロントの根から見て決める: `"alias"` の別名（`@domain/…` など）も、`"relative"` の相対の道も、`projects` を書かない形で、フロントの根に設定を置いたときと、同じ文字になる。
+- `project`（フロントの `tsconfig.json`）から、隣の定義の型が辿れること（フロントの `tsconfig.json` の `include`／`paths` が、約束の根を指す。プロダクトが書く）。
+- 雛形の読み込みの書き方（`code.imports`）: `"alias"` は、今と同じ別名（`@domain/…` など。プロダクトの `tsconfig.json` が、約束の根を指す）。`"relative"` は、フロントのファイルから定義への、本当の相対の道（フォルダの名前が入る。雛形は、手で書くファイルなので、よい）。
 
 ## 4. 生成物の中の道
 
@@ -58,11 +60,12 @@ export default defineConfig({
 
 | 書く所 | 道 |
 | --- | --- |
-| 中立の形の `definedAt.file` など、定義や behavior を指す道 | フロントの根から見た道（`src/domain/usecases/…`） |
+| 中立の形の `definedAt.file` など、定義を指す道 | 約束の根から見た道（`src/domain/usecases/…`） |
+| behavior など、フロントのファイルを指す道 | フロントの根から見た道 |
 | Java の生成物の頭の注釈の「定義: …」 | 中立の形の根から見た道（`scenes.json`） |
-| Java の生成物・骨組みの中で、定義や behavior を指す道 | フロントの根から見た道 |
+| 3 つの根の、どれの下でもない道 | 今までどおり、設定のフォルダから見た道 |
 
-- 合格の条件: `projects` を書かない形（1 つのフォルダに全部）と、書いた形で、同じ定義から作った、中立の形・Java の生成物・図・目次・TypeScript の雛形・登録の表が、頭の注釈の「定義: …」の行のほかは、1 バイトも違わない（Java の置き場のフォルダの形が違うことは、中身に出ない）。
+- 合格の条件: `projects` を書かない形（1 つのフォルダに全部）と、書いた形で、同じ定義から作った、中立の形・Java の生成物・図・目次・TypeScript の雛形・登録の表が、頭の注釈の「定義: …」の行のほかは、1 バイトも違わない（Java の置き場のフォルダの形が違うことは、中身に出ない。`code.imports` が `"relative"` のときは、雛形の読み込みの道の行も、違ってよい）。
 - 言う文（`[gen]: …`、`[pending]: … (…)` など）の道は、今までどおり、流したフォルダから見た道。
 
 ## 5. 根が無いとき
