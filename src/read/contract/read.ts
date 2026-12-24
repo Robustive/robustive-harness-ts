@@ -44,7 +44,9 @@ import { definitionOf, scenarioAuthorizationsOf, sceneValueOf } from "../scenes.
  *   ユースケース
  * - 入口の型は、behavior のファイル（`<behaviors>/<ドメイン>/<ユースケース>.behavior.ts`）から、名前の決まり
  *   （`<Usecase>Endpoints`）と、値の型（`create…Behavior` の返り値の `WithEndpoints<B, Z, E>` の E）の両方で辿る。
- *   食い違えば、止める。どちらにも無ければ、入口がまだ無い（言語をまたぐユースケースでも、誤りにしない）
+ *   食い違えば、止める。どちらにも無ければ、入口がまだ無い（言語をまたぐユースケースでも、誤りにしない）。設定に projects が
+ *   あれば、入口の型は、定義の隣のファイル（`<usecases>/<ドメイン>/<ユースケース>.endpoints.ts`）から、名前で読む（behavior は
+ *   読まなくてよい。behavior があれば、`WithEndpoints` の E が、同じ型かを確かめる。projects.md の 7 節）
  * - 引数の型は、構文で降りる（別名の名前は、検査器の型からは消えるため）。交差、型の演算、ジェネリクスの具体化だけ、
  *   検査器で評価してから読む
  * - 線の外の型と、名前の問題は、全部を集めてから返す（1 つめで止めない）
@@ -66,6 +68,11 @@ export interface ReadContractOptions {
   readonly directive: string
   /** behavior のファイルの置き場（設定の `code.behaviors`） */
   readonly behaviors: string
+  /**
+   * 設定に projects があるとき、入口の型のファイル（`<ドメイン>/<ユースケース>.endpoints.ts`）を置く根（設定の usecases の
+   * フォルダ。projects.md の 7 節）。省けば、入口の型は、behavior のファイルから読む
+   */
+  readonly endpoints?: string
   /** 主語の一覧（既定と、設定の `subjects`） */
   readonly subjects: SubjectList
 }
@@ -237,7 +244,9 @@ class Reader {
     private readonly subjects: SubjectList,
     from: string,
     /** projects の根（ReadContractOptions.projectRoots） */
-    private readonly projectRoots: readonly string[] = []
+    private readonly projectRoots: readonly string[] = [],
+    /** 入口の型のファイルの根（ReadContractOptions.endpoints）。無ければ、入口の型は behavior から */
+    private readonly endpointsDir: string | undefined = undefined
   ) {
     this.checker = program.getTypeChecker()
     this.markSymbol = this.toolMarkSymbol(from)
@@ -1575,13 +1584,19 @@ class Reader {
     return undefined
   }
 
-  /** 入口の型を、2 つの辿り方で探す。どちらにも無ければ undefined（入口がまだ無い） */
+  /**
+   * 入口の型を探す。projects があれば、定義の隣のファイルから（findEndpointsBeside）。無ければ、behavior から、2 つの辿り方で。
+   * どちらにも無ければ undefined（入口がまだ無い）
+   */
   findEndpoints(
     domain: string,
     usecase: string,
     behaviorsDir: string,
     at: ts.Node
   ): FoundEndpoints | undefined {
+    if (this.endpointsDir !== undefined) {
+      return this.findEndpointsBeside(domain, usecase, this.endpointsDir, [behaviorsDir])
+    }
     const scope: ViolationScope = { kind: "usecase", domain, usecase }
     const pascal = usecase.charAt(0).toUpperCase() + usecase.slice(1)
     const typeName = `${pascal}Endpoints`
@@ -1635,11 +1650,7 @@ class Reader {
       )
       return undefined
     }
-    const same =
-      named === byValue ||
-      (this.checker.isTypeAssignableTo(named, byValue) &&
-        this.checker.isTypeAssignableTo(byValue, named))
-    if (!same) {
+    if (!this.sameEndpoints(named, byValue)) {
       this.violate(
         `the entry point types disagree: ${typeName} differs from the entry point type in the return type of ${maker?.name?.text ?? ""} (${this.checker.typeToString(byValue)})`,
         maker ?? byName,
@@ -1647,6 +1658,100 @@ class Reader {
       )
       return undefined
     }
+    return { type: named, declaration: byName }
+  }
+
+  /** 入口の型と、create…Behavior の返り値の型の入口の型が、同じものか */
+  sameEndpoints(named: ts.Type, byValue: ts.Type): boolean {
+    return (
+      named === byValue ||
+      (this.checker.isTypeAssignableTo(named, byValue) &&
+        this.checker.isTypeAssignableTo(byValue, named))
+    )
+  }
+
+  /**
+   * projects を書いた形の、入口の型（projects.md の 7 節）。定義の隣のファイル（`<endpointsDir>/<ドメイン>/<ユースケース>.endpoints.ts`）
+   * の `<Usecase>Endpoints` を、名前で読む。behavior は、読まなくても、入口の型が決まる。behavior があれば（behaviorsDirs の
+   * 並びの、どれでも。フロントが 2 つ以上になれば、全部のフロント）、behavior に `<Usecase>Endpoints` を宣言していないこと、
+   * `create…Behavior` の返り値の型が `WithEndpoints<B, Z, E, …>` なら、E が、このファイルの型と同じであることを確かめる
+   * （違えば、止める）。ファイルか型が無ければ undefined（入口がまだ無い）
+   */
+  findEndpointsBeside(
+    domain: string,
+    usecase: string,
+    endpointsDir: string,
+    behaviorsDirs: readonly string[]
+  ): FoundEndpoints | undefined {
+    const scope: ViolationScope = { kind: "usecase", domain, usecase }
+    const pascal = usecase.charAt(0).toUpperCase() + usecase.slice(1)
+    const typeName = `${pascal}Endpoints`
+    const path = endpointsFileOf(endpointsDir, domain, usecase)
+    // 言う文の道は、流したフォルダから見た道（projects.md の 4 節）
+    const shown = relative(process.cwd(), path).split(sep).join("/") || path
+    const byName = this.program
+      .getSourceFile(path)
+      ?.statements.find(
+        (s): s is ts.TypeAliasDeclaration =>
+          ts.isTypeAliasDeclaration(s) && s.name.text === typeName
+      )
+    const named = byName && this.checker.getTypeAtLocation(byName.name)
+    let agreed = true
+    for (const behaviorsDir of behaviorsDirs) {
+      const file = this.program.getSourceFile(join(behaviorsDir, domain, `${usecase}.behavior.ts`))
+      if (!file) continue
+      const makers: ts.FunctionDeclaration[] = []
+      for (const statement of file.statements) {
+        if (ts.isTypeAliasDeclaration(statement) && statement.name.text === typeName) {
+          this.violate(
+            `the entry point type ${typeName} is declared in the behavior; when the config has projects, write it in the file beside the definition (${shown}) and import it from there`,
+            statement,
+            { scope, field: "" }
+          )
+          agreed = false
+        }
+        if (
+          ts.isFunctionDeclaration(statement) &&
+          statement.name &&
+          /^create.+Behavior$/.test(statement.name.text)
+        ) {
+          makers.push(statement)
+        }
+      }
+      if (makers.length > 1) {
+        this.violate(
+          `there are ${makers.length} create…Behavior functions (the entry point type cannot be followed through the value type)`,
+          makers[1] as ts.Node,
+          { scope, field: "" }
+        )
+        agreed = false
+        continue
+      }
+      const maker = makers[0]
+      if (maker === undefined) continue
+      const behavior = this.behaviorTypeOf(maker)
+      if (behavior?.aliasSymbol?.getName() !== "WithEndpoints" || !behavior.aliasTypeArguments) {
+        continue
+      }
+      const byValue = behavior.aliasTypeArguments[2]
+      if (byValue === undefined) continue
+      if (named === undefined) {
+        this.violate(
+          `the entry point types disagree: the return type of ${maker.name?.text ?? ""} has an entry point type, but there is no type ${typeName} in ${shown}`,
+          maker,
+          { scope, field: "" }
+        )
+        agreed = false
+      } else if (!this.sameEndpoints(named, byValue)) {
+        this.violate(
+          `the entry point types disagree: ${typeName} (${shown}) differs from the entry point type in the return type of ${maker.name?.text ?? ""} (${this.checker.typeToString(byValue)})`,
+          maker,
+          { scope, field: "" }
+        )
+        agreed = false
+      }
+    }
+    if (!agreed || byName === undefined || named === undefined) return undefined
     return { type: named, declaration: byName }
   }
 
@@ -1938,7 +2043,8 @@ class Reader {
   }
 }
 
-function behaviorFiles(directory: string): string[] {
+/** フォルダの下の（奥も）、名前が suffix で終わるファイル。フォルダが無ければ空 */
+function filesEndingWith(directory: string, suffix: string): string[] {
   let names: string[]
   try {
     names = readdirSync(directory)
@@ -1947,10 +2053,14 @@ function behaviorFiles(directory: string): string[] {
   }
   return names.flatMap((name) => {
     const path = join(directory, name)
-    if (statSync(path).isDirectory()) return behaviorFiles(path)
-    return name.endsWith(".behavior.ts") ? [path] : []
+    if (statSync(path).isDirectory()) return filesEndingWith(path, suffix)
+    return name.endsWith(suffix) ? [path] : []
   })
 }
+
+/** 入口の型を書く、定義の隣のファイル（projects.md の 7 節。`<根>/<ドメイン>/<ユースケース>.endpoints.ts`） */
+export const endpointsFileOf = (root: string, domain: string, usecase: string): string =>
+  join(root, domain, `${usecase}.endpoints.ts`)
 
 /** 定義を読んで、中立の形を作る。線の外の型と、名前の問題があれば、全部を返す */
 export function readContract(options: ReadContractOptions): ReadContractResult {
@@ -1978,12 +2088,20 @@ export function readContract(options: ReadContractOptions): ReadContractResult {
   if (!parsed || configProblems.length > 0) {
     throw new ContractReadError(`cannot read tsconfig: ${configProblems.join(" / ")}`)
   }
+  const endpointsDir = options.endpoints === undefined ? undefined : resolve(options.endpoints)
   const program = ts.createProgram({
-    rootNames: [requirements, directive, ...behaviorFiles(behaviorsDir).sort(byCodeUnit)],
+    rootNames: [
+      requirements,
+      directive,
+      ...filesEndingWith(behaviorsDir, ".behavior.ts").sort(byCodeUnit),
+      ...(endpointsDir === undefined
+        ? []
+        : filesEndingWith(endpointsDir, ".endpoints.ts").sort(byCodeUnit))
+    ],
     options: { ...parsed.options, noEmit: true, composite: false, incremental: false }
   })
   const projectRoots = (options.projectRoots ?? []).map((r) => resolve(r))
-  return new Reader(root, program, options.subjects, requirements, projectRoots).read(
+  return new Reader(root, program, options.subjects, requirements, projectRoots, endpointsDir).read(
     requirements,
     behaviorsDir,
     directive

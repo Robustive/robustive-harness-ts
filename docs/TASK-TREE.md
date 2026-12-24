@@ -1,6 +1,6 @@
 # TASK-TREE
 
-最終更新: 2026-12-24（T-11.2: 段 1 が済んだ。フロントが 2 つ以上の形を、決めている）
+最終更新: 2026-12-24（T-11.2a: 入口の型を定義の隣に置く段が済んだ。フロントが 2 つ以上の段を始めた）
 
 状態: `[ ]` 未着手、`[~]` 進行中、`[x]` 完了、`[?]` ユーザーの確かめ待ち。節の番号は、`docs/SPEC.md` の節。作業の仕方の学びは `docs/LESSONS.md`、直ったが説明できていないことは `docs/UNRESOLVED.md` に書く（ここには溜めない）。
 
@@ -422,7 +422,10 @@
 - [x] T-11.2 段 1: 設定の `projects`（フロントは、まだ 1 つ）、既定の道、生成物の中の道、根が無いとき、子のフォルダからの `check`（`specifications/projects.md`。サブエージェント。途中で、定義の置き場を `usecase-contract` に変えた）。メインが確かめた: 試験 974 件（新しい 24 件）、lint、型の検査、3 つの見本の `check` が 0、分けた見本（`…/scratchpad/projects/example/parent`）で `check` 0・`scaffold` の 2 度めが `[gen] 0`・子のフォルダからの `check` 0・中立の形にフォルダの名前が入らない・根を消すと 1 で止まる。サブエージェントの報告だけのもの: poc を親の形に分けた通し（`check --strict` 0、分ける前との違いは Java の頭の 1 行だけ、`tsc`、試験 370 件）、Java の試験、フォルダの名前を変えた比べ
   - [ ] 決めること（メインの案）: `environments` があるとき、`source` の既定（`<f>/src`）を足さない（足すと、ほかの組の `Views` が先に見つかり、図の名前が変わる。poc では `source: []` と書いて合わせた）
   - [ ] 見つかったこと: 定義が `@robustive/robustive-ts` を読むので、`usecase-contract` から上へ `node_modules` が辿れないと、型が解けない（親に `node_modules` を置いて通した）。段 3 の `init` で、どこに依存を入れるかを決める
-- [ ] T-11.2a 段 1 の続き（ユーザーの追加の注文。2026-12-24）: フロントのプロジェクトが 2 つ以上（`projects.frontend` が並び）。同じユースケース（サインインなど）を両方が始めることがあり、図は同じ、アクターの種別と振る舞いは、フロントごとに別。どのフロントが始めるかは、アクターの種別（`static authorizations`）で分ける（ユーザーの決定）。定義と、入口の型は、どちらも `usecase-contract` に置く（ユーザーの決定。入口の型を behavior から出す形を、どのプロダクトに及ぼすかは、訊いている）
+- [x] T-11.2a 段 1b: 入口の型を、定義の隣のファイル（`<ユースケース>.endpoints.ts`）に置く（`projects` を書いた形だけ。`specifications/projects.md` の 7 節。サブエージェント）。メインが確かめた: 試験 985 件（新しい 11 件）、lint、型の検査、3 つの見本の `check` が 0 で見本に差分なし、分けた見本（`…/scratchpad/projects-1b/example/parent`）で `check` 0・`scaffold` の 2 度めが `[gen] 0`・新しいユースケースの入口の型のファイルと behavior の読み込み・中立の形の `definedAt.file`。サブエージェントの報告だけのもの: poc の 16 の入口の型を移した通し（`check --strict` 0、`tsc -b`、試験 370 件、違いは `file` の行と Java の頭の行だけ）、behavior を退けても中立の形と Java が同じ、Java の試験
+  - [ ] 残り（メインの案。段 2 で、規約と一緒に直す）: `Endpoint Not Defined` の知らせの「and WithEndpoints in the return type…」を、分けた形では外すか。Java の骨組みの注釈「write the endpoint type in the behavior…」（`src/core/contract/javaWords.ts`）。どのユースケースにも当たらない `.endpoints.ts` の検査。`scaffold-java.md` 4.2 の「TypeScript の雛形は、入口を出さない」は、今の動き（バックエンドが主語の入口の候補は出す）と合っていない
+  - [ ] 分ける手順書の材料（poc で引っかかった所）: choreography と試験が、behavior から入口の型を読み込んでいる（読み込みを書き換える）。鍵の取り出しの行を、型とガワで共有している。`Endpoints` と `EntryNames` を約束の根へ。見本の定義は `@lib/robustive`（フロントの `src/lib`）を読むので、`src/lib` も約束の根へ移す
+- [~] T-11.2b 段 1c: フロントのプロジェクトが 2 つ以上（`projects.frontend` が、根 → 種別の並びの物。`specifications/projects.md` の 8 節）。同じユースケース（サインインなど）を両方が始めることがあり、図は同じ形、アクターの種別と振る舞いは、フロントごとに別。どのフロントが始めるかは、定義の `static authorizations` の種別で決まる（ユーザーの決定）
 - [ ] T-11.3 段 2: 規約の写し・`CLAUDE.md` の節・スキルを、役目ごとに配る。Java の持ち場のスキルを書く。作ったあと、分けた poc のフォルダで、Claude Code を 3 つの場所で開いて、読まれ方を確かめる（文書からの組み立てなので）
 - [ ] T-11.4 段 3: 親で流す `init`（引数の形、3 つのフォルダを作るか、Java の側に置くもの、を訊く）
 - [ ] T-11.5 あとで（次の段）: 片方だけで閉じる形。バックエンドの側で、中立の形だけから、生成物を作り直す・古さを見る入口。中立の形に、定義の要約。フロントだけのときの `check`（Java にしか線の無いシーンの扱い）

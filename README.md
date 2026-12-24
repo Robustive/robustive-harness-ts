@@ -451,6 +451,23 @@ export default defineConfig({
 - Paths written inside the generated files are relative to the root of the project that holds the file they point to: the definitions from the contract root (`src/domain/usecases/…`), behaviors from the frontend root, and the `Definitions: …` line at the head of the Java files (`定義: …` in Japanese) from the contract root (`scenes.json`). So renaming the folders doesn't change a byte. With `code.imports: "alias"`, the skeletons are the same as in one folder (`@domain/…` comes from the contract root; your tsconfig points the alias there). With `"relative"`, they import the definitions by the real relative path (it includes the folder names).
 - Paths in the messages are relative to the folder you run in, as before.
 - If any of the three roots is missing, `visualize`, `update`, `scaffold`, `check`, `rules sync`, and `rules check` write nothing and exit with 1, naming every missing root in the order frontend, backend, contract: `[ERROR]: the project "backend" is not found (backend); robustive runs with all three projects side by side`. The tool doesn't create the roots.
+- Write the endpoint types (`<Usecase>Endpoints`) in the file beside the definition, `<usecases>/<domain>/<usecase>.endpoints.ts`, not in the behavior (the agreement sits in one place in the contract, and the neutral contract needs no frontend code). The behavior imports the type from there. Declaring `<Usecase>Endpoints` in a behavior is an error (the message names the file to move it to). If the behavior's return type is `WithEndpoints<B, Z, E, …>`, the tool checks that E is the same type as the one in this file. `scaffold` creates this file, only when it is missing, for a use case with endpoint candidates.
+
+  ```ts
+  // usecase-contract/src/domain/usecases/lending/borrowBook.endpoints.ts
+  import type { Endpoints } from "../endpoints"
+  import { R } from ".."
+  import type { BorrowBookScenes } from "./borrowBook"
+
+  const { basics: EB } = R.lending.borrowBook.keys
+
+  export type BorrowBookEndpoints = Endpoints<
+    BorrowBookScenes,
+    Pick<BorrowBookScenes["basics"], typeof EB.バックエンドは貸し出しを記録する>
+  >
+  ```
+
+- The `Endpoints` type, which checks the shape of an endpoint table, goes in the contract's base file `<usecases>/endpoints.ts` (a file of your product; the tool doesn't create it yet. Its contents are the same as the `Endpoints` type in the `init` base `shared/endpoints.ts`). The frontend's `shared/endpoints.ts` imports it and uses it for `WithEndpoints` and the rest. Contract files don't import frontend files.
 - `check` writes nothing, so you can also run it from a child project: `npx robustive check --config ../robustive.config.ts`. Paths are decided from the config folder, whatever folder you run in.
 - Without `projects`, everything behaves exactly as before.
 

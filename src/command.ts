@@ -105,6 +105,9 @@ import {
   backendChoreographyName,
   definitionAlias,
   behaviorAlias,
+  endpointCandidates,
+  endpointsAlias,
+  ENDPOINTS_BASE_ALIAS,
   type ScaffoldFileResult,
   type ScaffoldKind,
   type ScaffoldTarget,
@@ -202,6 +205,7 @@ import {
 } from "./read/contract/files.js"
 import {
   ContractReadError,
+  endpointsFileOf,
   formatViolation,
   readContract,
   type ReadContractOptions
@@ -488,6 +492,20 @@ function projectRootsAt(configPath: string, config: LoadedConfig): ProjectRoots 
     backend: resolve(base, roots.backend),
     contract: resolve(base, roots.contract)
   }
+}
+
+/**
+ * 設定に projects があれば、入口の型のファイル（`<ドメイン>/<ユースケース>.endpoints.ts`）を置く根（絶対の道。projects.md の 7 節）。
+ * 設定の usecases のフォルダ（並びで書いたときは、ユースケースの一覧のファイルのあるフォルダ）。projects が無ければ null
+ */
+function endpointsRootAt(configPath: string, config: LoadedConfig): string | null {
+  if (projectRootsOf(config) === null) return null
+  const base = dirname(resolve(configPath))
+  if (typeof config.usecases === "string") return resolve(base, config.usecases)
+  return resolve(
+    base,
+    dirname(config.code?.definitions?.requirements ?? JAVA_DEFAULTS.requirements)
+  )
 }
 
 /** 3 つの根の並び（この順に、道を持つ根を探す） */
@@ -1269,10 +1287,11 @@ function initBaseOf(
       scenarioSupport: fromRoot(support ?? CODE_DEFAULTS.scenarioSupport)
     }
   }
-  const paths = scaffoldPathsOf(config, (p) => (isAbsolute(p) ? p : join(root, p)))(
-    EXAMPLE_DOMAIN,
-    EXAMPLE_USECASE
-  )
+  const paths = scaffoldPathsOf(
+    config,
+    (p) => (isAbsolute(p) ? p : join(root, p)),
+    null
+  )(EXAMPLE_DOMAIN, EXAMPLE_USECASE)
   return {
     options,
     example: {
@@ -3409,14 +3428,22 @@ function skippedTestKinds(config: LoadedConfig): ReadonlySet<ScaffoldKind> {
 /** 雛形の置き場（設定の code。道は、流したフォルダから見たもの。作らない試験の道は、使われない） */
 function scaffoldPathsOf(
   config: LoadedConfig,
-  pathOf: (p: string) => string
+  pathOf: (p: string) => string,
+  /** 入口の型のファイルを置く根（絶対の道。projects があるときだけ。無ければ、endpoints の道は使われない） */
+  endpointsRoot: string | null
 ): (domain: string, usecase: string) => Record<ScaffoldKind, string> {
   const code = config.code ?? {}
+  // 入口の型のファイル（定義の隣。projects.md の 7 節）は、流したフォルダから見た道で
+  const endpoints =
+    endpointsRoot === null
+      ? pathOf(typeof config.usecases === "string" ? config.usecases : "src/domain/usecases")
+      : relative(process.cwd(), endpointsRoot)
   const behaviors = pathOf(code.behaviors ?? CODE_DEFAULTS.behaviors)
   const backend = pathOf(code.backendChoreographies ?? CODE_DEFAULTS.backendChoreographies)
   const frontend = pathOf(code.frontendChoreographies ?? CODE_DEFAULTS.frontendChoreographies)
   const tests = code.tests
   return (domain, usecase) => ({
+    endpoints: endpointsFileOf(endpoints, domain, usecase),
     behavior: join(behaviors, domain, `${usecase}.behavior.ts`),
     backendChoreography: join(backend, domain, `${usecase}.choreography.ts`),
     frontendChoreography: join(frontend, domain, `${usecase}.choreography.ts`),
@@ -3483,9 +3510,11 @@ function scaffoldImportsOf(
         ? {}
         : {
             "@domain/usecases": usecases,
-            "@domain/usecases/directive": `${usecases}/directive`
+            "@domain/usecases/directive": `${usecases}/directive`,
+            [ENDPOINTS_BASE_ALIAS]: `${usecases}/endpoints`
           }),
       [definitionAlias(target)]: noExtension(file),
+      [endpointsAlias(target)]: noExtension(paths.endpoints),
       [behaviorAlias(target)]: noExtension(paths.behavior)
     },
     files: Object.fromEntries(SCAFFOLD_KINDS.map((k) => [k, slashed(paths[k])]))
@@ -3541,6 +3570,8 @@ function runScaffold(args: readonly string[], io: Io): number {
     file: string,
     paths: Readonly<Record<ScaffoldKind, string>>
   ) => ScaffoldImports
+  /** 設定に projects があれば、入口の型のファイルを置く根（projects.md の 7 節）。無ければ null */
+  let endpointsRoot: string | null
   try {
     const { configPath, rest } = findConfig(args, io)
     if (configPath === null) {
@@ -3569,7 +3600,8 @@ function runScaffold(args: readonly string[], io: Io): number {
     if (conflict !== null) throw new UsageError(conflict)
     const base = relative(process.cwd(), dirname(resolve(configPath)))
     const pathOf = (p: string): string => (isAbsolute(p) ? p : join(base, p))
-    pathsOf = scaffoldPathsOf(config, pathOf)
+    endpointsRoot = endpointsRootAt(configPath, config)
+    pathsOf = scaffoldPathsOf(config, pathOf, endpointsRoot)
     support = scenarioSupportOf(config, pathOf)
     importsOf = scaffoldImportsOf(configPath, config)
     entrySpecs = [
@@ -3689,7 +3721,9 @@ function runScaffold(args: readonly string[], io: Io): number {
           ...target,
           imports: importsOf(target, file, paths),
           // 注釈と置き物の文の言葉（SPEC 8.10 節。設定の language）
-          ...(config.language === undefined ? {} : { language: config.language })
+          ...(config.language === undefined ? {} : { language: config.language }),
+          // projects を書けば、入口の型は、定義の隣のファイルに（projects.md の 7 節）
+          ...(endpointsRoot === null ? {} : { endpointsBeside: true })
         },
         paths
       })
@@ -3700,13 +3734,14 @@ function runScaffold(args: readonly string[], io: Io): number {
   // バックエンドが TypeScript なら、試験の骨組みは、振る舞いの試験（SPEC 8.9 節）。前の it.todo の骨組みは、作らない
   // 設定の code.tests で false を書いた側の試験の骨組みは、作らない（行も、数も、もうあるファイルも見ない）
   const skipped = skippedTestKinds(config)
+  // 入口の型の、定義の隣のファイルは、設定に projects があるときだけ（projects.md の 7 節）
   const kinds = (
     java === null
       ? SCAFFOLD_KINDS.filter((k) => k !== "backendTest" && k !== "frontendTest")
       : SCAFFOLD_KINDS.filter(
           (k) => k !== "backendChoreography" && k !== "backendTest" && k !== "behaviorSpec"
         )
-  ).filter((k) => !skipped.has(k))
+  ).filter((k) => !skipped.has(k) && (k !== "endpoints" || endpointsRoot !== null))
   const results: ScaffoldUsecaseResult[] = []
   for (const { target, paths } of items) {
     const fileResults: ScaffoldFileResult[] = []
@@ -3715,6 +3750,8 @@ function runScaffold(args: readonly string[], io: Io): number {
     const frontendLess = isFrontendLess(target.usecase)
     for (const kind of kinds) {
       if (frontendLess && kind === "frontendTest") continue
+      // 入口の候補の無いユースケースには、入口の型のファイルを作らない（behavior の雛形が、入口の型を出さないのと同じ）
+      if (kind === "endpoints" && endpointCandidates(target.usecase).length === 0) continue
       const path = paths[kind]
       if (kind === "behaviorSpec" && existsSync(path)) {
         // もうある骨組みは、書き換えない。図と同じ読みで道筋を数え、試験の無い道筋を言う（behavior-spec.md の 4 節）
@@ -4099,6 +4136,11 @@ interface JavaSetting {
    * Scenario のクラスの static authorizations。SPEC 8.7 節）。書いてあれば、1 行で知らせる
    */
   readonly ignoredAuthorization: boolean
+  /**
+   * 設定に projects があれば、入口の型のファイルを置く根（絶対の道。projects.md の 7 節）。入口がまだ無い、の知らせが、書く先の
+   * ファイルを言うのに使う。無ければ null（入口の型は behavior に書く）
+   */
+  readonly endpointsRoot: string | null
 }
 
 /** 設定の code.backend が "java" なら、Java の設定を作る。ほかは null */
@@ -4121,7 +4163,9 @@ function javaSettingOf(configPath: string, config: LoadedConfig): JavaSetting | 
   // projects を書けば、生成物に書く道は、そのファイルを持つプロジェクトの根から見た道（projects.md の 4 節）。定義と
   // behavior を指す道はフロントの根から、頭の注釈の中立の形の道は、中立の形の根から
   const roots = projectRootsAt(configPath, config)
+  const endpoints = endpointsRootAt(configPath, config)
   return {
+    endpointsRoot: endpoints,
     generatedRequirements: definitions.requirements === undefined ? pathOf(generated) : null,
     ignoredAuthorization: definitions.authorization !== undefined,
     root,
@@ -4131,6 +4175,8 @@ function javaSettingOf(configPath: string, config: LoadedConfig): JavaSetting | 
       root,
       // 定義と behavior を指す道は、そのファイルを持つプロジェクトの根から（projects.md の 4 節）
       ...(roots === null ? {} : { projectRoots: projectRootList(roots) }),
+      // projects を書けば、入口の型は、定義の隣のファイルから読む（projects.md の 7 節）
+      ...(endpoints === null ? {} : { endpoints }),
       // validateConfig が、Java なら project があることを確かめてある
       tsconfig: fromRoot(config.project ?? "tsconfig.json"),
       requirements: fromRoot(requirements),
@@ -4306,10 +4352,21 @@ function scaffoldJava(
   }
   // 知らせのあるユースケースだけの木（入口がまだ無い）。無ければ、木は出さない
   const notices = contractNoticeLines(
-    usecasesWithoutEntries(built.contract).map((label) => ({
-      domain: label.slice(0, label.indexOf(".")),
-      usecase: label.slice(label.indexOf(".") + 1)
-    })),
+    usecasesWithoutEntries(built.contract).map((label) => {
+      const domain = label.slice(0, label.indexOf("."))
+      const usecase = label.slice(label.indexOf(".") + 1)
+      const root = java.endpointsRoot
+      // projects を書けば、書く先は、定義の隣のファイル（流したフォルダから見た道。projects.md の 7 節）
+      return root === null
+        ? { domain, usecase }
+        : {
+            domain,
+            usecase,
+            file: relative(process.cwd(), endpointsFileOf(root, domain, usecase))
+              .split(sep)
+              .join("/")
+          }
+    }),
     style
   )
   if (notices.length > 0) io.stdout(`\n${notices.join("\n")}\n`)

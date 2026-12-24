@@ -446,6 +446,23 @@ export default defineConfig({
 - 生成物の中に書く道は、その道の先のファイルを持つプロジェクトの根から見た道です: 定義は contract の根から（`src/domain/usecases/…`）、behavior はフロントの根から、Java の生成物の頭の注釈の「定義: …」は contract の根から（`scenes.json`）。フォルダの名前を変えても、生成物のバイトは変わりません。`code.imports` が `"alias"` なら、雛形は、1 つのフォルダのときと同じです（`@domain/…` は contract の根から。プロダクトの tsconfig の別名が、そこを指す）。`"relative"` なら、定義を、本当の相対の道で読み込みます（フォルダの名前が入ります）。
 - 言う文の道は、今までどおり、流したフォルダから見た道です。
 - 3 つの根のどれかが、フォルダとして無ければ、`visualize`、`update`、`scaffold`、`check`、`rules sync`、`rules check` は、何も書かずに 1 で止まります。無い根の全部を、frontend、backend、contract の順に、1 つ 1 行で言います: `[ERROR]: the project "backend" is not found (backend); robustive runs with all three projects side by side`。道具は、根のフォルダを作りません。
+- 入口の型（`<Usecase>Endpoints`）は、behavior ではなく、定義の隣のファイル `<usecases>/<ドメイン>/<ユースケース>.endpoints.ts` に書きます（約束が contract の 1 か所にそろい、中立の形を作るのに、フロントのコードが要りません）。behavior は、型を、そこから読み込みます。behavior に `<Usecase>Endpoints` を宣言すると、誤りです（移す先のファイルを言います）。behavior の返り値の型が `WithEndpoints<B, Z, E, …>` なら、E が、このファイルの型と同じかを確かめます。`scaffold` は、入口の候補があれば、このファイルを、無いときだけ作ります。
+
+  ```ts
+  // usecase-contract/src/domain/usecases/lending/borrowBook.endpoints.ts
+  import type { Endpoints } from "../endpoints"
+  import { R } from ".."
+  import type { BorrowBookScenes } from "./borrowBook"
+
+  const { basics: EB } = R.lending.borrowBook.keys
+
+  export type BorrowBookEndpoints = Endpoints<
+    BorrowBookScenes,
+    Pick<BorrowBookScenes["basics"], typeof EB.バックエンドは貸し出しを記録する>
+  >
+  ```
+
+- 入口の表の形を確かめる型 `Endpoints` は、contract の土台 `<usecases>/endpoints.ts` に置きます（プロダクトのファイル。道具は、まだ作りません。中身は、`init` の土台 `shared/endpoints.ts` の `Endpoints` の型と同じ）。フロントの `shared/endpoints.ts` は、それを読み込んで、`WithEndpoints` などに使います。contract のファイルは、フロントのファイルを読み込みません。
 - `check` は書き換えないので、子のプロジェクトからも流せます: `npx robustive check --config ../robustive.config.ts`。道は、流したフォルダに依らず、設定のファイルのあるフォルダから見て決まります。
 - `projects` の無い設定は、今までと、1 バイトも違わない動きです。
 

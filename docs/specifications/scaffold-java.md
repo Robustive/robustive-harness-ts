@@ -1,6 +1,6 @@
 # `scaffold`（バックエンドが Java の雛形）の細かい所
 
-最終更新: 2026-12-24（生成物と骨組みの注釈と例外の文を、設定の language の言葉で出すことを書いた）
+最終更新: 2026-12-24（projects を書いた形では、入口の型を定義の隣に置くことを、入口の型の置き場の所に書いた）
 
 正は [`docs/SPEC.md`](../SPEC.md) の 8.7 節（と 1.2 節、8.4 節）。ここは、流れ、読むもの、中立の形の書式、止まる条件、Java に作るもの、言う文。根拠は [decisions/031](../decisions/031-scaffold-java.md) と [decisions/033](../decisions/033-java-runtime-shape.md)。見本は [examples/app-java](../../examples/app-java/)（設定、中立の形、作った Java をコミットしてある。試験が、作り直した結果と 1 バイトずつ比べる）。
 
@@ -31,7 +31,7 @@ TypeScript の定義 ──(読む)──▶ contract/scenes.json ──(読み�
 | --- | --- | --- |
 | ドメインと、ユースケースの一覧 | `definitions.requirements`（`src/domain/usecases/index.ts`）の `requirements` | 項目の値は、`Scenario<シーンの型, 指示の型>` を継ぐクラスの名前（`postMessage: PostMessageScenario`。Robustive-ts 1.3.0 の形）。そのクラスの `extends Scenario<シーンの型, 指示の型>` の、型の引数から読む。クラスは、`static readonly scenes = <定義の値>` を持つ（無いか、シーンの型と違う定義を指していれば、止まる）。前の形（項目の値に `Scenario<シーンの型, 指示の型>` を直に書く。1.2.0 まで）は、読まない（止めて、直し方を言う） |
 | コース、シーンの名前、引数の型 | 各ユースケースの `…Scenes` | 型の検査器と、構文（別名の名前は、構文から取る） |
-| 入口（バックエンドへ渡る値の型） | `behaviors`（`src/implementation/shared/behaviors`）`/<ドメイン>/<ユースケース>.behavior.ts` の `<Usecase>Endpoints` | 名前の決まりと、`create…Behavior` の返り値の型（`WithEndpoints<B, Z, E>` の E）の、2 つで辿る。食い違えば、止まる |
+| 入口（バックエンドへ渡る値の型） | `behaviors`（`src/implementation/shared/behaviors`）`/<ドメイン>/<ユースケース>.behavior.ts` の `<Usecase>Endpoints` | 名前の決まりと、`create…Behavior` の返り値の型（`WithEndpoints<B, Z, E>` の E）の、2 つで辿る。食い違えば、止まる。`projects` を書いた形では、定義の隣（[projects.md](projects.md) の 7 節） |
 | 指示 | `requirements` の `Scenario` の 2 つめの型の引数（判別つきの共用体）。`definitions.directive`（`src/domain/usecases/directive.ts`）は、読むファイルに足す | 判別つきの共用体（`case`） |
 | アクターの種別と、だれが始められるか | 全部の Scenario のクラス（`requirements` から辿る）の `static authorizations`（SPEC 4.12 節） | 物の書き方で、じかに書いた形だけ（4.12 節の読める形）。種別は、鍵を、定義の順に、初めて出た順で集める。無いか、読めない Scenario が 1 つでもあれば、名指しで全部言って、止まる。権限の表のファイル（`definitions.authorization`）は、読まない（設定に書いてあれば、読まなくなったと 1 行で知らせる） |
 | 名前つきの型 | どこでも（シーンの引数から辿れるもの） | 言語をまたぐ所と、指示から辿れるものだけ |
