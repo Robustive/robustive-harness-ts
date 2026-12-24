@@ -1,6 +1,6 @@
 # プロジェクトを分けた形（`projects`）
 
-最終更新: 2026-12-24（定義（src/domain）の置き場を、フロントから usecase-contract へ変えた）
+最終更新: 2026-12-24（7 節: 入口の型を定義の隣に。8 節: フロントのプロジェクトが 2 つ以上）
 
 正は [SPEC](../SPEC.md) の 8.11 節。ここは、欄の読み方、既定の道、言う文の細かい所（案）。決定と食い違ったら SPEC が正。
 
@@ -82,3 +82,58 @@ export default defineConfig({
 ## 6. 子のフォルダから流す
 
 `check` は、書き換えないので、子のフォルダ（フロント、バックエンド）からも流せる: `npx robustive check --config ../robustive.config.ts`。道は、設定のファイルのあるフォルダから見て決まる（流したフォルダに依らない）。言う文の道は、流したフォルダから見た道。
+
+## 7. 入口の型は、定義の隣に置く（`projects` を書いたときだけ）
+
+`projects` を書かない形では、入口の型（`<Usecase>Endpoints`）は、今までどおり、behavior のファイルに書く。`projects` を書いた形では、**定義の隣のファイル**に書く（SPEC 8.11 節。フロントが 2 つ以上になっても、約束が 1 か所にそろう。中立の形を作るのに、フロントのコードが要らない）。
+
+```ts
+// <usecases>/lending/borrowBook.endpoints.ts（約束の根の下）
+import type { Endpoints } from "../endpoints"
+import { R } from ".."
+import type { BorrowBookScenes } from "./borrowBook"
+
+const { basics: EB } = R.lending.borrowBook.keys
+
+/** 入口（バックエンドが外から受けるシーンと、来る値の形） */
+export type BorrowBookEndpoints = Endpoints<
+  BorrowBookScenes,
+  { [EB.バックエンドは貸し出しを記録する]: { bookId: string; channel: "counter" | "online" } }
+>
+```
+
+- **ファイル**: `<usecases>/<ドメイン>/<ユースケース>.endpoints.ts`。型の名前は、今と同じ `<Usecase>Endpoints`。
+- **`Endpoints` の型**（入口の表の形を確かめる型）は、約束の根の土台 `<usecases>/endpoints.ts` に置く（プロダクトのファイル。`init` が、無ければ作る。今あるプロダクトを分けるときは、フロントの `shared/endpoints.ts` から、この型だけを移す。フロントの `shared/endpoints.ts` は、`WithEndpoints` などを持ち続け、この型を読み込む）。約束の根は、フロントのファイルを読み込まない。
+- **読み手**（中立の形）: このファイルの `<Usecase>Endpoints` を、名前で読む。behavior は、読まなくても、中立の形が作れる。behavior があり、`create…Behavior` の返り値の型が `WithEndpoints<B, Z, E, …>` なら、その E が、このファイルの型と同じものであることを確かめる（違えば、止まる。今の「食い違えば、止まる」と同じ扱い）。
+- **behavior のファイルに `<Usecase>Endpoints` を宣言していたら、誤り**（移す先のファイルを言う）。
+- **入口がまだ無い、の知らせ**（`Endpoint Not Defined`）は、書く先を、このファイルに言い換える。
+- **`scaffold`**: 今、behavior の雛形に出している入口の型の部分（バックエンドが TypeScript のときの入口の候補。バックエンドが Java のときは、出していなければ、出さない）を、このファイルに出す（無いときだけ作る。もうあれば、書き換えない）。behavior の雛形は、型を、このファイルから読み込む。
+- 生成物の中の道（`endpoints.definedAt.file`）は、約束の根から見た道。
+
+## 8. フロントのプロジェクトが 2 つ以上
+
+```ts
+projects: {
+  frontend: {
+    "user-frontend": ["userGuest", "user"], // フロントの根 → そのフロントのアクターの種別
+    "admin-frontend": ["adminGuest", "admin"]
+  },
+  backend: "backend",
+  contract: "usecase-contract"
+}
+```
+
+- `projects.frontend` は、文字 1 つ（フロントが 1 つ。種別は言わない。全部のユースケースが、そのフロントのもの）か、**根 → 種別の並び**の物（1 つ以上）。種別は、定義の `static authorizations` の鍵（`ActorKind`）。
+- **どのフロントが、どのユースケースを始めるかは、定義で決まる**（ユーザーの決定）: Scenario のクラスの `static authorizations` に、そのフロントの種別が 1 つでも並んでいれば、そのフロントのユースケース。設定に、ユースケースの一覧を書かない。
+- 同じ種別を、2 つのフロントに並べてよい（道具は、止めない）。どのフロントにも並ばない種別は、フロントを持たないアクター（バックエンドの中で動くエージェント、タイマーなど）。どの定義の `authorizations` にも無い種別を書いたら、`check` と `scaffold` が、名指しで言って 1。
+- 誤り（2）: 空の物、空の並び、文字でない種別、根の道の誤り（2 節と同じ決まり。フロントどうしも、同じ道・入れ子は、誤り）、根の終わりのフォルダの名前が、ほかのフロントと同じか、environment の名前の決まり（小文字の英字で始まり、小文字の英字、数字、`-`）に合わない。
+- **フロントごとのもの**（どれも、そのフロントの根の下の、既定の道。フロントが 2 つ以上のとき、`source`、`project`、`code.behaviors`、`code.frontendChoreographies`、`code.tests`、`environments` を書いたら、使い方の誤り 2。フロントごとに違う道を書く口は、要ると分かってから足す）:
+  - 読むコード（`<f>/src`）と `tsconfig.json`。
+  - 雛形: そのフロントのユースケースの、behavior、フロントの choreography、フロントの choreography の登録の表、試験の骨組み。**ほかのフロントだけのユースケース、どのフロントも始めないユースケースの雛形は、作らない。**
+  - 図: `<out>/<根の終わりのフォルダの名前>/…`（environment と同じ並び。まとめの目次も、同じ）。そのフロントのユースケースだけ。図のアクターは、そのフロントの種別と、どのフロントにも並ばない種別（ほかのフロントの種別は、出さない）。
+  - `check`、`visualize`、`update`: フロントごとに、見出しの 1 行（`# frontend: <名前>`）を出してから、今までの出力。`--env <名前>` で、1 つだけを流せる。
+- **どのフロントも始めないユースケース**（フロントを持たないアクターだけが始める）: TypeScript の雛形は、作らない。図は、`<out>/<バックエンドの根の終わりのフォルダの名前>/…` に出す（名前が、フロントと重なれば、誤り 2）。
+- **1 つだけのもの**（フロントの数に依らない）: 定義、入口の型、ユースケースの登録の表（`requirements.generated.ts`）、中立の形、Java の生成物と骨組み。
+- 入口の型の確かめ（7 節）は、behavior のある、全部のフロントで行う。
+- フロントが 1 つの物（`{ "frontend": ["user"] }`）は、文字 1 つと、種別で絞ることのほかは、同じ（図のフォルダは、分けない）。
+
