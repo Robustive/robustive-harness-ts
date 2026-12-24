@@ -352,8 +352,8 @@ export default defineConfig({
 | 欄 | 中身 | 当たる引数 |
 | --- | --- | --- |
 | `language` | `"ja"`（既定）か `"en"`。`init` が書く。`init` が書くアクターの名前、見本、土台の注釈、`CLAUDE.md` の robustive の節、ドメインの規約の写し、スキル、`scaffold` の作るもの（雛形、振る舞いの試験、登録の表、Java の層）の注釈と置き物の言語。印 `NotImplementedYet: …`、シーンの名前、型の名前は、変わらない | （引数は無い） |
-| `usecases` | 定義のある所（必須）。フォルダか、ファイルの並び | Scenes のファイル |
-| `out` | 図を出すフォルダ（必須） | `--out`（ドメインがあれば `--root`） |
+| `usecases` | 定義のある所（`projects` を書かなければ、必須）。フォルダか、ファイルの並び | Scenes のファイル |
+| `out` | 図を出すフォルダ（`projects` を書かなければ、必須） | `--out`（ドメインがあれば `--root`） |
 | `source` | behavior、choreography、画面のコードのフォルダかファイル（文字の並び） | `--source` |
 | `project` | 使う側の `tsconfig.json` | `--project` |
 | `entries` | 画面の外の入口。`{ boundary, actor, files }` の並び | `--entry` |
@@ -363,6 +363,7 @@ export default defineConfig({
 | `subjects` | 主語の一覧に足すもの（[シーンの名前の書き方](#シーンの名前の書き方)）。`{ actors, frontend, backend, system }`（どれも、文字の並び。省ける）。`actors` は、`static authorizations` の鍵 → 名前の表（`{ member: "会員" }`。[だれが始められるか](#だれが始められるかstatic-authorizations)）でも書ける | （引数は無い） |
 | `code` | 雛形の置き場と、バックエンドの言語（[scaffold](#scaffold-コードの雛形を作る)、[バックエンドが Java](#scaffoldバックエンドが-java)）。`{ backend, behaviors, backendChoreographies, frontendChoreographies, tests, definitions, java, imports, backendApi, actorResolver }`（どれも省ける。省けば既定の道。バックエンドは TypeScript）。`imports` は、雛形がほかのファイルを読み込む書き方: `"relative"`（既定）か `"alias"`（下）。`backendApi` と `actorResolver` は、`CLAUDE.md` の節の、フォルダの形の表のためだけ（下） | （引数は無い） |
 | `environments` | 画面のまとまり（Web、スマホなど）ごとの、図の読み方。省ける（[下](#environment-画面のまとまりごとに図を作る)） | `--env`（1 つだけを流す） |
+| `projects` | フロント、バックエンド、約束（contract）を、別々のプロジェクトとして並べるときの、3 つの根: `{ frontend, backend, contract }`。省ける。`code.backend` が `"java"` のときだけ（[下](#プロジェクトを分けた形-フロントバックエンドcontract-を並べる)） | （引数は無い） |
 
 - 道は、設定のファイルのあるフォルダから見たものです。
 - `usecases` がフォルダのときは、直下の `.ts` のうち、定義（`<名前>Scenes` の型）のあるものを `out` に出します。直下のフォルダ（1 段だけ）はドメインとして、`out/<ドメイン>` に出し、`out` に全体の目次を書きます。
@@ -405,6 +406,48 @@ export default defineConfig({
 - `scaffold`、`rules sync`、`rules check` は、environment を見ません（`--env` は、引数の誤り 2）。
 - `environments` の無い設定は、今までと、1 バイトも違わない動きです。
 - `environments` を足す前に `<out>` の直下にあった図と目次は、道具は消しません。人が消してください（`<out>/README.md` は、まとめの目次に置き換わります）。
+
+#### プロジェクトを分けた形: フロント、バックエンド、contract を並べる
+
+フロント（TypeScript。BFF も、ここ）と、バックエンド（Java）を、別々のプロジェクト（それぞれ自分の git、自分のビルド）に分けるときは、親のフォルダに設定のファイルを置き、`projects` に 3 つの根を書きます。定義（`src/domain`）、中立の形、図は、contract のプロジェクトに置きます（2 つの側の間の約束が、1 か所にそろいます）。
+
+```
+parent/                 # robustive.config.ts
+  frontend/             # TypeScript（フロントと BFF）
+  backend/              # Java（Gradle。根に domain/、implementation/）
+  usecase-contract/     # 定義（src/domain）、中立の形（scenes.json）、図（diagrams/）
+```
+
+```ts
+export default defineConfig({
+  projects: { frontend: "frontend", backend: "backend", contract: "usecase-contract" },
+  architecture: "client-server",
+  subjects: { actors: { nobody: "ゲスト", authenticatedUser: "ユーザ" } },
+  code: { backend: "java", java: { basePackage: "app" } }
+})
+```
+
+- 根は、どれも、設定のファイルのあるフォルダから見た、相対の道です。3 つとも要ります。知らない鍵、空でない文字でない値、絶対の道、`..` で設定のフォルダの外へ出る道、同じ道か、片方がもう片方の中にある道は、引数の誤り（2）です。`projects` は、`code.backend: "java"` のときだけ書けます。
+- 省いた欄の既定は、根から決まります（`<f>`、`<b>`、`<c>` は、`projects.frontend`、`projects.backend`、`projects.contract`）。書いた欄は、今までどおり、設定のフォルダから見た道として、そのまま使います（根を、頭に足しません）。
+
+| 欄 | `projects` を書いたときの既定 |
+| --- | --- |
+| `usecases` | `<c>/src/domain/usecases` |
+| `code.definitions`（`directive`。`requirements` は `usecases` から） | 今の既定の頭に `<c>/` |
+| `source` | `["<f>/src"]` |
+| `project` | `<f>/tsconfig.json`（contract の定義に届くこと。`paths` と `include` などで） |
+| `out` | `<c>/diagrams` |
+| `code.behaviors`、`code.frontendChoreographies`、`code.tests` | 今の既定の頭に `<f>/` |
+| `code.java.contract` | `<c>/scenes.json` |
+| `code.java.domainGenerated`、`domainMain` | `<b>/domain/src/generated/java`、`<b>/domain/src/main/java` |
+| `code.java.implementationGenerated`、`implementationMain`、`implementationTest` | `<b>/implementation/src/generated/java`、`…/main/java`、`…/test/java` |
+
+- `environments` があっても、頭の `source` の既定（`<f>/src`）は、environment の `source` の前に足されます。environment のフォルダだけを読むなら、`source: []` と書きます。
+- 生成物の中に書く道は、その道の先のファイルを持つプロジェクトの根から見た道です: 定義は contract の根から（`src/domain/usecases/…`）、behavior はフロントの根から、Java の生成物の頭の注釈の「定義: …」は contract の根から（`scenes.json`）。フォルダの名前を変えても、生成物のバイトは変わりません。`code.imports` が `"alias"` なら、雛形は、1 つのフォルダのときと同じです（`@domain/…` は contract の根から。プロダクトの tsconfig の別名が、そこを指す）。`"relative"` なら、定義を、本当の相対の道で読み込みます（フォルダの名前が入ります）。
+- 言う文の道は、今までどおり、流したフォルダから見た道です。
+- 3 つの根のどれかが、フォルダとして無ければ、`visualize`、`update`、`scaffold`、`check`、`rules sync`、`rules check` は、何も書かずに 1 で止まります。無い根の全部を、frontend、backend、contract の順に、1 つ 1 行で言います: `[ERROR]: the project "backend" is not found (backend); robustive runs with all three projects side by side`。道具は、根のフォルダを作りません。
+- `check` は書き換えないので、子のプロジェクトからも流せます: `npx robustive check --config ../robustive.config.ts`。道は、流したフォルダに依らず、設定のファイルのあるフォルダから見て決まります。
+- `projects` の無い設定は、今までと、1 バイトも違わない動きです。
 
 ### rules sync、rules check: 規約の文をプロダクトに写す
 

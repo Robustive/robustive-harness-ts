@@ -357,8 +357,8 @@ export default defineConfig({
 | Field                                  | Contents                                                                                                                  | Matching argument                       |
 | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- |
 | `language`                             | `"ja"` (default) or `"en"`. `init` writes it; it picks the language of the actor names, the example, and the base comments that `init` writes, of the robustive section of `CLAUDE.md`, of the domain rules, of the skill, and of the comments and placeholders in what `scaffold` writes (skeletons, behavior tests, the registration tables, and the Java layers). The `NotImplementedYet: …` markers, scene names, and type names stay as they are | (no argument)                           |
-| `usecases`                             | Where the definitions are (required). A folder, or a list of files                                                        | Scenes files                            |
-| `out`                                  | Folder to write diagrams to (required)                                                                                    | `--out` (`--root` when there are domains) |
+| `usecases`                             | Where the definitions are (required unless `projects` is written). A folder, or a list of files                           | Scenes files                            |
+| `out`                                  | Folder to write diagrams to (required unless `projects` is written)                                                       | `--out` (`--root` when there are domains) |
 | `source`                               | Folders or files with behavior, choreography, and screen code (list of strings)                                           | `--source`                              |
 | `project`                              | Your project's `tsconfig.json`                                                                                            | `--project`                             |
 | `entries`                              | Entry points outside the screens. A list of `{ boundary, actor, files }`                                                  | `--entry`                               |
@@ -368,6 +368,7 @@ export default defineConfig({
 | `subjects`                             | Subjects to add to the subject list ([Scene names](#scene-names)). `{ actors, frontend, backend, system }`, each a list of strings and optional. `actors` may also be a table from `static authorizations` keys to names (`{ member: "会員" }`; [Who may start a use case](#who-may-start-a-use-case-static-authorizations)) | (no argument)                           |
 | `code`                                 | Where the code skeletons go, and the backend language ([scaffold](#scaffold-create-code-skeletons), [Java backend](#scaffold-with-a-java-backend)). `{ backend, behaviors, backendChoreographies, frontendChoreographies, tests, definitions, java, imports, backendApi, actorResolver }`, all optional (defaults are used when omitted; the backend defaults to TypeScript). `imports` is how the skeletons import other files: `"relative"` (default) or `"alias"` (below). `backendApi` and `actorResolver` are for the folder layout table of the `CLAUDE.md` section only (below) | (no argument)                           |
 | `environments`                         | How to read the diagrams for each group of screens (web, mobile, and so on). Optional ([below](#environments-diagrams-for-each-group-of-screens)) | `--env` (run only one)                  |
+| `projects`                             | The three project roots when the frontend, the backend, and the contract are separate projects side by side: `{ frontend, backend, contract }`. Optional; only with `code.backend: "java"` ([below](#split-projects-frontend-backend-and-contract-side-by-side)) | (no argument)                           |
 
 - Paths are relative to the folder that contains the config file.
 - When `usecases` is a folder, every `.ts` file directly inside it that contains a definition (a `<Name>Scenes` type) is written to `out`. Each folder directly inside it (one level only) is treated as a domain and written to `out/<domain>`, and an overall index is written to `out`.
@@ -410,6 +411,48 @@ export default defineConfig({
 - `scaffold`, `rules sync`, and `rules check` ignore environments (`--env` is an argument error, 2).
 - Without `environments`, everything behaves exactly as before.
 - When you add `environments`, the tool doesn't delete the diagrams and indexes that were directly under `<out>`. Delete them yourself (`<out>/README.md` is replaced by the summary index).
+
+#### Split projects: frontend, backend, and contract side by side
+
+When the frontend (TypeScript, including a BFF) and the backend (Java) are separate projects, each with its own git and build, put the config file in a parent folder and list the three project roots in `projects`. The definitions (`src/domain`), the neutral contract, and the diagrams live in the contract project, so the agreement between the two sides sits in one place.
+
+```
+parent/                 # robustive.config.ts
+  frontend/             # TypeScript (frontend and BFF)
+  backend/              # Java (Gradle; domain/ and implementation/ at the root)
+  usecase-contract/     # definitions (src/domain), the neutral contract (scenes.json), and the diagrams (diagrams/)
+```
+
+```ts
+export default defineConfig({
+  projects: { frontend: "frontend", backend: "backend", contract: "usecase-contract" },
+  architecture: "client-server",
+  subjects: { actors: { nobody: "Guest", authenticatedUser: "User" } },
+  code: { backend: "java", java: { basePackage: "app" } }
+})
+```
+
+- Each root is a relative path from the folder of the config file. All three are required; an unknown key, a value that isn't a non-empty string, an absolute path, a path that goes outside the config folder with `..`, and two roots that are the same folder or one inside the other are argument errors (2). `projects` needs `code.backend: "java"`.
+- Fields you leave out default from the roots (`<f>`, `<b>`, `<c>` are `projects.frontend`, `projects.backend`, `projects.contract`). Fields you write are used as they are, relative to the config folder (the root is not prepended).
+
+| Field | Default with `projects` |
+| --- | --- |
+| `usecases` | `<c>/src/domain/usecases` |
+| `code.definitions` (`directive`; `requirements` follows `usecases`) | the usual default under `<c>/` |
+| `source` | `["<f>/src"]` |
+| `project` | `<f>/tsconfig.json` (it must reach the definitions in the contract project, for example through `paths` and `include`) |
+| `out` | `<c>/diagrams` |
+| `code.behaviors`, `code.frontendChoreographies`, `code.tests` | the usual default under `<f>/` |
+| `code.java.contract` | `<c>/scenes.json` |
+| `code.java.domainGenerated`, `domainMain` | `<b>/domain/src/generated/java`, `<b>/domain/src/main/java` |
+| `code.java.implementationGenerated`, `implementationMain`, `implementationTest` | `<b>/implementation/src/generated/java`, `…/main/java`, `…/test/java` |
+
+- With `environments`, the top-level `source` default (`<f>/src`) is still added in front of each environment's `source`. Write `source: []` to read only the environments' folders.
+- Paths written inside the generated files are relative to the root of the project that holds the file they point to: the definitions from the contract root (`src/domain/usecases/…`), behaviors from the frontend root, and the `Definitions: …` line at the head of the Java files (`定義: …` in Japanese) from the contract root (`scenes.json`). So renaming the folders doesn't change a byte. With `code.imports: "alias"`, the skeletons are the same as in one folder (`@domain/…` comes from the contract root; your tsconfig points the alias there). With `"relative"`, they import the definitions by the real relative path (it includes the folder names).
+- Paths in the messages are relative to the folder you run in, as before.
+- If any of the three roots is missing, `visualize`, `update`, `scaffold`, `check`, `rules sync`, and `rules check` write nothing and exit with 1, naming every missing root in the order frontend, backend, contract: `[ERROR]: the project "backend" is not found (backend); robustive runs with all three projects side by side`. The tool doesn't create the roots.
+- `check` writes nothing, so you can also run it from a child project: `npx robustive check --config ../robustive.config.ts`. Paths are decided from the config folder, whatever folder you run in.
+- Without `projects`, everything behaves exactly as before.
 
 ### rules sync, rules check: copy the coding rules into your product
 

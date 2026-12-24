@@ -1,6 +1,6 @@
 # 設定のファイルの読み方の細かい所
 
-最終更新: 2026-12-24（init の書く rules.paths.definitions に、リポジトリの実装 src/dependencies を足した）
+最終更新: 2026-12-24（欄の一覧に projects を足した）
 
 正は [SPEC](../SPEC.md) の 8.2 節（細かい所は、案）。ここは、その手順と場合分けの詳しい説明。食い違ったら SPEC が正。根拠は [decisions/021](../decisions/021-exception-entry-and-config-file.md)。見本は [examples/app/robustive.config.ts](../../examples/app/robustive.config.ts)。
 
@@ -9,8 +9,8 @@
 | 欄 | 中身 | 当たる引数 |
 | --- | --- | --- |
 | `language` | 言語（SPEC の 8.10 節）。`"ja"`（既定）か `"en"`。省ける。`init` が書き、`init` の書くアクターの名前と、`CLAUDE.md` の robustive の節（[init.md](init.md) の 8 節）、定義のための規約の写しと、スキルの写し（[rules.md](rules.md) の 6 節）の言語を決める。`scaffold` の出すものの注釈と置き物の文（TypeScript の雛形、振る舞いの試験の骨組み、登録の表の頭の行と注釈、Java の生成物と骨組みの注釈。[scaffold-typescript.md](scaffold-typescript.md) の 4.1 節、[scaffold-java.md](scaffold-java.md) の 5.1 節）の言語も決める（印の文字 `NotImplementedYet: …`、シーンの名前、型の名前は、変えない）。途中で変えると、登録の表と Java の生成物は、`check` が古いと言い、`scaffold` で作り直る。もうある雛形と骨組みは、書き換えない。ほかの値は、使い方の誤り（2） | （引数は無い） |
-| `usecases` | 定義のある所。フォルダか、ファイルの並び（1 節） | Scenes のファイル、`--out`、`--root` |
-| `out` | 図を出すフォルダ（必須） | `--out`（ドメインがあれば `--root`） |
+| `usecases` | 定義のある所。フォルダか、ファイルの並び（1 節）。`projects` を書かなければ、必須 | Scenes のファイル、`--out`、`--root` |
+| `out` | 図を出すフォルダ（`projects` を書かなければ、必須） | `--out`（ドメインがあれば `--root`） |
 | `source` | behavior、choreography、画面のコードのフォルダかファイル | `--source` |
 | `project` | 使う側の `tsconfig.json` | `--project` |
 | `entries` | 画面の外の入口（SPEC の 4.4.1 節）。`{ boundary, actor, files }` の並び | `--entry` |
@@ -20,6 +20,7 @@
 | `subjects` | 主語の一覧に足すもの（SPEC の 4.10 節）。`{ actors, frontend, backend, system }`（どれも、文字の並び。省ける。`actors` は、アクターの鍵 → 名前の表でも書ける。4.12.1 節。下の subjects の節） | （引数は無い） |
 | `code` | 雛形の置き場と、バックエンドの言語と、雛形の読み込みの書き方（SPEC の 8.6 節、8.7 節。5 節）。省ける（既定の道を使う。バックエンドは TypeScript。読み込みは相対の道） | （引数は無い） |
 | `environments` | 画面のまとまり（Web、スマホなど）ごとの、図の読み方（下の environment の節）。省ける | `--env`（1 つだけを流す） |
+| `projects` | プロジェクトを分けた形の、3 つの根（SPEC の 8.11 節）。`{ frontend, backend, contract }`。省ける。書けば、`usecases` と `out` を含め、省いた欄の既定の道が、根から決まる。`code.backend` が `"java"` のときだけ。欄の読み方、既定の道、生成物の中の道、根が無いときは [projects.md](projects.md) | （引数は無い） |
 
 - `robustive visualize`、`robustive check` を、引数なしで流せる（プロダクトの `package.json` は、`"gen:diagram": "robustive visualize"`、`"check": "robustive check"` と書くだけ）。
 
@@ -51,7 +52,7 @@
 
 ## 4. 誤り
 
-- 知らない欄、型の違う値、必須の欄（`usecases`、`out`）の不足は、使い方の誤り（2）。どの欄かを言う。
+- 知らない欄、型の違う値、必須の欄（`usecases`、`out`。`projects` を書けば、省ける）の不足は、使い方の誤り（2）。どの欄かを言う。
 
 ## 5. `code`（雛形の置き場）
 

@@ -1,5 +1,5 @@
 import { readdirSync, statSync } from "node:fs"
-import { basename, extname, join, relative, resolve, sep } from "node:path"
+import { basename, extname, isAbsolute, join, relative, resolve, sep } from "node:path"
 import ts from "typescript"
 import {
   type ActorsEntry,
@@ -51,8 +51,13 @@ import { definitionOf, scenarioAuthorizationsOf, sceneValueOf } from "../scenes.
  */
 
 export interface ReadContractOptions {
-  /** 設定のファイルのあるフォルダ（定義の場所は、ここからの道で書く） */
+  /** 設定のファイルのあるフォルダ（定義の場所は、ここからの道で書く。projects の根の下のファイルは、その根から） */
   readonly root: string
+  /**
+   * 設定に projects があるとき、3 つの根（どれも絶対の道。projects.md の 4 節）。定義と behavior の場所は、そのファイルを持つ
+   * 根から見た道で書く（どの根の下でもないファイルは、root から）。省けば、root だけ
+   */
+  readonly projectRoots?: readonly string[]
   /** 別名（`@domain/*` など）を解く tsconfig */
   readonly tsconfig: string
   /** `requirements` を持つファイル */
@@ -230,7 +235,9 @@ class Reader {
     private readonly root: string,
     private readonly program: ts.Program,
     private readonly subjects: SubjectList,
-    from: string
+    from: string,
+    /** projects の根（ReadContractOptions.projectRoots） */
+    private readonly projectRoots: readonly string[] = []
   ) {
     this.checker = program.getTypeChecker()
     this.markSymbol = this.toolMarkSymbol(from)
@@ -372,7 +379,15 @@ class Reader {
   }
 
   fileOf(node: ts.Node): string {
-    return relative(this.root, node.getSourceFile().fileName).split(sep).join("/")
+    const file = node.getSourceFile().fileName
+    // そのファイルを持つプロジェクトの根から見た道（projects.md の 4 節）。どの根の下でもなければ、設定のフォルダから
+    const owner = this.projectRoots.find((r) => {
+      const rel = relative(r, file)
+      return rel !== "" && !rel.startsWith("..") && !isAbsolute(rel)
+    })
+    return relative(owner ?? this.root, file)
+      .split(sep)
+      .join("/")
   }
 
   violate(reason: string, node: ts.Node, ctx: At): Schema {
@@ -1967,7 +1982,8 @@ export function readContract(options: ReadContractOptions): ReadContractResult {
     rootNames: [requirements, directive, ...behaviorFiles(behaviorsDir).sort(byCodeUnit)],
     options: { ...parsed.options, noEmit: true, composite: false, incremental: false }
   })
-  return new Reader(root, program, options.subjects, requirements).read(
+  const projectRoots = (options.projectRoots ?? []).map((r) => resolve(r))
+  return new Reader(root, program, options.subjects, requirements, projectRoots).read(
     requirements,
     behaviorsDir,
     directive

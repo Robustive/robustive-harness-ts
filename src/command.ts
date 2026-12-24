@@ -154,15 +154,19 @@ import {
 } from "./diagramCommands.js"
 import { readCode, type CodeResult, type UnreadReason, type UnreadSceneCall } from "./read/code.js"
 import {
+  CODE_DEFAULTS,
   CONFIG_FILE,
   ConfigError,
   configGroups,
   domainOf,
   excludedGroups,
+  JAVA_DEFAULTS,
   loadConfig,
-  usecaseNameOf
+  projectRootsOf,
+  usecaseNameOf,
+  type LoadedConfig
 } from "./read/config.js"
-import type { RobustiveConfig, RobustiveEnvironment } from "./config.js"
+import type { RobustiveEnvironment } from "./config.js"
 import { parseEntrySpec, readEntries, type EntrySpec } from "./read/entries.js"
 import { readTypeEntities } from "./read/entities.js"
 import { loadProject, type Project } from "./read/project.js"
@@ -458,9 +462,107 @@ interface GenerateOptions {
    * 引数だけの流し方では null
    */
   readonly domain: string | null
+  /**
+   * 設定に projects があるとき、設定のファイルのあるフォルダと、3 つの根（どれも絶対の道。projects.md の 4 節）。目次に書く
+   * 道を、根を重ねた所から見た道にする。無ければ null（省けば null）
+   */
+  readonly projectRoots?: ProjectRoots | null
+}
+
+/** 設定のファイルのあるフォルダと、3 つの根（絶対の道。projects.md の 4 節） */
+interface ProjectRoots {
+  readonly config: string
+  readonly frontend: string
+  readonly backend: string
+  readonly contract: string
+}
+
+/** 設定に projects があれば、その根（絶対の道）。無ければ null */
+function projectRootsAt(configPath: string, config: LoadedConfig): ProjectRoots | null {
+  const roots = projectRootsOf(config)
+  if (roots === null) return null
+  const base = dirname(resolve(configPath))
+  return {
+    config: base,
+    frontend: resolve(base, roots.frontend),
+    backend: resolve(base, roots.backend),
+    contract: resolve(base, roots.contract)
+  }
+}
+
+/** 3 つの根の並び（この順に、道を持つ根を探す） */
+const projectRootList = (roots: ProjectRoots): readonly string[] => [
+  roots.frontend,
+  roots.backend,
+  roots.contract
+]
+
+/** 道が、フォルダの中（そのものを含む）にあるか（どちらも絶対の道） */
+const isInside = (dir: string, path: string): boolean => {
+  const rel = relative(dir, path)
+  return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel))
+}
+
+/** その道を持つプロジェクトの根（frontend、backend、contract の順に探す）。どの根の下でもないか、projects が無ければ null */
+function ownerRootOf(abs: string, roots: ProjectRoots | null | undefined): string | null {
+  if (roots === null || roots === undefined) return null
+  return projectRootList(roots).find((root) => isInside(root, abs)) ?? null
+}
+
+/**
+ * 3 つの根を、設定のファイルのあるフォルダに重ねたときの道（projects.md の 4 節。生成物に書く道を、フォルダの名前に寄らない
+ * ものにする）。根の外の道と、projects の無いときは、そのまま。abs は絶対の道
+ */
+function overlaidPath(abs: string, roots: ProjectRoots | null | undefined): string {
+  if (roots === null || roots === undefined) return abs
+  const owner = ownerRootOf(abs, roots)
+  return owner === null ? abs : join(roots.config, relative(owner, abs))
+}
+
+/**
+ * 重ねた所から見た道（overlaidPath）を、実際の道に戻す。そのファイルがある根（frontend、backend、contract の順に探す）に戻す。
+ * どの根にも無ければ、そのまま（projects の無いときも、そのまま）
+ */
+function unoverlaidPath(abs: string, roots: ProjectRoots | null | undefined): string {
+  if (roots === null || roots === undefined || !isInside(roots.config, abs)) return abs
+  const rel = relative(roots.config, abs)
+  const found = projectRootList(roots).find((root) => existsSync(join(root, rel)))
+  return found === undefined ? abs : join(found, rel)
 }
 
 class UsageError extends Error {}
+
+/** projects の根のフォルダが無い（projects.md の 5 節）。何も書かずに止まる。終わりの符号 1 */
+class MissingProjectsError extends Error {
+  constructor(readonly lines: readonly string[]) {
+    super(lines.join("\n"))
+  }
+}
+
+/**
+ * 設定に projects があれば、3 つの根のフォルダがあるかを見る（projects.md の 5 節）。無い根があれば、全部を、frontend、backend、
+ * contract の順に、1 つ 1 行の文にして、MissingProjectsError を投げる。道は、流したフォルダから見た道。根のフォルダは作らない
+ */
+function requireProjectRoots(configPath: string, config: LoadedConfig): void {
+  const roots = projectRootsAt(configPath, config)
+  if (roots === null) return
+  const lines: string[] = []
+  for (const key of ["frontend", "backend", "contract"] as const) {
+    const abs = roots[key]
+    let found: boolean
+    try {
+      found = statSync(abs).isDirectory()
+    } catch {
+      found = false
+    }
+    if (!found) {
+      lines.push(
+        `[ERROR]: the project "${key}" is not found (${relative(process.cwd(), abs) || "."}); robustive runs with all three projects side by side`
+      )
+    }
+  }
+  if (lines.length > 0) throw new MissingProjectsError(lines)
+}
 
 /** 値を 1 つ取る引数 */
 const SINGLE = [
@@ -640,6 +742,10 @@ function runDiagrams(command: DiagramsCommand, args: readonly string[], io: Io):
       command === "check" && parsed.registry !== null ? registryConflictOf(parsed.registry) : null
     if (conflict !== null) throw new UsageError(conflict)
   } catch (e) {
+    if (e instanceof MissingProjectsError) {
+      for (const line of e.lines) io.stderr(`${line}\n`)
+      return 1
+    }
     if (e instanceof UsageError || e instanceof ConfigError) {
       io.stderr(`[ERROR]: ${e.message}\n\n${USAGE}`)
       return 2
@@ -885,7 +991,7 @@ const shown = (abs: string): string => relative(process.cwd(), abs) || abs
  * 定義のための規約の、書かなかったときの paths:（SPEC 8.10 節。案）。設定の usecases がフォルダなら、その下の全部の `.ts`。
  * ファイルの並びなら、その並び。設定が無ければ、無し（いつも読まれる）
  */
-function definitionsPathsOf(config: RobustiveConfig | null): readonly string[] | undefined {
+function definitionsPathsOf(config: LoadedConfig | null): readonly string[] | undefined {
   if (config === null) return undefined
   const { usecases } = config
   if (typeof usecases !== "string") return usecases.length > 0 ? usecases : undefined
@@ -900,7 +1006,7 @@ function definitionsPathsOf(config: RobustiveConfig | null): readonly string[] |
  */
 function rulesTargetsOf(
   configPath: string | null,
-  config: RobustiveConfig | null,
+  config: LoadedConfig | null,
   io: Io
 ): RulesTarget[] {
   const base = rulesBaseOf(configPath, io)
@@ -995,7 +1101,7 @@ interface SkillTarget {
  */
 function skillTargetOf(
   configPath: string | null,
-  config: RobustiveConfig | null,
+  config: LoadedConfig | null,
   io: Io
 ): SkillTarget {
   return {
@@ -1082,7 +1188,7 @@ interface ClaudeTarget {
 /**
  * CLAUDE.md の節の置き場（設定のファイルのあるフォルダの CLAUDE.md）と、中身の材料（設定と、その根のパッケージマネージャ）。道は、設定のファイルのあるフォルダから見たもの（設定に書いたとおり）
  */
-function claudeTargetOf(configPath: string, config: RobustiveConfig): ClaudeTarget {
+function claudeTargetOf(configPath: string, config: LoadedConfig): ClaudeTarget {
   const root = dirname(resolve(configPath))
   const code = config.code ?? {}
   const java = code.backend === "java" ? (code.java ?? {}) : null
@@ -1141,7 +1247,7 @@ function claudeTargetOf(configPath: string, config: RobustiveConfig): ClaudeTarg
  */
 function initBaseOf(
   root: string,
-  config: RobustiveConfig
+  config: LoadedConfig
 ): { options: InitBaseOptions; example: InitExamplePaths } {
   const fromRoot = (p: string): string =>
     normalizePath(isAbsolute(p) ? relative(root, p).split(sep).join("/") : p)
@@ -1276,12 +1382,17 @@ function runRules(args: readonly string[], io: Io): number {
     if (other !== undefined)
       throw new UsageError(`unknown argument: ${other} (rules takes only --config)`)
     const config = found.configPath === null ? null : loadConfig(found.configPath)
+    if (found.configPath !== null && config !== null) requireProjectRoots(found.configPath, config)
     targets = rulesTargetsOf(found.configPath, config, io)
     skill = skillTargetOf(found.configPath, config, io)
     if (found.configPath !== null && config !== null) {
       claude = claudeTargetOf(found.configPath, config)
     }
   } catch (e) {
+    if (e instanceof MissingProjectsError) {
+      for (const line of e.lines) io.stderr(`${line}\n`)
+      return 1
+    }
     if (e instanceof UsageError || e instanceof ConfigError) {
       io.stderr(`[ERROR]: ${e.message}\n\n${USAGE}`)
       return 2
@@ -1437,7 +1548,7 @@ function runInit(args: readonly string[], io: Io): number {
   // 設定のファイルがもうあれば、バックエンドは、その設定から読む（訊かない。引数も使わない）
   const configAbs = join(root, CONFIG_FILE)
   const configExisted = existsSync(configAbs)
-  let config: RobustiveConfig | null = null
+  let config: LoadedConfig | null = null
   if (configExisted) {
     try {
       config = loadConfig(show(configAbs))
@@ -1749,6 +1860,7 @@ function optionsOf(args: readonly string[], io: Io, allowEmpty = false): ParsedO
     given.push(arg)
   }
   const config = loadConfig(configPath)
+  requireProjectRoots(configPath, config)
   const java = javaSettingOf(configPath, config)
   const environments = config.environments
   // 定義が 1 つも無いとき（init の直後など）。止めずに、言う（visualize と update は、言うだけで 0。check は、定義が無くても
@@ -1841,7 +1953,7 @@ function optionsOf(args: readonly string[], io: Io, allowEmpty = false): ParsedO
  * 設定の usecases がフォルダで、定義のあるファイルが 1 つも無ければ、そのフォルダ（流したフォルダから見た道）。あれば null。
  * フォルダが読めないなどの誤りは、今までどおり（configGroups が言う）
  */
-function emptyUsecasesOf(configPath: string, config: RobustiveConfig): string | null {
+function emptyUsecasesOf(configPath: string, config: LoadedConfig): string | null {
   if (typeof config.usecases !== "string") return null
   const base = relative(process.cwd(), dirname(resolve(configPath)))
   const usecases = isAbsolute(config.usecases) ? config.usecases : join(base, config.usecases)
@@ -1851,7 +1963,7 @@ function emptyUsecasesOf(configPath: string, config: RobustiveConfig): string | 
 /** 設定から、流す組を作る。道は、設定のファイルのあるフォルダから見たものを、流したフォルダから見たものに直す */
 function configRuns(
   configPath: string,
-  config: RobustiveConfig,
+  config: LoadedConfig,
   given: readonly string[],
   relayout: boolean,
   java: JavaSetting | null,
@@ -1917,7 +2029,8 @@ function configRuns(
     architecture: config.architecture ?? "standalone",
     javaMain: java === null ? null : java.pathOf(java.target.layout.implementationMain),
     javaExcluded,
-    domain: domainOf(g)
+    domain: domainOf(g),
+    projectRoots: projectRootsAt(configPath, config)
   }))
 }
 
@@ -2344,9 +2457,16 @@ function unreadFixOf(u: UnreadSceneCall): string {
  * 目次に書く、読めなかった式（SPEC 5.3 節、8.4 節）。行の番号は入れない。ファイルの道は、目次のフォルダ（out）から見た
  * 相対の道（区切りは `/`）。流したフォルダや、機械に寄らない
  */
-function unreadWarningsOf(read: LoadResult, out: string): TocWarning[] {
+function unreadWarningsOf(
+  read: LoadResult,
+  out: string,
+  roots?: ProjectRoots | null
+): TocWarning[] {
   return (read.code?.unread ?? []).map((u) => {
-    const file = relative(resolve(out), resolve(u.file)).split(sep).join("/")
+    // projects を書けば、根を重ねた所から見た道（フォルダの名前に寄らない。projects.md の 4 節）
+    const file = relative(overlaidPath(resolve(out), roots), overlaidPath(resolve(u.file), roots))
+      .split(sep)
+      .join("/")
     return {
       usecase: u.usecase,
       text: `${u.course}/${u.scene} — ${file}（${UNREAD_SHORT[u.reason]}）`
@@ -2359,7 +2479,7 @@ function unreadWarningsOf(read: LoadResult, out: string): TocWarning[] {
  * 道は、目次のフォルダ out から見た道）の道を、流したフォルダから見た相対の道（区切りは `/`）に変え、理由を、英語の文
  * （` (<理由>)`）に置き換える。比べる中身（目次の文）は、変えない。形が読めなければ、そのまま
  */
-function terminalWarningOf(out: string): (warning: string) => string {
+function terminalWarningOf(out: string, roots?: ProjectRoots | null): (warning: string) => string {
   const reasons = Object.keys(UNREAD_SHORT) as UnreadReason[]
   return (warning) => {
     const reason = reasons.find((r) => warning.endsWith(`（${UNREAD_SHORT[r]}）`))
@@ -2368,7 +2488,8 @@ function terminalWarningOf(out: string): (warning: string) => string {
     const end = warning.length - UNREAD_SHORT[reason].length - 2
     if (end <= at + 3) return warning
     const file = warning.slice(at + 3, end)
-    const shown = relative(process.cwd(), resolve(out, file)).split(sep).join("/")
+    const real = unoverlaidPath(resolve(overlaidPath(resolve(out), roots), file), roots)
+    const shown = relative(process.cwd(), real).split(sep).join("/")
     return `${warning.slice(0, at + 3)}${shown} (${UNREAD_SHORT_EN[reason]})`
   }
 }
@@ -2929,7 +3050,7 @@ function visualize(
   }[] = []
   for (const { options, read } of loaded) {
     const baseWarnings = baselineWarningsOf(options.out)
-    const nowWarnings = unreadWarningsOf(read, options.out)
+    const nowWarnings = unreadWarningsOf(read, options.out, options.projectRoots)
     const built: Built[] = []
     for (const item of read.items) {
       const files = exists(options, item)
@@ -3023,7 +3144,7 @@ function update(
       continue
     }
     const baseWarnings = baselineWarningsOf(options.out)
-    const nowWarnings = unreadWarningsOf(read, options.out)
+    const nowWarnings = unreadWarningsOf(read, options.out, options.projectRoots)
     const built = read.items.map((item) => build(options, item, baseWarnings, io))
     const ownFiles = new Set(built.flatMap((b) => b.before))
     const names = new Set(read.items.map((i) => i.usecase.name))
@@ -3035,7 +3156,7 @@ function update(
         })),
         ...orphanInputs(options, ownFiles, names)
       ],
-      terminalWarningOf(options.out)
+      terminalWarningOf(options.out, options.projectRoots)
     )
     for (const comparison of compared) reports.push({ domain: options.domain, comparison })
     const stopped = accept
@@ -3160,7 +3281,7 @@ function check(
   const red: RedEntry[] = []
   // 警告の基準は、目次（SPEC 5.3 節）。目次が無い、印が無いときは、基準の警告は無い
   const baseWarnings = baselineWarningsOf(out)
-  const nowWarnings = unreadWarningsOf(read, out)
+  const nowWarnings = unreadWarningsOf(read, out, options.projectRoots)
 
   const inputs: BaselineInput[] = []
   const ownFiles = new Set<string>()
@@ -3228,7 +3349,7 @@ function check(
   // 定義の無くなったユースケースの図（SPEC 8.4 節。deviated。消さない）
   inputs.push(...orphanInputs(options, ownFiles, new Set(read.items.map((i) => i.usecase.name))))
 
-  const compared = compareBaseline(inputs, terminalWarningOf(out))
+  const compared = compareBaseline(inputs, terminalWarningOf(out, options.projectRoots))
   // まだ書いていない印（SPEC 8.4 節）。ドメインは、定義のファイルのあるフォルダの名前。ラベルは変えない
   // バックエンドが Java なら、Java の手で書く層の印も、同じ一覧に入れる（SPEC 8.7 節）
   const pending = pendingMarks(
@@ -3268,17 +3389,6 @@ function check(
   }
 }
 
-/** 雛形の置き場の既定（SPEC 8.6 節。prototype-boilerplate の作り） */
-const CODE_DEFAULTS = {
-  behaviors: "src/implementation/shared/behaviors",
-  backendChoreographies: "src/implementation/backend/choreographies",
-  frontendChoreographies: "src/implementation/frontend-shared/choreographies",
-  testsBackend: "src/implementation/test/backend",
-  testsFrontend: "src/implementation/test/frontend-shared",
-  testsBehavior: "src/implementation/test/behavior",
-  scenarioSupport: "src/implementation/test/support/scenario.ts"
-} as const
-
 /** 雛形を作る、1 つのユースケースと、5 つのファイルの道（流したフォルダから見たもの） */
 interface ScaffoldItem {
   readonly target: ScaffoldTarget
@@ -3286,7 +3396,7 @@ interface ScaffoldItem {
 }
 
 /** 設定の code.tests で、作らないと選んだ試験の骨組み（`false` を書いた側） */
-function skippedTestKinds(config: RobustiveConfig): ReadonlySet<ScaffoldKind> {
+function skippedTestKinds(config: LoadedConfig): ReadonlySet<ScaffoldKind> {
   const tests = config.code?.tests
   const skipped = new Set<ScaffoldKind>()
   if (tests === undefined || tests === "beside") return skipped
@@ -3298,7 +3408,7 @@ function skippedTestKinds(config: RobustiveConfig): ReadonlySet<ScaffoldKind> {
 
 /** 雛形の置き場（設定の code。道は、流したフォルダから見たもの。作らない試験の道は、使われない） */
 function scaffoldPathsOf(
-  config: RobustiveConfig,
+  config: LoadedConfig,
   pathOf: (p: string) => string
 ): (domain: string, usecase: string) => Record<ScaffoldKind, string> {
   const code = config.code ?? {}
@@ -3332,6 +3442,9 @@ function scaffoldPathsOf(
   })
 }
 
+/** 定義の別名（projects を書けば、中立の形の根から数える。projects.md の 3 節） */
+const DOMAIN_ALIAS = "@domain"
+
 /** 絶対の道を、`/` 区切りに（読み込みの道の計算は、`/` で行う） */
 const slashed = (p: string): string => resolve(p).split(sep).join("/")
 
@@ -3341,7 +3454,7 @@ const slashed = (p: string): string => resolve(p).split(sep).join("/")
  */
 function scaffoldImportsOf(
   configPath: string,
-  config: RobustiveConfig
+  config: LoadedConfig
 ): (
   target: Omit<ScaffoldTarget, "imports">,
   file: string,
@@ -3349,8 +3462,13 @@ function scaffoldImportsOf(
 ) => ScaffoldImports {
   const root = dirname(resolve(configPath))
   const style = config.code?.imports ?? DEFAULT_IMPORT_STYLE
+  // projects を書けば、別名の根は、その置き場を持つプロジェクトの根から見た既定の置き場（projects.md の 3 節）。定義の
+  // 別名（@domain）は中立の形の根、ほかはフロントの根
+  const projects = projectRootsAt(configPath, config)
+  const aliasBase = (alias: string): string =>
+    projects === null ? root : alias === DOMAIN_ALIAS ? projects.contract : projects.frontend
   const roots = Object.fromEntries(
-    Object.entries(ALIAS_ROOTS).map(([alias, p]) => [alias, slashed(resolve(root, p))])
+    Object.entries(ALIAS_ROOTS).map(([alias, p]) => [alias, slashed(resolve(aliasBase(alias), p))])
   )
   const noExtension = (p: string): string => slashed(p).replace(/\.ts$/, "")
   // R と指示の型は、設定の usecases のフォルダから数える（init が、そこに index.ts と directive.ts を置く）。
@@ -3375,7 +3493,7 @@ function scaffoldImportsOf(
 }
 
 /** 振る舞いの試験の支えのファイル（SPEC 8.9 節。`"beside"` のときは既定。道は、流したフォルダから見たもの） */
-function scenarioSupportOf(config: RobustiveConfig, pathOf: (p: string) => string): string {
+function scenarioSupportOf(config: LoadedConfig, pathOf: (p: string) => string): string {
   const tests = config.code?.tests
   const given = tests === undefined || tests === "beside" ? undefined : tests.scenarioSupport
   return pathOf(given ?? CODE_DEFAULTS.scenarioSupport)
@@ -3406,7 +3524,7 @@ function runScaffold(args: readonly string[], io: Io): number {
     return 0
   }
   let files: { file: string; domain: string | null }[]
-  let config: RobustiveConfig
+  let config: LoadedConfig
   let pathsOf: (domain: string, usecase: string) => Record<ScaffoldKind, string>
   let named: boolean
   let java: JavaSetting | null
@@ -3444,6 +3562,7 @@ function runScaffold(args: readonly string[], io: Io): number {
     }
     named = given.length > 0
     config = loadConfig(configPath)
+    requireProjectRoots(configPath, config)
     java = javaSettingOf(configPath, config)
     registry = registrySettingOf(configPath, config)
     const conflict = registry === null ? null : registryConflictOf(registry)
@@ -3487,6 +3606,10 @@ function runScaffold(args: readonly string[], io: Io): number {
       files = files.filter((f) => picked.includes(f))
     }
   } catch (e) {
+    if (e instanceof MissingProjectsError) {
+      for (const line of e.lines) io.stderr(`${line}\n`)
+      return 1
+    }
     if (e instanceof UsageError || e instanceof ConfigError) {
       io.stderr(`[ERROR]: ${e.message}\n\n${USAGE}`)
       return 2
@@ -3720,7 +3843,7 @@ interface RegistrySetting {
 }
 
 /** 登録の表の置き場を、設定から決める。usecases がフォルダでなければ、表は作らない（null） */
-function registrySettingOf(configPath: string, config: RobustiveConfig): RegistrySetting | null {
+function registrySettingOf(configPath: string, config: LoadedConfig): RegistrySetting | null {
   if (typeof config.usecases !== "string") return null
   const base = relative(process.cwd(), dirname(resolve(configPath)))
   const pathOf = (p: string): string => (isAbsolute(p) ? p : join(base, p))
@@ -3951,21 +4074,6 @@ function checkRegistry(setting: RegistrySetting, io: Io): boolean {
   return ok
 }
 
-/** 中立の形と、Java の置き場の既定（SPEC 8.7 節。道は robustive-java-poc の作り。実行の仕組みのパッケージは robustive-java） */
-const JAVA_DEFAULTS = {
-  /** 設定の usecases がフォルダでないときの、ユースケースの一覧のファイル（フォルダなら、その直下の生成の表） */
-  requirements: "src/domain/usecases/requirements.generated.ts",
-  directive: "src/domain/usecases/directive.ts",
-  contract: "contract/scenes.json",
-  basePackage: "prototype",
-  runtimePackage: "io.github.robustive",
-  domainGenerated: "java/domain/src/generated/java",
-  domainMain: "java/domain/src/main/java",
-  implementationGenerated: "java/implementation/src/generated/java",
-  implementationMain: "java/implementation/src/main/java",
-  implementationTest: "java/implementation/src/test/java"
-} as const
-
 /** バックエンドが Java のときの、設定から決まるもの（SPEC 8.7 節） */
 interface JavaSetting {
   /** 設定のファイルのあるフォルダ（絶対の道）。中立の形と、Java のファイルの道は、ここから見たもの */
@@ -3976,6 +4084,11 @@ interface JavaSetting {
   readonly read: ReadContractOptions
   /** Java を書くときの設定（置き場、パッケージ、中立の形の道） */
   readonly target: JavaTarget
+  /**
+   * 中立の形のファイル（設定のファイルのあるフォルダから見た道）。書く・読む所。生成物の頭の注釈に書く道（target.contractFile）は、
+   * projects を書けば、中立の形の根から見た道（projects.md の 4 節）。書かなければ、同じ
+   */
+  readonly contract: string
   /**
    * ユースケースの一覧のファイルが、既定（道具が作る requirements.generated.ts。SPEC 8.8 節）のとき、その道（流したフォルダ
    * から見たもの）。設定の code.definitions.requirements を書いたときは null
@@ -3989,7 +4102,7 @@ interface JavaSetting {
 }
 
 /** 設定の code.backend が "java" なら、Java の設定を作る。ほかは null */
-function javaSettingOf(configPath: string, config: RobustiveConfig): JavaSetting | null {
+function javaSettingOf(configPath: string, config: LoadedConfig): JavaSetting | null {
   const code = config.code ?? {}
   if (code.backend !== "java") return null
   const root = dirname(resolve(configPath))
@@ -4004,13 +4117,20 @@ function javaSettingOf(configPath: string, config: RobustiveConfig): JavaSetting
       ? join(config.usecases, REQUIREMENTS_TABLE_FILE)
       : JAVA_DEFAULTS.requirements
   const requirements = definitions.requirements ?? generated
+  const contract = java.contract ?? JAVA_DEFAULTS.contract
+  // projects を書けば、生成物に書く道は、そのファイルを持つプロジェクトの根から見た道（projects.md の 4 節）。定義と
+  // behavior を指す道はフロントの根から、頭の注釈の中立の形の道は、中立の形の根から
+  const roots = projectRootsAt(configPath, config)
   return {
     generatedRequirements: definitions.requirements === undefined ? pathOf(generated) : null,
     ignoredAuthorization: definitions.authorization !== undefined,
     root,
     pathOf,
+    contract,
     read: {
       root,
+      // 定義と behavior を指す道は、そのファイルを持つプロジェクトの根から（projects.md の 4 節）
+      ...(roots === null ? {} : { projectRoots: projectRootList(roots) }),
       // validateConfig が、Java なら project があることを確かめてある
       tsconfig: fromRoot(config.project ?? "tsconfig.json"),
       requirements: fromRoot(requirements),
@@ -4029,7 +4149,13 @@ function javaSettingOf(configPath: string, config: RobustiveConfig): JavaSetting
       },
       basePackage: java.basePackage ?? JAVA_DEFAULTS.basePackage,
       runtimePackage: java.runtimePackage ?? JAVA_DEFAULTS.runtimePackage,
-      contractFile: java.contract ?? JAVA_DEFAULTS.contract,
+      // 頭の注釈の道: 中立の形のファイルを持つプロジェクトの根から（どの根の下でもなければ、設定のフォルダから）
+      contractFile:
+        roots === null
+          ? contract
+          : relative(ownerRootOf(resolve(root, contract), roots) ?? root, resolve(root, contract))
+              .split(sep)
+              .join("/"),
       ...(java.actorType === undefined ? {} : { actorType: java.actorType }),
       // 生成物と骨組みの注釈の言葉（SPEC 8.10 節。設定の language）
       ...(config.language === undefined ? {} : { language: config.language })
@@ -4075,7 +4201,7 @@ function javaFilesOf(java: JavaSetting, text: string, io: Io, nexts?: SkeletonNe
   } catch (e) {
     if (e instanceof ContractFormatError) {
       io.stderr(
-        `[ERROR]: ${java.pathOf(java.target.contractFile)}: the neutral contract fails validation (a bug in the tool): ${e.message}\n`
+        `[ERROR]: ${java.pathOf(java.contract)}: the neutral contract fails validation (a bug in the tool): ${e.message}\n`
       )
       return null
     }
@@ -4150,8 +4276,8 @@ function scaffoldJava(
   }
   const text = contractTextOf(java, io)
   if (text === null) return { code: 1, scaffolded: 0 }
-  const contractPath = join(java.root, java.target.contractFile)
-  const shown = java.pathOf(java.target.contractFile)
+  const contractPath = join(java.root, java.contract)
+  const shown = java.pathOf(java.contract)
   const before = existsSync(contractPath) ? readFileSync(contractPath, "utf8") : null
   if (before === text) {
     io.stdout(`${scaffoldFileLine("exists", shown, style)}\n`)
@@ -4229,8 +4355,8 @@ function checkJava(java: JavaSetting, io: Io): boolean {
   const built = javaFilesOf(java, text, io)
   if (built === null) return false
   let ok = true
-  const contractPath = join(java.root, java.target.contractFile)
-  const shown = java.pathOf(java.target.contractFile)
+  const contractPath = join(java.root, java.contract)
+  const shown = java.pathOf(java.contract)
   if (!existsSync(contractPath)) {
     io.stderr(`[ERROR]: ${shown}: no neutral contract\n`)
     ok = false

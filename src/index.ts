@@ -8,6 +8,7 @@ export type {
   RobustiveConfig,
   RobustiveEntry,
   RobustiveEnvironment,
+  RobustiveProjects,
   RobustiveRules,
   RobustiveSubjects
 } from "./config.js"
