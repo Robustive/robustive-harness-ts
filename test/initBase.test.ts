@@ -90,10 +90,16 @@ function initialized(argv: readonly string[]): string {
 
 /** 子のプロセスを流す（符号と、出力） */
 function spawn(d: string, args: readonly string[]): { code: number; out: string } {
-  // 親の vitest の印を、子に渡さない（子が、自分を、親の作業者と取り違えないように）
-  const env = Object.fromEntries(
-    Object.entries(process.env).filter(([k]) => !k.startsWith("VITEST") && k !== "NODE_OPTIONS")
-  )
+  // 親の vitest の印を、子に渡さない（子が、自分を、親の作業者と取り違えないように）。
+  // 色も切る（FORCE_COLOR があると、子の出力に色の符号が入り、文で比べられなくなる）
+  const env = {
+    ...Object.fromEntries(
+      Object.entries(process.env).filter(
+        ([k]) => !k.startsWith("VITEST") && k !== "NODE_OPTIONS" && k !== "FORCE_COLOR"
+      )
+    ),
+    NO_COLOR: "1"
+  }
   try {
     const out = execFileSync(process.execPath, args, {
       cwd: d,
