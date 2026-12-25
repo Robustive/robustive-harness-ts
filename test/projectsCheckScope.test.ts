@@ -322,6 +322,11 @@ export function unusedHelper(scenario: Scenario<BorrowBookScenes>) {
     const plain = views(d)
     expect([plain.all.code, plain.front.code, plain.back.code]).toEqual([0, 0, 0])
     expect(plain.back.out).not.toContain("[INFO]: problems outside")
+    // --project の見方では、update を案内しない（図を作り直すのは、親のコーディネーター）。引数なしは、今までどおり
+    const hint = '[INFO]: Run "robustive update" with the same arguments to regenerate the diagrams'
+    expect(plain.all.out).toContain(hint)
+    expect(plain.front.out).not.toContain(hint)
+    expect(plain.back.out).not.toContain(hint)
   })
 
   it("[INFO] の種類は、決まった順（the contract, the diagrams, the backend, the frontend <名前>, the parent）", () => {
@@ -381,6 +386,40 @@ export function unusedHelper(scenario: Scenario<BorrowBookScenes>) {
       `[ERROR]: ${MULTI.staff}/${TABLE}: the registry table is out of date`
     )
     expect(runAt(d, ["check", "--project", "backend"]).code).toBe(0)
+  })
+
+  it("フロントが 2 つ以上: --strict の数は、ファイルと印ごとに 1 度だけ（Java の印を、流れの数だけ重ねない）", () => {
+    const d = setupMulti()
+    generate(d)
+    // 両方のフロントが始める、借りる（borrowBook）の Java の振る舞いに、印を 1 つ置く
+    edit(
+      join(
+        d,
+        MULTI.backend,
+        "implementation/src/main/java/example/library/implementation/behaviors/lending/BorrowBookBehavior.java"
+      ),
+      "return reserved(deps.loans().reserve(bookId, member.memberId()));",
+      'throw new NotImplementedYet("lending.borrowBook.alternatives.貸し出し中の場合_バックエンドは予約を受け付ける");'
+    )
+    /** [pending] の行（道と行の組。同じ印は 1 つ） */
+    const marksOf = (out: string): Set<string> =>
+      new Set(
+        out
+          .split("\n")
+          .filter((l) => l.includes("[pending]: "))
+          .map((l) => l.replace(/^.*\[pending\]: /, ""))
+      )
+    const remain = (err: string): number =>
+      Number(/marks \(NotImplementedYet\) remain \((\d+)\)/.exec(err)?.[1] ?? "-1")
+    const back = runAt(d, ["check", "--project", "backend", "--strict"])
+    const count = Number(/\[pending\] (\d+)\n/.exec(back.out)?.[1] ?? "-1")
+    expect(count).toBeGreaterThan(0)
+    expect(remain(back.err)).toBe(count)
+    // 引数なし: 2 つのフロントの流れに、同じ Java の印が出ても、数は、重ならない印の数
+    const all = runAt(d, ["check", "--strict"])
+    const listed = marksOf(all.out)
+    expect(listed.size).toBeGreaterThan(count)
+    expect(remain(all.err)).toBe(listed.size)
   })
 
   it("フロントが 2 つ以上: フロントの見方の、choreography のファイル（ほかのフロントの根）を消しても、0", () => {

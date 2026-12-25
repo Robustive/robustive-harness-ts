@@ -1,6 +1,6 @@
 # Java の Usecase API（`init` が置く、バックエンドの口）
 
-最終更新: 2026-12-25（9 節: フロントの届け口 httpBackendPort.ts も置く）
+最終更新: 2026-12-26（10 節: Gradle の案内の文に、wrapper を作ったあとの ./gradlew を足した）
 
 決定と理由は [`docs/SPEC.md`](../SPEC.md) の 8.10 節。ここは、細かい所。
 
@@ -132,7 +132,7 @@ export const httpBackendPort =
 ## 10. 言う文と、確かめ
 
 - 置いたファイルは、今の `init` と同じ形の行で言う。終わりの `[INFO]`（毎回言う。2 度めの `init` でも）:
-  - `build the backend with "gradle build" in <Java の根> (start it with "gradle :implementation:bootRun"); no Gradle wrapper is placed, run "gradle wrapper" there to add one`
+  - `build the backend with "gradle build" in <Java の根> (start it with "gradle :implementation:bootRun"); no Gradle wrapper is placed: run "gradle wrapper" there once, and then "./gradlew build" works too`
   - `when you add a use case, add its dependencies to <BackendDependencies.java の道> (the Java compiler stops until you do)`
   - 設定の表に `nobody` が無いとき: `subjects.actors in robustive.config.ts is not a table with nobody, so AppActor.java and the placeholder ActorResolver were not placed; write the actor classes (kind() returns ActorKind) and an ActorResolver bean`
   - 定義がもうあるとき: `use case definitions already exist, so the neutral contract and the Java generated files were not created; run "<道具の命令> scaffold"`

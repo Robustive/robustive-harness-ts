@@ -812,6 +812,13 @@ export const projectsInitNotices = (
   `robustive does not run git; run "git init" in this folder (the parent, which keeps the contract folder), and make ${submodules.join(", ")} separate repositories added to it as submodules ("git submodule add <URL> <folder>")`
 ]
 
+/**
+ * フロントの根に、もう tsconfig.json があったときの知らせ（projects.md の 13.3 節。Vite のスケルトンなど。触らない）。
+ * tsconfig は、フロントの tsconfig.json の道、contractSrc は、約束の根の src（どちらも、親から見た道）
+ */
+export const existingTsconfigNotice = (tsconfig: string, contractSrc: string): string =>
+  `${tsconfig} exists; make sure its "include" (or that of a tsconfig it references) covers ${contractSrc}`
+
 /** フロントが 2 つ以上のときの知らせ（projects.md の 13.3 節） */
 export const PROJECTS_KINDS_NOTICE =
   "robustive.config.ts lists every actor kind for each frontend in projects.frontend; change it to the kinds each frontend serves"

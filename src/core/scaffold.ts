@@ -36,8 +36,8 @@ export interface ScaffoldTarget {
    */
   readonly endpointsBeside?: boolean
   /**
-   * バックエンド（Java）で動くシーン（`<コース>/<シーンの鍵>`。Java の骨組みにガワの出るシーン。設定に projects があるときだけ。
-   * projects.md の 12 節）。渡せば、behavior の、このシーンのガワと、入口のガワの全部を、`RunsInBackend: …` の印で出す（「次の
+   * バックエンド（Java）で動くシーン（`<コース>/<シーンの鍵>`。Java の骨組みにガワの出るシーン。バックエンドが Java の形
+   * （分けた形と、1 つのフォルダの形）のときだけ。projects.md の 12 節）。渡せば、behavior の、このシーンのガワと、入口のガワの全部を、`RunsInBackend: …` の印で出す（「次の
    * シーン」の注釈は出さない）。省けば、今までどおり、全部を `NotImplementedYet: …` で出す
    */
   readonly backendScenes?: ReadonlySet<string>
@@ -279,7 +279,7 @@ export function endpointCandidates(
 /**
  * バックエンド（Java）で動くシーン（`<コース>/<シーンの鍵>`。basics と alternatives の、定義の順）。Java の骨組みにガワの出る
  * シーンと同じ分け方（sceneSideOf。中立の形の読み手と同じ）で分ける。入口は、雛形が入口の型に書くもの（入口の候補）
- * （projects.md の 12 節。設定に projects があるときに、ScaffoldTarget の backendScenes に渡す）
+ * （projects.md の 12 節。バックエンドが Java のときに、ScaffoldTarget の backendScenes に渡す）
  */
 export function backendScenesOf(usecase: UsecaseDef): ReadonlySet<string> {
   const entries = new Set(endpointCandidates(usecase).map((e) => e.scene.key))
@@ -330,7 +330,7 @@ function endpointsTypeLines(
 
 /**
  * 入口のガワ（`endpoints: { <コース>: { [EB.X]: async (_raw) => { … } } }`。scaffold-typescript.md の 1 節）。返す物の頭に置く。
- * 終わりの行に `,` を付ける（あとに、シーンのガワが続く）。target.backendScenes を渡したとき（設定に projects がある）は、
+ * 終わりの行に `,` を付ける（あとに、シーンのガワが続く）。target.backendScenes を渡したとき（バックエンドが Java）は、
  * 入口は全部 Java で動くので、注釈 1 行と `RunsInBackend: …` の印（projects.md の 12 節）
  */
 function endpointShellLines(

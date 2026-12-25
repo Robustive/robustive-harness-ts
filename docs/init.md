@@ -1,6 +1,6 @@
 # `robustive init` がやること
 
-最終更新: 2026-12-26（check --project の番号は、その側の検査だけ。またがる変更は、定義を先に）
+最終更新: 2026-12-26（init --projects: もうある tsconfig.json の知らせ。並べる種別は、設定の表にあればよい。Gradle の案内に wrapper）
 
 `robustive init` は、流したフォルダを、robustive 駆動開発を始められる形にする命令。ここは、その動きを一覧にした、読むための説明。決定と理由は [SPEC](SPEC.md) の 8.10 節、細かい所は [specifications/init.md](specifications/init.md) が正（食い違ったら、そちらが正）。
 
@@ -214,7 +214,7 @@ export default defineConfig({
 バックエンドが Java のときは、終わりに、次の `[INFO]` も言う（道は、1 つのフォルダの形のもの）。表に `nobody` が無いときと、定義がもうあるときは、その旨の行も足す。
 
 ```
-[INFO]: build the backend with "gradle build" in java (start it with "gradle :implementation:bootRun"); no Gradle wrapper is placed, run "gradle wrapper" there to add one
+[INFO]: build the backend with "gradle build" in java (start it with "gradle :implementation:bootRun"); no Gradle wrapper is placed: run "gradle wrapper" there once, and then "./gradlew build" works too
 [INFO]: when you add a use case, add its dependencies to java/implementation/src/main/java/com/example/app/implementation/backend/BackendDependencies.java (the Java compiler stops until you do)
 ```
 
@@ -299,7 +299,8 @@ robustive init --projects [--frontend <名前>[,<名前>…]] [--backend-dir <�
 - 約束のファイルは、フロントのファイルを読み込まない（向きは、フロント → 約束だけ。読み込みは、フォルダの名前の入った相対の道）。
 - **依存は、親に 1 つだけ。** 約束もフロントも、上へ辿って、親の `node_modules` を読む。子のフォルダに入れると、写しが 2 つになり、型が合わなくなる。子の `package.json` は、作らない。
 - **git は、流さない**（サブモジュールも作らない）。親で `git init` し、フロントとバックエンドは、別のリポジトリにして、親のサブモジュールにする（終わりの `[INFO]` が言う。手順は、下の「リポジトリの持ち方」）。
-- フロントが 2 つ以上なら、設定の `projects.frontend` は物の形で、どのフロントにも、土台のアクターの種別の全部が並ぶ。フロントごとの種別に直す（終わりに `[INFO]` で知らせる）。直すまでは、定義を置いたあと、並べた種別が、どの定義の `static authorizations` にも無ければ、`check` と `scaffold` が 1 になる（projects.md の 8 節）。
+- フロントが 2 つ以上なら、設定の `projects.frontend` は物の形で、どのフロントにも、土台のアクターの種別の全部が並ぶ。フロントごとの種別に直す（終わりに `[INFO]` で知らせる）。並べた種別が、設定の `subjects.actors` の表にも、どの定義の `static authorizations` にも無ければ、`check` と `scaffold` が 1 になる（projects.md の 6 節）。
+- フロントの根に `tsconfig.json` がもうあれば（Vite のスケルトンなど）、触らずに、終わりに `[INFO]: <フロント>/tsconfig.json exists; make sure its "include" (or that of a tsconfig it references) covers <約束の根>/src` と言う（フロントごとに 1 行。`init` が置くものと同じ中身なら、言わない）。
 - `init`（と、依存を入れる）の直後から、`check` は 0、バックエンドの `gradle build` は通る（0 個の形の中立の形と Java の生成物も作るため。1 つのフォルダの形の `init --backend java` と同じ）。
 - 2 度めは、全部 `[exists]`。`init` のあとの `rules check` は 0。
 

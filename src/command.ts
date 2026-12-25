@@ -108,6 +108,7 @@ import {
   type ScaffoldStyle,
   pendingLines,
   pendingMarks,
+  type PendingMark,
   scaffoldText,
   frontendChoreographyName,
   backendChoreographyName,
@@ -162,6 +163,7 @@ import {
   projectNamesProblem,
   projectsInitNotices,
   PROJECTS_KINDS_NOTICE,
+  existingTsconfigNotice,
   normalizePath,
   type InitBaseOptions,
   type InitExamplePaths,
@@ -655,27 +657,60 @@ function requireProjectRoots(configPath: string, config: LoadedConfig): void {
   if (lines.length > 0) throw new MissingProjectsError(lines)
 }
 
-/** 定義の、`static authorizations` の種別（中身を読めたクラスの鍵。書いた順） */
+/** 定義の、`static authorizations` の鍵（中身を読めたクラスの鍵。書いた順。空の並びの鍵も入る） */
 const authorizationKindsOf = (usecase: UsecaseDef): string[] => [
   ...new Set((usecase.scenarioClasses ?? []).flatMap((c) => (c.grants ?? []).map((g) => g.kind)))
 ]
 
-/** そのフロントが始めるユースケースか（projects.md の 8 節）。種別を言わないフロント（文字 1 つ）は、全部 */
+/**
+ * 定義の、`static authorizations` で、シーンを 1 つ以上始められる種別（書いた順）。空の並び（`{}`、`{ basics: [] }`）は、
+ * 書かないのと同じ（projects.md の 6 節）
+ */
+const startingKindsOf = (usecase: UsecaseDef): string[] => [
+  ...new Set(
+    (usecase.scenarioClasses ?? []).flatMap((c) =>
+      (c.grants ?? [])
+        .filter((g) => g.basics.length > 0 || g.alternatives.length > 0)
+        .map((g) => g.kind)
+    )
+  )
+]
+
+/**
+ * そのフロントが始めるユースケースか（projects.md の 6 節、8 節）: 並べた種別のどれかが、シーンを 1 つ以上始められる。
+ * 種別を言わないフロント（文字 1 つ）は、全部
+ */
 const startedBy = (usecase: UsecaseDef, front: FrontendProject): boolean =>
-  front.kinds === null || authorizationKindsOf(usecase).some((k) => front.kinds?.includes(k))
+  front.kinds === null || startingKindsOf(usecase).some((k) => front.kinds?.includes(k))
+
+/** 定義のファイルの種別: keys は `static authorizations` の鍵の全部、starting は、シーンを始められる種別 */
+interface FileKinds {
+  readonly keys: ReadonlySet<string>
+  readonly starting: ReadonlySet<string>
+}
 
 /** 定義のファイルの、全部のユースケースの `static authorizations` の種別。読めなければ空（あとで、今までどおり言う） */
-function fileKindsOf(file: string): ReadonlySet<string> {
+function fileKindsOf(file: string): FileKinds {
   try {
-    return new Set(readScenesFile(file).usecases.flatMap(authorizationKindsOf))
+    const { usecases } = readScenesFile(file)
+    return {
+      keys: new Set(usecases.flatMap(authorizationKindsOf)),
+      starting: new Set(usecases.flatMap(startingKindsOf))
+    }
   } catch {
-    return new Set()
+    return { keys: new Set(), starting: new Set() }
   }
 }
 
+/** 設定の `subjects.actors` の表の鍵（並びで書いたときは、種別でないので、空） */
+const configActorKindsOf = (config: LoadedConfig): readonly string[] => {
+  const actors = (config.declared ?? config).subjects?.actors
+  return actors === undefined || Array.isArray(actors) ? [] : Object.keys(actors)
+}
+
 /**
- * どの定義の `static authorizations` にも無い種別を書いたフロント（projects.md の 8 節）の、誤りの行（フロントの順、種別の
- * 順）。種別を言わないフロントは、見ない。kinds は、定義の全部の種別
+ * 設定の `subjects.actors` の表にも、どの定義の `static authorizations` の鍵にも無い種別を書いたフロント（projects.md の
+ * 6 節）の、誤りの行（フロントの順、種別の順）。種別を言わないフロントは、見ない。kinds は、定義の全部の鍵と、設定の表の鍵
  */
 function unknownKindLines(
   configPath: string,
@@ -687,7 +722,7 @@ function unknownKindLines(
       .filter((k) => !kinds.has(k))
       .map(
         (k) =>
-          `[ERROR]: ${configPath}: projects.frontend[${JSON.stringify(f.root)}]: the actor kind ${k} is in no static authorizations of the definitions`
+          `[ERROR]: ${configPath}: projects.frontend[${JSON.stringify(f.root)}]: the actor kind ${k} is neither in subjects.actors of the configuration nor in any static authorizations of the definitions`
       )
   )
 }
@@ -975,7 +1010,7 @@ function runDiagrams(command: DiagramsCommand, args: readonly string[], io: Io):
     }
     if (tocDiffers)
       reasons.push("the table of contents differs from the current diagrams (or is missing)")
-    if (reportStrict(reasons, pending, io)) code = Math.max(code, 1)
+    if (reportStrict(reasons, pending.size, io)) code = Math.max(code, 1)
   }
   // check は、訊かない（作り直すのは update。SPEC 8.4 節、8.5 節）
   return code
@@ -986,7 +1021,7 @@ const newCheckTotal = (): CheckTotal => ({
   code: 0,
   labels: new Set(),
   tocDiffers: false,
-  pending: 0,
+  pending: new Set(),
   nextScenes: new Map(),
   reports: [],
   unreadable: 0,
@@ -1275,7 +1310,7 @@ function checkProjectView(
     if ([...total.labels].some((l) => l !== "unchanged") || total.tocDiffers) {
       outside.add(OUTSIDE_DIAGRAMS)
     }
-    if (reportStrict([], total.pending, io)) code = 1
+    if (reportStrict([], total.pending.size, io)) code = 1
   }
   if (outside.size > 0) io.stdout(outsideNotice(outside, roots))
   return code
@@ -1292,7 +1327,8 @@ interface CheckTotal {
   code: number
   readonly labels: Set<DiffLabel>
   tocDiffers: boolean
-  pending: number
+  /** まだ書いていない印の鍵（ファイルと印ごとに 1 つ。組と environment をまたいで、重ねない。projects.md の 10.1 節） */
+  readonly pending: Set<string>
   /** 次のシーンの食い違いを比べる材料（鍵は `<ユースケース>\0<定義のファイル>`。SPEC 4.7 節） */
   readonly nextScenes: Map<string, NextScenesAccumulator>
   /** 全部の組の、ユースケースごとの結果（check --project のバックエンドの見方が、[pending] の木を作る） */
@@ -1351,11 +1387,12 @@ function checkRuns(
   total.reports.push(...reports)
   io.stdout(formatComparison(reports, io.color === true))
   const counts = comparisonCounts(reports.map((r) => r.comparison))
-  if (counts.resolved > 0 || counts.deviated > 0) io.stdout(`${UPDATE_HINT}\n`)
+  // check --project では、update を案内しない（図を作り直すのは、親のコーディネーター。projects.md の 10.1 節）
+  if (scope === null && (counts.resolved > 0 || counts.deviated > 0)) io.stdout(`${UPDATE_HINT}\n`)
   for (const part of parts) {
     for (const r of part.reports) total.labels.add(r.comparison.label)
     if (part.after()) total.tocDiffers = true
-    total.pending += part.pending
+    for (const key of part.pending) total.pending.add(key)
     if (part.failed || part.diagramRegressed) total.diagrams = true
     total.regressedUnread.push(...part.regressedUnread)
     const regressed = part.reports.some((r) => r.comparison.label === "regressed")
@@ -2060,7 +2097,7 @@ function initJavaNotices(
 ): string[] {
   const where = javaRoot === "." || javaRoot === "" ? "this folder" : javaRoot
   const notices = [
-    `build the backend with "gradle build" in ${where} (start it with "gradle :implementation:bootRun"); no Gradle wrapper is placed, run "gradle wrapper" there to add one`,
+    `build the backend with "gradle build" in ${where} (start it with "gradle :implementation:bootRun"); no Gradle wrapper is placed: run "gradle wrapper" there once, and then "./gradlew build" works too`,
     `when you add a use case, add its dependencies to ${backendDependenciesPathOf(o)} (the Java compiler stops until you do)`
   ]
   if (!hasNobody(o)) {
@@ -2829,15 +2866,18 @@ function runInitProjects(input: InitProjectsInput): number {
     once(contractLines, join(base, file.path), file.text)
   }
 
-  // フロントの根ごと: tsconfig.json と、土台
+  // フロントの根ごと: tsconfig.json と、土台。もうある tsconfig.json（Vite のスケルトンなど）は、触らずに、終わりに言う
+  // （projects.md の 13.3 節。init が置いたものと同じ中身なら、言わない）
+  const tsconfigNotices: string[] = []
   roots.frontends.forEach((frontRoot, i) => {
     const into: InitLine[] = []
     frontLines.set(frontRoot, into)
-    once(
-      into,
-      join(frontRoot, "tsconfig.json"),
-      initFrontendTsconfig(relativeFrom(frontRoot, join(roots.contract, "src")))
-    )
+    const tsconfig = join(frontRoot, "tsconfig.json")
+    const tsconfigText = initFrontendTsconfig(relativeFrom(frontRoot, join(roots.contract, "src")))
+    if (existsSync(tsconfig) && readFileSync(tsconfig, "utf8") !== tsconfigText) {
+      tsconfigNotices.push(existingTsconfigNotice(rel(tsconfig), rel(join(roots.contract, "src"))))
+    }
+    once(into, tsconfig, tsconfigText)
     for (const file of initFrontendFiles(optionsOf(frontRoot, frontConfigs[i] ?? config))) {
       once(into, join(base, file.path), file.text)
     }
@@ -2919,7 +2959,8 @@ function runInitProjects(input: InitProjectsInput): number {
     ),
     ...((config.language ?? "ja") === "en"
       ? [japaneseOnlyNotice(japaneseOnlyCopies(rulesTargets))]
-      : [])
+      : []),
+    ...tsconfigNotices
   ]
   io.stdout(formatInit(lines, install, scaffoldStyleOf(io), infos))
   return code
@@ -3234,18 +3275,20 @@ function optionsOf(
       environments: null
     }
   }
-  // どの定義の authorizations にも無い種別（projects.md の 8 節）。種別を書いたフロントがあるときだけ、定義を読む
+  // 設定の表にも、どの定義の authorizations にも無い種別（projects.md の 6 節）。種別を書いたフロントがあるときだけ、定義を読む
   const declaredFronts = frontendsOf(config.declared ?? config)
   const files =
     declaredFronts.some((f) => f.kinds !== null) || multi
       ? definitionFilesOf(configPath, config)
       : []
-  const kindsOfFile = new Map(files.map((f) => [f, fileKindsOf(f)]))
+  const fileKinds = new Map(files.map((f) => [f, fileKindsOf(f)]))
   const unknownKinds = unknownKindLines(
     configPath,
     declaredFronts,
-    new Set([...kindsOfFile.values()].flatMap((k) => [...k]))
+    new Set([...configActorKindsOf(config), ...[...fileKinds.values()].flatMap((k) => [...k.keys])])
   )
+  // そのフロントが始めるユースケースは、シーンを始められる種別で決める（空の並びは、書かないのと同じ。projects.md の 6 節）
+  const kindsOfFile = new Map([...fileKinds].map(([f, k]) => [f, k.starting]))
   if (multi) {
     const splits = projectSplitsOf(config, fronts, kindsOfFile)
     const names = splits.filter((sp) => sp.used).map((sp) => sp.split.name)
@@ -3262,7 +3305,10 @@ function optionsOf(
         runs: configRuns(configPath, sp.config, given, relayout, java, null, sp.split)
       }))
       .filter((e) => e.runs.length > 0)
-    if (runs.length === 0) {
+    // check --project <フロント> で、そのフロントが始めるユースケースがまだ無い（projects.md の 6 節: 自分のユースケースを
+    // まだ持たないフロントも書ける）ときは、止めずに、図の比べの無い見方で流す
+    const ownless = project !== null && taken.env === null && given.length === 0 && envName !== null
+    if (runs.length === 0 && !ownless) {
       throw new UsageError(
         envName === null
           ? "no frontend or backend has use cases to run"
@@ -4769,13 +4815,20 @@ interface UpdateOutcome {
 }
 
 /** check の、1 つの組の結果（比べの文を言う前まで） */
+/** まだ書いていない印の 1 つを見分ける鍵（ファイルの絶対の道、行、場所）。組をまたいで、同じ印を 1 度だけ数える */
+const pendingKeyOf = (m: PendingMark): string =>
+  [resolve(m.file), m.line, m.usecase, m.course, m.scene, m.entry].join("\0")
+
 interface CheckPart {
   /** 1 にするもの（重なり、読めない図のファイル）があったか。regressed は、reports から呼ぶ側が見る */
   readonly failed: boolean
   /** 比べの文の、ユースケースごとの結果 */
   readonly reports: readonly ComparisonReport[]
-  /** まだ書いていない印の数（--strict が落とす） */
-  readonly pending: number
+  /**
+   * まだ書いていない印（--strict が落とす）。1 つの印に 1 つの鍵（ファイルの絶対の道、行、場所）。組をまたいで、同じ印を
+   * 重ねて数えないため（projects.md の 10.1 節）
+   */
+  readonly pending: readonly string[]
   /** 図の違いの regressed（新しい読めなかった式の外。赤）があるか（check --project が、番号に入れない。projects.md の 10.1 節） */
   readonly diagramRegressed: boolean
   /** 新しい読めなかった式のある、ファイル（絶対の道。check --project が、式のあるファイルの根で分ける。projects.md の 10.1 節） */
@@ -4964,7 +5017,7 @@ function check(
         ...(own === undefined ? {} : { regressedInView: own })
       }
     }),
-    pending: shownPending.length,
+    pending: shownPending.map(pendingKeyOf),
     diagramRegressed,
     regressedUnread,
     after: () => {
@@ -5254,8 +5307,8 @@ function runScaffold(args: readonly string[], io: Io): number {
   }
   const subjects = subjectListOf(config.subjects)
   const architecture = config.architecture ?? "standalone"
-  // 分けた形の behavior の雛形の、Java で動くシーン（projects.md の 12 節。projects は、バックエンドが Java のときだけ）
-  const backendScenes = endpointsRoot === null || java === null ? null : backendScenesReader(java)
+  // バックエンドが Java の形の behavior の雛形の、Java で動くシーン（projects.md の 12 節。分けた形と、1 つのフォルダの形）
+  const backendScenes = java === null ? null : backendScenesReader(java)
   // 登録の表は、名指ししても、ドメインのある全部のユースケースで作る（SPEC 8.8 節）。定義は、1 度だけ読む
   const definitions: RegistryDefinition[] = []
   for (const entry of allFiles) {
@@ -5330,11 +5383,11 @@ function runScaffold(args: readonly string[], io: Io): number {
             imports: f.importsOf(target, file, paths),
             // 注釈と置き物の文の言葉（SPEC 8.10 節。設定の language）
             ...(config.language === undefined ? {} : { language: config.language }),
-            // projects を書けば、入口の型は、定義の隣のファイルに（projects.md の 7 節）。behavior の、Java で動くシーンと
-            // 入口のガワは、RunsInBackend の印で出す（projects.md の 12 節）
-            ...(endpointsRoot === null || backendScenes === null
-              ? {}
-              : { endpointsBeside: true, backendScenes: backendScenes(domain, usecase) })
+            // projects を書けば、入口の型は、定義の隣のファイルに（projects.md の 7 節）
+            ...(endpointsRoot === null || java === null ? {} : { endpointsBeside: true }),
+            // バックエンドが Java なら、behavior の、Java で動くシーンと入口のガワは、RunsInBackend の印で出す（projects.md の
+            // 12 節）
+            ...(backendScenes === null ? {} : { backendScenes: backendScenes(domain, usecase) })
           },
           paths,
           support: f.support,
@@ -5343,12 +5396,16 @@ function runScaffold(args: readonly string[], io: Io): number {
       }
     }
   }
-  // どの定義の authorizations にも無い種別を書いたフロント（projects.md の 8 節）。言って 1。定義が無いときは、見ない
+  // 設定の表にも、どの定義の authorizations にも無い種別を書いたフロント（projects.md の 6 節）。言って 1。定義が無いときは、
+  // 見ない
   if (noDefinitions === null) {
     const lines = unknownKindLines(
       configPathOf,
       frontendsOf(config.declared ?? config),
-      new Set(definitions.flatMap((d) => d.usecases.flatMap(authorizationKindsOf)))
+      new Set([
+        ...configActorKindsOf(config),
+        ...definitions.flatMap((d) => d.usecases.flatMap(authorizationKindsOf))
+      ])
     )
     for (const line of lines) io.stderr(`${line}\n`)
     if (lines.length > 0) code = 1
@@ -5465,7 +5522,7 @@ function runScaffold(args: readonly string[], io: Io): number {
 }
 
 /**
- * 分けた形の behavior の雛形で、バックエンド（Java）で動くシーン（`<コース>/<シーンの鍵>`。projects.md の 12 節）。Java の
+ * バックエンドが Java の形の behavior の雛形で、バックエンド（Java）で動くシーン（`<コース>/<シーンの鍵>`。projects.md の 12 節）。Java の
  * 骨組みにガワの出るシーンと同じ分け方（中立の形の side。sceneSideOf）。主語から決まらないのは、アクターのシーン（入口が
  * あればバックエンド）だけなので、そのシーンのあるユースケースだけ、今の定義から中立の形を読み（1 度だけ）、その side を使う
  * （入口の型のファイルに手で書いた、アクターのシーンの入口も入る）。読めない（一覧の表がまだ無いなど）か、そのユースケースが

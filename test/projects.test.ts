@@ -273,9 +273,9 @@ describe("入口の型は、定義の隣（projects.md の 7 節）", () => {
       })
     })
 
-  /** フロントの tsconfig で、型の検査（誤りの文。無ければ空） */
-  const typeErrors = (d: string): string[] => {
-    const tsconfig = join(d, "frontend", "tsconfig.json")
+  /** フロントの tsconfig で、型の検査（誤りの文。無ければ空）。root は、tsconfig のあるフォルダ（既定は、分けた形のフロント） */
+  const typeErrors = (d: string, root = join(d, "frontend")): string[] => {
+    const tsconfig = join(root, "tsconfig.json")
     const parsed = ts.getParsedCommandLineOfConfigFile(tsconfig, undefined, {
       ...ts.sys,
       onUnRecoverableConfigFileDiagnostic: () => undefined
@@ -731,20 +731,64 @@ export type RenewLoanEndpoints = Endpoints<
       expect(readFileSync(path, "utf8")).toBe(kept)
     })
 
-    it("projects を書かない形（バックエンドは Java）は、今までどおり NotImplementedYet", () => {
+    it("projects を書かない形（1 つのフォルダ。バックエンドは Java）も、RunsInBackend。check は数えない。足りないガワの文も同じ形", () => {
       const d = setupMono(v)
       generate(d)
       writeFileSync(join(d, "src", "domain", "usecases", "lending", "renewLoan.ts"), RENEW)
       expect(runAt(d, ["scaffold"]).code).toBe(0)
-      const behavior = readFileSync(join(d, BEHAVIORS, "lending", "renewLoan.behavior.ts"), "utf8")
-      expect(behavior).not.toContain("RunsInBackend")
-      expect(behavior).not.toContain("ここには書かない")
+      const path = join(d, BEHAVIORS, "lending", "renewLoan.behavior.ts")
+      const behavior = readFileSync(path, "utf8")
+      const shell = `
+    [B.バックエンドは延長を記録する]: () => {
+      // バックエンド（Java）で動くシーン。ここには書かない
+      throw new Error("RunsInBackend: lending.renewLoan.basics.バックエンドは延長を記録する")
+    },`
+      expect(behavior).toContain(shell)
       expect(behavior).toContain(
-        'throw new Error("NotImplementedYet: lending.renewLoan.basics.バックエンドは延長を記録する")'
+        'throw new Error("RunsInBackend: lending.renewLoan.endpoints.basics.バックエンドは延長を記録する")'
       )
+      // フロントのシーンは、今までどおり。入口の型は、behavior に書く（定義の隣のファイルは、projects の形だけ）
       expect(behavior).toContain(
-        'throw new Error("NotImplementedYet: lending.renewLoan.endpoints.basics.バックエンドは延長を記録する")'
+        'throw new Error("NotImplementedYet: lending.renewLoan.basics.ユーザは貸し出しを延ばす")'
       )
+      expect(behavior).not.toContain("NotImplementedYet: lending.renewLoan.basics.バックエンドは")
+      expect(behavior).toContain("export type RenewLoanEndpoints = Endpoints<")
+      expect(typeErrors(d, d)).toEqual([])
+      // check は、RunsInBackend を数えない。TypeScript の側の [pending] に、バックエンドのシーンが出ない
+      expect(runAt(d, ["update"]).code).toBe(0)
+      const c = runAt(d, ["check"])
+      expect(c.code).toBe(0)
+      const renew = pendingLinesOf(c.out).filter((l) => l.includes("renewLoan.behavior.ts"))
+      expect(renew).toEqual([
+        "  │     [pending]: basics/ユーザは貸し出しを延ばす (src/implementation/shared/behaviors/lending/renewLoan.behavior.ts)"
+      ])
+      const strict = runAt(d, ["check", "--strict"])
+      const count = Number(/\[pending\] (\d+)\n/.exec(c.out)?.[1] ?? "-1")
+      expect(strict.err).toContain(`"not written yet" marks (NotImplementedYet) remain (${count})`)
+      // もうある behavior は書き換えない。足りないガワの文も、RunsInBackend の形（入口でないバックエンドのシーンで見る。
+      // 入口の鍵 EB の項目は、同じシーンの鍵として読まれるため）
+      const remind = join(d, BEHAVIORS, "lending", "remindOverdueLoans.behavior.ts")
+      rmSync(remind)
+      expect(runAt(d, ["scaffold"]).code).toBe(0)
+      const remindShell = `
+    [B.バックエンドは督促を送る]: () => {
+      // バックエンド（Java）で動くシーン。ここには書かない
+      throw new Error("RunsInBackend: lending.remindOverdueLoans.basics.バックエンドは督促を送る")
+    },`
+      const text = readFileSync(remind, "utf8")
+      expect(text).toContain(remindShell)
+      writeFileSync(remind, text.replace(remindShell, ""))
+      const kept = readFileSync(remind, "utf8")
+      const s = runAt(d, ["scaffold"])
+      expect(s.out)
+        .toContain(`[exists]: src/implementation/shared/behaviors/lending/remindOverdueLoans.behavior.ts
+  │           [missing]: missing basics (add to behavior):
+  │             [B.バックエンドは督促を送る]: () => {
+  │               // バックエンド（Java）で動くシーン。ここには書かない
+  │               throw new Error("RunsInBackend: lending.remindOverdueLoans.basics.バックエンドは督促を送る")
+  │             }
+`)
+      expect(readFileSync(remind, "utf8")).toBe(kept)
     })
   })
 })
@@ -1178,13 +1222,13 @@ describe("フロントのプロジェクトが 2 つ以上（projects.md の 8 �
       expect(runAt(d, ["check"]).code).toBe(0)
     })
 
-    it("どの定義の authorizations にも無い種別を書いたら、scaffold と check が、名指しで言って 1", () => {
+    it("設定の表にも、どの定義の authorizations にも無い種別を書いたら、scaffold と check が、名指しで言って 1", () => {
       const d = setupMulti(
         MULTI,
         `{ "${MULTI.member}": ["member", "memberGuest"], "${MULTI.staff}": ["librarian"] }`
       )
       const line =
-        '[ERROR]: robustive.config.ts: projects.frontend["member-frontend"]: the actor kind memberGuest is in no static authorizations of the definitions\n'
+        '[ERROR]: robustive.config.ts: projects.frontend["member-frontend"]: the actor kind memberGuest is neither in subjects.actors of the configuration nor in any static authorizations of the definitions\n'
       const s = runAt(d, ["scaffold"])
       expect(s.code).toBe(1)
       expect(s.err).toBe(line)
@@ -1192,6 +1236,82 @@ describe("フロントのプロジェクトが 2 つ以上（projects.md の 8 �
       const c = runAt(d, ["check"])
       expect(c.code).toBe(1)
       expect(c.err).toContain(line)
+    })
+
+    /** 設定の subjects.actors の表に、種別を足す */
+    const addActorKind = (d: string, kind: string, name: string): void => {
+      const config = join(d, "robustive.config.ts")
+      writeFileSync(
+        config,
+        readFileSync(config, "utf8").replace(
+          'scheduler: "タイマー" }',
+          `scheduler: "タイマー", ${kind}: "${name}" }`
+        )
+      )
+    }
+
+    it("設定の表にある種別は、どの定義の authorizations に無くても、よい（scaffold と check が 0）", () => {
+      const d = setupMulti(
+        MULTI,
+        `{ "${MULTI.member}": ["member", "memberGuest"], "${MULTI.staff}": ["librarian"] }`
+      )
+      addActorKind(d, "memberGuest", "会員の客")
+      generate(d)
+      const c = runAt(d, ["check"])
+      expect(c.err).not.toContain("memberGuest")
+      expect(c.code).toBe(0)
+    })
+
+    for (const empty of ["librarian: {}", "librarian: { basics: [] }"]) {
+      it(`空の並び（${empty}）は、書かないのと同じ: そのフロントに、雛形も図も登録の表の行も作らない`, () => {
+        const d = setupMulti()
+        const path = join(
+          d,
+          MULTI.contract,
+          "src",
+          "domain",
+          "usecases",
+          "lending",
+          "returnBook.ts"
+        )
+        writeFileSync(
+          path,
+          readFileSync(path, "utf8").replace(
+            'member: { basics: ["ユーザは本を返す"] }',
+            `member: { basics: ["ユーザは本を返す"] },\n    ${empty}`
+          )
+        )
+        expect(readFileSync(path, "utf8")).toContain(empty)
+        generate(d)
+        const has = (rel: string): boolean => existsSync(join(d, MULTI.staff, rel))
+        expect(has(`${BEHAVIORS}/lending/returnBook.behavior.ts`)).toBe(false)
+        expect(has(`${CHOREOGRAPHIES}/lending/returnBook.choreography.ts`)).toBe(false)
+        expect(readFileSync(join(d, MULTI.staff, TABLE), "utf8")).not.toContain("returnBook")
+        const files = [...diagramsOf(d).keys()].filter((k) => k.includes("returnBook"))
+        expect(files).toEqual(["member-frontend/lending/returnBook.robustive.svg"])
+        expect(runAt(d, ["check"]).code).toBe(0)
+      })
+    }
+
+    it("自分のユースケースをまだ持たないフロント: 雛形を作らず、登録の表は空の形。check --project <フロント> --strict は 0", () => {
+      const d = setupMulti(
+        MULTI,
+        `{ "${MULTI.member}": ["member", "librarian"], "${MULTI.staff}": ["staffGuest"] }`
+      )
+      addActorKind(d, "staffGuest", "司書の客")
+      rmSync(join(d, MULTI.staff, BEHAVIORS), { recursive: true })
+      rmSync(join(d, MULTI.staff, CHOREOGRAPHIES), { recursive: true })
+      generate(d)
+      expect(existsSync(join(d, MULTI.staff, BEHAVIORS))).toBe(false)
+      expect(readFileSync(join(d, MULTI.staff, TABLE), "utf8")).toContain(
+        "export function createFrontendChoreographies() {\n  return {}\n}\n"
+      )
+      expect([...diagramsOf(d).keys()].some((k) => k.startsWith(`${MULTI.staff}/`))).toBe(false)
+      expect(runAt(d, ["check"]).code).toBe(0)
+      const s = runAt(d, ["check", "--project", MULTI.staff, "--strict"])
+      expect(s.err).toBe("")
+      expect(s.out).not.toContain("[pending]")
+      expect(s.code).toBe(0)
     })
   })
 

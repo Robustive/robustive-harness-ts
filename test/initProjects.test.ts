@@ -294,7 +294,7 @@ describe("init --projects: フロント 1 つ（projects.md の 13.2〜13.4 節�
         '[INFO]: Run "npm install" to install the added dependencies',
         "[INFO]: the dependencies are installed only in this folder; usecase-contract, frontend, backend read @robustive/robustive-ts from its node_modules (do not install them in a child folder: two copies make the types disagree)",
         '[INFO]: robustive does not run git; run "git init" in this folder (the parent, which keeps the contract folder), and make frontend, backend separate repositories added to it as submodules ("git submodule add <URL> <folder>")',
-        '[INFO]: build the backend with "gradle build" in backend (start it with "gradle :implementation:bootRun"); no Gradle wrapper is placed, run "gradle wrapper" there to add one',
+        '[INFO]: build the backend with "gradle build" in backend (start it with "gradle :implementation:bootRun"); no Gradle wrapper is placed: run "gradle wrapper" there once, and then "./gradlew build" works too',
         "[INFO]: when you add a use case, add its dependencies to backend/implementation/src/main/java/app/implementation/backend/BackendDependencies.java (the Java compiler stops until you do)",
         ""
       ].join("\n")
@@ -394,6 +394,8 @@ export default defineConfig({
       expect(linesOf(d, r.out)).toEqual(expectedLines("exists", names))
       expect(r.out).toContain("[gen] 0, [rewrite] 0, [exists] 58\n")
       expect(r.out).not.toContain("npm install")
+      // init が置いたものと同じ中身の tsconfig.json は、言わない
+      expect(r.out).not.toContain("tsconfig.json exists")
     }
     expect(filesUnder(d).map((f) => [f, readFileSync(join(d, f), "utf8")])).toEqual(before)
     const check = cli(d, ["rules", "check"])
@@ -487,6 +489,30 @@ describe("init --projects: フロント 2 つ（projects.md の 13.3 節）", ()
     backend: "backend"
   }
 
+  it("フロントの根に tsconfig.json がもうあれば（Vite のスケルトンなど）、触らずに、終わりにフロントごとに 1 行で言う", () => {
+    const d = product()
+    const vite = '{\n  "files": [],\n  "references": [{ "path": "./tsconfig.app.json" }]\n}\n'
+    mkdirSync(join(d, "admin-frontend"), { recursive: true })
+    writeFileSync(join(d, "admin-frontend", "tsconfig.json"), vite)
+    const r = cli(d, [
+      "init",
+      "--projects",
+      "--frontend",
+      "user-frontend,admin-frontend",
+      "--base-package",
+      "app"
+    ])
+    expect(r.err).toBe("")
+    expect(r.code).toBe(0)
+    expect(readFileSync(join(d, "admin-frontend", "tsconfig.json"), "utf8")).toBe(vite)
+    expect(r.out).toMatch(/\[exists\]: \S*admin-frontend\/tsconfig\.json\n/)
+    const infos = r.out.split("\n").filter((l) => l.startsWith("[INFO]"))
+    expect(infos.at(-1)).toBe(
+      '[INFO]: admin-frontend/tsconfig.json exists; make sure its "include" (or that of a tsconfig it references) covers usecase-contract/src'
+    )
+    expect(infos.filter((l) => l.includes("tsconfig.json exists"))).toHaveLength(1)
+  })
+
   it("物の形で、どのフロントにも土台の種別を並べ、種別を直すように知らせる。en の設定", () => {
     const d = product()
     const r = cli(d, [
@@ -528,7 +554,7 @@ export default defineConfig({
       "[INFO]: the dependencies are installed only in this folder; usecase-contract, user-frontend, admin-frontend, backend read @robustive/robustive-ts from its node_modules (do not install them in a child folder: two copies make the types disagree)",
       '[INFO]: robustive does not run git; run "git init" in this folder (the parent, which keeps the contract folder), and make user-frontend, admin-frontend, backend separate repositories added to it as submodules ("git submodule add <URL> <folder>")',
       "[INFO]: robustive.config.ts lists every actor kind for each frontend in projects.frontend; change it to the kinds each frontend serves",
-      '[INFO]: build the backend with "gradle build" in backend (start it with "gradle :implementation:bootRun"); no Gradle wrapper is placed, run "gradle wrapper" there to add one',
+      '[INFO]: build the backend with "gradle build" in backend (start it with "gradle :implementation:bootRun"); no Gradle wrapper is placed: run "gradle wrapper" there once, and then "./gradlew build" works too',
       "[INFO]: when you add a use case, add its dependencies to backend/implementation/src/main/java/app/implementation/backend/BackendDependencies.java (the Java compiler stops until you do)",
       "[INFO]: the implementation rules (robustive-typescript.md, robustive-java.md) are available in Japanese only for now"
     ])

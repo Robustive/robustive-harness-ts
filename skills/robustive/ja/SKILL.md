@@ -5,7 +5,7 @@ description: robustive 駆動開発（ユースケースの定義が正で、rob
 
 # robustive 駆動開発の手順
 
-この手順は、バックエンドが TypeScript の形。バックエンドが Java（設定の `code.backend` が `"java"`）のときは、Java の規約の写し（`robustive-java.md`）の「すすめる流れ」に従う。
+この手順は、バックエンドが TypeScript の形。バックエンドが Java（設定の `code.backend` が `"java"`）のときは、Java の規約の写し（`robustive-java.md`）の「すすめる流れ」に従う。そのとき、TypeScript の behavior の、バックエンドのシーンと入口（`endpoints`）のガワは、Java で動くので、書かない（雛形は、初めから `throw new Error("RunsInBackend: …")` で出る。`check` は数えない）。前の雛形で、`NotImplementedYet` が残っている behavior のバックエンドのシーンと入口は、`RunsInBackend: …` の形（印の頭の語だけを替える）に置き換え、中身は書かない。
 
 このプロダクトは、ユースケースの定義（Robustive-ts の Scenes と、`Scenario` を継ぐクラス）が正。道具 robustive-harness-ts が、定義から雛形とロバストネス図を作り、`robustive check` が、定義と、図と、コードが合っているかを確かめる。人は、図で流れを確かめる。コードを、定義に合う形に直す（定義や図を、コードに合わせて曲げない）。
 

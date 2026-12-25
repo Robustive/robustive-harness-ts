@@ -173,7 +173,7 @@ robustive init [--lang ja|en] [--backend typescript|java] [--base-package <Java 
 | `domain/src/main/java/<base>/domain/actors/AppActor.java` | プロダクトのアクター。設定の `subjects.actors` の表の鍵ごとに record（`Nobody()`、ほかは `(String id)`）。`kind()` が `ActorKind` を返す | `src/domain/actors/index.ts` |
 | `implementation/src/main/java/<base>/implementation/shared/` | `InvalidEntryValues`（400）、`EntryRefused` と `ActorRefusal`（401／403） | `shared/endpoints.ts` の同じ名前のもの |
 | `implementation/src/main/java/<base>/implementation/backend/UsecaseApi.java`、`GoalBody.java` | 要求を、決まったアクターで流して、状態の番号と本文にする。Spring を読まない | `backend/usecaseApi.ts` |
-| 同じフォルダの `BackendDependencies.java` | `BehaviorDelegates.Deps` の `@Bean`。**ユースケースを足したら、書き足す**（足りなければ、コンパイルが止める。`dependencies.ts` と違い、依存の無いユースケースも書く） | `backend/dependencies.ts` |
+| 同じフォルダの `BackendDependencies.java` | `BehaviorDelegates.Deps` の `@Bean`。**ユースケースを足したら、書き足す**（足りなければ、コンパイルが止める。`dependencies.ts` と違い、依存の無いユースケースも書く）。`init` が置く `UsecaseApiTest` は、`new BackendDependencies().behaviorDeps()` を引数なしで呼ぶので、`behaviorDeps` に引数（ほかの `@Bean`）を足したら、試験も直す | `backend/dependencies.ts` |
 | 同じフォルダの `UsecaseApiController.java`、`ActorResolver.java`、`Application.java`。`implementation/src/main/resources/application.properties` | Spring Boot の入口 | （プロダクトが書く） |
 | `src/implementation/frontend-shared/httpBackendPort.ts`（プロダクトの根から。分けた形では、フロントの根ごと。Java の根の下ではない） | フロントの届け口。Spring Boot の入口へ `fetch` で届ける `BackendPort` | （プロダクトが書く） |
 | `implementation/src/test/java/<base>/implementation/backend/UsecaseApiTest.java` | 口を直に呼ぶ試験 1 つ（定義に無い名前は 404） | — |
@@ -554,11 +554,11 @@ projects: {
 }
 ```
 
-- どのフロントが、どのユースケースを始めるかは、定義で決まります: Scenario のクラスの `static authorizations` に、そのフロントの種別が 1 つでも並んでいれば、そのフロントのユースケースです（設定に、ユースケースの一覧は書きません）。同じ種別を 2 つのフロントに並べてもよく（`nobody` を両方に並べれば、`nobody` が始めるユースケースは、両方のものです）、どのフロントにも並ばない種別（タイマー、エージェントなど）は、フロントを持たないアクターです。
+- どのフロントが、どのユースケースを始めるかは、定義で決まります: Scenario のクラスの `static authorizations` で、そのフロントの種別のどれかが、シーンを 1 つ以上始められれば、そのフロントのユースケースです（設定に、ユースケースの一覧は書きません）。空の並び（`nobody: {}`、`nobody: { basics: [] }`）は、書かないのと同じです。同じ種別を 2 つのフロントに並べてもよく（`nobody` を両方に並べれば、`nobody` が始めるユースケースは、両方のものです）、どのフロントにも並ばない種別（タイマー、エージェントなど）は、フロントを持たないアクターです。
 - **フロントごと**: 読むコード（`<f>/src`）と `tsconfig.json`、雛形（behavior、フロントの choreography、その登録の表、試験の骨組み。そのフロントのユースケースだけ）、図（`<out>/<根の終わりのフォルダの名前>/…`。図のアクターは、そのフロントの種別と、どのフロントにも並ばない種別）。`check`、`visualize`、`update` は、フロントごとに `# frontend: <名前>` の見出しを出してから、今までの出力を出し、`--env <名前>` で 1 つだけを流せます。まとめの目次（`<out>/README.md`）も作ります。
 - **どのフロントも始めないユースケース**（タイマーだけが始めるものなど）: TypeScript の雛形は作りません。図は `<out>/<バックエンドの根の終わりのフォルダの名前>/…` に出します（見出しは `# backend: <名前>`）。
 - **1 つだけのもの**: 定義、入口の型、ユースケースの登録の表、中立の形、Java。入口の型の確かめは、behavior のある全部のフロントで行います。
-- フロントが 2 つ以上のとき、`source`、`project`、`code.behaviors`、`code.frontendChoreographies`、`code.tests`、`environments` は書けません（どれも、そのフロントの根の下の既定の道）。根の終わりのフォルダの名前は、フロントどうしと、バックエンドと重ならず、小文字の英字で始まり、小文字の英字、数字、`-` だけです。空の物、空の並び、文字でない種別も、引数の誤り（2）です。どの定義の `authorizations` にも無い種別を書くと、`check` と `scaffold` が、名指しで言って 1 にします。
+- フロントが 2 つ以上のとき、`source`、`project`、`code.behaviors`、`code.frontendChoreographies`、`code.tests`、`environments` は書けません（どれも、そのフロントの根の下の既定の道）。根の終わりのフォルダの名前は、フロントどうしと、バックエンドと重ならず、小文字の英字で始まり、小文字の英字、数字、`-` だけです。空の物、空の並び、文字でない種別も、引数の誤り（2）です。並べる種別は、設定の `subjects.actors` の表の鍵にあるか、どれかの定義の `authorizations` の鍵にあれば、よい（自分のユースケースをまだ持たないフロントも、書けます）。どちらにも無い種別を書くと、`check` と `scaffold` が、名指しで言って 1 にします。
 - フロントの根が無ければ、名指しで言って 1 で止まります: `[ERROR]: the project "frontend: admin-frontend" is not found (admin-frontend); robustive runs with all the projects side by side`。
 - フロントが 1 つの物（`{ "frontend": ["member"] }`）は、種別で絞ること（どのフロントも始めないユースケースの雛形を作らない）のほかは、文字 1 つと同じです（図のフォルダを分けません）。
 
@@ -605,7 +605,7 @@ robustive init --projects [--frontend <名前>[,<名前>…]] [--backend-dir <�
 - contract のファイルは、フロントのファイルを読み込みません。フロントのファイルは、contract を、フォルダの名前の入った本当の相対の道で読み込みます。
 - **依存は、親にだけ入れます。** contract もフロントも、上へ辿って、親の `node_modules` の `@robustive/robustive-ts` を読みます。子のフォルダにもう 1 つ入れると、型が合わなくなります。`init` は、子のフォルダに `package.json` を作りません。
 - `init` は git を流しません（サブモジュールも作りません）。親で `git init` し、フロントとバックエンドは、別のリポジトリにして、親のサブモジュールにします（下の「リポジトリ: 親と、サブモジュール」）。終わりの `[INFO]` も、そう言います。
-- フロントが 2 つ以上なら、設定は、どのフロントにも土台のアクターの種別（`nobody`、`authenticatedUser`）の全部を並べます。フロントごとの種別に直してください（終わりの `[INFO]` が言います）。直すまでは、定義を置いたあと、並べた種別が、どの定義の `static authorizations` にも無ければ、`check` と `scaffold` が 1 になります。
+- フロントが 2 つ以上なら、設定は、どのフロントにも土台のアクターの種別（`nobody`、`authenticatedUser`）の全部を並べます。フロントごとの種別に直してください（終わりの `[INFO]` が言います）。並べた種別が、設定の `subjects.actors` の表にも、どの定義の `static authorizations` にも無ければ、`check` と `scaffold` が 1 になります。フロントの根に `tsconfig.json` がもうあれば（Vite のスケルトンなど）、触らずに、終わりの `[INFO]` で、その `include`（か、参照の先の `include`）が contract の `src` を含むかを確かめるよう言います。
 - `projects` のある設定のファイルがもうあれば、名前、言語、パッケージは、そこから読みます（`--projects` は無くてもよい）。`projects` の無い設定に `--projects` を付けると、引数の誤り（2）です。今あるプロダクトを分けるのは、手で行います。
 - `init`（と、依存を入れる）の直後から、`check` は 0、バックエンドのフォルダの `gradle build` は通ります。`init` が、ユースケースが 0 個の中立の形と Java の生成物も作るためです（1 つのフォルダの `init --backend java` と同じ）。`init` を 2 度流すと、全部 `[exists]`、`rules check` は 0 です。
 
@@ -1111,7 +1111,7 @@ export function todo(what: string): never {
 
 フロントが TypeScript、バックエンドが Java のプロダクトでは、設定の `code.backend` を `"java"` にします（そのときは `project` が要ります。引数の型を、型の検査器で辿るためです。`architecture: "client-server"` も要ります）。`robustive scaffold` は、次のように動きます。
 
-1. TypeScript の側は、上のとおりに作ります。ただし、behavior、フロントの choreography、フロントの試験だけです（バックエンドの choreography と試験は作りません）。
+1. TypeScript の側は、上のとおりに作ります。ただし、behavior、フロントの choreography、フロントの試験だけです（バックエンドの choreography と試験は作りません）。behavior の雛形の、Java で動くシーン（Java の骨組みにガワの出るシーン）と入口のガワは、「まだ書いていない」の印でなく、注釈 1 行と `throw new Error("RunsInBackend: …")` で出します（`check` は数えません。[分けた形](#プロジェクトを分けた形-フロントバックエンドcontract-を並べる)と同じ）。足りないガワの知らせも、同じ形です。もうある behavior は、書き換えません。
 2. 定義を読み、**中立の形**（JSON。既定は `contract/scenes.json`）を書きます。プロダクトのリポジトリに持ってください（定義の変化が、PR の差分で読めます）。
 3. 中立の形を、**ファイルから読み直して**、それだけから Java を作ります。**道具が持つ層**（シーンの型と `FACTORY` を持つ `<Usecase>Usecase`、始めてよいかを確かめる関数 `<Usecase>Authorizer`、`R`、指示、名前つきの型、アクターの種別 `ActorKind`、ユースケースの一覧、振る舞いをつなぐクラス `<Usecase>Delegate`、振る舞いの表 `BehaviorDelegates`）は、毎回、上書きし、生成のフォルダの要らないファイルは消します（生成のフォルダの外は、消しません）。**手で書く層**（`<Usecase>Behavior` と `<Usecase>BehaviorTest`）は、無いときだけ作ります。
 
@@ -1684,6 +1684,7 @@ scenes with no incoming edge (1):
 `tsc` は `.vue` を読まないので、`Cannot find module './App.vue'` で止まります（道具の土台のせいではありません）。
 
 - **直し方**: スケルトンの `npm run build`（`vue-tsc -b`）か、`npx vue-tsc --noEmit -p tsconfig.app.json` で確かめます。道具は、参照だけの `tsconfig.json`（`files: []` と `references`）の参照の先を、それぞれ読みます。
+- **気をつけること**: Vite の `tsconfig.json` は参照だけの形（`files: []`）なので、`npx tsc --noEmit`（`-p` なし）は、何も読まず、型の誤りがあっても 0 で終わります。型の検査は `vue-tsc -b` です。
 
 ### 定義を足したあと、`check` が「登録の表が古い」で 1 になる
 

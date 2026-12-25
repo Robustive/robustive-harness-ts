@@ -327,6 +327,7 @@ export {
   projectNamesProblem,
   projectsInitNotices,
   PROJECTS_KINDS_NOTICE,
+  existingTsconfigNotice,
   ROBUSTIVE_TS_PACKAGE,
   ROBUSTIVE_TS_RANGE,
   toolCommandOf,

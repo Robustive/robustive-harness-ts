@@ -246,7 +246,7 @@ describe("init --backend java（1 つのフォルダの形）", () => {
     const infos = r.out.split("\n").filter((l) => l.startsWith("[INFO]"))
     expect(infos).toEqual([
       '[INFO]: Run "npm install" to install the added dependencies',
-      '[INFO]: build the backend with "gradle build" in java (start it with "gradle :implementation:bootRun"); no Gradle wrapper is placed, run "gradle wrapper" there to add one',
+      '[INFO]: build the backend with "gradle build" in java (start it with "gradle :implementation:bootRun"); no Gradle wrapper is placed: run "gradle wrapper" there once, and then "./gradlew build" works too',
       "[INFO]: when you add a use case, add its dependencies to java/implementation/src/main/java/com/example/app/implementation/backend/BackendDependencies.java (the Java compiler stops until you do)"
     ])
     // 入れる前でも、入れたあとでも、check は 0
