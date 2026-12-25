@@ -238,10 +238,12 @@ export {
 } from "./edit.js"
 export {
   NOT_IMPLEMENTED,
+  RUNS_IN_BACKEND,
   SCAFFOLD_KINDS,
   SHELL_COURSES,
   isFrontendLess,
   backendChoreographyName,
+  backendScenesOf,
   backendChoreographyText,
   backendTestText,
   behaviorAlias,

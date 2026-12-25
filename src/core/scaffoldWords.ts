@@ -3,7 +3,7 @@ import type { TextLanguage } from "./rules.js"
 /**
  * `scaffold` が出すもの（TypeScript の雛形、振る舞いの試験の骨組み、登録の表）の、注釈と置き物の文（SPEC 8.10 節の
  * 「言語」。設定の `language`）。言葉ごとの表で持ち、2 つの言葉で、鍵の組が同じことを、型（ScaffoldWords）で保つ。
- * `check` が数える印（`NotImplementedYet: …`）、シーンの名前、型の名前は、ここに置かない（言葉で変えない）
+ * `check` が数える印（`NotImplementedYet: …`）と、数えない印（`RunsInBackend: …`）、シーンの名前、型の名前は、ここに置かない（言葉で変えない）
  */
 export interface ScaffoldWords {
   /** 進む先が 1 つのときの、注釈の見出し */
@@ -22,6 +22,8 @@ export interface ScaffoldWords {
   readonly entryCheck: string
   /** シーンの本体で、アクターの型を宣言で絞る形の、注釈の見出し（SPEC 8.10 節） */
   readonly narrowActor: string
+  /** バックエンド（Java）で動くシーンと入口のガワの注釈（projects を書いた形だけ。projects.md の 12 節） */
+  readonly runsInBackend: string
   /** it.todo の骨組み（バックエンドが Java のときの、フロントの試験）の、基本コースの名前 */
   readonly basicsTodo: string
   /** it.todo の骨組みの、フロントの試験の題 */
@@ -62,6 +64,7 @@ export const SCAFFOLD_WORDS: Readonly<Record<TextLanguage, ScaffoldWords>> = {
       '// 入口は (raw, actor) を受け、来た値の形のチェックだけ（形が悪ければ throw new InvalidEntryValues("<項目>")）',
     narrowActor:
       "// アクターから名義を取るシーンは、宣言で型を絞ってから取る（絞れなければ断る。entrypointsOf と entryRefusalOf は、入口の型と同じ所から読み込む）:",
+    runsInBackend: "// バックエンド（Java）で動くシーン。ここには書かない",
     basicsTodo: "基本コース",
     frontendTestTitle: "フロントのサービス",
     actor: "アクター",
@@ -92,6 +95,7 @@ export const SCAFFOLD_WORDS: Readonly<Record<TextLanguage, ScaffoldWords>> = {
       '// An endpoint takes (raw, actor) and only checks the shape of the values (if it is wrong, throw new InvalidEntryValues("<field>"))',
     narrowActor:
       "// A scene that takes the identity from the actor narrows the actor's type by the declaration first (refuse if it can't; import entrypointsOf and entryRefusalOf from where Endpoints comes from):",
+    runsInBackend: "// Runs in the backend (Java). Do not write it here",
     basicsTodo: "basics",
     frontendTestTitle: "Frontend service",
     actor: "actor",

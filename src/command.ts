@@ -110,6 +110,7 @@ import {
   scaffoldText,
   frontendChoreographyName,
   backendChoreographyName,
+  backendScenesOf,
   definitionAlias,
   behaviorAlias,
   endpointCandidates,
@@ -207,6 +208,7 @@ import {
   ContractFormatError,
   parseContract,
   serializeContract,
+  type SceneContract,
   usecasesWithoutEntries
 } from "./core/contract/format.js"
 import { describeContractDifference, describeDifference } from "./core/contract/diff.js"
@@ -4411,6 +4413,8 @@ function runScaffold(args: readonly string[], io: Io): number {
   }
   const subjects = subjectListOf(config.subjects)
   const architecture = config.architecture ?? "standalone"
+  // 分けた形の behavior の雛形の、Java で動くシーン（projects.md の 12 節。projects は、バックエンドが Java のときだけ）
+  const backendScenes = endpointsRoot === null || java === null ? null : backendScenesReader(java)
   // 登録の表は、名指ししても、ドメインのある全部のユースケースで作る（SPEC 8.8 節）。定義は、1 度だけ読む
   const definitions: RegistryDefinition[] = []
   for (const entry of allFiles) {
@@ -4485,8 +4489,11 @@ function runScaffold(args: readonly string[], io: Io): number {
             imports: f.importsOf(target, file, paths),
             // 注釈と置き物の文の言葉（SPEC 8.10 節。設定の language）
             ...(config.language === undefined ? {} : { language: config.language }),
-            // projects を書けば、入口の型は、定義の隣のファイルに（projects.md の 7 節）
-            ...(endpointsRoot === null ? {} : { endpointsBeside: true })
+            // projects を書けば、入口の型は、定義の隣のファイルに（projects.md の 7 節）。behavior の、Java で動くシーンと
+            // 入口のガワは、RunsInBackend の印で出す（projects.md の 12 節）
+            ...(endpointsRoot === null || backendScenes === null
+              ? {}
+              : { endpointsBeside: true, backendScenes: backendScenes(domain, usecase) })
           },
           paths,
           support: f.support,
@@ -4614,6 +4621,46 @@ function runScaffold(args: readonly string[], io: Io): number {
   // 雛形（TypeScript の側の [gen] か、Java の [scaffold]）を 1 つでも作ったら、出力の終わりに、整形の案内
   if (scaffolded > 0) io.stdout(formatNotice(java !== null, style))
   return code
+}
+
+/**
+ * 分けた形の behavior の雛形で、バックエンド（Java）で動くシーン（`<コース>/<シーンの鍵>`。projects.md の 12 節）。Java の
+ * 骨組みにガワの出るシーンと同じ分け方（中立の形の side。sceneSideOf）。主語から決まらないのは、アクターのシーン（入口が
+ * あればバックエンド）だけなので、そのシーンのあるユースケースだけ、今の定義から中立の形を読み（1 度だけ）、その side を使う
+ * （入口の型のファイルに手で書いた、アクターのシーンの入口も入る）。読めない（一覧の表がまだ無いなど）か、そのユースケースが
+ * 中立の形に無ければ、backendScenesOf（入口は、雛形が書くもの）
+ */
+function backendScenesReader(
+  java: JavaSetting
+): (domain: string, usecase: UsecaseDef) => ReadonlySet<string> {
+  let contract: SceneContract | null | undefined
+  const read = (): SceneContract | null => {
+    if (contract !== undefined) return contract
+    try {
+      const result = readContract(java.read)
+      contract = result.ok ? result.contract : null
+    } catch (e) {
+      if (!(e instanceof ContractReadError)) throw e
+      contract = null
+    }
+    return contract
+  }
+  return (domain, usecase) => {
+    const own = backendScenesOf(usecase)
+    const actorScene = usecase.scenes.some((s) => s.course !== "goals" && s.subject === "actor")
+    if (!actorScene) return own
+    const entry = read()
+      ?.domains.find((d) => d.name === domain)
+      ?.usecases.find((u) => u.name === usecase.name)
+    if (entry === undefined || entry.frontendOnly) return own
+    return new Set(
+      (["basics", "alternatives"] as const).flatMap((course) =>
+        entry.courses[course]
+          .filter((scene) => scene.side === "backend")
+          .map((scene) => `${course}/${scene.name}`)
+      )
+    )
+  }
 }
 
 /**

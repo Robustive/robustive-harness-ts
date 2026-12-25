@@ -13,7 +13,7 @@
 
 | 言われること | 直し方 |
 | --- | --- |
-| `[pending]: …` | 印のガワを、次のシーンへの `return` に書き換える（バックエンドのシーンと入口は、[implement.md](implement.md) の手順 5） |
+| `[pending]: …` | 印のガワを、次のシーンへの `return` に書き換える（バックエンドのシーンと入口に残った `NotImplementedYet` は、`RunsInBackend: …` の形に置き換える。[implement.md](implement.md) の手順 5） |
 | `[regressed]: operation with no call site: …` | 画面から、そのシーンでユースケースを始める（`trigger(R.<ドメイン>.<ユースケース>.<コース>.<シーン>(…))`） |
 | `the code does not go to the next scene "…" in the definition`、`the code goes to the next scene "…", which is not in the definition` | behavior の `return` の行き先を、定義に合わせる。シナリオのほうを変えたいなら、コーディネーターに頼む |
 | `unread scene expressions` の一覧、`[regressed]: unread scene expression: …` | シーンを作る式を、behavior の処理の中か、そこから呼ぶ同じファイルの関数の中へ動かす。処理の鍵は `keys` の別名で書く |

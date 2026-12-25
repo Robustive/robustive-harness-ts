@@ -13,7 +13,7 @@ The frontend fixes the TypeScript code and tests in this folder (making them fit
 
 | What it reports | How to fix it |
 | --- | --- |
-| `[pending]: …` | Rewrite the marked shell into a `return` to the next scene (for backend scenes and entry points, step 5 of [implement.md](implement.md)) |
+| `[pending]: …` | Rewrite the marked shell into a `return` to the next scene (for `NotImplementedYet` left in backend scenes and entry points, change it to the `RunsInBackend: …` form; step 5 of [implement.md](implement.md)) |
 | `[regressed]: operation with no call site: …` | Start the use case at that scene from a screen (`trigger(R.<domain>.<usecase>.<course>.<scene>(…))`) |
 | `the code does not go to the next scene "…" in the definition`, `the code goes to the next scene "…", which is not in the definition` | Align the destination of the behavior's `return` with the definition. To change the scenario instead, ask the coordinator |
 | The list of `unread scene expressions`, `[regressed]: unread scene expression: …` | Move the expression that makes the scene into the behavior's handler, or into a function in the same file that the handler calls. Write handler keys with the `keys` aliases |

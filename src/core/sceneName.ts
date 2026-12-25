@@ -192,6 +192,26 @@ export function splitSceneName(key: string, list: SubjectList = DEFAULT_SUBJECTS
 }
 
 /**
+ * シーンの、動く側（SPEC 8.7 節。言語をまたぐ形）。主語の種類から引く: バックエンドはバックエンド、フロントエンドと
+ * `ユーザ`／`user` はフロント、ほかのアクターは、入口（`hasEntry`）があればバックエンド、無ければフロント。システムと、
+ * 一覧に無い主語は、決まらない（null。中立の形の読み手は、誤りにする）。中立の形の読み手（Java の骨組みのシーンの分け方）と、
+ * 分けた形の behavior の雛形（projects.md の 12 節）が、同じこれで分ける
+ */
+export function sceneSideOf(subject: Subject, hasEntry: boolean): "frontend" | "backend" | null {
+  switch (subject) {
+    case "backend":
+      return "backend"
+    case "actor":
+      return hasEntry ? "backend" : "frontend"
+    case "frontend":
+    case "user":
+      return "frontend"
+    default:
+      return null
+  }
+}
+
+/**
  * シーンの名前の全部を、図に出す文字にする（入る線の無いシーンの記号の名前。条件を落とさない）。
  * 日本語は、名前のまま。英語の形は、`Account exists, backend starts session`
  */

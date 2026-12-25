@@ -546,6 +546,207 @@ export type RenewLoanEndpoints = Endpoints<
     expect(readFileSync(join(d, "contract", "scenes.json"), "utf8")).toBe(before)
     expect(s.out).toContain("(ReturnBookEndpoints) in the behavior, and WithEndpoints")
   })
+
+  describe("behavior の雛形の、バックエンドで動くシーン（RunsInBackend。projects.md の 12 節）", () => {
+    const renewBehavior = (d: string): string =>
+      join(behaviorsOf(d), "lending", "renewLoan.behavior.ts")
+    /** 分けた形に、延ばす（renewLoan）を足して、scaffold を流す */
+    const withRenew = (language: "ja" | "en"): string => {
+      const d = setupSplit({ imports: "alias", language })
+      generate(d)
+      writeFileSync(join(usecasesOf(d), "lending", "renewLoan.ts"), RENEW)
+      const s = runAt(d, ["scaffold"])
+      expect(s.err).toBe("")
+      expect(s.code).toBe(0)
+      return d
+    }
+    const pendingLinesOf = (text: string): string[] =>
+      text.split("\n").filter((l) => l.includes("[pending]: "))
+
+    it("Java で動くシーンと入口のガワは、注釈 1 行と RunsInBackend の印。フロントのシーンは、今までどおり", () => {
+      const d = withRenew("ja")
+      const behavior = readFileSync(renewBehavior(d), "utf8")
+      expect(behavior)
+        .toContain(`  return (_actor: Actor, _scenario: Scenario<RenewLoanScenes>) => ({
+    endpoints: {
+      basics: {
+        [EB.バックエンドは延長を記録する]: async () => {
+          // バックエンド（Java）で動くシーン。ここには書かない
+          throw new Error("RunsInBackend: lending.renewLoan.endpoints.basics.バックエンドは延長を記録する")
+        }
+      },
+      alternatives: {
+        [EA.予約がある場合_バックエンドは延長を断る]: async () => {
+          // バックエンド（Java）で動くシーン。ここには書かない
+          throw new Error("RunsInBackend: lending.renewLoan.endpoints.alternatives.予約がある場合_バックエンドは延長を断る")
+        }
+      }
+    },
+    [B.ユーザは貸し出しを延ばす]: () => {
+      // 次のシーン:
+      //   return frontend.handOverToBackend(scenario.basics.バックエンドは延長を記録する({ … }), scenario)
+      throw new Error("NotImplementedYet: lending.renewLoan.basics.ユーザは貸し出しを延ばす")
+    },
+    [B.バックエンドは延長を記録する]: () => {
+      // バックエンド（Java）で動くシーン。ここには書かない
+      throw new Error("RunsInBackend: lending.renewLoan.basics.バックエンドは延長を記録する")
+    },
+    [A.予約がある場合_バックエンドは延長を断る]: () => {
+      // バックエンド（Java）で動くシーン。ここには書かない
+      throw new Error("RunsInBackend: lending.renewLoan.alternatives.予約がある場合_バックエンドは延長を断る")
+    }
+  })
+}
+`)
+      // choreography の goals は、今までどおり
+      const choreography = readFileSync(
+        join(d, "frontend", CHOREOGRAPHIES, "lending", "renewLoan.choreography.ts"),
+        "utf8"
+      )
+      expect(choreography).toContain(
+        'throw new Error("NotImplementedYet: lending.renewLoan.goals.フロントエンドは延長を表示する")'
+      )
+      expect(choreography).not.toContain("RunsInBackend")
+      expect(typeErrors(d)).toEqual([])
+    })
+
+    it("language: en: 注釈は英語。印の文字は、言葉で変えない", () => {
+      const d = withRenew("en")
+      const behavior = readFileSync(renewBehavior(d), "utf8")
+      expect(behavior).toContain(`    [B.バックエンドは延長を記録する]: () => {
+      // Runs in the backend (Java). Do not write it here
+      throw new Error("RunsInBackend: lending.renewLoan.basics.バックエンドは延長を記録する")
+    },`)
+      expect(behavior).toContain(`        [EB.バックエンドは延長を記録する]: async () => {
+          // Runs in the backend (Java). Do not write it here
+          throw new Error("RunsInBackend: lending.renewLoan.endpoints.basics.バックエンドは延長を記録する")
+        }`)
+      expect(behavior).not.toContain("バックエンド（Java）で動くシーン")
+    })
+
+    it("check は、RunsInBackend を数えない（[pending] にも、--strict にも）。check --project <フロント> の一覧は、フロントの書く所だけ", () => {
+      const d = withRenew("ja")
+      expect(runAt(d, ["update"]).code).toBe(0)
+      const all = runAt(d, ["check"])
+      expect(all.code).toBe(0)
+      expect(all.out).not.toContain("RunsInBackend")
+      const front = runAt(d, ["check", "--project", "frontend"])
+      expect(front.code).toBe(0)
+      const renew = pendingLinesOf(front.out).filter((l) => l.includes("renewLoan"))
+      expect(renew).toEqual([
+        "  │     [pending]: basics/ユーザは貸し出しを延ばす (frontend/src/implementation/shared/behaviors/lending/renewLoan.behavior.ts)",
+        "  │     [pending]: goals/フロントエンドは延長を表示する (frontend/src/implementation/frontend-shared/choreographies/lending/renewLoan.choreography.ts)"
+      ])
+      // バックエンドの一覧は、変わらない（Java の骨組みの印）
+      const back = runAt(d, ["check", "--project", "backend"])
+      expect(
+        pendingLinesOf(back.out).filter((l) => l.includes("RenewLoanBehavior.java"))
+      ).toHaveLength(4)
+      // --strict の数は、[pending] と同じ数（RunsInBackend を数えない）
+      const strict = runAt(d, ["check", "--strict"])
+      expect(strict.code).toBe(1)
+      const count = Number(/\[pending\] (\d+)\n/.exec(all.out)?.[1] ?? "-1")
+      expect(strict.err).toContain(`"not written yet" marks (NotImplementedYet) remain (${count})`)
+      // 前の雛形（NotImplementedYet が残る behavior のバックエンドのシーン）は、今までどおり [pending]
+      const path = renewBehavior(d)
+      writeFileSync(
+        path,
+        readFileSync(path, "utf8").replace(
+          '"RunsInBackend: lending.renewLoan.basics.バックエンドは延長を記録する"',
+          '"NotImplementedYet: lending.renewLoan.basics.バックエンドは延長を記録する"'
+        )
+      )
+      expect(pendingLinesOf(runAt(d, ["check", "--project", "frontend"]).out)).toContain(
+        "  │     [pending]: basics/バックエンドは延長を記録する (frontend/src/implementation/shared/behaviors/lending/renewLoan.behavior.ts)"
+      )
+    })
+
+    it("フロントが 2 つ以上: check --project <フロント> の一覧に、バックエンドのシーンと入口が出ない", () => {
+      const d = setupMulti()
+      for (const front of [MULTI.member, MULTI.staff]) {
+        rmSync(join(d, front, BEHAVIORS), { recursive: true })
+      }
+      generate(d)
+      for (const front of [MULTI.member, MULTI.staff]) {
+        const borrow = readFileSync(
+          join(d, front, BEHAVIORS, "lending", "borrowBook.behavior.ts"),
+          "utf8"
+        )
+        expect(borrow).toContain(
+          'throw new Error("RunsInBackend: lending.borrowBook.endpoints.basics.バックエンドは貸し出しを記録する")'
+        )
+        expect(borrow).toContain(
+          'throw new Error("RunsInBackend: lending.borrowBook.basics.バックエンドは貸し出しを記録する")'
+        )
+        const r = runAt(d, ["check", "--project", front])
+        expect(r.code).toBe(0)
+        const pending = pendingLinesOf(r.out)
+        expect(pending.length).toBeGreaterThan(0)
+        expect(pending.some((l) => l.includes("entry of"))).toBe(false)
+        expect(
+          pending.some((l) => /\[pending\]: (basics|alternatives)\/バックエンドは/.test(l))
+        ).toBe(false)
+      }
+    })
+
+    it("アクターのシーンでも、入口の型のファイルに入口を書いてあれば、Java で動く（中立の形と同じ分け方）", () => {
+      const d = setupSplit(v)
+      generate(d)
+      const path = join(behaviorsOf(d), "lending", "remindOverdueLoans.behavior.ts")
+      rmSync(path)
+      expect(runAt(d, ["scaffold"]).code).toBe(0)
+      const behavior = readFileSync(path, "utf8")
+      expect(behavior).toContain(`    [B.サービスは延滞を確かめる]: () => {
+      // バックエンド（Java）で動くシーン。ここには書かない
+      throw new Error("RunsInBackend: lending.remindOverdueLoans.basics.サービスは延滞を確かめる")
+    },`)
+      expect(behavior).not.toContain("NotImplementedYet")
+    })
+
+    it("もうある behavior は書き換えない。足りないガワを言う文も、Java で動くシーンは RunsInBackend の形", () => {
+      // 入口でないバックエンドのシーン（入口の鍵 EB の項目は、同じシーンの鍵として読まれるので、入口のシーンは使わない）
+      const d = setupSplit(v)
+      generate(d)
+      const path = join(behaviorsOf(d), "lending", "remindOverdueLoans.behavior.ts")
+      rmSync(path)
+      expect(runAt(d, ["scaffold"]).code).toBe(0)
+      const text = readFileSync(path, "utf8")
+      const shell = `
+    [B.バックエンドは督促を送る]: () => {
+      // バックエンド（Java）で動くシーン。ここには書かない
+      throw new Error("RunsInBackend: lending.remindOverdueLoans.basics.バックエンドは督促を送る")
+    },`
+      expect(text).toContain(shell)
+      writeFileSync(path, text.replace(shell, ""))
+      const kept = readFileSync(path, "utf8")
+      const s = runAt(d, ["scaffold"])
+      expect(s.out)
+        .toContain(`  │     [exists]: frontend/src/implementation/shared/behaviors/lending/remindOverdueLoans.behavior.ts
+  │           [missing]: missing basics (add to behavior):
+  │             [B.バックエンドは督促を送る]: () => {
+  │               // バックエンド（Java）で動くシーン。ここには書かない
+  │               throw new Error("RunsInBackend: lending.remindOverdueLoans.basics.バックエンドは督促を送る")
+  │             }
+`)
+      expect(readFileSync(path, "utf8")).toBe(kept)
+    })
+
+    it("projects を書かない形（バックエンドは Java）は、今までどおり NotImplementedYet", () => {
+      const d = setupMono(v)
+      generate(d)
+      writeFileSync(join(d, "src", "domain", "usecases", "lending", "renewLoan.ts"), RENEW)
+      expect(runAt(d, ["scaffold"]).code).toBe(0)
+      const behavior = readFileSync(join(d, BEHAVIORS, "lending", "renewLoan.behavior.ts"), "utf8")
+      expect(behavior).not.toContain("RunsInBackend")
+      expect(behavior).not.toContain("ここには書かない")
+      expect(behavior).toContain(
+        'throw new Error("NotImplementedYet: lending.renewLoan.basics.バックエンドは延長を記録する")'
+      )
+      expect(behavior).toContain(
+        'throw new Error("NotImplementedYet: lending.renewLoan.endpoints.basics.バックエンドは延長を記録する")'
+      )
+    })
+  })
 })
 
 describe("子のフォルダから check を流す（projects.md の 6 節）", () => {

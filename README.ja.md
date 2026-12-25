@@ -463,6 +463,15 @@ export default defineConfig({
   ```
 
 - 入口の表の形を確かめる型 `Endpoints` は、contract の土台 `<usecases>/endpoints.ts` に置きます（プロダクトのファイル。道具は、まだ作りません。中身は、`init` の土台 `shared/endpoints.ts` の `Endpoints` の型と同じ）。フロントの `shared/endpoints.ts` は、それを読み込んで、`WithEndpoints` などに使います。contract のファイルは、フロントのファイルを読み込みません。
+- `scaffold` の作る behavior の雛形は、Java で動くシーン（Java の骨組みにガワの出るシーン）と入口のガワを、「まだ書いていない」の印でなく、注釈 1 行と `throw new Error("RunsInBackend: <ドメイン>.<ユースケース>.<コース>.<シーン>")`（入口は `….endpoints.<コース>.<シーン>`）で出します。`check` は、この印を数えないので、フロントの `check --project` の `[pending]` は、フロントの書く所だけになります（`Behavior` の型が全部のシーンの鍵を求めるので、鍵は残ります）。もうある behavior は、書き換えません。
+
+  ```ts
+  [B.バックエンドは延長を記録する]: () => {
+    // バックエンド（Java）で動くシーン。ここには書かない
+    throw new Error("RunsInBackend: lending.renewLoan.basics.バックエンドは延長を記録する")
+  }
+  ```
+
 - `check` は書き換えないので、子のプロジェクトからも流せます: `npx robustive check --config ../robustive.config.ts`。道は、流したフォルダに依らず、設定のファイルのあるフォルダから見て決まります。
 - `projects` の無い設定は、今までと、1 バイトも違わない動きです。
 

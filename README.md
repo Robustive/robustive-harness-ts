@@ -468,6 +468,15 @@ export default defineConfig({
   ```
 
 - The `Endpoints` type, which checks the shape of an endpoint table, goes in the contract's base file `<usecases>/endpoints.ts` (a file of your product; the tool doesn't create it yet. Its contents are the same as the `Endpoints` type in the `init` base `shared/endpoints.ts`). The frontend's `shared/endpoints.ts` imports it and uses it for `WithEndpoints` and the rest. Contract files don't import frontend files.
+- The behavior skeleton that `scaffold` writes puts no "not written yet" mark in the shells of the scenes that run in Java (the scenes that get a shell in the Java skeleton) and of the entry points. Instead, each has one comment line and `throw new Error("RunsInBackend: <domain>.<usecase>.<course>.<scene>")` (`….endpoints.<course>.<scene>` for an entry point). `check` doesn't count this mark, so the `[pending]` lines of `check --project` for a frontend list only what the frontend writes (the keys stay, because the `Behavior` type needs the keys of every scene). Existing behaviors are not rewritten.
+
+  ```ts
+  [B.バックエンドは延長を記録する]: () => {
+    // Runs in the backend (Java). Do not write it here
+    throw new Error("RunsInBackend: lending.renewLoan.basics.バックエンドは延長を記録する")
+  }
+  ```
+
 - `check` writes nothing, so you can also run it from a child project: `npx robustive check --config ../robustive.config.ts`. Paths are decided from the config folder, whatever folder you run in.
 - Without `projects`, everything behaves exactly as before.
 

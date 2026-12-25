@@ -9,7 +9,7 @@ import { importSpecifier, type ScaffoldImports } from "./importPath.js"
 import { COURSES, compareStrings, type Course, type SceneDef, type UsecaseDef } from "./model.js"
 import { scaffoldNextScenes } from "./nextScenes.js"
 import type { TextLanguage } from "./rules.js"
-import { isEnglishName } from "./sceneName.js"
+import { isEnglishName, sceneSideOf } from "./sceneName.js"
 import { scaffoldWords, SCAFFOLD_WORDS, type ScaffoldWords } from "./scaffoldWords.js"
 
 /**
@@ -35,6 +35,12 @@ export interface ScaffoldTarget {
    * projects.md の 7 節）。省けば、behavior に書く（今までの形）
    */
   readonly endpointsBeside?: boolean
+  /**
+   * バックエンド（Java）で動くシーン（`<コース>/<シーンの鍵>`。Java の骨組みにガワの出るシーン。設定に projects があるときだけ。
+   * projects.md の 12 節）。渡せば、behavior の、このシーンのガワと、入口のガワの全部を、`RunsInBackend: …` の印で出す（「次の
+   * シーン」の注釈は出さない）。省けば、今までどおり、全部を `NotImplementedYet: …` で出す
+   */
+  readonly backendScenes?: ReadonlySet<string>
 }
 
 /** 定義のファイルの別名（`@domain/usecases/<ドメイン>/<名前>`。相対の道のときは、ScaffoldImports の exact で引く） */
@@ -70,6 +76,12 @@ export const notImplementedText = (
   key: string
 ): string => `${NOT_IMPLEMENTED}: ${domain}.${usecase}.${course}.${key}`
 
+/**
+ * バックエンド（Java）で動くシーンの印の頭（projects.md の 12 節）。`check` は数えない。形は `NotImplementedYet` の印と、頭の語の
+ * ほかは同じ（`RunsInBackend: <ドメイン>.<ユースケース>.<コース>.<シーンの鍵>`。入口は `….endpoints.<コース>.<シーン>`）
+ */
+export const RUNS_IN_BACKEND = "RunsInBackend"
+
 /** Java の入口の印の、コースの前に入る語（`<ドメイン>.<ユースケース>.endpoints.<コース>.<シーン>`。SPEC 8.7 節） */
 export const ENDPOINTS_SEGMENT = "endpoints"
 
@@ -103,7 +115,8 @@ function keysLine(target: ScaffoldTarget, courses: readonly Course[]): string {
 
 /**
  * シーンごとのガワ（`[B.X]: () => { throw new Error("NotImplementedYet: …") }`）。indent は、`[` の前の空白。
- * 間は `,` でつなぎ、終わりには付けない
+ * 間は `,` でつなぎ、終わりには付けない。バックエンド（Java）で動くシーン（target.backendScenes）は、注釈 1 行と
+ * `RunsInBackend: …` の印（projects.md の 12 節）
  */
 function shellLines(
   target: ScaffoldTarget,
@@ -111,12 +124,19 @@ function shellLines(
   indent: string
 ): string[] {
   const nexts = scaffoldNextScenes(target.usecase)
-  return scenes.flatMap(({ course, key }, i) => [
-    `${indent}[${member(ALIAS[course], key)}]: () => {`,
-    ...nextSceneComment(target, key, nexts.get(key) ?? []).map((l) => `${indent}  ${l}`),
-    `${indent}  throw new Error(${JSON.stringify(notImplementedText(target.domain, target.usecase.name, course, key))})`,
-    `${indent}}${i < scenes.length - 1 ? "," : ""}`
-  ])
+  const words = scaffoldWords(target.language)
+  return scenes.flatMap(({ course, key }, i) => {
+    const backend = target.backendScenes?.has(`${course}/${key}`) === true
+    const place = `${target.domain}.${target.usecase.name}.${course}.${key}`
+    return [
+      `${indent}[${member(ALIAS[course], key)}]: () => {`,
+      ...(backend
+        ? [`${indent}  ${words.runsInBackend}`]
+        : nextSceneComment(target, key, nexts.get(key) ?? []).map((l) => `${indent}  ${l}`)),
+      `${indent}  throw new Error(${JSON.stringify(backend ? `${RUNS_IN_BACKEND}: ${place}` : notImplementedText(target.domain, target.usecase.name, course, key))})`,
+      `${indent}}${i < scenes.length - 1 ? "," : ""}`
+    ]
+  })
 }
 
 /** 進む先の注釈の見出し（1 つなら `次のシーン:`、2 つ以上なら、条件を書いてどれかへ進む。Java の骨組みと同じ） */
@@ -257,6 +277,22 @@ export function endpointCandidates(
 }
 
 /**
+ * バックエンド（Java）で動くシーン（`<コース>/<シーンの鍵>`。basics と alternatives の、定義の順）。Java の骨組みにガワの出る
+ * シーンと同じ分け方（sceneSideOf。中立の形の読み手と同じ）で分ける。入口は、雛形が入口の型に書くもの（入口の候補）
+ * （projects.md の 12 節。設定に projects があるときに、ScaffoldTarget の backendScenes に渡す）
+ */
+export function backendScenesOf(usecase: UsecaseDef): ReadonlySet<string> {
+  const entries = new Set(endpointCandidates(usecase).map((e) => e.scene.key))
+  return new Set(
+    usecase.scenes
+      .filter(
+        (s) => s.course !== "goals" && sceneSideOf(s.subject, entries.has(s.key)) === "backend"
+      )
+      .map((s) => `${s.course}/${s.key}`)
+  )
+}
+
+/**
  * フロントからバックエンドへ渡す口を、雛形に出すか（SPEC 8.6 節）: 入口の候補があり、フロントが関わるユースケース
  * （フロントが関わらないユースケースには、口へ渡すシーンが無い）
  */
@@ -294,7 +330,8 @@ function endpointsTypeLines(
 
 /**
  * 入口のガワ（`endpoints: { <コース>: { [EB.X]: async (_raw) => { … } } }`。scaffold-typescript.md の 1 節）。返す物の頭に置く。
- * 終わりの行に `,` を付ける（あとに、シーンのガワが続く）
+ * 終わりの行に `,` を付ける（あとに、シーンのガワが続く）。target.backendScenes を渡したとき（設定に projects がある）は、
+ * 入口は全部 Java で動くので、注釈 1 行と `RunsInBackend: …` の印（projects.md の 12 節）
  */
 function endpointShellLines(
   target: ScaffoldTarget,
@@ -306,13 +343,19 @@ function endpointShellLines(
   courses.forEach((course, c) => {
     lines.push(`      ${course}: {`)
     const entries = candidates.filter((e) => e.course === course)
+    const backend = target.backendScenes !== undefined
     entries.forEach(({ scene }, i) => {
+      const place = `${target.domain}.${target.usecase.name}.${ENDPOINTS_SEGMENT}.${course}.${scene.key}`
       lines.push(
         `        [${member(ENTRY_ALIAS[course], scene.key)}]: async () => {`,
-        `          ${words.entryCheck}`,
-        `          ${nextSceneHeading(1, words)}`,
-        `          //   return scenario.just(${member(`scenario.${course}`, scene.key)}(${scene.takesValues === true ? "{ … }" : ""}))`,
-        `          throw new Error(${JSON.stringify(`${NOT_IMPLEMENTED}: ${target.domain}.${target.usecase.name}.${ENDPOINTS_SEGMENT}.${course}.${scene.key}`)})`,
+        ...(backend
+          ? [`          ${words.runsInBackend}`]
+          : [
+              `          ${words.entryCheck}`,
+              `          ${nextSceneHeading(1, words)}`,
+              `          //   return scenario.just(${member(`scenario.${course}`, scene.key)}(${scene.takesValues === true ? "{ … }" : ""}))`
+            ]),
+        `          throw new Error(${JSON.stringify(`${backend ? RUNS_IN_BACKEND : NOT_IMPLEMENTED}: ${place}`)})`,
         `        }${i < entries.length - 1 ? "," : ""}`
       )
     })

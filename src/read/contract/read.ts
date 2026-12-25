@@ -29,7 +29,7 @@ import {
   nfcProblem,
   RESPONSE_RESERVED_NAMES
 } from "../../core/contract/names.js"
-import { splitSceneName, type SubjectList } from "../../core/sceneName.js"
+import { sceneSideOf, splitSceneName, type SubjectList } from "../../core/sceneName.js"
 import { packageName } from "../config.js"
 import { definitionOf, scenarioAuthorizationsOf, sceneValueOf } from "../scenes.js"
 
@@ -1189,25 +1189,18 @@ class Reader {
    */
   sideOf(name: string, hasEntry: boolean): SideOf {
     const { subject, subjectName } = splitSceneName(name, this.subjects)
-    switch (subject) {
-      case "backend":
-        return { side: "backend" }
-      case "actor":
-        return { side: hasEntry ? "backend" : "frontend" }
-      case "frontend":
-      case "user":
-        return { side: "frontend" }
-      case "system":
-        return {
-          problem: `the subject is "${subjectName ?? ""}" (the system, which does not say which side it runs on); in a product with a Java backend, name the side in the subject (change it to "${this.subjects.frontend[0] ?? ""}は" if it runs on the frontend, or "${this.subjects.backend[0] ?? ""}は" if it runs on the backend; goals too; SPEC 8.7)`
-        }
-      default:
-        return {
-          problem:
-            subjectName === null
-              ? `cannot read the subject from the scene name (use the form "<subject>は…"; SPEC 4.10, 8.7)`
-              : `the subject "${subjectName}" is not in the subject list (if it is a typo, fix the name; if it is a new actor, add it to subjects in the config; SPEC 4.10, 8.7)`
-        }
+    const side = sceneSideOf(subject, hasEntry)
+    if (side !== null) return { side }
+    if (subject === "system") {
+      return {
+        problem: `the subject is "${subjectName ?? ""}" (the system, which does not say which side it runs on); in a product with a Java backend, name the side in the subject (change it to "${this.subjects.frontend[0] ?? ""}は" if it runs on the frontend, or "${this.subjects.backend[0] ?? ""}は" if it runs on the backend; goals too; SPEC 8.7)`
+      }
+    }
+    return {
+      problem:
+        subjectName === null
+          ? `cannot read the subject from the scene name (use the form "<subject>は…"; SPEC 4.10, 8.7)`
+          : `the subject "${subjectName}" is not in the subject list (if it is a typo, fix the name; if it is a new actor, add it to subjects in the config; SPEC 4.10, 8.7)`
     }
   }
 
