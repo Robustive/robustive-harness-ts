@@ -1,6 +1,6 @@
 # `init`（robustive 駆動開発を始める）
 
-最終更新: 2026-12-25（1 節、2 節、8 節: --projects と、分けるかの問いを、projects.md の 13 節へ案内した）
+最終更新: 2026-12-25（6 節: バックエンドが Java のとき、Java 版の Usecase API と Gradle の設定を置く）
 
 正は [SPEC](../SPEC.md) の 8.10 節。ここは、引数、手順、置くファイルの形、言う文の細かい所（案）。決定と食い違ったら SPEC が正。
 
@@ -121,6 +121,8 @@ export default defineConfig({
 | `src/implementation/frontend-shared/handOverToBackend.ts`、`service.ts` | 口の実装と、フロントの `trigger` |
 | `src/implementation/backend/usecaseApi.ts`、`dependencies.ts` | 要求を流す口と、バックエンドの依存の組み立て（バックエンドが TypeScript のときだけ） |
 | `src/implementation/test/support/scenario.ts` | 振る舞いの試験の支え（バックエンドが TypeScript のときだけ） |
+
+**バックエンドが Java のとき**は、上の「TypeScript のときだけ」の代わりに、Java の根に、Java 版の Usecase API、アクターのクラス、Gradle の設定を置き、0 個の形の生成物（中立の形と、道具が持つ Java の層）も作る（[java-usecase-api.md](java-usecase-api.md)。1 つのフォルダの形でも、分けた形でも）。
 
 ユースケースが 0 個でも、型の検査が通ること（道具の試験 `test/initBase.test.ts` で、本物の Robustive-ts に当てて確かめる。`init` の作る `tsconfig.json` と、Vite のスケルトンに近い厳しい設定の両方）。
 

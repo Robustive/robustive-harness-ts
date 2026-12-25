@@ -1,6 +1,6 @@
 # `scaffold`（バックエンドが Java の雛形）の細かい所
 
-最終更新: 2026-12-24（projects を書いた形では、入口の型を定義の隣に置くことを、入口の型の置き場の所に書いた）
+最終更新: 2026-12-25（actors.kinds に、設定の subjects.actors の表の鍵も足す）
 
 正は [`docs/SPEC.md`](../SPEC.md) の 8.7 節（と 1.2 節、8.4 節）。ここは、流れ、読むもの、中立の形の書式、止まる条件、Java に作るもの、言う文。根拠は [decisions/031](../decisions/031-scaffold-java.md) と [decisions/033](../decisions/033-java-runtime-shape.md)。見本は [examples/app-java](../../examples/app-java/)（設定、中立の形、作った Java をコミットしてある。試験が、作り直した結果と 1 バイトずつ比べる）。
 
@@ -85,7 +85,7 @@ basics と alternatives のシーンの動く側を、**名前の主語**で決�
 - ユースケースの鍵の順は `name`、`frontendOnly`、`definedAt`、`description`、`courses`、`authorizations`、`endpoints`（言語をまたぐものだけ）。シーンの鍵の順は `name`、`side`（言語をまたぐユースケースの basics と alternatives だけ）、`description`、`params`。フロントの中だけのユースケースのシーンは、`name` だけ。
 - `params`（シーンの引数）と `request`（入口の値）は、物か、物を指す `$ref`。
 - **`authorizations`**（ユースケースごと。フロントの中だけのユースケースにも載せる）: 種別の名前 → `{ "basics"?: [シーンの名前…], "alternatives"?: [シーンの名前…] }`。種別も、シーンの名前も、定義に書いた順。中身の無いコースは、鍵ごと出さない（並びが空の種別は `{}`）。その Scenes のそのコースに無い名前は、読み飛ばす（型の検査が止める。SPEC 4.12 節）。
-- **`actors.kinds`**: 全部のユースケースの `authorizations` の鍵を、定義の順（ドメイン → ユースケース → 鍵の書かれた順）に、初めて出た順で集めたもの。空でもよい。
+- **`actors.kinds`**: 全部のユースケースの `authorizations` の鍵を、定義の順（ドメイン → ユースケース → 鍵の書かれた順）に、初めて出た順で集めたもの。**そのあとに、設定の `subjects.actors` の表（鍵 → 名前）の鍵のうち、まだ無いものを、設定に書いた順で足す**（2026-12-25。`subjects.actors` が表でなければ、足さない。[java-usecase-api.md](java-usecase-api.md) の 3 節）。空でもよい。
 - 中立の形を読む所（`parseContract`）は、知らない鍵、知らない版、入口が `side` の `backend` でないシーンにあること、言語をまたぐのに `backend` のシーンが無いこと、`authorizations` の種別が `actors.kinds` に無いこと、シーンの名前がそのコースに無いことなどを、問題の一覧にして止まる（道具の誤り。1）。
 
 例（[examples/app-java/contract/scenes.json](../../examples/app-java/contract/scenes.json) の抜き書き）:
@@ -396,7 +396,7 @@ public final class BorrowBookAuthorizer {
 
 - 元は、中立の形の、ユースケースの `authorizations`（定義の `static authorizations`。SPEC 4.12 節）。種別ごとに、並びに書いたコースとシーンの名前を、定義に書いた順で並べる。そのユースケースの並びに無い種別と、並びが空の種別は `false`。`switch (kind)` は、種別を全部並べ、`default` を書かない（種別が増えると、作り直しで枝が増える）。
 - `actor.kind()` が `ActorKind` でなければ（知らない enum、null）、断る。
-- **`ActorKind`**: enum。定数は、中立の形の `actors.kinds`（全部のユースケースの `static authorizations` の鍵を、定義の順に、初めて出た順で集めたもの）。名前は、定義の鍵のまま。プロダクトのアクターは、`kind()` で、この enum を返す。
+- **`ActorKind`**: enum。定数は、中立の形の `actors.kinds`（全部のユースケースの `static authorizations` の鍵を、定義の順に、初めて出た順で集め、設定の `subjects.actors` の表の鍵のうち無いものを足したもの。3 節）。名前は、定義の鍵のまま。プロダクトのアクターは、`kind()` で、この enum を返す。
 
 ### 6.3 `R`
 

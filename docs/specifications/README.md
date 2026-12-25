@@ -14,6 +14,7 @@
 | [toc.md](toc.md) | フォルダの目次（印、並び、作成・ブランチ・コミットの列、警告の節）と、全体の目次 | 5.3 節、5.4 節 |
 | [diagram-commands.md](diagram-commands.md) | 図を作る命令の引数、図を見る・直すコマンド（`show`／`move`／`label`／`name`／`split`／`merge`）と警告 | 8 節、8.1 節 |
 | [init.md](init.md) | `init` の引数、訊くこと、手順、置くファイルの形（設定、`tsconfig.json`、`CLAUDE.md` の節）、言う文 | 8.10 節 |
+| [java-usecase-api.md](java-usecase-api.md) | バックエンドが Java のとき、`init` が置く Usecase API（置き場、Gradle の設定、アクター、応答の分け方、Spring Boot の入口、0 個の生成物） | 8.10 節 |
 | [projects.md](projects.md) | プロジェクトを分けた形（`projects`）: 置き方、設定の欄、既定の道、生成物の中の道、根が無いとき | 8.11 節 |
 | [config-file.md](config-file.md) | 設定のファイルの欄の一覧、読み方（`usecases`、読み込み、引数との関係、誤り）、environment | 8.2 節、8.2.1 節 |
 | [rules.md](rules.md) | 規約の文の例と試験、写しの形、`rules sync`／`rules check` の細かい所 | 4.9 節、8.3 節 |
