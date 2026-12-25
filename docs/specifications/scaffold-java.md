@@ -396,7 +396,7 @@ public final class BorrowBookAuthorizer {
 
 - 元は、中立の形の、ユースケースの `authorizations`（定義の `static authorizations`。SPEC 4.12 節）。種別ごとに、並びに書いたコースとシーンの名前を、定義に書いた順で並べる。そのユースケースの並びに無い種別と、並びが空の種別は `false`。`switch (kind)` は、種別を全部並べ、`default` を書かない（種別が増えると、作り直しで枝が増える）。
 - `actor.kind()` が `ActorKind` でなければ（知らない enum、null）、断る。
-- **`ActorKind`**: enum。定数は、中立の形の `actors.kinds`（全部のユースケースの `static authorizations` の鍵を、定義の順に、初めて出た順で集め、設定の `subjects.actors` の表の鍵のうち無いものを足したもの。3 節）。名前は、定義の鍵のまま。プロダクトのアクターは、`kind()` で、この enum を返す。
+- **`ActorKind`**: enum（頭の注釈は「定義の `static authorizations` の鍵と、設定の `subjects.actors` の表の鍵を集めたもの」と言う。英語の版も、同じ中身）。定数は、中立の形の `actors.kinds`（全部のユースケースの `static authorizations` の鍵を、定義の順に、初めて出た順で集め、設定の `subjects.actors` の表の鍵のうち無いものを足したもの。3 節）。名前は、定義の鍵のまま。プロダクトのアクターは、`kind()` で、この enum を返す。
 
 ### 6.3 `R`
 

@@ -1,6 +1,6 @@
 # Java の Usecase API（`init` が置く、バックエンドの口）
 
-最終更新: 2026-12-25（8 節: 依存を入れる前でも読める。9 節: 言う文の全文と、CLAUDE.md の節の行）
+最終更新: 2026-12-25（9 節: フロントの届け口 httpBackendPort.ts も置く）
 
 決定と理由は [`docs/SPEC.md`](../SPEC.md) の 8.10 節。ここは、細かい所。
 
@@ -113,7 +113,23 @@ public final class UsecaseApi {
 - **依存を入れる前でも、読める**（メインの案）: `init` は、依存を入れる前に流れるので、指示の型（`directive.ts`）の `SwiftEnumCases` が、まだ解けない。中立の形の読み手は、`@robustive/robustive-ts` から読み込んだ `SwiftEnumCases`（別名でもよい）に限り、名前が解けなくても、型引数から読む。入れたあとの `scaffold` の出力と、1 バイトも同じ（道具の試験で確かめる）。比べた案: 入っていなければ作らずに、入れてから `scaffold` を流すよう言う（`init` の直後に、ビルドも `check` も通らない）。
 - 1 つのフォルダの形の Java の根は、`java`（設定の `code.java` の既定の道の根）。設定で道を変えたプロダクトでも、土台と Gradle の設定は、既定の道に置く。
 
-## 9. 言う文と、確かめ
+## 9. フロントの届け口（`httpBackendPort.ts`）
+
+バックエンドが Java のとき、`init` は、フロントの土台（`src/implementation/frontend-shared/`。分けた形では、フロントの根ごと）に、`httpBackendPort.ts` も置く（ユーザーの決定。2026-12-25。無いときだけ。置いたあとは、プロダクトのもの）。7 節の URL と本文の形に合わせた、`BackendPort` の中身。
+
+```ts
+export const httpBackendPort =
+  (baseUrl: string, init: RequestInit = {}): BackendPort =>
+  async ({ domain, usecase, course, scene, values, id }) => { … }
+```
+
+- 道は `${baseUrl}/api/domain/<ドメイン>/usecase/<ユースケース>/course/<コース>/scene/<シーン>`（4 つの名前は `encodeURIComponent`）。メソッドは `POST`。本文は `JSON.stringify({ ...values, meta: { id } })`。見出しは、`init.headers` に `content-type: application/json` を重ねる。
+- 認証の載せ方（`credentials`、`Authorization` など）は、2 つめの引数 `init` で、プロダクトが渡す（`method` と `body` は、渡しても使わない）。
+- 応答は `{ status, body }`。本文が JSON として読めなければ、`body` は `undefined`（渡す口 `createHandOverToBackend` が、ゴールでない応答として `UsecaseApiError` にする）。`fetch` が投げた誤り（つながらない）は、そのまま投げる。
+- バックエンドが TypeScript の形には、置かない（道具が、URL を決めていない）。
+- `CLAUDE.md` の節（フロントの役目、1 つのフォルダの形）の、フォルダの形の表に、このファイルがあるときだけ、行を出す。
+
+## 10. 言う文と、確かめ
 
 - 置いたファイルは、今の `init` と同じ形の行で言う。終わりの `[INFO]`（毎回言う。2 度めの `init` でも）:
   - `build the backend with "gradle build" in <Java の根> (start it with "gradle :implementation:bootRun"); no Gradle wrapper is placed, run "gradle wrapper" there to add one`
