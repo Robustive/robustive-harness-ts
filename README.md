@@ -497,12 +497,12 @@ With `projects`, `rules sync` does not gather what agents read in the parent; it
 
 | Location | `CLAUDE.md` section (only where the markers are) | Rules copy (`.claude/rules/`) | Skill (`.claude/skills/`) |
 | --- | --- | --- | --- |
-| Parent (the config folder) | The overall guide and the coordinator's role | None | `robustive/` (the overall flow) |
-| Contract root | None | `robustive-definitions.md` | None |
+| Parent (the config folder) | The overall guide and the coordinator's role | `robustive-definitions.md` (the coordinator, who writes the definitions, works in the parent) | `robustive/` (the overall flow) |
+| Contract root | None | None | None |
 | Frontend root (each frontend) | The frontend's role | `robustive-typescript.md` | `robustive-frontend/` |
 | Backend root | The backend's role | `robustive-java.md` | `robustive-backend/` |
 
-- The `paths:` of a copy are relative to its root (by default `src/implementation/**/*.ts` and the like for the implementation rules, `**/*.java` for the Java rules, and `src/domain/**/*.ts` for the domain rules; `rules.paths`, if written, is copied as is, as paths relative to that root). `rules.out` cannot be written (argument error 2). If copies of the earlier layout remain in the parent's `.claude/rules/`, a line tells you to remove them (the tool does not delete them).
+- The `paths:` of a copy are relative to the root it is in (by default `src/implementation/**/*.ts` and the like for the implementation rules, `**/*.java` for the Java rules, and, for the domain rules in the parent, the contract root's `src/domain` seen from the parent, such as `usecase-contract/src/domain/**/*.ts`; `rules.paths`, if written, is copied as is, as paths relative to that root). `rules.out` cannot be written (argument error 2). If implementation rules copies of the earlier layout (`robustive-typescript.md`, `robustive-java.md`) remain in the parent's `.claude/rules/`, a line tells you to remove them (the tool does not delete them).
 - The `CLAUDE.md` sections are regenerated only in a `CLAUDE.md` that has the markers (`<!-- robustive:begin -->` and `<!-- robustive:end -->`): the parent, the frontend roots, and the backend root. `rules check` and `check` check the copies, skills, and sections of every root, naming the stale ones.
 - **Each side learns what it has to write with `check --project <name>`** (the name is the last folder name of a frontend or backend root; an argument of `check` only). The tool writes no hand-over files. Because each side reads the current state, the list never goes stale.
   - A frontend's name: runs only that frontend's flow, and the `[pending]` lines (and their count) are only those for files under that frontend's root. Everything else is the same as a usual `check`.

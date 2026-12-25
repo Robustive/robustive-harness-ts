@@ -44,5 +44,5 @@ Which frontend starts which use case is decided by the kinds in the definitions'
 
 How to write things is not in this skill but in the rules copies (they are read when you touch a matching file). If you are unsure how to write something during a procedure, read the copy.
 
-- The definitions (the domain `src/domain`: Scenes, `@next`, `static authorizations`, actors, endpoint types, evidence types, `@entity`, and the list of screens `Boundaries`): `.claude/rules/robustive-definitions.md` in the contract folder
+- The definitions (the domain `src/domain`: Scenes, `@next`, `static authorizations`, actors, endpoint types, evidence types, `@entity`, and the list of screens `Boundaries`): `.claude/rules/robustive-definitions.md` in this folder (the parent)
 - The frontend implementation: `.claude/rules/robustive-typescript.md` in the frontend folder. Java: `.claude/rules/robustive-java.md` in the backend folder

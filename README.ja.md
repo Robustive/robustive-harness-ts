@@ -492,12 +492,12 @@ projects: {
 
 | 置き場 | `CLAUDE.md` の節（印のあるときだけ） | 規約の写し（`.claude/rules/`） | スキル（`.claude/skills/`） |
 | --- | --- | --- | --- |
-| 親（設定のフォルダ） | 全体の案内と、コーディネーターの役目 | 置かない | `robustive/`（全体の流れ） |
-| contract の根 | 置かない | `robustive-definitions.md` | 置かない |
+| 親（設定のフォルダ） | 全体の案内と、コーディネーターの役目 | `robustive-definitions.md`（定義を書くコーディネーターは、親で開くため） | `robustive/`（全体の流れ） |
+| contract の根 | 置かない | 置かない | 置かない |
 | フロントの根（フロントごと） | フロントの役目 | `robustive-typescript.md` | `robustive-frontend/` |
 | バックエンドの根 | バックエンドの役目 | `robustive-java.md` | `robustive-backend/` |
 
-- 写しの `paths:` は、その根から見た道です（既定は、実装の規約が `src/implementation/**/*.ts` など、Java の規約が `**/*.java`、ドメインの規約が `src/domain/**/*.ts`。`rules.paths` を書けば、その根から見た道として、そのまま写します）。`rules.out` は書けません（引数の誤り 2）。親の `.claude/rules/` に前の形の写しが残っていれば、消すように 1 行で知らせます（道具は、消しません）。
+- 写しの `paths:` は、写しのある根から見た道です（既定は、実装の規約が `src/implementation/**/*.ts` など、Java の規約が `**/*.java`、親に置くドメインの規約が、親から見た contract の根の `src/domain`（たとえば `usecase-contract/src/domain/**/*.ts`）。`rules.paths` を書けば、その根から見た道として、そのまま写します）。`rules.out` は書けません（引数の誤り 2）。親の `.claude/rules/` に前の形の実装の規約の写し（`robustive-typescript.md`、`robustive-java.md`）が残っていれば、消すように 1 行で知らせます（道具は、消しません）。
 - `CLAUDE.md` の節は、印（`<!-- robustive:begin -->` と `<!-- robustive:end -->`）を置いた `CLAUDE.md` だけを作り直します（親、フロントの根、バックエンドの根）。`rules check` と `check` は、全部の根の写し、スキル、節の古さを見て、古いものを名指しします。
 - **それぞれの側は、`check --project <名前>` で、自分の書く所を知ります**（名前は、フロントかバックエンドの根の終わりのフォルダの名前。`check` だけの引数）。道具は、渡すためのファイルを作りません。今の状態から知るので、一覧が古くなりません。
   - フロントの名前: そのフロントの流れだけを流し、`[pending]` の行（と数）は、そのフロントの根の下のファイルのものだけ。ほかは、いつもの `check` と同じです。

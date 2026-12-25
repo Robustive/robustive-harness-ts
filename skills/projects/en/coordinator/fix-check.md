@@ -31,7 +31,7 @@ All of these fail the run, even without `--strict`.
 | --- | --- |
 | `no rules copy`, `the rules copy differs from the current rules text`, `no skill copy`, `the skill copy differs from the current skill text` | `robustive rules sync` |
 | `the robustive section differs from what rules sync would write` | `robustive rules sync` (do not edit between the markers by hand, in the `CLAUDE.md` of any folder) |
-| `a rules copy from before projects remains` | Delete the copy of the earlier layout left in the parent's `.claude/rules/` (the tool does not delete it) |
+| `a rules copy from before projects remains` | Delete the implementation rules copy of the earlier layout (`robustive-typescript.md`, `robustive-java.md`) left in the parent's `.claude/rules/` (the tool does not delete it; keep `robustive-definitions.md`, whose place is the parent) |
 | `the registry table is out of date`, `the neutral contract differs from the current definitions`, `the Java layer owned by the tool differs from the current definitions`, `missing skeletons` | `robustive scaffold` |
 | `the project "…" is not found` | Lay out the project folders under the parent as the config says (the tool does not create them) |
 

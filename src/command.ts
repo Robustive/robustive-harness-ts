@@ -71,6 +71,7 @@ import {
   DEFAULT_RULES_OUT,
   isRulesCopyText,
   PROJECT_RULES_PATHS,
+  projectDefinitionsPaths,
   RULES_FILES,
   type RulesLanguage,
   rulesCopy,
@@ -1201,28 +1202,38 @@ function rulesTargetsOf(
 
 /**
  * projects を書いた形の写し先（projects.md の 9.1 節）: 実装の規約はフロントの根ごと（設定に書いた順）、Java の規約は
- * バックエンドの根、ドメインの規約は約束の根の `.claude/rules/`。`paths:` は、その根から見た道（書けば、書いたとおり）
+ * バックエンドの根、ドメインの規約は親（設定のフォルダ）の `.claude/rules/`。`paths:` は、写しのある根から見た道（ドメインの
+ * 規約の既定は、親から見た約束の根の `src/domain` の下。書けば、書いたとおり）。約束の根には、何も置かない
  */
 function projectRulesTargetsOf(roots: ProjectRoots, config: LoadedConfig): RulesTarget[] {
   const text = config.language ?? "ja"
-  const target = (language: RulesLanguage, root: string): RulesTarget => ({
+  const target = (
+    language: RulesLanguage,
+    root: string,
+    paths: readonly string[]
+  ): RulesTarget => ({
     language,
     text: rulesTextLanguage(language, text),
     file: shown(join(root, DEFAULT_RULES_OUT, RULES_FILES[language])),
-    paths: config.rules?.paths?.[language] ?? PROJECT_RULES_PATHS[language],
+    paths: config.rules?.paths?.[language] ?? paths,
     required: config.rules !== undefined
   })
   return [
-    ...roots.frontends.map((f) => target("typescript", f)),
-    target("java", roots.backend),
-    target("definitions", roots.contract)
+    ...roots.frontends.map((f) => target("typescript", f, PROJECT_RULES_PATHS.typescript)),
+    target("java", roots.backend, PROJECT_RULES_PATHS.java),
+    target(
+      "definitions",
+      roots.config,
+      projectDefinitionsPaths(relativeFrom(roots.config, roots.contract))
+    )
   ]
 }
 
 /**
- * projects を書いた形で、親の `.claude/rules/` に残る、前の形の写し（`robustive-*.md`）を、消すように 1 行ずつ知らせる
- * （projects.md の 9.1 節。道具は、消さない。符号は変えない）。名前が合っても、道具の写しの印（生成物のコメント）の無い
- * ファイル（プロダクトが手で書いた規約）は、言わない。projects が無ければ、何もしない
+ * projects を書いた形で、親の `.claude/rules/` に残る、前の形の実装の規約の写し（`robustive-typescript.md`、`robustive-java.md`）を、
+ * 消すように 1 行ずつ知らせる（projects.md の 9.1 節。道具は、消さない。符号は変えない）。ドメインの規約の写しは、親が正しい
+ * 置き場なので、言わない。名前が合っても、道具の写しの印（生成物のコメント）の無いファイル（プロダクトが手で書いた規約）は、
+ * 言わない。projects が無ければ、何もしない
  */
 function warnLegacyRules(configPath: string | null, config: LoadedConfig | null, io: Io): void {
   if (configPath === null || config === null || projectRootsAt(configPath, config) === null) return
@@ -1233,8 +1244,9 @@ function warnLegacyRules(configPath: string | null, config: LoadedConfig | null,
   } catch {
     return
   }
+  const legacy = new Set([RULES_FILES.typescript, RULES_FILES.java])
   const copies = names.filter((n) => {
-    if (!/^robustive-.*\.md$/.test(n)) return false
+    if (!legacy.has(n)) return false
     try {
       return isRulesCopyText(readFileSync(join(dir, n), "utf8"))
     } catch {
@@ -1534,7 +1546,7 @@ function claudeTargetsOf(configPath: string, config: LoadedConfig): ClaudeTarget
   const domainMain = java.domainMain ?? JAVA_DEFAULTS.domainMain
   const rulesOf = (root: string, language: RulesLanguage): string =>
     join(root, DEFAULT_RULES_OUT, RULES_FILES[language])
-  const definitionsRules = rulesOf(roots.contract, "definitions")
+  const definitionsRules = rulesOf(base, "definitions")
   const nameOf = (root: string): string => basename(root)
   const checkOf = (root: string): ReturnType<typeof childCommandOf> =>
     childCommandOf(pm, relativeFrom(root, base), configFile, nameOf(root))

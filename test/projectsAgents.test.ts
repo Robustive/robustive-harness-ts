@@ -7,6 +7,7 @@ import {
   coordinatorSection,
   frontendSection,
   PROJECT_RULES_PATHS,
+  projectDefinitionsPaths,
   RULES_FILES,
   rulesCopy,
   SKILL_DIRS,
@@ -44,10 +45,14 @@ function placeMarkers(d: string, folders: readonly string[]): void {
   for (const f of folders) writeFileSync(join(d, f, "CLAUDE.md"), MARKERS)
 }
 
-/** 写しのあるべき文（projects を書いた形の既定の paths:） */
+/** 写しのあるべき文（projects を書いた形の既定の paths:。ドメインの規約は、親から見た約束の根の src/domain） */
 const expectedRules = (language: RulesLanguage, text: "ja" | "en"): string => {
   const source = packageRules(language, language === "definitions" ? text : "ja")
-  return rulesCopy(source, PROJECT_RULES_PATHS[language], language === "definitions" ? text : "ja")
+  const paths =
+    language === "definitions"
+      ? projectDefinitionsPaths("usecase-contract")
+      : PROJECT_RULES_PATHS[language]
+  return rulesCopy(source, paths, language === "definitions" ? text : "ja")
 }
 
 /** 設定のファイルに、欄を足す（`code:` の行の前） */
@@ -58,28 +63,28 @@ function addToConfig(d: string, field: string): void {
 
 describe("規約の写しを、役目ごとの根に（projects.md の 9.1 節）", () => {
   for (const v of [JA, EN]) {
-    it(`language: ${v.language}、フロントが 1 つ: 実装の規約はフロント、Java の規約はバックエンド、ドメインの規約は約束の根。親には置かない`, () => {
+    it(`language: ${v.language}、フロントが 1 つ: 実装の規約はフロント、Java の規約はバックエンド、ドメインの規約は親。約束の根には置かない`, () => {
       const d = setupSplit(v)
       const r = runAt(d, ["rules", "sync"])
       expect(r.code).toBe(0)
-      expect(r.out.split("\n").filter((l) => l.includes("/.claude/rules/"))).toEqual([
+      expect(r.out.split("\n").filter((l) => l.includes(".claude/rules/"))).toEqual([
         "[gen]: frontend/.claude/rules/robustive-typescript.md",
         "[gen]: backend/.claude/rules/robustive-java.md",
-        "[gen]: usecase-contract/.claude/rules/robustive-definitions.md"
+        "[gen]: .claude/rules/robustive-definitions.md"
       ])
-      expect(existsSync(join(d, ".claude", "rules"))).toBe(false)
+      expect(existsSync(join(d, "usecase-contract", ".claude"))).toBe(false)
       const read = (root: string, language: RulesLanguage) =>
         readFileSync(join(d, root, ".claude", "rules", RULES_FILES[language]), "utf8")
       expect(read("frontend", "typescript")).toBe(expectedRules("typescript", v.language))
       expect(read("backend", "java")).toBe(expectedRules("java", v.language))
-      expect(read("usecase-contract", "definitions")).toBe(expectedRules("definitions", v.language))
-      // paths: は、その根から見た道（既定）
+      expect(read(".", "definitions")).toBe(expectedRules("definitions", v.language))
+      // paths: は、写しのある根から見た道（既定。ドメインの規約は、親から見た約束の根の src/domain）
       expect(read("frontend", "typescript")).toMatch(
         /^---\npaths:\n {2}- "src\/implementation\/\*\*\/\*\.ts"\n {2}- "src\/presentation\/\*\*\/\*\.ts"\n {2}- "src\/\*\*\/\*\.tsx"\n {2}- "src\/\*\*\/\*\.vue"\n---\n/
       )
       expect(read("backend", "java")).toMatch(/^---\npaths:\n {2}- "\*\*\/\*\.java"\n---\n/)
-      expect(read("usecase-contract", "definitions")).toMatch(
-        /^---\npaths:\n {2}- "src\/domain\/\*\*\/\*\.ts"\n---\n/
+      expect(read(".", "definitions")).toMatch(
+        /^---\npaths:\n {2}- "usecase-contract\/src\/domain\/\*\*\/\*\.ts"\n---\n/
       )
       // 写しの中身（頭の注釈、本文）は、projects を書かない形と同じ（paths: のほか）
       const body = (text: string) => text.replace(/^---\n[\s\S]*?\n---\n\n/, "")
@@ -99,11 +104,11 @@ describe("規約の写しを、役目ごとの根に（projects.md の 9.1 節�
     const d = setupMulti()
     const r = runAt(d, ["rules", "sync"])
     expect(r.code).toBe(0)
-    expect(r.out.split("\n").filter((l) => l.includes("/.claude/rules/"))).toEqual([
+    expect(r.out.split("\n").filter((l) => l.includes(".claude/rules/"))).toEqual([
       `[gen]: ${MULTI.member}/.claude/rules/robustive-typescript.md`,
       `[gen]: ${MULTI.staff}/.claude/rules/robustive-typescript.md`,
       "[gen]: backend/.claude/rules/robustive-java.md",
-      "[gen]: usecase-contract/.claude/rules/robustive-definitions.md"
+      "[gen]: .claude/rules/robustive-definitions.md"
     ])
   })
 
@@ -114,6 +119,41 @@ describe("規約の写しを、役目ごとの根に（projects.md の 9.1 節�
     expect(
       readFileSync(join(d, "backend", ".claude", "rules", "robustive-java.md"), "utf8")
     ).toMatch(/^---\npaths:\n {2}- "implementation\/\*\*\/\*\.java"\n---\n/)
+  })
+
+  it("ドメインの規約の paths: は、rules.paths.definitions を書けば、その並びを、親から見た道として、そのまま写す", () => {
+    const d = setupSplit(JA)
+    addToConfig(
+      d,
+      '  rules: { paths: { definitions: ["usecase-contract/src/domain/**/*.ts", "frontend/src/dependencies/**/*.ts"] } },'
+    )
+    expect(runAt(d, ["rules", "sync"]).code).toBe(0)
+    expect(readFileSync(join(d, ".claude", "rules", "robustive-definitions.md"), "utf8")).toMatch(
+      /^---\npaths:\n {2}- "usecase-contract\/src\/domain\/\*\*\/\*\.ts"\n {2}- "frontend\/src\/dependencies\/\*\*\/\*\.ts"\n---\n/
+    )
+    expect(existsSync(join(d, "usecase-contract", ".claude"))).toBe(false)
+  })
+
+  it("ドメインの規約の paths: の既定は、親から見た約束の根の src/domain の下", () => {
+    expect(projectDefinitionsPaths("usecase-contract")).toEqual([
+      "usecase-contract/src/domain/**/*.ts"
+    ])
+    expect(projectDefinitionsPaths("apps/contract/")).toEqual(["apps/contract/src/domain/**/*.ts"])
+    expect(projectDefinitionsPaths(".")).toEqual(["src/domain/**/*.ts"])
+  })
+
+  it("約束の根に残る、前の形のドメインの規約の写しは、見ない・消さない・知らせない", () => {
+    const d = setupSplit(JA)
+    const old = join(d, "usecase-contract", ".claude", "rules")
+    mkdirSync(old, { recursive: true })
+    writeFileSync(join(old, "robustive-definitions.md"), "x\n")
+    const sync = runAt(d, ["rules", "sync"])
+    expect(sync.code).toBe(0)
+    expect(sync.out + sync.err).not.toContain("usecase-contract/.claude")
+    const check = runAt(d, ["rules", "check"])
+    expect(check.code).toBe(0)
+    expect(check.out + check.err).not.toContain("usecase-contract/.claude")
+    expect(readFileSync(join(old, "robustive-definitions.md"), "utf8")).toBe("x\n")
   })
 
   it("rules.out を書いたら、使い方の誤り（2）", () => {
@@ -164,13 +204,17 @@ describe("規約の写しを、役目ごとの根に（projects.md の 9.1 節�
     )
   })
 
-  it("親に残る、前の形の写しは、rules sync と rules check が、消すように 1 行で知らせる（消さない。符号は変えない。手で書いた規約は言わない）", () => {
+  it("親に残る、前の形の実装の規約の写しは、rules sync と rules check が、消すように 1 行で知らせる（消さない。符号は変えない。手で書いた規約と、ドメインの規約は言わない）", () => {
     const d = setupSplit(JA)
     const legacy = join(d, ".claude", "rules")
     mkdirSync(legacy, { recursive: true })
     writeFileSync(
       join(legacy, "robustive-typescript.md"),
       rulesCopy(packageRules("typescript", "ja"), undefined, "ja")
+    )
+    writeFileSync(
+      join(legacy, "robustive-java.md"),
+      rulesCopy(packageRules("java", "ja"), undefined, "ja")
     )
     writeFileSync(
       join(legacy, "robustive-definitions.md"),
@@ -181,10 +225,10 @@ describe("規約の写しを、役目ごとの根に（projects.md の 9.1 節�
       `[WARN]: .claude/rules/${name}: a rules copy from before projects remains; remove it (with projects, the rules copies are under the root of each project)\n`
     const sync = runAt(d, ["rules", "sync"])
     expect(sync.code).toBe(0)
-    expect(sync.err).toBe(warn("robustive-definitions.md") + warn("robustive-typescript.md"))
+    expect(sync.err).toBe(warn("robustive-java.md") + warn("robustive-typescript.md"))
     const check = runAt(d, ["rules", "check"])
     expect(check.code).toBe(0)
-    expect(check.err).toBe(warn("robustive-definitions.md") + warn("robustive-typescript.md"))
+    expect(check.err).toBe(warn("robustive-java.md") + warn("robustive-typescript.md"))
     expect(existsSync(join(legacy, "robustive-typescript.md"))).toBe(true)
     expect(existsSync(join(legacy, "robustive-ts.md"))).toBe(true)
   })
@@ -344,6 +388,8 @@ describe("CLAUDE.md の節を、役目ごとの根に（projects.md の 9.2 節�
       `| \`${MULTI.member}\` | \`npx --prefix .. robustive check --config ../robustive.config.ts --project ${MULTI.member}\` |`,
       "| `backend` | `npx --prefix .. robustive check --config ../robustive.config.ts --project backend` |",
       "- 中立の形（`usecase-contract/scenes.json`）と、Java の生成物のフォルダ（`backend/domain/src/generated/java/`、`backend/implementation/src/generated/java/`）",
+      `- 規約の写し（\`.claude/rules/robustive-definitions.md\`、\`${MULTI.member}/.claude/rules/robustive-typescript.md\`、\`${MULTI.staff}/.claude/rules/robustive-typescript.md\`、\`backend/.claude/rules/robustive-java.md\`）`,
+      `- 書き方の決まりは、規約の写しにある。合うファイルを触るときに読まれる: ドメイン（定義）の規約は、このフォルダの \`.claude/rules/robustive-definitions.md\`。実装の規約は、それぞれのフォルダの写し（フロントは \`${MULTI.member}/.claude/rules/robustive-typescript.md\`、\`${MULTI.staff}/.claude/rules/robustive-typescript.md\`、Java は \`backend/.claude/rules/robustive-java.md\`）。`,
       `- スキル（\`.claude/skills/robustive/\`、\`${MULTI.member}/.claude/skills/robustive-frontend/\`、\`${MULTI.staff}/.claude/skills/robustive-frontend/\`、\`backend/.claude/skills/robustive-backend/\`）`,
       "シーンの名前と、コードの注釈は、日本語で書く。"
     ]) {
@@ -364,7 +410,8 @@ describe("CLAUDE.md の節を、役目ごとの根に（projects.md の 9.2 節�
       "| behavior | `src/implementation/shared/behaviors` |",
       "| アクター | `../usecase-contract/src/domain/actors/index.ts` |",
       "| 入口の型の土台 | `src/implementation/shared/endpoints.ts` |",
-      `| 図 | \`../usecase-contract/diagrams/${MULTI.member}\` |`
+      `| 図 | \`../usecase-contract/diagrams/${MULTI.member}\` |`,
+      "- 書き方の決まりは、規約の写し（`.claude/rules/robustive-typescript.md`）にある。合うファイルを触るときに読まれる。定義の書き方は、親の規約（`../.claude/rules/robustive-definitions.md`）にある。"
     ]) {
       expect(front, line).toContain(line)
     }
@@ -373,7 +420,8 @@ describe("CLAUDE.md の節を、役目ごとの根に（projects.md の 9.2 節�
       "| 書く所を知るとき、書き終えたとき | `npx --prefix .. robustive check --config ../robustive.config.ts --project backend` |",
       "- 手で書く層の振る舞い（`implementation/src/main/java`）と、その試験（`implementation/src/test/java`）。証拠の型の実装（`domain/src/main/java`）。",
       "- `domain/src/generated/java/`、`implementation/src/generated/java/`、`../usecase-contract/scenes.json`、`.claude/rules/robustive-java.md`、`.claude/skills/robustive-backend/`、この節（印の間）。",
-      "| 図 | `../usecase-contract/diagrams` |"
+      "| 図 | `../usecase-contract/diagrams` |",
+      "- 書き方の決まりは、規約の写し（`.claude/rules/robustive-java.md`）にある。合うファイルを触るときに読まれる。定義の書き方は、親の規約（`../.claude/rules/robustive-definitions.md`）にある。"
     ]) {
       expect(back, line).toContain(line)
     }
@@ -465,7 +513,7 @@ describe("CLAUDE.md の節を、役目ごとの根に（projects.md の 9.2 節�
       ],
       generated: ["*.generated.ts"],
       rules: ".claude/rules/robustive-typescript.md",
-      definitionsRules: "../contract/.claude/rules/robustive-definitions.md",
+      definitionsRules: "../.claude/rules/robustive-definitions.md",
       skill: ".claude/skills/robustive-frontend"
     }
     const parent = {

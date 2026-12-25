@@ -1,6 +1,6 @@
 # Add a new use case
 
-The coordinator's procedure. Write things as the rules copy (`robustive-definitions.md` in the contract folder) says. This file covers only the order and what to confirm. How to fill in the frontend and the backend is in the skill of each folder (`robustive-frontend`, `robustive-backend`).
+The coordinator's procedure. Write things as the rules copy (`.claude/rules/robustive-definitions.md` in this folder, the parent) says. This file covers only the order and what to confirm. How to fill in the frontend and the backend is in the skill of each folder (`robustive-frontend`, `robustive-backend`).
 
 ## Steps
 

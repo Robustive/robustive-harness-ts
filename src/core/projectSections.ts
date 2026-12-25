@@ -110,7 +110,7 @@ export interface SideSectionInput {
   readonly generated: readonly string[]
   /** この根の規約の写し */
   readonly rules: string
-  /** 定義の規約の写し（約束の根の。読むだけ） */
+  /** 定義の規約の写し（親の。読むだけ） */
   readonly definitionsRules: string
   /** この根のスキルのフォルダ */
   readonly skill: string
@@ -236,7 +236,7 @@ const WORDS: Readonly<Record<InitLanguage, Words>> = {
     skillGuide: (dir) =>
       `作業の手順（何を、どの順で行い、何を確かめるか）は、スキル（${dir}）にある。作業を始めるときに呼ぶ。`,
     coordinatorRules: (definitions, typescript, java) =>
-      `書き方の決まりは、それぞれのフォルダの規約の写しにある。合うファイルを触るときに読まれる: ドメイン（定義）の規約は ${definitions}、フロントの実装の規約は ${typescript}、Java の規約は ${java}。`,
+      `書き方の決まりは、規約の写しにある。合うファイルを触るときに読まれる: ドメイン（定義）の規約は、このフォルダの ${definitions}。実装の規約は、それぞれのフォルダの写し（フロントは ${typescript}、Java は ${java}）。`,
     sideHeading: (side, name) =>
       `## robustive 駆動開発（${side === "frontend" ? "フロント" : "バックエンド"} ${code(name)}）`,
     sideIntro: (side, up) =>
@@ -277,7 +277,7 @@ const WORDS: Readonly<Record<InitLanguage, Words>> = {
       diagrams: "図"
     },
     sideRules: (own, definitions) =>
-      `書き方の決まりは、規約の写し（${own}）にある。合うファイルを触るときに読まれる。定義の書き方は、約束の側の規約（${definitions}）にある。`,
+      `書き方の決まりは、規約の写し（${own}）にある。合うファイルを触るときに読まれる。定義の書き方は、親の規約（${definitions}）にある。`,
     screenSide: (rules) =>
       `画面の側の \`.ts\`（\`src/main.ts\`、ルーターなど。どの規約の \`paths\` にも当たらない）で、ユースケースを始める・画面を移るコードを書くときは、実装の規約の写し（${rules}）を読む。`
   },
@@ -336,7 +336,7 @@ const WORDS: Readonly<Record<InitLanguage, Words>> = {
     skillGuide: (dir) =>
       `The procedures for the work (what to do, in which order, and what to confirm) are in the skill (${dir}). Invoke it when you start working.`,
     coordinatorRules: (definitions, typescript, java) =>
-      `The writing rules are in the rules copies of each folder, read when you touch a matching file: the domain (definitions) rules are ${definitions}, the frontend implementation rules are ${typescript}, and the Java rules are ${java}.`,
+      `The writing rules are in the rules copies, read when you touch a matching file: the domain (definitions) rules are in this folder, ${definitions}. The implementation rules are in the copies of each folder (the frontend: ${typescript}; Java: ${java}).`,
     sideHeading: (side, name) =>
       `## Robustive-driven development (${side === "frontend" ? "frontend" : "backend"} ${code(name)})`,
     sideIntro: (side, up) =>
@@ -378,7 +378,7 @@ const WORDS: Readonly<Record<InitLanguage, Words>> = {
       diagrams: "Diagrams"
     },
     sideRules: (own, definitions) =>
-      `The writing rules are in the rules copy (${own}), read when you touch a matching file. How to write the definitions is in the contract side's rules (${definitions}).`,
+      `The writing rules are in the rules copy (${own}), read when you touch a matching file. How to write the definitions is in the parent's rules (${definitions}).`,
     screenSide: (rules) =>
       `When you write code that starts a use case or moves between screens in a screen-side \`.ts\` file (\`src/main.ts\`, the router and the like; no rules \`paths\` match it), read the implementation rules copy (${rules}).`
   }

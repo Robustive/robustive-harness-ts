@@ -1,6 +1,6 @@
 # 新しいユースケースを足す
 
-コーディネーターの手順。書き方は、規約の写し（約束のフォルダの `robustive-definitions.md`）に従う。この文は、順番と、確かめることだけ。フロントとバックエンドの埋め方は、それぞれのフォルダのスキル（`robustive-frontend`、`robustive-backend`）にある。
+コーディネーターの手順。書き方は、規約の写し（このフォルダ（親）の `.claude/rules/robustive-definitions.md`）に従う。この文は、順番と、確かめることだけ。フロントとバックエンドの埋め方は、それぞれのフォルダのスキル（`robustive-frontend`、`robustive-backend`）にある。
 
 ## 手順
 

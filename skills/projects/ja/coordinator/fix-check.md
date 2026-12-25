@@ -31,7 +31,7 @@
 | --- | --- |
 | `no rules copy`、`the rules copy differs from the current rules text`、`no skill copy`、`the skill copy differs from the current skill text` | `robustive rules sync` |
 | `the robustive section differs from what rules sync would write` | `robustive rules sync`（どのフォルダの `CLAUDE.md` でも、印の間を、手で直さない） |
-| `a rules copy from before projects remains` | 親の `.claude/rules/` に残った、前の形の写しを消す（道具は、消さない） |
+| `a rules copy from before projects remains` | 親の `.claude/rules/` に残った、前の形の実装の規約の写し（`robustive-typescript.md`、`robustive-java.md`）を消す（道具は、消さない。`robustive-definitions.md` は、親が正しい置き場なので、消さない） |
 | `the registry table is out of date`、`the neutral contract differs from the current definitions`、`the Java layer owned by the tool differs from the current definitions`、`missing skeletons` | `robustive scaffold` |
 | `the project "…" is not found` | プロジェクトのフォルダを、設定のとおりに、親の下に並べる（道具は、フォルダを作らない） |
 

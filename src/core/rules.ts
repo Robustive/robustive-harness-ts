@@ -47,19 +47,27 @@ export const rulesTextLanguage = (language: RulesLanguage, text: TextLanguage): 
   language === "definitions" ? text : "ja"
 
 /**
- * projects を書いた形の、写しの `paths:` の既定（projects.md の 9.1 節。どれも、写しのある根から見た道）。実装の規約は、`init` の
- * 書くものと同じ。Java の規約は、`init --backend java` の書く glob から、根までの頭（`java/`）を除いたもの。ドメインの規約は
- * `src/domain` の下
+ * projects を書いた形の、実装の規約の写しの `paths:` の既定（projects.md の 9.1 節。写しのある根から見た道）。実装の規約は、
+ * `init` の書くものと同じ。Java の規約は、`init --backend java` の書く glob から、根までの頭（`java/`）を除いたもの。ドメインの
+ * 規約は、projectDefinitionsPaths
  */
-export const PROJECT_RULES_PATHS: Readonly<Record<RulesLanguage, readonly string[]>> = {
+export const PROJECT_RULES_PATHS: Readonly<Record<"typescript" | "java", readonly string[]>> = {
   typescript: [
     "src/implementation/**/*.ts",
     "src/presentation/**/*.ts",
     "src/**/*.tsx",
     "src/**/*.vue"
   ],
-  java: ["**/*.java"],
-  definitions: ["src/domain/**/*.ts"]
+  java: ["**/*.java"]
+}
+
+/**
+ * projects を書いた形の、ドメインの規約の写し（親に置く）の `paths:` の既定（projects.md の 9.1 節）。親から見た、約束の根の
+ * `src/domain` の下。contract は、親から見た約束の根の道（`/` 区切り。親そのものなら `.` か空）
+ */
+export function projectDefinitionsPaths(contract: string): readonly string[] {
+  const folder = contract.replace(/\/+$/, "")
+  return [folder === "" || folder === "." ? "src/domain/**/*.ts" : `${folder}/src/domain/**/*.ts`]
 }
 
 /** 写し先の既定のフォルダ（設定のファイルのあるフォルダ、か、流したフォルダから見た道） */

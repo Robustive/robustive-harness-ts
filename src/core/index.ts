@@ -134,6 +134,7 @@ export {
   DEFAULT_RULES_OUT,
   isRulesCopyText,
   PROJECT_RULES_PATHS,
+  projectDefinitionsPaths,
   RULES_FILE,
   RULES_FILE_DEFINITIONS,
   RULES_FILE_JAVA,

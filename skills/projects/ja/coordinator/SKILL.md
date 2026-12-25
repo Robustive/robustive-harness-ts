@@ -44,5 +44,5 @@ description: プロジェクトを分けた形（約束、フロント、バッ�
 
 書き方は、このスキルでなく、規約の写しにある（合うファイルを触ると、読まれる）。手順の途中で書き方に迷ったら、その写しを読む。
 
-- 定義（ドメイン `src/domain`。Scenes、`@next`、`static authorizations`、アクター、入口の型、証拠の型、`@entity`、画面の一覧 `Boundaries`）: 約束のフォルダの `.claude/rules/robustive-definitions.md`
+- 定義（ドメイン `src/domain`。Scenes、`@next`、`static authorizations`、アクター、入口の型、証拠の型、`@entity`、画面の一覧 `Boundaries`）: このフォルダ（親）の `.claude/rules/robustive-definitions.md`
 - フロントの実装: フロントのフォルダの `.claude/rules/robustive-typescript.md`。Java: バックエンドのフォルダの `.claude/rules/robustive-java.md`
