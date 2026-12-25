@@ -26,11 +26,22 @@ export interface InitBasePaths {
   readonly scenarioSupport: string
 }
 
+/**
+ * プロジェクトを分けた形（`init --projects`。projects.md の 13 節）の、根の道（設定のファイルのあるフォルダから見た、`/` 区切り）。
+ * 設定で変わらない土台の置き場（BASE_FILES）の頭に足す。ドメインの側（アクター）は約束の根、ほかはフロントの根
+ */
+export interface InitBaseRoots {
+  readonly contract: string
+  readonly frontend: string
+}
+
 /** 土台の文を作る材料 */
 export interface InitBaseOptions {
   readonly language: InitLanguage
   readonly backend: InitBackend
   readonly paths: InitBasePaths
+  /** プロジェクトを分けた形の根。省けば、1 つのフォルダの形（今までどおり） */
+  readonly roots?: InitBaseRoots
 }
 
 /** 言語で、文を選ぶ */
@@ -53,11 +64,29 @@ export const BASE_FILES = {
   dependencies: `${root("@backend")}/dependencies.ts`
 } as const
 
+/**
+ * 設定で変わらない土台の置き場（BASE_FILES）。プロジェクトを分けた形なら、アクターは約束の根、ほかはフロントの根の頭を足す
+ */
+export function baseFilesOf(o: InitBaseOptions): {
+  readonly [K in keyof typeof BASE_FILES]: string
+} {
+  const roots = o.roots
+  if (roots === undefined) return BASE_FILES
+  const under = (root: string, p: string): string => (root === "." ? p : `${root}/${p}`)
+  const entries = Object.entries(BASE_FILES).map(([k, p]) => [
+    k,
+    under(k === "actors" ? roots.contract : roots.frontend, p)
+  ])
+  return Object.fromEntries(entries) as { readonly [K in keyof typeof BASE_FILES]: string }
+}
+
 /** 置き場から、ユースケースの一覧などの道を作る */
 export const usecasesFiles = (paths: InitBasePaths) => ({
   index: `${paths.usecases}/index.ts`,
   directive: `${paths.usecases}/directive.ts`,
-  requirements: `${paths.usecases}/requirements.generated.ts`
+  requirements: `${paths.usecases}/requirements.generated.ts`,
+  /** 約束の根の、入口の表の形を確かめる型（projects.md の 7 節。プロジェクトを分けた形だけ） */
+  endpoints: `${paths.usecases}/endpoints.ts`
 })
 
 /** choreography のフォルダの、表のファイル（親のフォルダの `choreographies.generated.ts`） */

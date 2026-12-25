@@ -31,6 +31,8 @@ npm install             # init が package.json に足した依存を入れま�
 
 `init` は、`package.json` に依存を書き、土台と設定と、エージェント向けの文を置きます（細かい所は [init](#init-robustive-駆動開発を始める)）。
 
+フロント、バックエンド（Java）、約束（contract）を、別々のフォルダに分けて始めるときは、親のフォルダで `npx robustive init --projects --base-package <Java のパッケージ>` を流します（[分けた形を始める](#init---projects-で分けた形を始める)）。
+
 | 置くもの | 持ち主 |
 | --- | --- |
 | `package.json` の依存（`@robustive/robustive-ts`、無ければ `typescript` と `vitest`）と `scripts.test` | プロダクト（無いときだけ足す） |
@@ -462,7 +464,7 @@ export default defineConfig({
   >
   ```
 
-- 入口の表の形を確かめる型 `Endpoints` は、contract の土台 `<usecases>/endpoints.ts` に置きます（プロダクトのファイル。道具は、まだ作りません。中身は、`init` の土台 `shared/endpoints.ts` の `Endpoints` の型と同じ）。フロントの `shared/endpoints.ts` は、それを読み込んで、`WithEndpoints` などに使います。contract のファイルは、フロントのファイルを読み込みません。
+- 入口の表の形を確かめる型 `Endpoints` は、contract の土台 `<usecases>/endpoints.ts` に置きます（プロダクトのファイル。`init --projects` が、無ければ作ります。[下](#init---projects-で分けた形を始める)。今あるプロダクトを分けるときは、フロントの `shared/endpoints.ts` から、この型だけを移します）。フロントの `shared/endpoints.ts` は、それを読み込んで、`WithEndpoints` などに使います。contract のファイルは、フロントのファイルを読み込みません。
 - `scaffold` の作る behavior の雛形は、Java で動くシーン（Java の骨組みにガワの出るシーン）と入口のガワを、「まだ書いていない」の印でなく、注釈 1 行と `throw new Error("RunsInBackend: <ドメイン>.<ユースケース>.<コース>.<シーン>")`（入口は `….endpoints.<コース>.<シーン>`）で出します。`check` は、この印を数えないので、フロントの `check --project` の `[pending]` は、フロントの書く所だけになります（`Behavior` の型が全部のシーンの鍵を求めるので、鍵は残ります）。もうある behavior は、書き換えません。
 
   ```ts
@@ -514,6 +516,29 @@ projects: {
   - 子のフォルダから、1 つの命令で流せます（道具は、親に入れます）: npm は `npx --prefix .. robustive check --config ../robustive.config.ts --project <名前>`（道は、流したフォルダから）。yarn は `yarn --cwd .. robustive check --project <名前>`、pnpm は `pnpm --dir .. robustive check --project <名前>`（親へ移って流れるので、道は、親から）。子の `CLAUDE.md` の節に、この形が出ます。
 - **エージェントが 1 人でも 3 人でも、同じ置き方です。** 親で開いた 1 人のエージェントは、親のスキルの手順で進め、フロントとバックエンドの所は、ほかのエージェントに渡すか、自分でそれぞれの根へ移って続けます（そこの節、規約、スキルに従います）。定義と入口の型を書き、書き換える命令（`scaffold`、`visualize`、`update`、`rules sync`）を流すのは、親（コーディネーター）だけです。
 - `environments` を書けば、頭の `source` の既定（`<f>/src`）を足しません。定義の隣の `<名前>.endpoints.ts` が、どのユースケースにも当たらなければ、中立の形の読みの誤りとして止まります。
+
+##### `init --projects` で、分けた形を始める
+
+`package.json` だけがある親のフォルダで、`init --projects` を流すと、分けた形が 1 度でそろいます。
+
+```bash
+npm init -y
+npx robustive init --projects --base-package com.example.app   # フロントが 2 つなら --frontend user-frontend,admin-frontend
+npm install             # 依存は、親にだけ、1 度入れます
+```
+
+```
+robustive init --projects [--frontend <名前>[,<名前>…]] [--backend-dir <名前>] [--contract <名前>] [--lang ja|en] --base-package <Java のパッケージ>
+```
+
+- フォルダの名前の既定は、`frontend`、`backend`、`usecase-contract`。どれも、親の直下のフォルダ 1 つです（`/`、`..`、空、同じ名前の重なりは、引数の誤り 2。フロントが 2 つ以上なら、フロントの名前は、小文字の英字で始まり、小文字の英字、数字、`-` だけ）。端末では、言語のあとに、分けるかを訊き、そのあと、引数に無い名前と Java のパッケージを訊きます。バックエンドは Java に決まります（`--backend typescript` とは書けません）。`--example` は、`--projects` と一緒には、まだ書けません。
+- **親**: `package.json` の依存（`scripts.test` は足しません）、`projects` つきで道を書かない `robustive.config.ts`（上の既定に任せます）、ドメインの規約の写し、コーディネーターの `CLAUDE.md` の節、スキル `robustive/`。**contract**: `src/domain/actors/index.ts` と、`src/domain/usecases/` の `index.ts`、`directive.ts`、`requirements.generated.ts`、`endpoints.ts`（`Endpoints` の型）。**フロントごと**: `tsconfig.json`（`include` に、自分の `src` と、contract の `src`）、`init` の `src/implementation` の土台（`shared/endpoints.ts` は、`Endpoints` を contract から読み込み、`WithEndpoints` などを持ちます）、実装の規約の写し、節、スキル `robustive-frontend/`。**バックエンド**: フォルダ、Java の規約の写し、節、スキル `robustive-backend/`（Gradle の設定と Java のコードは作りません。Java は `scaffold` が作ります）。
+- contract のファイルは、フロントのファイルを読み込みません。フロントのファイルは、contract を、フォルダの名前の入った本当の相対の道で読み込みます。
+- **依存は、親にだけ入れます。** contract もフロントも、上へ辿って、親の `node_modules` の `@robustive/robustive-ts` を読みます。子のフォルダにもう 1 つ入れると、型が合わなくなります。`init` は、子のフォルダに `package.json` を作りません。
+- `init` は `git init` をしません。別々のリポジトリにするなら、それぞれのフォルダで、人が流します。
+- フロントが 2 つ以上なら、設定は、どのフロントにも土台のアクターの種別（`nobody`、`authenticatedUser`）の全部を並べます。フロントごとの種別に直してください（終わりの `[INFO]` が言います）。直すまでは、定義を置いたあと、並べた種別が、どの定義の `static authorizations` にも無ければ、`check` と `scaffold` が 1 になります。
+- `projects` のある設定のファイルがもうあれば、名前、言語、パッケージは、そこから読みます（`--projects` は無くてもよい）。`projects` の無い設定に `--projects` を付けると、引数の誤り（2）です。今あるプロダクトを分けるのは、手で行います。
+- `init` の直後の `check` は、中立の形と Java の生成物がまだ無いので、1 になります（1 つのフォルダの `init --backend java` と同じ）。`scaffold` のあとは 0 です。`init` を 2 度流すと、全部 `[exists]`、`rules check` は 0 です。
 
 ### rules sync、rules check: 規約の文をプロダクトに写す
 

@@ -33,6 +33,8 @@ npm install             # Installs the dependencies init added to package.json
 
 `init` writes the dependencies into `package.json`, and places the base, the config, and the texts for agents (details in [init](#init-start-robustive-driven-development)).
 
+To start with the frontend, the backend (Java), and the contract in separate folders, run `npx robustive init --projects --base-package <Java package>` in the parent folder instead ([Start split projects](#start-split-projects-with-init---projects)).
+
 | What it places | Owner |
 | --- | --- |
 | Dependencies in `package.json` (`@robustive/robustive-ts`, and `typescript` and `vitest` when missing) and `scripts.test` | The product (added only when missing) |
@@ -467,7 +469,7 @@ export default defineConfig({
   >
   ```
 
-- The `Endpoints` type, which checks the shape of an endpoint table, goes in the contract's base file `<usecases>/endpoints.ts` (a file of your product; the tool doesn't create it yet. Its contents are the same as the `Endpoints` type in the `init` base `shared/endpoints.ts`). The frontend's `shared/endpoints.ts` imports it and uses it for `WithEndpoints` and the rest. Contract files don't import frontend files.
+- The `Endpoints` type, which checks the shape of an endpoint table, goes in the contract's base file `<usecases>/endpoints.ts` (a file of your product; `init --projects` creates it when missing, [below](#start-split-projects-with-init---projects). When you split an existing product, move only this type there from the frontend's `shared/endpoints.ts`). The frontend's `shared/endpoints.ts` imports it and uses it for `WithEndpoints` and the rest. Contract files don't import frontend files.
 - The behavior skeleton that `scaffold` writes puts no "not written yet" mark in the shells of the scenes that run in Java (the scenes that get a shell in the Java skeleton) and of the entry points. Instead, each has one comment line and `throw new Error("RunsInBackend: <domain>.<usecase>.<course>.<scene>")` (`….endpoints.<course>.<scene>` for an entry point). `check` doesn't count this mark, so the `[pending]` lines of `check --project` for a frontend list only what the frontend writes (the keys stay, because the `Behavior` type needs the keys of every scene). Existing behaviors are not rewritten.
 
   ```ts
@@ -519,6 +521,29 @@ With `projects`, `rules sync` does not gather what agents read in the parent; it
   - It can be run from a child folder with one command (the tool is installed in the parent): with npm, `npx --prefix .. robustive check --config ../robustive.config.ts --project <name>` (paths relative to the folder you run in); with yarn, `yarn --cwd .. robustive check --project <name>`; with pnpm, `pnpm --dir .. robustive check --project <name>` (these move to the parent to run, so paths are relative to the parent). The child's `CLAUDE.md` section shows this form.
 - **The layout is the same with one agent or three.** A single agent opened in the parent follows the parent's skill, and hands the frontend and backend parts to other agents or moves into each root itself and continues (following the section, rules, and skill there). Only the parent (the coordinator) writes the definitions and the endpoint types, and runs the commands that write files (`scaffold`, `visualize`, `update`, `rules sync`).
 - With `environments`, the default of the top-level `source` (`<f>/src`) is not added. A `<name>.endpoints.ts` beside the definitions that matches no use case stops the reading of the neutral contract as an error.
+
+##### Start split projects with `init --projects`
+
+In a parent folder that has only `package.json`, `init --projects` sets up the split layout in one go.
+
+```bash
+npm init -y
+npx robustive init --projects --base-package com.example.app   # --frontend user-frontend,admin-frontend for two frontends
+npm install             # Install the dependencies once, in the parent only
+```
+
+```
+robustive init --projects [--frontend <name>[,<name>…]] [--backend-dir <name>] [--contract <name>] [--lang ja|en] --base-package <Java package>
+```
+
+- Folder names default to `frontend`, `backend`, and `usecase-contract`. Each is one folder directly under the parent (`/`, `..`, an empty name, and the same name twice are argument errors 2; with two or more frontends, each frontend name starts with a lowercase letter and has only lowercase letters, digits, and `-`). In a terminal, `init` asks whether to split (after the language), then the names and the Java package that the arguments don't give. The backend is Java (`--backend typescript` cannot go with it), and `--example` cannot go with `--projects` yet.
+- **Parent**: the dependencies in `package.json` (no `scripts.test`), `robustive.config.ts` with `projects` and no paths (the defaults above apply), the domain rules copy, the coordinator's `CLAUDE.md` section, and the skill `robustive/`. **Contract**: `src/domain/actors/index.ts`, and `index.ts`, `directive.ts`, `requirements.generated.ts`, and `endpoints.ts` (the `Endpoints` type) in `src/domain/usecases/`. **Each frontend**: `tsconfig.json` (its `include` has its own `src` and the contract's `src`), the `src/implementation` base of `init` (its `shared/endpoints.ts` imports `Endpoints` from the contract and keeps `WithEndpoints` and the rest), the implementation rules copy, the section, and the skill `robustive-frontend/`. **Backend**: the folder, the Java rules copy, the section, and the skill `robustive-backend/` (no Gradle setup and no Java code; `scaffold` creates the Java code).
+- Contract files never import frontend files; frontend files import the contract by real relative paths (with the folder names).
+- **Install the dependencies only in the parent.** The contract and the frontends find `@robustive/robustive-ts` in the parent's `node_modules` by walking up. A second copy in a child folder makes the types disagree. `init` creates no `package.json` in a child folder.
+- `init` runs no `git init`; run it in each project folder yourself if you want separate repositories.
+- With two or more frontends, the config lists every base actor kind (`nobody`, `authenticatedUser`) for each frontend; change them to the kinds each frontend serves (a final `[INFO]` says so). Until then, once a definition exists, a listed kind that no `static authorizations` has makes `check` and `scaffold` exit with 1.
+- If a config file with `projects` already exists, `init` reads the names, the language, and the package from it (`--projects` may be left out). `--projects` with a config file that has no `projects` is an argument error (2): splitting an existing product is done by hand.
+- Right after `init`, `check` exits with 1 because the neutral contract and the Java generated files don't exist yet (the same as `init --backend java` in one folder); after `scaffold`, it is 0. Running `init` again reports everything as `[exists]`, and `rules check` is 0.
 
 ### rules sync, rules check: copy the coding rules into your product
 

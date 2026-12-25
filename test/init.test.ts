@@ -542,7 +542,7 @@ describe("init: 見本のユースケース（init.md の 7 節）", () => {
   it("端末で y と答えれば、見本を置く。Java なら、定義、behavior、フロントの choreography だけ", () => {
     const d = freshDir()
     write(join(d, "package.json"), NPM_PACKAGE)
-    const a = asker(["", "java", "com.example.app", "y"])
+    const a = asker(["", "", "java", "com.example.app", "y"])
     const r = runIn(d, ["init"], { ask: a.ask })
     expect(r.code).toBe(0)
     for (const p of EXAMPLE_TS) {
@@ -866,14 +866,15 @@ describe("init: 使い方の誤り（init.md の 1 節）", () => {
 })
 
 describe("init: 訊く所（init.md の 2 節）", () => {
-  it("端末なら、言語、バックエンド、見本を訊く（言語が初め）。空の答えは既定（日本語、TypeScript、置かない）", () => {
+  it("端末なら、言語、分けるか、バックエンド、見本を訊く（言語が初め）。空の答えは既定（日本語、TypeScript、置かない）", () => {
     const d = freshDir()
     write(join(d, "package.json"), NPM_PACKAGE)
-    const a = asker(["", "", ""])
+    const a = asker(["", "", "", ""])
     const r = runIn(d, ["init"], { ask: a.ask })
     expect(r.code).toBe(0)
     expect(a.asked).toEqual([
       INIT_QUESTIONS.language,
+      INIT_QUESTIONS.projects,
       INIT_QUESTIONS.backend,
       INIT_QUESTIONS.example
     ])
@@ -881,7 +882,11 @@ describe("init: 訊く所（init.md の 2 節）", () => {
       language: "Language? [ja/en] (ja) ",
       backend: "Backend language? [typescript/java] (typescript) ",
       basePackage: "Java base package? (e.g. com.example.app) ",
-      example: "Add an example use case? [y/N] "
+      example: "Add an example use case? [y/N] ",
+      projects: "Split into projects (frontend, backend, contract in their own folders)? [y/N] ",
+      frontend: "Frontend folder(s), comma-separated? (frontend) ",
+      backendDir: "Backend folder? (backend) ",
+      contract: "Contract folder? (usecase-contract) "
     })
     expect(readFileSync(join(d, "robustive.config.ts"), "utf8")).not.toContain("java")
     expect(readFileSync(join(d, "robustive.config.ts"), "utf8")).not.toContain("language")
@@ -890,7 +895,7 @@ describe("init: 訊く所（init.md の 2 節）", () => {
   it("言語に EN と答えれば、英語（大文字と小文字を区別しない）", () => {
     const d = freshDir()
     write(join(d, "package.json"), NPM_PACKAGE)
-    const a = asker(["EN", "", ""])
+    const a = asker(["EN", "", "", ""])
     expect(runIn(d, ["init"], { ask: a.ask }).code).toBe(0)
     expect(readFileSync(join(d, "robustive.config.ts"), "utf8")).toContain('language: "en"')
   })
@@ -898,12 +903,13 @@ describe("init: 訊く所（init.md の 2 節）", () => {
   it("java と答えれば、パッケージの根を訊く", () => {
     const d = freshDir()
     write(join(d, "package.json"), NPM_PACKAGE)
-    const a = asker(["ja", "Java", "com.example.shop", "y"])
+    const a = asker(["ja", "n", "Java", "com.example.shop", "y"])
     const r = runIn(d, ["init"], { ask: a.ask })
     expect(r.stderr).toBe("")
     expect(r.code).toBe(0)
     expect(a.asked).toEqual([
       INIT_QUESTIONS.language,
+      INIT_QUESTIONS.projects,
       INIT_QUESTIONS.backend,
       INIT_QUESTIONS.basePackage,
       INIT_QUESTIONS.example
@@ -916,12 +922,13 @@ describe("init: 訊く所（init.md の 2 節）", () => {
   it("読めない答えは、もう 1 度だけ訊く。2 度めも読めなければ、既定", () => {
     const d = freshDir()
     write(join(d, "package.json"), NPM_PACKAGE)
-    const a = asker(["fr", "de", "kotlin", "go", "maybe", "perhaps"])
+    const a = asker(["fr", "de", "", "kotlin", "go", "maybe", "perhaps"])
     const r = runIn(d, ["init"], { ask: a.ask })
     expect(r.code).toBe(0)
     expect(a.asked).toEqual([
       INIT_QUESTIONS.language,
       INIT_QUESTIONS.language,
+      INIT_QUESTIONS.projects,
       INIT_QUESTIONS.backend,
       INIT_QUESTIONS.backend,
       INIT_QUESTIONS.example,
@@ -933,20 +940,21 @@ describe("init: 訊く所（init.md の 2 節）", () => {
   it("読めない答えのあと、2 度めに読めれば、それを使う", () => {
     const d = freshDir()
     write(join(d, "package.json"), NPM_PACKAGE)
-    const a = asker(["", "kotlin", "java", "com.example", "n"])
+    const a = asker(["", "", "kotlin", "java", "com.example", "n"])
     expect(runIn(d, ["init"], { ask: a.ask }).code).toBe(0)
-    expect(a.asked).toHaveLength(5)
+    expect(a.asked).toHaveLength(6)
     expect(readFileSync(join(d, "robustive.config.ts"), "utf8")).toContain("java")
   })
 
   it("パッケージの根が 2 度とも読めなければ、使い方の誤り（2）。何も書かない", () => {
     const d = freshDir()
     write(join(d, "package.json"), NPM_PACKAGE)
-    const a = asker(["", "java", "", "com.class"])
+    const a = asker(["", "", "java", "", "com.class"])
     const r = runIn(d, ["init"], { ask: a.ask })
     expect(r.code).toBe(2)
     expect(a.asked).toEqual([
       INIT_QUESTIONS.language,
+      INIT_QUESTIONS.projects,
       INIT_QUESTIONS.backend,
       INIT_QUESTIONS.basePackage,
       INIT_QUESTIONS.basePackage

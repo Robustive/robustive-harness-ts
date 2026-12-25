@@ -16,9 +16,16 @@ import {
 import { domainFiles } from "./domain.js"
 import { EXAMPLE_DOMAIN, EXAMPLE_SCENARIO_CLASS, EXAMPLE_USECASE } from "./example.js"
 import { frontendFiles } from "./frontend.js"
-import { sharedFiles } from "./shared.js"
+import { contractEndpointsText, sharedFiles } from "./shared.js"
 
-export { BASE_FILES, type InitBaseOptions, type InitBasePaths, type InitFile } from "./common.js"
+export {
+  BASE_FILES,
+  baseFilesOf,
+  type InitBaseOptions,
+  type InitBasePaths,
+  type InitBaseRoots,
+  type InitFile
+} from "./common.js"
 export {
   exampleDefinitionPath,
   exampleFiles,
@@ -87,4 +94,26 @@ export function initBaseFiles(o: InitBaseOptions, example: boolean): InitFile[] 
     ...frontendFiles(o),
     ...(o.backend === "typescript" ? backendFiles(o) : [])
   ]
+}
+
+/**
+ * プロジェクトを分けた形（`init --projects`。projects.md の 13.2 節）の、約束の根の土台: アクター、ユースケースの一覧、指示の型、
+ * 空のユースケースの登録の表、入口の表の形を確かめる型（`<usecases>/endpoints.ts`）。o.roots が要る
+ */
+export function initContractFiles(o: InitBaseOptions): InitFile[] {
+  const [requirements] = registryFiles(o, false)
+  return [
+    ...domainFiles(o),
+    ...(requirements === undefined ? [] : [requirements]),
+    { path: usecasesFiles(o.paths).endpoints, text: contractEndpointsText(o) }
+  ]
+}
+
+/**
+ * プロジェクトを分けた形の、フロントの根 1 つの土台（今の `init --backend java` が `src/implementation` の下に置くもの）: 空の
+ * フロントの choreography の登録の表、behavior と delegate のつなぎ、口の型、入口の型（`Endpoints` は約束の根から読み込む）、
+ * フロントの choreography の支え。o.roots が要る（o.paths.frontendChoreographies は、そのフロントのもの）
+ */
+export function initFrontendFiles(o: InitBaseOptions): InitFile[] {
+  return [...registryFiles(o, false).slice(1), ...sharedFiles(o), ...frontendFiles(o)]
 }

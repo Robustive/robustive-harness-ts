@@ -1,6 +1,6 @@
 # `init`（robustive 駆動開発を始める）
 
-最終更新: 2026-12-25（8 節: projects を書いた形の節は、projects.md の 9.2 節を案内した）
+最終更新: 2026-12-25（1 節、2 節、8 節: --projects と、分けるかの問いを、projects.md の 13 節へ案内した）
 
 正は [SPEC](../SPEC.md) の 8.10 節。ここは、引数、手順、置くファイルの形、言う文の細かい所（案）。決定と食い違ったら SPEC が正。
 
@@ -13,6 +13,7 @@ robustive init [--lang ja|en] [--backend typescript|java] [--base-package <Java 
 - 流したフォルダを、プロダクトの根とする。`package.json` が無ければ、何も書かずに 2（`[ERROR]: package.json not found (run "npm init" or "yarn init" first)`）。
 - 知らない引数、値の無い引数、`typescript`／`java` でない `--backend`、Java の識別子の並びでない `--base-package`、`--example` と `--no-example` の両方は、使い方の誤り（2）。
 - `--base-package` は、バックエンドが Java のときだけ使う（TypeScript のときに渡したら、使い方の誤り）。
+- `--projects`（と、`--frontend`、`--backend-dir`、`--contract`）は、プロジェクトを分けた形で始める（[projects.md](projects.md) の 13 節）。設定のファイルに `projects` があるときも、その形（引数に `--projects` が無くても）。ここから下は、`projects` の無い形のこと。
 
 ## 2. 訊くこと
 
@@ -25,6 +26,7 @@ robustive init [--lang ja|en] [--backend typescript|java] [--base-package <Java 
 | Java のパッケージの根 | `Java base package? (e.g. com.example.app)` | 無い（端末でなく、引数も無ければ、使い方の誤り 2） | TypeScript。`--base-package` がある。設定のファイルがもうある |
 | 見本のユースケース | `Add an example use case? [y/N]` | 置かない | `--example`／`--no-example` がある |
 
+- 言語のあと、バックエンドの前に、分けるか（`Split into projects (frontend, backend, contract in their own folders)? [y/N]`。既定は分けない。答えは見本と同じ `y`／`n`）を訊く（[projects.md](projects.md) の 13.1 節）。`--projects`、`--backend typescript`、`--example` のどれかがあるか、設定のファイルがもうあれば、訊かない。分けると答えたら、そのあとは、projects.md の 13 節（フォルダの名前と、Java のパッケージの根を訊く）。
 - 答えが読めない文字なら、同じ問いを、もう 1 度だけ訊く。2 度めも読めなければ、既定（Java のパッケージの根は、使い方の誤り 2）。
 - 空の答えは、既定。
 - 答えは、大文字と小文字を区別しない。バックエンドは `typescript`／`java` だけ。見本は `y`／`yes`／`n`／`no`。端末が閉じたときは、空の答えと同じ。
@@ -161,7 +163,7 @@ export default defineConfig({
 - **プロダクトの言語を、はっきり書く**（Anthropic の多言語の手引きの「入力と出力の言語を、はっきり書く」に沿う）: 「シーンの名前、コードの注釈は、<言語> で書く」の 1 行。規約の写しがどちらの言葉でも、エージェントが書くものの言葉は、ここで決まる。
 - **2 つの言葉の版が、ずれないことを、試験で見る**（この節、スキル、定義のための規約）: 見出しの数と並び、表の行の数、コードの例の数が、同じ。
 - この節も、道具が持つ: `rules sync` が作り直し、`rules check` と `check` が、古さを見る（印があるときだけ。印が無い `CLAUDE.md` は、見ない）。
-- `projects` を書いた形では、節の置き場（親、フロントの根、バックエンドの根）と中身は、[projects.md](projects.md) の 9.2 節（`init` は、今は、この形を変えない）。
+- `projects` を書いた形では、節の置き場（親、フロントの根、バックエンドの根）と中身は、[projects.md](projects.md) の 9.2 節。`init` がそれを書く（無ければ作る。印の扱いは、上と同じ）のは、projects.md の 13 節。
 
 ## 9. パッケージマネージャの見分け（言う文のためだけ）
 

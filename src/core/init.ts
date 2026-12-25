@@ -73,7 +73,11 @@ function indentOf(text: string): string {
  * 書く（text）。`scripts.test` が無いか、`npm init` の置き物なら、`vitest run --passWithNoTests` にする（置き物は、その場で置き換え、無ければ
  * 足して、鍵を名前の順に並べ直す。`scripts` が無ければ作る）。足すものが無ければ text は null（書かない）
  */
-export function addDependencies(text: string): PackageJsonEdit {
+export function addDependencies(
+  text: string,
+  /** `scripts.test` を置くか（プロジェクトを分けた形の親には、置かない。projects.md の 13.2 節） */
+  setTestScript = true
+): PackageJsonEdit {
   let json: unknown
   try {
     json = JSON.parse(text)
@@ -89,7 +93,9 @@ export function addDependencies(text: string): PackageJsonEdit {
   // scripts.test（依存より先に見る。scripts を作るときは、依存の欄より前に置く）
   let testScript = false
   const scripts = json.scripts
-  if (!isObject(scripts)) {
+  if (!setTestScript) {
+    // 置かない
+  } else if (!isObject(scripts)) {
     json.scripts = { test: TEST_SCRIPT }
     testScript = true
   } else if (!("test" in scripts)) {
@@ -205,6 +211,112 @@ export function initConfigText(
   lines.push("})", "")
   return lines.join("\n")
 }
+
+/** プロジェクトを分けた形（`init --projects`。projects.md の 13 節）の、フォルダの名前の既定 */
+export const INIT_PROJECT_NAMES = {
+  frontend: "frontend",
+  backend: "backend",
+  contract: "usecase-contract"
+} as const
+
+/** フロントが 2 つ以上のときの、フロントの名前の形（設定の environment の名前と同じ決まり。projects.md の 8 節） */
+const FRONTEND_NAME = /^[a-z][a-z0-9-]*$/
+
+/**
+ * プロジェクトのフォルダの名前の問題（projects.md の 13.1 節）。親の直下のフォルダの名前 1 つ（空、`/`、`\`、`.`、`..` は、だめ）。
+ * 良ければ undefined
+ */
+export function projectNameProblem(name: string): string | undefined {
+  if (name === "") return "is empty"
+  if (name.includes("/") || name.includes("\\")) return "has / or \\ (give one folder name)"
+  if (name === "." || name === "..") return "is not a folder under this folder"
+  return undefined
+}
+
+/**
+ * プロジェクトのフォルダの名前の並び（フロント、バックエンド、約束）の問題（projects.md の 13.1 節、8 節）。同じ名前の重なり。
+ * フロントが 2 つ以上なら、フロントの名前の形（小文字の英字で始まり、小文字の英字、数字、`-`）。良ければ undefined
+ */
+export function projectNamesProblem(names: {
+  readonly frontends: readonly string[]
+  readonly backend: string
+  readonly contract: string
+}): string | undefined {
+  const all = [...names.frontends, names.backend, names.contract]
+  const seen = new Set<string>()
+  for (const name of all) {
+    if (seen.has(name))
+      return `the folder name ${name} is given twice (each project needs its own folder)`
+    seen.add(name)
+  }
+  if (names.frontends.length >= 2) {
+    const bad = names.frontends.find((f) => !FRONTEND_NAME.test(f))
+    if (bad !== undefined) {
+      return `the frontend name ${bad} does not match the form of a frontend name with two or more frontends (starts with a lowercase letter; only lowercase letters, digits and -)`
+    }
+  }
+  return undefined
+}
+
+/** プロジェクトを分けた形の、設定のファイルを作る材料（projects.md の 13.3 節） */
+export interface InitProjectsConfig {
+  readonly language: InitLanguage
+  readonly basePackage: string
+  /** フロントのフォルダの名前（1 つ以上。書いた順） */
+  readonly frontends: readonly string[]
+  readonly backend: string
+  readonly contract: string
+}
+
+/**
+ * プロジェクトを分けた形の robustive.config.ts（projects.md の 13.3 節）。道（usecases、source、project、out、rules.paths）は
+ * 書かない（既定に任せる）。言語が en なら `language: "en"` を頭に足し、アクターの名前を英語にする。フロントが 2 つ以上なら、
+ * 根 → 種別の並びの物で、どのフロントにも、土台のアクターの種別の全部を並べる
+ */
+export function initProjectsConfigText(c: InitProjectsConfig): string {
+  const names = INIT_ACTOR_NAMES[c.language]
+  const q = (v: string): string => JSON.stringify(v)
+  const kinds = `[${q("nobody")}, ${q("authenticatedUser")}]`
+  const projects =
+    c.frontends.length >= 2
+      ? [
+          `  projects: {`,
+          `    frontend: {`,
+          ...c.frontends.map(
+            (f, i) => `      ${q(f)}: ${kinds}${i < c.frontends.length - 1 ? "," : ""}`
+          ),
+          `    },`,
+          `    backend: ${q(c.backend)},`,
+          `    contract: ${q(c.contract)}`,
+          `  },`
+        ]
+      : [
+          `  projects: { frontend: ${q(c.frontends[0] ?? INIT_PROJECT_NAMES.frontend)}, backend: ${q(c.backend)}, contract: ${q(c.contract)} },`
+        ]
+  return [
+    `import { defineConfig } from "@robustive/robustive-harness-ts"`,
+    "",
+    "export default defineConfig({",
+    ...(c.language === "en" ? [`  language: "en",`] : []),
+    ...projects,
+    `  architecture: "client-server",`,
+    `  subjects: { actors: { nobody: ${q(names.nobody)}, authenticatedUser: ${q(names.authenticatedUser)} } },`,
+    `  code: { backend: "java", java: { basePackage: ${q(c.basePackage)} } },`,
+    `  rules: {}`,
+    "})",
+    ""
+  ].join("\n")
+}
+
+/**
+ * プロジェクトを分けた形の、フロントの根の tsconfig.json（projects.md の 13.2 節）。init.md の 4 節のものと同じ設定で、
+ * include に、自分の `src` と、隣の約束の根の `src`（contractSrc。フロントの根から見た道）
+ */
+export const initFrontendTsconfig = (contractSrc: string): string =>
+  INIT_TSCONFIG.replace(
+    `"include": ["src", "robustive.config.ts"]`,
+    `"include": ["src", ${JSON.stringify(contractSrc)}]`
+  )
 
 /** `--base-package` と、訊いた答えの問題（Java のパッケージの名前。設定の code.java.basePackage と同じ見方） */
 export const basePackageProblem = (name: string): string | undefined => packageNameProblem(name)
@@ -641,8 +753,25 @@ export const INIT_QUESTIONS = {
   language: "Language? [ja/en] (ja) ",
   backend: "Backend language? [typescript/java] (typescript) ",
   basePackage: "Java base package? (e.g. com.example.app) ",
-  example: "Add an example use case? [y/N] "
+  example: "Add an example use case? [y/N] ",
+  projects: "Split into projects (frontend, backend, contract in their own folders)? [y/N] ",
+  frontend: `Frontend folder(s), comma-separated? (${INIT_PROJECT_NAMES.frontend}) `,
+  backendDir: `Backend folder? (${INIT_PROJECT_NAMES.backend}) `,
+  contract: `Contract folder? (${INIT_PROJECT_NAMES.contract}) `
 } as const
+
+/**
+ * プロジェクトを分けた形の init の、終わりの知らせ（projects.md の 13.4 節。`[INFO]: ` のあとの文）: 依存は親に 1 つだけ、
+ * それぞれのフォルダの `git init` は人が行う。children は、子のフォルダ（親から見た道。約束、フロント、バックエンドの順）
+ */
+export const projectsInitNotices = (children: readonly string[]): readonly string[] => [
+  `the dependencies are installed only in this folder; ${children.join(", ")} read @robustive/robustive-ts from its node_modules (do not install them in a child folder: two copies make the types disagree)`,
+  `robustive does not run git; run "git init" in each project folder (${children.join(", ")}) yourself`
+]
+
+/** フロントが 2 つ以上のときの知らせ（projects.md の 13.3 節） */
+export const PROJECTS_KINDS_NOTICE =
+  "robustive.config.ts lists every actor kind for each frontend in projects.frontend; change it to the kinds each frontend serves"
 
 /** 言語の答え。空は既定（ja）。読めなければ undefined */
 export function languageAnswer(answer: string): InitLanguage | undefined {

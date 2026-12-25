@@ -1,6 +1,6 @@
 # プロジェクトを分けた形（`projects`）
 
-最終更新: 2026-12-25（13 節: 段 3 の init --projects）
+最終更新: 2026-12-25（13 節: init のあとの check と、種別の仮置きの限りを書いた）
 
 正は [SPEC](../SPEC.md) の 8.11 節。ここは、欄の読み方、既定の道、言う文の細かい所（案）。決定と食い違ったら SPEC が正。
 
@@ -295,10 +295,11 @@ export default defineConfig({
 ```
 
 - 道（`usecases`、`source`、`project`、`out`、`rules.paths`）は、書かない（3 節と 9.1 節の既定に任せる）。`language: "en"` は、今と同じ。
-- **フロントが 2 つ以上のとき**は、物の形で、どのフロントにも、土台のアクターの種別の全部を並べる（`{ "user-frontend": ["nobody", "authenticatedUser"], "admin-frontend": ["nobody", "authenticatedUser"] }`。そのまま動く）。終わりに `[INFO]` で、「フロントごとの種別に直す」と言う（種別を分けるのは、プロダクトの仕事。8 節）。
+- **フロントが 2 つ以上のとき**は、物の形で、どのフロントにも、土台のアクターの種別の全部を並べる（`{ "user-frontend": ["nobody", "authenticatedUser"], "admin-frontend": ["nobody", "authenticatedUser"] }`）。設定を作ったときに、終わりの `[INFO]` で、「フロントごとの種別に直す」と言う（種別を分けるのは、プロダクトの仕事。8 節）。**定義を置くまでの仮置き**: どの定義の `static authorizations` にも並ばない種別が残っていると、8 節の決まりで `scaffold` と `check` が誤りを言う（定義を足す前に、種別を直す）。
 
 ### 13.4 言う文と、確かめ
 
 - 言う文は、今の `init` と同じ形で、1 つの並び（道は、流したフォルダから見た道）。順は、親 → 約束の根 → フロント（設定の順） → バックエンド。
 - 終わりの `[INFO]`: 依存を入れる命令（今と同じ）、依存は親に 1 つだけ、それぞれのフォルダの `git init` は人が行う、（2 つ以上なら）種別を直す。
-- `init --projects` → 依存を入れる → `check` が 0（定義が無い、と言う）、フロントの型の検査が通る、2 度めの `init` が全部 `[exists]`。
+- `init --projects` → 依存を入れる → フロントの型の検査が通る、`rules check` が 0、2 度めの `init` が全部 `[exists]`。**`check` が 0 になるのは、`scaffold` を 1 度流したあと**（中立の形と Java の生成物を作るのは `scaffold`。1 つのフォルダの `init --backend java` と同じ）。
+- 端末で流す `--projects` の無い `init` は、言語のあとに「分けるか」を 1 つ訊く（既定は、分けない。`--backend typescript`、`--example`、設定のファイルのどれかがあれば、訊かない）。

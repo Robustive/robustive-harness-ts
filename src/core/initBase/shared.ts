@@ -1,14 +1,17 @@
-import { BASE_FILES, from, type InitBaseOptions, pick, text, usecasesFiles } from "./common.js"
+import { baseFilesOf, from, type InitBaseOptions, pick, text, usecasesFiles } from "./common.js"
+import type { InitLanguage } from "../init.js"
 
 /**
  * 土台: behavior を Robustive-ts の delegate につなぐ所（`shared/scenarioDelegate.ts`。init.md の 6 節）。
  * `unauthorized` の表の型（`UnauthorizedGoals`）は、prototype-boilerplate の形（鍵は、サインインした人が始められるシーン）
  */
-export function scenarioDelegateText({ language: l, paths }: InitBaseOptions): string {
-  const self = BASE_FILES.scenarioDelegate
+export function scenarioDelegateText(o: InitBaseOptions): string {
+  const { language: l, paths } = o
+  const B = baseFilesOf(o)
+  const self = B.scenarioDelegate
   const u = usecasesFiles(paths)
   return text([
-    `import { type Actor, isNobody } from ${from(self, BASE_FILES.actors)}`,
+    `import { type Actor, isNobody } from ${from(self, B.actors)}`,
     `import type {`,
     `  Directive as DirectiveOf,`,
     `  DomainKeys,`,
@@ -234,11 +237,13 @@ export function scenarioDelegateText({ language: l, paths }: InitBaseOptions): s
 }
 
 /** 土台: フロントからバックエンドへの口の型と、`notImplemented`（`shared/handOverToBackend.ts`。init.md の 6 節） */
-export function sharedHandOverText({ language: l }: InitBaseOptions): string {
-  const self = BASE_FILES.sharedHandOver
+export function sharedHandOverText(o: InitBaseOptions): string {
+  const { language: l } = o
+  const B = baseFilesOf(o)
+  const self = B.sharedHandOver
   return text([
     `import type { Scenes } from "@robustive/robustive-ts"`,
-    `import type { Context, Scenario } from ${from(self, BASE_FILES.scenarioDelegate)}`,
+    `import type { Context, Scenario } from ${from(self, B.scenarioDelegate)}`,
     ``,
     pick(
       l,
@@ -379,36 +384,12 @@ export function sharedHandOverText({ language: l }: InitBaseOptions): string {
   ])
 }
 
-/** 土台: 入口の型（`shared/endpoints.ts`。init.md の 6 節。SPEC 8.6 節の、入口の形） */
-export function endpointsText({ language: l }: InitBaseOptions): string {
-  const self = BASE_FILES.endpoints
-  return text([
-    `import type { AuthorizedKinds, EntriesOf, Scenes } from "@robustive/robustive-ts"`,
-    `import { type Actor, isNobody } from ${from(self, BASE_FILES.actors)}`,
-    `import type { Context } from ${from(self, BASE_FILES.scenarioDelegate)}`,
-    ``,
-    `/*`,
-    ...(l === "ja"
-      ? [
-          ` * 入口（\`endpoints\`）。バックエンドの口が、外から受けるシーンを、behavior が書いた入口だけに絞る。`,
-          ` * 口は、最初の 1 歩だけ、シーンの処理ではなく、\`endpoints\` の、同じコースの表の、同じ名前の関数を、確かめる前の値と`,
-          ` * アクターで呼ぶ（アクターの型は、宣言 \`static authorizations\` で、そのシーンを始められる種別に絞ってある。断られた`,
-          ` * アクターは、入口まで来ない）。入口は、来た値の形だけを確かめて、同じ名前のシーンへ進む（データを読まない、書かない、`,
-          ` * 権限を確かめない）。形が悪ければ、\`InvalidEntryValues\` を投げる（口は 400）。名義と権限は、同じ名前のシーンの処理が`,
-          ` * 確かめる。入口に無いシーンは、だれが送っても、無いシーン（口は 404）`
-        ]
-      : [
-          ` * Endpoints (\`endpoints\`). The backend API accepts from outside only the scenes a behavior lists as endpoints.`,
-          ` * For the first step only, the API calls the function of the same name in the same course of \`endpoints\`, with the`,
-          ` * unchecked values and the actor, instead of the scene handler (the actor's type is narrowed, by the declaration`,
-          ` * \`static authorizations\`, to the kinds that may start that scene; a refused actor never reaches an endpoint). An`,
-          ` * endpoint only checks the shape of the values and goes on to the scene of the same name (it reads no data, writes`,
-          ` * nothing, and checks no permission). If the shape is wrong, it throws \`InvalidEntryValues\` (the API answers 400).`,
-          ` * The handler of that scene checks identity and permissions. A scene that is not an endpoint is not found, whoever`,
-          ` * sends it (the API answers 404)`
-        ]),
-    ` */`,
-    ``,
+/**
+ * 入口の表の形を確かめる型（`EntryCourse`、`EntryNames`、`Endpoints`）の行。1 つのフォルダの形は `shared/endpoints.ts` に、
+ * プロジェクトを分けた形は、約束の根の `<usecases>/endpoints.ts` に置く（projects.md の 7 節）。nameLines は、型の名前の決まりの行
+ */
+function endpointTypeLines(l: InitLanguage, nameLines: readonly string[]): string[] {
+  return [
     pick(l, `/** 入口になれるコース */`, `/** The courses an endpoint can be in */`),
     `export type EntryCourse = "basics" | "alternatives"`,
     ``,
@@ -441,17 +422,69 @@ export function endpointsText({ language: l }: InitBaseOptions): string {
       ` * （\`Pick<XxxScenes["basics"], typeof EB.<シーン>>\`）。シーンに無い名前は、値が \`never\` になり、書けない。`,
       ` * the scenes of the same names (\`Pick<XxxScenes["basics"], typeof EB.<scene>>\`). A name that is not a scene can't be written.`
     ),
-    pick(
-      l,
-      ` * 名前は \`<ユースケース（頭を大文字）>Endpoints\`（robustive-harness-ts が、この名前と、\`WithEndpoints\` の 3 つめの型引数で読む）`,
-      ` * Name it \`<UseCase>Endpoints\` (robustive-harness-ts reads this name and the third type argument of \`WithEndpoints\`)`
-    ),
+    ...nameLines,
     ` */`,
     `export type Endpoints<`,
     `  Z extends Scenes,`,
     `  E extends { [K in keyof E]: K extends EntryNames<Z> ? object : never }`,
     `> = E`,
+    ``
+  ]
+}
+
+/** 土台: 入口の型（`shared/endpoints.ts`。init.md の 6 節。SPEC 8.6 節の、入口の形） */
+export function endpointsText(o: InitBaseOptions): string {
+  const { language: l } = o
+  const B = baseFilesOf(o)
+  const self = B.endpoints
+  // プロジェクトを分けた形: 入口の表の形を確かめる型は、約束の根から読み込む（向きは、フロント → 約束の根だけ。projects.md の 7 節）
+  const split = o.roots !== undefined
+  const contract = usecasesFiles(o.paths).endpoints
+  return text([
+    `import type { AuthorizedKinds, EntriesOf, Scenes } from "@robustive/robustive-ts"`,
+    ...(split ? [`import type { EntryCourse } from ${from(self, contract)}`] : []),
+    `import { type Actor, isNobody } from ${from(self, B.actors)}`,
+    `import type { Context } from ${from(self, B.scenarioDelegate)}`,
     ``,
+    `/*`,
+    ...(l === "ja"
+      ? [
+          ` * 入口（\`endpoints\`）。バックエンドの口が、外から受けるシーンを、behavior が書いた入口だけに絞る。`,
+          ` * 口は、最初の 1 歩だけ、シーンの処理ではなく、\`endpoints\` の、同じコースの表の、同じ名前の関数を、確かめる前の値と`,
+          ` * アクターで呼ぶ（アクターの型は、宣言 \`static authorizations\` で、そのシーンを始められる種別に絞ってある。断られた`,
+          ` * アクターは、入口まで来ない）。入口は、来た値の形だけを確かめて、同じ名前のシーンへ進む（データを読まない、書かない、`,
+          ` * 権限を確かめない）。形が悪ければ、\`InvalidEntryValues\` を投げる（口は 400）。名義と権限は、同じ名前のシーンの処理が`,
+          ` * 確かめる。入口に無いシーンは、だれが送っても、無いシーン（口は 404）`
+        ]
+      : [
+          ` * Endpoints (\`endpoints\`). The backend API accepts from outside only the scenes a behavior lists as endpoints.`,
+          ` * For the first step only, the API calls the function of the same name in the same course of \`endpoints\`, with the`,
+          ` * unchecked values and the actor, instead of the scene handler (the actor's type is narrowed, by the declaration`,
+          ` * \`static authorizations\`, to the kinds that may start that scene; a refused actor never reaches an endpoint). An`,
+          ` * endpoint only checks the shape of the values and goes on to the scene of the same name (it reads no data, writes`,
+          ` * nothing, and checks no permission). If the shape is wrong, it throws \`InvalidEntryValues\` (the API answers 400).`,
+          ` * The handler of that scene checks identity and permissions. A scene that is not an endpoint is not found, whoever`,
+          ` * sends it (the API answers 404)`
+        ]),
+    ` */`,
+    ``,
+    ...(split
+      ? [
+          pick(
+            l,
+            `/** 入口の表の形を確かめる型（約束の根の \`endpoints.ts\` にある。ここからも読み込めるよう、出し直す） */`,
+            `/** The types that check the shape of an endpoint table (in \`endpoints.ts\` of the contract; re-exported from here) */`
+          ),
+          `export type { Endpoints, EntryCourse, EntryNames } from ${from(self, contract)}`,
+          ``
+        ]
+      : endpointTypeLines(l, [
+          pick(
+            l,
+            ` * 名前は \`<ユースケース（頭を大文字）>Endpoints\`（robustive-harness-ts が、この名前と、\`WithEndpoints\` の 3 つめの型引数で読む）`,
+            ` * Name it \`<UseCase>Endpoints\` (robustive-harness-ts reads this name and the third type argument of \`WithEndpoints\`)`
+          )
+        ])),
     pick(
       l,
       `/** 確かめる前の値（項目の名前は、入口の型のとおり。値は、まだ信頼しない） */`,
@@ -722,9 +755,44 @@ export function endpointsText({ language: l }: InitBaseOptions): string {
   ])
 }
 
+/**
+ * 土台: 約束の根の、入口の表の形を確かめる型（`<usecases>/endpoints.ts`。projects.md の 7 節、13.2 節。プロジェクトを分けた形
+ * だけ）。`<ユースケース>.endpoints.ts` が読み込む。約束の根の外のファイルを、読み込まない
+ */
+export function contractEndpointsText({ language: l }: InitBaseOptions): string {
+  return text([
+    `import type { Scenes } from "@robustive/robustive-ts"`,
+    ``,
+    `/*`,
+    ...(l === "ja"
+      ? [
+          ` * 入口の表の形を確かめる型。入口の型（\`<ドメイン>/<ユースケース>.endpoints.ts\` の \`<Usecase>Endpoints\`）が読み込む。`,
+          ` * 入口の関数の表の型（\`WithEndpoints\` など）は、フロントの \`shared/endpoints.ts\` にある。このフォルダ（約束）のファイルは、`,
+          ` * フロントのファイルを読み込まない`
+        ]
+      : [
+          ` * The types that check the shape of an endpoint table. The endpoint types (\`<Usecase>Endpoints\` in`,
+          ` * \`<domain>/<usecase>.endpoints.ts\`) import them. The types of the endpoint functions (\`WithEndpoints\` and others) are in`,
+          ` * \`shared/endpoints.ts\` of each frontend. The files of this folder (the contract) import no frontend file`
+        ]),
+    ` */`,
+    ``,
+    ...endpointTypeLines(l, [
+      pick(
+        l,
+        ` * 名前は \`<ユースケース（頭を大文字）>Endpoints\` で、\`<ユースケース>.endpoints.ts\` に書く（robustive-harness-ts が、この名前で読む）`,
+        ` * Name it \`<UseCase>Endpoints\` and write it in \`<usecase>.endpoints.ts\` (robustive-harness-ts reads this name)`
+      )
+    ]).slice(0, -1)
+  ])
+}
+
 /** 土台のうち、フロントとバックエンドで共通のファイル */
-export const sharedFiles = (o: InitBaseOptions) => [
-  { path: BASE_FILES.scenarioDelegate, text: scenarioDelegateText(o) },
-  { path: BASE_FILES.sharedHandOver, text: sharedHandOverText(o) },
-  { path: BASE_FILES.endpoints, text: endpointsText(o) }
-]
+export const sharedFiles = (o: InitBaseOptions) => {
+  const B = baseFilesOf(o)
+  return [
+    { path: B.scenarioDelegate, text: scenarioDelegateText(o) },
+    { path: B.sharedHandOver, text: sharedHandOverText(o) },
+    { path: B.endpoints, text: endpointsText(o) }
+  ]
+}

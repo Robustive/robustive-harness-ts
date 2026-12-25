@@ -1,6 +1,6 @@
 # `robustive init` がやること
 
-最終更新: 2026-12-24（7 節: 節の表に無いファイルを出さない、口の置き場を設定で書ける）
+最終更新: 2026-12-25（11 節: プロジェクトを分けた形で始める init --projects を足した）
 
 `robustive init` は、流したフォルダを、robustive 駆動開発を始められる形にする命令。ここは、その動きを一覧にした、読むための説明。決定と理由は [SPEC](SPEC.md) の 8.10 節、細かい所は [specifications/init.md](specifications/init.md) が正（食い違ったら、そちらが正）。
 
@@ -44,6 +44,8 @@ robustive init [--lang ja|en] [--backend typescript|java] [--base-package <Java 
 | 見本のユースケース | `--example`／`--no-example` | 置かない | 5 節 |
 
 設定のファイルがもうあれば、言語とバックエンドは、設定から読む（引数は使わない）。
+
+端末では、言語のあとに、プロジェクトを分けるか（11 節）も訊く（`--projects`、`--backend typescript`、`--example` のどれかがあれば、訊かない）。
 
 ## 3. `package.json`、`tsconfig.json`、`robustive.config.ts`
 
@@ -226,3 +228,45 @@ npx robustive check         # 定義とコードが合っているかを確か�
 ```
 
 定義を足す手順は、スキル（`.claude/skills/robustive/add-usecase.md`）にある。
+
+## 11. プロジェクトを分けて始める（`init --projects`）
+
+フロント（TypeScript）、バックエンド（Java）、約束（定義、中立の形、図）を、別々のフォルダ（別々の git にできる）に分けて始める形。親のフォルダで流す。細かい所は [specifications/projects.md](specifications/projects.md) の 13 節が正。
+
+```bash
+npm init -y
+npx robustive init --projects --base-package com.example.app
+npm install                  # 依存は、親に 1 つだけ入れる
+```
+
+```
+robustive init --projects [--frontend <名前>[,<名前>…]] [--backend-dir <名前>] [--contract <名前>] [--lang ja|en] --base-package <Java のパッケージ>
+```
+
+| 決めること | 引数 | 既定 |
+| --- | --- | --- |
+| フロントのフォルダ（並べれば 2 つ以上） | `--frontend a,b` | `frontend` |
+| バックエンドのフォルダ | `--backend-dir` | `backend` |
+| 約束のフォルダ | `--contract` | `usecase-contract` |
+| 言語 | `--lang` | `ja` |
+| Java のパッケージの根 | `--base-package` | 無い（要る） |
+
+- 端末では、引数に無い名前と、パッケージの根を訊く。バックエンドは、Java に決まる（`--backend typescript` とは書けない）。`--example` は、まだ書けない。
+- 名前は、親の直下のフォルダの名前 1 つ（`/`、`..`、空、重なりは、使い方の誤り 2）。フロントが 2 つ以上なら、小文字の英字で始まり、小文字の英字、数字、`-` だけ。
+- 設定がもうあって `projects` があれば、名前と言語とパッケージは、設定から読む（`--projects` は、無くてもよい）。`projects` の無い設定に `--projects` は、誤り（今あるプロダクトを分けるのは、手で行う）。
+
+置くもの（言う順も、この順）:
+
+| 置き場 | 置くもの |
+| --- | --- |
+| 親（流したフォルダ） | `package.json` に依存を足す（`scripts.test` は足さない）。`robustive.config.ts`（`projects` つき。道は書かない）。ドメインの規約の写し。`CLAUDE.md` の節とスキル `robustive`（コーディネーター） |
+| 約束 | `src/domain/actors/index.ts`、`src/domain/usecases/` の `index.ts`、`directive.ts`、`requirements.generated.ts`、`endpoints.ts`（入口の表の形を確かめる型 `Endpoints`） |
+| フロント（1 つずつ） | `tsconfig.json`（`include` に、自分の `src` と、約束の `src`）。4 節の `src/implementation` の土台（`shared/endpoints.ts` は、`Endpoints` を約束から読み込み、`WithEndpoints` などを持つ）。実装の規約の写し、`CLAUDE.md` の節、スキル `robustive-frontend` |
+| バックエンド | フォルダ。Java の規約の写し、`CLAUDE.md` の節、スキル `robustive-backend`（Gradle の設定と Java のコードは作らない。`scaffold` が作る） |
+
+- 約束のファイルは、フロントのファイルを読み込まない（向きは、フロント → 約束だけ。読み込みは、フォルダの名前の入った相対の道）。
+- **依存は、親に 1 つだけ。** 約束もフロントも、上へ辿って、親の `node_modules` を読む。子のフォルダに入れると、写しが 2 つになり、型が合わなくなる。子の `package.json` は、作らない。
+- **`git init` は、しない。** それぞれのフォルダで、人が行う。
+- フロントが 2 つ以上なら、設定の `projects.frontend` は物の形で、どのフロントにも、土台のアクターの種別の全部が並ぶ。フロントごとの種別に直す（終わりに `[INFO]` で知らせる）。直すまでは、定義を置いたあと、並べた種別が、どの定義の `static authorizations` にも無ければ、`check` と `scaffold` が 1 になる（projects.md の 8 節）。
+- `init` の直後の `check` は、中立の形と Java の生成物が無い、で 1 になる（1 つのフォルダの形の `init --backend java` と同じ）。`scaffold` を流せば、0 になる。
+- 2 度めは、全部 `[exists]`。`init` のあとの `rules check` は 0。

@@ -1,4 +1,4 @@
-import { BASE_FILES, type InitBaseOptions, pick, text, usecasesFiles } from "./common.js"
+import { baseFilesOf, type InitBaseOptions, pick, text, usecasesFiles } from "./common.js"
 
 /** 土台: アクター（`src/domain/actors/index.ts`。init.md の 6 節） */
 export function actorsText({ language: l }: InitBaseOptions): string {
@@ -123,8 +123,11 @@ export function directiveText({ language: l }: InitBaseOptions): string {
 }
 
 /** 土台のうち、ドメインの側のファイル（アクター、一覧、指示の型） */
-export const domainFiles = (o: InitBaseOptions) => [
-  { path: BASE_FILES.actors, text: actorsText(o) },
-  { path: usecasesFiles(o.paths).index, text: usecasesIndexText(o) },
-  { path: usecasesFiles(o.paths).directive, text: directiveText(o) }
-]
+export const domainFiles = (o: InitBaseOptions) => {
+  const B = baseFilesOf(o)
+  return [
+    { path: B.actors, text: actorsText(o) },
+    { path: usecasesFiles(o.paths).index, text: usecasesIndexText(o) },
+    { path: usecasesFiles(o.paths).directive, text: directiveText(o) }
+  ]
+}

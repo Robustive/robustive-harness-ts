@@ -152,6 +152,15 @@ import {
   INIT_DEPENDENCIES,
   INIT_USECASES,
   initBaseFiles,
+  initContractFiles,
+  initFrontendFiles,
+  initFrontendTsconfig,
+  INIT_PROJECT_NAMES,
+  initProjectsConfigText,
+  projectNameProblem,
+  projectNamesProblem,
+  projectsInitNotices,
+  PROJECTS_KINDS_NOTICE,
   normalizePath,
   type InitBaseOptions,
   type InitExamplePaths,
@@ -257,6 +266,8 @@ export const USAGE = `Usage: robustive visualize <scenes file…> [--source <fol
         robustive scaffold [<scenes file…>] [--config <config file>]
         robustive init [--lang ja|en] [--backend typescript|java] [--base-package <Java package>]
                    [--example|--no-example]
+        robustive init --projects [--frontend <name>[,<name>…]] [--backend-dir <name>] [--contract <name>]
+                   [--lang ja|en] --base-package <Java package>
 
   visualize                      Creates diagrams only for scenarios that have none yet. If a scenario that already has
                                  a diagram is named (its scenes file is passed), refuses (1); if not named, skips it (0).
@@ -310,7 +321,16 @@ export const USAGE = `Usage: robustive visualize <scenes file…> [--source <fol
                                  language
   --backend typescript|java      init only. The backend language (default typescript)
   --base-package <Java package>  init only. The Java base package (needed with --backend java)
-  --example, --no-example        init only. Whether to add an example use case
+  --example, --no-example        init only. Whether to add an example use case (not yet with --projects)
+  --projects                     init only. Sets up the product split into projects: this folder (the parent) gets the
+                                 dependencies, robustive.config.ts with projects, the domain rules, the coordinator's
+                                 section and skill; the contract folder gets src/domain; each frontend folder gets
+                                 tsconfig.json, the base code, its rules, section and skill; the backend folder gets its
+                                 rules, section and skill. The backend is Java. Runs no git init
+  --frontend <name>[,<name>…]    init --projects only. The frontend folder names (default frontend; two or more split
+                                 the frontends)
+  --backend-dir <name>           init --projects only. The backend folder name (default backend)
+  --contract <name>              init --projects only. The contract folder name (default usecase-contract)
 
   <scenes file…>                 TypeScript files with Robustive-ts Scenes definitions (the value form, from 1.3.0; one
                                  scenario per file)
@@ -1174,11 +1194,9 @@ function definitionsPathsOf(config: LoadedConfig | null): readonly string[] | un
 function rulesTargetsOf(
   configPath: string | null,
   config: LoadedConfig | null,
-  io: Io,
-  /** projects を書いた設定でも、親に写す（init。projects を書いた形の init は、次の段） */
-  single = false
+  io: Io
 ): RulesTarget[] {
-  if (!single && configPath !== null && config !== null) {
+  if (configPath !== null && config !== null) {
     const roots = projectRootsAt(configPath, config)
     if (roots !== null) return projectRulesTargetsOf(roots, config)
   }
@@ -1856,20 +1874,37 @@ function runRules(args: readonly string[], io: Io): number {
   return code
 }
 
-/** init の引数（init.md の 1 節）。渡さなかったものは null */
+/** init の引数（init.md の 1 節、projects.md の 13.1 節）。渡さなかったものは null */
 interface InitArgs {
   readonly language: InitLanguage | null
   readonly backend: InitBackend | null
   readonly basePackage: string | null
   readonly example: boolean | null
+  /** `--projects`（プロジェクトを分けた形） */
+  readonly projects: boolean
+  /** `--frontend a,b`（フロントのフォルダの名前） */
+  readonly frontends: readonly string[] | null
+  /** `--backend-dir` */
+  readonly backendDir: string | null
+  /** `--contract` */
+  readonly contract: string | null
 }
+
+/** プロジェクトを分けた形のフォルダの名前を受ける引数（`--projects` と一緒にだけ書ける） */
+const INIT_PROJECT_ARGS = ["--frontend", "--backend-dir", "--contract"] as const
 
 /** init の引数を読む（init.md の 1 節）。知らない引数、値の無い引数、2 度の引数、読めない値は、使い方の誤り */
 function parseInitArgs(args: readonly string[]): InitArgs {
   const values = new Map<string, string>()
   let example: boolean | null = null
+  let projects = false
   for (let i = 0; i < args.length; i++) {
     const arg = args[i] ?? ""
+    if (arg === "--projects") {
+      if (projects) throw new UsageError(`${arg} given twice`)
+      projects = true
+      continue
+    }
     if (arg === "--example" || arg === "--no-example") {
       const value = arg === "--example"
       if (example !== null) {
@@ -1882,7 +1917,12 @@ function parseInitArgs(args: readonly string[]): InitArgs {
     }
     const eq = arg.indexOf("=")
     const name = arg.startsWith("--") && eq > 0 ? arg.slice(0, eq) : arg
-    if (name !== "--lang" && name !== "--backend" && name !== "--base-package") {
+    if (
+      name !== "--lang" &&
+      name !== "--backend" &&
+      name !== "--base-package" &&
+      !(INIT_PROJECT_ARGS as readonly string[]).includes(name)
+    ) {
       throw new UsageError(`unknown argument: ${arg}`)
     }
     let value: string | undefined
@@ -1914,7 +1954,48 @@ function parseInitArgs(args: readonly string[]): InitArgs {
       throw new UsageError("--base-package goes only with --backend java")
     }
   }
-  return { language, backend, basePackage, example }
+  // プロジェクトを分けた形（projects.md の 13.1 節）
+  for (const name of INIT_PROJECT_ARGS) {
+    if (values.has(name) && !projects) throw new UsageError(`${name} goes only with --projects`)
+  }
+  if (projects && backend === "typescript") {
+    throw new UsageError(
+      "--projects sets up a Java backend, so --backend typescript cannot go with it"
+    )
+  }
+  if (projects && example === true) {
+    throw new UsageError(
+      "--example cannot go with --projects yet (an example for projects comes later)"
+    )
+  }
+  const nameOf = (name: (typeof INIT_PROJECT_ARGS)[number]): string | null => {
+    const value = values.get(name) ?? null
+    if (value === null) return null
+    const problem = projectNameProblem(value)
+    if (problem !== undefined) throw new UsageError(`${name} ${value}: the folder name ${problem}`)
+    return value
+  }
+  const frontendValue = values.get("--frontend") ?? null
+  const frontends =
+    frontendValue === null
+      ? null
+      : frontendValue.split(",").map((f) => {
+          const problem = projectNameProblem(f)
+          if (problem !== undefined) {
+            throw new UsageError(`--frontend ${frontendValue}: the folder name "${f}" ${problem}`)
+          }
+          return f
+        })
+  return {
+    language,
+    backend,
+    basePackage,
+    example,
+    projects,
+    frontends,
+    backendDir: nameOf("--backend-dir"),
+    contract: nameOf("--contract")
+  }
 }
 
 /**
@@ -2003,11 +2084,24 @@ function runInit(args: readonly string[], io: Io): number {
     return 1
   }
 
+  // プロジェクトを分けた形（projects.md の 13.1 節）: 設定に projects があれば、その形。projects の無い設定に --projects は誤り
+  if (config !== null && config.projects === undefined && given.projects) {
+    return usage(
+      `${CONFIG_FILE} has no projects, so --projects cannot be passed (splitting an existing product into projects is done by hand)`
+    )
+  }
+  if (config?.projects !== undefined && given.example === true) {
+    return usage("--example cannot go with projects yet (an example for projects comes later)")
+  }
+
   // 2. 訊く（端末のときだけ。引数で渡したもの、設定から決まるものは、訊かない）。言語を、いちばん初めに訊く
   let language: InitLanguage
   let backend: InitBackend
   let basePackage: string | null = null
   if (config !== null) {
+    if (config.projects !== undefined) {
+      return runInitProjects({ root, io, packageText, config, names: null })
+    }
     language = config.language ?? "ja"
     backend = config.code?.backend ?? "typescript"
   } else {
@@ -2016,6 +2110,39 @@ function runInit(args: readonly string[], io: Io): number {
       (io.ask === undefined
         ? "ja"
         : (askTwice(io.ask, INIT_QUESTIONS.language, languageAnswer) ?? "ja"))
+    // 分けるか（引数に無く、1 つのフォルダの形に決まる引数も無いときだけ、訊く）
+    const split =
+      given.projects ||
+      (io.ask !== undefined &&
+        given.backend !== "typescript" &&
+        given.example !== true &&
+        (askTwice(io.ask, INIT_QUESTIONS.projects, exampleAnswer) ?? false))
+    if (split) {
+      const names = askProjectNames(given, io)
+      if (typeof names === "string") return usage(names)
+      const pkg =
+        given.basePackage ??
+        (io.ask === undefined
+          ? null
+          : (askTwice(io.ask, INIT_QUESTIONS.basePackage, (a) => {
+              const name = a.trim()
+              return name !== "" && basePackageProblem(name) === undefined ? name : undefined
+            }) ?? null))
+      if (pkg === null) {
+        return usage(
+          io.ask === undefined
+            ? "--projects needs --base-package <Java package>"
+            : "no Java base package was given (e.g. com.example.app)"
+        )
+      }
+      return runInitProjects({
+        root,
+        io,
+        packageText,
+        config: null,
+        names: { ...names, language, basePackage: pkg }
+      })
+    }
     backend =
       given.backend ??
       (io.ask === undefined
@@ -2111,9 +2238,8 @@ function runInit(args: readonly string[], io: Io): number {
   ]
   for (const file of files) once(join(root, file.path), file.text)
 
-  // 6. 規約の写しと、スキル（rules sync と同じ。設定を読み直して、同じ写し先へ）
-  // projects を書いた形の init は、次の段（今は、今までどおり、親に写す）
-  const rulesTargets = rulesTargetsOf(configAbs, config, io, true)
+  // 6. 規約の写しと、スキル（rules sync と同じ。設定を読み直して、同じ写し先へ。projects を書いた設定は、runInitProjects）
+  const rulesTargets = rulesTargetsOf(configAbs, config, io)
   for (const target of rulesTargets) {
     const label = writeRules(target, io)
     if (label === null) code = 1
@@ -2143,6 +2269,269 @@ function runInit(args: readonly string[], io: Io): number {
   // 英語を選んだら、今ある規約（実装の書き方）は、日本語のまま写したことを言う（SPEC 8.10 節）
   const infos =
     (config.language ?? "ja") === "en" ? [japaneseOnlyNotice(japaneseOnlyCopies(rulesTargets))] : []
+  io.stdout(formatInit(lines, install, scaffoldStyleOf(io), infos))
+  return code
+}
+
+/** プロジェクトを分けた形のフォルダの名前（projects.md の 13.1 節） */
+interface InitProjectNames {
+  readonly frontends: readonly string[]
+  readonly backend: string
+  readonly contract: string
+}
+
+/**
+ * フォルダの名前を決める（projects.md の 13.1 節）。引数にあれば、それ。端末なら、引数に無い名前を訊く（既定を見せる。空の答えは
+ * 既定。読めない答えは、もう 1 度だけ訊き、2 度めも読めなければ既定）。端末でなければ、既定。名前の重なりなどは、誤りの文
+ */
+function askProjectNames(given: InitArgs, io: Io): InitProjectNames | string {
+  const ask = (question: string, fallback: string): string => {
+    if (io.ask === undefined) return fallback
+    return (
+      askTwice(io.ask, question, (a) => {
+        const name = a.trim()
+        if (name === "") return fallback
+        return projectNameProblem(name) === undefined ? name : undefined
+      }) ?? fallback
+    )
+  }
+  const frontends =
+    given.frontends ??
+    (io.ask === undefined
+      ? [INIT_PROJECT_NAMES.frontend]
+      : (askTwice(io.ask, INIT_QUESTIONS.frontend, (a) => {
+          if (a.trim() === "") return [INIT_PROJECT_NAMES.frontend]
+          const names = a.split(",").map((f) => f.trim())
+          return names.every((f) => projectNameProblem(f) === undefined) ? names : undefined
+        }) ?? [INIT_PROJECT_NAMES.frontend]))
+  const names: InitProjectNames = {
+    frontends,
+    backend: given.backendDir ?? ask(INIT_QUESTIONS.backendDir, INIT_PROJECT_NAMES.backend),
+    contract: given.contract ?? ask(INIT_QUESTIONS.contract, INIT_PROJECT_NAMES.contract)
+  }
+  return projectNamesProblem(names) ?? names
+}
+
+/** init --projects の材料 */
+interface InitProjectsInput {
+  readonly root: string
+  readonly io: Io
+  readonly packageText: string
+  /** もうある設定（projects がある）。無ければ null（names から作る） */
+  readonly config: LoadedConfig | null
+  /** 設定が無いときの、作る設定の材料 */
+  readonly names: (InitProjectNames & { language: InitLanguage; basePackage: string }) | null
+}
+
+/**
+ * `robustive init --projects …`（projects.md の 13 節）。流したフォルダ（親）を、プロジェクトを分けた形で始められるようにする。
+ * 親（依存、設定、ドメインの規約の写し、コーディネーターの節とスキル）、約束の根（src/domain の土台と endpoints.ts）、フロントの根
+ * ごと（tsconfig.json、土台、実装の規約、節、スキル）、バックエンドの根（フォルダ、Java の規約、節、スキル）。言う文は、親 →
+ * 約束の根 → フロント（設定の順） → バックエンドの順の 1 つの並び。外の命令は呼ばず、git init もしない
+ */
+function runInitProjects(input: InitProjectsInput): number {
+  const { root, io } = input
+  const show = (abs: string): string => relative(process.cwd(), abs) || abs
+  const usage = (message: string): number => {
+    io.stderr(`[ERROR]: ${message}\n\n${USAGE}`)
+    return 2
+  }
+  const configAbs = join(root, CONFIG_FILE)
+  // 子のフォルダ（親から見た道）。設定があれば設定から、無ければ名前から
+  const declared = input.config?.declared ?? input.config
+  const childFolders =
+    declared !== null && declared !== undefined
+      ? (() => {
+          const roots = projectRootsOf(declared)
+          return roots === null ? [] : [roots.contract, ...roots.frontends, roots.backend]
+        })()
+      : input.names === null
+        ? []
+        : [input.names.contract, ...input.names.frontends, input.names.backend]
+
+  // 書く前に見る: 子の CLAUDE.md の印（壊れていれば、何も書かずに 1）
+  for (const folder of childFolders) {
+    const file = join(root, folder, CLAUDE_FILE)
+    if (!existsSync(file)) continue
+    if (claudeMarkersState(readFileSync(file, "utf8")) === "broken") {
+      io.stderr(`[ERROR]: ${CLAUDE_BROKEN_MESSAGE.replace(/^CLAUDE\.md/, show(file))}\n`)
+      return 1
+    }
+  }
+
+  const packagePath = join(root, "package.json")
+  const packageEdit = addDependencies(input.packageText, false)
+  if (packageEdit.kind === "error") {
+    io.stderr(`[ERROR]: ${packageEdit.message}\n`)
+    return 2
+  }
+
+  // 置いたものの行を、置き場ごとに集める（言う順は、親 → 約束の根 → フロント → バックエンド。projects.md の 13.4 節）
+  const parentLines: InitLine[] = []
+  const contractLines: InitLine[] = []
+  const frontLines = new Map<string, InitLine[]>()
+  const backendLines: InitLine[] = []
+  let code = 0
+  const write = (abs: string, text: string): boolean => {
+    try {
+      mkdirSync(dirname(abs), { recursive: true })
+      writeFileSync(abs, text, "utf8")
+      return true
+    } catch (e) {
+      io.stderr(`[ERROR]: ${show(abs)}: cannot write (${errorCode(e)})\n`)
+      code = 1
+      return false
+    }
+  }
+  const once = (into: InitLine[], abs: string, text: string): void => {
+    if (existsSync(abs)) into.push({ label: "exists", path: show(abs) })
+    else if (write(abs, text)) into.push({ label: "gen", path: show(abs) })
+  }
+  const folder = (into: InitLine[], abs: string): void => {
+    const path = `${show(abs)}/`
+    if (existsSync(abs)) into.push({ label: "exists", path })
+    else {
+      try {
+        mkdirSync(abs, { recursive: true })
+        into.push({ label: "gen", path })
+      } catch (e) {
+        io.stderr(`[ERROR]: ${path}: cannot write (${errorCode(e)})\n`)
+        code = 1
+      }
+    }
+  }
+
+  // 親: package.json（scripts.test は足さない）と、設定
+  if (packageEdit.text === null) parentLines.push({ label: "exists", path: show(packagePath) })
+  else if (write(packagePath, packageEdit.text)) {
+    parentLines.push({
+      label: "rewrite",
+      path: show(packagePath),
+      note: addedNote(packageEdit.added, packageEdit.testScript)
+    })
+  }
+  const configGenerated = !existsSync(configAbs)
+  if (input.names === null) parentLines.push({ label: "exists", path: show(configAbs) })
+  else {
+    once(
+      parentLines,
+      configAbs,
+      initProjectsConfigText({
+        language: input.names.language,
+        basePackage: input.names.basePackage,
+        frontends: input.names.frontends,
+        backend: input.names.backend,
+        contract: input.names.contract
+      })
+    )
+  }
+  let config = input.config
+  if (config === null) {
+    try {
+      config = loadConfig(show(configAbs))
+    } catch (e) {
+      if (e instanceof ConfigError) return usage(e.message)
+      throw e
+    }
+  }
+  const roots = projectRootsAt(configAbs, config)
+  if (roots === null) return usage(`${CONFIG_FILE} has no projects`)
+  const base = roots.config
+  const rel = (abs: string): string => relativeFrom(base, abs)
+
+  // 約束の根: src/domain の土台と、入口の表の形の型（endpoints.ts）
+  const usecasesDir = typeof config.usecases === "string" ? config.usecases : null
+  if (usecasesDir !== null) folder(contractLines, resolve(base, usecasesDir))
+  const frontConfigs = frontendConfigsOf(config)
+  const optionsOf = (frontRoot: string, fc: LoadedConfig): InitBaseOptions => {
+    const { options } = initBaseOf(base, fc)
+    return {
+      ...options,
+      paths: {
+        ...options.paths,
+        usecases:
+          usecasesDir !== null ? options.paths.usecases : `${rel(roots.contract)}/${INIT_USECASES}`
+      },
+      roots: { contract: rel(roots.contract), frontend: rel(frontRoot) }
+    }
+  }
+  for (const file of initContractFiles(optionsOf(roots.frontend, frontConfigs[0] ?? config))) {
+    once(contractLines, join(base, file.path), file.text)
+  }
+
+  // フロントの根ごと: tsconfig.json と、土台
+  roots.frontends.forEach((frontRoot, i) => {
+    const into: InitLine[] = []
+    frontLines.set(frontRoot, into)
+    once(
+      into,
+      join(frontRoot, "tsconfig.json"),
+      initFrontendTsconfig(relativeFrom(frontRoot, join(roots.contract, "src")))
+    )
+    for (const file of initFrontendFiles(optionsOf(frontRoot, frontConfigs[i] ?? config))) {
+      once(into, join(base, file.path), file.text)
+    }
+  })
+
+  // バックエンドの根: フォルダ（Gradle の設定と Java のコードは、作らない。scaffold が作る）
+  folder(backendLines, roots.backend)
+
+  /** その道を持つ置き場の行（子の根の下なら、その根。ほかは親） */
+  const linesOf = (abs: string): InitLine[] => {
+    for (const f of roots.frontends) {
+      if (isInside(f, abs)) return frontLines.get(f) ?? parentLines
+    }
+    if (isInside(roots.backend, abs)) return backendLines
+    if (isInside(roots.contract, abs)) return contractLines
+    return parentLines
+  }
+
+  // 規約の写しと、スキル（rules sync と同じ。projects.md の 9 節）
+  const rulesTargets = rulesTargetsOf(configAbs, config, io)
+  for (const target of rulesTargets) {
+    const label = writeRules(target, io)
+    if (label === null) code = 1
+    else linesOf(resolve(target.file)).push({ label, path: target.file })
+  }
+  for (const skill of skillTargetsOf(configAbs, config, io)) {
+    for (const { file, label } of writeSkill(skill, io)) {
+      if (label === null) code = 1
+      else linesOf(resolve(file)).push({ label, path: file })
+    }
+  }
+
+  // CLAUDE.md の節（親、フロントの根ごと、バックエンドの根。projects.md の 9.2 節。土台を置いたあとで作る）
+  for (const target of claudeTargetsOf(configAbs, config)) {
+    const abs = resolve(target.file)
+    const before = existsSync(abs) ? readFileSync(abs, "utf8") : null
+    const merged = mergeClaudeSection(before, target.section)
+    if (merged.kind === "broken") {
+      io.stderr(`[ERROR]: ${target.broken}\n`)
+      code = 1
+    } else if (merged.text === before) {
+      linesOf(abs).push({ label: "exists", path: target.file })
+    } else if (write(abs, merged.text)) {
+      linesOf(abs).push({ label: before === null ? "gen" : "rewrite", path: target.file })
+    }
+  }
+
+  const lines = [
+    ...parentLines,
+    ...contractLines,
+    ...roots.frontends.flatMap((f) => frontLines.get(f) ?? []),
+    ...backendLines
+  ]
+  const install =
+    packageEdit.text !== null && packageEdit.added.length > 0
+      ? installCommandOf(packageManagerAt(root))
+      : null
+  const infos = [
+    ...projectsInitNotices([roots.contract, ...roots.frontends, roots.backend].map(rel)),
+    ...(configGenerated && roots.frontends.length >= 2 ? [PROJECTS_KINDS_NOTICE] : []),
+    ...((config.language ?? "ja") === "en"
+      ? [japaneseOnlyNotice(japaneseOnlyCopies(rulesTargets))]
+      : [])
+  ]
   io.stdout(formatInit(lines, install, scaffoldStyleOf(io), infos))
   return code
 }

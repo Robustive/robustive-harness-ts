@@ -1,5 +1,5 @@
 import {
-  BASE_FILES,
+  baseFilesOf,
   choreographiesTable,
   from,
   type InitBaseOptions,
@@ -9,10 +9,12 @@ import {
 } from "./common.js"
 
 /** 土台: フロントの choreography が受けるもの（`frontend-shared/choreographies/context.ts`。init.md の 6 節） */
-export function contextText({ language: l }: InitBaseOptions): string {
-  const self = BASE_FILES.context
+export function contextText(o: InitBaseOptions): string {
+  const { language: l } = o
+  const B = baseFilesOf(o)
+  const self = B.context
   return text([
-    `import type { BackendPort } from ${from(self, BASE_FILES.sharedHandOver)}`,
+    `import type { BackendPort } from ${from(self, B.sharedHandOver)}`,
     ``,
     `/**`,
     pick(
@@ -29,8 +31,10 @@ export function contextText({ language: l }: InitBaseOptions): string {
 }
 
 /** 土台: 口の実装（`frontend-shared/handOverToBackend.ts`。init.md の 6 節） */
-export function frontendHandOverText({ language: l, paths }: InitBaseOptions): string {
-  const self = BASE_FILES.frontendHandOver
+export function frontendHandOverText(o: InitBaseOptions): string {
+  const { language: l, paths } = o
+  const B = baseFilesOf(o)
+  const self = B.frontendHandOver
   return text([
     `import type { Scenes } from "@robustive/robustive-ts"`,
     `import { ResponseDirective } from ${from(self, usecasesFiles(paths).directive)}`,
@@ -39,8 +43,8 @@ export function frontendHandOverText({ language: l, paths }: InitBaseOptions): s
     `  type HandOverToBackend,`,
     `  UsecaseApiError,`,
     `  withoutDroppedKeys`,
-    `} from ${from(self, BASE_FILES.sharedHandOver)}`,
-    `import type { Context } from ${from(self, BASE_FILES.scenarioDelegate)}`,
+    `} from ${from(self, B.sharedHandOver)}`,
+    `import type { Context } from ${from(self, B.scenarioDelegate)}`,
     ``,
     `/**`,
     pick(
@@ -117,11 +121,13 @@ export function frontendHandOverText({ language: l, paths }: InitBaseOptions): s
 }
 
 /** 土台: フロントのサービス（`frontend-shared/service.ts`。init.md の 6 節） */
-export function serviceText({ language: l, paths }: InitBaseOptions): string {
-  const self = BASE_FILES.service
+export function serviceText(o: InitBaseOptions): string {
+  const { language: l, paths } = o
+  const B = baseFilesOf(o)
+  const self = B.service
   return text([
     `import type { InteractResult } from "@robustive/robustive-ts"`,
-    `import type { Actor } from ${from(self, BASE_FILES.actors)}`,
+    `import type { Actor } from ${from(self, B.actors)}`,
     `import type {`,
     `  Directive,`,
     `  DomainKeys,`,
@@ -131,8 +137,8 @@ export function serviceText({ language: l, paths }: InitBaseOptions): string {
     `  UsecaseKeys`,
     `} from ${from(self, usecasesFiles(paths).index)}`,
     `import { createFrontendChoreographies } from ${from(self, choreographiesTable(paths.frontendChoreographies))}`,
-    `import type { FrontendChoreographyContext } from ${from(self, BASE_FILES.context)}`,
-    `import { type Choreography, ScenarioDelegate } from ${from(self, BASE_FILES.scenarioDelegate)}`,
+    `import type { FrontendChoreographyContext } from ${from(self, B.context)}`,
+    `import { type Choreography, ScenarioDelegate } from ${from(self, B.scenarioDelegate)}`,
     ``,
     pick(
       l,
@@ -191,8 +197,11 @@ export function serviceText({ language: l, paths }: InitBaseOptions): string {
 }
 
 /** 土台のうち、フロントの側のファイル */
-export const frontendFiles = (o: InitBaseOptions) => [
-  { path: BASE_FILES.context, text: contextText(o) },
-  { path: BASE_FILES.frontendHandOver, text: frontendHandOverText(o) },
-  { path: BASE_FILES.service, text: serviceText(o) }
-]
+export const frontendFiles = (o: InitBaseOptions) => {
+  const B = baseFilesOf(o)
+  return [
+    { path: B.context, text: contextText(o) },
+    { path: B.frontendHandOver, text: frontendHandOverText(o) },
+    { path: B.service, text: serviceText(o) }
+  ]
+}
