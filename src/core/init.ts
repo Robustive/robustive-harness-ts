@@ -762,11 +762,16 @@ export const INIT_QUESTIONS = {
 
 /**
  * プロジェクトを分けた形の init の、終わりの知らせ（projects.md の 13.4 節。`[INFO]: ` のあとの文）: 依存は親に 1 つだけ、
- * それぞれのフォルダの `git init` は人が行う。children は、子のフォルダ（親から見た道。約束、フロント、バックエンドの順）
+ * 道具は git を流さない（人が、親で `git init` し、フロントとバックエンドを、別のリポジトリにして、親のサブモジュールにする。
+ * SPEC 8.11 節）。children は、子のフォルダ（親から見た道。約束、フロント、バックエンドの順）。submodules は、
+ * サブモジュールにするフォルダ（フロント、バックエンドの順。約束は、親のリポジトリの中なので、並べない）
  */
-export const projectsInitNotices = (children: readonly string[]): readonly string[] => [
+export const projectsInitNotices = (
+  children: readonly string[],
+  submodules: readonly string[]
+): readonly string[] => [
   `the dependencies are installed only in this folder; ${children.join(", ")} read @robustive/robustive-ts from its node_modules (do not install them in a child folder: two copies make the types disagree)`,
-  `robustive does not run git; run "git init" in each project folder (${children.join(", ")}) yourself`
+  `robustive does not run git; run "git init" in this folder (the parent, which keeps the contract folder), and make ${submodules.join(", ")} separate repositories added to it as submodules ("git submodule add <URL> <folder>")`
 ]
 
 /** フロントが 2 つ以上のときの知らせ（projects.md の 13.3 節） */

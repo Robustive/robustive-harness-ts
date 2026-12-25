@@ -326,7 +326,8 @@ export const USAGE = `Usage: robustive visualize <scenes file…> [--source <fol
                                  dependencies, robustive.config.ts with projects, the domain rules, the coordinator's
                                  section and skill; the contract folder gets src/domain; each frontend folder gets
                                  tsconfig.json, the base code, its rules, section and skill; the backend folder gets its
-                                 rules, section and skill. The backend is Java. Runs no git init
+                                 rules, section and skill. The backend is Java. Runs no git (git init the parent; add
+                                 the frontends and the backend to it as submodules)
   --frontend <name>[,<name>…]    init --projects only. The frontend folder names (default frontend; two or more split
                                  the frontends)
   --backend-dir <name>           init --projects only. The backend folder name (default backend)
@@ -2526,7 +2527,10 @@ function runInitProjects(input: InitProjectsInput): number {
       ? installCommandOf(packageManagerAt(root))
       : null
   const infos = [
-    ...projectsInitNotices([roots.contract, ...roots.frontends, roots.backend].map(rel)),
+    ...projectsInitNotices(
+      [roots.contract, ...roots.frontends, roots.backend].map(rel),
+      [...roots.frontends, roots.backend].map(rel)
+    ),
     ...(configGenerated && roots.frontends.length >= 2 ? [PROJECTS_KINDS_NOTICE] : []),
     ...((config.language ?? "ja") === "en"
       ? [japaneseOnlyNotice(japaneseOnlyCopies(rulesTargets))]

@@ -256,7 +256,7 @@ describe("init --projects: フロント 1 つ（projects.md の 13.2〜13.4 節�
         "[gen] 33, [rewrite] 1, [exists] 0",
         '[INFO]: Run "npm install" to install the added dependencies',
         "[INFO]: the dependencies are installed only in this folder; usecase-contract, frontend, backend read @robustive/robustive-ts from its node_modules (do not install them in a child folder: two copies make the types disagree)",
-        '[INFO]: robustive does not run git; run "git init" in each project folder (usecase-contract, frontend, backend) yourself',
+        '[INFO]: robustive does not run git; run "git init" in this folder (the parent, which keeps the contract folder), and make frontend, backend separate repositories added to it as submodules ("git submodule add <URL> <folder>")',
         ""
       ].join("\n")
     )
@@ -474,7 +474,7 @@ export default defineConfig({
     expect(infos).toEqual([
       '[INFO]: Run "npm install" to install the added dependencies',
       "[INFO]: the dependencies are installed only in this folder; usecase-contract, user-frontend, admin-frontend, backend read @robustive/robustive-ts from its node_modules (do not install them in a child folder: two copies make the types disagree)",
-      '[INFO]: robustive does not run git; run "git init" in each project folder (usecase-contract, user-frontend, admin-frontend, backend) yourself',
+      '[INFO]: robustive does not run git; run "git init" in this folder (the parent, which keeps the contract folder), and make user-frontend, admin-frontend, backend separate repositories added to it as submodules ("git submodule add <URL> <folder>")',
       "[INFO]: robustive.config.ts lists every actor kind for each frontend in projects.frontend; change it to the kinds each frontend serves",
       "[INFO]: the implementation rules (robustive-typescript.md, robustive-java.md) are available in Japanese only for now"
     ])

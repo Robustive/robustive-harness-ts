@@ -411,13 +411,13 @@ export default defineConfig({
 
 #### プロジェクトを分けた形: フロント、バックエンド、contract を並べる
 
-フロント（TypeScript。BFF も、ここ）と、バックエンド（Java）を、別々のプロジェクト（それぞれ自分の git、自分のビルド）に分けるときは、親のフォルダに設定のファイルを置き、`projects` に 3 つの根を書きます。定義（`src/domain`）、中立の形、図は、contract のプロジェクトに置きます（2 つの側の間の約束が、1 か所にそろいます）。
+フロント（TypeScript。BFF も、ここ）と、バックエンド（Java）を、別々のプロジェクト（それぞれ自分のビルド）に分けるときは、親のフォルダに設定のファイルを置き、`projects` に 3 つの根を書きます。定義（`src/domain`）、中立の形、図は、contract のプロジェクトに置きます（2 つの側の間の約束が、1 か所にそろいます）。フロントとバックエンドは、それぞれ自分の git のリポジトリで、親がサブモジュールとして持ちます。contract のフォルダは、親のリポジトリの中です（下の「リポジトリ: 親と、サブモジュール」）。
 
 ```
-parent/                 # robustive.config.ts
-  frontend/             # TypeScript（フロントと BFF）
-  backend/              # Java（Gradle。根に domain/、implementation/）
-  usecase-contract/     # 定義（src/domain）、中立の形（scenes.json）、図（diagrams/）
+parent/                 # git。robustive.config.ts、package.json と、そのロック
+  frontend/             # 自分の git（親のサブモジュール）。TypeScript（フロントと BFF）
+  backend/              # 自分の git（親のサブモジュール）。Java（Gradle。根に domain/、implementation/）
+  usecase-contract/     # 親の git の中。定義（src/domain）、中立の形（scenes.json）、図（diagrams/）
 ```
 
 ```ts
@@ -535,10 +535,74 @@ robustive init --projects [--frontend <名前>[,<名前>…]] [--backend-dir <�
 - **親**: `package.json` の依存（`scripts.test` は足しません）、`projects` つきで道を書かない `robustive.config.ts`（上の既定に任せます）、ドメインの規約の写し、コーディネーターの `CLAUDE.md` の節、スキル `robustive/`。**contract**: `src/domain/actors/index.ts` と、`src/domain/usecases/` の `index.ts`、`directive.ts`、`requirements.generated.ts`、`endpoints.ts`（`Endpoints` の型）。**フロントごと**: `tsconfig.json`（`include` に、自分の `src` と、contract の `src`）、`init` の `src/implementation` の土台（`shared/endpoints.ts` は、`Endpoints` を contract から読み込み、`WithEndpoints` などを持ちます）、実装の規約の写し、節、スキル `robustive-frontend/`。**バックエンド**: フォルダ、Java の規約の写し、節、スキル `robustive-backend/`（Gradle の設定と Java のコードは作りません。Java は `scaffold` が作ります）。
 - contract のファイルは、フロントのファイルを読み込みません。フロントのファイルは、contract を、フォルダの名前の入った本当の相対の道で読み込みます。
 - **依存は、親にだけ入れます。** contract もフロントも、上へ辿って、親の `node_modules` の `@robustive/robustive-ts` を読みます。子のフォルダにもう 1 つ入れると、型が合わなくなります。`init` は、子のフォルダに `package.json` を作りません。
-- `init` は `git init` をしません。別々のリポジトリにするなら、それぞれのフォルダで、人が流します。
+- `init` は git を流しません（サブモジュールも作りません）。親で `git init` し、フロントとバックエンドは、別のリポジトリにして、親のサブモジュールにします（下の「リポジトリ: 親と、サブモジュール」）。終わりの `[INFO]` も、そう言います。
 - フロントが 2 つ以上なら、設定は、どのフロントにも土台のアクターの種別（`nobody`、`authenticatedUser`）の全部を並べます。フロントごとの種別に直してください（終わりの `[INFO]` が言います）。直すまでは、定義を置いたあと、並べた種別が、どの定義の `static authorizations` にも無ければ、`check` と `scaffold` が 1 になります。
 - `projects` のある設定のファイルがもうあれば、名前、言語、パッケージは、そこから読みます（`--projects` は無くてもよい）。`projects` の無い設定に `--projects` を付けると、引数の誤り（2）です。今あるプロダクトを分けるのは、手で行います。
 - `init` の直後の `check` は、中立の形と Java の生成物がまだ無いので、1 になります（1 つのフォルダの `init --backend java` と同じ）。`scaffold` のあとは 0 です。`init` を 2 度流すと、全部 `[exists]`、`rules check` は 0 です。
+
+##### リポジトリ: 親と、サブモジュール
+
+道具は、git を流しません。リポジトリは、次のように持ちます。
+
+- **親**が、1 つのリポジトリ: `robustive.config.ts`、contract のフォルダ（定義、中立の形、図）、親でエージェントが読むもの、`package.json` と、依存のロックのファイル。
+- **フロント（1 つずつ）とバックエンド**は、それぞれ自分のリポジトリ。親が、そのフォルダに、**git のサブモジュール**として持ちます。
+
+サブモジュールにする理由: どの定義の版に、どのフロントとバックエンドの版が合うかが、親のコミットに残ります。親で開いたエージェントの検索で、子のファイルが見えます（親の `.gitignore` で子のフォルダを外すと、Claude Code の検索は、子のファイルを見つけません）。`git clone --recurse-submodules` の 1 度で、フォルダの並びがそろいます。弱い所: 子を進めるたびに、親でも、番号を進めるコミットが要ります。
+
+**フォルダを git に入れる**（`init --projects`、`npm install`、初めの `scaffold` のあと）。`init` は `.gitignore` を作りません。先に書きます（たとえば、親に `node_modules/`、フロントごとに `node_modules/` と `dist/`、バックエンドに `build/` と `.gradle/`）。子を先にリポジトリにして push し、そのあと、今あるフォルダのまま、サブモジュールとして足します。
+
+```bash
+# 子を先に（admin-frontend と backend も同じ）
+cd user-frontend
+git init
+git add .
+git commit -m "Start user-frontend"
+git remote add origin <user-frontend の URL>
+git push -u origin main
+cd ..
+
+# そのあと、親
+git init
+git submodule add <user-frontend の URL> user-frontend   # "Adding existing repo at 'user-frontend' to the index"
+git submodule add <admin-frontend の URL> admin-frontend
+git submodule add <backend の URL> backend
+git submodule absorbgitdirs   # 好みで: 子の .git を、clone したときと同じく、親の .git/modules へ移す
+git add .
+git commit -m "Start"
+git remote add origin <親の URL>
+git push -u origin main
+```
+
+- まだリポジトリでないフォルダに `git submodule add` を流すと、`fatal: 'user-frontend' already exists and is not a valid git repo` で止まります。親が、もうフォルダのファイルを持っていると（親で先に `git add .` した）、`fatal: 'user-frontend' already exists in the index` で止まります。`git rm -r --cached user-frontend` のあと、フォルダをリポジトリにして、足し直します。
+
+**新しい人**:
+
+```bash
+git clone --recurse-submodules <親の URL>
+cd parent
+npm install                          # 依存は、親にだけ
+(cd user-frontend && npm install)    # フロントだけの道具（vite など）
+```
+
+子は、ブランチから外れた HEAD で取り出されます。子でコミットする前に、ブランチへ移ります（`git -C user-frontend switch main`）。
+
+**依存の注意**: フロントの `package.json` に、`@robustive/robustive-ts` を足さないでください。写しが 2 つになり、型の検査は通るのに、ビルドと試験でだけ、クラスが別物になります。どうしても足すなら、Vite の設定に `resolve: { dedupe: ["@robustive/robustive-ts"] }` を書きます。
+
+**リポジトリをまたぐ変更**（定義にシーンを 1 つ足す、など）: コーディネーターが、親で定義を変え、`scaffold` と `update` を流します。書き換わるのは、親（定義、`scenes.json`、図）と、バックエンド（Java の生成物）です。フロントの、もうあるファイルは書き換えません。`scaffold` が足りない所を言い、フロントが埋めます。そのあと、子を先にコミットして push し、親で、定義と、進んだサブモジュールの番号を、1 つのコミットにします。
+
+```bash
+git -C user-frontend commit -am "…" && git -C user-frontend push   # 変わった子ごとに
+git add -A && git commit -m "…"   # 定義、図、scenes.json、サブモジュールの番号
+git push --recurse-submodules=check   # 子のコミットが、まだ push されていなければ断る（=on-demand なら、先に子を push する）
+```
+
+ほかの人は、`git pull --recurse-submodules` で追いつきます。
+
+**リポジトリごとの CI**（手元のリモートで、命令を並べて確かめました。CI のサービスでは流していません）:
+
+- **バックエンド**: バックエンドのリポジトリだけで、ビルドと試験ができます（親も contract も要りません。Java の生成物は、リポジトリの中にあります）。Gradle の最小の設定: `settings.gradle` が `domain` と `implementation` を含み、どちらのモジュールも、源のフォルダを `src/generated/java` と `src/main/java` にし、`io.github.robustive:robustive-java` に依ります。`implementation` は、さらに `project(":domain")` と JUnit に依ります。そのあと `gradle test`。
+- **フロント**: 親を取り出し、そのフォルダ（`user-frontend/`）に、確かめるフロントのコミットを置きます。親で `npm ci`、フロントで `npm ci`、そのあとフロントで、型の検査（`tsc`）、`vite build`、`vitest`。ここまでは、親とフロントだけで足ります。`robustive check --project user-frontend` も流すなら、親をサブモジュールごと取り出し（`git clone --recurse-submodules`）、`user-frontend/` の中で、確かめるコミットに移ります（`git -C user-frontend fetch origin <ブランチ>` と `git -C user-frontend checkout <コミット>`）。`check` は、全部のプロジェクトが並んでいないと流れません。ほかのサブモジュールが無いと止まります（`[ERROR]: the project "backend" is not found (backend); robustive runs with all the projects side by side`。サブモジュールなしの clone は、空のフォルダを残し、そのときは、規約の写しが無いと言い、もう 1 つのフロントの `tsconfig.json` が読めずに止まります）。
+- **親**: `git clone --recurse-submodules`、親で `npm ci`、そのあと `robustive check --strict`（フロントの `npm ci` は要りません）。`--strict` は、「まだ書いていない」の印が残る間は 1 なので、どの側も書き終えてから厳しくします。それまでは `robustive check` を流します。
 
 ### rules sync、rules check: 規約の文をプロダクトに写す
 

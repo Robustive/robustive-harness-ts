@@ -416,13 +416,13 @@ export default defineConfig({
 
 #### Split projects: frontend, backend, and contract side by side
 
-When the frontend (TypeScript, including a BFF) and the backend (Java) are separate projects, each with its own git and build, put the config file in a parent folder and list the three project roots in `projects`. The definitions (`src/domain`), the neutral contract, and the diagrams live in the contract project, so the agreement between the two sides sits in one place.
+When the frontend (TypeScript, including a BFF) and the backend (Java) are separate projects, each with its own build, put the config file in a parent folder and list the three project roots in `projects`. The definitions (`src/domain`), the neutral contract, and the diagrams live in the contract project, so the agreement between the two sides sits in one place. The frontends and the backend are their own git repositories, held by the parent as submodules; the contract folder is in the parent's repository ([below](#repositories-the-parent-and-its-submodules)).
 
 ```
-parent/                 # robustive.config.ts
-  frontend/             # TypeScript (frontend and BFF)
-  backend/              # Java (Gradle; domain/ and implementation/ at the root)
-  usecase-contract/     # definitions (src/domain), the neutral contract (scenes.json), and the diagrams (diagrams/)
+parent/                 # git: robustive.config.ts, package.json and its lock file
+  frontend/             # its own git, a submodule of the parent. TypeScript (frontend and BFF)
+  backend/              # its own git, a submodule of the parent. Java (Gradle; domain/ and implementation/ at the root)
+  usecase-contract/     # in the parent's git. definitions (src/domain), the neutral contract (scenes.json), and the diagrams (diagrams/)
 ```
 
 ```ts
@@ -540,10 +540,74 @@ robustive init --projects [--frontend <name>[,<name>…]] [--backend-dir <name>]
 - **Parent**: the dependencies in `package.json` (no `scripts.test`), `robustive.config.ts` with `projects` and no paths (the defaults above apply), the domain rules copy, the coordinator's `CLAUDE.md` section, and the skill `robustive/`. **Contract**: `src/domain/actors/index.ts`, and `index.ts`, `directive.ts`, `requirements.generated.ts`, and `endpoints.ts` (the `Endpoints` type) in `src/domain/usecases/`. **Each frontend**: `tsconfig.json` (its `include` has its own `src` and the contract's `src`), the `src/implementation` base of `init` (its `shared/endpoints.ts` imports `Endpoints` from the contract and keeps `WithEndpoints` and the rest), the implementation rules copy, the section, and the skill `robustive-frontend/`. **Backend**: the folder, the Java rules copy, the section, and the skill `robustive-backend/` (no Gradle setup and no Java code; `scaffold` creates the Java code).
 - Contract files never import frontend files; frontend files import the contract by real relative paths (with the folder names).
 - **Install the dependencies only in the parent.** The contract and the frontends find `@robustive/robustive-ts` in the parent's `node_modules` by walking up. A second copy in a child folder makes the types disagree. `init` creates no `package.json` in a child folder.
-- `init` runs no `git init`; run it in each project folder yourself if you want separate repositories.
+- `init` runs no git (it creates no submodules). Run `git init` in the parent, and make the frontends and the backend separate repositories added to it as submodules ([below](#repositories-the-parent-and-its-submodules)); the final `[INFO]` says so.
 - With two or more frontends, the config lists every base actor kind (`nobody`, `authenticatedUser`) for each frontend; change them to the kinds each frontend serves (a final `[INFO]` says so). Until then, once a definition exists, a listed kind that no `static authorizations` has makes `check` and `scaffold` exit with 1.
 - If a config file with `projects` already exists, `init` reads the names, the language, and the package from it (`--projects` may be left out). `--projects` with a config file that has no `projects` is an argument error (2): splitting an existing product is done by hand.
 - Right after `init`, `check` exits with 1 because the neutral contract and the Java generated files don't exist yet (the same as `init --backend java` in one folder); after `scaffold`, it is 0. Running `init` again reports everything as `[exists]`, and `rules check` is 0.
+
+##### Repositories: the parent and its submodules
+
+The tool runs no git. Keep the repositories like this:
+
+- **The parent** is one repository: `robustive.config.ts`, the contract folder (definitions, the neutral contract, the diagrams), what agents read in the parent, `package.json`, and the lock file of the dependencies.
+- **Each frontend and the backend** is its own repository, and the parent holds it as a **git submodule** at its folder.
+
+Why submodules: a parent commit records which versions of the frontends and the backend go with which version of the definitions. An agent opened in the parent finds the children's files when it searches (if the parent's `.gitignore` excludes the child folders instead, the search Claude Code uses does not find the children's files). And one `git clone --recurse-submodules` puts every folder in place. The cost: each time a child moves on, the parent needs a commit that moves its pointer.
+
+**Put the folders into git** (after `init --projects`, `npm install`, and the first `scaffold`). `init` creates no `.gitignore`; write them first (for example `node_modules/` in the parent; `node_modules/` and `dist/` in each frontend; `build/` and `.gradle/` in the backend). Make each child a repository and push it first, then add it as a submodule at the folder where it already is:
+
+```bash
+# each child first (the same for admin-frontend and backend)
+cd user-frontend
+git init
+git add .
+git commit -m "Start user-frontend"
+git remote add origin <URL of user-frontend>
+git push -u origin main
+cd ..
+
+# then the parent
+git init
+git submodule add <URL of user-frontend> user-frontend   # "Adding existing repo at 'user-frontend' to the index"
+git submodule add <URL of admin-frontend> admin-frontend
+git submodule add <URL of backend> backend
+git submodule absorbgitdirs   # optional: moves each child's .git into the parent's .git/modules, as a clone has it
+git add .
+git commit -m "Start"
+git remote add origin <URL of parent>
+git push -u origin main
+```
+
+- `git submodule add` on a folder that is not a repository yet stops with `fatal: 'user-frontend' already exists and is not a valid git repo`. If the parent already tracks the folder's files (`git add .` in the parent first), it stops with `fatal: 'user-frontend' already exists in the index`; run `git rm -r --cached user-frontend`, make the folder a repository, and add it again.
+
+**A new member**:
+
+```bash
+git clone --recurse-submodules <URL of parent>
+cd parent
+npm install                          # the dependencies, in the parent only
+(cd user-frontend && npm install)    # only the frontend's own tools (for example vite)
+```
+
+The children are checked out at a detached HEAD. Before committing in a child, switch to its branch (`git -C user-frontend switch main`).
+
+**Dependencies**: do not add `@robustive/robustive-ts` to a frontend's `package.json`. A second copy makes the classes differ only in the build and the tests, while the type check still passes. If you must add it, write `resolve: { dedupe: ["@robustive/robustive-ts"] }` in the Vite config.
+
+**A change across the repositories** (for example, a scene added to a definition): the coordinator changes the definition in the parent and runs `scaffold` and `update`. They write the parent (the definition, `scenes.json`, the diagrams) and the backend (the Java generated files). Existing frontend files are not rewritten; `scaffold` lists the missing parts, and the frontends fill them in. Then commit and push each child first, and commit the definitions and the moved submodule pointers together in one parent commit:
+
+```bash
+git -C user-frontend commit -am "…" && git -C user-frontend push   # the same for each changed child
+git add -A && git commit -m "…"   # the definition, diagrams, scenes.json, and the submodule pointers
+git push --recurse-submodules=check   # refuses if a child commit is not pushed yet (=on-demand pushes it first)
+```
+
+The others update with `git pull --recurse-submodules`.
+
+**CI for each repository** (checked by hand with local remotes, not on a CI service):
+
+- **Backend**: the backend repository alone builds and tests (no parent and no contract needed; the generated Java is in the repository). A minimal Gradle setup: `settings.gradle` includes `domain` and `implementation`; each module's main source folders are `src/generated/java` and `src/main/java`, and both depend on `io.github.robustive:robustive-java`; `implementation` also depends on `project(":domain")` and JUnit. Then `gradle test`.
+- **A frontend**: check out the parent, and put the frontend commit under test at its folder (`user-frontend/`). Run `npm ci` in the parent, then `npm ci` in the frontend, then the type check (`tsc`), `vite build`, and `vitest` in the frontend. These need only the parent and the frontend. To run `robustive check --project user-frontend` too, check out the parent with its submodules (`git clone --recurse-submodules`), then check out the commit under test inside `user-frontend/` (`git -C user-frontend fetch origin <branch>` and `git -C user-frontend checkout <commit>`): `check` needs every project side by side. Without the other submodules it stops (`[ERROR]: the project "backend" is not found (backend); robustive runs with all the projects side by side`; a clone without submodules leaves empty folders, and then `check` reports missing rules copies and cannot read the other frontend's `tsconfig.json`).
+- **The parent**: `git clone --recurse-submodules`, `npm ci` in the parent, then `robustive check --strict` (the frontends' `npm ci` is not needed). `--strict` exits with 1 while "not written yet" marks remain, so make it strict once every side is written; until then, run `robustive check`.
 
 ### rules sync, rules check: copy the coding rules into your product
 
