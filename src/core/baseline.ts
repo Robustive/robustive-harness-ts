@@ -491,6 +491,11 @@ export interface ComparisonReport {
   readonly comparison: UsecaseComparison
   /** 「まだ書いていない」の印の、`[pending]: ` のあとの文（SPEC 8.4 節。check だけが渡す。pendingLines が作る） */
   readonly pending?: readonly string[]
+  /**
+   * check --project <バックエンド> の木に出す、その側の根の下のファイルの、新しい読めなかった式の違いの文（`[regressed]: ` の
+   * あと。projects.md の 10.1 節）。formatPendingOnly だけが使う
+   */
+  readonly regressedInView?: readonly string[]
 }
 
 /** 「まだ書いていない」の印の行と、数の行のラベル */
@@ -501,25 +506,30 @@ export const UPDATE_HINT =
   '[INFO]: Run "robustive update" with the same arguments to regenerate the diagrams'
 
 /**
- * check --project <バックエンド> の文（projects.md の 10 節）: ドメインの木に、[pending] の行のあるユースケースだけを、1 度ずつ
+ * check --project <バックエンド> の文（projects.md の 10 節）: ドメインの木に、[pending] の行（と、バックエンドの根の下の、新しい
+ * 読めなかった式の [regressed] の行。10.1 節）のあるユースケースだけを、1 度ずつ
  * （同じドメインとユースケースが、いくつかの組に出ても、初めの 1 つ）。違いの行は、出さない。木のあとに空行と、数の行
  * `[pending] <数>`（木が無ければ、数の行だけ）
  */
 export function formatPendingOnly(reports: readonly ComparisonReport[]): string {
   const seen = new Set<string>()
   const usecases: { domain: string | null; name: string; lines: string[] }[] = []
-  for (const { domain, comparison, pending = [] } of reports) {
+  let marks = 0
+  for (const { domain, comparison, pending = [], regressedInView = [] } of reports) {
     const key = `${domain ?? ""}\0${comparison.usecase}`
-    if (pending.length === 0 || seen.has(key)) continue
+    if ((pending.length === 0 && regressedInView.length === 0) || seen.has(key)) continue
     seen.add(key)
+    marks += pending.length
     usecases.push({
       domain,
       name: comparison.usecase,
-      lines: pending.map((p) => `${PENDING_LABEL}: ${p}`)
+      lines: [
+        ...regressedInView.map((r) => `${paintLabel("regressed", false)}: ${r}`),
+        ...pending.map((p) => `${PENDING_LABEL}: ${p}`)
+      ]
     })
   }
   const tree = treeLines(usecases)
-  const marks = usecases.reduce((n, u) => n + u.lines.length, 0)
   return `${[...(tree.length > 0 ? [...tree, ""] : []), `${PENDING_LABEL} ${marks}`].join("\n")}\n`
 }
 

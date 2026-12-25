@@ -1,6 +1,6 @@
 # `robustive init` がやること
 
-最終更新: 2026-12-25（CI: check は、子のリポジトリの CI で流す）
+最終更新: 2026-12-26（check --project の番号は、その側の検査だけ。またがる変更は、定義を先に）
 
 `robustive init` は、流したフォルダを、robustive 駆動開発を始められる形にする命令。ここは、その動きを一覧にした、読むための説明。決定と理由は [SPEC](SPEC.md) の 8.10 節、細かい所は [specifications/init.md](specifications/init.md) が正（食い違ったら、そちらが正）。
 
@@ -326,13 +326,25 @@ git add . && git commit -m "Start" && git remote add origin <親の URL> && git 
 - つまずき: まだリポジトリでないフォルダへの `git submodule add` は `fatal: 'user-frontend' already exists and is not a valid git repo`。親が先にフォルダのファイルを持つと `fatal: 'user-frontend' already exists in the index`（`git rm -r --cached user-frontend` のあと、フォルダをリポジトリにして、足し直す）。
 - 新しい人: `git clone --recurse-submodules <親の URL>` → 親で `npm install` → フロントで `npm install`（vite など、フロントだけの道具）。子は、ブランチから外れた HEAD で取り出されるので、子でコミットする前に `git -C <子> switch main`。
 - **依存の注意**: フロントの `package.json` に `@robustive/robustive-ts` を足さない（写しが 2 つになり、型の検査は通るのに、ビルドと試験でだけ、クラスが別物になる）。足すなら、Vite は `resolve: { dedupe: ["@robustive/robustive-ts"] }`。
-- **またがる変更**: 親で定義を変え、`scaffold` と `update` → 書き換わるのは、親（定義、`scenes.json`、図）とバックエンド（Java の生成物）。フロントの、もうあるファイルは書き換えない（`scaffold` が足りない所を言う）。子を先にコミットして push し、親で、定義と、進んだサブモジュールの番号を、1 つのコミットにする。`git push --recurse-submodules=check` は、子のコミットが push されていなければ断る（`=on-demand` は、先に子を push する）。ほかの人は `git pull --recurse-submodules`。
+- **またがる変更は、定義を先に**: (1) コーディネーターが、親で定義を変え、`scaffold` と `update` → 書き換わるのは、親（定義、`scenes.json`、約束の根の表と入口の型、図）と子（バックエンドの Java の生成物と骨組み、フロントの足りない雛形。もうあるファイルは書き換えない）。(2) 親に書かれたものを、親の枝にコミットして push（マージは、まだ）。`scaffold` が子に書いたものは、それぞれの子の、同じ名前の枝に入れる。(3) フロントとバックエンドは、それぞれの枝で埋めて、PR を出す（順は、どちらが先でもよい）。(4) 子の CI は、親の、PR と同じ名前の枝を取り出し（無ければ `main`）、自分のフォルダだけ PR のコミットに移して、`check --project <名前>` と、自分のビルドと試験。(5) 子が両方マージされたら、親の枝で、サブモジュールの番号を進め、引数なしの `check --strict` を流して、親をマージ。`git push --recurse-submodules=check` は、子のコミットが push されていなければ断る（`=on-demand` は、先に子を push する）。ほかの人は `git pull --recurse-submodules`。
+- **`check --project <名前>` の番号は、その側の検査だけで決まる**（projects.md の 10.1 節）。ほかの側（約束の根の `scenes.json` と表、図、ほかのフロント、バックエンド、親）のことは、行を出さず、終わりの `[INFO]: problems outside this project do not fail it (…); …` の 1 行で言うだけ。緑でも、全体が合っているとは限らない（全体は、親で、引数なしの `check`）。`check` は、フロントに behavior や choreography が丸ごと無いこと、鍵の過不足を見ないので、子の CI は `tsc` も流す。
 
 **リポジトリごとの CI**（命令を手元で並べて確かめた。CI のサービスでは流していない）: 実装、PR、マージは、子のリポジトリで行うので、`check` も、子の CI で流す。
 
 | リポジトリ | 並べる命令 | 要るもの |
 | --- | --- | --- |
-| どの子も（`check`） | 親を `--recurse-submodules` で取り出し、自分のフォルダの中で、PR のコミットへ `fetch` と `checkout` → 親で `npm ci` → `robustive check --project <自分の名前>` | 全部のサブモジュール（親と、ほかの子を読む権限。無いと、`robustive runs with all the projects side by side` で止まる。サブモジュールなしの clone の空のフォルダでは、規約の写しが無いと言い、`tsconfig.json` が読めずに止まる）。バックエンドの CI にも Node。比べる相手は、親が指す、ほかの子のコミット |
+| どの子も（`check`） | 親の、PR と同じ名前の枝を `--recurse-submodules` で取り出し（無ければ `main`。下の例）、自分のフォルダの中で、PR のコミットへ `fetch` と `checkout` → 親で `npm ci` → `robustive check --project <自分の名前>`（フロントは、続けて `tsc`） | 全部のサブモジュール（親と、ほかの子を読む権限。無いと、`robustive runs with all the projects side by side` で止まる。サブモジュールなしの clone の空のフォルダでは、規約の写しが無いと言い、`tsconfig.json` が読めずに止まる）。バックエンドの CI にも Node。比べる相手は、親（の枝）が指す、ほかの子のコミット（相手が古くても、自分の番号は 1 にならない。`[INFO]` で言う） |
 | バックエンド（ビルドと試験） | `gradle build`（Gradle の設定は、`init` が置く。`settings.gradle.kts` が `domain` と `implementation` を含み、源は `src/generated/java` と `src/main/java`。`io.github.robustive:robustive-java`、Spring Boot、JUnit に依る） | バックエンドだけ |
 | フロント（ビルドと試験） | 親を取り出し、`user-frontend/` に確かめるコミットを置く → 親で `npm ci` → フロントで `npm ci`、`tsc`、`vite build`、`vitest` | 親とフロント |
 | 親 | CI は、要らない（`check` は、手元で、親から流す）。番号を進めたコミットでも確かめるなら、`git clone --recurse-submodules` → 親で `npm ci` → `robustive check --strict` | 全部のサブモジュール。`--strict` は、「まだ書いていない」の印が残る間は 1 |
+
+子の CI で、親の枝を取る例（`$BRANCH` は PR の枝の名前、`$COMMIT` は PR のコミット）:
+
+```bash
+git clone --recurse-submodules --branch "$BRANCH" <親の URL> parent \
+  || git clone --recurse-submodules <親の URL> parent   # 親に同じ名前の枝が無ければ、main
+cd parent
+git -C user-frontend fetch origin "$BRANCH" && git -C user-frontend checkout "$COMMIT"
+npm ci && npx robustive check --project user-frontend
+(cd user-frontend && npm ci && npx tsc --noEmit)   # フロントの CI
+```

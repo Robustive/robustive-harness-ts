@@ -117,6 +117,10 @@ export type ViolationScope =
 export interface SourceLocation {
   readonly file: string
   readonly line: number
+  /**
+   * ファイルの絶対の道（check --project が、どの根のファイルかで分けるのに使う。projects.md の 10.1 節）。文には出さない
+   */
+  readonly path?: string
 }
 
 export interface Violation {
@@ -393,7 +397,11 @@ class Reader {
   locate(node: ts.Node): SourceLocation {
     const sourceFile = node.getSourceFile()
     const { line } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile))
-    return { file: this.fileOf(node, this.unrootedForViolations), line: line + 1 }
+    return {
+      file: this.fileOf(node, this.unrootedForViolations),
+      line: line + 1,
+      path: resolve(sourceFile.fileName)
+    }
   }
 
   /** 中立の形の場所（`definedAt`。ファイルだけ） */

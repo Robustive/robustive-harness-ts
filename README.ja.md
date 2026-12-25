@@ -576,8 +576,12 @@ projects: {
 - 写しの `paths:` は、写しのある根から見た道です（既定は、実装の規約が `src/implementation/**/*.ts` など、Java の規約が `**/*.java`、親に置くドメインの規約が、親から見た contract の根の `src/domain`（たとえば `usecase-contract/src/domain/**/*.ts`）。`rules.paths` を書けば、その根から見た道として、そのまま写します）。`rules.out` は書けません（引数の誤り 2）。親の `.claude/rules/` に前の形の実装の規約の写し（`robustive-typescript.md`、`robustive-java.md`）が残っていれば、消すように 1 行で知らせます（道具は、消しません）。
 - `CLAUDE.md` の節は、印（`<!-- robustive:begin -->` と `<!-- robustive:end -->`）を置いた `CLAUDE.md` だけを作り直します（親、フロントの根、バックエンドの根）。`rules check` と `check` は、全部の根の写し、スキル、節の古さを見て、古いものを名指しします。
 - **それぞれの側は、`check --project <名前>` で、自分の書く所を知ります**（名前は、フロントかバックエンドの根の終わりのフォルダの名前。`check` だけの引数）。道具は、渡すためのファイルを作りません。今の状態から知るので、一覧が古くなりません。
-  - フロントの名前: そのフロントの流れだけを流し、`[pending]` の行（と数）は、そのフロントの根の下のファイルのものだけ。ほかは、いつもの `check` と同じです。
-  - バックエンドの名前: 検査は全部を流し（終わりの符号は、いつもの `check` と同じ）、出すのは、見出し `# backend: <名前>`、バックエンドの根の下の `[pending]` だけの木、数の行、中立の形と Java の層、Java の規約の写し、節、スキルの検査です。符号の理由がその外にあれば、終わりに `[INFO]: check found problems outside this project; …` の 1 行を出します。
+  - フロントの名前: そのフロントの流れだけを流し、`[pending]` の行（と数）は、そのフロントの根の下のファイルのものだけ。比べの文と警告は、いつもの `check` と同じです。
+  - バックエンドの名前: 出すのは、見出し `# backend: <名前>`、バックエンドの根の下の `[pending]` だけの木、数の行、Java の層と骨組み（約束の根の `scenes.json` から作ったものと合うか）、Java の規約の写し、節、スキルの検査です。
+  - **終わりの番号は、その側の検査だけで決まります**（子の PR が、相手の側の遅れで落ちないように）。番号に入れるのは、読めない（定義、設定、`tsconfig`、源）、定義の誤り、元のシーンがその側で動く次のシーンの食い違い、その側の根の下の登録の表・規約の写し・スキル・節、その側の根の下のファイルの新しい読めなかった式、`--strict` ではその側の根の下の `[pending]`。バックエンドの見方は、Java の層と骨組みが `scenes.json` から作ったものと合うか。フロントの見方は、中立の形を作る読みが、そのフロントのファイルを誤りと言ったとき。番号に入れる理由の行は、いつもの `check` と同じ文で出します。
+  - ほかの側のこと（約束の根の `scenes.json` と表、図の違いと重なり、ほかのフロント、バックエンド、親の写しと節）は、番号に入れず、行も出しません。あれば、終わりに 1 行だけ: `[INFO]: problems outside this project do not fail it (the contract, the diagrams, the backend, the frontend <名前>, the parent のうち、当たるもの); run \`robustive check\` in the folder of robustive.config.ts`。
+  - **この見方が緑でも、全体が合っているとは限りません**（相手の側の遅れは、ここでは落ちません）。全体は、親で、引数なしの `check` で確かめます（引数なしの `check` は、今までどおり、全部を見て番号を決めます）。
+  - `check` は、フロントに behavior や choreography が丸ごと無いこと、choreography の鍵が足りない・余ることを見ません（フロントの型の検査 `tsc` が止めます）。子の CI は、`check --project` と `tsc` の両方を流します。
   - 子のフォルダから、1 つの命令で流せます（道具は、親に入れます）: npm は `npx --prefix .. robustive check --config ../robustive.config.ts --project <名前>`（道は、流したフォルダから）。yarn は `yarn --cwd .. robustive check --project <名前>`、pnpm は `pnpm --dir .. robustive check --project <名前>`（親へ移って流れるので、道は、親から）。子の `CLAUDE.md` の節に、この形が出ます。
 - **エージェントが 1 人でも 3 人でも、同じ置き方です。** 親で開いた 1 人のエージェントは、親のスキルの手順で進め、フロントとバックエンドの所は、ほかのエージェントに渡すか、自分でそれぞれの根へ移って続けます（そこの節、規約、スキルに従います）。定義と入口の型を書き、書き換える命令（`scaffold`、`visualize`、`update`、`rules sync`）を流すのは、親（コーディネーター）だけです。
 - `environments` を書けば、頭の `source` の既定（`<f>/src`）を足しません。定義の隣の `<名前>.endpoints.ts` が、どのユースケースにも当たらなければ、中立の形の読みの誤りとして止まります。
@@ -653,11 +657,21 @@ npm install                          # 依存は、親にだけ
 
 **依存の注意**: フロントの `package.json` に、`@robustive/robustive-ts` を足さないでください。写しが 2 つになり、型の検査は通るのに、ビルドと試験でだけ、クラスが別物になります。どうしても足すなら、Vite の設定に `resolve: { dedupe: ["@robustive/robustive-ts"] }` を書きます。
 
-**リポジトリをまたぐ変更**（定義にシーンを 1 つ足す、など）: コーディネーターが、親で定義を変え、`scaffold` と `update` を流します。書き換わるのは、親（定義、`scenes.json`、図）と、バックエンド（Java の生成物）です。フロントの、もうあるファイルは書き換えません。`scaffold` が足りない所を言い、フロントが埋めます。そのあと、子を先にコミットして push し、親で、定義と、進んだサブモジュールの番号を、1 つのコミットにします。
+**リポジトリをまたぐ変更**（定義にシーンを 1 つ足す、など）は、**定義を先に**出します。
+
+1. コーディネーターが、親で定義を変え、`scaffold` と `update` を流します。書き換わるのは、親（定義、`scenes.json`、約束の根の表と入口の型、図）と、子（バックエンドの Java の生成物と骨組み、フロントの足りない雛形）です。フロントの、もうあるファイルは書き換えません（`scaffold` が足りない所を言います）。
+2. 親に書かれたものを、親の枝にコミットして push します（マージは、まだ）。`scaffold` が子に書いたものは、それぞれの子の、**同じ名前の枝**に入れます。
+3. フロントとバックエンドは、それぞれの枝で埋めて、PR を出します。順は、どちらが先でもかまいません（`check --project` の番号は、その側の検査だけで決まるので、相手を待ちません）。
+4. 子の CI は、親の、PR と同じ名前の枝を取り出し（無ければ `main`）、自分のフォルダだけ PR のコミットに移して、`check --project <名前>` と、自分のビルドと試験を流します（下の「リポジトリごとの CI」）。
+5. 子が両方マージされたら、親の枝で、サブモジュールの番号を進め、引数なしの `check --strict` を流して、親をマージします。
 
 ```bash
-git -C user-frontend commit -am "…" && git -C user-frontend push   # 変わった子ごとに
-git add -A && git commit -m "…"   # 定義、図、scenes.json、サブモジュールの番号
+git switch -c add-renewal && git add -A && git commit -m "…" && git push -u origin add-renewal   # 2. 親（定義、scenes.json、表、入口の型、図）
+git -C backend switch -c add-renewal && git -C backend commit -am "…" && git -C backend push -u origin add-renewal   # 2. 子ごとに、同じ名前の枝
+# 5. 子が両方マージされたら、親の枝で
+git -C backend fetch && git -C backend checkout origin/main   # 子ごとに
+npx robustive check --strict
+git add -A && git commit -m "…"   # サブモジュールの番号
 git push --recurse-submodules=check   # 子のコミットが、まだ push されていなければ断る（=on-demand なら、先に子を push する）
 ```
 
@@ -665,9 +679,18 @@ git push --recurse-submodules=check   # 子のコミットが、まだ push さ�
 
 **リポジトリごとの CI**（手元のリモートで、命令を並べて確かめました。CI のサービスでは流していません）: 実装、PR、マージは、子のリポジトリ（フロント、バックエンド）で行うので、`robustive check` も、子の CI で流します。
 
-- **`check`（どの子の CI でも）**: 親をサブモジュールごと取り出し（`git clone --recurse-submodules <親>`）、自分のフォルダの中で、PR のコミットに移ります（`git -C user-frontend fetch origin <ブランチ>` と `git -C user-frontend checkout <コミット>`）。親で `npm ci`、そのあと `robustive check --project user-frontend`（バックエンドなら `--project backend`）。出るのは、その側の「まだ書いていない」所ですが、終わりの符号は、全体の `check` と同じです（定義と合わない所があれば 1）。
+- **`check`（どの子の CI でも）**: 親の、PR と同じ名前の枝を、サブモジュールごと取り出します（無ければ `main`）。自分のフォルダの中で、PR のコミットに移ります。親で `npm ci`、そのあと `robustive check --project user-frontend`（バックエンドなら `--project backend`）。終わりの番号は、その側の検査だけで決まります（上の `check --project`）。フロントの CI は、続けて、フロントの型の検査（`tsc`）も流します（`check` は、behavior や choreography が丸ごと無いこと、鍵の過不足を見ません）。
+
+  ```bash
+  git clone --recurse-submodules --branch "$BRANCH" <親の URL> parent \
+    || git clone --recurse-submodules <親の URL> parent   # 親に同じ名前の枝が無ければ、main
+  cd parent
+  git -C user-frontend fetch origin "$BRANCH" && git -C user-frontend checkout "$COMMIT"   # 自分のフォルダだけ、PR のコミットへ
+  npm ci && npx robustive check --project user-frontend
+  (cd user-frontend && npm ci && npx tsc --noEmit)   # フロントの CI
+  ```
   - `check` は、全部のプロジェクトが並んでいないと流れません。子の CI に、親と、ほかの子のリポジトリを読む権限が要ります（非公開なら、そのためのトークン）。ほかのサブモジュールが無いと止まります（`[ERROR]: the project "backend" is not found (backend); robustive runs with all the projects side by side`。サブモジュールなしの clone は、空のフォルダを残し、そのときは、規約の写しが無いと言い、もう 1 つのフロントの `tsconfig.json` が読めずに止まります）。
-  - 比べる相手は、親が指している、ほかの子のコミットです。そこに合わない所があると、自分の PR でも 1 になります。
+  - 比べる相手は、親（の枝）が指している、ほかの子のコミットです。相手の側が古くても、自分の PR は落ちません（`[INFO]` の 1 行で言うだけ）。全部が合っているかは、親をマージする前に、親で、引数なしの `check` で確かめます。
   - バックエンド（Java）の CI にも、Node が要ります（`check` のため。Java は要りません）。フロントの並びは、手元のリモートで通しました。バックエンドは、並んだフォルダで `check --project backend` を流しただけです。
 - **バックエンドのビルドと試験**: バックエンドのリポジトリだけで、できます（親も contract も要りません。Java の生成物は、リポジトリの中にあります）。Gradle の設定は、`init` が置きます（`settings.gradle.kts` が `domain` と `implementation` を含み、どちらのモジュールも、源のフォルダを `src/generated/java` と `src/main/java` にし、`io.github.robustive:robustive-java` に依ります。`implementation` は、さらに `project(":domain")`、Spring Boot、JUnit に依ります）。そのあと `gradle build`。
 - **フロントのビルドと試験**: 親を取り出し、そのフォルダ（`user-frontend/`）に、確かめるフロントのコミットを置きます。親で `npm ci`、フロントで `npm ci`、そのあとフロントで、型の検査（`tsc`）、`vite build`、`vitest`。親とフロントだけで足ります（上の `check` の取り出し方なら、そのまま続けて流せます）。

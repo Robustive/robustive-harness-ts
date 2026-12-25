@@ -32,7 +32,7 @@ Commands are written here as `robustive <command>`. Prefix them with `npx`, `yar
 | `robustive scaffold` | Creates the neutral contract, the Java generated files and skeletons, the frontend skeletons, the registration tables and the endpoint type files (leaves existing files as they are and reports missing shells) | Parent |
 | `robustive update` | Compares with the current diagrams, reports the differences, then regenerates them (keeps positions) | Parent |
 | `robustive check` | Confirms, for every side, that the definitions, the diagrams, the code, the generated files and the copies agree (writes nothing) | Anywhere |
-| `robustive check --project <name>` | Reports what that side (a frontend or the backend) has to write (`[pending]`) | Anywhere (the form for running it from that side's folder is in that side's `CLAUDE.md` section) |
+| `robustive check --project <name>` | Reports what that side (a frontend or the backend) has to write (`[pending]`). Its exit code comes only from that side's checks (other sides get one `[INFO]` line; a green result does not mean everything agrees) | Anywhere (the form for running it from that side's folder is in that side's `CLAUDE.md` section) |
 | `robustive show` | Prints a diagram's contents and layout warnings | Anywhere |
 | `robustive rules sync` | Regenerates the rules copies, the skills and the `CLAUDE.md` sections in the folder of each role, for the installed version of the tool | Parent |
 

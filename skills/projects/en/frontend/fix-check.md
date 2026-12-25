@@ -6,8 +6,9 @@ The frontend fixes the TypeScript code and tests in this folder (making them fit
 
 1. Run `robustive check --project <this frontend's name>` and read all of standard output and standard error (`[ERROR]:`, `[WARN]:`, `[HINT]:`).
 2. Fix the lines whose paths are under this folder, as the table below says.
-3. Ask the coordinator for the rest (errors in the definitions, diagram differences, stale copies or generated files, lines for files of other sides), with the reported text attached.
-4. Run it again, and repeat from 2 until nothing remains for this folder.
+3. Ask the coordinator for the rest (errors in the definitions, stale copies or generated files), with the reported text attached.
+4. The exit code comes only from this frontend's checks. Problems on other sides (the contract root, the diagrams, the backend, other frontends, the parent) print no lines; one final line `[INFO]: problems outside this project do not fail it (…); …` says so (the parentheses say where). They are no reason to hold this frontend's PR. A green result here does not mean everything agrees, so leave the whole to the coordinator, who runs `robustive check` in the parent.
+5. Run it again, and repeat from 2 until nothing remains for this folder. `check` does not notice a behavior or choreography missing entirely, or choreography keys missing or extra, so run the type check too (`tsc --noEmit` or the like).
 
 ## What to fix in this folder
 
@@ -23,5 +24,5 @@ The frontend fixes the TypeScript code and tests in this folder (making them fit
 
 ## What to confirm
 
-- `robustive check --project <this frontend's name>` ends with 0 and no `[pending]` line remains.
+- `robustive check --project <this frontend's name>` ends with 0 and no `[pending]` line remains. The type check passes too.
 - You have not rewritten the definitions, the diagrams, the copies or the generated files by hand.

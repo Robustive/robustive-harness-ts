@@ -4,10 +4,10 @@
 
 ## 手順
 
-1. `robustive check --project <バックエンドの名前>` を流し、標準出力と標準エラーを、全部読む。言うのは、このフォルダの `[pending]` と、このフォルダの持ち物（中立の形と Java の層、規約の写し、`CLAUDE.md` の節、スキル）の検査だけ。
+1. `robustive check --project <バックエンドの名前>` を流し、標準出力と標準エラーを、全部読む。言うのは、このフォルダの `[pending]`、このフォルダの持ち物（約束の根の `scenes.json` から作った Java の層と骨組み、規約の写し、`CLAUDE.md` の節、スキル）の検査、定義の誤り、元のシーンがバックエンドで動く次のシーンの食い違い。終わりの番号は、これだけで決まる。
 2. 下の「このフォルダで直すもの」を直す。
 3. 下の「コーディネーターに頼むもの」は、言われた文を添えて頼む。
-4. 終わりに `[INFO]: check found problems outside this project; …` が出たら、このフォルダの外の問題（図の違い、ほかの側のコードなど）。コーディネーターに、親で `robustive check` を流してもらう。
+4. 終わりに `[INFO]: problems outside this project do not fail it (…); …` が出たら、このフォルダの外の問題（括弧の中が、どこのものか: 約束の根、図、フロント、親）。番号には入らないので、このフォルダの PR は、それで止めない。全体は、コーディネーターが、親で `robustive check` を流して確かめる（緑でも、全体が合っているとは限らない）。
 5. もう一度流し、0 になるまで、2 から繰り返す。
 
 ## このフォルダで直すもの
@@ -22,7 +22,7 @@
 
 | 言われること | 頼むこと |
 | --- | --- |
-| `the neutral contract differs from the current definitions`、`the Java layer owned by the tool differs from the current definitions`、`missing skeletons` | `robustive scaffold`（道具が持つ層を、手で直さない） |
+| `no neutral contract`、`the Java layer owned by the tool differs from the current definitions`、`missing skeletons` | `robustive scaffold`（道具が持つ層を、手で直さない。親の枝の `scaffold` が書いたものが、このフォルダの同じ名前の枝に入っているかも確かめる） |
 | このフォルダの `the rules copy differs …`、`the skill copy differs …`、`the robustive section differs …` | `robustive rules sync`（手で直さない） |
 
 ## 確かめること

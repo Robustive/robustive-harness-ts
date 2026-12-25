@@ -26,6 +26,7 @@ import {
   unstartableWarnings,
   nextSceneMismatches,
   nextSceneMismatchText,
+  type NextSceneMismatch,
   scaffoldNextScenes,
   overlapErrorsOf,
   compareBaseline,
@@ -238,9 +239,11 @@ import {
   endpointsFileOf,
   formatViolation,
   readContract,
-  type ReadContractOptions
+  type ReadContractOptions,
+  type Violation
 } from "./read/contract/read.js"
 import { NO_DEFINITION_PROBLEM, readScenesFile, typeFormProblem } from "./read/scenes.js"
+import { sceneSideOf } from "./core/sceneName.js"
 import {
   DEFAULT_SUBJECTS,
   actorNamesOf,
@@ -919,136 +922,51 @@ function runDiagrams(command: DiagramsCommand, args: readonly string[], io: Io):
     return code
   }
 
+  // check --project（projects.md の 10 節、10.1 節）は、その側の検査だけで番号を決める
+  if (parsed.project !== null) return checkProjectView(parsed, parsed.project, strict, reported, io)
   // 設定のファイルで、ドメインごとに分けたときは、組ごとに流す（引数で、ドメインごとに流すのと同じ）。全部を流してから、符号を決める
-  const { rules, project } = parsed
-  // check --project（projects.md の 10 節）: [pending] の行は、その側の根の下のファイルのものだけ。バックエンドの名前なら、検査は
-  // 全部を流し、言うのは、バックエンドの [pending] と、バックエンドの持ち物（中立の形と Java の層、Java の規約の写し、節、
-  // スキル）の検査だけ（ほかの検査の文は、言わない）
-  const backendProject = project?.side === "backend" ? project : null
-  const backendView = backendProject !== null
-  const quiet: Io = { ...io, stdout: () => undefined, stderr: () => undefined }
-  /** バックエンドの見方で、言わない検査の出口（ほかは、いつもの出口） */
-  const hiddenIo = backendView ? quiet : io
-  const pendingRoot = project?.root ?? null
-  const total: CheckTotal = {
-    code: 0,
-    labels: new Set(),
-    tocDiffers: false,
-    pending: 0,
-    nextScenes: new Map(),
-    reports: []
-  }
+  const { rules } = parsed
+  const total = newCheckTotal()
   if (parsed.noDefinitions !== null) {
     // 定義が 1 つも無い（config-file.md の 2 節）。図の比べは流さず、言うだけ。定義が無くてもできる検査は、下で流す
-    hiddenIo.stdout(`[INFO]: no use case definitions yet (${parsed.noDefinitions})\n`)
+    io.stdout(`[INFO]: no use case definitions yet (${parsed.noDefinitions})\n`)
   } else if (envs === null) {
-    checkRuns(parsed.runs, total, hiddenIo, reported, pendingRoot)
+    checkRuns(parsed.runs, total, io, reported)
   } else {
     for (const [i, env] of envs.runs.entries()) {
-      hiddenIo.stdout(headingOf(env, i === 0))
-      checkRuns(env.runs, total, hiddenIo, reported, pendingRoot)
+      io.stdout(headingOf(env, i === 0))
+      checkRuns(env.runs, total, io, reported)
     }
-    if (checkEnvironmentsToc(envs.out, envs.names, hiddenIo)) total.tocDiffers = true
-  }
-  if (backendView) {
-    // 見出し、ドメインの木（ユースケースごとに 1 度、[pending] の行だけ）、数の行
-    io.stdout(projectHeading("backend", backendProject.name, true))
-    io.stdout(formatPendingOnly(total.reports))
+    if (checkEnvironmentsToc(envs.out, envs.names, io)) total.tocDiffers = true
   }
   let code = total.code
   const { labels, tocDiffers, pending } = total
-  // 定義の @next の誤りは、図に違いが無くても、--strict でなくても、落とす（SPEC 4.7 節、8.4 節。regressed には数えない）
-  // 同じ名前のシーン（SPEC 4.7 節。decisions/042）も、同じ通り道で言い、落とす。まとめの文は、分けて言う
-  const twins = [...reported.next].filter((line) => line.includes(TWIN_SCENE_MARK)).length
-  const nextErrors = reported.next.size - twins
-  if (nextErrors > 0) {
-    hiddenIo.stderr(
-      `[ERROR]: the definitions have @next errors (${nextErrors}; see the warnings above)\n`
-    )
-    hiddenIo.stderr(
-      `[HINT]: fix the annotations in the definitions (write @next on the source scene, with the name of the destination scene)\n`
-    )
-    code = Math.max(code, 1)
-  }
-  if (twins > 0) {
-    hiddenIo.stderr(
-      `[ERROR]: the definitions have scenes with the same name (${twins}; see the warnings above)\n`
-    )
-    hiddenIo.stderr(
-      `[HINT]: if the processing differs, give the scenes different names (if it is the same, make it one scene and connect it with @next)\n`
-    )
-    code = Math.max(code, 1)
-  }
-  // どの定義の authorizations にも無い種別を書いたフロントも、落とす（projects.md の 8 節）
-  for (const line of parsed.unknownKinds) hiddenIo.stderr(`${line}\n`)
-  if (parsed.unknownKinds.length > 0) code = Math.max(code, 1)
-  // static authorizations の無い Scenario も、--strict でなくても、落とす（SPEC 4.12 節、8.4 節。@next の誤りとは別に数える）
-  if (reported.authorizations.size > 0) {
-    hiddenIo.stderr(
-      `[ERROR]: some Scenario classes have no static authorizations (${reported.authorizations.size}; see the warnings above)\n`
-    )
-    code = Math.max(code, 1)
-  }
-  // だれも始められないシーンも、--strict でなくても、落とす（SPEC 4.12.1 節。@next の誤りとは別に数える）
-  if (reported.unstartable.size > 0) {
-    hiddenIo.stderr(
-      `[ERROR]: the definitions have scenes nobody can start (${reported.unstartable.size}; see the warnings above)\n`
-    )
-    code = Math.max(code, 1)
-  }
-  // 主語が、設定の architecture と合わないシーンも、--strict でなくても、落とす（SPEC 4.10 節、8.4 節。違いの数には入れない）
-  if (reported.architecture.size > 0) {
-    hiddenIo.stderr(
-      `[ERROR]: some scenes have a subject that does not match the architecture in the config (${reported.architecture.size}; see the warnings above)\n`
-    )
-    hiddenIo.stderr(
-      `[HINT]: fix the subject in the scene name (or fix the architecture in the config)\n`
-    )
-    code = Math.max(code, 1)
-  }
+  if (reportDefinitionProblems(reported, parsed.unknownKinds, io)) code = Math.max(code, 1)
   // 定義とコードの、次のシーンの食い違いも、--strict でなくても、落とす（SPEC 4.7 節、8.4 節。regressed には数えない）。
   // 組と environment をまたいで、コードから読んだつながりを足し合わせてから比べる（同じ食い違いは 1 度だけ）
-  const mismatches = [...total.nextScenes.entries()]
-    .sort(([a], [b]) => compareStrings(a, b))
-    .flatMap(([, input]) => nextSceneMismatches(input))
-  if (mismatches.length > 0) {
-    for (const m of mismatches) hiddenIo.stderr(`[ERROR]: ${nextSceneMismatchText(m)}\n`)
-    hiddenIo.stderr(
-      `[ERROR]: the definitions and the code disagree on next scenes (${mismatches.length})\n`
-    )
-    hiddenIo.stderr(
-      `[HINT]: make the code match the definitions; to change the scenario, fix @next in the definitions and check the diagram again\n`
-    )
-    code = Math.max(code, 1)
-  }
-  // バックエンドの見方で言う、バックエンドの持ち物（中立の形と Java の層、Java の規約の写し、節、スキル）か
-  const backendRoot = backendProject?.root ?? null
-  const ownedByBackend = (file: string): boolean =>
-    backendRoot !== null && isInside(backendRoot, resolve(file))
+  const mismatches = nextSceneMismatchesOf(total).map((x) => x.mismatch)
+  if (reportNextSceneMismatches(mismatches, io)) code = Math.max(code, 1)
   // check は、規約の写しも見る（SPEC 8.3 節）。設定に rules があるか、既定の写し先に写しがあるときだけ。言語ごとに
   // （Java の写しは、code.backend が "java" のときだけ）
   for (const target of rules) {
-    if (ownedByBackend(target.file)) continue
     if (target.required || existsSync(target.file)) {
-      if (!checkRules(target, hiddenIo)) code = Math.max(code, 1)
+      if (!checkRules(target, io)) code = Math.max(code, 1)
     }
   }
   // スキルの写しも、同じ強さで見る（SPEC 8.10 節。設定に rules があるか、スキルのフォルダがあるときだけ）
   for (const skill of parsed.skills) {
-    if (ownedByBackend(skill.dir)) continue
-    if (skillWanted(skill) && !checkSkill(skill, hiddenIo)) code = Math.max(code, 1)
+    if (skillWanted(skill) && !checkSkill(skill, io)) code = Math.max(code, 1)
   }
   // CLAUDE.md の節も、規約の写しと同じ強さで見る（init.md の 8 節。印があるときだけ）
   for (const claude of parsed.claudes) {
-    if (ownedByBackend(claude.file)) continue
-    if (!checkClaude(claude, hiddenIo)) code = Math.max(code, 1)
+    if (!checkClaude(claude, io)) code = Math.max(code, 1)
   }
   // 登録の表（SPEC 8.8 節）。生成の表は、ファイルがあるときだけ見る
-  if (parsed.registry !== null && !checkRegistry(parsed.registry, hiddenIo)) {
+  if (parsed.registry !== null && !checkRegistry(parsed.registry, io)) {
     code = Math.max(code, 1)
   }
   // バックエンドが Java なら、中立の形と、Java の道具が持つ層と骨組みも見る（SPEC 8.7 節。規約の写しと同じ強さ）
-  if (!backendView && parsed.java !== null && !checkJava(parsed.java, io)) code = Math.max(code, 1)
+  if (parsed.java !== null && !checkJava(parsed.java, io)) code = Math.max(code, 1)
   // --strict: unchanged でないものか、目次の違い（無いを含む）があれば、1（SPEC 8.4 節）
   if (strict) {
     const reasons: string[] = []
@@ -1057,49 +975,311 @@ function runDiagrams(command: DiagramsCommand, args: readonly string[], io: Io):
     }
     if (tocDiffers)
       reasons.push("the table of contents differs from the current diagrams (or is missing)")
-    const diagramReasons = reasons.length
-    // まだ書いていない印も、--strict だけが落とす（SPEC 8.4 節）
-    if (pending > 0)
-      reasons.push(`"not written yet" marks (${NOT_IMPLEMENTED}) remain (${pending})`)
-    if (reasons.length > 0) {
-      hiddenIo.stderr(`[ERROR]: --strict: ${reasons.join("; ")}\n`)
-      if (diagramReasons > 0) {
-        hiddenIo.stderr(
-          `[HINT]: run robustive update with the same arguments (without --strict), and commit the regenerated diagrams and table of contents\n`
-        )
-      }
-      if (pending > 0)
-        hiddenIo.stderr(
-          `[HINT]: write the parts not written yet, and remove the throws of the marks\n`
-        )
-      code = Math.max(code, 1)
-    }
-  }
-  if (backendView) {
-    // バックエンドの持ち物の検査を、言う（中立の形と Java の層、Java の規約の写し、節、スキルの順）
-    const hidden = code
-    let own = 0
-    if (parsed.java !== null && !checkJava(parsed.java, io)) own = 1
-    for (const target of rules.filter((t) => ownedByBackend(t.file))) {
-      if ((target.required || existsSync(target.file)) && !checkRules(target, io)) own = 1
-    }
-    for (const claude of parsed.claudes.filter((c) => ownedByBackend(c.file))) {
-      if (!checkClaude(claude, io)) own = 1
-    }
-    for (const skill of parsed.skills.filter((t) => ownedByBackend(t.dir))) {
-      if (skillWanted(skill) && !checkSkill(skill, io)) own = 1
-    }
-    // 符号が 0 でなく、その理由が、上に出したものの外にあれば、1 行で言う
-    if (hidden > 0) io.stdout(`${OUTSIDE_PROJECT_NOTICE}\n`)
-    code = Math.max(hidden, own)
+    if (reportStrict(reasons, pending, io)) code = Math.max(code, 1)
   }
   // check は、訊かない（作り直すのは update。SPEC 8.4 節、8.5 節）
   return code
 }
 
-/** check --project <バックエンド> で、符号を 1 にした理由が、言ったものの外にあるときの 1 行（projects.md の 10 節） */
-const OUTSIDE_PROJECT_NOTICE =
-  "[INFO]: check found problems outside this project; run `robustive check` in the folder of robustive.config.ts"
+/** check の、全部の組を合わせた結果の、初めの値 */
+const newCheckTotal = (): CheckTotal => ({
+  code: 0,
+  labels: new Set(),
+  tocDiffers: false,
+  pending: 0,
+  nextScenes: new Map(),
+  reports: [],
+  unreadable: 0,
+  diagrams: false,
+  regressedUnread: []
+})
+
+/**
+ * 定義の誤りを、まとめて言う（@next の誤り、同じ名前のシーン、どの定義にも無い種別、static authorizations の無い Scenario、
+ * だれも始められないシーン、主語と architecture）。どれかがあれば true（--strict でなくても、落とす）
+ */
+function reportDefinitionProblems(
+  reported: Reported,
+  unknownKinds: readonly string[],
+  io: Io
+): boolean {
+  let failed = false
+  // 定義の @next の誤りは、図に違いが無くても、--strict でなくても、落とす（SPEC 4.7 節、8.4 節。regressed には数えない）
+  // 同じ名前のシーン（SPEC 4.7 節。decisions/042）も、同じ通り道で言い、落とす。まとめの文は、分けて言う
+  const twins = [...reported.next].filter((line) => line.includes(TWIN_SCENE_MARK)).length
+  const nextErrors = reported.next.size - twins
+  if (nextErrors > 0) {
+    io.stderr(
+      `[ERROR]: the definitions have @next errors (${nextErrors}; see the warnings above)\n`
+    )
+    io.stderr(
+      `[HINT]: fix the annotations in the definitions (write @next on the source scene, with the name of the destination scene)\n`
+    )
+    failed = true
+  }
+  if (twins > 0) {
+    io.stderr(
+      `[ERROR]: the definitions have scenes with the same name (${twins}; see the warnings above)\n`
+    )
+    io.stderr(
+      `[HINT]: if the processing differs, give the scenes different names (if it is the same, make it one scene and connect it with @next)\n`
+    )
+    failed = true
+  }
+  // どの定義の authorizations にも無い種別を書いたフロントも、落とす（projects.md の 8 節）
+  for (const line of unknownKinds) io.stderr(`${line}\n`)
+  if (unknownKinds.length > 0) failed = true
+  // static authorizations の無い Scenario も、--strict でなくても、落とす（SPEC 4.12 節、8.4 節。@next の誤りとは別に数える）
+  if (reported.authorizations.size > 0) {
+    io.stderr(
+      `[ERROR]: some Scenario classes have no static authorizations (${reported.authorizations.size}; see the warnings above)\n`
+    )
+    failed = true
+  }
+  // だれも始められないシーンも、--strict でなくても、落とす（SPEC 4.12.1 節。@next の誤りとは別に数える）
+  if (reported.unstartable.size > 0) {
+    io.stderr(
+      `[ERROR]: the definitions have scenes nobody can start (${reported.unstartable.size}; see the warnings above)\n`
+    )
+    failed = true
+  }
+  // 主語が、設定の architecture と合わないシーンも、--strict でなくても、落とす（SPEC 4.10 節、8.4 節。違いの数には入れない）
+  if (reported.architecture.size > 0) {
+    io.stderr(
+      `[ERROR]: some scenes have a subject that does not match the architecture in the config (${reported.architecture.size}; see the warnings above)\n`
+    )
+    io.stderr(`[HINT]: fix the subject in the scene name (or fix the architecture in the config)\n`)
+    failed = true
+  }
+  return failed
+}
+
+/** 次のシーンの食い違いの 1 つと、その材料（SPEC 4.7 節） */
+interface MismatchItem {
+  readonly mismatch: NextSceneMismatch
+  readonly input: NextScenesAccumulator
+}
+
+/** 組と environment をまたいで足し合わせた材料から、次のシーンの食い違いを、決まった順で */
+function nextSceneMismatchesOf(total: CheckTotal): MismatchItem[] {
+  return [...total.nextScenes.entries()]
+    .sort(([a], [b]) => compareStrings(a, b))
+    .flatMap(([, input]) => nextSceneMismatches(input).map((mismatch) => ({ mismatch, input })))
+}
+
+/** 次のシーンの食い違いを言う（SPEC 4.7 節）。あれば true */
+function reportNextSceneMismatches(mismatches: readonly NextSceneMismatch[], io: Io): boolean {
+  if (mismatches.length === 0) return false
+  for (const m of mismatches) io.stderr(`[ERROR]: ${nextSceneMismatchText(m)}\n`)
+  io.stderr(
+    `[ERROR]: the definitions and the code disagree on next scenes (${mismatches.length})\n`
+  )
+  io.stderr(
+    `[HINT]: make the code match the definitions; to change the scenario, fix @next in the definitions and check the diagram again\n`
+  )
+  return true
+}
+
+/**
+ * --strict の誤りの行（SPEC 8.4 節）。reasons は、図と目次の理由（まだ書いていない印の理由は、pending から足す）。
+ * 理由があれば、言って true
+ */
+function reportStrict(diagramReasons: readonly string[], pending: number, io: Io): boolean {
+  const reasons = [...diagramReasons]
+  // まだ書いていない印も、--strict だけが落とす（SPEC 8.4 節）
+  if (pending > 0) reasons.push(`"not written yet" marks (${NOT_IMPLEMENTED}) remain (${pending})`)
+  if (reasons.length === 0) return false
+  io.stderr(`[ERROR]: --strict: ${reasons.join("; ")}\n`)
+  if (diagramReasons.length > 0) {
+    io.stderr(
+      `[HINT]: run robustive update with the same arguments (without --strict), and commit the regenerated diagrams and table of contents\n`
+    )
+  }
+  if (pending > 0)
+    io.stderr(`[HINT]: write the parts not written yet, and remove the throws of the marks\n`)
+  return true
+}
+
+/** check --project で、番号に入れなかった理由の種類（projects.md の 10.1 節） */
+const OUTSIDE_CONTRACT = "the contract"
+const OUTSIDE_DIAGRAMS = "the diagrams"
+const OUTSIDE_BACKEND = "the backend"
+const OUTSIDE_PARENT = "the parent"
+const outsideFrontend = (name: string): string => `the frontend ${name}`
+
+/** 道（絶対の道）を持つ側の、[INFO] の種類（約束の根、バックエンド、フロント、どれでもなければ親） */
+function outsideKindOf(abs: string, roots: ProjectRoots): string {
+  if (isInside(roots.contract, abs)) return OUTSIDE_CONTRACT
+  if (isInside(roots.backend, abs)) return OUTSIDE_BACKEND
+  const front = roots.frontends.find((f) => isInside(f, abs))
+  return front === undefined ? OUTSIDE_PARENT : outsideFrontend(basename(front))
+}
+
+/** 番号に入れなかった理由の 1 行（projects.md の 10.1 節）。種類は、決まった順で */
+function outsideNotice(kinds: ReadonlySet<string>, roots: ProjectRoots): string {
+  const order = [
+    OUTSIDE_CONTRACT,
+    OUTSIDE_DIAGRAMS,
+    OUTSIDE_BACKEND,
+    ...roots.frontends.map((f) => outsideFrontend(basename(f))),
+    OUTSIDE_PARENT
+  ]
+  const listed = order.filter((k) => kinds.has(k))
+  return `[INFO]: problems outside this project do not fail it (${listed.join(", ")}); run \`robustive check\` in the folder of robustive.config.ts\n`
+}
+
+/**
+ * 次のシーンの食い違いの、元のシーンが動く側（sceneSideOf。projects.md の 12 節。backend scaffold の分け方と同じ: 入口の候補の
+ * あるアクターのシーンは、バックエンド）。決まらなければ null
+ */
+function mismatchSideOf(item: MismatchItem): "frontend" | "backend" | null {
+  const { usecase } = item.input
+  const { course, scene } = item.mismatch
+  const def = usecase.scenes.find((s) => s.course === course && s.key === scene)
+  if (def === undefined) return null
+  if (backendScenesOf(usecase).has(`${course}/${scene}`)) return "backend"
+  return sceneSideOf(def.subject, false)
+}
+
+/**
+ * `check --project <名前>`（projects.md の 10 節、10.1 節）: 終わりの番号は、その側の検査だけで決める。番号に入れる理由の行は、
+ * いつもの文で言い、入れない理由の行は言わない（あれば、終わりに [INFO] の 1 行）。フロントの名前なら、比べの文（木と数の行）と
+ * 警告は、いつもの check と同じ（[pending] は、その根の下のものだけ）。バックエンドの名前なら、見出し、[pending] の木、数の行と、
+ * バックエンドの持ち物の検査だけ
+ */
+function checkProjectView(
+  parsed: ParsedOptions,
+  project: ProjectChoice,
+  strict: boolean,
+  reported: Reported,
+  io: Io
+): number {
+  const { roots } = project
+  const envs = parsed.environments
+  const backendView = project.side === "backend"
+  const own = (file: string): boolean => isInside(project.root, resolve(file))
+  const outside = new Set<string>()
+  const quiet = quietIo(io)
+  // バックエンドの見方は、組の流れの文を言わない。標準エラーは取っておき、番号に入れる理由の行（読めない組、定義の誤り）だけを言う
+  const held: string[] = []
+  const runIo: Io = backendView
+    ? { ...io, stdout: () => undefined, stderr: (text) => void held.push(text) }
+    : io
+  const total = newCheckTotal()
+  const scopeOf = (front: string | null): CheckScope => ({ pendingRoot: project.root, front })
+  if (parsed.noDefinitions !== null) {
+    runIo.stdout(`[INFO]: no use case definitions yet (${parsed.noDefinitions})\n`)
+  } else if (envs === null) {
+    checkRuns(parsed.runs, total, runIo, reported, scopeOf(basename(roots.frontend)))
+  } else {
+    for (const [i, env] of envs.runs.entries()) {
+      runIo.stdout(headingOf(env, i === 0))
+      const front =
+        env.side === "backend"
+          ? null
+          : env.side === "frontend"
+            ? env.name
+            : basename(roots.frontend)
+      checkRuns(env.runs, total, runIo, reported, scopeOf(front))
+    }
+    if (checkEnvironmentsToc(envs.out, envs.names, quiet)) total.tocDiffers = true
+  }
+  if (backendView) {
+    // 見出し、ドメインの木（ユースケースごとに 1 度、[pending] の行と、自分の根の新しい読めなかった式）、数の行
+    io.stdout(projectHeading("backend", project.name, true))
+    io.stdout(formatPendingOnly(total.reports))
+  }
+  let code = 0
+  // 読めない組（定義、設定、tsconfig、源）: どの見方でも、番号に入れる
+  if (total.unreadable > 0) code = 1
+  if (backendView) {
+    // 読めない組があれば、取っておいた文を全部（理由が、その中にある）。無ければ、定義の誤りの行だけ
+    const counted = new Set([
+      ...reported.next,
+      ...reported.authorizations,
+      ...reported.unstartable,
+      ...reported.architecture
+    ])
+    for (const text of held) if (total.unreadable > 0 || counted.has(text)) io.stderr(text)
+  }
+  // 定義の誤り: どの見方でも、番号に入れる
+  if (reportDefinitionProblems(reported, parsed.unknownKinds, io)) code = 1
+  // 次のシーンの食い違い: 元のシーンが動く側で分ける
+  const mine: NextSceneMismatch[] = []
+  for (const item of nextSceneMismatchesOf(total)) {
+    const side = mismatchSideOf(item)
+    if (side === null || side === project.side) mine.push(item.mismatch)
+    else if (side === "backend") outside.add(OUTSIDE_BACKEND)
+    else {
+      const names = roots.frontends.map((f) => basename(f)).filter((n) => item.input.fronts.has(n))
+      for (const n of names.length > 0 ? names : roots.frontends.map((f) => basename(f)))
+        outside.add(outsideFrontend(n))
+    }
+  }
+  if (reportNextSceneMismatches(mine, io)) code = 1
+  // 図の誤り（重なり、読めない図のファイル、図の違いの regressed）: 番号に入れない
+  if (total.diagrams) outside.add(OUTSIDE_DIAGRAMS)
+  // 新しい読めなかった式: 式のあるファイルの根で分ける
+  for (const file of total.regressedUnread) {
+    if (own(file)) code = 1
+    else outside.add(outsideKindOf(file, roots))
+  }
+  // 規約の写し、スキル、CLAUDE.md の節: その側の根のものだけ、番号に入れる（ほかは、言わずに見る）
+  const rulesOf = (target: RulesTarget): void => {
+    if (!(target.required || existsSync(target.file))) return
+    if (own(target.file)) {
+      if (!checkRules(target, io)) code = 1
+    } else if (!checkRules(target, quiet)) outside.add(outsideKindOf(resolve(target.file), roots))
+  }
+  const skillOf = (skill: SkillTarget): void => {
+    if (!skillWanted(skill)) return
+    if (own(skill.dir)) {
+      if (!checkSkill(skill, io)) code = 1
+    } else if (!checkSkill(skill, quiet)) outside.add(outsideKindOf(resolve(skill.dir), roots))
+  }
+  const claudeOf = (claude: ClaudeTarget): void => {
+    if (own(claude.file)) {
+      if (!checkClaude(claude, io)) code = 1
+    } else if (!checkClaude(claude, quiet)) outside.add(outsideKindOf(resolve(claude.file), roots))
+  }
+  // 登録の表: 表のファイルの根で分ける（バックエンドの根には、表が無い）
+  const registry = (): void => {
+    if (parsed.registry === null) return
+    for (const problem of registryProblemsOf(parsed.registry)) {
+      if (problem.path !== null && own(problem.path)) {
+        io.stderr(problem.text)
+        code = 1
+      } else {
+        outside.add(
+          problem.path === null ? OUTSIDE_CONTRACT : outsideKindOf(resolve(problem.path), roots)
+        )
+      }
+    }
+  }
+  if (backendView) {
+    // バックエンドの持ち物（中立の形から作った Java の層と骨組み、Java の規約の写し、節、スキルの順）
+    if (parsed.java !== null && !checkJavaForBackend(parsed.java, roots, io, outside)) code = 1
+    for (const target of parsed.rules) rulesOf(target)
+    for (const claude of parsed.claudes) claudeOf(claude)
+    for (const skill of parsed.skills) skillOf(skill)
+    registry()
+  } else {
+    for (const target of parsed.rules) rulesOf(target)
+    for (const skill of parsed.skills) skillOf(skill)
+    for (const claude of parsed.claudes) claudeOf(claude)
+    registry()
+    if (parsed.java !== null && !checkJavaForFrontend(parsed.java, project, io, outside)) code = 1
+  }
+  // --strict: 図と目次の違いは、番号に入れない。まだ書いていない印は、その側の根の下の数
+  if (strict) {
+    if ([...total.labels].some((l) => l !== "unchanged") || total.tocDiffers) {
+      outside.add(OUTSIDE_DIAGRAMS)
+    }
+    if (reportStrict([], total.pending, io)) code = 1
+  }
+  if (outside.size > 0) io.stdout(outsideNotice(outside, roots))
+  return code
+}
 
 /** environment か、フロントかバックエンド（フロントが 2 つ以上のとき）の、見出しの 1 行 */
 const headingOf = (env: EnvironmentRun, first: boolean): string =>
@@ -1117,6 +1297,12 @@ interface CheckTotal {
   readonly nextScenes: Map<string, NextScenesAccumulator>
   /** 全部の組の、ユースケースごとの結果（check --project のバックエンドの見方が、[pending] の木を作る） */
   readonly reports: ComparisonReport[]
+  /** 読めなかった組の数（check --project が、番号に入れる） */
+  unreadable: number
+  /** 図の誤り（重なり、読めない図のファイル、図の違いの regressed）があるか（check --project が、番号に入れない） */
+  diagrams: boolean
+  /** 新しい読めなかった式のあるファイル（絶対の道。check --project が、式のあるファイルの根で分ける） */
+  readonly regressedUnread: string[]
 }
 
 /** 1 つのユースケースの、次のシーンの食い違いを比べる材料（組と environment をまたいで、足す） */
@@ -1125,7 +1311,20 @@ interface NextScenesAccumulator {
   readonly facts: UsecaseFacts[]
   readonly pending: Set<string>
   unread: boolean
+  /** check --project で、このユースケースを流したフロントの名前（フロントで動くシーンの食い違いを、どのフロントのものと言うか） */
+  readonly fronts: Set<string>
 }
+
+/** check --project の、組の流し方（projects.md の 10 節、10.1 節） */
+interface CheckScope {
+  /** [pending] の行を、この根（絶対の道）の下のファイルのものだけにする */
+  readonly pendingRoot: string
+  /** この組の流れのフロントの名前（バックエンドの流れなら null） */
+  readonly front: string | null
+}
+
+/** 何も言わない出口 */
+const quietIo = (io: Io): Io => ({ ...io, stdout: () => undefined, stderr: () => undefined })
 
 /**
  * check を、組ごとに流し、結果を total に足す。比べの文は、全部の組を比べてから、ドメインごとの木で 1 度だけ言う（SPEC 8.4 節。
@@ -1137,14 +1336,16 @@ function checkRuns(
   total: CheckTotal,
   io: Io,
   reported: Reported,
-  /** [pending] の行を、この根（絶対の道）の下のファイルのものだけにする（check --project。projects.md の 10 節）。null なら全部 */
-  pendingRoot: string | null = null
+  /** check --project の流し方（projects.md の 10 節）。null なら、いつもの check */
+  scope: CheckScope | null = null
 ): void {
   const parts: CheckPart[] = []
   for (const options of runs) {
-    const part = check(options, io, reported, total.nextScenes, pendingRoot)
-    if (part === null) total.code = Math.max(total.code, 1)
-    else parts.push(part)
+    const part = check(options, io, reported, total.nextScenes, scope)
+    if (part === null) {
+      total.code = Math.max(total.code, 1)
+      total.unreadable++
+    } else parts.push(part)
   }
   const reports = parts.flatMap((p) => p.reports)
   total.reports.push(...reports)
@@ -1155,6 +1356,8 @@ function checkRuns(
     for (const r of part.reports) total.labels.add(r.comparison.label)
     if (part.after()) total.tocDiffers = true
     total.pending += part.pending
+    if (part.failed || part.diagramRegressed) total.diagrams = true
+    total.regressedUnread.push(...part.regressedUnread)
     const regressed = part.reports.some((r) => r.comparison.label === "regressed")
     total.code = Math.max(total.code, part.failed || regressed ? 1 : 0)
   }
@@ -2846,6 +3049,8 @@ interface ProjectChoice {
   readonly name: string
   /** その側の根（絶対の道） */
   readonly root: string
+  /** 設定の projects の根（絶対の道） */
+  readonly roots: ProjectRoots
 }
 
 /** `--project <名前>`（`--project=<名前>`）を取り出す（projects.md の 10 節）。無ければ name は null。rest は、ほかの引数 */
@@ -2891,8 +3096,13 @@ function projectChoiceOf(
   }
   if (env !== null) throw new UsageError("--project and --env cannot be passed together")
   const choices: ProjectChoice[] = [
-    ...roots.frontends.map((root) => ({ side: "frontend" as const, name: basename(root), root })),
-    { side: "backend", name: basename(roots.backend), root: roots.backend }
+    ...roots.frontends.map((root) => ({
+      side: "frontend" as const,
+      name: basename(root),
+      root,
+      roots
+    })),
+    { side: "backend", name: basename(roots.backend), root: roots.backend, roots }
   ]
   const names = choices.map((c) => c.name).join(", ")
   const matched = choices.filter((c) => c.name === name)
@@ -4566,6 +4776,10 @@ interface CheckPart {
   readonly reports: readonly ComparisonReport[]
   /** まだ書いていない印の数（--strict が落とす） */
   readonly pending: number
+  /** 図の違いの regressed（新しい読めなかった式の外。赤）があるか（check --project が、番号に入れない。projects.md の 10.1 節） */
+  readonly diagramRegressed: boolean
+  /** 新しい読めなかった式のある、ファイル（絶対の道。check --project が、式のあるファイルの根で分ける。projects.md の 10.1 節） */
+  readonly regressedUnread: readonly string[]
   /**
    * 比べの文のあとに言うもの（目次の違い、赤くしたものの一覧、読めなかった式）を言う。目次（フォルダの目次か、全体の目次）が、
    * 無いか、今の図と違うかを返す（--strict が落とす）
@@ -4585,11 +4799,14 @@ function check(
   io: Io,
   reported: Reported,
   nextScenes: Map<string, NextScenesAccumulator>,
-  pendingRoot: string | null = null
+  scope: CheckScope | null = null
 ): CheckPart | null {
   const read = load(options, io, reported)
   if (read === null) return null
   const { out, maxWidth } = options
+  const pendingRoot = scope?.pendingRoot ?? null
+  // check --project（projects.md の 10.1 節）: 図の誤り（読めない図のファイル、重なり）は、番号に入れないので、言わない
+  const diagramIo: Io = scope === null ? io : quietIo(io)
   let failed = false
   const red: RedEntry[] = []
   // 警告の基準は、目次（SPEC 5.3 節）。目次が無い、印が無いときは、基準の警告は無い
@@ -4605,12 +4822,12 @@ function check(
     const { baseline, unreadable } = readBaseline(out, files)
     for (const { path, data } of unreadable) {
       failed = true
-      io.stderr(
+      diagramIo.stderr(
         data === null
           ? `[ERROR]: ${path}: cannot read the diagram data (<metadata id="robustive-d">)\n`
           : `[ERROR]: ${path}: the diagram format version (${data.format}) differs from the current version (${FORMAT_VERSION})\n`
       )
-      io.stderr(`[HINT]: run robustive update with the same arguments\n`)
+      diagramIo.stderr(`[HINT]: run robustive update with the same arguments\n`)
     }
     const dataOf = (fileName: string): DiagramData | null =>
       baseline.find((b) => b.fileName === fileName)?.data ?? null
@@ -4642,8 +4859,8 @@ function check(
       for (const w of r.warnings) io.stderr(`[WARN]: ${path}: ${warningLine(w, path)}\n`)
       if (r.errors.length > 0) {
         failed = true
-        for (const e of r.errors) io.stderr(`[ERROR]: ${path}: ${e}\n`)
-        io.stderr(
+        for (const e of r.errors) diagramIo.stderr(`[ERROR]: ${path}: ${e}\n`)
+        diagramIo.stderr(
           `[HINT]: run robustive update with the same arguments (it opens space where an edge label has no room); if overlaps remain, lay out again with --relayout, or move symbols with robustive move\n`
         )
       }
@@ -4662,7 +4879,43 @@ function check(
   // 定義の無くなったユースケースの図（SPEC 8.4 節。deviated。消さない）
   inputs.push(...orphanInputs(options, ownFiles, new Set(read.items.map((i) => i.usecase.name))))
 
-  const compared = compareBaseline(inputs, terminalWarningOf(out, options.projectRoots))
+  const shownWarning = terminalWarningOf(out, options.projectRoots)
+  const compared = compareBaseline(inputs, shownWarning)
+  // 新しい読めなかった式（目次より、今の数が多い文）と、その式のあるファイル（check --project が分ける。projects.md の 10.1 節）
+  const unreadFiles = new Map<string, string[]>()
+  for (const [i, w] of nowWarnings.entries()) {
+    const u = read.code?.unread[i]
+    if (u === undefined) continue
+    const key = `${w.usecase}\0${w.text}`
+    unreadFiles.set(key, [...(unreadFiles.get(key) ?? []), resolve(u.file)])
+  }
+  const regressedUnread: string[] = []
+  const regressedInView = new Map<string, string[]>()
+  for (const input of inputs) {
+    const counts = (list: readonly string[]): Map<string, number> => {
+      const m = new Map<string, number>()
+      for (const w of list) m.set(w, (m.get(w) ?? 0) + 1)
+      return m
+    }
+    const base = counts(input.baselineWarnings)
+    for (const [text, n] of counts(input.currentWarnings)) {
+      if (n <= (base.get(text) ?? 0)) continue
+      const files = unreadFiles.get(`${input.usecase}\0${text}`) ?? []
+      regressedUnread.push(...files)
+      if (pendingRoot !== null && files.some((f) => isInside(pendingRoot, f))) {
+        const list = regressedInView.get(input.usecase) ?? []
+        for (let k = base.get(text) ?? 0; k < n; k++) {
+          list.push(`unread scene expression: ${shownWarning(text)}`)
+        }
+        regressedInView.set(input.usecase, list)
+      }
+    }
+  }
+  const diagramRegressed = compared.some((c) =>
+    c.differences.some(
+      (d) => d.label === "regressed" && !d.text.startsWith("unread scene expression: ")
+    )
+  )
   // まだ書いていない印（SPEC 8.4 節）。ドメインは、定義のファイルのあるフォルダの名前。ラベルは変えない
   // バックエンドが Java なら、Java の手で書く層の印も、同じ一覧に入れる（SPEC 8.7 節）
   const pending = pendingMarks(
@@ -4686,8 +4939,15 @@ function check(
   // 次のシーンの食い違い（SPEC 4.7 節）の材料を足す。言うのは、全部の組と environment を見たあと（runDiagrams）
   for (const { file, usecase, facts } of read.items) {
     const key = `${usecase.name}\0${file}`
-    const acc = nextScenes.get(key) ?? { usecase, facts: [], pending: new Set(), unread: false }
+    const acc = nextScenes.get(key) ?? {
+      usecase,
+      facts: [],
+      pending: new Set(),
+      unread: false,
+      fronts: new Set()
+    }
     acc.facts.push(facts)
+    if (scope?.front !== undefined && scope.front !== null) acc.fronts.add(scope.front)
     for (const m of pending)
       if (m.usecase === usecase.name) acc.pending.add(`${m.course}/${m.scene}`)
     if ((read.code?.unread ?? []).some((u) => u.usecase === usecase.name)) acc.unread = true
@@ -4695,12 +4955,18 @@ function check(
   }
   return {
     failed,
-    reports: compared.map((comparison) => ({
-      domain: options.domain,
-      comparison,
-      pending: pendingOf.get(comparison.usecase) ?? []
-    })),
+    reports: compared.map((comparison) => {
+      const own = regressedInView.get(comparison.usecase)
+      return {
+        domain: options.domain,
+        comparison,
+        pending: pendingOf.get(comparison.usecase) ?? [],
+        ...(own === undefined ? {} : { regressedInView: own })
+      }
+    }),
     pending: shownPending.length,
+    diagramRegressed,
+    regressedUnread,
     after: () => {
       // 目次の違いは、落とさない（1 行で言う。--strict だけが落とす）
       let tocDiffers = checkToc(out, io)
@@ -5351,7 +5617,15 @@ const choreographiesTableOf = (folder: string): string =>
 /** 作り直した登録の表（文）と、表を作るときの誤り（標準エラーの行） */
 interface BuiltRegistry {
   readonly files: readonly { readonly path: string; readonly text: string }[]
-  readonly errors: readonly string[]
+  readonly errors: readonly RegistryProblem[]
+}
+
+/** 登録の表の誤りの 1 つ（標準エラーの行と、どのファイルの話か） */
+interface RegistryProblem {
+  /** 話のファイル（流したフォルダから見た道）。check --project が、根で分ける */
+  readonly path: string | null
+  /** 標準エラーの行（改行つき） */
+  readonly text: string
 }
 
 /** 定義と、今ある choreography のファイルから、生成の表を作る（registration-tables.md の 1〜4 節） */
@@ -5359,18 +5633,21 @@ function buildRegistry(
   setting: RegistrySetting,
   definitions: readonly RegistryDefinition[]
 ): BuiltRegistry {
-  const errors: string[] = []
+  const errors: RegistryProblem[] = []
   const requirements: RequirementsEntry[] = []
   for (const def of definitions) {
     let classes: string[]
     try {
       classes = readScenarioClasses(def.file)
     } catch (e) {
-      errors.push(`[ERROR]: ${def.file}: cannot read (${errorCode(e)})`)
+      errors.push({ path: def.file, text: `[ERROR]: ${def.file}: cannot read (${errorCode(e)})\n` })
       continue
     }
     if (classes.length !== 1) {
-      errors.push(`[ERROR]: ${def.file}: not exactly one class extends Scenario`)
+      errors.push({
+        path: def.file,
+        text: `[ERROR]: ${def.file}: not exactly one class extends Scenario\n`
+      })
       continue
     }
     for (const u of def.usecases) {
@@ -5399,13 +5676,14 @@ function buildRegistry(
         try {
           arity = readExportedArity(path, fn)
         } catch (e) {
-          errors.push(`[ERROR]: ${path}: cannot read (${errorCode(e)})`)
+          errors.push({ path, text: `[ERROR]: ${path}: cannot read (${errorCode(e)})\n` })
           continue
         }
         if (arity === null || arity > 1) {
-          errors.push(
-            `[ERROR]: ${path}: cannot read ${fn} (it must be an exported function taking 0 or 1 arguments)`
-          )
+          errors.push({
+            path,
+            text: `[ERROR]: ${path}: cannot read ${fn} (it must be an exported function taking 0 or 1 arguments)\n`
+          })
           continue
         }
         entries.push({ domain: def.domain, usecase: u.name, fn, takesArgument: arity === 1 })
@@ -5467,7 +5745,7 @@ function writeRegistry(
 ): number {
   let code = 0
   const built = buildRegistry(setting, definitions)
-  for (const e of built.errors) io.stderr(`${e}\n`)
+  for (const e of built.errors) io.stderr(e.text)
   if (built.errors.length > 0) code = 1
   const lines: RegistryLine[] = []
   const put = (path: string, text: string): "gen" | "rewrite" | "exists" | null => {
@@ -5516,6 +5794,16 @@ function registryDefinitionsOf(setting: RegistrySetting): RegistryDefinition[] {
  * 見ない（SPEC 8.8 節）。書き換えない。全部が合っていれば true
  */
 function checkRegistry(setting: RegistrySetting, io: Io): boolean {
+  const problems = registryProblemsOf(setting)
+  for (const p of problems) io.stderr(p.text)
+  return problems.length === 0
+}
+
+/**
+ * 登録の表の誤り（表を作るときの誤りが先、そのあとに古い表を、表の順に）。check --project は、話のファイルの根で分ける
+ * （projects.md の 10.1 節）
+ */
+function registryProblemsOf(setting: RegistrySetting): RegistryProblem[] {
   const tables = [
     join(setting.usecases, REQUIREMENTS_TABLE_FILE),
     ...frontendTablesOf(setting).map((t) => choreographiesTableOf(t.folder)),
@@ -5524,21 +5812,19 @@ function checkRegistry(setting: RegistrySetting, io: Io): boolean {
       : [choreographiesTableOf(setting.backendChoreographies)])
   ]
   // 生成の表が 1 つも無ければ、見ない（scaffold を使わないプロダクトを、落とさない）
-  if (!tables.some((p) => existsSync(p))) return true
-  let ok = true
+  if (!tables.some((p) => existsSync(p))) return []
   const built = buildRegistry(setting, registryDefinitionsOf(setting))
-  for (const e of built.errors) io.stderr(`${e}\n`)
-  if (built.errors.length > 0) ok = false
+  const problems = [...built.errors]
   for (const f of built.files) {
     if (!existsSync(f.path)) continue
     if (readFileSync(f.path, "utf8") !== f.text) {
-      io.stderr(
-        `[ERROR]: ${f.path}: the registry table is out of date (robustive scaffold regenerates it)\n`
-      )
-      ok = false
+      problems.push({
+        path: f.path,
+        text: `[ERROR]: ${f.path}: the registry table is out of date (robustive scaffold regenerates it)\n`
+      })
     }
   }
-  return ok
+  return problems
 }
 
 /** バックエンドが Java のときの、設定から決まるもの（SPEC 8.7 節） */
@@ -5870,7 +6156,22 @@ function checkJava(java: JavaSetting, io: Io): boolean {
       ok = false
     }
   }
-  const report = checkJavaFiles(java.root, java.target.layout, java.target.basePackage, built.files)
+  return reportJavaLayer(java, built.files, ok, io)
+}
+
+/**
+ * Java の道具が持つ層と骨組みを、作ったもの（files）と比べて言う（checkJava の後半）。contractOk は、中立の形が合っていたか
+ * （合わなければ、直し方の行を出し、false）。全部が合えば、[ok] の行を言って true
+ */
+function reportJavaLayer(
+  java: JavaSetting,
+  files: Parameters<typeof checkJavaFiles>[3],
+  contractOk: boolean,
+  io: Io
+): boolean {
+  const ok = contractOk
+  const shown = java.pathOf(java.contract)
+  const report = checkJavaFiles(java.root, java.target.layout, java.target.basePackage, files)
   if (report.outdated.length > 0 || report.stale.length > 0) {
     io.stderr(`[ERROR]: the Java layer owned by the tool differs from the current definitions:\n`)
     for (const item of report.outdated) {
@@ -5896,6 +6197,119 @@ function checkJava(java: JavaSetting, io: Io): boolean {
   if (!ok || stray || !isClean(report)) return false
   io.stdout(`[ok]: ${shown}, the Java layer owned by the tool, and the skeletons\n`)
   return true
+}
+
+/**
+ * check --project <バックエンド> の、Java の側（projects.md の 10.1 節）: Java の層と骨組みが、約束の根にある中立の形
+ * （`scenes.json`）から作ったものと合うか。これだけを、番号に入れる（中立の形が無い・読めなければ、作れないので 1）。中立の形
+ * そのものの古さ（今の定義から作ったものとの違い）と、中立の形を作る読みの誤りは、言わずに見て、outside に種類を足す
+ */
+function checkJavaForBackend(
+  java: JavaSetting,
+  roots: ProjectRoots,
+  io: Io,
+  outside: Set<string>
+): boolean {
+  const contractPath = join(java.root, java.contract)
+  const shown = java.pathOf(java.contract)
+  let ok: boolean
+  if (!existsSync(contractPath)) {
+    io.stderr(`[ERROR]: ${shown}: no neutral contract\n`)
+    io.stderr(`[HINT]: run robustive scaffold\n`)
+    ok = false
+  } else {
+    const built = javaFilesOf(java, readFileSync(contractPath, "utf8"), io)
+    ok = built !== null && reportJavaLayer(java, built.files, true, io)
+  }
+  // 中立の形そのものの古さと、中立の形を作る読みの誤り（番号に入れない）。読み始められないときは、入れる
+  const kinds = contractProblemKinds(java, roots, null, (_own, error) => {
+    if (error === null) return
+    io.stderr(`[ERROR]: ${error}\n`)
+    ok = false
+  })
+  for (const kind of kinds) outside.add(kind)
+  return ok
+}
+
+/**
+ * check --project <フロント> の、Java の側（projects.md の 10.1 節）: 中立の形を作る読みが、そのフロントの根の下のファイルを
+ * 誤りと言ったときだけ、番号に入れる（読み始められないときも、入れる）。ほかの読みの誤り、中立の形の古さ、Java の層の古さは、
+ * 言わずに見て、outside に種類を足す
+ */
+function checkJavaForFrontend(
+  java: JavaSetting,
+  project: ProjectChoice,
+  io: Io,
+  outside: Set<string>
+): boolean {
+  if (java.ignoredAuthorization) {
+    io.stderr(
+      "[WARN]: code.definitions.authorization in the config (the authorization table file) is no longer read (who can start a scene is read from static authorizations on the Scenario class; remove the field)\n"
+    )
+  }
+  let ok = true
+  const kinds = contractProblemKinds(java, project.roots, project.root, (own, error) => {
+    ok = false
+    if (error !== null) {
+      io.stderr(`[ERROR]: ${error}\n`)
+      return
+    }
+    io.stderr(`[ERROR]: types that cannot be turned into Java, or name problems (${own.length}):\n`)
+    for (const v of own) io.stderr(`  ${formatViolation(v)}\n`)
+  })
+  for (const kind of kinds) outside.add(kind)
+  // Java の層と骨組み（バックエンドの見方と同じ: 約束の根の中立の形から作ったものと）
+  const contractPath = join(java.root, java.contract)
+  if (existsSync(contractPath)) {
+    const built = javaFilesOf(java, readFileSync(contractPath, "utf8"), quietIo(io))
+    if (built === null) outside.add(OUTSIDE_CONTRACT)
+    else if (!reportJavaLayer(java, built.files, true, quietIo(io))) outside.add(OUTSIDE_BACKEND)
+  }
+  return ok
+}
+
+/**
+ * 中立の形の側の、番号に入れない問題の種類（言わない）: 一覧の表が無い、読みの誤り（ファイルの根で）、中立の形が無い・今の
+ * 定義から作ったものと違う（約束）。読み始められない（定義、tsconfig）ことと、ownRoot の下のファイルの誤りは、種類に入れず、
+ * onOwn に渡す（番号に入れる）
+ */
+function contractProblemKinds(
+  java: JavaSetting,
+  roots: ProjectRoots,
+  ownRoot: string | null,
+  onOwn: (own: readonly Violation[], error: string | null) => void = () => undefined
+): Set<string> {
+  const kinds = new Set<string>()
+  const generated = java.generatedRequirements
+  if (generated !== null && !existsSync(generated)) {
+    kinds.add(OUTSIDE_CONTRACT)
+    return kinds
+  }
+  let result
+  try {
+    result = readContract(java.read)
+  } catch (e) {
+    if (!(e instanceof ContractReadError)) throw e
+    // 読めない（定義、tsconfig）は、どの見方でも、番号に入れる（projects.md の 10.1 節の表の 1 行め）
+    onOwn([], e.message)
+    return kinds
+  }
+  if (!result.ok) {
+    const own: Violation[] = []
+    for (const v of result.violations) {
+      const path = v.location.path
+      if (ownRoot !== null && path !== undefined && isInside(ownRoot, path)) own.push(v)
+      else kinds.add(path === undefined ? OUTSIDE_CONTRACT : outsideKindOf(path, roots))
+    }
+    if (own.length > 0) onOwn(own, null)
+    return kinds
+  }
+  const text = serializeContract(result.contract)
+  const contractPath = join(java.root, java.contract)
+  if (!existsSync(contractPath) || readFileSync(contractPath, "utf8") !== text) {
+    kinds.add(OUTSIDE_CONTRACT)
+  }
+  return kinds
 }
 
 /** シーンを作る式を、ファイル、行、ユースケース、コース、鍵で見分ける */

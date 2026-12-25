@@ -589,6 +589,12 @@ describe("check --project <名前>（projects.md の 10 節）", () => {
       .filter((l) => !l.includes("[pending]: "))
       .map((l) => l.replace(/, \[pending\] \d+$/, ""))
       .join("\n")
+  /** [ok] の行のうち、その根（親から見た道）の下のものだけを残した文（ほかの根の検査は、言わない。10.1 節） */
+  const okOnlyUnder = (text: string, root: string): string =>
+    text
+      .split("\n")
+      .filter((l) => !l.startsWith("[ok]: ") || l.startsWith(`[ok]: ${root}/`))
+      .join("\n")
 
   it("使い方の誤り（2）: projects の無い設定、--env と一緒、約束の根の名前、知らない名前、visualize と update", () => {
     const d = setupSplit(JA)
@@ -635,7 +641,7 @@ describe("check --project <名前>（projects.md の 10 節）", () => {
     )
   })
 
-  it("フロントの名前（フロントが 1 つ）: [pending] は、そのフロントの根の下のファイルのものだけ。ほかは、いつもの check と同じ", () => {
+  it("フロントの名前（フロントが 1 つ）: [pending] は、そのフロントの根の下のファイルのものだけ。比べの文と警告は、いつもの check と同じ（[ok] は、その根のものだけ）", () => {
     const d = setupSplit(JA)
     generate(d)
     const all = runAt(d, ["check"])
@@ -648,7 +654,7 @@ describe("check --project <名前>（projects.md の 10 節）", () => {
     expect(pending(front.out).every((l) => l.includes("(frontend/"))).toBe(true)
     expect(pending(front.out)).toEqual(pending(all.out).filter((l) => l.includes("(frontend/")))
     expect(front.out).toContain(`, [pending] ${pending(front.out).length}\n`)
-    expect(withoutPending(front.out)).toBe(withoutPending(all.out))
+    expect(withoutPending(front.out)).toBe(okOnlyUnder(withoutPending(all.out), "frontend"))
   })
 
   it("フロントの名前（フロントが 2 つ以上）: そのフロントの流れだけ（--env と同じ見出し）", () => {
@@ -661,7 +667,7 @@ describe("check --project <名前>（projects.md の 10 節）", () => {
       `# frontend: ${MULTI.staff}`
     )
     expect(r.out).not.toContain(`# frontend: ${MULTI.member}`)
-    expect(withoutPending(r.out)).toBe(withoutPending(env.out))
+    expect(withoutPending(r.out)).toBe(okOnlyUnder(withoutPending(env.out), MULTI.staff))
     const pending = r.out.split("\n").filter((l) => l.includes("[pending]: "))
     expect(pending.length).toBeGreaterThan(0)
     expect(pending.every((l) => l.includes(`(${MULTI.staff}/`))).toBe(true)
@@ -701,7 +707,7 @@ describe("check --project <名前>（projects.md の 10 節）", () => {
     expect(r.out).not.toContain("[INFO]")
   })
 
-  it("バックエンドの名前: 符号は、いつもの check と同じ。理由が、出したものの外にあれば、終わりに 1 行。中にあれば、その文を出す", () => {
+  it("バックエンドの名前: 符号は、その側の検査だけ（10.1 節）。理由が、出したものの外にあれば、0 と、終わりに 1 行。中にあれば、その文を出す", () => {
     const d = setupSplit(JA)
     generate(d)
     expect(runAt(d, ["rules", "sync"]).code).toBe(0)
@@ -721,15 +727,17 @@ describe("check --project <名前>（projects.md の 10 節）", () => {
     )
     expect(runAt(d, ["check"]).code).toBe(1)
     const outside = runAt(d, ["check", "--project", "backend"])
-    expect(outside.code).toBe(1)
+    expect(outside.code).toBe(0)
     expect(outside.err).toBe("")
     expect(
       outside.out.endsWith(
-        "[INFO]: check found problems outside this project; run `robustive check` in the folder of robustive.config.ts\n"
+        "[INFO]: problems outside this project do not fail it (the diagrams); run `robustive check` in the folder of robustive.config.ts\n"
       )
     ).toBe(true)
-    // フロントの名前は、いつもの check と同じに、重なりを言う
-    expect(runAt(d, ["check", "--project", "frontend"]).err).toContain("overlaps")
+    // フロントの名前も、図の重なりは、番号に入れず、言わない
+    const front = runAt(d, ["check", "--project", "frontend"])
+    expect(front.code).toBe(0)
+    expect(front.err).not.toContain("overlaps")
     writeFileSync(svg, original)
     // バックエンドの持ち物（Java の規約の写し）の古さ: 出したものの中にあるので、終わりの 1 行は無い
     const java = join(d, "backend", ".claude", "rules", "robustive-java.md")

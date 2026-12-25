@@ -4,10 +4,10 @@ The backend fixes the Java code and tests in the hand-written layer (making them
 
 ## Steps
 
-1. Run `robustive check --project <backend name>` and read all of standard output and standard error. It reports only this folder's `[pending]` and the checks of what this folder holds (the neutral contract and the Java layer, the rules copy, the `CLAUDE.md` section, the skill).
+1. Run `robustive check --project <backend name>` and read all of standard output and standard error. It reports this folder's `[pending]`, the checks of what this folder holds (the Java layer and skeletons generated from `scenes.json` in the contract root, the rules copy, the `CLAUDE.md` section, the skill), errors in the definitions, and next-scene mismatches whose source scene runs in the backend. The exit code comes only from these.
 2. Fix what is under "What to fix in this folder" below.
 3. Ask the coordinator for what is under "What to ask the coordinator for" below, with the reported text attached.
-4. If `[INFO]: check found problems outside this project; …` appears at the end, the problem is outside this folder (diagram differences, other sides' code, and so on). Ask the coordinator to run `robustive check` in the parent.
+4. If `[INFO]: problems outside this project do not fail it (…); …` appears at the end, the problem is outside this folder (the parentheses say where: the contract root, the diagrams, a frontend, the parent). It does not count, so do not hold this folder's PR for it. The coordinator checks the whole by running `robustive check` in the parent (a green result here does not mean everything agrees).
 5. Run it again, and repeat from 2 until it ends with 0.
 
 ## What to fix in this folder
@@ -22,7 +22,7 @@ The backend fixes the Java code and tests in the hand-written layer (making them
 
 | What it reports | What to ask for |
 | --- | --- |
-| `the neutral contract differs from the current definitions`, `the Java layer owned by the tool differs from the current definitions`, `missing skeletons` | `robustive scaffold` (do not fix the layer owned by the tool by hand) |
+| `no neutral contract`, `the Java layer owned by the tool differs from the current definitions`, `missing skeletons` | `robustive scaffold` (do not fix the layer owned by the tool by hand; also make sure what `scaffold` wrote on the parent's branch is on the branch with the same name in this folder) |
 | `the rules copy differs …`, `the skill copy differs …`, `the robustive section differs …` for this folder | `robustive rules sync` (do not fix by hand) |
 
 ## What to confirm
