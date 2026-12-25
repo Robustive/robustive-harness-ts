@@ -17,7 +17,7 @@
 4. エージェントが `visualize` する。図（SVG）ができる。画面がまだ無いことによる赤（呼び出し箇所なし）は、許す（未実装なので）。
 5. エージェントが、ドラフトで PR を書く（ロバストネス図を貼って、人が確かめられるようにする）。人が、ロバストネス図を確かめる（コードは、まだ 1 行も無い）。
 6. エージェントが `scaffold` する。behavior、choreography、試験（spec）ができる（バックエンドは、Java の振る舞いの骨組み `<Usecase>Behavior` と、その試験 `<Usecase>BehaviorTest`）。
-7. エージェントが、Java の振る舞い（`<Usecase>Behavior`）を実装する。次のシーンへの return の行き先は、定義の `@next` に合わせる（決まり 7）。
+7. エージェントが、Java の振る舞い（`<Usecase>Behavior`）を実装する。次のシーンへの return の行き先は、定義の `@next` に合わせる（決まり 7）。ユースケースを足したら、依存の組み立て（`implementation` の `backend` のパッケージの `BackendDependencies.java`）に、そのユースケースの `Deps` を書き足す（依存の無いユースケースも。足りなければ、Java のコンパイルが止める）。
 8. エージェントが、試験を書く。
 9. エージェントが、PR をひらく（ドラフトを外す）。`check` で、定義と、図と、実装を、比べておく。警告が無いことを目指す。ふつうでない入口は、人を交えて、設定のファイルで解く。
 10. 人が、PR で、ロバストネス図とコードを見る。
@@ -35,7 +35,7 @@
 | 6 | 手伝いは、外のクラスのメソッドで書く（3 つの欄のほかのフィールドや、ラムダのフィールドに置かない） | 読めなかった式 |
 | 7 | 雛形のガワ（`throw new NotImplementedYet("…")`）は、次のシーンへの return に書き換える。return の行き先は、定義の `@next` に合わせる。印の文字は、書き換えるまで、形を変えない | `check` が数える印、`check` が落とす、次のシーンの食い違い |
 | 8 | 手で書く振る舞いは、`Deps` を 1 つと、アクターを受けて作る（コンストラクタは `(Deps deps, Actor actor)`） | Java のコンパイル（生成の `BehaviorDelegates` が、この形で作る） |
-| 9 | 入口の責務は、来た値の形のチェックだけ（アクターも `deps` も使わない）。名義を取る、データを引く、権限を確かめるのは、同じ名前のシーンの本体 | 文だけ |
+| 9 | 入口の責務は、来た値の形のチェックだけ（アクターも `deps` も使わない）。形が悪ければ `InvalidEntryValues` を投げる（Usecase API は 400）。名義を取る、データを引く、権限を確かめるのは、同じ名前のシーンの本体（種別で断るときは `EntryRefused`） | 文だけ |
 | 10 | `deps` と `actor` は、メソッドの中で使う（欄の初期化の式の中で、じかに読まない） | 文だけ |
 | 11 | 権限の行き先（`unauthorized` の欄のメソッド）がゴールを返すのは、だれでもない人（`ActorKind.nobody`）が断られたときだけ。ほかの種別は `null` を返す | 文だけ |
 | 12 | 証拠の型（権限を確かめた証拠）の interface は、道具が作る。実装と作る関数は、手書きの 1 ファイル（`<…>Evidence`）の中だけに書く。実装のコンストラクタは private のまま。証拠は、権限を確かめた所（シーンの本体）で作り、入口では作らない。シーンに出ない証拠は、Java に interface ごと手で書く（道具の作る証拠を含むなら、`extends` に書けば、`scaffold` が `permits` につなぐ） | Java のコンパイル（`permits` と private のコンストラクタ）、`scaffold` の足りない実装、`check` の無い骨組みと、古い生成物 |
@@ -66,14 +66,17 @@
 
 ## 層の名前と置き場
 
-Java のフォルダとパッケージは、層を次の名前で呼ぶ。道具が作るのは、`domain` と `implementation` だけ。`dependencies` と `presentation` は、道具は作らない（プロダクトが書く）。
+Java のフォルダとパッケージは、層を次の名前で呼ぶ。道具が作るのは、`domain` と `implementation` だけ。`dependencies` は、道具は作らない（プロダクトが書く）。HTTP の入口（Usecase API）は、`robustive init` が、`implementation` の `backend` のパッケージに置く（置いたあとは、プロダクトのもの）。
 
 | 層 | 名前 | 置くもの |
 | --- | --- | --- |
 | Domain | `domain` | 型、アクターの種別、ユースケース（`<basePackage>.domain.…`。`java/domain/…`）。道具が作る。証拠の型の手書きのクラス（決まり 12）だけは、手で書く（設定の `code.java.domainMain`） |
 | Infrastructure | `dependencies` | 口（`Deps` の中身）を実装する所。道具は作らない |
 | Application | `implementation` | 道具の作るクラス（`<Usecase>Delegate`、`BehaviorDelegates`）と、手で書く振る舞い（`<Usecase>Behavior`）、その試験（`<basePackage>.implementation.behaviors.…`。`java/implementation/…`）。フォルダは、設定の `code.java.implementationGenerated`、`implementationMain`、`implementationTest` |
-| Presentation | `presentation` | HTTP などの入口。道具は作らない |
+| Presentation | `presentation` | HTTP などの入口。道具は、Usecase API（`UsecaseApi`、`UsecaseApiController`、`ActorResolver`、`Application`、`BackendDependencies`）を、`implementation` の `backend` のパッケージ（`<basePackage>.implementation.backend`）に置く（TypeScript の `src/implementation/backend/` とそろえる）。ほかの入口（画面の無い仕事、別の届け方など）は、プロダクトが書く |
+
+- **振る舞い（`<Usecase>Behavior`）は、Spring を読まない。** Spring を読んでよいのは、`backend` のパッケージの `UsecaseApiController`、`ActorResolver`、`Application`、`BackendDependencies` だけ。`UsecaseApi`（要求とアクターから、応答を作る）、`GoalBody`、`shared`（`InvalidEntryValues`、`EntryRefused`、`ActorRefusal`）も、Spring を読まない（Spring を起こさずに、試験できる）。
+- 入口で断る形は 2 つ。来た値の形が悪いときは、入口が `InvalidEntryValues` を投げる（400。決まり 9）。アクターの種別で断るときは、シーンの本体が `EntryRefused.of(actor, "<シーン>")` を投げる（だれでもない人は 401、ほかの種別は 403）。宣言（`static authorizations`）で断られたときも、同じ答え。ほかの例外は 500 になる。
 
 ## 例の題材
 
@@ -813,9 +816,9 @@ Java のコンパイル（生成の `BehaviorDelegates`）。
 - アクターを見ること（`actor` を使わない）。名義（会員の id など）を、シーンに足すこと。入口のシーンは、名義も、確かめた証拠も、項目に持たない（外から来た値だけを持つ）。
 - データを引くこと（口の束 `deps` を使わない）。データを書く、送るなどの副作用。
 
-入口がゴールを返すのは、来た値の形が悪いときだけ（入力エラーのゴールなど）。未サインインや、権限で断られたときの行き先は、入口が返さず、`unauthorized` の欄に書く（決まり 1、11）。形が悪いときのゴールが定義に無ければ、例外で止めてよい（`raw.bookId().orElseThrow()`）。
+入口がゴールを返すのは、来た値の形が悪いときだけ（入力エラーのゴールなど）。未サインインや、権限で断られたときの行き先は、入口が返さず、`unauthorized` の欄に書く（決まり 1、11）。形が悪いときのゴールが定義に無ければ、`InvalidEntryValues`（`init` が `implementation` の `shared` に置く）を投げて止める（`raw.bookId().orElseThrow(() -> new InvalidEntryValues("bookId"))`。Usecase API は 400 を返す）。`raw.bookId().orElseThrow()` のままだと、`NoSuchElementException` になり、Usecase API は 500 を返す（形の悪い値は、サーバーの誤りではない）。`InvalidEntryValues` に渡すのは、項目の名前だけ（値は入れない）。
 
-同じ名前のシーンの本体（`scenes` の欄のメソッド）が、アクターから名義を取り、データを引いて権限を確かめ、読み書きする。
+同じ名前のシーンの本体（`scenes` の欄のメソッド）が、アクターから名義を取り、データを引いて権限を確かめ、読み書きする。アクターの種別で断るときは、`EntryRefused.of(actor, "<シーン>")` を投げる（だれでもない人は 401、ほかの種別は 403。行き先のゴールにはしない）。
 
 ### よい例
 
@@ -828,8 +831,8 @@ Java のコンパイル（生成の `BehaviorDelegates`）。
         @Override
         public Context<BookRoom, ResponseDirective> バックエンドは空きを確かめる(
             入口の値_バックエンドは空きを確かめる raw) {
-          String roomId = raw.roomId().orElseThrow();
-          String slot = raw.slot().orElseThrow();
+          String roomId = raw.roomId().orElseThrow(() -> new InvalidEntryValues("roomId"));
+          String slot = raw.slot().orElseThrow(() -> new InvalidEntryValues("slot"));
           return just(new BookRoom.Basics.バックエンドは空きを確かめる(roomId, slot));
         }
       }
@@ -853,8 +856,8 @@ Java のコンパイル（生成の `BehaviorDelegates`）。
         @Override
         public Context<BookRoom, ResponseDirective> バックエンドは空きを確かめる(
             入口の値_バックエンドは空きを確かめる raw) {
-          String roomId = raw.roomId().orElseThrow();
-          String slot = raw.slot().orElseThrow();
+          String roomId = raw.roomId().orElseThrow(() -> new InvalidEntryValues("roomId"));
+          String slot = raw.slot().orElseThrow(() -> new InvalidEntryValues("slot"));
           if (!deps.rooms().isFree(roomId, slot)) {
             return just(new BookRoom.Alternatives.埋まっている場合_バックエンドは空いている部屋を探す(slot));
           }
@@ -870,10 +873,24 @@ Java のコンパイル（生成の `BehaviorDelegates`）。
         @Override
         public Context<BookRoom, ResponseDirective> バックエンドは空きを確かめる(
             入口の値_バックエンドは空きを確かめる raw) {
-          String roomId = raw.roomId().orElseThrow();
-          String slot = raw.slot().orElseThrow();
+          String roomId = raw.roomId().orElseThrow(() -> new InvalidEntryValues("roomId"));
+          String slot = raw.slot().orElseThrow(() -> new InvalidEntryValues("slot"));
           String memberId = deps.members().memberIdOf(actor);
           return just(new BookRoom.Basics.バックエンドは空きを確かめる(roomId, slot, memberId));
+        }
+      }
+```
+
+(c) 形の悪い値を、`orElseThrow()` のまま止める（`NoSuchElementException` になり、Usecase API は 500 を返す。送った人の誤りが、サーバーの誤りに見える）。`InvalidEntryValues` を投げる（よい例）。
+
+```java
+      new Endpoints() {
+        @Override
+        public Context<BookRoom, ResponseDirective> バックエンドは空きを確かめる(
+            入口の値_バックエンドは空きを確かめる raw) {
+          String roomId = raw.roomId().orElseThrow();
+          String slot = raw.slot().orElseThrow();
+          return just(new BookRoom.Basics.バックエンドは空きを確かめる(roomId, slot));
         }
       }
 ```

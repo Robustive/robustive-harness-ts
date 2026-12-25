@@ -164,6 +164,10 @@ import {
   normalizePath,
   type InitBaseOptions,
   type InitExamplePaths,
+  backendDependenciesPathOf,
+  hasNobody,
+  initJavaFiles,
+  type InitJavaOptions,
   BASE_FILES,
   backendSection,
   childCommandOf,
@@ -239,6 +243,7 @@ import {
 import { NO_DEFINITION_PROBLEM, readScenesFile, typeFormProblem } from "./read/scenes.js"
 import {
   DEFAULT_SUBJECTS,
+  actorNamesOf,
   architectureErrors,
   goalActorScenes,
   subjectListOf,
@@ -1504,7 +1509,15 @@ function claudeTargetOf(
             domainGenerated: java.domainGenerated ?? JAVA_DEFAULTS.domainGenerated,
             implementationGenerated:
               java.implementationGenerated ?? JAVA_DEFAULTS.implementationGenerated,
-            implementationMain: java.implementationMain ?? JAVA_DEFAULTS.implementationMain
+            implementationMain: java.implementationMain ?? JAVA_DEFAULTS.implementationMain,
+            // Usecase API（init が置く。java-usecase-api.md の 1 節）。そのフォルダがあるときだけ
+            usecaseApi: present(
+              [
+                java.implementationMain ?? JAVA_DEFAULTS.implementationMain,
+                ...backendPackageOf(config)
+              ].join("/")
+            ),
+            buildRoot: javaBuildRootOf(java.implementationMain ?? JAVA_DEFAULTS.implementationMain)
           },
     // 土台の置き場（init.md の 6 節。設定で変わらない。試験の支えは、設定の code.tests.scenarioSupport）。
     // 無いファイルの行は、出さない（init.md の 8 節）。口は、設定の code.backendApi を書けば、その道（有り無しは見ない）
@@ -1532,6 +1545,23 @@ function claudeTargetOf(
     broken: CLAUDE_BROKEN_MESSAGE
   }
 }
+
+/** Gradle を流すフォルダ（手で書く層のフォルダが `<根>/implementation/src/main/java` の形なら、その根。ほかは null） */
+const javaBuildRootOf = (implementationMain: string): string | null => {
+  const suffix = "/implementation/src/main/java"
+  const p = implementationMain.replace(/\/+$/, "")
+  return p.endsWith(suffix) ? p.slice(0, -suffix.length) || "." : null
+}
+
+/**
+ * Usecase API の置き場（`<basePackage>.implementation.backend`。init が置く。java-usecase-api.md の 1 節）の、手で書く層の
+ * フォルダから見た道の区切り
+ */
+const backendPackageOf = (config: LoadedConfig): string[] => [
+  ...(config.code?.java?.basePackage ?? JAVA_DEFAULTS.basePackage).split("."),
+  "implementation",
+  "backend"
+]
 
 /** 道を、`/` 区切りの、from から見た相対の道にする（どちらも絶対の道。同じなら `.`） */
 const relativeFrom = (from: string, to: string): string =>
@@ -1664,18 +1694,25 @@ function claudeTargetsOf(configPath: string, config: LoadedConfig): ClaudeTarget
       kinds: null,
       check: checkOf(back),
       usecases: usecases.map(fromBack),
-      layout: [
-        { key: "usecases", paths: usecases.map(fromBack) },
-        { key: "contract", paths: [fromBack(contract)] },
-        { key: "javaMain", paths: [fromBack(implementationMain)] },
-        { key: "javaTest", paths: [fromBack(implementationTest)] },
-        { key: "domainMain", paths: [fromBack(domainMain)] },
-        {
-          key: "javaGenerated",
-          paths: [fromBack(domainGenerated), fromBack(implementationGenerated)]
-        },
-        { key: "diagrams", paths: [fromBack(config.out)] }
-      ],
+      layout: (
+        [
+          { key: "usecases", paths: usecases.map(fromBack) },
+          { key: "contract", paths: [fromBack(contract)] },
+          { key: "javaMain", paths: [fromBack(implementationMain)] },
+          // Usecase API（init が置く。java-usecase-api.md の 1 節）。そのフォルダがあるときだけ
+          {
+            key: "usecaseApi",
+            paths: present(back, join(abs(implementationMain), ...backendPackageOf(config)))
+          },
+          { key: "javaTest", paths: [fromBack(implementationTest)] },
+          { key: "domainMain", paths: [fromBack(domainMain)] },
+          {
+            key: "javaGenerated",
+            paths: [fromBack(domainGenerated), fromBack(implementationGenerated)]
+          },
+          { key: "diagrams", paths: [fromBack(config.out)] }
+        ] satisfies { key: LayoutKey; paths: string[] }[]
+      ).filter((l) => l.paths.length > 0),
       generated: [
         `${fromBack(domainGenerated)}/`,
         `${fromBack(implementationGenerated)}/`,
@@ -1731,6 +1768,106 @@ function initBaseOf(
       behaviorSpec: fromRoot(paths.behaviorSpec)
     }
   }
+}
+
+/**
+ * init が置く Java の土台の材料（java-usecase-api.md の 1 節、3 節）。javaRoot は、プロダクトの根から見た Java の根（1 つの
+ * フォルダの形では `java`、分けた形ではバックエンドの根）
+ */
+function initJavaOptionsOf(config: LoadedConfig, javaRoot: string): InitJavaOptions {
+  const actors = config.subjects?.actors
+  return {
+    language: config.language ?? "ja",
+    basePackage: config.code?.java?.basePackage ?? JAVA_DEFAULTS.basePackage,
+    root: javaRoot,
+    actorKinds:
+      actors === undefined || Array.isArray(actors) ? null : actorNamesOf(actors).map(([k]) => k)
+  }
+}
+
+/** init が、Java の 0 個の生成物を作った結果（java-usecase-api.md の 8 節） */
+type InitJavaGenerated =
+  | { readonly kind: "done"; readonly lines: readonly InitLine[] }
+  | { readonly kind: "definitions" }
+  | { readonly kind: "failed"; readonly lines: readonly InitLine[] }
+
+/**
+ * init の、Java の 0 個の生成物（java-usecase-api.md の 8 節）: 定義が 0 個なら、scaffold と同じ関数で、中立の形と、道具が持つ
+ * Java の層を作る（scaffold の出力と 1 バイトも同じ。文を 2 か所に持たない）。定義がもうあれば、作らない（"definitions"）。
+ * 読めない・書けないときは、標準エラーに言って "failed"
+ */
+function initJavaGenerated(configPath: string, config: LoadedConfig, io: Io): InitJavaGenerated {
+  const java = javaSettingOf(configPath, config)
+  if (java === null) return { kind: "done", lines: [] }
+  const base = relative(process.cwd(), dirname(resolve(configPath)))
+  const pathOf = (p: string): string => (isAbsolute(p) ? p : join(base, p))
+  if (typeof config.usecases !== "string") {
+    if (config.usecases.length > 0) return { kind: "definitions" }
+  } else if (
+    configGroups(pathOf(config.usecases), pathOf(config.out), true).some((g) => g.files.length > 0)
+  ) {
+    return { kind: "definitions" }
+  }
+  const lines: InitLine[] = []
+  const text = contractTextOf(java, io)
+  if (text === null) return { kind: "failed", lines }
+  const contractPath = join(java.root, java.contract)
+  const shown = java.pathOf(java.contract)
+  const before = existsSync(contractPath) ? readFileSync(contractPath, "utf8") : null
+  if (before === text) lines.push({ label: "exists", path: shown })
+  else {
+    try {
+      mkdirSync(dirname(contractPath), { recursive: true })
+      writeFileSync(contractPath, text, "utf8")
+    } catch (e) {
+      io.stderr(`[ERROR]: ${shown}: cannot write (${errorCode(e)})\n`)
+      return { kind: "failed", lines }
+    }
+    lines.push({ label: before === null ? "gen" : "rewrite", path: shown })
+  }
+  // Java は、書いた中立の形を、ファイルから読み直したものだけから作る（scaffold と同じ）
+  const built = javaFilesOf(java, readFileSync(contractPath, "utf8"), io, skeletonNextsOf([]))
+  if (built === null) return { kind: "failed", lines }
+  let applied
+  try {
+    applied = applyJavaFiles(java.root, java.target.layout, java.target.basePackage, built.files)
+  } catch (e) {
+    io.stderr(`[ERROR]: cannot write the Java files (${errorCode(e)})\n`)
+    return { kind: "failed", lines }
+  }
+  const written = new Set([...applied.written, ...applied.created])
+  for (const f of built.files) {
+    lines.push({ label: written.has(f.path) ? "gen" : "exists", path: java.pathOf(f.path) })
+  }
+  return { kind: "done", lines }
+}
+
+/**
+ * init の、Java の終わりの知らせ（java-usecase-api.md の 9 節。`[INFO]: ` のあとの文）: ビルドの始め方、ユースケースを
+ * 足したら依存の組み立てを書き足すこと、`nobody` が表に無いときのアクター、定義がもうあるときの scaffold
+ */
+function initJavaNotices(
+  o: InitJavaOptions,
+  javaRoot: string,
+  generated: InitJavaGenerated,
+  command: string
+): string[] {
+  const where = javaRoot === "." || javaRoot === "" ? "this folder" : javaRoot
+  const notices = [
+    `build the backend with "gradle build" in ${where} (start it with "gradle :implementation:bootRun"); no Gradle wrapper is placed, run "gradle wrapper" there to add one`,
+    `when you add a use case, add its dependencies to ${backendDependenciesPathOf(o)} (the Java compiler stops until you do)`
+  ]
+  if (!hasNobody(o)) {
+    notices.push(
+      `subjects.actors in ${CONFIG_FILE} is not a table with nobody, so AppActor.java and the placeholder ActorResolver were not placed; write the actor classes (kind() returns ActorKind) and an ActorResolver bean`
+    )
+  }
+  if (generated.kind === "definitions") {
+    notices.push(
+      `use case definitions already exist, so the neutral contract and the Java generated files were not created; run "${command} scaffold"`
+    )
+  }
+  return notices
 }
 
 /** フォルダの、パッケージマネージャ（init.md の 9 節）。package.json が読めなければ、ロックのファイルだけで見る */
@@ -2239,6 +2376,25 @@ function runInit(args: readonly string[], io: Io): number {
   ]
   for (const file of files) once(join(root, file.path), file.text)
 
+  // バックエンドが Java なら、Java の根（java/）に、Usecase API、アクターのクラス、Gradle の設定を置き、定義が 0 個なら、
+  // 0 個の形の生成物も作る（java-usecase-api.md の 1 節、8 節）
+  const javaInfos: string[] = []
+  if (baseOptions.backend === "java") {
+    const javaOptions = initJavaOptionsOf(config, INIT_JAVA_ROOT)
+    for (const file of initJavaFiles(javaOptions)) once(join(root, file.path), file.text)
+    const generated = initJavaGenerated(configAbs, config, io)
+    if (generated.kind !== "definitions") lines.push(...generated.lines)
+    if (generated.kind === "failed") code = 1
+    javaInfos.push(
+      ...initJavaNotices(
+        javaOptions,
+        INIT_JAVA_ROOT,
+        generated,
+        toolCommandOf(packageManagerAt(root))
+      )
+    )
+  }
+
   // 6. 規約の写しと、スキル（rules sync と同じ。設定を読み直して、同じ写し先へ。projects を書いた設定は、runInitProjects）
   const rulesTargets = rulesTargetsOf(configAbs, config, io)
   for (const target of rulesTargets) {
@@ -2268,11 +2424,18 @@ function runInit(args: readonly string[], io: Io): number {
       ? installCommandOf(packageManagerAt(root))
       : null
   // 英語を選んだら、今ある規約（実装の書き方）は、日本語のまま写したことを言う（SPEC 8.10 節）
-  const infos =
-    (config.language ?? "ja") === "en" ? [japaneseOnlyNotice(japaneseOnlyCopies(rulesTargets))] : []
+  const infos = [
+    ...javaInfos,
+    ...((config.language ?? "ja") === "en"
+      ? [japaneseOnlyNotice(japaneseOnlyCopies(rulesTargets))]
+      : [])
+  ]
   io.stdout(formatInit(lines, install, scaffoldStyleOf(io), infos))
   return code
 }
+
+/** 1 つのフォルダの形の、Java の根（設定の code.java の既定の道の根。java-usecase-api.md の 1 節） */
+const INIT_JAVA_ROOT = "java"
 
 /** プロジェクトを分けた形のフォルダの名前（projects.md の 13.1 節） */
 interface InitProjectNames {
@@ -2474,8 +2637,14 @@ function runInitProjects(input: InitProjectsInput): number {
     }
   })
 
-  // バックエンドの根: フォルダ（Gradle の設定と Java のコードは、作らない。scaffold が作る）
+  // バックエンドの根: フォルダと、Java 版の Usecase API、アクターのクラス、Gradle の設定（java-usecase-api.md の 1 節）。
+  // 定義が 0 個なら、0 個の形の生成物も作る（8 節）
   folder(backendLines, roots.backend)
+  const javaOptions = initJavaOptionsOf(config, rel(roots.backend))
+  for (const file of initJavaFiles(javaOptions))
+    once(backendLines, join(base, file.path), file.text)
+  const generated = initJavaGenerated(configAbs, config, io)
+  if (generated.kind === "failed") code = 1
 
   /** その道を持つ置き場の行（子の根の下なら、その根。ほかは親） */
   const linesOf = (abs: string): InitLine[] => {
@@ -2485,6 +2654,10 @@ function runInitProjects(input: InitProjectsInput): number {
     if (isInside(roots.backend, abs)) return backendLines
     if (isInside(roots.contract, abs)) return contractLines
     return parentLines
+  }
+  // 0 個の生成物の行（中立の形は約束の根、Java はバックエンドの根）
+  if (generated.kind !== "definitions") {
+    for (const line of generated.lines) linesOf(resolve(line.path)).push(line)
   }
 
   // 規約の写しと、スキル（rules sync と同じ。projects.md の 9 節）
@@ -2532,6 +2705,12 @@ function runInitProjects(input: InitProjectsInput): number {
       [...roots.frontends, roots.backend].map(rel)
     ),
     ...(configGenerated && roots.frontends.length >= 2 ? [PROJECTS_KINDS_NOTICE] : []),
+    ...initJavaNotices(
+      javaOptions,
+      rel(roots.backend),
+      generated,
+      toolCommandOf(packageManagerAt(root))
+    ),
     ...((config.language ?? "ja") === "en"
       ? [japaneseOnlyNotice(japaneseOnlyCopies(rulesTargets))]
       : [])

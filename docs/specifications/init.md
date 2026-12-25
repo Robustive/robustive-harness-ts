@@ -45,6 +45,7 @@ robustive init [--lang ja|en] [--backend typescript|java] [--base-package <Java 
 2. **`tsconfig.json`**: 無ければ、小さいものを作る（4 節）。あれば、触らない。
 3. **`robustive.config.ts`**: 無ければ作る（5 節）。あれば、触らない（バックエンドは、その設定から読む）。
 4. **フォルダと、土台のファイル**: 無いものだけ作る（6 節）。
+   - バックエンドが Java なら、続けて、Java の根に、Java 版の Usecase API、アクターのクラス、Gradle の設定を、無いものだけ置き、定義が 0 個なら、0 個の形の生成物（中立の形と、道具が持つ Java の層）を作る（[java-usecase-api.md](java-usecase-api.md)）。
 5. **見本のユースケース**: 置く、と決まったときだけ。無いものだけ作る（7 節）。
 6. **規約の写しと、スキル**: `rules sync` と同じ動き（[rules.md](rules.md) の 6 節、7 節）。実装の規約（`robustive-typescript.md`。Java なら `robustive-java.md` も）、定義の規約（`robustive-definitions.md`。設定の `language` の版）、スキル（`.claude/skills/robustive/` の `SKILL.md` と、手順 4 つ。設定の `language` の版。置き場は、設定のフォルダの下に固定）。
 7. **`CLAUDE.md` の節**: 8 節。

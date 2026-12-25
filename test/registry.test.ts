@@ -834,8 +834,10 @@ describe("バックエンドが Java（registration-tables.md の 6、8 節）",
       "public final class R {\n  private R() {}\n\n  /** {@code FACTORY} の一覧（外から来た名前で引く） */\n  public static final UsecaseFactoryMap<ResponseDirective> FACTORIES = UsecaseFactoryMap.of();\n}\n"
     )
     expect(rJava).not.toContain("interface")
-    // 種別の無いアクターの種別（定数の無い enum）
-    expect(read(join(d, GEN, "actors/ActorKind.java"))).toContain("public enum ActorKind {\n}\n")
+    // 定義の無いアクターの種別は、設定の subjects.actors の表の鍵だけ（java-usecase-api.md の 3 節）
+    expect(read(join(d, GEN, "actors/ActorKind.java"))).toContain(
+      "public enum ActorKind {\n  member,\n  librarian,\n  scheduler\n}\n"
+    )
     // 空の振る舞いの表
     expect(read(join(d, BEHAVIOR_DELEGATES))).toContain(
       "  public record Deps() {}\n\n  /** 振る舞いの表（ユースケースごとに、呼ばれるたびに、新しい振る舞いをつなぐクラスを作る） */\n  public static DelegateMap of(Deps deps) {\n    return DelegateMap.builder().build();\n  }\n"

@@ -273,7 +273,7 @@ robustive init --projects [--frontend <名前>[,<名前>…]] [--backend-dir <�
 | 親 | `package.json` に依存を足す（`@robustive/robustive-ts`、`typescript`、`vitest`。`scripts.test` は足さない）。`robustive.config.ts`。ドメインの規約の写し。`CLAUDE.md` の節（コーディネーター）。スキル `robustive` |
 | 約束の根 | `src/domain/actors/index.ts`、`src/domain/usecases/index.ts`、`directive.ts`、`requirements.generated.ts`、**`endpoints.ts`（`Endpoints` の型の土台。7 節）**、フォルダ `src/domain/usecases/` |
 | フロントの根（1 つずつ） | `tsconfig.json`（`include` に、自分の `src` と、隣の約束の根の `src`）。土台（今の `init --backend java` が `src/implementation` の下に置くもの。`shared/endpoints.ts` は、`Endpoints` の型を約束の根から読み込み、`WithEndpoints` などを持つ）。実装の規約の写し。`CLAUDE.md` の節（フロント）。スキル `robustive-frontend` |
-| バックエンドの根 | フォルダ。Java の規約の写し。`CLAUDE.md` の節（バックエンド）。スキル `robustive-backend`。Gradle の設定、Java のコードは、作らない（今の `init --backend java` と同じ。Java は `scaffold` が作る） |
+| バックエンドの根 | フォルダ。Java の規約の写し。`CLAUDE.md` の節（バックエンド）。スキル `robustive-backend`。Java 版の Usecase API、アクターのクラス、Gradle の設定（[java-usecase-api.md](java-usecase-api.md)。2026-12-25 から。前は、作らなかった）。定義が 0 個なら、0 個の形の Java の生成物も作る（中立の形は、約束の根に） |
 
 - フォルダは、無ければ作る。**`git init` は、しない**（人が行う）。子のフォルダの `package.json` は、作らない・触らない。
 - **依存は、親に 1 つだけ**（約束の根もフロントも、上へ辿って、親の `node_modules` の `@robustive/robustive-ts` を読む。フロントに別に入れると、2 つの写しになり、型が合わなくなる。終わりの `[INFO]` と README に、そう書く）。

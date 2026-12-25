@@ -1,6 +1,7 @@
 import { readdirSync, statSync } from "node:fs"
 import { basename, extname, isAbsolute, join, relative, resolve, sep } from "node:path"
 import ts from "typescript"
+import { ROBUSTIVE_TS_PACKAGE as ROBUSTIVE_TS_MODULE } from "../../core/init.js"
 import {
   type ActorsEntry,
   type AuthorizationGrantEntry,
@@ -466,6 +467,22 @@ class Reader {
     )
   }
 
+  /**
+   * 型の参照の名前が、`@robustive/robustive-ts` から読み込んだ `SwiftEnumCases`（別名を付けてもよい）か。パッケージを
+   * まだ入れていなくて、名前が解けないときに使う
+   */
+  isUninstalledSwiftEnumCases(node: ts.TypeReferenceNode): boolean {
+    const imported = this.checker.getSymbolAtLocation(node.typeName)?.declarations?.[0]
+    if (imported === undefined || !ts.isImportSpecifier(imported)) return false
+    const declaration = imported.parent.parent.parent
+    return (
+      (imported.propertyName ?? imported.name).text === "SwiftEnumCases" &&
+      ts.isImportDeclaration(declaration) &&
+      ts.isStringLiteral(declaration.moduleSpecifier) &&
+      declaration.moduleSpecifier.text === ROBUSTIVE_TS_MODULE
+    )
+  }
+
   aliased(symbol: ts.Symbol | undefined): ts.Symbol | undefined {
     return symbol && symbol.flags & ts.SymbolFlags.Alias
       ? this.checker.getAliasedSymbol(symbol)
@@ -627,6 +644,11 @@ class Reader {
     }
     const declarations = symbol?.declarations ?? []
     if (!symbol || declarations.length === 0) {
+      // Robustive-ts をまだ入れていない（init の直後。java-usecase-api.md の 8 節）: `SwiftEnumCases` を、そのパッケージから
+      // 読み込んだ名前なら、入れたあとと同じに、型引数から読む
+      if (args[0] !== undefined && this.isUninstalledSwiftEnumCases(node)) {
+        return this.fromSwiftEnumCases(args[0], ctx)
+      }
       return this.violate(`a type whose name cannot be resolved (${name})`, node, ctx)
     }
     if (symbol.flags & ts.SymbolFlags.TypeParameter) {
@@ -1923,7 +1945,10 @@ class Reader {
     return out
   }
 
-  /** アクターの種別: 全部のユースケースの authorizations の鍵を、定義の順に、初めて出た順で集める */
+  /**
+   * アクターの種別: 全部のユースケースの authorizations の鍵を、定義の順に、初めて出た順で集め、そのあとに、設定の
+   * `subjects.actors` の表の鍵のうち、まだ無いものを、設定に書いた順で足す（表でなければ、足さない。java-usecase-api.md の 3 節）
+   */
   actorsOf(domains: readonly DomainEntry[]): ActorsEntry {
     const names: string[] = []
     for (const domain of domains) {
@@ -1932,6 +1957,9 @@ class Reader {
           if (!names.includes(kind)) names.push(kind)
         }
       }
+    }
+    for (const [kind] of this.subjects.actorNames ?? []) {
+      if (!names.includes(kind)) names.push(kind)
     }
     return { kinds: names.map((name) => ({ name })) }
   }

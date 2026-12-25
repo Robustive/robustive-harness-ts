@@ -164,9 +164,97 @@ robustive init [--lang ja|en] [--backend typescript|java] [--base-package <Java 
 | 1 | 書けない。`CLAUDE.md` の印が壊れている |
 | 2 | 使い方の誤り（`package.json` が無い・読めない、知らない引数、`--backend java` で `--base-package` が無い、など） |
 
-**バックエンドが Java のとき**（`robustive init --backend java --base-package com.example.app`）: 設定に `code: { backend: "java", java: { basePackage: "com.example.app" } }` と `rules.paths.java` を書き、`robustive-java.md` も写します。TypeScript のバックエンドの土台（`backend/`、試験の支え）は置きません。見本は、定義、behavior（入口の型つき）、フロントの choreography までです。そのあと `robustive scaffold` で、中立の形（`contract/scenes.json`）と Java（道具が持つ層と、振る舞いの骨組み）ができます。
+**バックエンドが Java のとき**（`robustive init --backend java --base-package com.example.app`）: 設定に `code: { backend: "java", java: { basePackage: "com.example.app" } }` と `rules.paths.java` を書き、`robustive-java.md` も写します。TypeScript のバックエンドの土台（`backend/`、試験の支え）は置きません。代わりに、Java の根（`java/`。[分けた形](#プロジェクトを分けた形-フロントバックエンドcontract-を並べる)では、バックエンドの根）に、Java 版の Usecase API（`usecaseApi.ts` に当たる口と、それを Spring Boot で外へ出す入口）、アクターのクラス、Gradle の設定を置きます。TypeScript の土台と同じに、無いときだけ置き、置いたあとは、プロダクトのものです。見本は、定義、behavior（入口の型つき）、フロントの choreography までです。そのあと `robustive scaffold` で、見本の中立の形と Java ができます。
 
-**今は無いもの**: Java のビルドの設定（Gradle や Maven、`io.github.robustive:robustive-java` への依存）。バックエンドへの届け方（`BackendPort` の HTTP）と認証。画面（`trigger` の呼び出し、`Boundaries` と `Views`）。英語の実装の規約。
+| 道（Java の根から。`<base>` は、`code.java.basePackage` を道にしたもの） | 役目 | TypeScript で当たるもの |
+| --- | --- | --- |
+| `settings.gradle.kts`、`build.gradle.kts`、`domain/build.gradle.kts`、`implementation/build.gradle.kts` | Gradle（Kotlin DSL）。版は、根の `build.gradle.kts` の 1 か所だけ: Java 25、Spring Boot 4.2.0、`io.github.robustive:robustive-java:0.1.0`。`src/generated/java` を本体の源に足す | `package.json`、`tsconfig.json` |
+| `.gitignore` | `.gradle/` と `build/` | — |
+| `domain/src/main/java/<base>/domain/actors/AppActor.java` | プロダクトのアクター。設定の `subjects.actors` の表の鍵ごとに record（`Nobody()`、ほかは `(String id)`）。`kind()` が `ActorKind` を返す | `src/domain/actors/index.ts` |
+| `implementation/src/main/java/<base>/implementation/shared/` | `InvalidEntryValues`（400）、`EntryRefused` と `ActorRefusal`（401／403） | `shared/endpoints.ts` の同じ名前のもの |
+| `implementation/src/main/java/<base>/implementation/backend/UsecaseApi.java`、`GoalBody.java` | 要求を、決まったアクターで流して、状態の番号と本文にする。Spring を読まない | `backend/usecaseApi.ts` |
+| 同じフォルダの `BackendDependencies.java` | `BehaviorDelegates.Deps` の `@Bean`。**ユースケースを足したら、書き足す**（足りなければ、コンパイルが止める。`dependencies.ts` と違い、依存の無いユースケースも書く） | `backend/dependencies.ts` |
+| 同じフォルダの `UsecaseApiController.java`、`ActorResolver.java`、`Application.java`。`implementation/src/main/resources/application.properties` | Spring Boot の入口 | （プロダクトが書く） |
+| `implementation/src/test/java/<base>/implementation/backend/UsecaseApiTest.java` | 口を直に呼ぶ試験 1 つ（定義に無い名前は 404） | — |
+
+- 定義がまだ無ければ、`init` は、ユースケースが 0 個の中立の形（`contract/scenes.json`）と、道具が持つ Java の層（`R`、`ResponseDirective`、`UsecaseCatalog`、`ActorKind`、`BehaviorDelegates`）も作ります（`scaffold` が書くものと 1 バイトも同じ）。なので、`init`（と、依存を入れる）の直後から、`check` は 0、`gradle build` は通ります。定義がもうあれば、作らずに、`scaffold` を流すよう言います。
+- `ActorKind`（と、中立の形の `actors.kinds`）は、全部の `static authorizations` の鍵のあとに、設定の `subjects.actors` の表の鍵のうち、まだ無いものを、設定の順で足したものです（`subjects.actors` が表でなければ、足しません）。表の鍵が全部、定義に出ている、今あるプロダクトでは、何も変わりません。
+- Spring を読むのは、`UsecaseApiController`、`ActorResolver`、`Application`、`BackendDependencies` だけです。振る舞い（`<Usecase>Behavior`）、`UsecaseApi`、`GoalBody`、`shared` は、Spring を読みません（Spring を起こさずに試験できます）。
+- Gradle の wrapper は置きません（バイナリを含むため）。Java の根で `gradle wrapper` を流せば、できます。
+
+**URL と本文**: `POST /api/domain/{domain}/usecase/{usecase}/course/{course}/scene/{scene}`。本文は、値の物です。任意で `meta: { "id": "<シナリオの id>" }`（文字のときだけ使います）。応答の状態と本文は、`UsecaseApi.Response` のものです。JSON として読めない本文（と、本文なし）は 400 `{"error":"invalid"}`、ほかのメソッドは Spring の既定の 405 です。
+
+| 順 | 場合 | 応答 |
+| --- | --- | --- |
+| 1 | 名前のどれかが無い。コースが `basics`／`alternatives` でない。ドメインとユースケースが `R.FACTORIES` に無い | 404 `{"error":"notFound"}` |
+| 2 | 値が物でない。`meta`、`scene`、`course`、`directive`、`__proto__`、`constructor`、`prototype` を捨てたあと、JSON の値でないものがある | 400 `{"error":"invalid"}` |
+| 3 | 入口でないシーン（`NoSuchScene`） | 404 |
+| 4 | 入口が `InvalidEntryValues` を投げた | 400 |
+| 5 | 種別の断り: 宣言で断られた（`NotAuthorized`）か、シーンの本体が `EntryRefused` を投げた | だれでもない人は 401 `{"error":"unauthorized"}`、ほかの種別は 403 `{"error":"forbidden"}` |
+| 6 | ほかの失敗と、流す所が投げた `RuntimeException` | 500 `{"error":"internal"}`（ログは WARNING で 1 行。誤りのクラスの名前だけ） |
+| 7 | 成功で、権限の行き先のゴールで終えた | 401。本文は、ゴール |
+| 8 | 成功で、指示が `responseWith` | その番号（200〜599 の外は 500） |
+| 9 | ほかの成功 | 200。本文は、ゴール（シーンの値のあとに `scene` と `course`） |
+
+TypeScript と違う所（道具では、そろえられません）: だれでもない人が、形の悪い値を送ると、TypeScript は 401、Java は 400（robustive-java は、入口の確かめを、権限より先に、だれに対しても呼びます）。記録の誤りの名前（TypeScript の `EndpointNotFound` は、Java では `SceneNotFound`。Java は、権限の断りでも記録を渡します）。本文の鍵の順（Java は、値、`scene`、`course`。JSON としては同じ）。`responseWith` の番号の範囲（TypeScript は、確かめません）。
+
+**アクターを決める口の置き換え方**: `Application` は、いつも `new AppActor.Nobody()` を返す、仮の `ActorResolver` を持ちます。ほかに `ActorResolver` の部品が無いときだけ使います（`@ConditionalOnMissingBean`）。自分の `ActorResolver` を部品として足せば、置き換わります:
+
+```java
+@Component
+class SessionActorResolver implements ActorResolver {
+  @Override
+  public Actor resolve(HttpServletRequest request) {
+    String accountId = (String) request.getSession().getAttribute("accountId");
+    return accountId == null ? new AppActor.Nobody() : new AppActor.AuthenticatedUser(accountId);
+  }
+}
+```
+
+設定の `subjects.actors` の表に `nobody` が無い（か、表でない）ときは、`AppActor.java` と、仮の中身を置きません。`init` が `[INFO]` で言うので、アクターのクラスと、`ActorResolver` の部品を書きます。
+
+**ビルドと起動**（Java の根で）: `gradle build`（コンパイルと試験）、`gradle :implementation:bootRun`（サーバーを起こす。既定は 8080 番）。
+
+**フロントの届け口は置きません**: プロダクトが、`fetch` で `BackendPort` を書きます（セッションやトークンの置き場は、プロダクトで違うため）。短い例:
+
+```ts
+import type { BackendPort } from "../shared/handOverToBackend"
+
+export function httpBackendPort(
+  baseUrl: string,
+  headers: () => Record<string, string> = () => ({})
+): BackendPort {
+  return async (request) => {
+    const path = [
+      "api/domain",
+      encodeURIComponent(request.domain),
+      "usecase",
+      encodeURIComponent(request.usecase),
+      "course",
+      encodeURIComponent(request.course),
+      "scene",
+      encodeURIComponent(request.scene)
+    ].join("/")
+    const response = await fetch(`${baseUrl}/${path}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...headers() },
+      body: JSON.stringify({ ...request.values, meta: { id: request.id } })
+    })
+    const text = await response.text()
+    let body: unknown
+    try {
+      body = text === "" ? undefined : JSON.parse(text)
+    } catch {
+      body = undefined
+    }
+    return { status: response.status, body }
+  }
+}
+```
+
+`init` の出力の終わりの `[INFO]` に、Java のこと（ビルドの始め方 `gradle build`、`gradle wrapper`。ユースケースを足したら書き足すファイル `BackendDependencies.java`）が出ます。
+
+**今は無いもの**: フロントからバックエンドへの届け方（上の `fetch` の口は、プロダクトのもの）と認証。画面（`trigger` の呼び出し、`Boundaries` と `Views`）。英語の実装の規約。
 
 ### visualize: 図の無いシナリオの図を作る
 
@@ -532,13 +620,13 @@ robustive init --projects [--frontend <名前>[,<名前>…]] [--backend-dir <�
 ```
 
 - フォルダの名前の既定は、`frontend`、`backend`、`usecase-contract`。どれも、親の直下のフォルダ 1 つです（`/`、`..`、空、同じ名前の重なりは、引数の誤り 2。フロントが 2 つ以上なら、フロントの名前は、小文字の英字で始まり、小文字の英字、数字、`-` だけ）。端末では、言語のあとに、分けるかを訊き、そのあと、引数に無い名前と Java のパッケージを訊きます。バックエンドは Java に決まります（`--backend typescript` とは書けません）。`--example` は、`--projects` と一緒には、まだ書けません。
-- **親**: `package.json` の依存（`scripts.test` は足しません）、`projects` つきで道を書かない `robustive.config.ts`（上の既定に任せます）、ドメインの規約の写し、コーディネーターの `CLAUDE.md` の節、スキル `robustive/`。**contract**: `src/domain/actors/index.ts` と、`src/domain/usecases/` の `index.ts`、`directive.ts`、`requirements.generated.ts`、`endpoints.ts`（`Endpoints` の型）。**フロントごと**: `tsconfig.json`（`include` に、自分の `src` と、contract の `src`）、`init` の `src/implementation` の土台（`shared/endpoints.ts` は、`Endpoints` を contract から読み込み、`WithEndpoints` などを持ちます）、実装の規約の写し、節、スキル `robustive-frontend/`。**バックエンド**: フォルダ、Java の規約の写し、節、スキル `robustive-backend/`（Gradle の設定と Java のコードは作りません。Java は `scaffold` が作ります）。
+- **親**: `package.json` の依存（`scripts.test` は足しません）、`projects` つきで道を書かない `robustive.config.ts`（上の既定に任せます）、ドメインの規約の写し、コーディネーターの `CLAUDE.md` の節、スキル `robustive/`。**contract**: `src/domain/actors/index.ts` と、`src/domain/usecases/` の `index.ts`、`directive.ts`、`requirements.generated.ts`、`endpoints.ts`（`Endpoints` の型）。**フロントごと**: `tsconfig.json`（`include` に、自分の `src` と、contract の `src`）、`init` の `src/implementation` の土台（`shared/endpoints.ts` は、`Endpoints` を contract から読み込み、`WithEndpoints` などを持ちます）、実装の規約の写し、節、スキル `robustive-frontend/`。**contract** には、ユースケースが 0 個の中立の形 `scenes.json` も。**バックエンド**: フォルダ、Java 版の Usecase API、アクターのクラス、Gradle の設定（[バックエンドが Java のとき](#init-robustive-駆動開発を始める)。`rootProject.name` は、バックエンドのフォルダの名前）、ユースケースが 0 個の、道具が持つ Java の層、Java の規約の写し、節、スキル `robustive-backend/`。振る舞いの骨組みは、定義を置いたあと、`scaffold` が作ります。
 - contract のファイルは、フロントのファイルを読み込みません。フロントのファイルは、contract を、フォルダの名前の入った本当の相対の道で読み込みます。
 - **依存は、親にだけ入れます。** contract もフロントも、上へ辿って、親の `node_modules` の `@robustive/robustive-ts` を読みます。子のフォルダにもう 1 つ入れると、型が合わなくなります。`init` は、子のフォルダに `package.json` を作りません。
 - `init` は git を流しません（サブモジュールも作りません）。親で `git init` し、フロントとバックエンドは、別のリポジトリにして、親のサブモジュールにします（下の「リポジトリ: 親と、サブモジュール」）。終わりの `[INFO]` も、そう言います。
 - フロントが 2 つ以上なら、設定は、どのフロントにも土台のアクターの種別（`nobody`、`authenticatedUser`）の全部を並べます。フロントごとの種別に直してください（終わりの `[INFO]` が言います）。直すまでは、定義を置いたあと、並べた種別が、どの定義の `static authorizations` にも無ければ、`check` と `scaffold` が 1 になります。
 - `projects` のある設定のファイルがもうあれば、名前、言語、パッケージは、そこから読みます（`--projects` は無くてもよい）。`projects` の無い設定に `--projects` を付けると、引数の誤り（2）です。今あるプロダクトを分けるのは、手で行います。
-- `init` の直後の `check` は、中立の形と Java の生成物がまだ無いので、1 になります（1 つのフォルダの `init --backend java` と同じ）。`scaffold` のあとは 0 です。`init` を 2 度流すと、全部 `[exists]`、`rules check` は 0 です。
+- `init`（と、依存を入れる）の直後から、`check` は 0、バックエンドのフォルダの `gradle build` は通ります。`init` が、ユースケースが 0 個の中立の形と Java の生成物も作るためです（1 つのフォルダの `init --backend java` と同じ）。`init` を 2 度流すと、全部 `[exists]`、`rules check` は 0 です。
 
 ##### リポジトリ: 親と、サブモジュール
 
@@ -549,7 +637,7 @@ robustive init --projects [--frontend <名前>[,<名前>…]] [--backend-dir <�
 
 サブモジュールにする理由: どの定義の版に、どのフロントとバックエンドの版が合うかが、親のコミットに残ります。親で開いたエージェントの検索で、子のファイルが見えます（親の `.gitignore` で子のフォルダを外すと、Claude Code の検索は、子のファイルを見つけません）。`git clone --recurse-submodules` の 1 度で、フォルダの並びがそろいます。弱い所: 子を進めるたびに、親でも、番号を進めるコミットが要ります。
 
-**フォルダを git に入れる**（`init --projects`、`npm install`、初めの `scaffold` のあと）。`init` は `.gitignore` を作りません。先に書きます（たとえば、親に `node_modules/`、フロントごとに `node_modules/` と `dist/`、バックエンドに `build/` と `.gradle/`）。子を先にリポジトリにして push し、そのあと、今あるフォルダのまま、サブモジュールとして足します。
+**フォルダを git に入れる**（`init --projects`、`npm install`、初めの `scaffold` のあと）。`init` が `.gitignore` を作るのは、バックエンド（`build/` と `.gradle/`）だけです。ほかは、先に書きます（たとえば、親に `node_modules/`、フロントごとに `node_modules/` と `dist/`）。子を先にリポジトリにして push し、そのあと、今あるフォルダのまま、サブモジュールとして足します。
 
 ```bash
 # 子を先に（admin-frontend と backend も同じ）
@@ -600,7 +688,7 @@ git push --recurse-submodules=check   # 子のコミットが、まだ push さ�
 
 **リポジトリごとの CI**（手元のリモートで、命令を並べて確かめました。CI のサービスでは流していません）:
 
-- **バックエンド**: バックエンドのリポジトリだけで、ビルドと試験ができます（親も contract も要りません。Java の生成物は、リポジトリの中にあります）。Gradle の最小の設定: `settings.gradle` が `domain` と `implementation` を含み、どちらのモジュールも、源のフォルダを `src/generated/java` と `src/main/java` にし、`io.github.robustive:robustive-java` に依ります。`implementation` は、さらに `project(":domain")` と JUnit に依ります。そのあと `gradle test`。
+- **バックエンド**: バックエンドのリポジトリだけで、ビルドと試験ができます（親も contract も要りません。Java の生成物は、リポジトリの中にあります）。Gradle の設定は、`init` が置きます（`settings.gradle.kts` が `domain` と `implementation` を含み、どちらのモジュールも、源のフォルダを `src/generated/java` と `src/main/java` にし、`io.github.robustive:robustive-java` に依ります。`implementation` は、さらに `project(":domain")`、Spring Boot、JUnit に依ります）。そのあと `gradle build`。
 - **フロント**: 親を取り出し、そのフォルダ（`user-frontend/`）に、確かめるフロントのコミットを置きます。親で `npm ci`、フロントで `npm ci`、そのあとフロントで、型の検査（`tsc`）、`vite build`、`vitest`。ここまでは、親とフロントだけで足ります。`robustive check --project user-frontend` も流すなら、親をサブモジュールごと取り出し（`git clone --recurse-submodules`）、`user-frontend/` の中で、確かめるコミットに移ります（`git -C user-frontend fetch origin <ブランチ>` と `git -C user-frontend checkout <コミット>`）。`check` は、全部のプロジェクトが並んでいないと流れません。ほかのサブモジュールが無いと止まります（`[ERROR]: the project "backend" is not found (backend); robustive runs with all the projects side by side`。サブモジュールなしの clone は、空のフォルダを残し、そのときは、規約の写しが無いと言い、もう 1 つのフロントの `tsconfig.json` が読めずに止まります）。
 - **親**: `git clone --recurse-submodules`、親で `npm ci`、そのあと `robustive check --strict`（フロントの `npm ci` は要りません）。`--strict` は、「まだ書いていない」の印が残る間は 1 なので、どの側も書き終えてから厳しくします。それまでは `robustive check` を流します。
 

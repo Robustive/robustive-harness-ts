@@ -396,3 +396,13 @@ export {
   type InitExamplePaths,
   type InitFile
 } from "./initBase/index.js"
+export {
+  backendDependenciesPathOf,
+  hasNobody,
+  initJavaFiles,
+  JAVA_VERSION,
+  ROBUSTIVE_JAVA_ARTIFACT,
+  ROBUSTIVE_JAVA_VERSION,
+  SPRING_BOOT_VERSION,
+  type InitJavaOptions
+} from "./initBase/java.js"

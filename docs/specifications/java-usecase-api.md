@@ -1,6 +1,6 @@
 # Java の Usecase API（`init` が置く、バックエンドの口）
 
-最終更新: 2026-12-25（初めの版。試作 `java-api/` で通した形）
+最終更新: 2026-12-25（8 節: 依存を入れる前でも読める。9 節: 言う文の全文と、CLAUDE.md の節の行）
 
 決定と理由は [`docs/SPEC.md`](../SPEC.md) の 8.10 節。ここは、細かい所。
 
@@ -108,9 +108,17 @@ public final class UsecaseApi {
 
 ## 8. `init` が、生成物も作る
 
-バックエンドが Java で、定義が 0 個のとき、`init` は、土台を置いたあと、`scaffold` が作るものと 1 バイトも同じ、0 個の形の中立の形（`scenes.json`）と、道具が持つ Java の層（`R`、`ResponseDirective`、`UsecaseCatalog`、`ActorKind`、`BehaviorDelegates`）も作る（ユーザーの決定）。`init` の直後に、Gradle のビルドが通り、`check` が 0 になる。定義がもうあるときは、作らずに、`scaffold` を流すよう言う（今と同じ）。
+バックエンドが Java で、定義が 0 個のとき、`init` は、土台を置いたあと、`scaffold` が作るものと 1 バイトも同じ、0 個の形の中立の形（`scenes.json`）と、道具が持つ Java の層（`R`、`ResponseDirective`、`UsecaseCatalog`、`ActorKind`、`BehaviorDelegates`）も作る（ユーザーの決定）。`init` の直後に、Gradle のビルドが通り、`check` が 0 になる。定義がもうあるときは、作らずに、`scaffold` を流すよう `[INFO]` で言う。
+
+- **依存を入れる前でも、読める**（メインの案）: `init` は、依存を入れる前に流れるので、指示の型（`directive.ts`）の `SwiftEnumCases` が、まだ解けない。中立の形の読み手は、`@robustive/robustive-ts` から読み込んだ `SwiftEnumCases`（別名でもよい）に限り、名前が解けなくても、型引数から読む。入れたあとの `scaffold` の出力と、1 バイトも同じ（道具の試験で確かめる）。比べた案: 入っていなければ作らずに、入れてから `scaffold` を流すよう言う（`init` の直後に、ビルドも `check` も通らない）。
+- 1 つのフォルダの形の Java の根は、`java`（設定の `code.java` の既定の道の根）。設定で道を変えたプロダクトでも、土台と Gradle の設定は、既定の道に置く。
 
 ## 9. 言う文と、確かめ
 
-- 置いたファイルは、今の `init` と同じ形の行で言う。終わりの `[INFO]` に、Java のビルドの始め方（`gradle build`。wrapper は `gradle wrapper`）と、ユースケースを足したら `BackendDependencies.java` を書き足すこと。
+- 置いたファイルは、今の `init` と同じ形の行で言う。終わりの `[INFO]`（毎回言う。2 度めの `init` でも）:
+  - `build the backend with "gradle build" in <Java の根> (start it with "gradle :implementation:bootRun"); no Gradle wrapper is placed, run "gradle wrapper" there to add one`
+  - `when you add a use case, add its dependencies to <BackendDependencies.java の道> (the Java compiler stops until you do)`
+  - 設定の表に `nobody` が無いとき: `subjects.actors in robustive.config.ts is not a table with nobody, so AppActor.java and the placeholder ActorResolver were not placed; write the actor classes (kind() returns ActorKind) and an ActorResolver bean`
+  - 定義がもうあるとき: `use case definitions already exist, so the neutral contract and the Java generated files were not created; run "<道具の命令> scaffold"`
+- `CLAUDE.md` の節（1 つのフォルダの形と、分けた形のバックエンドの節）: Usecase API のフォルダ（`<手で書く層>/<base>/implementation/backend`）があるときだけ、フォルダの形の表に、その行と、ビルドの命令（`gradle build`、`gradle :implementation:bootRun`）の 1 行を出す。
 - 道具の試験: 置く文が、言語とパッケージで決まること。0 個の生成物が、`scaffold` の出力と同じこと。Java のコンパイルは、道具の試験では流さない（JDK と Gradle に寄る）。手元で、`init` → `gradle build` が通ること、定義を 1 つ足して `scaffold` → 埋める → `gradle build` と、実サーバでの 1 往復が通ることを、確かめる。

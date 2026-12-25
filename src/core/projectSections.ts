@@ -86,6 +86,7 @@ export type LayoutKey =
   | "endpointsBase"
   | "contract"
   | "javaMain"
+  | "usecaseApi"
   | "javaTest"
   | "domainMain"
   | "javaGenerated"
@@ -167,6 +168,8 @@ interface Words {
   readonly owns: string
   readonly frontendOwns: string
   readonly backendOwns: (main: string, test: string, domainMain: string) => string
+  /** バックエンドの、ビルドの命令と、ユースケースを足したときの依存の組み立て（java-usecase-api.md の 6 節、9 節） */
+  readonly backendBuild: (build: string, run: string, dependencies: string) => string
   readonly know: string
   readonly knowWhen: string
   readonly done: string
@@ -247,6 +250,8 @@ const WORDS: Readonly<Record<InitLanguage, Words>> = {
     frontendOwns: "behavior のフロントのシーン、フロントの choreography、画面、試験。",
     backendOwns: (main, test, domainMain) =>
       `手で書く層の振る舞い（${main}）と、その試験（${test}）。証拠の型の実装（${domainMain}）。`,
+    backendBuild: (build, run, dependencies) =>
+      `ビルドと試験は、このフォルダで ${build}（起動は ${run}）。ユースケースを足したら、${dependencies} に、その \`Deps\` を書き足す（足りなければ、Java のコンパイルが止める）。`,
     know: "### 書く所を知る・確かめる",
     knowWhen: "書く所を知るとき、書き終えたとき",
     done: "終わりの条件: この命令が 0 で終わり、`[pending]` の行が無い。",
@@ -271,6 +276,7 @@ const WORDS: Readonly<Record<InitLanguage, Words>> = {
       endpointsBase: "入口の型の土台",
       contract: "中立の形（読むだけ）",
       javaMain: "振る舞い（Java。手で書く）",
+      usecaseApi: "Usecase API（HTTP の入口と、依存の組み立て。init が置いた。プロダクトのもの）",
       javaTest: "振る舞いの試験",
       domainMain: "証拠の型の実装（手で書く）",
       javaGenerated: "道具が持つ層",
@@ -348,6 +354,8 @@ const WORDS: Readonly<Record<InitLanguage, Words>> = {
       "The frontend scenes of behaviors, the frontend choreographies, screens and tests.",
     backendOwns: (main, test, domainMain) =>
       `The behaviors in the hand-written layer (${main}) and their tests (${test}). The evidence implementations (${domainMain}).`,
+    backendBuild: (build, run, dependencies) =>
+      `Build and test with ${build} in this folder (start it with ${run}). When a use case is added, add its \`Deps\` to ${dependencies} (the Java compiler stops until you do).`,
     know: "### Learning what to write, and confirming",
     knowWhen: "To learn what to write, and when you have finished writing",
     done: "Done when this command ends with 0 and no `[pending]` line remains.",
@@ -372,6 +380,8 @@ const WORDS: Readonly<Record<InitLanguage, Words>> = {
       endpointsBase: "Endpoint type base",
       contract: "Neutral contract (read only)",
       javaMain: "Behavior (Java, written by hand)",
+      usecaseApi:
+        "Usecase API (the HTTP entry and the dependency wiring; placed by init, owned by the product)",
       javaTest: "Behavior tests",
       domainMain: "Evidence implementations (written by hand)",
       javaGenerated: "Layer owned by the tool",
@@ -504,6 +514,15 @@ function sideSection(side: "frontend" | "backend", input: SideSectionInput): str
             code(pathOf("domainMain"))
           )
     }`,
+    ...(side === "backend"
+      ? [
+          `- ${w.backendBuild(
+            code("gradle build"),
+            code("gradle :implementation:bootRun"),
+            code(`${pathOf("usecaseApi") || pathOf("javaMain")}/BackendDependencies.java`)
+          )}`
+        ]
+      : []),
     "",
     w.know,
     "",

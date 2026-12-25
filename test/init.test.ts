@@ -366,7 +366,9 @@ export default defineConfig({
         contract: "contract/scenes.json",
         domainGenerated: "dg",
         implementationGenerated: "ig",
-        implementationMain: "im"
+        implementationMain: "im",
+        usecaseApi: null,
+        buildRoot: null
       },
       actors: "src/domain/actors/index.ts",
       endpoints: "src/implementation/shared/endpoints.ts",
@@ -745,7 +747,7 @@ describe("init: Java（init.md の 5 節）", () => {
     expect(r.stderr).toBe("")
     expect(r.code).toBe(0)
     expect(r.stdout).toContain(`[gen]: ${shown(d, `.claude/rules/${RULES_FILE_JAVA}`)}\n`)
-    expect(r.stdout).toContain("[gen] 23, [rewrite] 1, [exists] 0\n")
+    expect(r.stdout).toContain("[gen] 46, [rewrite] 1, [exists] 0\n")
     // 土台は、バックエンドの口、依存の組み立て、試験の支えを置かない（init.md の 6 節）
     for (const p of BASE_FILES_TS) {
       expect(existsSync(join(d, p)), p).toBe(BASE_FILES_JAVA.includes(p))
@@ -787,7 +789,7 @@ export default defineConfig({
     const again = runIn(d, ["init"])
     expect(again.code).toBe(0)
     expect(again.stdout).toContain(`[exists]: ${shown(d, `.claude/rules/${RULES_FILE_JAVA}`)}\n`)
-    expect(again.stdout).toContain("[gen] 0, [rewrite] 0, [exists] 24\n")
+    expect(again.stdout).toContain("[gen] 0, [rewrite] 0, [exists] 47\n")
   })
 
   it("Java のときは、code.backendApi と code.actorResolver を書いても、口とアクターを決める所の行は出さない", () => {

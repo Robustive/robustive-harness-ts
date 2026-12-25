@@ -119,10 +119,43 @@ const FRONT_BASE = [
   "src/implementation/frontend-shared/service.ts"
 ]
 
+/** バックエンドの根の、Java の土台（言う順。java-usecase-api.md の 1 節。pkg は、パッケージの根の道） */
+const javaBase = (pkg: string): string[] => [
+  "settings.gradle.kts",
+  "build.gradle.kts",
+  "domain/build.gradle.kts",
+  "implementation/build.gradle.kts",
+  ".gitignore",
+  `domain/src/main/java/${pkg}/domain/actors/AppActor.java`,
+  ...["InvalidEntryValues", "EntryRefused", "ActorRefusal"].map(
+    (n) => `implementation/src/main/java/${pkg}/implementation/shared/${n}.java`
+  ),
+  ...[
+    "UsecaseApi",
+    "GoalBody",
+    "BackendDependencies",
+    "UsecaseApiController",
+    "ActorResolver",
+    "Application"
+  ].map((n) => `implementation/src/main/java/${pkg}/implementation/backend/${n}.java`),
+  "implementation/src/main/resources/application.properties",
+  `implementation/src/test/java/${pkg}/implementation/backend/UsecaseApiTest.java`
+]
+
+/** バックエンドの根の、0 個の形の生成物（scaffold の書く順。java-usecase-api.md の 8 節） */
+const javaGenerated = (pkg: string): string[] => [
+  `domain/src/generated/java/${pkg}/domain/usecases/R.java`,
+  `domain/src/generated/java/${pkg}/domain/usecases/ResponseDirective.java`,
+  `domain/src/generated/java/${pkg}/domain/actors/ActorKind.java`,
+  `domain/src/generated/java/${pkg}/domain/usecases/UsecaseCatalog.java`,
+  `implementation/src/generated/java/${pkg}/implementation/behaviors/BehaviorDelegates.java`
+]
+
 /** 言う文の、置いたものの行の全部（言う順。projects.md の 13.4 節） */
 function expectedLines(
   label: "gen" | "exists",
-  names: { contract: string; frontends: readonly string[]; backend: string }
+  names: { contract: string; frontends: readonly string[]; backend: string },
+  pkg = "app"
 ): string[] {
   const c = names.contract
   const b = names.backend
@@ -138,6 +171,7 @@ function expectedLines(
     `${label} ${c}/src/domain/usecases/directive.ts`,
     `${label} ${c}/src/domain/usecases/requirements.generated.ts`,
     `${label} ${c}/src/domain/usecases/endpoints.ts`,
+    `${label} ${c}/scenes.json`,
     ...names.frontends.flatMap((f) => [
       `${label} ${f}/tsconfig.json`,
       ...FRONT_BASE.map((p) => `${label} ${f}/${p}`),
@@ -146,6 +180,8 @@ function expectedLines(
       `${label} ${f}/CLAUDE.md`
     ]),
     `${label} ${b}/`,
+    ...javaBase(pkg).map((p) => `${label} ${b}/${p}`),
+    ...javaGenerated(pkg).map((p) => `${label} ${b}/${p}`),
     `${label} ${b}/.claude/rules/robustive-java.md`,
     ...SKILL.backend.map((s) => `${label} ${b}/.claude/skills/robustive-backend/${s}`),
     `${label} ${b}/CLAUDE.md`
@@ -253,10 +289,12 @@ describe("init --projects: フロント 1 つ（projects.md の 13.2〜13.4 節�
     const tail = r.out.split("\n\n").at(-1) ?? ""
     expect(tail).toBe(
       [
-        "[gen] 33, [rewrite] 1, [exists] 0",
+        "[gen] 56, [rewrite] 1, [exists] 0",
         '[INFO]: Run "npm install" to install the added dependencies',
         "[INFO]: the dependencies are installed only in this folder; usecase-contract, frontend, backend read @robustive/robustive-ts from its node_modules (do not install them in a child folder: two copies make the types disagree)",
         '[INFO]: robustive does not run git; run "git init" in this folder (the parent, which keeps the contract folder), and make frontend, backend separate repositories added to it as submodules ("git submodule add <URL> <folder>")',
+        '[INFO]: build the backend with "gradle build" in backend (start it with "gradle :implementation:bootRun"); no Gradle wrapper is placed, run "gradle wrapper" there to add one',
+        "[INFO]: when you add a use case, add its dependencies to backend/implementation/src/main/java/app/implementation/backend/BackendDependencies.java (the Java compiler stops until you do)",
         ""
       ].join("\n")
     )
@@ -276,11 +314,16 @@ export default defineConfig({
 })
 `
     )
-    // 親には tsconfig.json も、src も置かない。子の package.json も作らない。バックエンドに Java のコードは作らない
+    // 親には tsconfig.json も、src も置かない。子の package.json も作らない。バックエンドの Java は、土台と、0 個の形の生成物
     expect(existsSync(join(d, "tsconfig.json"))).toBe(false)
     expect(existsSync(join(d, "src"))).toBe(false)
     expect(existsSync(join(d, "frontend", "package.json"))).toBe(false)
-    expect(filesUnder(d, "backend").filter((f) => f.endsWith(".java"))).toEqual([])
+    expect(filesUnder(d, "backend").filter((f) => f.endsWith(".java"))).toEqual(
+      [...javaBase("app"), ...javaGenerated("app")]
+        .filter((f) => f.endsWith(".java"))
+        .map((f) => `backend/${f}`)
+        .sort()
+    )
     expect(JSON.parse(readFileSync(join(d, "frontend", "tsconfig.json"), "utf8"))).toMatchObject({
       include: ["src", "../usecase-contract/src"]
     })
@@ -348,7 +391,7 @@ export default defineConfig({
       const r = cli(d, argv)
       expect(r.code).toBe(0)
       expect(linesOf(d, r.out)).toEqual(expectedLines("exists", names))
-      expect(r.out).toContain("[gen] 0, [rewrite] 0, [exists] 34\n")
+      expect(r.out).toContain("[gen] 0, [rewrite] 0, [exists] 57\n")
       expect(r.out).not.toContain("npm install")
     }
     expect(filesUnder(d).map((f) => [f, readFileSync(join(d, f), "utf8")])).toEqual(before)
@@ -386,7 +429,11 @@ export default defineConfig({
       INIT_QUESTIONS.basePackage
     ])
     expect(linesOf(d, r.out)).toEqual(
-      expectedLines("gen", { contract: "contract", frontends: ["web"], backend: "backend" })
+      expectedLines(
+        "gen",
+        { contract: "contract", frontends: ["web"], backend: "backend" },
+        "com/example/app"
+      )
     )
     expect(readFileSync(join(d, "robustive.config.ts"), "utf8")).toContain(
       'projects: { frontend: "web", backend: "backend", contract: "contract" },'
@@ -415,11 +462,15 @@ export default defineConfig({
     expect(lines[0]).toBe("rewrite package.json")
     expect(lines[1]).toBe("exists robustive.config.ts")
     expect(lines.slice(2)).toEqual(
-      expectedLines("gen", {
-        contract: "spec",
-        frontends: ["apps-web"],
-        backend: "apps-api"
-      }).slice(2)
+      expectedLines(
+        "gen",
+        {
+          contract: "spec",
+          frontends: ["apps-web"],
+          backend: "apps-api"
+        },
+        "com/example"
+      ).slice(2)
     )
     expect(existsSync(join(d, "x"))).toBe(false)
     // 言語は、設定の en
@@ -476,6 +527,8 @@ export default defineConfig({
       "[INFO]: the dependencies are installed only in this folder; usecase-contract, user-frontend, admin-frontend, backend read @robustive/robustive-ts from its node_modules (do not install them in a child folder: two copies make the types disagree)",
       '[INFO]: robustive does not run git; run "git init" in this folder (the parent, which keeps the contract folder), and make user-frontend, admin-frontend, backend separate repositories added to it as submodules ("git submodule add <URL> <folder>")',
       "[INFO]: robustive.config.ts lists every actor kind for each frontend in projects.frontend; change it to the kinds each frontend serves",
+      '[INFO]: build the backend with "gradle build" in backend (start it with "gradle :implementation:bootRun"); no Gradle wrapper is placed, run "gradle wrapper" there to add one',
+      "[INFO]: when you add a use case, add its dependencies to backend/implementation/src/main/java/app/implementation/backend/BackendDependencies.java (the Java compiler stops until you do)",
       "[INFO]: the implementation rules (robustive-typescript.md, robustive-java.md) are available in Japanese only for now"
     ])
     // 英語の土台と節

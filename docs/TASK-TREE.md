@@ -1,6 +1,6 @@
 # TASK-TREE
 
-最終更新: 2026-12-25（T-11.4a: Java 版の usecaseApi の仕様を書いた。実装中）
+最終更新: 2026-12-25（T-11.4a: Java 版の usecaseApi を init が置く。実装して確かめた）
 
 状態: `[ ]` 未着手、`[~]` 進行中、`[x]` 完了、`[?]` ユーザーの確かめ待ち。節の番号は、`docs/SPEC.md` の節。作業の仕方の学びは `docs/LESSONS.md`、直ったが説明できていないことは `docs/UNRESOLVED.md` に書く（ここには溜めない）。
 
@@ -454,7 +454,9 @@
     - [x] スクラッチで試作して、通した（`scratchpad/java-api/`。サブエージェント。分けた形、0 個、1 つのフォルダの形。`gradle build` と試験 12 件、実サーバでの 1 往復、フロントの `fetch` の届け口からの 1 往復。メインは、分けた形の `gradle build` を流し直し、`UsecaseApi.java` を読んだ）
     - [x] 決まったこと（2 つめ）: 生成の `ActorKind` に、設定の `subjects.actors` の表の鍵も入れ、`init` がアクターのクラス（`AppActor`）を置く。`init` が、0 個の形の生成物も作る（`init` の直後からビルドが通り、`check` が 0）。振る舞いは、Spring に依らない
     - [x] 仕様を書いた（SPEC 8.7 節・8.10 節・8.11 節、新しい `specifications/java-usecase-api.md`、`scaffold-java.md`、`init.md`、`projects.md`）
-    - [~] 実装（サブエージェント）: `actors.kinds`、`init` の Java の土台と 0 個の生成物、`rules/java.md`、README の 2 つの版、`docs/init.md`
+    - [x] 実装（サブエージェント）: `actors.kinds`、`init` の Java の土台（`src/core/initBase/java.ts`）と 0 個の生成物、`rules/java.md`、バックエンドのスキル、`CLAUDE.md` の節、README の 2 つの版、`docs/init.md`。メインが確かめた: 試験 1089 件、lint、型の検査、3 つの見本の `check` が 0、見本の差分 0。スクラッチで `init --projects` → `check` 0 → `gradle build`（試験 1 件）→ jar を起こして HTTP で 404 と 400。`src/command.ts` と読み手の差分、置かれた `AppActor`・`Application`・コントローラを読んだ。サブエージェントの報告だけのもの: 定義を 1 つ足しての 200／201／401／403、`ActorResolver` の置き換え、1 つのフォルダの形（英語）の `gradle build`、README の文
+    - [ ] 伝える（メインの案のまま）: 依存を入れる前でも読めるよう、中立の形の読み手が、解けない `SwiftEnumCases` を、型引数から読む（`@robustive/robustive-ts` から読み込んだ名前に限る）
+    - [ ] 残り: 生成の `ActorKind.java` の注釈が「定義の鍵を集めたもの」のまま（設定の表の鍵も入る。直すと、見本の出力が変わる）。`rules/java.md` の英語の版は無い。見本 `examples/app-java` に、Usecase API は置いていない。`init.md` の 10 節の数の例に、Java のときの数が無い。Java の振る舞いの試験の支え（TypeScript の `test/support/scenario.ts` に当たるもの）は無い
     - [ ] そろえられない所（仕様に書いた）: だれでもない人が形の悪い値を送ると、TypeScript は 401、Java は 400（robustive-java が、入口を権限より先に呼ぶ）
     - [ ] 決める: フロントに `fetch` の届け口を置くか。`rules/java.md` の層の表の `presentation` の行
   - [ ] 決める: 観点 8（またがる変更の出し方）、10（`check` の CI）、12（立ち上げの手順）を、道具がどこまで持つか（手順書か、`init` か）

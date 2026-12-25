@@ -166,9 +166,97 @@ The labels are `[gen]` (created), `[rewrite]` (added to an existing file, or rep
 | 1 | A file can't be written. The `CLAUDE.md` markers are broken |
 | 2 | Usage error (`package.json` missing or unreadable, an unknown argument, `--backend java` without `--base-package`, and so on) |
 
-**With a Java backend** (`robustive init --backend java --base-package com.example.app`): the config gets `code: { backend: "java", java: { basePackage: "com.example.app" } }` and `rules.paths.java`, and `robustive-java.md` is copied too. The TypeScript backend base (`backend/`, the test support) is not placed. The example stops at the definition, the behavior (with the endpoint types), and the frontend choreography. Then `robustive scaffold` creates the neutral contract (`contract/scenes.json`) and the Java code (the tool-owned layer and the behavior skeletons).
+**With a Java backend** (`robustive init --backend java --base-package com.example.app`): the config gets `code: { backend: "java", java: { basePackage: "com.example.app" } }` and `rules.paths.java`, and `robustive-java.md` is copied too. The TypeScript backend base (`backend/`, the test support) is not placed. Instead, `init` places a Java version of the Usecase API (the counterpart of `usecaseApi.ts`, served with Spring Boot), the actor classes, and the Gradle setup under the Java root (`java/`; the backend root with [projects](#split-projects-frontend-backend-and-contract-side-by-side)). Like the TypeScript base, they are created only when missing and belong to the product afterwards. The example stops at the definition, the behavior (with the endpoint types), and the frontend choreography; then `robustive scaffold` creates the neutral contract and the Java code for it.
 
-**Not there yet**: the Java build setup (Gradle or Maven, the dependency on `io.github.robustive:robustive-java`); how requests reach the backend (HTTP for `BackendPort`) and authentication; screens (`trigger` calls, `Boundaries` and `Views`); English implementation rules.
+| Path (under the Java root; `<base>` is `code.java.basePackage` as folders) | Role | TypeScript counterpart |
+| --- | --- | --- |
+| `settings.gradle.kts`, `build.gradle.kts`, `domain/build.gradle.kts`, `implementation/build.gradle.kts` | Gradle (Kotlin DSL). The versions live in the root `build.gradle.kts` only: Java 25, Spring Boot 4.2.0, `io.github.robustive:robustive-java:0.1.0`. `src/generated/java` is added to the main sources | `package.json`, `tsconfig.json` |
+| `.gitignore` | `.gradle/` and `build/` | — |
+| `domain/src/main/java/<base>/domain/actors/AppActor.java` | The product's actors: one record per key of the `subjects.actors` table (`Nobody()`, the others `(String id)`); `kind()` returns `ActorKind` | `src/domain/actors/index.ts` |
+| `implementation/src/main/java/<base>/implementation/shared/` | `InvalidEntryValues` (400), `EntryRefused` and `ActorRefusal` (401/403) | the same names in `shared/endpoints.ts` |
+| `implementation/src/main/java/<base>/implementation/backend/UsecaseApi.java`, `GoalBody.java` | Runs a request with a resolved actor and turns the result into a status and a body. No Spring | `backend/usecaseApi.ts` |
+| same folder, `BackendDependencies.java` | The `@Bean` of `BehaviorDelegates.Deps`. **Add each use case you add** (the compiler stops until you do; unlike `dependencies.ts`, use cases without dependencies too) | `backend/dependencies.ts` |
+| same folder, `UsecaseApiController.java`, `ActorResolver.java`, `Application.java`; `implementation/src/main/resources/application.properties` | The Spring Boot entry | (the product writes it) |
+| `implementation/src/test/java/<base>/implementation/backend/UsecaseApiTest.java` | One test that calls the API directly (a name not in the definitions is 404) | — |
+
+- With no use case definitions yet, `init` also creates the zero-use-case neutral contract (`contract/scenes.json`) and the tool-owned Java layer (`R`, `ResponseDirective`, `UsecaseCatalog`, `ActorKind`, `BehaviorDelegates`), byte for byte what `scaffold` would write. So right after `init` (and installing), `check` is 0 and `gradle build` passes. If definitions already exist, it doesn't create them and tells you to run `scaffold`.
+- `ActorKind` (and `actors.kinds` in the neutral contract) lists the keys of every `static authorizations` first, then the keys of the `subjects.actors` table that aren't there yet, in the order of the config (none when `subjects.actors` is not a table). In an existing product whose table keys all appear in the definitions, nothing changes.
+- Only `UsecaseApiController`, `ActorResolver`, `Application` and `BackendDependencies` read Spring. The behaviors (`<Usecase>Behavior`), `UsecaseApi`, `GoalBody` and `shared` don't (you can test them without starting Spring).
+- No Gradle wrapper is placed (it contains a binary); run `gradle wrapper` in the Java root to add one.
+
+**URL and body**: `POST /api/domain/{domain}/usecase/{usecase}/course/{course}/scene/{scene}`. The body is the values object, optionally with `meta: { "id": "<scenario id>" }` (used only when it is a string). The response status and body come from `UsecaseApi.Response`. A body that isn't readable JSON (or no body) is 400 `{"error":"invalid"}`; other methods get Spring's default 405.
+
+| Order | Case | Response |
+| --- | --- | --- |
+| 1 | A name is missing, the course is not `basics`/`alternatives`, or the domain and use case are not in `R.FACTORIES` | 404 `{"error":"notFound"}` |
+| 2 | The values are not an object, or (after dropping `meta`, `scene`, `course`, `directive`, `__proto__`, `constructor`, `prototype`) are not JSON values | 400 `{"error":"invalid"}` |
+| 3 | The scene is not an entry (`NoSuchScene`) | 404 |
+| 4 | The entry threw `InvalidEntryValues` | 400 |
+| 5 | Refused by kind: by the declaration (`NotAuthorized`), or the scene body threw `EntryRefused` | 401 `{"error":"unauthorized"}` for nobody, 403 `{"error":"forbidden"}` for other kinds |
+| 6 | Any other failure, or a `RuntimeException` while running | 500 `{"error":"internal"}` (one WARNING log line with the error class name only) |
+| 7 | Success that ended at the goal of an unauthorized destination | 401, the body is the goal |
+| 8 | Success with the directive `responseWith` | That status (outside 200–599: 500) |
+| 9 | Other success | 200, the body is the goal (the scene's values, then `scene` and `course`) |
+
+Where it differs from TypeScript (the tool cannot align these): when nobody sends malformed values, TypeScript answers 401 and Java 400 (robustive-java calls the entry check before the authorization, for everyone); the error names in the records (`EndpointNotFound` in TypeScript is `SceneNotFound` in Java; Java records authorization refusals too); the key order of the body (Java: the values, `scene`, `course`; the same as JSON); TypeScript doesn't check the range of `responseWith`.
+
+**Replacing the actor resolver**: `Application` holds a placeholder `ActorResolver` that always returns `new AppActor.Nobody()`, used only when there is no other `ActorResolver` bean (`@ConditionalOnMissingBean`). Add your own as a bean, and it takes over:
+
+```java
+@Component
+class SessionActorResolver implements ActorResolver {
+  @Override
+  public Actor resolve(HttpServletRequest request) {
+    String accountId = (String) request.getSession().getAttribute("accountId");
+    return accountId == null ? new AppActor.Nobody() : new AppActor.AuthenticatedUser(accountId);
+  }
+}
+```
+
+If the `subjects.actors` table has no `nobody` (or is not a table), `AppActor.java` and the placeholder are not placed; `init` says so in an `[INFO]` line, and you write the actor classes and an `ActorResolver` bean.
+
+**Build and run** (in the Java root): `gradle build` (compiles and runs the tests), `gradle :implementation:bootRun` (starts the server; port 8080 by default).
+
+**The frontend side is not placed**: the product writes a `BackendPort` with `fetch` (where the session or token goes depends on the product). A short example:
+
+```ts
+import type { BackendPort } from "../shared/handOverToBackend"
+
+export function httpBackendPort(
+  baseUrl: string,
+  headers: () => Record<string, string> = () => ({})
+): BackendPort {
+  return async (request) => {
+    const path = [
+      "api/domain",
+      encodeURIComponent(request.domain),
+      "usecase",
+      encodeURIComponent(request.usecase),
+      "course",
+      encodeURIComponent(request.course),
+      "scene",
+      encodeURIComponent(request.scene)
+    ].join("/")
+    const response = await fetch(`${baseUrl}/${path}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...headers() },
+      body: JSON.stringify({ ...request.values, meta: { id: request.id } })
+    })
+    const text = await response.text()
+    let body: unknown
+    try {
+      body = text === "" ? undefined : JSON.parse(text)
+    } catch {
+      body = undefined
+    }
+    return { status: response.status, body }
+  }
+}
+```
+
+The `init` output ends with `[INFO]` lines for Java: how to build (`gradle build`, `gradle wrapper`), and the file to add dependencies to when you add a use case (`BackendDependencies.java`).
+
+**Not there yet**: how requests reach the backend from the frontend (the `fetch` port above is the product's) and authentication; screens (`trigger` calls, `Boundaries` and `Views`); English implementation rules.
 
 ### visualize: create diagrams for scenarios that have none
 
@@ -537,13 +625,13 @@ robustive init --projects [--frontend <name>[,<name>…]] [--backend-dir <name>]
 ```
 
 - Folder names default to `frontend`, `backend`, and `usecase-contract`. Each is one folder directly under the parent (`/`, `..`, an empty name, and the same name twice are argument errors 2; with two or more frontends, each frontend name starts with a lowercase letter and has only lowercase letters, digits, and `-`). In a terminal, `init` asks whether to split (after the language), then the names and the Java package that the arguments don't give. The backend is Java (`--backend typescript` cannot go with it), and `--example` cannot go with `--projects` yet.
-- **Parent**: the dependencies in `package.json` (no `scripts.test`), `robustive.config.ts` with `projects` and no paths (the defaults above apply), the domain rules copy, the coordinator's `CLAUDE.md` section, and the skill `robustive/`. **Contract**: `src/domain/actors/index.ts`, and `index.ts`, `directive.ts`, `requirements.generated.ts`, and `endpoints.ts` (the `Endpoints` type) in `src/domain/usecases/`. **Each frontend**: `tsconfig.json` (its `include` has its own `src` and the contract's `src`), the `src/implementation` base of `init` (its `shared/endpoints.ts` imports `Endpoints` from the contract and keeps `WithEndpoints` and the rest), the implementation rules copy, the section, and the skill `robustive-frontend/`. **Backend**: the folder, the Java rules copy, the section, and the skill `robustive-backend/` (no Gradle setup and no Java code; `scaffold` creates the Java code).
+- **Parent**: the dependencies in `package.json` (no `scripts.test`), `robustive.config.ts` with `projects` and no paths (the defaults above apply), the domain rules copy, the coordinator's `CLAUDE.md` section, and the skill `robustive/`. **Contract**: `src/domain/actors/index.ts`, and `index.ts`, `directive.ts`, `requirements.generated.ts`, and `endpoints.ts` (the `Endpoints` type) in `src/domain/usecases/`. **Each frontend**: `tsconfig.json` (its `include` has its own `src` and the contract's `src`), the `src/implementation` base of `init` (its `shared/endpoints.ts` imports `Endpoints` from the contract and keeps `WithEndpoints` and the rest), the implementation rules copy, the section, and the skill `robustive-frontend/`. **Contract**, also: the zero-use-case neutral contract `scenes.json`. **Backend**: the folder, the Java Usecase API, the actor classes, and the Gradle setup ([with a Java backend](#init-start-robustive-driven-development); `rootProject.name` is the backend folder name), the zero-use-case tool-owned Java layer, the Java rules copy, the section, and the skill `robustive-backend/`. The behavior skeletons are created by `scaffold` once there is a definition.
 - Contract files never import frontend files; frontend files import the contract by real relative paths (with the folder names).
 - **Install the dependencies only in the parent.** The contract and the frontends find `@robustive/robustive-ts` in the parent's `node_modules` by walking up. A second copy in a child folder makes the types disagree. `init` creates no `package.json` in a child folder.
 - `init` runs no git (it creates no submodules). Run `git init` in the parent, and make the frontends and the backend separate repositories added to it as submodules ([below](#repositories-the-parent-and-its-submodules)); the final `[INFO]` says so.
 - With two or more frontends, the config lists every base actor kind (`nobody`, `authenticatedUser`) for each frontend; change them to the kinds each frontend serves (a final `[INFO]` says so). Until then, once a definition exists, a listed kind that no `static authorizations` has makes `check` and `scaffold` exit with 1.
 - If a config file with `projects` already exists, `init` reads the names, the language, and the package from it (`--projects` may be left out). `--projects` with a config file that has no `projects` is an argument error (2): splitting an existing product is done by hand.
-- Right after `init`, `check` exits with 1 because the neutral contract and the Java generated files don't exist yet (the same as `init --backend java` in one folder); after `scaffold`, it is 0. Running `init` again reports everything as `[exists]`, and `rules check` is 0.
+- Right after `init` (and installing), `check` is 0 and `gradle build` passes in the backend folder: `init` also creates the zero-use-case neutral contract and Java generated files (the same as `init --backend java` in one folder). Running `init` again reports everything as `[exists]`, and `rules check` is 0.
 
 ##### Repositories: the parent and its submodules
 
@@ -554,7 +642,7 @@ The tool runs no git. Keep the repositories like this:
 
 Why submodules: a parent commit records which versions of the frontends and the backend go with which version of the definitions. An agent opened in the parent finds the children's files when it searches (if the parent's `.gitignore` excludes the child folders instead, the search Claude Code uses does not find the children's files). And one `git clone --recurse-submodules` puts every folder in place. The cost: each time a child moves on, the parent needs a commit that moves its pointer.
 
-**Put the folders into git** (after `init --projects`, `npm install`, and the first `scaffold`). `init` creates no `.gitignore`; write them first (for example `node_modules/` in the parent; `node_modules/` and `dist/` in each frontend; `build/` and `.gradle/` in the backend). Make each child a repository and push it first, then add it as a submodule at the folder where it already is:
+**Put the folders into git** (after `init --projects`, `npm install`, and the first `scaffold`). `init` creates a `.gitignore` only in the backend (`build/` and `.gradle/`); write the others first (for example `node_modules/` in the parent; `node_modules/` and `dist/` in each frontend). Make each child a repository and push it first, then add it as a submodule at the folder where it already is:
 
 ```bash
 # each child first (the same for admin-frontend and backend)
@@ -605,7 +693,7 @@ The others update with `git pull --recurse-submodules`.
 
 **CI for each repository** (checked by hand with local remotes, not on a CI service):
 
-- **Backend**: the backend repository alone builds and tests (no parent and no contract needed; the generated Java is in the repository). A minimal Gradle setup: `settings.gradle` includes `domain` and `implementation`; each module's main source folders are `src/generated/java` and `src/main/java`, and both depend on `io.github.robustive:robustive-java`; `implementation` also depends on `project(":domain")` and JUnit. Then `gradle test`.
+- **Backend**: the backend repository alone builds and tests (no parent and no contract needed; the generated Java is in the repository). `init` places the Gradle setup (`settings.gradle.kts` includes `domain` and `implementation`; each module's main source folders are `src/generated/java` and `src/main/java`, and both depend on `io.github.robustive:robustive-java`; `implementation` also depends on `project(":domain")`, Spring Boot and JUnit). Then `gradle build`.
 - **A frontend**: check out the parent, and put the frontend commit under test at its folder (`user-frontend/`). Run `npm ci` in the parent, then `npm ci` in the frontend, then the type check (`tsc`), `vite build`, and `vitest` in the frontend. These need only the parent and the frontend. To run `robustive check --project user-frontend` too, check out the parent with its submodules (`git clone --recurse-submodules`), then check out the commit under test inside `user-frontend/` (`git -C user-frontend fetch origin <branch>` and `git -C user-frontend checkout <commit>`): `check` needs every project side by side. Without the other submodules it stops (`[ERROR]: the project "backend" is not found (backend); robustive runs with all the projects side by side`; a clone without submodules leaves empty folders, and then `check` reports missing rules copies and cannot read the other frontend's `tsconfig.json`).
 - **The parent**: `git clone --recurse-submodules`, `npm ci` in the parent, then `robustive check --strict` (the frontends' `npm ci` is not needed). `--strict` exits with 1 while "not written yet" marks remain, so make it strict once every side is written; until then, run `robustive check`.
 

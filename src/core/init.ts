@@ -367,6 +367,10 @@ export interface ClaudeSectionJava {
   readonly domainGenerated: string
   readonly implementationGenerated: string
   readonly implementationMain: string
+  /** Usecase API の置き場（`<implementationMain>/<basePackage>/implementation/backend`。init が置く）。無ければ null（行を出さない） */
+  readonly usecaseApi: string | null
+  /** Gradle を流すフォルダ（Java の根）。分からなければ（か、Usecase API が無ければ）null（案内を出さない） */
+  readonly buildRoot: string | null
 }
 
 /** CLAUDE.md の節の材料（設定から作る。道は、CLAUDE.md のあるフォルダ（設定のファイルのあるフォルダ）から見たもの） */
@@ -434,6 +438,8 @@ interface ClaudeWords {
   readonly frontend: string
   readonly backend: string
   readonly javaMain: string
+  readonly javaUsecaseApi: string
+  readonly javaBuild: (root: string, build: string, run: string, dependencies: string) => string
   readonly actors: string
   readonly endpoints: string
   readonly usecaseApi: string
@@ -482,6 +488,9 @@ const CLAUDE_WORDS: Readonly<Record<InitLanguage, ClaudeWords>> = {
     frontend: "フロントの choreography",
     backend: "バックエンドの choreography",
     javaMain: "バックエンドの振る舞い（Java。手で書く）",
+    javaUsecaseApi: "バックエンドの Usecase API（Java。HTTP の入口と、依存の組み立て）",
+    javaBuild: (root, build, run, dependencies) =>
+      `Java のビルドと試験は、${root} で ${build}（起動は ${run}）。ユースケースを足したら、${dependencies} に、その \`Deps\` を書き足す（足りなければ、Java のコンパイルが止める）。`,
     actors: "アクター",
     endpoints: "入口（バックエンドが外から受けるシーン）の型",
     usecaseApi: "バックエンドの口",
@@ -528,6 +537,9 @@ const CLAUDE_WORDS: Readonly<Record<InitLanguage, ClaudeWords>> = {
     frontend: "Frontend choreography",
     backend: "Backend choreography",
     javaMain: "Backend behavior (Java, written by hand)",
+    javaUsecaseApi: "Backend Usecase API (Java; the HTTP entry and the dependency wiring)",
+    javaBuild: (root, build, run, dependencies) =>
+      `Build and test the Java code with ${build} in ${root} (start it with ${run}). When a use case is added, add its \`Deps\` to ${dependencies} (the Java compiler stops until you do).`,
     actors: "Actors",
     endpoints: "Endpoint types (the scenes the backend accepts from outside)",
     usecaseApi: "Backend API",
@@ -618,6 +630,9 @@ export function claudeSection(input: ClaudeSectionInput): string {
   }
   if (input.java !== null) {
     lines.push(`| ${w.javaMain} | ${code(input.java.implementationMain)} |`)
+    if (input.java.usecaseApi !== null) {
+      lines.push(`| ${w.javaUsecaseApi} | ${code(input.java.usecaseApi)} |`)
+    }
   }
   if (input.actors !== null) lines.push(`| ${w.actors} | ${code(input.actors)} |`)
   if (input.endpoints !== null) lines.push(`| ${w.endpoints} | ${code(input.endpoints)} |`)
@@ -633,6 +648,16 @@ export function claudeSection(input: ClaudeSectionInput): string {
   }
   lines.push(`| ${w.diagramsFolder} | ${code(input.out)} |`, "", w.howTo, "")
   lines.push(`- ${w.skillGuide(code(`${input.skill}/`))}`)
+  if (input.java !== null && input.java.usecaseApi !== null && input.java.buildRoot !== null) {
+    lines.push(
+      `- ${w.javaBuild(
+        code(input.java.buildRoot),
+        code("gradle build"),
+        code("gradle :implementation:bootRun"),
+        code(`${input.java.usecaseApi}/BackendDependencies.java`)
+      )}`
+    )
+  }
   lines.push(
     `- ${w.rulesGuide(
       domainRules,
