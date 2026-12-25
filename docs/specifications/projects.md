@@ -1,6 +1,6 @@
 # プロジェクトを分けた形（`projects`）
 
-最終更新: 2026-12-25（12 節: behavior の雛形の、バックエンドで動くシーンは RunsInBackend）
+最終更新: 2026-12-25（13 節: 段 3 の init --projects）
 
 正は [SPEC](../SPEC.md) の 8.11 節。ここは、欄の読み方、既定の道、言う文の細かい所（案）。決定と食い違ったら SPEC が正。
 
@@ -239,3 +239,66 @@ TypeScript の `Behavior` の型は、全部のシーンの鍵を求めるので
 - **`check` は、この印を数えない**（`[pending]` にも、`--strict` の数にも、入れない）。図の線と、次のシーンの食い違いの検査は、今の `throw` のガワと同じ扱い（バックエンドのシーンの線は、Java の振る舞いから読む。SPEC 4.11 節）。
 - **もうある behavior のファイルは、書き換えない**（今までどおり）。足りないシーンのガワを言うとき（`scaffold` の、もうあるファイルへの知らせ）は、当たるシーンなら、この形で言う。もうあるファイルの、バックエンドのシーンに `NotImplementedYet` が残っていれば、今までどおり `[pending]` に出る（フロントのスキルが、この印に置き換えるよう言う）。
 - バックエンドの一覧（`check --project <バックエンド>`）は、変わらない（Java の骨組みの `NotImplementedYet` を読む）。
+
+## 13. 段 3: 親で流す `init --projects`
+
+ユーザーの決定（2026-12-25。「一旦、今の案で」）。`init` に `--projects` を付けると、流したフォルダ（親）を、分けた形で始められるようにする。付けなければ、今までどおり（1 つのフォルダの形。1 バイトも変えない）。ここに無い所は、[init.md](init.md) と同じ（何度流しても同じ結果、もうあるものは触らない、外の命令を呼ばない、依存は足すだけで入れない、言う文のラベル、`CLAUDE.md` の印の扱い）。
+
+### 13.1 引数と、訊くこと
+
+```
+robustive init --projects [--frontend <名前>[,<名前>…]] [--backend-dir <名前>] [--contract <名前>] [--lang ja|en] --base-package <Java のパッケージ>
+```
+
+| 決めること | 引数 | 既定 |
+| --- | --- | --- |
+| 分けた形にするか | `--projects` | しない。端末で、引数に無く、設定のファイルも無ければ、訊く（1 つのフォルダか、分けるか） |
+| フロントのフォルダの名前（1 つ以上。並べれば 2 つ以上） | `--frontend a,b` | `frontend` |
+| バックエンドのフォルダの名前 | `--backend-dir <名前>` | `backend` |
+| 約束のフォルダの名前 | `--contract <名前>` | `usecase-contract` |
+| 言語 | `--lang` | `ja` |
+| Java のパッケージの根 | `--base-package` | 無い（要る。端末では訊く） |
+
+- 名前は、親の直下のフォルダの名前 1 つ（`/`、`..`、空、同じ名前の重なりは、使い方の誤り 2）。端末では、引数に無い名前を訊く（既定を見せる）。端末でなければ、既定。
+- バックエンドは、Java に決まる。`--backend java` は、書いてもよい。`--backend typescript` と一緒は、誤り 2。
+- `--frontend`、`--backend-dir`、`--contract` を、`--projects` なしで書いたら、誤り 2。
+- **`--example` は、`--projects` と一緒には、まだ書けない**（誤り 2。「まだ」と言う。見本は、あとで）。
+- 設定のファイルがもうあるとき: `projects` があれば、名前・言語・パッケージは設定から読む（引数は使わない。`--projects` は、無くてもよい）。`projects` が無い設定に `--projects` を付けたら、誤り 2（今あるプロダクトを分けるのは、手順書の仕事）。
+- 流したフォルダに `package.json` が要る（今と同じ。無ければ 2）。
+
+### 13.2 置くもの
+
+| 置き場 | 置くもの |
+| --- | --- |
+| 親 | `package.json` に依存を足す（`@robustive/robustive-ts`、`typescript`、`vitest`。`scripts.test` は足さない）。`robustive.config.ts`。ドメインの規約の写し。`CLAUDE.md` の節（コーディネーター）。スキル `robustive` |
+| 約束の根 | `src/domain/actors/index.ts`、`src/domain/usecases/index.ts`、`directive.ts`、`requirements.generated.ts`、**`endpoints.ts`（`Endpoints` の型の土台。7 節）**、フォルダ `src/domain/usecases/` |
+| フロントの根（1 つずつ） | `tsconfig.json`（`include` に、自分の `src` と、隣の約束の根の `src`）。土台（今の `init --backend java` が `src/implementation` の下に置くもの。`shared/endpoints.ts` は、`Endpoints` の型を約束の根から読み込み、`WithEndpoints` などを持つ）。実装の規約の写し。`CLAUDE.md` の節（フロント）。スキル `robustive-frontend` |
+| バックエンドの根 | フォルダ。Java の規約の写し。`CLAUDE.md` の節（バックエンド）。スキル `robustive-backend`。Gradle の設定、Java のコードは、作らない（今の `init --backend java` と同じ。Java は `scaffold` が作る） |
+
+- フォルダは、無ければ作る。**`git init` は、しない**（人が行う）。子のフォルダの `package.json` は、作らない・触らない。
+- **依存は、親に 1 つだけ**（約束の根もフロントも、上へ辿って、親の `node_modules` の `@robustive/robustive-ts` を読む。フロントに別に入れると、2 つの写しになり、型が合わなくなる。終わりの `[INFO]` と README に、そう書く）。
+- 土台の読み込みは、相対の道（フロントから約束の根へは、フォルダの名前の入った、本当の相対の道）。
+- 規約の写し、節、スキルは、9 節のとおり（`rules sync` と同じ中身。`init` のあとの `rules check` は 0）。
+
+### 13.3 設定のファイル
+
+```ts
+import { defineConfig } from "@robustive/robustive-harness-ts"
+
+export default defineConfig({
+  projects: { frontend: "frontend", backend: "backend", contract: "usecase-contract" },
+  architecture: "client-server",
+  subjects: { actors: { nobody: "ゲスト", authenticatedUser: "ユーザ" } },
+  code: { backend: "java", java: { basePackage: "app" } },
+  rules: {}
+})
+```
+
+- 道（`usecases`、`source`、`project`、`out`、`rules.paths`）は、書かない（3 節と 9.1 節の既定に任せる）。`language: "en"` は、今と同じ。
+- **フロントが 2 つ以上のとき**は、物の形で、どのフロントにも、土台のアクターの種別の全部を並べる（`{ "user-frontend": ["nobody", "authenticatedUser"], "admin-frontend": ["nobody", "authenticatedUser"] }`。そのまま動く）。終わりに `[INFO]` で、「フロントごとの種別に直す」と言う（種別を分けるのは、プロダクトの仕事。8 節）。
+
+### 13.4 言う文と、確かめ
+
+- 言う文は、今の `init` と同じ形で、1 つの並び（道は、流したフォルダから見た道）。順は、親 → 約束の根 → フロント（設定の順） → バックエンド。
+- 終わりの `[INFO]`: 依存を入れる命令（今と同じ）、依存は親に 1 つだけ、それぞれのフォルダの `git init` は人が行う、（2 つ以上なら）種別を直す。
+- `init --projects` → 依存を入れる → `check` が 0（定義が無い、と言う）、フロントの型の検査が通る、2 度めの `init` が全部 `[exists]`。
