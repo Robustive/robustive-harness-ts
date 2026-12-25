@@ -663,11 +663,15 @@ git push --recurse-submodules=check   # 子のコミットが、まだ push さ�
 
 ほかの人は、`git pull --recurse-submodules` で追いつきます。
 
-**リポジトリごとの CI**（手元のリモートで、命令を並べて確かめました。CI のサービスでは流していません）:
+**リポジトリごとの CI**（手元のリモートで、命令を並べて確かめました。CI のサービスでは流していません）: 実装、PR、マージは、子のリポジトリ（フロント、バックエンド）で行うので、`robustive check` も、子の CI で流します。
 
-- **バックエンド**: バックエンドのリポジトリだけで、ビルドと試験ができます（親も contract も要りません。Java の生成物は、リポジトリの中にあります）。Gradle の設定は、`init` が置きます（`settings.gradle.kts` が `domain` と `implementation` を含み、どちらのモジュールも、源のフォルダを `src/generated/java` と `src/main/java` にし、`io.github.robustive:robustive-java` に依ります。`implementation` は、さらに `project(":domain")`、Spring Boot、JUnit に依ります）。そのあと `gradle build`。
-- **フロント**: 親を取り出し、そのフォルダ（`user-frontend/`）に、確かめるフロントのコミットを置きます。親で `npm ci`、フロントで `npm ci`、そのあとフロントで、型の検査（`tsc`）、`vite build`、`vitest`。ここまでは、親とフロントだけで足ります。`robustive check --project user-frontend` も流すなら、親をサブモジュールごと取り出し（`git clone --recurse-submodules`）、`user-frontend/` の中で、確かめるコミットに移ります（`git -C user-frontend fetch origin <ブランチ>` と `git -C user-frontend checkout <コミット>`）。`check` は、全部のプロジェクトが並んでいないと流れません。ほかのサブモジュールが無いと止まります（`[ERROR]: the project "backend" is not found (backend); robustive runs with all the projects side by side`。サブモジュールなしの clone は、空のフォルダを残し、そのときは、規約の写しが無いと言い、もう 1 つのフロントの `tsconfig.json` が読めずに止まります）。
-- **親**: `git clone --recurse-submodules`、親で `npm ci`、そのあと `robustive check --strict`（フロントの `npm ci` は要りません）。`--strict` は、「まだ書いていない」の印が残る間は 1 なので、どの側も書き終えてから厳しくします。それまでは `robustive check` を流します。
+- **`check`（どの子の CI でも）**: 親をサブモジュールごと取り出し（`git clone --recurse-submodules <親>`）、自分のフォルダの中で、PR のコミットに移ります（`git -C user-frontend fetch origin <ブランチ>` と `git -C user-frontend checkout <コミット>`）。親で `npm ci`、そのあと `robustive check --project user-frontend`（バックエンドなら `--project backend`）。出るのは、その側の「まだ書いていない」所ですが、終わりの符号は、全体の `check` と同じです（定義と合わない所があれば 1）。
+  - `check` は、全部のプロジェクトが並んでいないと流れません。子の CI に、親と、ほかの子のリポジトリを読む権限が要ります（非公開なら、そのためのトークン）。ほかのサブモジュールが無いと止まります（`[ERROR]: the project "backend" is not found (backend); robustive runs with all the projects side by side`。サブモジュールなしの clone は、空のフォルダを残し、そのときは、規約の写しが無いと言い、もう 1 つのフロントの `tsconfig.json` が読めずに止まります）。
+  - 比べる相手は、親が指している、ほかの子のコミットです。そこに合わない所があると、自分の PR でも 1 になります。
+  - バックエンド（Java）の CI にも、Node が要ります（`check` のため。Java は要りません）。フロントの並びは、手元のリモートで通しました。バックエンドは、並んだフォルダで `check --project backend` を流しただけです。
+- **バックエンドのビルドと試験**: バックエンドのリポジトリだけで、できます（親も contract も要りません。Java の生成物は、リポジトリの中にあります）。Gradle の設定は、`init` が置きます（`settings.gradle.kts` が `domain` と `implementation` を含み、どちらのモジュールも、源のフォルダを `src/generated/java` と `src/main/java` にし、`io.github.robustive:robustive-java` に依ります。`implementation` は、さらに `project(":domain")`、Spring Boot、JUnit に依ります）。そのあと `gradle build`。
+- **フロントのビルドと試験**: 親を取り出し、そのフォルダ（`user-frontend/`）に、確かめるフロントのコミットを置きます。親で `npm ci`、フロントで `npm ci`、そのあとフロントで、型の検査（`tsc`）、`vite build`、`vitest`。親とフロントだけで足ります（上の `check` の取り出し方なら、そのまま続けて流せます）。
+- **親**: CI は、要りません（親に入るのは、定義と、進んだサブモジュールの番号です。`check` は、手元で、親のフォルダから流します）。番号を進めたコミットでも確かめたいときは、`git clone --recurse-submodules`、親で `npm ci`、`robustive check --strict`（「まだ書いていない」の印が残る間は 1）。
 
 **別々にデプロイするとき**: フロントとバックエンドを別々に出すと、しばらくの間、違う版の定義で動きます。robustive は、動いているものの版を見ません。出す順で防ぎます。
 

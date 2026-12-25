@@ -1,6 +1,6 @@
 # `robustive init` がやること
 
-最終更新: 2026-12-25（4 節: バックエンドが Java のとき、フロントの届け口 httpBackendPort.ts も置く）
+最終更新: 2026-12-25（CI: check は、子のリポジトリの CI で流す）
 
 `robustive init` は、流したフォルダを、robustive 駆動開発を始められる形にする命令。ここは、その動きを一覧にした、読むための説明。決定と理由は [SPEC](SPEC.md) の 8.10 節、細かい所は [specifications/init.md](specifications/init.md) が正（食い違ったら、そちらが正）。
 
@@ -328,11 +328,11 @@ git add . && git commit -m "Start" && git remote add origin <親の URL> && git 
 - **依存の注意**: フロントの `package.json` に `@robustive/robustive-ts` を足さない（写しが 2 つになり、型の検査は通るのに、ビルドと試験でだけ、クラスが別物になる）。足すなら、Vite は `resolve: { dedupe: ["@robustive/robustive-ts"] }`。
 - **またがる変更**: 親で定義を変え、`scaffold` と `update` → 書き換わるのは、親（定義、`scenes.json`、図）とバックエンド（Java の生成物）。フロントの、もうあるファイルは書き換えない（`scaffold` が足りない所を言う）。子を先にコミットして push し、親で、定義と、進んだサブモジュールの番号を、1 つのコミットにする。`git push --recurse-submodules=check` は、子のコミットが push されていなければ断る（`=on-demand` は、先に子を push する）。ほかの人は `git pull --recurse-submodules`。
 
-**リポジトリごとの CI**（命令を手元で並べて確かめた。CI のサービスでは流していない）:
+**リポジトリごとの CI**（命令を手元で並べて確かめた。CI のサービスでは流していない）: 実装、PR、マージは、子のリポジトリで行うので、`check` も、子の CI で流す。
 
 | リポジトリ | 並べる命令 | 要るもの |
 | --- | --- | --- |
-| バックエンド | `gradle build`（Gradle の設定は、`init` が置く。`settings.gradle.kts` が `domain` と `implementation` を含み、源は `src/generated/java` と `src/main/java`。`io.github.robustive:robustive-java`、Spring Boot、JUnit に依る） | バックエンドだけ |
-| フロント | 親を取り出し、`user-frontend/` に確かめるコミットを置く → 親で `npm ci` → フロントで `npm ci`、`tsc`、`vite build`、`vitest` | 親とフロント |
-| フロント（道具の `check --project` も） | 親を `--recurse-submodules` で取り出し、`user-frontend/` の中で、確かめるコミットへ `fetch` と `checkout` → 親で `npm ci` → `robustive check --project user-frontend` | 全部のサブモジュール（無いと、`robustive runs with all the projects side by side` で止まる。サブモジュールなしの clone の空のフォルダでは、規約の写しが無いと言い、`tsconfig.json` が読めずに止まる） |
-| 親 | `git clone --recurse-submodules` → 親で `npm ci` → `robustive check --strict`（フロントの `npm ci` は要らない） | 全部のサブモジュール。`--strict` は、「まだ書いていない」の印が残る間は 1 |
+| どの子も（`check`） | 親を `--recurse-submodules` で取り出し、自分のフォルダの中で、PR のコミットへ `fetch` と `checkout` → 親で `npm ci` → `robustive check --project <自分の名前>` | 全部のサブモジュール（親と、ほかの子を読む権限。無いと、`robustive runs with all the projects side by side` で止まる。サブモジュールなしの clone の空のフォルダでは、規約の写しが無いと言い、`tsconfig.json` が読めずに止まる）。バックエンドの CI にも Node。比べる相手は、親が指す、ほかの子のコミット |
+| バックエンド（ビルドと試験） | `gradle build`（Gradle の設定は、`init` が置く。`settings.gradle.kts` が `domain` と `implementation` を含み、源は `src/generated/java` と `src/main/java`。`io.github.robustive:robustive-java`、Spring Boot、JUnit に依る） | バックエンドだけ |
+| フロント（ビルドと試験） | 親を取り出し、`user-frontend/` に確かめるコミットを置く → 親で `npm ci` → フロントで `npm ci`、`tsc`、`vite build`、`vitest` | 親とフロント |
+| 親 | CI は、要らない（`check` は、手元で、親から流す）。番号を進めたコミットでも確かめるなら、`git clone --recurse-submodules` → 親で `npm ci` → `robustive check --strict` | 全部のサブモジュール。`--strict` は、「まだ書いていない」の印が残る間は 1 |
