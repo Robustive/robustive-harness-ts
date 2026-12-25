@@ -1,6 +1,6 @@
 # robustive-harness-ts の仕様
 
-最終更新: 2026-12-26（8.11 節: RunsInBackend を、バックエンドが Java の形の全部に。並べる種別は、設定の表にあればよい）
+最終更新: 2026-12-26（4.12 節: サインインする前とあとの種別を、設定のアクターの表に書く）
 
 Robustive-ts の Scenes の定義から、ロバストネス図を作る CLI の、仕様と決定。「案」は、まだユーザーに確かめていない設計。「未確定」は、確かめるまで作らない所（10 節）。
 
@@ -401,6 +401,7 @@ export class BorrowBookScenario extends Scenario<BorrowBookScenes, ResponseDirec
 - **`authorizations` の無い定義（Scenes の表だけ）と、中身を読めなかった定義**は、図のアクターを、主語、`@actor`、入口から作る。
 - **今ある図の位置を、引き継ぐ**（「人が直した位置を、消さない」。細かい所は、案）: 作り直すとき、新しいアクターの id が今の図に無ければ、前の決め方（主語、`@actor`、入口の名前）で付くはずだった id の記号の位置を、引き継ぐ。`check` は、アクターの記号と線の違いとして言う（プロダクトは、1 度 `update` を流す）。
 - **設定で、鍵に名前を付ける**（ユーザーの決定: 今ある `subjects` に合わせる）。設定の `subjects.actors` を、文字の並びのほかに、**鍵 → 名前の表**でも書ける（`actors: { member: "会員", librarian: "司書" }`）。表に無い鍵は、鍵のまま。表の名前は、アクターの主語の一覧にも足される（4.10 節）。既定の主語（`ユーザ`、`サービス`）は、どの鍵とも結び付けない。
+- **サインインする前とあとの種別を、設定のアクターの表に書く**（ユーザーの決定。2026-12-26）。表の値を、名前のほかに、物（`{ name, signsInAs }`）でも書ける。`signsInAs` を書いた種別が、サインインしていない人（断られたら 401 で、サインインのゴールへ）。先は、サインインしたあとの種別（行き先の表の鍵を決める）。理由: `init` が置く土台が、`nobody` と `authenticatedUser` を名前で決め打ちにしていて、フロントが 2 つで種別の名前が違うと、当たらなかった。比べた案: アクターのファイルに 1 か所ずつ書く（TypeScript と Java を、人がそろえる）、`subjects.unauthenticated` に並べる（サインインしたあとの種別が分からない）、`subjects.signIn` に対を書く（表が 2 つに分かれる）。アクターのことを 1 つの表にまとめる形を選んだ。書かなければ、今までと同じ（`nobody` → `authenticatedUser`）。道具が、Java の `ActorKind` と、TypeScript の生成のファイルに配る。細かい所は [specifications/authorizations.md](specifications/authorizations.md) の 7 節。
 ## 5. 図のファイルの形
 
 細かい所（データの行の欄、id の付け方、絵の書き方、例）は [specifications/diagram-file.md](specifications/diagram-file.md) の 1。

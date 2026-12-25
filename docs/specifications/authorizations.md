@@ -1,6 +1,6 @@
 # だれが始められるか（`static authorizations`）の細かい所
 
-最終更新: 2026-12-23（初版。SPEC から、細かい所を受け取った）
+最終更新: 2026-12-26（7 節: サインインする前とあと（signsInAs）を、設定のアクターの表に書く）
 
 正は [SPEC](../SPEC.md) の 4.12 節と 4.12.1 節（細かい所は、案）。ここは、その読み方、言う文、場合分けの詳しい説明。食い違ったら SPEC が正。根拠は [decisions/040](../decisions/040-authorizations-in-scenario.md)、[decisions/043](../decisions/043-actors-from-authorizations.md)。`check` の終わりの行の並びは [check.md](check.md)、アクターの位置の引き継ぎは [layout.md](layout.md) の 2.5 節、設定の `subjects.actors` の誤りは [config-file.md](config-file.md) の subjects の節。
 
@@ -86,3 +86,55 @@ subjects: {
 - 図のアクター（4 節）。
 - 振る舞いの試験の骨組みの、アクターの置き物（[behavior-spec.md](behavior-spec.md)）。
 - バックエンドが Java の、中立の形の `authorizations`（[scaffold-java.md](scaffold-java.md)）。
+
+## 7. サインインする前と、あと（`signsInAs`）
+
+ユーザーの決定（2026-12-26。SPEC の 4.12 節）。前は、`init` が置く土台が、「サインインしていない人」を、種別の名前 `nobody` で、「サインインした人」を `authenticatedUser` で、決め打ちにしていた（フロントが 2 つで、種別の名前が違うと、断られたときに 403 になり、サインインのゴールに行かなかった）。
+
+### 7.1 設定の書き方
+
+`subjects.actors` の表の値を、名前（文字）のほかに、物でも書ける。
+
+```ts
+subjects: {
+  actors: {
+    nobody: { name: "だれでもない人", signsInAs: "authenticatedUser" },
+    authenticatedUser: "サインインした人",
+    signedOutUser: { name: "B のサインインしていない人", signsInAs: "signedInUser" },
+    signedInUser: "B のサインインした人",
+    service: "サービス",
+    agent: "エージェント"
+  }
+}
+```
+
+- 物の欄: `name`（文字。要る。文字で書いたときの値と同じ意味）、`signsInAs`（任意。表の鍵 1 つか、鍵の並び）。ほかの欄は、誤り。
+- **`signsInAs` を書いた種別が、サインインしていない人**。値は、その人がサインインすると、なる種別（2 つ以上なら、並びで）。
+- 誤り（設定を読む所で、名指しで言って 1）: `signsInAs` の先が、表の鍵でない。自分を指す。先の種別も `signsInAs` を持つ。空の並び。
+- **表のどの値にも `signsInAs` が無いとき**: 表の鍵に `nobody` と `authenticatedUser` の両方があれば、`nobody` が `authenticatedUser` になる、と読む（今までと同じ動き。今ある設定は、直さなくてよい）。どちらかが無ければ、サインインしていない人は、いない。
+- `subjects.actors` が表でない（文字の並び、書かない）ときは、サインインしていない人は、いない。
+- 名前を読む所（図の名前、主語の一覧、5 節）は、物なら `name` を使う。ほかは、今までどおり。
+- `init` が置く設定は、`nobody: { name: "…", signsInAs: "authenticatedUser" }` の形で書く（`authenticatedUser` は、文字のまま）。
+
+### 7.2 意味
+
+- サインインしていない人が、種別で断られたら、**401**。断られたシーンに、行き先のゴールがあれば、そのゴールで終える（Java の Usecase API は、401 で、本文がゴール）。ほかの種別が断られたら、403。
+- **行き先の表（behavior の `unauthorized`）の鍵**は、サインインしたあとの種別（`signsInAs` の先の全部）のどれかが始められるシーン。
+
+### 7.3 配り方
+
+- **Java**: 道具が毎回作り直す `ActorKind` に、`public boolean unauthenticated()` を足す（`signsInAs` を持つ種別なら `true`）。`init` が置く `ActorRefusal`（プロダクトのファイル）は、種別の名前でなく、これを読む。
+- **TypeScript**: 生成のファイル `signIn.generated.ts` を、ユースケースの表（`requirements.generated.ts`）と同じフォルダに作る。作る・見るのは、登録の表と同じ（`scaffold` が毎回作り直す。`init` も置く。`check` は、ファイルがあるときだけ、古さを見て 1。[registration-tables.md](registration-tables.md)）。中身は、対の表だけ（鍵は、設定の表の順。先は、書いた順）:
+
+  ```ts
+  /** サインインしていない人の種別 → サインインしたあとの種別（設定の subjects.actors の signsInAs） */
+  export const signIn = {
+    nobody: ["authenticatedUser"],
+    signedOutUser: ["signedInUser"]
+  } as const
+  ```
+
+  サインインしていない人がいなければ、`export const signIn = {} as const`。
+- **`init` が置く土台**（プロダクトのファイル。新しく置くものだけが、この形）は、この表を読む: アクターのファイルの `isUnauthenticated(actor)`（`isNobody` は残す）、`scenarioDelegate.ts` の `unauthorized`、`endpoints.ts` の `actorRefusalOf`、型 `UnauthorizedGoals`（鍵は、`signIn` の先の種別が始められるシーン）。
+- **もう置かれた土台は、変わらない**（`nobody` と `authenticatedUser` の決め打ちのまま動く）。新しい形にするには、土台の 4 か所を、手で、表を読む形に直す（README に手順）。`scaffold` は、今あるプロダクトにも `signIn.generated.ts` を作り、`ActorKind` に `unauthenticated()` を足す（だれも読まなければ、動きは変わらない）。
+
