@@ -1,6 +1,6 @@
 # `scaffold`（TypeScript の雛形）の細かい所
 
-最終更新: 2026-12-25（projects を書いた形の、Java で動くシーンと入口のガワの印（RunsInBackend）を、projects.md の 12 節へ案内した）
+最終更新: 2026-12-26（RunsInBackend の印を、バックエンドが Java の形の全部に）
 
 正は [`docs/SPEC.md`](../SPEC.md) の 1.2 節と 8.6 節。ここは、雛形の文の形、言う文、場合分け。文の形は、案（prototype-boilerplate の作りで、型の検査と lint が通ることを、手元で確かめて、固める）。
 
@@ -215,7 +215,7 @@ export function createViewPublicProfileBehavior(
     - フロントの choreography は、口を作って渡す（3 節）。フロントが関わらないユースケースは、口を出さない（渡すシーンが無い。依存の型の `frontend` は `Record<never, never>` のまま）。
   - バックエンドが Java のときの TypeScript の behavior も、同じ形（Java の読み手が、入口の型 `<Usecase>Endpoints` と、`WithEndpoints` の 3 つめの型引数を読む。4 つめは、読まない。[scaffold-java.md](scaffold-java.md)）。入口の型があるので、`scaffold` を流した直後から、Java の入口のメソッドができる（`Endpoint Not Defined` の知らせは、アクターが主語の入口だけになる）。
 - 印の文字は、`NotImplementedYet: <ドメイン>.<ユースケース>.<コース>.<シーンの鍵>`（コースは `basics`／`alternatives`／`goals`。Java の実行の仕組みが作る道と同じ形。SPEC 1.2 節）。鍵は、定義のまま（条件つきの名前は、`_` を含む全部）。
-- `projects` を書いた形では、Java で動くシーンと入口のガワは、注釈 1 行と `RunsInBackend: …` の印で出す（`check` は数えない。[projects.md](projects.md) の 12 節）。
+- バックエンドが Java の形（`code.backend` が `"java"`）では、Java で動くシーンと入口のガワは、注釈 1 行と `RunsInBackend: …` の印で出す（`check` は数えない。[projects.md](projects.md) の 12 節）。
 - basics と alternatives に、シーンが 1 つも無ければ、behavior は、空の物を返す。
 - シーンの引数の型は、雛形に書かない（型は、`Behavior<Z>` から付く）。
 
