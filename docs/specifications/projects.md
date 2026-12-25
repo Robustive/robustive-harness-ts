@@ -1,6 +1,6 @@
 # プロジェクトを分けた形（`projects`）
 
-最終更新: 2026-12-25（9 節: ドメインの規約の写しは、親に置く）
+最終更新: 2026-12-25（12 節: behavior の雛形の、バックエンドで動くシーンは RunsInBackend）
 
 正は [SPEC](../SPEC.md) の 8.11 節。ここは、欄の読み方、既定の道、言う文の細かい所（案）。決定と食い違ったら SPEC が正。
 
@@ -215,3 +215,27 @@ projects: {
 - **`environments` があるとき、`source` の既定（`<f>/src`）を足さない**（environment の `source` は、頭の `source` に足されるので、既定があると、ほかの組の `Views` が先に見つかる）。`environments` を書き、頭の `source` を書かなければ、頭の `source` は空。
 - **どのユースケースにも当たらない `<名前>.endpoints.ts`**（`<usecases>/<ドメイン>/` の下。ファイルの名前を間違えると、入口が黙って消える）は、中立の形の読みの誤り（今ある、当たらない behavior のファイルの誤りと、同じ扱いと文の調子）。
 
+## 12. behavior の雛形の、バックエンドで動くシーン（`RunsInBackend`）
+
+ユーザーの決定（2026-12-25）。`projects` を書いた形（バックエンドは Java）だけ。`projects` を書かない形は、1 バイトも変えない。
+
+TypeScript の `Behavior` の型は、全部のシーンの鍵を求めるので、フロントの behavior のファイルには、Java で動くシーンの鍵も要る。そこに「まだ書いていない」の印（`NotImplementedYet`）を付けると、フロントの `check --project` に、フロントが書かない行が出る。そこで、雛形は、初めから、別の印で出す。
+
+```ts
+[B.ユーザは貸し出しを延ばす]: () => {
+  // 次のシーン:
+  //   return scenario.just(scenario.basics.バックエンドは延長を記録する({ … }))
+  throw new Error("NotImplementedYet: lending.renewLoan.basics.ユーザは貸し出しを延ばす")
+},
+[B.バックエンドは延長を記録する]: () => {
+  // バックエンド（Java）で動くシーン。ここには書かない
+  throw new Error("RunsInBackend: lending.renewLoan.basics.バックエンドは延長を記録する")
+}
+```
+
+- **当たるガワ**: behavior の雛形のうち、Java の骨組み（`<Usecase>Behavior.java`）にガワの出るシーン（バックエンドの側のシーン）と、入口（`endpoints`）のガワの全部。フロントの側のシーン（主語がアクターかフロントエンド）と、choreography の goals は、今のまま `NotImplementedYet`。
+- **印の文字**: `RunsInBackend: <ドメイン>.<ユースケース>.<コース>.<シーンの鍵>`。入口は `RunsInBackend: <ドメイン>.<ユースケース>.endpoints.<コース>.<シーンの鍵>`（`NotImplementedYet` の印と、頭の語のほかは同じ形）。言葉（`language`）で変えない。
+- **注釈**: ガワの中に 1 行。`ja` は `// バックエンド（Java）で動くシーン。ここには書かない`、`en` は `// Runs in the backend (Java). Do not write it here`。このガワには、「次のシーン」の注釈を出さない（次のシーンは、Java の骨組みの注釈にある）。
+- **`check` は、この印を数えない**（`[pending]` にも、`--strict` の数にも、入れない）。図の線と、次のシーンの食い違いの検査は、今の `throw` のガワと同じ扱い（バックエンドのシーンの線は、Java の振る舞いから読む。SPEC 4.11 節）。
+- **もうある behavior のファイルは、書き換えない**（今までどおり）。足りないシーンのガワを言うとき（`scaffold` の、もうあるファイルへの知らせ）は、当たるシーンなら、この形で言う。もうあるファイルの、バックエンドのシーンに `NotImplementedYet` が残っていれば、今までどおり `[pending]` に出る（フロントのスキルが、この印に置き換えるよう言う）。
+- バックエンドの一覧（`check --project <バックエンド>`）は、変わらない（Java の骨組みの `NotImplementedYet` を読む）。
