@@ -1,6 +1,6 @@
 # TASK-TREE
 
-最終更新: 2026-12-26（T-11.4a: check --project の終わりの番号を、その側の検査だけで決める。実装して確かめた）
+最終更新: 2026-12-26（T-11.4a: 導入マニュアル 4 つを docs/manual/ に置いた）
 
 状態: `[ ]` 未着手、`[~]` 進行中、`[x]` 完了、`[?]` ユーザーの確かめ待ち。節の番号は、`docs/SPEC.md` の節。作業の仕方の学びは `docs/LESSONS.md`、直ったが説明できていないことは `docs/UNRESOLVED.md` に書く（ここには溜めない）。
 
@@ -466,6 +466,8 @@
     - [x] 仕様を書いた（`projects.md` の 10.1 節と 14 節、SPEC 8.11 節）。メインの案: 定義の誤りは、どの見方でも番号に入れる
     - [x] 実装（サブエージェント。`checkProjectView`）と、README の 2 つの版・`docs/init.md`・スキル（コーディネーター、フロント、バックエンド）の手順の直し。メインが確かめた: 試験 1116 件、lint、型の検査、3 つの見本の `check` が 0、見本の差分 0。下調べの 3 つの状態を写して流した: バックエンドが古い → フロントの見方 0（`[INFO]: … (the backend)`）・バックエンドの見方 1。バックエンドを埋めていない（シーンを足した）→ フロントの見方 0・バックエンドの見方 1（次のシーンの食い違いの行つき）。定義が古くフロントが先 → フロントの見方 1・バックエンドの見方 0。引数なしは、どれも 1。`checkProjectView` の本体を読んだ。サブエージェントの報告だけのもの: 16 の状態の全部の表、フロントが 2 つのとき、README とスキルの文
     - [ ] 残り: 新しい読めなかった式の、バックエンド（Java）の場合は、試していない。README の、子の CI で親の枝を取る命令の例は、流していない
+  - [x] 導入マニュアル 4 つ（`docs/manual/`。2026-12-26。ユーザーの依頼）: フルスタック TypeScript、TypeScript と Java のモノレポ、親とサブモジュール 2 つ、フロントが 2 つ。サブエージェント 4 つが、スクラッチで Vite のスケルトンから通して書いた。メインが確かめた: 4 つとも、bare リポジトリから新しく取り出し、CI の命令を同じ順に流して 0。流していない: GitHub への push と GitHub Actions
+    - [ ] 通して見つかった、道具の側のこと（直していない。ユーザーに伺う）: (1) `projects.frontend` に並べた種別が、どの定義の `static authorizations` にも無いと誤り（初めのユースケースで当たる。空の `{}` を書くと、そのフロントの持ち物と見なされ、雛形ができる。規約の「書かないのと同じ」と食い違う）。(2) モノレポで Java のとき、`scaffold` の TypeScript の behavior が、バックエンドのシーンを `NotImplementedYet` で出す。(3) サインインしていない人が `nobody` に決め打ち（`ActorRefusal.of`、`actorRefusalOf`、`scenarioDelegate.ts`、`UnauthorizedGoals`）。(4) `check --project backend --strict` の数が合わない（`[pending] 2` で `remain (4)`。フロントが 2 つのとき）。(5) 小さいもの: README に `tsc --noEmit` が何も見ない話が無い、`init --projects` が Vite の `tsconfig` の `include` を言わない、`UsecaseApiTest` が `behaviorDeps()` を引数なしで呼ぶ、`check --project <フロント>` が `update` を案内する、`init` の案内が `gradle build`、`ActorKind.java` の書き換えが `[gen]`、`show` が `warnings: none` で 1
   - [ ] 確かめていない: GitHub Actions そのもの、非公開のサブモジュールを取るトークン、バックエンドの CI の並び（clone からの通し）
   - [ ] 決める: 観点 8（またがる変更の出し方。PR のレビューの順）、12（立ち上げの手順）を、道具がどこまで持つか（手順書か、`init` か）
   - [ ] 決めること: `init` の直後の `check` は 1（中立の形と Java の生成物が無い。`scaffold` のあと 0。1 つのフォルダの Java の形と同じ）。`init` が作るか、定義が 0 のとき見ないか

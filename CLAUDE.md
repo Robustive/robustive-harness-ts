@@ -10,6 +10,7 @@ Robustive-ts の Scenes の定義から、ロバストネス図を作る CLI。�
 - `docs/TASK-TREE.md` — 現在地。階層タスクとステータス。
 - `docs/deploy/` — 配置の手順書（0 から作る手順）。
 - `docs/init.md` — `robustive init` がやることの一覧（読むための説明。正は SPEC の 8.10 節と `docs/specifications/init.md`。`init` の動きを変えたら、ここも直す）。
+- `docs/manual/` — 導入マニュアル（構成ごとに、Vite のスケルトンから CI まで。手元で通した手順を書く。`init`、`scaffold`、`check` の動きや出る文を変えたら、当たる所を直す）。
 - `docs/LESSONS.md` — 作業の仕方の学び（追記のみ。同じ穴を踏みかけたときに引く）。`docs/UNRESOLVED.md` — 直ったが、説明できていないこと（追記のみ）。学びを、TASK-TREE に溜めない。
 - `README.md`（英語）と `README.ja.md`（日本語）— 概要と、使い方。同じ中身を、2 つの言葉で持つ。
 - `CLAUDE.md`（このファイル）— ルールのみ。
