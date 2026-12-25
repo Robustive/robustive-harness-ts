@@ -604,6 +604,12 @@ git push --recurse-submodules=check   # 子のコミットが、まだ push さ�
 - **フロント**: 親を取り出し、そのフォルダ（`user-frontend/`）に、確かめるフロントのコミットを置きます。親で `npm ci`、フロントで `npm ci`、そのあとフロントで、型の検査（`tsc`）、`vite build`、`vitest`。ここまでは、親とフロントだけで足ります。`robustive check --project user-frontend` も流すなら、親をサブモジュールごと取り出し（`git clone --recurse-submodules`）、`user-frontend/` の中で、確かめるコミットに移ります（`git -C user-frontend fetch origin <ブランチ>` と `git -C user-frontend checkout <コミット>`）。`check` は、全部のプロジェクトが並んでいないと流れません。ほかのサブモジュールが無いと止まります（`[ERROR]: the project "backend" is not found (backend); robustive runs with all the projects side by side`。サブモジュールなしの clone は、空のフォルダを残し、そのときは、規約の写しが無いと言い、もう 1 つのフロントの `tsconfig.json` が読めずに止まります）。
 - **親**: `git clone --recurse-submodules`、親で `npm ci`、そのあと `robustive check --strict`（フロントの `npm ci` は要りません）。`--strict` は、「まだ書いていない」の印が残る間は 1 なので、どの側も書き終えてから厳しくします。それまでは `robustive check` を流します。
 
+**別々にデプロイするとき**: フロントとバックエンドを別々に出すと、しばらくの間、違う版の定義で動きます。robustive は、動いているものの版を見ません。出す順で防ぎます。
+
+- バックエンドを先に出し、そのあとフロントを出します。
+- 定義は、足すだけにします（シーン、コース、ユースケース）。古いフロントは、足された所を呼びません。
+- 消す・名前を変えるときは、2 度に分けます。先に、それを使わないフロントを出し、そのあと、バックエンドで消します。
+
 ### rules sync、rules check: 規約の文をプロダクトに写す
 
 robustive-harness-ts が何を手がかりにコードを読むかを書いた規約の文（[rules/typescript.md](rules/typescript.md)）を、プロダクトに写します。写しは生成物なので、手で直さないでください。

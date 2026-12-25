@@ -609,6 +609,12 @@ The others update with `git pull --recurse-submodules`.
 - **A frontend**: check out the parent, and put the frontend commit under test at its folder (`user-frontend/`). Run `npm ci` in the parent, then `npm ci` in the frontend, then the type check (`tsc`), `vite build`, and `vitest` in the frontend. These need only the parent and the frontend. To run `robustive check --project user-frontend` too, check out the parent with its submodules (`git clone --recurse-submodules`), then check out the commit under test inside `user-frontend/` (`git -C user-frontend fetch origin <branch>` and `git -C user-frontend checkout <commit>`): `check` needs every project side by side. Without the other submodules it stops (`[ERROR]: the project "backend" is not found (backend); robustive runs with all the projects side by side`; a clone without submodules leaves empty folders, and then `check` reports missing rules copies and cannot read the other frontend's `tsconfig.json`).
 - **The parent**: `git clone --recurse-submodules`, `npm ci` in the parent, then `robustive check --strict` (the frontends' `npm ci` is not needed). `--strict` exits with 1 while "not written yet" marks remain, so make it strict once every side is written; until then, run `robustive check`.
 
+**Deploying separately**: when the frontends and the backend are deployed separately, they run on different versions of the definitions for a while. robustive does not look at what is deployed; the order of deployment is what prevents trouble.
+
+- Deploy the backend first, then the frontends.
+- Only add to the definitions (scenes, courses, use cases). An older frontend does not call what was added.
+- To remove or rename something, do it in two deployments: first a frontend that no longer uses it, then the backend without it.
+
 ### rules sync, rules check: copy the coding rules into your product
 
 These commands copy the coding rules ([rules/typescript.md](rules/typescript.md), Japanese), which describe the cues robustive-harness-ts uses to read your code, into your product. The copy is a generated file; don't edit it by hand.
