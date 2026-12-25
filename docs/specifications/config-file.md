@@ -69,6 +69,7 @@ code: {
 
 - 道は、設定のファイルのあるフォルダから見たもの。
 - `tests` は、フォルダの組（`{ backend, frontend }`。どちらも省ける）か、`"beside"`（choreography の隣の `<u>.choreography.spec.ts`）。
+- `backendApi`（バックエンドの口。ファイルかフォルダ）と `actorResolver`（要求から、アクターを決める所のファイル）は、`CLAUDE.md` の節の「フォルダの形」の表のためだけの欄（SPEC の 8.10 節。[init.md](init.md) の 8 節）。雛形は、使わない。どちらも省ける（空でない文字）。道があるかは、確かめない。
 - 知らない欄（`code.x`、`code.tests.x`）、型の違う値（空の文字を含む。`tests` の、`"beside"` でない文字）は、ほかの欄と同じに、使い方の誤り（2）。どの欄かを言う。
 
 ### 5.1 バックエンドが Java のとき（`code.backend`、`code.definitions`、`code.java`）

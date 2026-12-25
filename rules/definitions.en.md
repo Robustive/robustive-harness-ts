@@ -18,7 +18,7 @@ These rules are for what you write in `src/domain` (the use case definitions, th
 | 6 | To add an actor, change four places: the kind, the class, `Actor`, and `subjects.actors` in the config | Types |
 | 7 | After adding a definition, follow the recommended flow. Do not edit the registration tables (`*.generated.ts`) by hand | Out-of-date registration tables (`check` fails) |
 | 8 | Do not write a delegate in the constructor of the `Scenario` class. Write the processing in the behavior's table | Text only |
-| 9 | A backend endpoint (`endpoints`) checks only the shape of the values it receives. If the shape is wrong, it throws. It takes the actor, but checks no permission | Types (missing or extra endpoints, the keys of `unauthorized`, the kind of the endpoint's `actor`). The contents are text only |
+| 9 | A backend endpoint (`endpoints`) checks only the shape of the values it receives. If the shape is wrong, it throws. It takes the actor, but checks no permission. A scene whose subject is an actor that runs inside the backend can also be an endpoint; add such an endpoint by hand | Types (missing or extra endpoints, the keys of `unauthorized`, the kind of the endpoint's `actor`). The contents are text only |
 | 10 | Do not pass the scenario factories or `keys` to `await`, `JSON.stringify` or `toEqual`. Do not name a domain `keys`, `typeGuards` or `usecaseFrom` | Runtime exceptions |
 | 11 | Write the types of evidence that permissions were checked as named types with the tool's `Evidence<…>`. Evidence is made in two places (a function that takes the narrowed actor, and `*.attester.ts`) | `scaffold` and `check` when the backend is Java |
 | 12 | Put `@entity` on the entity types to show in diagrams | Text only |
@@ -277,7 +277,7 @@ export class DeleteNoteScenario extends Scenario<DeleteNoteScenes, ResponseDirec
 Robustive-ts 1.5.0 decides who can start a use case, and at which scenes, from `static authorizations` on the `Scenario` class (without it, both the types and the runtime refuse). The tool reads this table from the syntax, and builds the diagram's actors, the skeleton's endpoints, and where a refused start goes.
 
 - The keys are actor kinds (`ActorKind`). The values are, per course, the names of the scenes that kind can start.
-- List every scene that can be started: scenes a screen starts (`user…`), backend endpoints (scenes received from outside), and scenes started inside the server (`service…`). Do not list scenes reached only in the middle of a flow, or goals.
+- List every scene that can be started: scenes a screen starts (`user…`), backend endpoints (scenes received from outside, including scenes whose subject is an actor that runs inside the backend; rule 9), and scenes started inside the server without going through the backend API (`service…`). Do not list scenes reached only in the middle of a flow, or goals.
 - Nobody can start a scene no kind lists. `nobody: {}` is the same as not writing it.
 - Write the object literal as it is, with `satisfies Authorizations<XxxScenes, ActorKind>`. Do not spread it, compute it, or take it from another file (the tool cannot read it).
 - Write `static readonly scenes = XxxScenes` in the same class too (without it, creating the scenario throws).
@@ -479,7 +479,12 @@ Text only.
 
 ### Why
 
-The backend API accepts from outside only the scenes a behavior lists as endpoints (`endpoints`). A scene that is not an endpoint is not found, whoever sends it (404). The endpoint candidates are the basics or alternatives scenes whose subject is the backend and that some list in `static authorizations` has. `scaffold` creates the endpoint types and shells.
+The backend API accepts from outside only the scenes a behavior lists as endpoints (`endpoints`). A scene that is not an endpoint is not found, whoever sends it (404). An endpoint can be any scene the backend receives from outside. `scaffold` creates the endpoint types and shells only for the basics or alternatives scenes whose subject is the backend and that some list in `static authorizations` has.
+
+- Endpoints are not limited to scenes whose subject is the backend. **A scene whose subject is an actor that runs inside the backend** (an agent or the like: it has no screen and calls the backend API from inside the server) **can also be an endpoint.** List that scene in `static authorizations` under that actor's kind. Do not put an unneeded `backend…` scene in front of it.
+- What tells them apart is not "it has no screen" but "which side it runs on". Do not make a scene of an actor that runs on the frontend (`service…` started by a timer on the screen side, and the like) an endpoint. Write it as a frontend scene, and pass it to the endpoint with the hand-over (`handOverToBackend`).
+- `scaffold` does not create endpoints whose subject is an actor, so add them by hand: (a) add the scene to the endpoint type (`Pick<…>`; for an alternatives scene, join the `Pick` of alternatives with `&`). (b) Write the endpoint function (`(raw, actor)`; it only checks the shape) in that course's table of `endpoints`. (c) In the scene's handler, narrow the actor with the declaration (`entrypointsOf(…)…canBeInteractedBy(actor)`) and go on to the next scene inside the backend (`scenario.just(…)`). Even if the scaffold's "next scene" comment shows `frontend.handOverToBackend(…)`, do not use it (the hand-over is for passing from the frontend to the backend).
+- `entries` in the config (entries outside screens; rule 9 of the implementation rules) is for diagrams (it says which code starts a use case from outside a screen, and puts a boundary in the diagram). It is a different axis from the behavior's `endpoints` (the scenes the backend receives).
 
 - An endpoint function takes the unchecked values and the actor (`(raw, actor) => …`; leave out parameters it does not use). The fourth type argument of `WithEndpoints` (`typeof XxxScenario.authorizations`) narrows `actor` to the kinds that may start that scene (a refused actor never reaches an endpoint).
 - An endpoint only checks the shape of the values (types, lengths, the form of ids: what the sent values alone decide). It reads no data, writes nothing, and checks no permission (no branches on the kind). If the values pass, it goes on to the scene of the same name. That scene's handler checks identity, permissions, and whatever depends on data.
@@ -573,6 +578,42 @@ export function createAddNoteBehavior({
       )
   })
 }
+```
+
+Adding by hand an endpoint whose subject is an actor that runs inside the backend (kind `agent`) (an excerpt; the use case summarizes notes, `notes.summarizeNotes`).
+
+```ts
+// Definition: make the agent's scene the endpoint as it is (no `backend…` scene in front of it)
+basics: {
+  /** @next backendRecordsSummary */
+  agentSummarizesNotes: withValues<{ summary: string }>(),
+  backendRecordsSummary: withValues<{ summary: string }>()
+},
+static readonly authorizations = {
+  agent: { basics: ["agentSummarizesNotes"] }
+} satisfies Authorizations<SummarizeNotesScenes, ActorKind>
+
+// Behavior: (a) add it to the endpoint type
+export type SummarizeNotesEndpoints = Endpoints<
+  SummarizeNotesScenes,
+  Pick<SummarizeNotesScenes["basics"], typeof EB.agentSummarizesNotes>
+>
+// (b) the endpoint function only checks the shape
+endpoints: {
+  basics: {
+    [EB.agentSummarizesNotes]: async ({ summary }) => {
+      if (typeof summary !== "string") throw new InvalidEntryValues("summary")
+      return scenario.just(scenario.basics.agentSummarizesNotes({ summary }))
+    }
+  }
+},
+// (c) the handler narrows the actor by the declaration and goes on inside the backend (no hand-over)
+[B.agentSummarizesNotes]: ({ summary }) => {
+  if (!entrypoints.basics[B.agentSummarizesNotes].canBeInteractedBy(actor)) {
+    return Promise.reject(entryRefusalOf(actor, B.agentSummarizesNotes))
+  }
+  return scenario.just(scenario.basics.backendRecordsSummary({ summary }))
+},
 ```
 
 ### Bad example
@@ -817,7 +858,7 @@ Passing a raw object where evidence is asked for stops the type check. Where `as
 The values of a scene that can be started from outside are made from the request body. With the identity in the values, anyone could send any identity.
 
 - Do not take the identity (the account id) from the body. Do not put it in the values of a scene that can start from outside (a scene listed in the declaration); if it is there, do not trust it as the identity. The handler takes it from the actor (rule 11). Returning the account to the screen in the values of a goal is fine.
-- The values of an endpoint (`endpoints`) scene are only the values that came from outside. Pass what the handler read (evidence and the like) in the values of the next scene. Do not make that scene an endpoint (the declaration also lists scenes started inside the server; the server makes their values).
+- The values of an endpoint (`endpoints`) scene are only the values that came from outside. Pass what the handler read (evidence and the like) in the values of the next scene. Do not make that scene an endpoint (the declaration also lists scenes started inside the server without going through the backend API; the server makes their values. A scene started through the API is an endpoint; rule 9).
 
 ### Good example
 

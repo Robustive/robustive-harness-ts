@@ -126,6 +126,13 @@ export interface RobustiveCode {
    * `"alias"` は、prototype-boilerplate の別名（`@domain/…`、`@shared/…`、`@frontend-shared/…`）
    */
   readonly imports?: "relative" | "alias"
+  /**
+   * バックエンドの口（ファイルかフォルダ）。`CLAUDE.md` の節の、フォルダの形の表のためだけ（雛形は使わない）。省けば、
+   * 土台の既定の道（`src/implementation/backend/usecaseApi.ts`）を、そのファイルがあるときだけ出す
+   */
+  readonly backendApi?: string
+  /** 要求から、アクターを決める所（ファイル）。`CLAUDE.md` の節の表のためだけ。既定は無い（書いたときだけ、行が出る） */
+  readonly actorResolver?: string
 }
 
 /**

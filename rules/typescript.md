@@ -43,7 +43,7 @@
 | 15 | 名義は、アクターから取る（`entrypointsOf(…).canBeInteractedBy(actor)` で絞ってから）。通す・断るは、宣言（`static authorizations`）だけで決める。認証の違いは、口の手前でアクターに揃える | 入口の `actor` の種別は型。ほかは文だけ |
 | 16 | 外から来た値を、信じない。入口は `as` で見立てず、形だけを確かめる。バックエンドの口は、印の鍵を捨て、`basics` と `alternatives` だけを受ける | 文だけ |
 | 17 | 委譲は `ScenarioDelegateWrapper` を継いで足す。次は `scenario.just(…)` で返し、バックエンドへは `handOverToBackend` で渡す。choreography どうしを呼ばない。層の依存の向きを守る。`implementation/shared` に、一方の側だけの都合を持ち込まない | `handOverToBackend` が受けるシーンは型。ほかは文だけ |
-| 18 | 言葉（始めるシーン、入口、Behavior、Mutation、Choreography）をそろえる。土台の `Scenes` と Robustive-ts の `Scenes` を取り違えない。シナリオと `keys` を、Vue の `ref`／`reactive` に渡さない | 実行時の例外。ほかは文だけ |
+| 18 | 言葉（ユースケース、シーン、シナリオ、始めるシーン、入口、Behavior、Mutation、Choreography）をそろえる。土台の `Scenes` と Robustive-ts の `Scenes` を取り違えない。シナリオと `keys` を、Vue の `ref`／`reactive` に渡さない | 実行時の例外。ほかは文だけ |
 
 「読めなかった式」は、`visualize`、`update`、`check` の終わりに出る、読めなかった、シーンを作る式の一覧（`unread scene expressions (<数>):`）。1 件に、ファイルと行、作っているシーン、理由、直し方が出る。理由は、次の 3 つ。
 
@@ -1054,7 +1054,7 @@ export const lendBookBehavior = (_scenario: Scenario<LendBookScenes>) => {
 
 ### 理由
 
-Robustive-ts 1.5.0 から、だれが、どのシーンから始められるかの正は、`Scenario` を継ぐクラスの `static authorizations`。鍵がアクターの種別、値が、コースごとの、その種別が始められるシーンの名前の並び。全部の Scenario に要る（無ければ、ライブラリが、型と実行の両方で断る）。始められる種別を鍵に書き、その種別が始められるシーンを、全部書く: 画面が始めるシーン（`ユーザは…`）、バックエンドが外から受けるシーン（入口のシーン）、サーバーの中から始めるシーン。並びに無いシーンからは、その種別は、始められない（鍵だけの `{}` は、何も始められない）。流れの途中で着くだけのシーンは、書かない。
+Robustive-ts 1.5.0 から、だれが、どのシーンから始められるかの正は、`Scenario` を継ぐクラスの `static authorizations`。鍵がアクターの種別、値が、コースごとの、その種別が始められるシーンの名前の並び。全部の Scenario に要る（無ければ、ライブラリが、型と実行の両方で断る）。始められる種別を鍵に書き、その種別が始められるシーンを、全部書く: 画面が始めるシーン（`ユーザは…`）、バックエンドが外から受けるシーン（入口のシーン。バックエンドの中で動くアクターが主語のシーンも。ドメインの規約の決まり 9）、サーバーの中から、バックエンドの口を通らずに始めるシーン。並びに無いシーンからは、その種別は、始められない（鍵だけの `{}` は、何も始められない）。流れの途中で着くだけのシーンは、書かない。
 
 - 物の書き方で、クラスに、じかに書く（`{ member: { basics: [ … ] } }`）。関数や、広げる書き方（`...`）で組み立てない。道具が、コードを実行せずに読むため（種別ごとの、`basics` と `alternatives` の並びのシーンの名前を読む。名前は、文字か、`<識別子>.<名前>`、`<識別子>["<名前>"]`。`behavior` の雛形の、権限で断られたときの行き先の注釈に使う）。
 - 型は、`satisfies Authorizations<<シーンの型>, <アクターの種別>>` で付ける（シーンの名前の書き間違いを、型の検査が止める）。
@@ -1258,7 +1258,7 @@ export const actorOf = (session: VerifiedSession | undefined): Actor =>
 
 - 入口の関数は、本文を `as { … }` で見立てない。値は `unknown` のまま（入口の型 `RawOf`）、`typeof` などで確かめる。
 - 入口が確かめるのは、送られた値だけで決まる形。読み込んだデータに依る確かめ（その種類のメモに付けられる印か、持ち主か、数の上限）は、同じ名前のシーンの処理に書く。
-- 入口を通らずに始める道（サーバーの中から始めるシーン）は、入口と同じ形の確かめの関数を呼ぶ（入口を通らない道では、形の確かめが抜ける。権限とデータの確かめは、シーンの処理にあるので抜けない）。
+- 入口を通らずに始める道（サーバーの中から、バックエンドの口を通らずに始めるシーン）は、入口と同じ形の確かめの関数を呼ぶ（入口を通らない道では、形の確かめが抜ける。権限とデータの確かめは、シーンの処理にあるので抜けない）。
 - バックエンドの口は、外から来た値から、印の鍵（`meta`、`scene`、`course`、`directive`）と `__proto__`、`constructor`、`prototype` を捨ててから、Robustive-ts に渡す（`directive` が残ると、シーンを動かさずに、送った値が結果になる）。外から始められるコースは `basics` と `alternatives` だけ。名前は `R.usecaseFrom` で作る。土台の口（`backend/usecaseApi.ts`、`DROPPED_KEYS`）は、こうしている。口を自分で書くプロダクトは、同じに守る。
 
 ### よい例
@@ -1335,7 +1335,10 @@ const provider: DelegateProvider<Requirements> = (domain, usecase) => {
 
 | 言葉 | 意味 |
 | --- | --- |
-| 始めるシーン（entrypoint） | 宣言 `static authorizations` に並べたシーン（画面が始めるシーン、入口、サーバーの中から始めるシーン） |
+| ユースケース（Usecase） | アクターが、目的を達するまでの、一連の行為。定義のファイル 1 つ |
+| シーン（Scene） | ユースケースの中の、1 つの場面（だれが、何をするか）。basics、alternatives、goals のどれかに属す |
+| シナリオ（Scenario） | 2 つの意味で使う。分けて書く: **定義のクラス**（`XxxScenario`。シーンの並びと、`static authorizations` を持つ）と、**実行されたシナリオ**（流した結果の、シーンの連なり） |
+| 始めるシーン（entrypoint） | 宣言 `static authorizations` に並べたシーン（画面が始めるシーン、入口、サーバーの中から、バックエンドの口を通らずに始めるシーン） |
 | 入口（endpoint） | behavior の `endpoints` に書いた、バックエンドが外から受けるシーン。始めるシーンの一部。画面の外の入口（設定の `entries`。決まり 9）とは別 |
 | Behavior | basics と alternatives のシーンの処理（`[B.X]: …`）。次のシーンを決めて返す |
 | Mutation | goals の処理（フロント）。画面の状態を変える |

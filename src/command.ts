@@ -1090,6 +1090,9 @@ function claudeTargetOf(configPath: string, config: RobustiveConfig): ClaudeTarg
   const languages: RulesLanguage[] =
     java !== null ? ["typescript", "java", "definitions"] : ["typescript", "definitions"]
   const abs = join(root, CLAUDE_FILE)
+  // 土台のファイルの有り無し（設定のファイルのあるフォルダから見た道）。あれば、その道。無ければ null
+  const present = (p: string): string | null =>
+    existsSync(isAbsolute(p) ? p : join(root, p)) ? p : null
   return {
     file: relative(process.cwd(), abs) || abs,
     input: {
@@ -1111,16 +1114,20 @@ function claudeTargetOf(configPath: string, config: RobustiveConfig): ClaudeTarg
                 java.implementationGenerated ?? JAVA_DEFAULTS.implementationGenerated,
               implementationMain: java.implementationMain ?? JAVA_DEFAULTS.implementationMain
             },
-      // 土台の置き場（init.md の 6 節。設定で変わらない。試験の支えは、設定の code.tests.scenarioSupport）
-      actors: BASE_FILES.actors,
-      endpoints: BASE_FILES.endpoints,
-      usecaseApi: java !== null ? null : BASE_FILES.usecaseApi,
+      // 土台の置き場（init.md の 6 節。設定で変わらない。試験の支えは、設定の code.tests.scenarioSupport）。
+      // 無いファイルの行は、出さない（init.md の 8 節）。口は、設定の code.backendApi を書けば、その道（有り無しは見ない）
+      actors: present(BASE_FILES.actors),
+      endpoints: present(BASE_FILES.endpoints),
+      usecaseApi: java !== null ? null : (code.backendApi ?? present(BASE_FILES.usecaseApi)),
+      actorResolver: java !== null ? null : (code.actorResolver ?? null),
       scenarioSupport:
         java !== null
           ? null
-          : ((code.tests === undefined || code.tests === "beside"
-              ? undefined
-              : code.tests.scenarioSupport) ?? CODE_DEFAULTS.scenarioSupport),
+          : present(
+              (code.tests === undefined || code.tests === "beside"
+                ? undefined
+                : code.tests.scenarioSupport) ?? CODE_DEFAULTS.scenarioSupport
+            ),
       repositories: java !== null ? null : INIT_DEPENDENCIES,
       rules: languages.map((l) => `${rulesOut}/${RULES_FILES[l]}`),
       skill: SKILL_DIR
