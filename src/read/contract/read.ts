@@ -1955,7 +1955,8 @@ class Reader {
 
   /**
    * アクターの種別: 全部のユースケースの authorizations の鍵を、定義の順に、初めて出た順で集め、そのあとに、設定の
-   * `subjects.actors` の表の鍵のうち、まだ無いものを、設定に書いた順で足す（表でなければ、足さない。java-usecase-api.md の 3 節）
+   * `subjects.actors` の表の鍵のうち、まだ無いものを、設定に書いた順で足す（表でなければ、足さない。java-usecase-api.md の 3 節）。
+   * サインインしていない人の種別には、`signsInAs`（サインインしたあとの種別）を添える
    */
   actorsOf(domains: readonly DomainEntry[]): ActorsEntry {
     const names: string[] = []
@@ -1969,7 +1970,14 @@ class Reader {
     for (const [kind] of this.subjects.actorNames ?? []) {
       if (!names.includes(kind)) names.push(kind)
     }
-    return { kinds: names.map((name) => ({ name })) }
+    // サインインしていない人の種別に、サインインしたあとの種別を添える（specifications/authorizations.md の 7.3 節）
+    const signIn = new Map(this.subjects.signIn ?? [])
+    return {
+      kinds: names.map((name) => {
+        const to = signIn.get(name)
+        return to === undefined ? { name } : { name, signsInAs: [...to] }
+      })
+    }
   }
 
   // ---- まとめ ----

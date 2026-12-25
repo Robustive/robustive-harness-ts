@@ -223,7 +223,7 @@ export function usecaseApiText({ language: l, paths }: InitBaseOptions): string 
     `  if (cause instanceof InvalidEntryValues) return invalid`,
     pick(
       l,
-      `  // 種別の断り（宣言でライブラリが断ったか、シーンの本体が entryRefusalOf で断った）: だれでもない人は 401、ほかは 403`,
+      `  // 種別の断り（宣言でライブラリが断ったか、シーンの本体が entryRefusalOf で断った）: サインインしていない人は 401、ほかは 403`,
       `  // A refusal by kind (by the library from the declaration, or by a scene with entryRefusalOf): 401 for someone not`
     ),
     ...(l === "ja" ? [] : [`  // signed in, 403 for other kinds`]),
@@ -238,7 +238,7 @@ export function usecaseApiText({ language: l, paths }: InitBaseOptions): string 
           ` * フロントから届いた要求を流す（届け方とアクターの決め方は、プロダクトが決める。ここは、決まったアクターで流すだけ）。`,
           ` * 受けるのは、behavior の \`endpoints\` に書いた入口のシーンだけ。名前が定義に無いか、入口でなければ 404（だれが送っても）。`,
           ` * コースが goals でも 404。来た値からは、印の鍵と \`__proto__\` などを捨てる。値が物でないか、入口が値の形を断れば 400。`,
-          ` * だれでもない人の断りは 401（行き先のゴールがあれば、本文はそのゴール）。ほかの種別の断りは 403`
+          ` * サインインしていない人の断りは 401（行き先のゴールがあれば、本文はそのゴール）。ほかの種別の断りは 403`
         ]
       : [
           ` * Runs a request from the frontend (the product decides how it arrives and who the actor is; this only runs it with`,

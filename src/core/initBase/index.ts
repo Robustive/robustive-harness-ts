@@ -2,6 +2,7 @@ import {
   backendChoreographiesText,
   frontendChoreographiesText,
   requirementsTableText,
+  signInTableText,
   type ChoreographyEntry,
   type RequirementsEntry
 } from "../registry.js"
@@ -63,10 +64,7 @@ function registryFiles(o: InitBaseOptions, example: boolean): InitFile[] {
       : []
   const front = o.paths.frontendChoreographies
   const files: InitFile[] = [
-    {
-      path: usecasesFiles(o.paths).requirements,
-      text: requirementsTableText(requirements, o.language)
-    },
+    ...contractRegistryFiles(o, requirements),
     {
       path: choreographiesTable(front),
       text: frontendChoreographiesText(folderName(front), entry("Frontend"), o.language)
@@ -80,6 +78,23 @@ function registryFiles(o: InitBaseOptions, example: boolean): InitFile[] {
     })
   }
   return files
+}
+
+/**
+ * 設定の usecases のフォルダに置く、生成の表（ユースケースの表と、サインインの対の表。specifications/authorizations.md の 7.3 節）。
+ * プロジェクトを分けた形では、約束の根
+ */
+function contractRegistryFiles(
+  o: InitBaseOptions,
+  requirements: readonly RequirementsEntry[]
+): InitFile[] {
+  return [
+    {
+      path: usecasesFiles(o.paths).requirements,
+      text: requirementsTableText(requirements, o.language)
+    },
+    { path: usecasesFiles(o.paths).signIn, text: signInTableText(o.signIn ?? [], o.language) }
+  ]
 }
 
 /**
@@ -98,13 +113,12 @@ export function initBaseFiles(o: InitBaseOptions, example: boolean): InitFile[] 
 
 /**
  * プロジェクトを分けた形（`init --projects`。projects.md の 13.2 節）の、約束の根の土台: アクター、ユースケースの一覧、指示の型、
- * 空のユースケースの登録の表、入口の表の形を確かめる型（`<usecases>/endpoints.ts`）。o.roots が要る
+ * 空のユースケースの登録の表とサインインの対の表、入口の表の形を確かめる型（`<usecases>/endpoints.ts`）。o.roots が要る
  */
 export function initContractFiles(o: InitBaseOptions): InitFile[] {
-  const [requirements] = registryFiles(o, false)
   return [
     ...domainFiles(o),
-    ...(requirements === undefined ? [] : [requirements]),
+    ...contractRegistryFiles(o, []),
     { path: usecasesFiles(o.paths).endpoints, text: contractEndpointsText(o) }
   ]
 }
@@ -115,5 +129,10 @@ export function initContractFiles(o: InitBaseOptions): InitFile[] {
  * フロントの choreography の支え。o.roots が要る（o.paths.frontendChoreographies は、そのフロントのもの）
  */
 export function initFrontendFiles(o: InitBaseOptions): InitFile[] {
-  return [...registryFiles(o, false).slice(1), ...sharedFiles(o), ...frontendFiles(o)]
+  const contract = new Set(contractRegistryFiles(o, []).map((f) => f.path))
+  return [
+    ...registryFiles(o, false).filter((f) => !contract.has(f.path)),
+    ...sharedFiles(o),
+    ...frontendFiles(o)
+  ]
 }

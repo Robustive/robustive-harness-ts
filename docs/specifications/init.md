@@ -1,6 +1,6 @@
 # `init`（robustive 駆動開発を始める）
 
-最終更新: 2026-12-25（6 節: バックエンドが Java のとき、フロントの届け口 httpBackendPort.ts も置く）
+最終更新: 2026-12-26（置く設定のアクターの行を、signsInAs つきの形に。signIn.generated.ts も置く）
 
 正は [SPEC](../SPEC.md) の 8.10 節。ここは、引数、手順、置くファイルの形、言う文の細かい所（案）。決定と食い違ったら SPEC が正。
 
@@ -82,7 +82,7 @@ export default defineConfig({
   project: "tsconfig.json",
   out: "diagrams",
   architecture: "client-server",
-  subjects: { actors: { nobody: "ゲスト", authenticatedUser: "ユーザ" } },
+  subjects: { actors: { nobody: { name: "ゲスト", signsInAs: "authenticatedUser" }, authenticatedUser: "ユーザ" } },
   rules: {
     paths: {
       typescript: [

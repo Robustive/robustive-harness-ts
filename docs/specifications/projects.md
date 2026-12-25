@@ -25,7 +25,7 @@ export default defineConfig({
     contract: "usecase-contract" // 定義、中立の形、図の根
   },
   architecture: "client-server",
-  subjects: { actors: { nobody: "ゲスト", authenticatedUser: "ユーザ" } },
+  subjects: { actors: { nobody: { name: "ゲスト", signsInAs: "authenticatedUser" }, authenticatedUser: "ユーザ" } },
   code: { backend: "java", java: { basePackage: "app" } }
 })
 ```
@@ -324,7 +324,7 @@ import { defineConfig } from "@robustive/robustive-harness-ts"
 export default defineConfig({
   projects: { frontend: "frontend", backend: "backend", contract: "usecase-contract" },
   architecture: "client-server",
-  subjects: { actors: { nobody: "ゲスト", authenticatedUser: "ユーザ" } },
+  subjects: { actors: { nobody: { name: "ゲスト", signsInAs: "authenticatedUser" }, authenticatedUser: "ユーザ" } },
   code: { backend: "java", java: { basePackage: "app" } },
   rules: {}
 })

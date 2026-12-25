@@ -18,12 +18,27 @@ export interface SubjectList {
    * 書いた順）。名前は、アクターの主語にも足してある。省けば、無い
    */
   readonly actorNames?: readonly (readonly [string, string])[]
+  /**
+   * サインインしていない人の種別 → サインインしたあとの種別（設定の `subjects.actors` の `signsInAs`。書いていなければ、既定の
+   * 対。specifications/authorizations.md の 7 節。表の順）。省けば、サインインしていない人は、いない
+   */
+  readonly signIn?: SignInPairs
 }
+
+/** サインインしていない人の種別 → サインインしたあとの種別の並び（表の順。先は、書いた順） */
+export type SignInPairs = readonly (readonly [string, readonly string[]])[]
+
+/**
+ * 設定の `subjects.actors` の表の値（specifications/authorizations.md の 7 節）。名前（文字）か、物（`name` と、サインインすると
+ * なる種別 `signsInAs`。鍵 1 つか、鍵の並び）
+ */
+export type ActorSetting =
+  string | { readonly name: string; readonly signsInAs?: string | readonly string[] }
 
 /** 設定のファイルの `subjects`（SPEC 8.2 節）。既定の一覧に、足す */
 export interface SubjectsSetting {
-  /** 主語の並びか、鍵 → 名前の表（SPEC 4.12.1 節。名前は、主語の並びに足す） */
-  readonly actors?: readonly string[] | Readonly<Record<string, string>>
+  /** 主語の並びか、鍵 → 名前（か、物）の表（SPEC 4.12.1 節。名前は、主語の並びに足す） */
+  readonly actors?: readonly string[] | Readonly<Record<string, ActorSetting>>
   readonly frontend?: readonly string[]
   readonly backend?: readonly string[]
   /** 動く側を言わない、システム */
@@ -50,12 +65,45 @@ type Kind = (typeof KINDS)[number]
 /** 一覧の中で、同じ主語と見るための形（英語の形の主語は、大文字と小文字を区別しない） */
 const subjectKey = (s: string): string => (isEnglishName(s) ? s.toLowerCase() : s)
 
-/** 設定の `subjects.actors` の、鍵 → 名前の表（SPEC 4.12.1 節。書いた順）。文字の並びで書いたなら、空 */
+/** 表の値の名前（物なら `name`。specifications/authorizations.md の 7.1 節） */
+const tableNameOf = (value: ActorSetting): string =>
+  typeof value === "string" ? value : value.name
+
+/**
+ * 設定の `subjects.actors` の、鍵 → 名前の表（SPEC 4.12.1 節。書いた順。値が物なら `name`）。文字の並びで書いたなら、空
+ */
 export function actorNamesOf(
   actors: SubjectsSetting["actors"] | undefined
 ): (readonly [string, string])[] {
   if (actors === undefined || Array.isArray(actors)) return []
-  return Object.entries(actors as Readonly<Record<string, string>>)
+  return Object.entries(actors as Readonly<Record<string, ActorSetting>>).map(
+    ([kind, value]) => [kind, tableNameOf(value)] as const
+  )
+}
+
+/** 既定の対（どの値にも `signsInAs` が無く、表に両方の鍵があるとき。specifications/authorizations.md の 7.1 節） */
+const DEFAULT_SIGN_IN = { from: "nobody", to: "authenticatedUser" } as const
+
+/**
+ * 設定の `subjects.actors` の、サインインしていない人の種別 → サインインしたあとの種別（specifications/authorizations.md の
+ * 7.1 節）。`signsInAs` を書いた種別を、表の順に（先は、書いた順）。どの値にも書いていなければ、表に `nobody` と
+ * `authenticatedUser` の両方があるときだけ、その対。表でなければ、空。読む所が、誤りを先に止めている前提（先が鍵にあるかは、
+ * 見直さない）
+ */
+export function signInOf(actors: SubjectsSetting["actors"] | undefined): SignInPairs {
+  if (actors === undefined || Array.isArray(actors)) return []
+  const entries = Object.entries(actors as Readonly<Record<string, ActorSetting>>)
+  const pairs: (readonly [string, readonly string[]])[] = []
+  for (const [kind, value] of entries) {
+    if (typeof value === "string" || value.signsInAs === undefined) continue
+    const to = value.signsInAs
+    pairs.push([kind, typeof to === "string" ? [to] : [...to]])
+  }
+  if (pairs.length > 0) return pairs
+  const keys = entries.map(([kind]) => kind)
+  return keys.includes(DEFAULT_SIGN_IN.from) && keys.includes(DEFAULT_SIGN_IN.to)
+    ? [[DEFAULT_SIGN_IN.from, [DEFAULT_SIGN_IN.to]]]
+    : []
 }
 
 /** 設定の `subjects.actors` の、主語の並び（表で書いたなら、名前の並び。書いた順） */
@@ -78,12 +126,14 @@ export function subjectListOf(setting: SubjectsSetting | undefined): SubjectList
     return out
   }
   const actorNames = actorNamesOf(setting?.actors)
+  const signIn = signInOf(setting?.actors)
   return {
     actors: add(DEFAULT_SUBJECTS.actors, actorSubjectsOf(setting?.actors)),
     frontend: add(DEFAULT_SUBJECTS.frontend, setting?.frontend),
     backend: add(DEFAULT_SUBJECTS.backend, setting?.backend),
     system: add(DEFAULT_SUBJECTS.system, setting?.system),
-    ...(actorNames.length > 0 ? { actorNames } : {})
+    ...(actorNames.length > 0 ? { actorNames } : {}),
+    ...(signIn.length > 0 ? { signIn } : {})
   }
 }
 

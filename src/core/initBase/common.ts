@@ -1,5 +1,6 @@
 import { ALIAS_ROOTS, relativeImport } from "../importPath.js"
 import type { InitBackend, InitLanguage } from "../init.js"
+import type { SignInPairs } from "../sceneName.js"
 
 /**
  * `init` が置く土台のファイル（SPEC 8.10 節、specifications/init.md の 6 節、7 節）の文を作る所の、共通の部品。
@@ -42,6 +43,11 @@ export interface InitBaseOptions {
   readonly paths: InitBasePaths
   /** プロジェクトを分けた形の根。省けば、1 つのフォルダの形（今までどおり） */
   readonly roots?: InitBaseRoots
+  /**
+   * サインインしていない人の種別 → サインインしたあとの種別（設定の `subjects.actors` の `signsInAs`。既定の対を含む。
+   * specifications/authorizations.md の 7 節）。`signIn.generated.ts` の中身。省けば、空（サインインしていない人は、いない）
+   */
+  readonly signIn?: SignInPairs
 }
 
 /** 言語で、文を選ぶ */
@@ -87,6 +93,8 @@ export const usecasesFiles = (paths: InitBasePaths) => ({
   index: `${paths.usecases}/index.ts`,
   directive: `${paths.usecases}/directive.ts`,
   requirements: `${paths.usecases}/requirements.generated.ts`,
+  /** サインインの対の表（specifications/authorizations.md の 7.3 節） */
+  signIn: `${paths.usecases}/signIn.generated.ts`,
   /** 約束の根の、入口の表の形を確かめる型（projects.md の 7 節。プロジェクトを分けた形だけ） */
   endpoints: `${paths.usecases}/endpoints.ts`
 })

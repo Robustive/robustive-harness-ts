@@ -1,6 +1,6 @@
 # Java の Usecase API（`init` が置く、バックエンドの口）
 
-最終更新: 2026-12-26（10 節: Gradle の案内の文に、wrapper を作ったあとの ./gradlew を足した）
+最終更新: 2026-12-26（4 節: 401 にする種別は、ActorKind の unauthenticated()。10 節: Gradle の案内の文）
 
 決定と理由は [`docs/SPEC.md`](../SPEC.md) の 8.10 節。ここは、細かい所。
 
@@ -67,7 +67,7 @@ public final class UsecaseApi {
 | 3 | 流す（`R.FACTORIES.usecaseFrom` → id があれば `withId` → 記録の包み（`ScenarioDelegateWrapper`）を付けた委譲を `set` → `interactedBy(actor)`） | 下 |
 | 3a | 失敗が `NoSuchScene`（入口に無いシーン。生成の `validateEntry` が断る） | 404 |
 | 3b | 失敗が `BehaviorThrew` で、中身が `InvalidEntryValues` | 400 |
-| 3c | 失敗が `NotAuthorized`（行き先の無い断り）: `ActorRefusal.of(actor)`。失敗が `BehaviorThrew` で、中身が `EntryRefused`: その `refusal()` | だれでもない人は 401 `{error:"unauthorized"}`、ほかの種別は 403 `{error:"forbidden"}` |
+| 3c | 失敗が `NotAuthorized`（行き先の無い断り）: `ActorRefusal.of(actor)`。失敗が `BehaviorThrew` で、中身が `EntryRefused`: その `refusal()` | サインインしていない人（設定の `signsInAs` を持つ種別。[authorizations.md](authorizations.md) の 7 節）は 401 `{error:"unauthorized"}`、ほかの種別は 403 `{error:"forbidden"}` |
 | 3d | ほかの失敗（`BehaviorThrew`、`NotRunHere`、`NotImplementedYet`、`StepLimitExceeded`）と、流す所が投げた `RuntimeException` | 500 `{error:"internal"}` |
 | 4 | 成功で、権限の行き先のゴールで終えた（`unauthorized()`） | 401。本文は、ゴール |
 | 5 | 成功で、指示が `responseWith` | その番号。200〜599 の外は 500 |
@@ -76,7 +76,7 @@ public final class UsecaseApi {
 - 捨てる鍵は、TypeScript と同じ 7 つ（`meta`、`scene`、`course`、`directive`、`__proto__`、`constructor`、`prototype`）。
 - 記録（`CompletionRecord`）: `usecase` は `<ドメイン>.<ユースケース>`、`result` は `success`／`failure`、`scenes` は通ったシーンの名前、`error` は失敗の誤りのクラスの単純名（`NotAuthorized`、`StepLimitExceeded` は、その名前）。値は入れない。
 - 500 のとき、`System.Logger` に WARNING で 1 行（`[USECASE] <ドメイン>.<ユースケース> internal error=<誤りのクラスの単純名>`）。誤りの文とスタックは、出さない（値が入りうる）。
-- `ActorRefusal`: `unauthorized`（401）と `forbidden`（403）。`ActorRefusal.of(actor)` は、種別の名前が `nobody` なら `unauthorized`、ほかは `forbidden`。
+- `ActorRefusal`: `unauthorized`（401）と `forbidden`（403）。`ActorRefusal.of(actor)` は、種別が、生成の `ActorKind` の `unauthenticated()`（設定の `signsInAs` を持つ種別。2026-12-26。前は、種別の名前が `nobody`）なら `unauthorized`、ほかは `forbidden`。
 - `InvalidEntryValues`、`EntryRefused` は `RuntimeException`（入口で `raw.bookId().orElseThrow(() -> new InvalidEntryValues("bookId"))` と書ける）。
 
 **TypeScript と違う所**（道具では、そろえられない）:

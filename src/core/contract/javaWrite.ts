@@ -1254,12 +1254,34 @@ function writeEvidences(
   return { interfaces, holders }
 }
 
-/** アクターの種別（`ActorKind`。scaffold-java.md の 6.2）。定数は、中立の形の `actors.kinds`（定義の鍵のまま） */
+/**
+ * アクターの種別（`ActorKind`。scaffold-java.md の 6.2）。定数は、中立の形の `actors.kinds`（定義の鍵のまま）。
+ * `unauthenticated()` は、`signsInAs` を持つ種別なら true（specifications/authorizations.md の 7.3 節）
+ */
 function writeActors(contract: SceneContract, pkgs: Packages, contractFile: string): FileBody {
   const kinds = contract.actors.kinds
   const body = [...javadoc("", pkgs.w.actorKindDoc), "public enum ActorKind {"]
-  kinds.forEach((kind, i) => body.push(`  ${kind.name}${i === kinds.length - 1 ? "" : ","}`))
-  body.push("}")
+  if (kinds.length === 0) body.push("  ;")
+  kinds.forEach((kind, i) => body.push(`  ${kind.name}${i === kinds.length - 1 ? ";" : ","}`))
+  const unauthenticated = kinds
+    .filter((k) => k.signsInAs !== undefined)
+    .map((k) => `this == ${k.name}`)
+  const one = `    return ${unauthenticated.length === 0 ? "false" : unauthenticated.join(" || ")};`
+  body.push(
+    "",
+    ...javadoc("  ", pkgs.w.unauthenticatedDoc),
+    "  public boolean unauthenticated() {",
+    ...(one.length <= MAX_WIDTH
+      ? [one]
+      : [
+          `    return ${unauthenticated[0] ?? "false"}`,
+          ...unauthenticated
+            .slice(1)
+            .map((c, i) => `        || ${c}${i === unauthenticated.length - 2 ? ";" : ""}`)
+        ]),
+    "  }",
+    "}"
+  )
   return {
     path: `${asPath(pkgs.actors)}/ActorKind.java`,
     content: javaFile(generatedHead(pkgs.w, contractFile), pkgs.actors, [], body),

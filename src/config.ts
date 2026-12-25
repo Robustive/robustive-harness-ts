@@ -31,6 +31,18 @@ export interface RobustiveRules {
 }
 
 /**
+ * 設定の `subjects.actors` の表の、物で書いた値（SPEC 4.12 節。specifications/authorizations.md の 7 節）。
+ * `signsInAs` を書いた種別が、サインインしていない人（断られたら 401 で、行き先のゴールへ）。値は、サインインすると、なる種別
+ * （表の鍵 1 つか、鍵の並び）。どの値にも書かなければ、表に `nobody` と `authenticatedUser` があるとき、その対と読む
+ */
+export interface RobustiveActor {
+  /** 図の名前（文字で書いたときの値と同じ意味） */
+  readonly name: string
+  /** サインインすると、なる種別（表の鍵 1 つか、鍵の並び） */
+  readonly signsInAs?: string | readonly string[]
+}
+
+/**
  * 主語の一覧に足すもの（SPEC 4.10 節）。既定の一覧（アクター: `ユーザ`、`user`。フロントエンド: `フロントエンド`、
  * `frontend`。バックエンド: `バックエンド`、`backend`。システム: `システム`、`system`）に、足される
  */
@@ -38,9 +50,9 @@ export interface RobustiveSubjects {
   /**
    * アクター。主語の並び（`["エージェント", "PMO"]`）か、`static authorizations` の鍵 → 名前の表
    * （`{ member: "会員", librarian: "司書" }`。SPEC 4.12.1 節）。表の名前は、図のアクターの名前になり（表に無い鍵は、
-   * 鍵のまま）、アクターの主語にも足される
+   * 鍵のまま）、アクターの主語にも足される。表の値は、物（`{ name, signsInAs }`。RobustiveActor）でも書ける
    */
-  readonly actors?: readonly string[] | Readonly<Record<string, string>>
+  readonly actors?: readonly string[] | Readonly<Record<string, string | RobustiveActor>>
   /** フロントエンド */
   readonly frontend?: readonly string[]
   /** バックエンド */

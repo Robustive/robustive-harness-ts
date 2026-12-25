@@ -116,9 +116,9 @@ robustive init [--lang ja|en] [--backend typescript|java] [--base-package <Java 
 | `package.json` | 依存（`dependencies` に `@robustive/robustive-ts`、`devDependencies` に、無ければ `typescript` と `vitest`）。`scripts.test` が無いか、`npm init` の置き物なら `vitest run --passWithNoTests` |
 | `tsconfig.json` | 無いときだけ、小さいもの（`strict`、`moduleResolution: "Bundler"`。別名は書かない） |
 | `robustive.config.ts` | 設定（`usecases`、`source: ["src"]`、`out: "diagrams"`、`architecture: "client-server"`、アクターの名前、`rules.paths`） |
-| `src/domain/actors/index.ts` | アクターの種別（`nobody`、`authenticatedUser`）とクラス |
+| `src/domain/actors/index.ts` | アクターの種別（`nobody`、`authenticatedUser`）とクラス。サインインしていない人かを見る `isUnauthenticated`（[サインインする前とあと](#サインインする前とあとsignsinas)） |
 | `src/domain/usecases/index.ts`、`directive.ts` | ユースケースの一覧 `R` と型、指示の型（`responseWith`） |
-| `*.generated.ts`（3 つ） | 空の登録の表（あとは `scaffold` が作り直す） |
+| `*.generated.ts`（4 つ。バックエンドが Java なら 3 つ） | 空の登録の表と、サインインの対の表 `signIn.generated.ts`（あとは `scaffold` が作り直す） |
 | `src/implementation/shared/` | behavior を Robustive-ts につなぐ橋、バックエンドへの口の型（`BackendPort`）、入口の型（`endpoints`） |
 | `src/implementation/frontend-shared/` | フロントの choreography が受けるもの、口の実装、フロントのサービス（`trigger`）。バックエンドが Java なら、HTTP の届け口（`httpBackendPort.ts`）も |
 | `src/implementation/backend/` | 要求を流す口（`usecaseApi.ts`）と、依存の組み立て（`dependencies.ts`）。バックエンドが TypeScript のときだけ |
@@ -191,13 +191,13 @@ robustive init [--lang ja|en] [--backend typescript|java] [--base-package <Java 
 | 2 | 値が物でない。`meta`、`scene`、`course`、`directive`、`__proto__`、`constructor`、`prototype` を捨てたあと、JSON の値でないものがある | 400 `{"error":"invalid"}` |
 | 3 | 入口でないシーン（`NoSuchScene`） | 404 |
 | 4 | 入口が `InvalidEntryValues` を投げた | 400 |
-| 5 | 種別の断り: 宣言で断られた（`NotAuthorized`）か、シーンの本体が `EntryRefused` を投げた | だれでもない人は 401 `{"error":"unauthorized"}`、ほかの種別は 403 `{"error":"forbidden"}` |
+| 5 | 種別の断り: 宣言で断られた（`NotAuthorized`）か、シーンの本体が `EntryRefused` を投げた | サインインしていない人（設定の `signsInAs` を持つ種別。`ActorKind` の `unauthenticated()`）は 401 `{"error":"unauthorized"}`、ほかの種別は 403 `{"error":"forbidden"}` |
 | 6 | ほかの失敗と、流す所が投げた `RuntimeException` | 500 `{"error":"internal"}`（ログは WARNING で 1 行。誤りのクラスの名前だけ） |
 | 7 | 成功で、権限の行き先のゴールで終えた | 401。本文は、ゴール |
 | 8 | 成功で、指示が `responseWith` | その番号（200〜599 の外は 500） |
 | 9 | ほかの成功 | 200。本文は、ゴール（シーンの値のあとに `scene` と `course`） |
 
-TypeScript と違う所（道具では、そろえられません）: だれでもない人が、形の悪い値を送ると、TypeScript は 401、Java は 400（robustive-java は、入口の確かめを、権限より先に、だれに対しても呼びます）。記録の誤りの名前（TypeScript の `EndpointNotFound` は、Java では `SceneNotFound`。Java は、権限の断りでも記録を渡します）。本文の鍵の順（Java は、値、`scene`、`course`。JSON としては同じ）。`responseWith` の番号の範囲（TypeScript は、確かめません）。
+TypeScript と違う所（道具では、そろえられません）: サインインしていない人が、形の悪い値を送ると、TypeScript は 401、Java は 400（robustive-java は、入口の確かめを、権限より先に、だれに対しても呼びます）。記録の誤りの名前（TypeScript の `EndpointNotFound` は、Java では `SceneNotFound`。Java は、権限の断りでも記録を渡します）。本文の鍵の順（Java は、値、`scene`、`course`。JSON としては同じ）。`responseWith` の番号の範囲（TypeScript は、確かめません）。
 
 **アクターを決める口の置き換え方**: `Application` は、いつも `new AppActor.Nobody()` を返す、仮の `ActorResolver` を持ちます。ほかに `ActorResolver` の部品が無いときだけ使います（`@ConditionalOnMissingBean`）。自分の `ActorResolver` を部品として足せば、置き換わります:
 
@@ -427,7 +427,7 @@ export default defineConfig({
 | `maxWidth`、`trigger`、`navigate`、`views` | 同じ名前の引数と同じ | `--max-width` など |
 | `rules` | 規約の写し先と、`paths:` の指定（`paths` の鍵は `typescript`、`java`、`definitions`。[rules sync、rules check](#rules-syncrules-check-規約の文をプロダクトに写す)） | （引数は無い） |
 | `architecture` | プロダクトの作り（[シーンの名前の書き方](#シーンの名前の書き方)）。`"client-server"` か `"standalone"`。省ける（`"standalone"`）。システムのシーンの主語の書き方を決める。`code.backend` が `"java"` なら、`"client-server"` と書く | （引数は無い） |
-| `subjects` | 主語の一覧に足すもの（[シーンの名前の書き方](#シーンの名前の書き方)）。`{ actors, frontend, backend, system }`（どれも、文字の並び。省ける）。`actors` は、`static authorizations` の鍵 → 名前の表（`{ member: "会員" }`。[だれが始められるか](#だれが始められるかstatic-authorizations)）でも書ける | （引数は無い） |
+| `subjects` | 主語の一覧に足すもの（[シーンの名前の書き方](#シーンの名前の書き方)）。`{ actors, frontend, backend, system }`（どれも、文字の並び。省ける）。`actors` は、`static authorizations` の鍵 → 名前の表（`{ member: "会員" }`。[だれが始められるか](#だれが始められるかstatic-authorizations)）でも書ける。表の値は、物（`{ name, signsInAs }`。[サインインする前とあと](#サインインする前とあとsignsinas)）でも書ける | （引数は無い） |
 | `code` | 雛形の置き場と、バックエンドの言語（[scaffold](#scaffold-コードの雛形を作る)、[バックエンドが Java](#scaffoldバックエンドが-java)）。`{ backend, behaviors, backendChoreographies, frontendChoreographies, tests, definitions, java, imports, backendApi, actorResolver }`（どれも省ける。省けば既定の道。バックエンドは TypeScript）。`imports` は、雛形がほかのファイルを読み込む書き方: `"relative"`（既定）か `"alias"`（下）。`backendApi` と `actorResolver` は、`CLAUDE.md` の節の、フォルダの形の表のためだけ（下） | （引数は無い） |
 | `environments` | 画面のまとまり（Web、スマホなど）ごとの、図の読み方。省ける（[下](#environment-画面のまとまりごとに図を作る)） | `--env`（1 つだけを流す） |
 | `projects` | フロント、バックエンド、約束（contract）を、別々のプロジェクトとして並べるときの、3 つの根: `{ frontend, backend, contract }`（フロントが 2 つ以上なら、`frontend` は、根 → アクターの種別の並びの物）。省ける。`code.backend` が `"java"` のときだけ（[下](#プロジェクトを分けた形-フロントバックエンドcontract-を並べる)） | （引数は無い） |
@@ -436,7 +436,7 @@ export default defineConfig({
 - `usecases` がフォルダのときは、直下の `.ts` のうち、定義（`<名前>Scenes` の型）のあるものを `out` に出します。直下のフォルダ（1 段だけ）はドメインとして、`out/<ドメイン>` に出し、`out` に全体の目次を書きます。
 - 入口の例外: `entries` に渡したファイルの中では、処理の外でシーンを作ってよい（`R.<domain>.<usecase>.<コース>.<シーン>(…)` を、その入口から入るシーンとして読みます）。理由を、コメントで書いておけます。
 - 設定のファイルがあるとき、Scenes のファイルを渡すと、そのユースケースだけを流します。一緒に渡せる引数は、`visualize` が Scenes のファイルと `--config`、`update` がそれに `--relayout` と `--accept-regressed`、`check` が Scenes のファイル、`--config`、`--strict` です。`environments` があれば、`--env <名前>` も渡せます。ほかの引数を渡すと、引数の誤り（2）です。
-- 知らない欄、型の違う値、必須の欄の不足、読めない設定のファイルも、引数の誤り（2）です。どの欄かを言います。`subjects` で、同じ主語を 2 つの種類に書いたとき（既定の一覧を含めて）と、`subjects.actors` の表の、識別子の形でない鍵、空の名前、2 つの鍵に書いた同じ名前も、同じです。`architecture` に、ほかの値を書いたときと、`code.backend` が `"java"` なのに `architecture: "client-server"` が無いときも、同じです。
+- 知らない欄、型の違う値、必須の欄の不足、読めない設定のファイルも、引数の誤り（2）です。どの欄かを言います。`subjects` で、同じ主語を 2 つの種類に書いたとき（既定の一覧を含めて）と、`subjects.actors` の表の、識別子の形でない鍵、空の名前、2 つの鍵に書いた同じ名前、`signsInAs` の誤り（先が表の鍵でない、自分を指す、先も `signsInAs` を持つ、空の並び）も、同じです。`architecture` に、ほかの値を書いたときと、`code.backend` が `"java"` なのに `architecture: "client-server"` が無いときも、同じです。
 - `code.imports`: `"relative"`（既定）なら、雛形は、ほかのファイルを、置いた場所からの相対の道（`../../../../domain/usecases`）で読み込みます。別名が要らないので、`tsconfig.json`、vitest、Vite の設定に、何も足さなくてよい。定義のファイルは `usecases` から、behavior は `code.behaviors` から道を数えます。ほかの読み込む先は、決まった既定の置き場です（`@domain/*` → `src/domain/*`、`@shared/*` → `src/implementation/shared/*`、`@frontend-shared/*` → `src/implementation/frontend-shared/*`）。`"alias"` なら、前と同じに、prototype-boilerplate の作りの別名（`@domain/usecases`、`@shared/scenarioDelegate` など）で書きます。ほかの値は、引数の誤り（2）です。`language` の、`"ja"` と `"en"` のほかの値も、同じです。
 - `code.backendApi`（バックエンドの口。ファイルかフォルダ）と `code.actorResolver`（要求から、アクターを決める所のファイル）は、`CLAUDE.md` の節の、フォルダの形の表に出します（[init](#init-robustive-駆動開発を始める)）。雛形は、使いません。`code.backendApi` が無ければ、表は、既定の口のファイルを、あるときだけ出します（アクター、入口の型、フロントの届け口、振る舞いの試験の支えの行も、同じ）。`code.actorResolver` が無ければ、その行はありません。どちらも、バックエンドが TypeScript のときだけです。空の文字や、文字でない値は、引数の誤り（2）です。道があるかは、確かめません。
 - 設定のファイルからの import は、`@robustive/robustive-harness-ts` からのものだけにしてください。
@@ -489,7 +489,7 @@ parent/                 # git。robustive.config.ts、package.json と、その�
 export default defineConfig({
   projects: { frontend: "frontend", backend: "backend", contract: "usecase-contract" },
   architecture: "client-server",
-  subjects: { actors: { nobody: "ゲスト", authenticatedUser: "ユーザ" } },
+  subjects: { actors: { nobody: { name: "ゲスト", signsInAs: "authenticatedUser" }, authenticatedUser: "ユーザ" } },
   code: { backend: "java", java: { basePackage: "app" } }
 })
 ```
@@ -1094,6 +1094,7 @@ export function todo(what: string): never {
 | 表 | ファイル | 扱い |
 | --- | --- | --- |
 | ユースケースの表（`requirements`） | 設定の `usecases` のフォルダの直下の `requirements.generated.ts` | 毎回、作り直す |
+| サインインの対の表（`signIn`。[サインインする前とあと](#サインインする前とあとsignsinas)） | 設定の `usecases` のフォルダの直下の `signIn.generated.ts` | 毎回、作り直す（中身は、設定の `subjects.actors` から） |
 | フロントの choreography の表（`createFrontendChoreographies`） | `code.frontendChoreographies` の親のフォルダの `choreographies.generated.ts` | 毎回、作り直す |
 | バックエンドの choreography の表（`createBackendChoreographies`。バックエンドが TypeScript のときだけ） | `code.backendChoreographies` の親のフォルダの `choreographies.generated.ts` | 毎回、作り直す |
 | 振る舞いの表（`BehaviorDelegates`。バックエンドが Java のときだけ） | 生成のフォルダ（[バックエンドが Java](#scaffoldバックエンドが-java)） | 毎回、作り直す |
@@ -1568,6 +1569,115 @@ export class BorrowBookScenario extends Scenario<BorrowBookScenes, ResponseDirec
 - 今ある図を作り直すとき、新しいアクターは、前の決め方（主語、`@actor`、入口の名前。分けた形の `#<n>` も）で付くはずだった記号の位置と、その線の文字の位置を、引き継ぎます。同じ前の記号を 2 つ以上の新しい記号が指すなら、初めの 1 つだけです。`check` は、アクターの記号と線の違いとして言います（1 度 `update` を流してください）。
 - 扱いは、`@next` の誤りと同じです。`visualize`、`update`、`check`、`scaffold` のどれも、定義を読んだら、標準エラーに、無いクラスを 1 つずつ言います（同じ警告は 1 度だけ）: `[WARN]: <定義のファイル>: <クラスの名前>: no static authorizations (write who can start it on the Scenario class; Robustive-ts 1.5.0)`。`check` は、1 つでもあれば、`--strict` でなくても、1 で終わり、`@next` の誤りとは別の行で、`[ERROR]: some Scenario classes have no static authorizations (<数>; see the warnings above)` と言います。ほかの命令（`scaffold` を含む）の終わりの符号は、変えません。
 - 道具は、定義を書き換えて、足すことはしません。
+
+#### サインインする前とあと（`signsInAs`）
+
+だれが「サインインしていない人」で、サインインすると、どの種別になるかは、設定の `subjects.actors` の表に書きます。表の値は、名前（文字）のほかに、物（`{ name, signsInAs }`）でも書けます。
+
+```ts
+subjects: {
+  actors: {
+    nobody: { name: "ゲスト", signsInAs: "authenticatedUser" },
+    authenticatedUser: "ユーザ",
+    signedOutUser: { name: "B のゲスト", signsInAs: ["signedInUser"] },
+    signedInUser: "B のユーザ"
+  }
+}
+```
+
+- `name` は、文字で書いたときの値と同じ（図の名前、主語）。`signsInAs` は、表の鍵 1 つか、鍵の並び（任意）。ほかの欄は、誤りです。
+- **`signsInAs` を書いた種別が、サインインしていない人**です。値は、その人がサインインすると、なる種別です。
+- **表のどの値にも `signsInAs` が無ければ**、表に `nobody` と `authenticatedUser` の両方があるとき、`nobody` が `authenticatedUser` になる、と読みます（今までと同じ動き。今ある設定は、直さなくてかまいません）。どちらかが無いか、`subjects.actors` が表でなければ、サインインしていない人は、いません。
+- 誤り（設定の誤り。2）: `signsInAs` の先が、表の鍵でない。自分を指す。先の種別も `signsInAs` を持つ。空の並び。
+- `init` が置く設定は、`nobody: { name: "ゲスト", signsInAs: "authenticatedUser" }` の形です。
+
+**401 と 403**: サインインしていない人が、種別で断られたら 401 です。断られたシーンに、行き先のゴール（behavior の `unauthorized`）があれば、そのゴールで終えます（Java の Usecase API は、401 で、本文がゴール）。ほかの種別が断られたら 403 です。行き先の表（`unauthorized`）の鍵は、サインインしたあとの種別（`signsInAs` の先の全部）のどれかが始められるシーンの、ちょうど全部です。
+
+**道具が配るもの**:
+
+- TypeScript: 生成のファイル `signIn.generated.ts`（ユースケースの表 `requirements.generated.ts` と同じフォルダ。分けた形では contract）。`scaffold` が毎回作り直し、`init` も置き、`check` は、ファイルがあるときだけ古さを見ます（[登録の表](#登録の表)と同じ）。
+
+  ```ts
+  /** サインインしていない人の種別 → サインインしたあとの種別（設定の subjects.actors の signsInAs） */
+  export const signIn = {
+    nobody: ["authenticatedUser"],
+    signedOutUser: ["signedInUser"]
+  } as const
+  ```
+
+  サインインしていない人がいなければ、`export const signIn = {} as const` です。
+- Java: 生成の `ActorKind` に `public boolean unauthenticated()`（`signsInAs` を持つ種別なら `true`）。
+
+`init` が新しく置く土台（アクターのファイルの `isUnauthenticated`、`scenarioDelegate.ts` の `unauthorized`、`endpoints.ts` の `actorRefusalOf`、型 `UnauthorizedGoals`、Java の `ActorRefusal`）は、これを読みます。
+
+**もう置かれた土台を、新しい形にする**: 土台はプロダクトのファイルなので、道具は書き換えません。前の土台は、`nobody` と `authenticatedUser` の決め打ちのまま、今までどおり動きます（`scaffold` を流すと、`signIn.generated.ts` ができ、`ActorKind` に `unauthenticated()` が足されますが、だれも読まなければ、動きは変わりません）。サインインしていない人の種別を `nobody` のほかにも持つなら、次の 4 か所（Java なら 5 か所）を、手で直します。
+
+1. アクターのファイル（`src/domain/actors/index.ts`）に、`isUnauthenticated` を足す（`isNobody` は、残してかまいません）。
+
+   ```ts
+   // 後（足す）
+   import { signIn } from "../usecases/signIn.generated"
+
+   export const isUnauthenticated = (actor: Actor): boolean =>
+     Object.prototype.hasOwnProperty.call(signIn, actor.kind)
+   ```
+
+2. `src/implementation/shared/scenarioDelegate.ts` の `unauthorized`:
+
+   ```ts
+   // 前
+   if (!isNobody(actor as unknown as Actor)) return undefined
+   // 後（読み込みも isNobody → isUnauthenticated）
+   if (!isUnauthenticated(actor as unknown as Actor)) return undefined
+   ```
+
+3. `src/implementation/shared/endpoints.ts` の `actorRefusalOf`:
+
+   ```ts
+   // 前
+   return isNobody(actor)
+   // 後
+   return isUnauthenticated(actor)
+   ```
+
+4. 型 `UnauthorizedGoals`（`scenarioDelegate.ts`）の鍵を、`signIn` の先の種別が始められるシーンにする:
+
+   ```ts
+   // 前
+   type AuthenticatedEntries<T, C extends "basics" | "alternatives"> = T extends {
+     readonly authenticatedUser: { readonly [P in C]: readonly (infer N)[] }
+   }
+     ? N
+     : never
+   // 後
+   import type { signIn } from "../../domain/usecases/signIn.generated"
+
+   type SignedInKind = (typeof signIn)[keyof typeof signIn][number]
+
+   type AuthenticatedEntries<T, C extends "basics" | "alternatives"> = {
+     [K in keyof T]: K extends SignedInKind
+       ? T[K] extends { readonly [P in C]: readonly (infer N)[] }
+         ? N
+         : never
+       : never
+   }[keyof T]
+   ```
+
+5. Java（バックエンドが Java のとき）: `implementation/src/main/java/<base>/implementation/shared/ActorRefusal.java` の `of`:
+
+   ```java
+   // 前
+   return actor.kind().name().equals("nobody") ? unauthorized : forbidden;
+   // 後（import <base>.domain.actors.ActorKind; を足す）
+   return actor.kind() instanceof ActorKind kind && kind.unauthenticated()
+       ? unauthorized
+       : forbidden;
+   ```
+
+   手で書く振る舞いの `unauthorized` の欄が `actor.kind() == ActorKind.nobody` で分けていれば、`actor.kind().unauthenticated()` に直します（`ActorKind` は、`scaffold` を流すと `unauthenticated()` を持ちます）。
+
+細かい所は [docs/specifications/authorizations.md](docs/specifications/authorizations.md) の 7 節にあります。
+
 ## 位置を手で直す
 
 図のファイルの頭の `<metadata id="robustive-d">` に、データが 1 要素 1 行、id の順で並んでいます。

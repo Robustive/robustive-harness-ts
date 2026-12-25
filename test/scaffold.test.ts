@@ -858,6 +858,7 @@ describe("robustive scaffold（SPEC 8.6 節）", () => {
         "# Registry",
         "",
         `[gen]: ${shown(d, "uc/requirements.generated.ts")}`,
+        `[gen]: ${shown(d, "uc/signIn.generated.ts")}`,
         `[gen]: ${shown(d, "src/implementation/frontend-shared/choreographies.generated.ts")}`,
         `[gen]: ${shown(d, "src/implementation/backend/choreographies.generated.ts")}`,
         // 雛形を作ったら、出力の終わりに、空行を 1 つ置いて、整形の案内（バックエンドが TypeScript なら 1 行）
@@ -1158,6 +1159,7 @@ export function createOrderBehavior() {
         `# Registry`,
         ``,
         `[exists]: ${shown(d, "uc/requirements.generated.ts")}`,
+        `[exists]: ${shown(d, "uc/signIn.generated.ts")}`,
         `[exists]: ${shown(d, "src/implementation/frontend-shared/choreographies.generated.ts")}`,
         `[exists]: ${shown(d, "src/implementation/backend/choreographies.generated.ts")}`,
         ``,
@@ -1247,6 +1249,7 @@ export function createFrontendRemindChoreography(
         "# Registry",
         "",
         `[exists]: ${shown(d, "uc/requirements.generated.ts")}`,
+        `[exists]: ${shown(d, "uc/signIn.generated.ts")}`,
         `[rewrite]: ${shown(d, "src/implementation/frontend-shared/choreographies.generated.ts")}`,
         `[exists]: ${shown(d, "src/implementation/backend/choreographies.generated.ts")}`,
         // 作ったファイルが無ければ、整形の案内は出さない
@@ -1410,6 +1413,7 @@ export class CountScenario extends Scenario<CountScenes, ResponseDirective> {}
     const files = filesOf(join(d, "src"))
     rmSync(join(d, "src"), { recursive: true })
     rmSync(join(d, "uc/requirements.generated.ts"))
+    rmSync(join(d, "uc/signIn.generated.ts"))
     const second = ioOf(d)
     expect(run(["scaffold"], second.io)).toBe(0)
     expect(filesOf(join(d, "src"))).toEqual(files)

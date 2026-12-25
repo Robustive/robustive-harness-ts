@@ -3,7 +3,8 @@ import type { InitLanguage } from "../init.js"
 
 /**
  * 土台: behavior を Robustive-ts の delegate につなぐ所（`shared/scenarioDelegate.ts`。init.md の 6 節）。
- * `unauthorized` の表の型（`UnauthorizedGoals`）は、prototype-boilerplate の形（鍵は、サインインした人が始められるシーン）
+ * `unauthorized` の表の型（`UnauthorizedGoals`）は、prototype-boilerplate の形（鍵は、サインインしたあとの種別（サインインの
+ * 対の表 `signIn` の先）のどれかが始められるシーン。specifications/authorizations.md の 7.3 節）
  */
 export function scenarioDelegateText(o: InitBaseOptions): string {
   const { language: l, paths } = o
@@ -11,7 +12,7 @@ export function scenarioDelegateText(o: InitBaseOptions): string {
   const self = B.scenarioDelegate
   const u = usecasesFiles(paths)
   return text([
-    `import { type Actor, isNobody } from ${from(self, B.actors)}`,
+    `import { type Actor, isUnauthenticated } from ${from(self, B.actors)}`,
     `import type {`,
     `  Directive as DirectiveOf,`,
     `  DomainKeys,`,
@@ -19,6 +20,7 @@ export function scenarioDelegateText(o: InitBaseOptions): string {
     `  UsecaseKeys`,
     `} from ${from(self, u.index)}`,
     `import type { ResponseDirective } from ${from(self, u.directive)}`,
+    `import type { signIn } from ${from(self, u.signIn)}`,
     `import {`,
     `  type Context as ContextOrg,`,
     `  type Courses,`,
@@ -70,20 +72,29 @@ export function scenarioDelegateText(o: InitBaseOptions): string {
     ``,
     pick(
       l,
-      `/** \`static authorizations\` の型 T で、サインインした人（\`authenticatedUser\`）が、コース C で始められるシーンの名前 */`,
-      `/** In the \`static authorizations\` type T, the scenes a signed-in user (\`authenticatedUser\`) may start in course C */`
+      `/** サインインしたあとの種別（サインインの対の表 \`signIn\` の先の全部。表が空なら never） */`,
+      `/** The kinds after signing in (every target in the sign-in table \`signIn\`; never if the table is empty) */`
     ),
-    `type AuthenticatedEntries<T, C extends "basics" | "alternatives"> = T extends {`,
-    `  readonly authenticatedUser: { readonly [P in C]: readonly (infer N)[] }`,
-    `}`,
-    `  ? N`,
-    `  : never`,
+    `type SignedInKind = (typeof signIn)[keyof typeof signIn][number]`,
+    ``,
+    pick(
+      l,
+      `/** \`static authorizations\` の型 T で、サインインしたあとの種別のどれかが、コース C で始められるシーンの名前 */`,
+      `/** In the \`static authorizations\` type T, the scenes some kind after signing in may start in course C */`
+    ),
+    `type AuthenticatedEntries<T, C extends "basics" | "alternatives"> = {`,
+    `  [K in keyof T]: K extends SignedInKind`,
+    `    ? T[K] extends { readonly [P in C]: readonly (infer N)[] }`,
+    `      ? N`,
+    `      : never`,
+    `    : never`,
+    `}[keyof T]`,
     ``,
     `/**`,
     pick(
       l,
-      ` * behavior が書く、行き先の表の形。鍵は、サインインした人が始められるシーンの、ちょうど全部（多くても、少なくても、型の`,
-      ` * The form of the table a behavior writes. The keys are exactly the scenes a signed-in user may start (more or fewer is a`
+      ` * behavior が書く、行き先の表の形。鍵は、サインインしたあとの種別が始められるシーンの、ちょうど全部（多くても、少なくても、型の`,
+      ` * The form of the table a behavior writes. The keys are exactly the scenes a kind after signing in may start (more or fewer is a`
     ),
     pick(
       l,
@@ -92,7 +103,7 @@ export function scenarioDelegateText(o: InitBaseOptions): string {
     ),
     pick(
       l,
-      ` * 値は、ゴールを返すだけの関数（\`() => scenario.goals.<ゴール>()\`）。使うのは、だれでもない人が断られたときだけ。応答の`,
+      ` * 値は、ゴールを返すだけの関数（\`() => scenario.goals.<ゴール>()\`）。使うのは、サインインしていない人が断られたときだけ。応答の`,
       ` * Each value just returns a goal (\`() => scenario.goals.<goal>()\`). It is used only when someone not signed in is refused.`
     ),
     pick(
@@ -110,8 +121,8 @@ export function scenarioDelegateText(o: InitBaseOptions): string {
     `} & {`,
     pick(
       l,
-      `  // サインインした人が始めるシーンの無いコースは、書けない（鍵の無い物には、余る項目の誤りが出ないので、never で塞ぐ）`,
-      `  // A course with no scene a signed-in user starts can't be written (an object with no keys reports no excess property)`
+      `  // サインインしたあとの種別が始めるシーンの無いコースは、書けない（鍵の無い物には、余る項目の誤りが出ないので、never で塞ぐ）`,
+      `  // A course with no scene a kind after signing in starts can't be written (an object with no keys reports no excess property)`
     ),
     `  readonly [C in "basics" | "alternatives" as [AuthenticatedEntries<T, C>] extends [never]`,
     `    ? C`,
@@ -205,10 +216,10 @@ export function scenarioDelegateText(o: InitBaseOptions): string {
     `  ): Promise<ContextOrg<Z, V>> | undefined {`,
     pick(
       l,
-      `    // ゴールで終えるのは、だれでもない人が断られたときだけ（ほかの種別は undefined。ライブラリが断りで reject する）`,
+      `    // ゴールで終えるのは、サインインしていない人が断られたときだけ（ほかの種別は undefined。ライブラリが断りで reject する）`,
       `    // End with a goal only when someone not signed in is refused (other kinds: undefined, and the library rejects)`
     ),
-    `    if (!isNobody(actor as unknown as Actor)) return undefined`,
+    `    if (!isUnauthenticated(actor as unknown as Actor)) return undefined`,
     `    const table = this.choreography.behavior(actor as unknown as Actor, scenario).unauthorized`,
     `    const byCourse = course === "basics" || course === "alternatives" ? table?.[course] : undefined`,
     `    const goal = byCourse !== undefined && hasOwn(byCourse, scene) ? byCourse[scene] : undefined`,
@@ -443,7 +454,7 @@ export function endpointsText(o: InitBaseOptions): string {
   return text([
     `import type { AuthorizedKinds, EntriesOf, Scenes } from "@robustive/robustive-ts"`,
     ...(split ? [`import type { EntryCourse } from ${from(self, contract)}`] : []),
-    `import { type Actor, isNobody } from ${from(self, B.actors)}`,
+    `import { type Actor, isUnauthenticated } from ${from(self, B.actors)}`,
     `import type { Context } from ${from(self, B.scenarioDelegate)}`,
     ``,
     `/*`,
@@ -607,20 +618,27 @@ export function endpointsText(o: InitBaseOptions): string {
     ``,
     pick(
       l,
-      `/** 種別で断ったときの応答（だれでもない人は 401。サインインすれば解ける。ほかの種別は 403） */`,
+      `/** 種別で断ったときの応答（サインインしていない人は 401。サインインすれば解ける。ほかの種別は 403） */`,
       `/** The answer to a refusal by kind (401 for someone not signed in: signing in solves it; 403 for any other kind) */`
     ),
     `export type ActorRefusal =`,
     `  | { readonly status: 401; readonly code: "unauthorized" }`,
     `  | { readonly status: 403; readonly code: "forbidden" }`,
     ``,
+    `/**`,
     pick(
       l,
-      `/** アクターの種別で断ったときの応答（宣言でライブラリが断るときと、シーンの本体が断るときで、同じ答え） */`,
-      `/** The answer when an actor is refused by kind (the same whether the library refuses by the declaration or a scene does) */`
+      ` * アクターの種別で断ったときの応答（宣言でライブラリが断るときと、シーンの本体が断るときで、同じ答え）。サインインして`,
+      ` * The answer when an actor is refused by kind (the same whether the library refuses by the declaration or a scene does).`
     ),
+    pick(
+      l,
+      ` * いない人（\`isUnauthenticated\`。設定の \`subjects.actors\` の \`signsInAs\`）は 401`,
+      ` * Someone not signed in (\`isUnauthenticated\`: \`signsInAs\` in \`subjects.actors\` of the config) gets 401`
+    ),
+    ` */`,
     `export function actorRefusalOf(actor: Actor): ActorRefusal {`,
-    `  return isNobody(actor)`,
+    `  return isUnauthenticated(actor)`,
     `    ? { status: 401, code: "unauthorized" }`,
     `    : { status: 403, code: "forbidden" }`,
     `}`,

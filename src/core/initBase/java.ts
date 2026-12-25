@@ -304,8 +304,8 @@ function entryRefusedText(o: InitJavaOptions): string {
     ``,
     pick(
       l,
-      `  /** アクターの種別から、断りの答えを決める（だれでもない人は 401、ほかは 403） */`,
-      `  /** Decides the refusal from the actor's kind (401 for nobody, 403 for the others) */`
+      `  /** アクターの種別から、断りの答えを決める（サインインしていない人は 401、ほかは 403） */`,
+      `  /** Decides the refusal from the actor's kind (401 for someone not signed in, 403 for the others) */`
     ),
     `  public static EntryRefused of(Actor actor, String scene) {`,
     `    return new EntryRefused(scene, ActorRefusal.of(actor));`,
@@ -327,13 +327,14 @@ function actorRefusalText({ language: l, basePackage: P }: InitJavaOptions): str
   return text([
     `package ${P}.implementation.shared;`,
     ``,
+    `import ${P}.domain.actors.ActorKind;`,
     `import io.github.robustive.Actor;`,
     ``,
     `/**`,
     pick(
       l,
-      ` * アクターの種別で断ったときの応答（だれでもない人は 401。サインインすれば解ける。ほかの種別は 403）。宣言で実行の仕組みが断るときと、`,
-      ` * The response when an actor is refused by its kind (401 for nobody, which signing in can solve; 403 for the other kinds).`
+      ` * アクターの種別で断ったときの応答（サインインしていない人は 401。サインインすれば解ける。ほかの種別は 403）。宣言で実行の仕組みが断るときと、`,
+      ` * The response when an actor is refused by its kind (401 for someone not signed in, which signing in can solve; 403 for the other kinds).`
     ),
     pick(
       l,
@@ -352,13 +353,22 @@ function actorRefusalText({ language: l, basePackage: P }: InitJavaOptions): str
     `    this.status = status;`,
     `  }`,
     ``,
+    `  /**`,
     pick(
       l,
-      `  /** だれでもない人（種別の名前が {@code nobody}）なら 401、ほかは 403 */`,
-      `  /** 401 for nobody (the kind named {@code nobody}), 403 for the others */`
+      `   * サインインしていない人（種別の {@link ActorKind#unauthenticated()} が true。設定の {@code subjects.actors} で`,
+      `   * 401 for someone not signed in (the kind's {@link ActorKind#unauthenticated()} is true: a kind with {@code signsInAs}`
     ),
+    pick(
+      l,
+      `   * {@code signsInAs} を持つ種別）なら 401、ほかは 403`,
+      `   * in {@code subjects.actors} of the config), 403 for the others`
+    ),
+    `   */`,
     `  public static ActorRefusal of(Actor actor) {`,
-    `    return actor.kind().name().equals("nobody") ? unauthorized : forbidden;`,
+    `    return actor.kind() instanceof ActorKind kind && kind.unauthenticated()`,
+    `        ? unauthorized`,
+    `        : forbidden;`,
     `  }`,
     `}`
   ])
@@ -398,7 +408,7 @@ function usecaseApiText({ language: l, basePackage: P }: InitJavaOptions): strin
           ` * フロントから届いた要求を流す（届け方とアクターの決め方は、プロダクトが決める。ここは、決まったアクターで流すだけ。Spring を読まない）。`,
           ` * 受けるのは、振る舞いの {@code endpoints} の欄に書いた入口のシーンだけ。名前が定義に無いか、入口でなければ 404（だれが送っても）。`,
           ` * コースが goals でも 404。来た値からは、印の鍵と {@code __proto__} などを捨てる。値が物でないか、入口が値の形を断れば 400。`,
-          ` * だれでもない人の断りは 401（行き先のゴールがあれば、本文はそのゴール）。ほかの種別の断りは 403`
+          ` * サインインしていない人の断りは 401（行き先のゴールがあれば、本文はそのゴール）。ほかの種別の断りは 403`
         ]
       : [
           ` * Runs a request from the frontend (the product decides how requests arrive and how the actor is resolved; this only`,
@@ -406,7 +416,7 @@ function usecaseApiText({ language: l, basePackage: P }: InitJavaOptions): strin
           ` * {@code endpoints} field of the behavior. A name that is not in the definitions, or a scene that is not an entry,`,
           ` * is 404 (whoever sends it). The goals course is 404 too. The marker keys and {@code __proto__} and the like are`,
           ` * dropped from the incoming values. Values that are not an object, or that the entry refuses, are 400. Refusing`,
-          ` * nobody is 401 (with the goal as the body when there is one to go to). Refusing another kind is 403`
+          ` * someone not signed in is 401 (with the goal as the body when there is one to go to). Refusing another kind is 403`
         ]),
     ` */`,
     `public final class UsecaseApi {`,
@@ -589,8 +599,8 @@ function usecaseApiText({ language: l, basePackage: P }: InitJavaOptions): strin
     `            case FailureReason.NoSuchScene noSuchScene -> NOT_FOUND;`,
     pick(
       l,
-      `            // 種別の断り（宣言で実行の仕組みが断った）: だれでもない人は 401、ほかは 403`,
-      `            // Refused by kind (the runtime refused by the declaration): 401 for nobody, 403 for the others`
+      `            // 種別の断り（宣言で実行の仕組みが断った）: サインインしていない人は 401、ほかは 403`,
+      `            // Refused by kind (the runtime refused by the declaration): 401 for someone not signed in, 403 for the others`
     ),
     `            case FailureReason.NotAuthorized notAuthorized -> refused(ActorRefusal.of(actor));`,
     `            case FailureReason.BehaviorThrew(InvalidEntryValues invalid) -> INVALID;`,

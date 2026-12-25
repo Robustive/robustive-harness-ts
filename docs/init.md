@@ -1,6 +1,6 @@
 # `robustive init` がやること
 
-最終更新: 2026-12-26（init --projects: もうある tsconfig.json の知らせ。並べる種別は、設定の表にあればよい。Gradle の案内に wrapper）
+最終更新: 2026-12-26（サインインする前とあとの種別（signsInAs）: 設定の形、サインインの対の表、土台が表を読むこと、もう置かれた土台を直す手順）
 
 `robustive init` は、流したフォルダを、robustive 駆動開発を始められる形にする命令。ここは、その動きを一覧にした、読むための説明。決定と理由は [SPEC](SPEC.md) の 8.10 節、細かい所は [specifications/init.md](specifications/init.md) が正（食い違ったら、そちらが正）。
 
@@ -74,7 +74,7 @@ export default defineConfig({
   project: "tsconfig.json",
   out: "diagrams",
   architecture: "client-server",
-  subjects: { actors: { nobody: "ゲスト", authenticatedUser: "ユーザ" } },
+  subjects: { actors: { nobody: { name: "ゲスト", signsInAs: "authenticatedUser" }, authenticatedUser: "ユーザ" } },
   rules: {
     paths: {
       typescript: [
@@ -90,6 +90,7 @@ export default defineConfig({
 ```
 
 - 英語のときは、`language: "en"` が足され、アクターの名前が `Guest`、`User` になる。
+- アクターの表の値は、名前（文字）か、物（`{ name, signsInAs }`）。`signsInAs` を書いた種別が、サインインしていない人で、値は、サインインするとなる種別（表の鍵 1 つか、鍵の並び）。どの値にも `signsInAs` が無ければ、表に `nobody` と `authenticatedUser` の両方があるとき、その対と読む（前の `init` が書いた設定は、直さなくてよい）。誤り（先が表の鍵でない、自分を指す、先も `signsInAs` を持つ、空の並び）は、設定の誤り（2）。細かい所は 12 節。
 - Java のときは、`code: { backend: "java", java: { basePackage: "…" } }` と、`rules.paths.java` が足される。
 - `rules.paths` は、エージェントが、どのファイルを触るときに、どの規約を読むか（6 節）。
 
@@ -99,15 +100,16 @@ export default defineConfig({
 
 | ファイル | 役目 | Java のとき |
 | --- | --- | --- |
-| `src/domain/actors/index.ts` | アクターの種別（`nobody`、`authenticatedUser`）とクラス | 置く |
+| `src/domain/actors/index.ts` | アクターの種別（`nobody`、`authenticatedUser`）とクラス。サインインしていない人か（種別が `signIn` の鍵にあるか）を見る `isUnauthenticated`（`isNobody` も持つ） | 置く |
 | `src/domain/usecases/index.ts` | `R = new Robustive(requirements)` と、型（`Usecase`、`Scenes` など） | 置く |
 | `src/domain/usecases/directive.ts` | 指示の型 | 置く |
 | `src/domain/usecases/requirements.generated.ts` | ユースケースの登録の表（空。`scaffold` が作り直す） | 置く |
+| `src/domain/usecases/signIn.generated.ts` | サインインの対の表 `signIn`（サインインしていない人の種別 → サインインしたあとの種別。設定から。`scaffold` が作り直す） | 置く |
 | `src/implementation/frontend-shared/choreographies.generated.ts` | フロントの choreography の登録の表（空） | 置く |
 | `src/implementation/backend/choreographies.generated.ts` | バックエンドの choreography の登録の表（空） | 置かない |
-| `src/implementation/shared/scenarioDelegate.ts` | behavior を、Robustive-ts の delegate につなぐ | 置く |
+| `src/implementation/shared/scenarioDelegate.ts` | behavior を、Robustive-ts の delegate につなぐ。権限の行き先（`unauthorized`）は、サインインしていない人のときだけゴールで終える。行き先の表の型 `UnauthorizedGoals`（鍵は、`signIn` の先の種別のどれかが始められるシーンの、ちょうど全部） | 置く |
 | `src/implementation/shared/handOverToBackend.ts` | フロントからバックエンドへ渡す口の型。外から来た値から捨てる鍵 | 置く |
-| `src/implementation/shared/endpoints.ts` | バックエンドの入口の型。形の悪い値を断る `InvalidEntryValues`。宣言からアクターの型を絞る `entrypointsOf` と、断りの部品 | 置く |
+| `src/implementation/shared/endpoints.ts` | バックエンドの入口の型。形の悪い値を断る `InvalidEntryValues`。宣言からアクターの型を絞る `entrypointsOf` と、断りの部品（`actorRefusalOf`: サインインしていない人は 401、ほかは 403） | 置く |
 | `src/implementation/frontend-shared/choreographies/context.ts` | フロントの choreography が受けるもの | 置く |
 | `src/implementation/frontend-shared/handOverToBackend.ts` | 渡す口の実装 | 置く |
 | `src/implementation/frontend-shared/service.ts` | 画面からユースケースを始める `trigger` | 置く |
@@ -127,7 +129,7 @@ export default defineConfig({
 | `settings.gradle.kts`、`build.gradle.kts`、`domain/build.gradle.kts`、`implementation/build.gradle.kts` | Gradle（Kotlin DSL）。版は、根の `build.gradle.kts` の 1 か所: Java 25、Spring Boot 4.2.0、`io.github.robustive:robustive-java:0.1.0`。`rootProject.name` は、Java の根のフォルダの名前 | `package.json`、`tsconfig.json` |
 | `.gitignore` | `.gradle/` と `build/` | 無い |
 | `domain/src/main/java/<base>/domain/actors/AppActor.java` | プロダクトのアクター。設定の `subjects.actors` の表の鍵ごとに record（`Nobody()`、ほかは `(String id)`） | `src/domain/actors/index.ts` |
-| `implementation/src/main/java/<base>/implementation/shared/` の `InvalidEntryValues.java`、`EntryRefused.java`、`ActorRefusal.java` | 形の悪い値の断り（400）、種別の断り（401／403） | `shared/endpoints.ts` の同じ名前のもの |
+| `implementation/src/main/java/<base>/implementation/shared/` の `InvalidEntryValues.java`、`EntryRefused.java`、`ActorRefusal.java` | 形の悪い値の断り（400）、種別の断り（401／403。`ActorRefusal` は、生成の `ActorKind` の `unauthenticated()` を読む） | `shared/endpoints.ts` の同じ名前のもの |
 | `implementation/src/main/java/<base>/implementation/backend/UsecaseApi.java`、`GoalBody.java` | 要求を、決まったアクターで流して、応答にする。Spring を読まない | `backend/usecaseApi.ts` |
 | 同じフォルダの `BackendDependencies.java` | 振る舞いに渡す依存の組み立て。ユースケースを足したら、手で書き足す（依存の無いユースケースも） | `backend/dependencies.ts` |
 | 同じフォルダの `UsecaseApiController.java`、`ActorResolver.java`、`Application.java`、`implementation/src/main/resources/application.properties` | Spring Boot の入口。`POST /api/domain/{domain}/usecase/{usecase}/course/{course}/scene/{scene}` | 無い（プロダクトが書く） |
@@ -292,7 +294,7 @@ robustive init --projects [--frontend <名前>[,<名前>…]] [--backend-dir <�
 | 置き場 | 置くもの |
 | --- | --- |
 | 親（流したフォルダ） | `package.json` に依存を足す（`scripts.test` は足さない）。`robustive.config.ts`（`projects` つき。道は書かない）。ドメインの規約の写し。`CLAUDE.md` の節とスキル `robustive`（コーディネーター） |
-| 約束 | `src/domain/actors/index.ts`、`src/domain/usecases/` の `index.ts`、`directive.ts`、`requirements.generated.ts`、`endpoints.ts`（入口の表の形を確かめる型 `Endpoints`）。定義が 0 個なら、0 個の形の中立の形 `scenes.json` |
+| 約束 | `src/domain/actors/index.ts`、`src/domain/usecases/` の `index.ts`、`directive.ts`、`requirements.generated.ts`、`signIn.generated.ts`、`endpoints.ts`（入口の表の形を確かめる型 `Endpoints`）。定義が 0 個なら、0 個の形の中立の形 `scenes.json` |
 | フロント（1 つずつ） | `tsconfig.json`（`include` に、自分の `src` と、約束の `src`）。4 節の `src/implementation` の土台（`shared/endpoints.ts` は、`Endpoints` を約束から読み込み、`WithEndpoints` などを持つ。フロントの届け口 `frontend-shared/httpBackendPort.ts` も）。実装の規約の写し、`CLAUDE.md` の節、スキル `robustive-frontend` |
 | バックエンド | フォルダ。4 節の Java の土台（Java 版の Usecase API、アクターのクラス、Gradle の設定。`rootProject.name` はバックエンドのフォルダの名前）。定義が 0 個なら、道具が持つ Java の層。Java の規約の写し、`CLAUDE.md` の節、スキル `robustive-backend` |
 
@@ -349,3 +351,78 @@ git -C user-frontend fetch origin "$BRANCH" && git -C user-frontend checkout "$C
 npm ci && npx robustive check --project user-frontend
 (cd user-frontend && npm ci && npx tsc --noEmit)   # フロントの CI
 ```
+
+## 12. サインインする前とあと（`signsInAs`）
+
+決定と理由は [SPEC](SPEC.md) の 4.12 節、細かい所は [specifications/authorizations.md](specifications/authorizations.md) の 7 節。
+
+- サインインしていない人が、種別で断られたら 401。断られたシーンに行き先のゴールがあれば、そのゴールで終える（Java の Usecase API は、401 で、本文がゴール）。ほかの種別は 403。
+- 道具が配るもの: TypeScript は `signIn.generated.ts`（ユースケースの表と同じフォルダ。分けた形では約束の根。`scaffold` が毎回作り直し、`init` も置き、`check` はファイルがあるときだけ古さを見る）。Java は、生成の `ActorKind` の `public boolean unauthenticated()`。
+- `init` が新しく置く土台は、これを読む: アクターのファイルの `isUnauthenticated`、`scenarioDelegate.ts` の `unauthorized`、`endpoints.ts` の `actorRefusalOf`、型 `UnauthorizedGoals`、Java の `ActorRefusal`。
+
+### もう置かれた土台を、新しい形にする
+
+`init` は、もうある土台を書き換えない。前の土台は、`nobody` と `authenticatedUser` の決め打ちのまま動く（`scaffold` を流すと、`signIn.generated.ts` ができ、`ActorKind` に `unauthenticated()` が足されるが、だれも読まなければ、動きは変わらない）。サインインしていない人の種別が `nobody` のほかにもあるなら、土台の 4 か所（Java なら、もう 1 か所）を、手で直す。道は、既定の置き場のもの。
+
+1. `src/domain/actors/index.ts` に足す:
+
+   ```ts
+   import { signIn } from "../usecases/signIn.generated"
+
+   export const isUnauthenticated = (actor: Actor): boolean =>
+     Object.prototype.hasOwnProperty.call(signIn, actor.kind)
+   ```
+
+2. `src/implementation/shared/scenarioDelegate.ts` の `unauthorized`（読み込みも、`isNobody` を `isUnauthenticated` に）:
+
+   ```ts
+   // 前
+   if (!isNobody(actor as unknown as Actor)) return undefined
+   // 後
+   if (!isUnauthenticated(actor as unknown as Actor)) return undefined
+   ```
+
+3. `src/implementation/shared/endpoints.ts` の `actorRefusalOf`（読み込みも同じ）:
+
+   ```ts
+   // 前
+   return isNobody(actor)
+   // 後
+   return isUnauthenticated(actor)
+   ```
+
+4. `scenarioDelegate.ts` の型 `UnauthorizedGoals` が使う `AuthenticatedEntries`:
+
+   ```ts
+   // 前
+   type AuthenticatedEntries<T, C extends "basics" | "alternatives"> = T extends {
+     readonly authenticatedUser: { readonly [P in C]: readonly (infer N)[] }
+   }
+     ? N
+     : never
+   // 後
+   import type { signIn } from "../../domain/usecases/signIn.generated"
+
+   type SignedInKind = (typeof signIn)[keyof typeof signIn][number]
+
+   type AuthenticatedEntries<T, C extends "basics" | "alternatives"> = {
+     [K in keyof T]: K extends SignedInKind
+       ? T[K] extends { readonly [P in C]: readonly (infer N)[] }
+         ? N
+         : never
+       : never
+   }[keyof T]
+   ```
+
+5. Java: `implementation/src/main/java/<base>/implementation/shared/ActorRefusal.java` の `of`（`import <base>.domain.actors.ActorKind;` を足す）:
+
+   ```java
+   // 前
+   return actor.kind().name().equals("nobody") ? unauthorized : forbidden;
+   // 後
+   return actor.kind() instanceof ActorKind kind && kind.unauthenticated()
+       ? unauthorized
+       : forbidden;
+   ```
+
+   手で書く振る舞いの `unauthorized` の欄が `actor.kind() == ActorKind.nobody` で分けていれば、`actor.kind().unauthenticated()` に直す。

@@ -216,6 +216,8 @@ import {
   frontendChoreographiesText,
   REQUIREMENTS_TABLE_FILE,
   requirementsTableText,
+  SIGN_IN_TABLE_FILE,
+  signInTableText,
   type ChoreographyEntry,
   type RegistryLine,
   type RequirementsEntry
@@ -250,6 +252,7 @@ import {
   DEFAULT_SUBJECTS,
   actorNamesOf,
   architectureErrors,
+  signInOf,
   goalActorScenes,
   subjectListOf,
   unlistedSubjects,
@@ -1983,9 +1986,11 @@ function initBaseOf(
   const tests = code.tests
   const support = tests === undefined || tests === "beside" ? undefined : tests.scenarioSupport
   const usecases = typeof config.usecases === "string" ? config.usecases : INIT_USECASES
+  const signIn = signInOf(config.subjects?.actors)
   const options: InitBaseOptions = {
     language: config.language ?? "ja",
     backend: code.backend ?? "typescript",
+    ...(signIn.length > 0 ? { signIn } : {}),
     paths: {
       usecases: fromRoot(usecases),
       frontendChoreographies: fromRoot(
@@ -2852,8 +2857,11 @@ function runInitProjects(input: InitProjectsInput): number {
   const frontConfigs = frontendConfigsOf(config)
   const optionsOf = (frontRoot: string, fc: LoadedConfig): InitBaseOptions => {
     const { options } = initBaseOf(base, fc)
+    // サインインの対は、親の設定の subjects.actors から（約束の根に 1 つ。specifications/authorizations.md の 7.3 節）
+    const signIn = signInOf(config.subjects?.actors)
     return {
       ...options,
+      signIn,
       paths: {
         ...options.paths,
         usecases:
@@ -5753,6 +5761,11 @@ function buildRegistry(
       path: join(setting.usecases, REQUIREMENTS_TABLE_FILE),
       text: requirementsTableText(dedupeImports(requirements), setting.language)
     },
+    // サインインの対の表（設定から。specifications/authorizations.md の 7.3 節）
+    {
+      path: join(setting.usecases, SIGN_IN_TABLE_FILE),
+      text: signInTableText(setting.subjects.signIn ?? [], setting.language)
+    },
     ...frontendTablesOf(setting).map(({ folder, front }) => ({
       path: choreographiesTableOf(folder),
       text: frontendChoreographiesText(
@@ -5863,6 +5876,7 @@ function checkRegistry(setting: RegistrySetting, io: Io): boolean {
 function registryProblemsOf(setting: RegistrySetting): RegistryProblem[] {
   const tables = [
     join(setting.usecases, REQUIREMENTS_TABLE_FILE),
+    join(setting.usecases, SIGN_IN_TABLE_FILE),
     ...frontendTablesOf(setting).map((t) => choreographiesTableOf(t.folder)),
     ...(setting.backendChoreographies === null
       ? []

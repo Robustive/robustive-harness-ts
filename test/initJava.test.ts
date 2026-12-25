@@ -124,6 +124,18 @@ describe("Java の土台の文（java-usecase-api.md の 1〜7 節）", () => {
     expect(byPath(OPTIONS).get("java/settings.gradle.kts")).toContain('rootProject.name = "java"\n')
   })
 
+  it("ActorRefusal は、種別の名前でなく、ActorKind の unauthenticated() を読む（specifications/authorizations.md の 7.3 節）", () => {
+    const text =
+      byPath(OPTIONS).get(
+        "java/implementation/src/main/java/com/example/app/implementation/shared/ActorRefusal.java"
+      ) ?? ""
+    expect(text).toContain("import com.example.app.domain.actors.ActorKind;\n")
+    expect(text).toContain(
+      "    return actor.kind() instanceof ActorKind kind && kind.unauthenticated()\n        ? unauthorized\n        : forbidden;\n"
+    )
+    expect(text).not.toContain('"nobody"')
+  })
+
   it("版は、根の build.gradle.kts の 1 か所", () => {
     const files = byPath(OPTIONS)
     const build = files.get("java/build.gradle.kts") ?? ""
@@ -238,9 +250,16 @@ describe("init --backend java（1 つのフォルダの形）", () => {
     // ActorKind に、設定の表の鍵（定義が 0 個なので、表の鍵だけ。java-usecase-api.md の 3 節）
     expect(
       snap.get("java/domain/src/generated/java/com/example/app/domain/actors/ActorKind.java")
-    ).toContain("public enum ActorKind {\n  nobody,\n  authenticatedUser\n}\n")
+    ).toContain(
+      "public enum ActorKind {\n  nobody,\n  authenticatedUser;\n\n" +
+        "  /** サインインしていない人の種別か（設定の {@code subjects.actors} で {@code signsInAs} を持つ種別。断られたら 401） */\n" +
+        "  public boolean unauthenticated() {\n    return this == nobody;\n  }\n}\n"
+    )
+    // サインインしていない人の種別に、サインインしたあとの種別を添える（specifications/authorizations.md の 7.3 節）
     expect(JSON.parse(snap.get("contract/scenes.json") ?? "{}")).toMatchObject({
-      actors: { kinds: [{ name: "nobody" }, { name: "authenticatedUser" }] }
+      actors: {
+        kinds: [{ name: "nobody", signsInAs: ["authenticatedUser"] }, { name: "authenticatedUser" }]
+      }
     })
     // 終わりの知らせ
     const infos = r.out.split("\n").filter((l) => l.startsWith("[INFO]"))
@@ -309,7 +328,7 @@ export default defineConfig({
         join(d, "java/domain/src/generated/java/app/domain/actors/ActorKind.java"),
         "utf8"
       )
-    ).toContain("public enum ActorKind {\n  member\n}\n")
+    ).toContain("public enum ActorKind {\n  member;\n\n")
     expect(withConfig(d, ["check"]).code).toBe(0)
   })
 

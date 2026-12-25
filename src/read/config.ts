@@ -26,6 +26,7 @@ export function packageName(): string {
 /** パッケージが外へ出す、型だけの名前（src/index.ts） */
 const TYPE_NAMES: readonly string[] = [
   "Evidence",
+  "RobustiveActor",
   "RobustiveCode",
   "RobustiveCodeDefinitions",
   "RobustiveCodeJava",
@@ -181,6 +182,9 @@ const FIELDS = [
 const ENTRY_FIELDS = ["boundary", "actor", "files"] as const
 const RULES_FIELDS = ["out", "paths"] as const
 const SUBJECTS_FIELDS = ["actors", "frontend", "backend", "system"] as const
+
+/** `subjects.actors` の表の、物で書いた値の欄（specifications/authorizations.md の 7.1 節） */
+const ACTOR_FIELDS = ["name", "signsInAs"] as const
 const CODE_FIELDS = [
   "backend",
   "behaviors",
@@ -331,13 +335,25 @@ export function validateConfig(value: unknown, path: string): RobustiveConfig {
     const actors = subjects.actors
     if (isObject(actors)) {
       const seen = new Map<string, string>()
-      for (const [kind, name] of Object.entries(actors)) {
+      for (const [kind, value] of Object.entries(actors)) {
         if (!/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(kind)) {
           throw fail(
             `the subjects.actors key "${kind}" is not an identifier (write an authorizations key)`
           )
         }
-        if (typeof name !== "string" || name.trim() === "") {
+        // 値は、名前（文字）か、物（{ name, signsInAs }。specifications/authorizations.md の 7.1 節）
+        let name: unknown = value
+        if (isObject(value)) {
+          for (const field of Object.keys(value).sort()) {
+            if (!(ACTOR_FIELDS as readonly string[]).includes(field)) {
+              throw fail(`unknown field: subjects.actors.${kind}.${field} (name or signsInAs)`)
+            }
+          }
+          name = value.name
+          if (typeof name !== "string" || name.trim() === "") {
+            throw fail(`subjects.actors.${kind}.name must be a non-empty name (string)`)
+          }
+        } else if (typeof name !== "string" || name.trim() === "") {
           throw fail(`subjects.actors.${kind} must be a non-empty name (string)`)
         }
         const other = seen.get(name)
@@ -345,6 +361,37 @@ export function validateConfig(value: unknown, path: string): RobustiveConfig {
           throw fail(`the subjects.actors name "${name}" is under two keys (${other}, ${kind})`)
         }
         seen.set(name, kind)
+      }
+      // サインインしたあとの種別（signsInAs。specifications/authorizations.md の 7.1 節）: 先は表の鍵、自分でない、先は
+      // signsInAs を持たない、空の並びでない
+      const signsInAsOf = (kind: string): unknown => {
+        const value = actors[kind]
+        return isObject(value) ? value.signsInAs : undefined
+      }
+      for (const kind of Object.keys(actors)) {
+        const to = signsInAsOf(kind)
+        if (to === undefined) continue
+        const at = `subjects.actors.${kind}.signsInAs`
+        if (!isText(to) && !isTextList(to)) {
+          throw fail(`${at} must be a key of subjects.actors or a list of keys (strings)`)
+        }
+        const targets = isText(to) ? [to] : to
+        if (targets.length === 0) {
+          throw fail(`${at} is an empty list (write the kinds this actor becomes on signing in)`)
+        }
+        for (const target of targets) {
+          if (!Object.prototype.hasOwnProperty.call(actors, target)) {
+            throw fail(`${at}: "${target}" is not a key of subjects.actors`)
+          }
+          if (target === kind) {
+            throw fail(`${at}: "${target}" is the actor itself (write the kind after signing in)`)
+          }
+          if (signsInAsOf(target) !== undefined) {
+            throw fail(
+              `${at}: "${target}" has signsInAs too (a kind after signing in has no signsInAs)`
+            )
+          }
+        }
       }
     }
     // 同じ主語を、2 つの種類に書かない（既定の一覧を含めて。SPEC 4.10 節）

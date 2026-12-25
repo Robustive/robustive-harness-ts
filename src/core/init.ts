@@ -165,6 +165,16 @@ export const INIT_ACTOR_NAMES: Readonly<
 }
 
 /**
+ * init が作る設定の、アクターの表の行（init.md の 5 節）。だれでもない人は、物の形で、サインインするとサインインした人になる、と
+ * 書く（specifications/authorizations.md の 7.1 節）。サインインした人は、文字のまま
+ */
+function initSubjectsLine(language: InitLanguage): string {
+  const names = INIT_ACTOR_NAMES[language]
+  const q = (v: string): string => JSON.stringify(v)
+  return `  subjects: { actors: { nobody: { name: ${q(names.nobody)}, signsInAs: ${q("authenticatedUser")} }, authenticatedUser: ${q(names.authenticatedUser)} } },`
+}
+
+/**
  * init が作る robustive.config.ts（init.md の 5 節）。architecture と subjects は、いつも書く。言語が en なら
  * `language: "en"` を頭に足し、アクターの名前を英語にする。Java なら、code と rules.paths.java を足す。rules.paths には、
  * 実装の規約の `typescript`（`src/implementation` と、画面の `src/presentation` の `.ts`、どこにあっても `.tsx` と `.vue`）と、
@@ -176,7 +186,6 @@ export function initConfigText(
   basePackage: string | null,
   language: InitLanguage = "ja"
 ): string {
-  const names = INIT_ACTOR_NAMES[language]
   const lines = [
     `import { defineConfig } from "@robustive/robustive-harness-ts"`,
     "",
@@ -187,7 +196,7 @@ export function initConfigText(
     `  project: "tsconfig.json",`,
     `  out: "diagrams",`,
     `  architecture: "client-server",`,
-    `  subjects: { actors: { nobody: ${JSON.stringify(names.nobody)}, authenticatedUser: ${JSON.stringify(names.authenticatedUser)} } },`
+    initSubjectsLine(language)
   ]
   if (backend === "java") {
     lines.push(
@@ -274,7 +283,6 @@ export interface InitProjectsConfig {
  * 根 → 種別の並びの物で、どのフロントにも、土台のアクターの種別の全部を並べる
  */
 export function initProjectsConfigText(c: InitProjectsConfig): string {
-  const names = INIT_ACTOR_NAMES[c.language]
   const q = (v: string): string => JSON.stringify(v)
   const kinds = `[${q("nobody")}, ${q("authenticatedUser")}]`
   const projects =
@@ -300,7 +308,7 @@ export function initProjectsConfigText(c: InitProjectsConfig): string {
     ...(c.language === "en" ? [`  language: "en",`] : []),
     ...projects,
     `  architecture: "client-server",`,
-    `  subjects: { actors: { nobody: ${q(names.nobody)}, authenticatedUser: ${q(names.authenticatedUser)} } },`,
+    initSubjectsLine(c.language),
     `  code: { backend: "java", java: { basePackage: ${q(c.basePackage)} } },`,
     `  rules: {}`,
     "})",

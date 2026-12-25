@@ -10,5 +10,10 @@ public enum ActorKind {
   nobody,
   member,
   librarian,
-  scheduler
+  scheduler;
+
+  /** サインインしていない人の種別か（設定の {@code subjects.actors} で {@code signsInAs} を持つ種別。断られたら 401） */
+  public boolean unauthenticated() {
+    return false;
+  }
 }

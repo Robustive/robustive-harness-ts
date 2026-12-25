@@ -171,6 +171,7 @@ function expectedLines(
     `${label} ${c}/src/domain/usecases/index.ts`,
     `${label} ${c}/src/domain/usecases/directive.ts`,
     `${label} ${c}/src/domain/usecases/requirements.generated.ts`,
+    `${label} ${c}/src/domain/usecases/signIn.generated.ts`,
     `${label} ${c}/src/domain/usecases/endpoints.ts`,
     `${label} ${c}/scenes.json`,
     ...names.frontends.flatMap((f) => [
@@ -290,7 +291,7 @@ describe("init --projects: フロント 1 つ（projects.md の 13.2〜13.4 節�
     const tail = r.out.split("\n\n").at(-1) ?? ""
     expect(tail).toBe(
       [
-        "[gen] 57, [rewrite] 1, [exists] 0",
+        "[gen] 58, [rewrite] 1, [exists] 0",
         '[INFO]: Run "npm install" to install the added dependencies',
         "[INFO]: the dependencies are installed only in this folder; usecase-contract, frontend, backend read @robustive/robustive-ts from its node_modules (do not install them in a child folder: two copies make the types disagree)",
         '[INFO]: robustive does not run git; run "git init" in this folder (the parent, which keeps the contract folder), and make frontend, backend separate repositories added to it as submodules ("git submodule add <URL> <folder>")',
@@ -309,7 +310,7 @@ describe("init --projects: フロント 1 つ（projects.md の 13.2〜13.4 節�
 export default defineConfig({
   projects: { frontend: "frontend", backend: "backend", contract: "usecase-contract" },
   architecture: "client-server",
-  subjects: { actors: { nobody: "ゲスト", authenticatedUser: "ユーザ" } },
+  subjects: { actors: { nobody: { name: "ゲスト", signsInAs: "authenticatedUser" }, authenticatedUser: "ユーザ" } },
   code: { backend: "java", java: { basePackage: "app" } },
   rules: {}
 })
@@ -366,6 +367,7 @@ export default defineConfig({
     const options: InitBaseOptions = {
       language: "ja",
       backend: "java",
+      signIn: [["nobody", ["authenticatedUser"]]],
       paths: {
         usecases: "src/domain/usecases",
         frontendChoreographies: "src/implementation/frontend-shared/choreographies",
@@ -392,7 +394,7 @@ export default defineConfig({
       const r = cli(d, argv)
       expect(r.code).toBe(0)
       expect(linesOf(d, r.out)).toEqual(expectedLines("exists", names))
-      expect(r.out).toContain("[gen] 0, [rewrite] 0, [exists] 58\n")
+      expect(r.out).toContain("[gen] 0, [rewrite] 0, [exists] 59\n")
       expect(r.out).not.toContain("npm install")
       // init が置いたものと同じ中身の tsconfig.json は、言わない
       expect(r.out).not.toContain("tsconfig.json exists")
@@ -453,7 +455,7 @@ export default defineConfig({
   language: "en",
   projects: { frontend: "apps-web", backend: "apps-api", contract: "spec" },
   architecture: "client-server",
-  subjects: { actors: { nobody: "Guest", authenticatedUser: "User" } },
+  subjects: { actors: { nobody: { name: "Guest", signsInAs: "authenticatedUser" }, authenticatedUser: "User" } },
   code: { backend: "java", java: { basePackage: "com.example" } }
 })
 `
@@ -542,7 +544,7 @@ export default defineConfig({
     contract: "usecase-contract"
   },
   architecture: "client-server",
-  subjects: { actors: { nobody: "Guest", authenticatedUser: "User" } },
+  subjects: { actors: { nobody: { name: "Guest", signsInAs: "authenticatedUser" }, authenticatedUser: "User" } },
   code: { backend: "java", java: { basePackage: "app" } },
   rules: {}
 })

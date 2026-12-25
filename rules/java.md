@@ -76,7 +76,7 @@ Java のフォルダとパッケージは、層を次の名前で呼ぶ。道具
 | Presentation | `presentation` | HTTP などの入口。道具は、Usecase API（`UsecaseApi`、`UsecaseApiController`、`ActorResolver`、`Application`、`BackendDependencies`）を、`implementation` の `backend` のパッケージ（`<basePackage>.implementation.backend`）に置く（TypeScript の `src/implementation/backend/` とそろえる）。ほかの入口（画面の無い仕事、別の届け方など）は、プロダクトが書く |
 
 - **振る舞い（`<Usecase>Behavior`）は、Spring を読まない。** Spring を読んでよいのは、`backend` のパッケージの `UsecaseApiController`、`ActorResolver`、`Application`、`BackendDependencies` だけ。`UsecaseApi`（要求とアクターから、応答を作る）、`GoalBody`、`shared`（`InvalidEntryValues`、`EntryRefused`、`ActorRefusal`）も、Spring を読まない（Spring を起こさずに、試験できる）。
-- 入口で断る形は 2 つ。来た値の形が悪いときは、入口が `InvalidEntryValues` を投げる（400。決まり 9）。アクターの種別で断るときは、シーンの本体が `EntryRefused.of(actor, "<シーン>")` を投げる（だれでもない人は 401、ほかの種別は 403）。宣言（`static authorizations`）で断られたときも、同じ答え。ほかの例外は 500 になる。
+- 入口で断る形は 2 つ。来た値の形が悪いときは、入口が `InvalidEntryValues` を投げる（400。決まり 9）。アクターの種別で断るときは、シーンの本体が `EntryRefused.of(actor, "<シーン>")` を投げる（サインインしていない人（設定の `signsInAs` を持つ種別。`ActorKind` の `unauthenticated()` が true）は 401、ほかの種別は 403）。宣言（`static authorizations`）で断られたときも、同じ答え。ほかの例外は 500 になる。
 
 ## 例の題材
 
@@ -818,7 +818,7 @@ Java のコンパイル（生成の `BehaviorDelegates`）。
 
 入口がゴールを返すのは、来た値の形が悪いときだけ（入力エラーのゴールなど）。未サインインや、権限で断られたときの行き先は、入口が返さず、`unauthorized` の欄に書く（決まり 1、11）。形が悪いときのゴールが定義に無ければ、`InvalidEntryValues`（`init` が `implementation` の `shared` に置く）を投げて止める（`raw.bookId().orElseThrow(() -> new InvalidEntryValues("bookId"))`。Usecase API は 400 を返す）。`raw.bookId().orElseThrow()` のままだと、`NoSuchElementException` になり、Usecase API は 500 を返す（形の悪い値は、サーバーの誤りではない）。`InvalidEntryValues` に渡すのは、項目の名前だけ（値は入れない）。
 
-同じ名前のシーンの本体（`scenes` の欄のメソッド）が、アクターから名義を取り、データを引いて権限を確かめ、読み書きする。アクターの種別で断るときは、`EntryRefused.of(actor, "<シーン>")` を投げる（だれでもない人は 401、ほかの種別は 403。行き先のゴールにはしない）。
+同じ名前のシーンの本体（`scenes` の欄のメソッド）が、アクターから名義を取り、データを引いて権限を確かめ、読み書きする。アクターの種別で断るときは、`EntryRefused.of(actor, "<シーン>")` を投げる（サインインしていない人（設定の `signsInAs` を持つ種別）は 401、ほかの種別は 403。行き先のゴールにはしない）。
 
 ### よい例
 

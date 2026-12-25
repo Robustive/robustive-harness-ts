@@ -1,6 +1,6 @@
 # `scaffold`（バックエンドが Java の雛形）の細かい所
 
-最終更新: 2026-12-25（actors.kinds に、設定の subjects.actors の表の鍵も足す）
+最終更新: 2026-12-26（actors.kinds に signsInAs。ActorKind に unauthenticated()）
 
 正は [`docs/SPEC.md`](../SPEC.md) の 8.7 節（と 1.2 節、8.4 節）。ここは、流れ、読むもの、中立の形の書式、止まる条件、Java に作るもの、言う文。根拠は [decisions/031](../decisions/031-scaffold-java.md) と [decisions/033](../decisions/033-java-runtime-shape.md)。見本は [examples/app-java](../../examples/app-java/)（設定、中立の形、作った Java をコミットしてある。試験が、作り直した結果と 1 バイトずつ比べる）。
 
@@ -79,7 +79,7 @@ basics と alternatives のシーンの動く側を、**名前の主語**で決�
 - **`evidences`**（証拠の型。SPEC 8.7.1 節）: 名前（名前の順）→ `{ "holder": 手書きのクラスの名前, "definedAt": { "file" }, "marks": [印の名前…（文字の順）], "extends": [じかの親…（名前の順）] }`。項目は、同じ名前の `$defs` の物（親の項目も含めた全部）。読む所は、`$defs` に同じ名前の物が無いこと、印が文字の順でないこと、親が証拠の型でないか、その印を真に含まないことを、問題として止まる。
 
 - 試作（robustive-java-poc）との違い: アクターの種別の `sceneName`（呼び名）を外した。言語をまたぐユースケースの `endpoints` に、null（入口の型が無い）を許した。`frontendOnly` は、「入口の型が無い」でなく「バックエンドのシーンが無い」の意味になった。
-- だれが始められるかは、ユースケースごとの `authorizations`（定義の `static authorizations`。SPEC 4.12 節）が持つ（2026-12-21 に、権限の表 `actors.authorization`（ユースケース × 種別の真偽）から替えた）。`actors` は `{ "kinds": [{ "name" }] }` だけ（`definedAt` と、種別の `description` を外した）。
+- だれが始められるかは、ユースケースごとの `authorizations`（定義の `static authorizations`。SPEC 4.12 節）が持つ（2026-12-21 に、権限の表 `actors.authorization`（ユースケース × 種別の真偽）から替えた）。`actors` は `{ "kinds": [{ "name", "signsInAs"? }] }` だけ（`signsInAs` は、サインインしていない人の種別にだけ載る、先の種別の並び。2026-12-26。Java を作る所が、中立の形だけを見るため。[authorizations.md](authorizations.md) の 7 節）（`definedAt` と、種別の `description` を外した）。
 - 同じ定義からは、いつも、1 バイトも違わない中身になる。生成した時刻、手元の道、道具の版は、載せない。場所（`definedAt`）は、**設定のファイルのあるフォルダからの道**（`file`）だけ。**行の番号は、持たない**（ユーザーの決定。2026-12-17。定義のファイルの、関わりの無い所を直すだけで、行がずれて、`check` が落ち、中身の変わらない差分が出ていた。行を読むものは、無かった）。シーンは、`definedAt` を持たない（ユースケースと同じファイルにあるので）。入口の項目（`endpoints.entries[]`）の `definedAt` は、`file` だけで残る。説明（`description`。JSDoc）が無いものは、鍵ごと出さない。字下げは空白 2 つ、終わりに改行 1 つ。
 - ドメイン、ユースケース、シーンは、定義の順。`$defs` は、名前の順。
 - ユースケースの鍵の順は `name`、`frontendOnly`、`definedAt`、`description`、`courses`、`authorizations`、`endpoints`（言語をまたぐものだけ）。シーンの鍵の順は `name`、`side`（言語をまたぐユースケースの basics と alternatives だけ）、`description`、`params`。フロントの中だけのユースケースのシーンは、`name` だけ。
@@ -396,7 +396,7 @@ public final class BorrowBookAuthorizer {
 
 - 元は、中立の形の、ユースケースの `authorizations`（定義の `static authorizations`。SPEC 4.12 節）。種別ごとに、並びに書いたコースとシーンの名前を、定義に書いた順で並べる。そのユースケースの並びに無い種別と、並びが空の種別は `false`。`switch (kind)` は、種別を全部並べ、`default` を書かない（種別が増えると、作り直しで枝が増える）。
 - `actor.kind()` が `ActorKind` でなければ（知らない enum、null）、断る。
-- **`ActorKind`**: enum（頭の注釈は「定義の `static authorizations` の鍵と、設定の `subjects.actors` の表の鍵を集めたもの」と言う。英語の版も、同じ中身）。定数は、中立の形の `actors.kinds`（全部のユースケースの `static authorizations` の鍵を、定義の順に、初めて出た順で集め、設定の `subjects.actors` の表の鍵のうち無いものを足したもの。3 節）。名前は、定義の鍵のまま。プロダクトのアクターは、`kind()` で、この enum を返す。
+- **`ActorKind`**: enum。定数のあとに `public boolean unauthenticated()`（`signsInAs` を持つ種別なら `true`。`return this == a || this == b;`、無ければ `return false;`。2026-12-26）。（頭の注釈は「定義の `static authorizations` の鍵と、設定の `subjects.actors` の表の鍵を集めたもの」と言う。英語の版も、同じ中身）。定数は、中立の形の `actors.kinds`（全部のユースケースの `static authorizations` の鍵を、定義の順に、初めて出た順で集め、設定の `subjects.actors` の表の鍵のうち無いものを足したもの。3 節）。名前は、定義の鍵のまま。プロダクトのアクターは、`kind()` で、この enum を返す。
 
 ### 6.3 `R`
 

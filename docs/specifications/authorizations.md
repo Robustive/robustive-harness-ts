@@ -110,7 +110,7 @@ subjects: {
 
 - 物の欄: `name`（文字。要る。文字で書いたときの値と同じ意味）、`signsInAs`（任意。表の鍵 1 つか、鍵の並び）。ほかの欄は、誤り。
 - **`signsInAs` を書いた種別が、サインインしていない人**。値は、その人がサインインすると、なる種別（2 つ以上なら、並びで）。
-- 誤り（設定を読む所で、名指しで言って 1）: `signsInAs` の先が、表の鍵でない。自分を指す。先の種別も `signsInAs` を持つ。空の並び。
+- 誤り（設定を読む所で、名指しで言って 1）: `signsInAs` の先が、表の鍵でない（`subjects.actors.<鍵>.signsInAs: "<先>" is not a key of subjects.actors`）。自分を指す。先の種別も `signsInAs` を持つ。空の並び。型の違い、知らない欄、空の `name` も誤り。
 - **表のどの値にも `signsInAs` が無いとき**: 表の鍵に `nobody` と `authenticatedUser` の両方があれば、`nobody` が `authenticatedUser` になる、と読む（今までと同じ動き。今ある設定は、直さなくてよい）。どちらかが無ければ、サインインしていない人は、いない。
 - `subjects.actors` が表でない（文字の並び、書かない）ときは、サインインしていない人は、いない。
 - 名前を読む所（図の名前、主語の一覧、5 節）は、物なら `name` を使う。ほかは、今までどおり。
@@ -135,6 +135,6 @@ subjects: {
   ```
 
   サインインしていない人がいなければ、`export const signIn = {} as const`。
-- **`init` が置く土台**（プロダクトのファイル。新しく置くものだけが、この形）は、この表を読む: アクターのファイルの `isUnauthenticated(actor)`（`isNobody` は残す）、`scenarioDelegate.ts` の `unauthorized`、`endpoints.ts` の `actorRefusalOf`、型 `UnauthorizedGoals`（鍵は、`signIn` の先の種別が始められるシーン）。
+- **`init` が置く土台**（プロダクトのファイル。新しく置くものだけが、この形）は、この表を読む: アクターのファイルの `isUnauthenticated(actor)`（戻りは `boolean`。`isNobody` は残す）、`scenarioDelegate.ts` の `unauthorized`、`endpoints.ts` の `actorRefusalOf`、型 `UnauthorizedGoals`（鍵は、`signIn` の先の種別が始められるシーン）。
 - **もう置かれた土台は、変わらない**（`nobody` と `authenticatedUser` の決め打ちのまま動く）。新しい形にするには、土台の 4 か所を、手で、表を読む形に直す（README に手順）。`scaffold` は、今あるプロダクトにも `signIn.generated.ts` を作り、`ActorKind` に `unauthenticated()` を足す（だれも読まなければ、動きは変わらない）。
 

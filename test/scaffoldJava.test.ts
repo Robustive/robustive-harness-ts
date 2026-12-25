@@ -859,8 +859,10 @@ describe("始めてよいかを確かめる関数と、アクターの種別（s
   it("ActorKind は、全部のユースケースの authorizations の鍵を、定義の順に、初めて出た順で集めたもの", () => {
     const text = readFileSync(join(EXAMPLE, GEN_DOMAIN, "actors/ActorKind.java"), "utf8")
     expect(text).toContain(
-      "public enum ActorKind {\n  nobody,\n  member,\n  librarian,\n  scheduler\n}\n"
+      "public enum ActorKind {\n  nobody,\n  member,\n  librarian,\n  scheduler;\n"
     )
+    // 設定の表に nobody と authenticatedUser が無く、signsInAs も無いので、サインインしていない人は、いない
+    expect(text).toContain("  public boolean unauthenticated() {\n    return false;\n  }\n}\n")
     const contract = parseContract(readFileSync(join(EXAMPLE, "contract/scenes.json"), "utf8"))
     expect(contract.actors).toEqual({
       kinds: [{ name: "nobody" }, { name: "member" }, { name: "librarian" }, { name: "scheduler" }]
@@ -1509,6 +1511,7 @@ describe("上書きは持ち主で分ける（道具が持つ層は毎回、手�
         "# Registry",
         "",
         `[exists]: ${shown(d, `${USECASES}/requirements.generated.ts`)}`,
+        `[exists]: ${shown(d, `${USECASES}/signIn.generated.ts`)}`,
         `[exists]: ${shown(d, "src/implementation/frontend-shared/choreographies.generated.ts")}`,
         "",
         "# Usecase API Contract",
@@ -1808,6 +1811,16 @@ describe("中立の形（書式の版 1）", () => {
     expect(validateContract(sides)).toContain(
       "domains[1].usecases[2]: a use case that crosses languages has no backend scene (side is backend)"
     )
+    // サインインしたあとの種別（signsInAs）は、空でない、種別の名前の並び（specifications/authorizations.md の 7.3 節）
+    const signIn = structuredClone(value)
+    signIn.actors.kinds[0].signsInAs = ["stranger"]
+    signIn.actors.kinds[1].signsInAs = []
+    expect(validateContract(signIn)).toEqual(
+      expect.arrayContaining([
+        "actors.kinds[0].signsInAs: a kind not in actors.kinds",
+        "actors.kinds[1].signsInAs: not a non-empty array"
+      ])
+    )
     expect(() => parseContract("{")).toThrow(ContractFormatError)
   })
 
@@ -2034,6 +2047,25 @@ describe("ユースケースが 0 件・1 件でも、Java の構文が欠けな
     )
   })
 
+  it("ActorKind の unauthenticated() は、signsInAs を持つ種別なら true（specifications/authorizations.md の 7.3 節）", () => {
+    const files = only(["lending.returnBook"], (c) => {
+      c.actors = {
+        kinds: [
+          { name: "nobody", signsInAs: ["member"] },
+          { name: "member" },
+          { name: "librarian" },
+          { name: "scheduler", signsInAs: ["librarian", "member"] }
+        ]
+      }
+    })
+    expect(files.get(ACTOR_KIND)).toContain(
+      "public enum ActorKind {\n  nobody,\n  member,\n  librarian,\n  scheduler;\n\n" +
+        "  /** サインインしていない人の種別か（設定の {@code subjects.actors} で {@code signsInAs} を持つ種別。断られたら 401） */\n" +
+        "  public boolean unauthenticated() {\n    return this == nobody || this == scheduler;\n  }\n}\n"
+    )
+    expect(brackets(files.get(ACTOR_KIND) ?? "")).toEqual({ "()": 0, "{}": 0 })
+  })
+
   it("種別が 1 つも無ければ、ActorKind は定数の無い enum、始めてよいかを確かめる関数は、いつも断る", () => {
     const files = only(["lending.returnBook"], (c) => {
       c.actors = { kinds: [] }
@@ -2041,7 +2073,11 @@ describe("ユースケースが 0 件・1 件でも、Java の構文が欠けな
         for (const u of d.usecases) u.authorizations = {}
       }
     })
-    expect(files.get(ACTOR_KIND)).toContain("public enum ActorKind {\n}\n")
+    expect(files.get(ACTOR_KIND)).toContain(
+      "public enum ActorKind {\n  ;\n\n" +
+        "  /** サインインしていない人の種別か（設定の {@code subjects.actors} で {@code signsInAs} を持つ種別。断られたら 401） */\n" +
+        "  public boolean unauthenticated() {\n    return false;\n  }\n}\n"
+    )
     const authorizer =
       files.get("g/domain/example/library/domain/usecases/lending/ReturnBookAuthorizer.java") ?? ""
     expect(authorizer).toContain(

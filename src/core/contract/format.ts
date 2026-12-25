@@ -211,6 +211,11 @@ export interface DirectiveEntry {
 /** アクターの種別（`ActorKind` の値） */
 export interface ActorKindEntry {
   readonly name: string
+  /**
+   * サインインしていない人の種別なら、サインインしたあとの種別（設定の `subjects.actors` の `signsInAs`。既定の対を含む。
+   * specifications/authorizations.md の 7 節）。サインインしていない人でなければ、鍵ごと無い
+   */
+  readonly signsInAs?: readonly string[]
 }
 
 /**
@@ -359,7 +364,13 @@ function canonicalAuthorizations(authorizations: UsecaseAuthorizations): Usecase
 }
 
 function canonicalActors(actors: ActorsEntry): ActorsEntry {
-  return { kinds: actors.kinds.map((kind) => ({ name: kind.name })) }
+  return {
+    kinds: actors.kinds.map((kind) =>
+      kind.signsInAs === undefined
+        ? { name: kind.name }
+        : { name: kind.name, signsInAs: [...kind.signsInAs] }
+    )
+  }
 }
 
 /** 中立の形を、決まった形の文字にする（鍵の順を揃え、字下げは 2、終わりに改行を 1 つ） */
@@ -918,10 +929,23 @@ function checkActors(value: unknown, problems: string[]): string[] {
       problems.push(`${where}: not an object`)
       return
     }
-    checkKeys(kind, ["name"], ["name"], where, problems)
+    checkKeys(kind, ["name", "signsInAs"], ["name"], where, problems)
     if (!isString(kind.name)) problems.push(`${where}.name: not a string`)
     else if (kinds.includes(kind.name)) problems.push(`${where}.name: the same kind appears twice`)
     else kinds.push(kind.name)
+  })
+  // サインインしたあとの種別は、空でない、種別の名前の並び（specifications/authorizations.md の 7 節）
+  value.kinds.forEach((kind: unknown, i) => {
+    if (!isRecord(kind) || kind.signsInAs === undefined) return
+    const where = `${at}.kinds[${i}].signsInAs`
+    if (!Array.isArray(kind.signsInAs) || kind.signsInAs.length === 0) {
+      problems.push(`${where}: not a non-empty array`)
+      return
+    }
+    for (const to of kind.signsInAs) {
+      if (!isString(to) || !kinds.includes(to))
+        problems.push(`${where}: a kind not in actors.kinds`)
+    }
   })
   return kinds
 }

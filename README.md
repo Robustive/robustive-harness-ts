@@ -118,9 +118,9 @@ What it places (default locations; only what is missing is created):
 | `package.json` | Dependencies (`@robustive/robustive-ts` in `dependencies`; `typescript` and `vitest` in `devDependencies` when missing). `scripts.test` becomes `vitest run --passWithNoTests` when it is missing or is the `npm init` placeholder |
 | `tsconfig.json` | Only when missing, a small one (`strict`, `moduleResolution: "Bundler"`, no path aliases) |
 | `robustive.config.ts` | The config (`usecases`, `source: ["src"]`, `out: "diagrams"`, `architecture: "client-server"`, the actor names, `rules.paths`) |
-| `src/domain/actors/index.ts` | The actor kinds (`nobody`, `authenticatedUser`) and their classes |
+| `src/domain/actors/index.ts` | The actor kinds (`nobody`, `authenticatedUser`) and their classes, and `isUnauthenticated`, which tells someone not signed in ([Before and after signing in](#before-and-after-signing-in-signsinas)) |
 | `src/domain/usecases/index.ts`, `directive.ts` | The use case list `R` and its types, and the directive type (`responseWith`) |
-| `*.generated.ts` (3 files) | Empty registration tables (`scaffold` regenerates them afterwards) |
+| `*.generated.ts` (4 files; 3 with a Java backend) | Empty registration tables and the sign-in table `signIn.generated.ts` (`scaffold` regenerates them afterwards) |
 | `src/implementation/shared/` | The bridge from behaviors to Robustive-ts, the type of the port to the backend (`BackendPort`), and the endpoint types (`endpoints`) |
 | `src/implementation/frontend-shared/` | What frontend choreographies receive, the port implementation, and the frontend service (`trigger`). With a Java backend, also the delivery port over HTTP (`httpBackendPort.ts`) |
 | `src/implementation/backend/` | The API that runs requests (`usecaseApi.ts`) and the dependency wiring (`dependencies.ts`). TypeScript backend only |
@@ -193,13 +193,13 @@ The labels are `[gen]` (created), `[rewrite]` (added to an existing file, or rep
 | 2 | The values are not an object, or (after dropping `meta`, `scene`, `course`, `directive`, `__proto__`, `constructor`, `prototype`) are not JSON values | 400 `{"error":"invalid"}` |
 | 3 | The scene is not an entry (`NoSuchScene`) | 404 |
 | 4 | The entry threw `InvalidEntryValues` | 400 |
-| 5 | Refused by kind: by the declaration (`NotAuthorized`), or the scene body threw `EntryRefused` | 401 `{"error":"unauthorized"}` for nobody, 403 `{"error":"forbidden"}` for other kinds |
+| 5 | Refused by kind: by the declaration (`NotAuthorized`), or the scene body threw `EntryRefused` | 401 `{"error":"unauthorized"}` for someone not signed in (a kind with `signsInAs` in the config: `unauthenticated()` of `ActorKind`), 403 `{"error":"forbidden"}` for other kinds |
 | 6 | Any other failure, or a `RuntimeException` while running | 500 `{"error":"internal"}` (one WARNING log line with the error class name only) |
 | 7 | Success that ended at the goal of an unauthorized destination | 401, the body is the goal |
 | 8 | Success with the directive `responseWith` | That status (outside 200–599: 500) |
 | 9 | Other success | 200, the body is the goal (the scene's values, then `scene` and `course`) |
 
-Where it differs from TypeScript (the tool cannot align these): when nobody sends malformed values, TypeScript answers 401 and Java 400 (robustive-java calls the entry check before the authorization, for everyone); the error names in the records (`EndpointNotFound` in TypeScript is `SceneNotFound` in Java; Java records authorization refusals too); the key order of the body (Java: the values, `scene`, `course`; the same as JSON); TypeScript doesn't check the range of `responseWith`.
+Where it differs from TypeScript (the tool cannot align these): when someone not signed in sends malformed values, TypeScript answers 401 and Java 400 (robustive-java calls the entry check before the authorization, for everyone); the error names in the records (`EndpointNotFound` in TypeScript is `SceneNotFound` in Java; Java records authorization refusals too); the key order of the body (Java: the values, `scene`, `course`; the same as JSON); TypeScript doesn't check the range of `responseWith`.
 
 **Replacing the actor resolver**: `Application` holds a placeholder `ActorResolver` that always returns `new AppActor.Nobody()`, used only when there is no other `ActorResolver` bean (`@ConditionalOnMissingBean`). Add your own as a bean, and it takes over:
 
@@ -432,7 +432,7 @@ export default defineConfig({
 | `maxWidth`, `trigger`, `navigate`, `views` | Same as the arguments with the same names                                                                             | `--max-width` and so on                 |
 | `rules`                                | Where to copy the coding rules, and the `paths:` setting (the keys of `paths` are `typescript`, `java`, and `definitions`; [rules sync, rules check](#rules-sync-rules-check-copy-the-coding-rules-into-your-product)) | (no argument)                           |
 | `architecture`                         | How the product is built ([Scene names](#scene-names)). `"client-server"` or `"standalone"`. Optional (`"standalone"`). Decides how system scenes name their subject. Write `"client-server"` when `code.backend` is `"java"` | (no argument)                           |
-| `subjects`                             | Subjects to add to the subject list ([Scene names](#scene-names)). `{ actors, frontend, backend, system }`, each a list of strings and optional. `actors` may also be a table from `static authorizations` keys to names (`{ member: "会員" }`; [Who may start a use case](#who-may-start-a-use-case-static-authorizations)) | (no argument)                           |
+| `subjects`                             | Subjects to add to the subject list ([Scene names](#scene-names)). `{ actors, frontend, backend, system }`, each a list of strings and optional. `actors` may also be a table from `static authorizations` keys to names (`{ member: "会員" }`; [Who may start a use case](#who-may-start-a-use-case-static-authorizations)), and a value in the table may be an object (`{ name, signsInAs }`; [Before and after signing in](#before-and-after-signing-in-signsinas)) | (no argument)                           |
 | `code`                                 | Where the code skeletons go, and the backend language ([scaffold](#scaffold-create-code-skeletons), [Java backend](#scaffold-with-a-java-backend)). `{ backend, behaviors, backendChoreographies, frontendChoreographies, tests, definitions, java, imports, backendApi, actorResolver }`, all optional (defaults are used when omitted; the backend defaults to TypeScript). `imports` is how the skeletons import other files: `"relative"` (default) or `"alias"` (below). `backendApi` and `actorResolver` are for the folder layout table of the `CLAUDE.md` section only (below) | (no argument)                           |
 | `environments`                         | How to read the diagrams for each group of screens (web, mobile, and so on). Optional ([below](#environments-diagrams-for-each-group-of-screens)) | `--env` (run only one)                  |
 | `projects`                             | The three project roots when the frontend, the backend, and the contract are separate projects side by side: `{ frontend, backend, contract }` (with two or more frontends, `frontend` is a table from roots to lists of actor kinds). Optional; only with `code.backend: "java"` ([below](#split-projects-frontend-backend-and-contract-side-by-side)) | (no argument)                           |
@@ -441,7 +441,7 @@ export default defineConfig({
 - When `usecases` is a folder, every `.ts` file directly inside it that contains a definition (a `<Name>Scenes` type) is written to `out`. Each folder directly inside it (one level only) is treated as a domain and written to `out/<domain>`, and an overall index is written to `out`.
 - Exception for entry points: inside the files listed in `entries`, you may create scenes outside a handler (`R.<domain>.<usecase>.<course>.<scene>(…)` is read as a scene entered from that entry point). You can leave a comment explaining why.
 - When a config file is present and you pass Scenes files, only those use cases run. The other arguments you may pass are: for `visualize`, Scenes files and `--config`; for `update`, those plus `--relayout` and `--accept-regressed`; for `check`, Scenes files, `--config`, and `--strict`. With `environments`, `--env <name>` too. Any other argument is an argument error (2).
-- Unknown fields, values of the wrong type, missing required fields, and a config file that can't be read are also argument errors (2). The message names the field. So is a subject written under two kinds in `subjects` (including the defaults), a key in the `subjects.actors` table that isn't an identifier, an empty name, the same name for two keys, any other value in `architecture`, and `code.backend: "java"` without `architecture: "client-server"`.
+- Unknown fields, values of the wrong type, missing required fields, and a config file that can't be read are also argument errors (2). The message names the field. So is a subject written under two kinds in `subjects` (including the defaults), a key in the `subjects.actors` table that isn't an identifier, an empty name, the same name for two keys, an error in `signsInAs` (a target that isn't a key of the table, a kind pointing to itself, a target that has `signsInAs` too, an empty list), any other value in `architecture`, and `code.backend: "java"` without `architecture: "client-server"`.
 - `code.imports`: with `"relative"` (the default), the skeletons import other files by paths relative to where each skeleton is placed (`../../../../domain/usecases`), so no path aliases are needed in `tsconfig.json`, vitest, or Vite. The definition files are found from `usecases`, the behaviors from `code.behaviors`; the other targets are at fixed default places (`@domain/*` → `src/domain/*`, `@shared/*` → `src/implementation/shared/*`, `@frontend-shared/*` → `src/implementation/frontend-shared/*`). With `"alias"`, they use the aliases of the prototype-boilerplate layout (`@domain/usecases`, `@shared/scenarioDelegate`, and so on), as before. Any other value is an argument error (2), and so is any value of `language` other than `"ja"` and `"en"`.
 - `code.backendApi` (the backend API, a file or a folder) and `code.actorResolver` (the file that decides the actor from a request) are shown in the folder layout table of the `CLAUDE.md` section ([init](#init-start-robustive-driven-development)); the skeletons don't use them. Without `code.backendApi`, the table shows the default backend API file only when it exists (so do the rows for the actors, the endpoint types, the frontend delivery port, and the behavior test support). Without `code.actorResolver`, there is no such row. Both apply only with a TypeScript backend. An empty string or a non-string value is an argument error (2). Whether the path exists is not checked.
 - In the config file, import only from `@robustive/robustive-harness-ts`.
@@ -494,7 +494,7 @@ parent/                 # git: robustive.config.ts, package.json and its lock fi
 export default defineConfig({
   projects: { frontend: "frontend", backend: "backend", contract: "usecase-contract" },
   architecture: "client-server",
-  subjects: { actors: { nobody: "Guest", authenticatedUser: "User" } },
+  subjects: { actors: { nobody: { name: "Guest", signsInAs: "authenticatedUser" }, authenticatedUser: "User" } },
   code: { backend: "java", java: { basePackage: "app" } }
 })
 ```
@@ -1099,6 +1099,7 @@ After the skeletons, `scaffold` writes the registration tables, so nobody copies
 | Table | File | Handling |
 | --- | --- | --- |
 | Use case table (`requirements`) | `requirements.generated.ts` directly under the `usecases` folder | Regenerated every time |
+| Sign-in table (`signIn`; [Before and after signing in](#before-and-after-signing-in-signsinas)) | `signIn.generated.ts` directly under the `usecases` folder | Regenerated every time (from `subjects.actors` in the config) |
 | Frontend choreography table (`createFrontendChoreographies`) | `choreographies.generated.ts` in the parent folder of `code.frontendChoreographies` | Regenerated every time |
 | Backend choreography table (`createBackendChoreographies`; TypeScript backend only) | `choreographies.generated.ts` in the parent folder of `code.backendChoreographies` | Regenerated every time |
 | Behavior table (`BehaviorDelegates`; Java backend only) | The generated folder (see [Java backend](#scaffold-with-a-java-backend)) | Regenerated every time |
@@ -1583,6 +1584,115 @@ export class BorrowBookScenario extends Scenario<BorrowBookScenes, ResponseDirec
 - When an existing diagram is remade, the new actor takes the position of the actor it would have had before (from the subject, `@actor`, or the entry point name, including the `#<n>` split form), and the positions of the labels on its edges. When two new actors point to the same old one, only the first takes it. `check` reports the change of the actor and its edges as differences; run `update` once.
 - It is handled like the `@next` errors: `visualize`, `update`, `check`, and `scaffold` all warn on standard error whenever they read the definitions, one line per class (each warning is printed once): `[WARN]: <definition file>: <class name>: no static authorizations (write who can start it on the Scenario class; Robustive-ts 1.5.0)`. If there is even one, `check` exits with 1, even without `--strict`, and says `[ERROR]: some Scenario classes have no static authorizations (<count>; see the warnings above)` on its own line, separate from the `@next` errors. The exit codes of the other commands (including `scaffold`) don't change.
 - The tool never edits the definitions to add it.
+
+#### Before and after signing in (`signsInAs`)
+
+Who is "not signed in", and which kind they become on signing in, is written in the `subjects.actors` table of the config. A value in the table may be an object (`{ name, signsInAs }`) as well as a name (a string).
+
+```ts
+subjects: {
+  actors: {
+    nobody: { name: "Guest", signsInAs: "authenticatedUser" },
+    authenticatedUser: "User",
+    signedOutUser: { name: "B guest", signsInAs: ["signedInUser"] },
+    signedInUser: "B user"
+  }
+}
+```
+
+- `name` means the same as a string value (the diagram name, a subject). `signsInAs` is one key of the table or a list of keys (optional). Any other field is an error.
+- **A kind with `signsInAs` is someone not signed in.** The value is the kind that person becomes on signing in.
+- **If no value in the table has `signsInAs`**, and the table has both `nobody` and `authenticatedUser`, `nobody` is read as becoming `authenticatedUser` (the behavior so far; existing configs need no change). If either is missing, or `subjects.actors` is not a table, no one is "not signed in".
+- Errors (config errors, 2): a target of `signsInAs` that is not a key of the table, a kind pointing to itself, a target that has `signsInAs` too, and an empty list.
+- The config that `init` writes uses `nobody: { name: "Guest", signsInAs: "authenticatedUser" }`.
+
+**401 and 403**: when someone not signed in is refused by kind, the answer is 401. If the refused scene has a goal to go to (the behavior's `unauthorized`), it ends with that goal (the Java Usecase API answers 401 with the goal as the body). Refusing any other kind is 403. The keys of the goal table (`unauthorized`) are exactly the scenes that some kind after signing in (every target of `signsInAs`) may start.
+
+**What the tool hands out**:
+
+- TypeScript: the generated file `signIn.generated.ts` (in the same folder as the use case table `requirements.generated.ts`; in the split layout, the contract). `scaffold` regenerates it every time, `init` places it too, and `check` looks at whether it is out of date only when the file exists (the same as the [registration tables](#registration-tables)).
+
+  ```ts
+  /** The kinds of people not signed in → the kinds they become on signing in (signsInAs in subjects.actors of the config) */
+  export const signIn = {
+    nobody: ["authenticatedUser"],
+    signedOutUser: ["signedInUser"]
+  } as const
+  ```
+
+  With no one not signed in, it is `export const signIn = {} as const`.
+- Java: `public boolean unauthenticated()` on the generated `ActorKind` (`true` for a kind with `signsInAs`).
+
+The base that `init` newly places (`isUnauthenticated` in the actors file, `unauthorized` in `scenarioDelegate.ts`, `actorRefusalOf` in `endpoints.ts`, the type `UnauthorizedGoals`, and Java's `ActorRefusal`) reads them.
+
+**Moving a base that is already placed to the new form**: the base is the product's own files, so the tool doesn't rewrite them. The old base keeps working as before, with `nobody` and `authenticatedUser` fixed by name (running `scaffold` creates `signIn.generated.ts` and adds `unauthenticated()` to `ActorKind`, but nothing changes while nobody reads them). If you have a kind not signed in other than `nobody`, change these four places by hand (five with Java).
+
+1. In the actors file (`src/domain/actors/index.ts`), add `isUnauthenticated` (you may keep `isNobody`).
+
+   ```ts
+   // After (add)
+   import { signIn } from "../usecases/signIn.generated"
+
+   export const isUnauthenticated = (actor: Actor): boolean =>
+     Object.prototype.hasOwnProperty.call(signIn, actor.kind)
+   ```
+
+2. `unauthorized` in `src/implementation/shared/scenarioDelegate.ts`:
+
+   ```ts
+   // Before
+   if (!isNobody(actor as unknown as Actor)) return undefined
+   // After (the import too: isNobody → isUnauthenticated)
+   if (!isUnauthenticated(actor as unknown as Actor)) return undefined
+   ```
+
+3. `actorRefusalOf` in `src/implementation/shared/endpoints.ts`:
+
+   ```ts
+   // Before
+   return isNobody(actor)
+   // After
+   return isUnauthenticated(actor)
+   ```
+
+4. Make the keys of the type `UnauthorizedGoals` (in `scenarioDelegate.ts`) the scenes the targets of `signIn` may start:
+
+   ```ts
+   // Before
+   type AuthenticatedEntries<T, C extends "basics" | "alternatives"> = T extends {
+     readonly authenticatedUser: { readonly [P in C]: readonly (infer N)[] }
+   }
+     ? N
+     : never
+   // After
+   import type { signIn } from "../../domain/usecases/signIn.generated"
+
+   type SignedInKind = (typeof signIn)[keyof typeof signIn][number]
+
+   type AuthenticatedEntries<T, C extends "basics" | "alternatives"> = {
+     [K in keyof T]: K extends SignedInKind
+       ? T[K] extends { readonly [P in C]: readonly (infer N)[] }
+         ? N
+         : never
+       : never
+   }[keyof T]
+   ```
+
+5. Java (with a Java backend): `of` in `implementation/src/main/java/<base>/implementation/shared/ActorRefusal.java`:
+
+   ```java
+   // Before
+   return actor.kind().name().equals("nobody") ? unauthorized : forbidden;
+   // After (add import <base>.domain.actors.ActorKind;)
+   return actor.kind() instanceof ActorKind kind && kind.unauthenticated()
+       ? unauthorized
+       : forbidden;
+   ```
+
+   If the `unauthorized` field of a hand-written behavior branches on `actor.kind() == ActorKind.nobody`, change it to `actor.kind().unauthenticated()` (`ActorKind` has `unauthenticated()` once you run `scaffold`).
+
+The details are in section 7 of [docs/specifications/authorizations.md](docs/specifications/authorizations.md).
+
 ## Fixing positions by hand
 
 In `<metadata id="robustive-d">` at the top of the diagram file, the data is stored one element per line, ordered by id.

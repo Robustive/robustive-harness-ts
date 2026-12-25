@@ -1,6 +1,6 @@
 # 設定のファイルの読み方の細かい所
 
-最終更新: 2026-12-25（rules の欄: projects を書いた形の写し先を、projects.md の 9 節へ案内した）
+最終更新: 2026-12-26（subjects.actors の表の値に、物 { name, signsInAs } も書ける）
 
 正は [SPEC](../SPEC.md) の 8.2 節（細かい所は、案）。ここは、その手順と場合分けの詳しい説明。食い違ったら SPEC が正。根拠は [decisions/021](../decisions/021-exception-entry-and-config-file.md)。見本は [examples/app/robustive.config.ts](../../examples/app/robustive.config.ts)。
 
@@ -17,7 +17,7 @@
 | `maxWidth`、`trigger`、`navigate`、`views` | 同じ名前の引数と同じ | `--max-width` など |
 | `rules` | 規約の写し先と、`paths:` の指定（SPEC の 8.3 節、8.10 節。[rules.md](rules.md) の 2 節、6 節。`projects` を書いた形では [projects.md](projects.md) の 9 節: 写し先は役目ごとの根で、`rules.out` は書けない）。`paths` の鍵は `typescript`（実装の規約。書かなければ、`paths:` 無し。`init` は `src/implementation` と `src/presentation` の `.ts`、どこにあっても `.tsx` と `.vue` を書く）、`java`、`definitions`（定義のための規約 = ドメイン `src/domain` と、リポジトリの実装 `src/dependencies` の規約。書かなければ、`usecases` から決める。`init` は `src/domain/**/*.ts` と `src/dependencies/**/*.ts` を書く） | （引数は無い） |
 | `architecture` | プロダクトの作り（SPEC の 4.10 節）。`"client-server"` か `"standalone"`。省ける（`"standalone"`）。システムのシーンの主語の書き方を決める。`code.backend` が `"java"` なら、`"client-server"` と書く（違えば、使い方の誤り 2） | （引数は無い） |
-| `subjects` | 主語の一覧に足すもの（SPEC の 4.10 節）。`{ actors, frontend, backend, system }`（どれも、文字の並び。省ける。`actors` は、アクターの鍵 → 名前の表でも書ける。4.12.1 節。下の subjects の節） | （引数は無い） |
+| `subjects` | 主語の一覧に足すもの（SPEC の 4.10 節）。`{ actors, frontend, backend, system }`（どれも、文字の並び。省ける。`actors` は、アクターの鍵 → 名前の表でも書ける。表の値は、名前のほかに、物 `{ name, signsInAs? }` でもよい（サインインする前とあと。[authorizations.md](authorizations.md) の 7 節）。4.12.1 節。下の subjects の節） | （引数は無い） |
 | `code` | 雛形の置き場と、バックエンドの言語と、雛形の読み込みの書き方（SPEC の 8.6 節、8.7 節。5 節）。省ける（既定の道を使う。バックエンドは TypeScript。読み込みは相対の道） | （引数は無い） |
 | `environments` | 画面のまとまり（Web、スマホなど）ごとの、図の読み方（下の environment の節）。省ける | `--env`（1 つだけを流す） |
 | `projects` | プロジェクトを分けた形の、3 つの根（SPEC の 8.11 節）。`{ frontend, backend, contract }`。`frontend` は、文字 1 つか、フロントが 2 つ以上なら、フロントの根 → そのフロントのアクターの種別の並びの物（`{ "user-frontend": ["userGuest", "user"], "admin-frontend": ["adminGuest", "admin"] }`。[projects.md](projects.md) の 8 節）。省ける。書けば、`usecases` と `out` を含め、省いた欄の既定の道が、根から決まる。`code.backend` が `"java"` のときだけ。欄の読み方、既定の道、生成物の中の道、根が無いときは [projects.md](projects.md) | （引数は無い） |

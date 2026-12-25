@@ -130,6 +130,7 @@ const BASE_FILES_TS = [
   "src/domain/usecases/index.ts",
   "src/domain/usecases/directive.ts",
   "src/domain/usecases/requirements.generated.ts",
+  "src/domain/usecases/signIn.generated.ts",
   "src/implementation/frontend-shared/choreographies.generated.ts",
   "src/implementation/backend/choreographies.generated.ts",
   "src/implementation/shared/scenarioDelegate.ts",
@@ -188,7 +189,7 @@ describe("init: まっさらの形（package.json だけ。init.md の 3 節、1
         ...COPIES_TS.map((p) => `[gen]: ${shown(d, p)}`),
         `[gen]: ${shown(d, "CLAUDE.md")}`,
         "",
-        "[gen] 26, [rewrite] 1, [exists] 0",
+        "[gen] 27, [rewrite] 1, [exists] 0",
         '[INFO]: Run "npm install" to install the added dependencies',
         ""
       ].join("\n")
@@ -258,7 +259,12 @@ describe("init: まっさらの形（package.json だけ。init.md の 3 節、1
       project: "tsconfig.json",
       out: "diagrams",
       architecture: "client-server",
-      subjects: { actors: { nobody: "ゲスト", authenticatedUser: "ユーザ" } },
+      subjects: {
+        actors: {
+          nobody: { name: "ゲスト", signsInAs: "authenticatedUser" },
+          authenticatedUser: "ユーザ"
+        }
+      },
       rules: {
         paths: {
           typescript: [
@@ -298,7 +304,7 @@ export default defineConfig({
   project: "tsconfig.json",
   out: "diagrams",
   architecture: "client-server",
-  subjects: { actors: { nobody: "Guest", authenticatedUser: "User" } },
+  subjects: { actors: { nobody: { name: "Guest", signsInAs: "authenticatedUser" }, authenticatedUser: "User" } },
   rules: {
     paths: {
       typescript: [
@@ -437,7 +443,7 @@ export default defineConfig({
         ...COPIES_TS.map((p) => `[exists]: ${shown(d, p)}`),
         `[exists]: ${shown(d, "CLAUDE.md")}`,
         "",
-        "[gen] 0, [rewrite] 0, [exists] 27",
+        "[gen] 0, [rewrite] 0, [exists] 28",
         ""
       ].join("\n")
     )
@@ -534,7 +540,7 @@ describe("init: 見本のユースケース（init.md の 7 節）", () => {
     expect(r.stdout).toContain(
       `${lines.join("\n")}\n[gen]: ${shown(d, `.claude/rules/${RULES_FILE}`)}`
     )
-    expect(r.stdout).toContain("[gen] 31, [rewrite] 1, [exists] 0\n")
+    expect(r.stdout).toContain("[gen] 32, [rewrite] 1, [exists] 0\n")
     expect(
       readFileSync(join(d, "src/domain/usecases/requirements.generated.ts"), "utf8")
     ).toContain('import { AddNoteScenario } from "./notes/addNote"')
@@ -598,7 +604,7 @@ describe("init: Vite に似た形（init.md の 3 節）", () => {
     expect(r.code).toBe(0)
     expect(r.stdout).toContain(`[exists]: ${shown(d, "tsconfig.json")}\n`)
     expect(r.stdout).toContain(`[rewrite]: ${shown(d, "CLAUDE.md")}\n`)
-    expect(r.stdout).toContain("[gen] 24, [rewrite] 2, [exists] 1\n")
+    expect(r.stdout).toContain("[gen] 25, [rewrite] 2, [exists] 1\n")
     expect(r.stdout).toContain(
       '(added @robustive/robustive-ts ^1.5.0, typescript ^5.9.0, vitest ^5.1.0; set scripts.test to "vitest run --passWithNoTests")'
     )
@@ -751,7 +757,7 @@ describe("init: Java（init.md の 5 節）", () => {
     expect(r.stderr).toBe("")
     expect(r.code).toBe(0)
     expect(r.stdout).toContain(`[gen]: ${shown(d, `.claude/rules/${RULES_FILE_JAVA}`)}\n`)
-    expect(r.stdout).toContain("[gen] 47, [rewrite] 1, [exists] 0\n")
+    expect(r.stdout).toContain("[gen] 48, [rewrite] 1, [exists] 0\n")
     // 土台は、バックエンドの口、依存の組み立て、試験の支えを置かない（init.md の 6 節）
     for (const p of BASE_FILES_TS) {
       expect(existsSync(join(d, p)), p).toBe(BASE_FILES_JAVA.includes(p))
@@ -767,7 +773,7 @@ export default defineConfig({
   project: "tsconfig.json",
   out: "diagrams",
   architecture: "client-server",
-  subjects: { actors: { nobody: "ゲスト", authenticatedUser: "ユーザ" } },
+  subjects: { actors: { nobody: { name: "ゲスト", signsInAs: "authenticatedUser" }, authenticatedUser: "ユーザ" } },
   code: { backend: "java", java: { basePackage: "com.example.app" } },
   rules: {
     paths: {
@@ -795,7 +801,7 @@ export default defineConfig({
     const again = runIn(d, ["init"])
     expect(again.code).toBe(0)
     expect(again.stdout).toContain(`[exists]: ${shown(d, `.claude/rules/${RULES_FILE_JAVA}`)}\n`)
-    expect(again.stdout).toContain("[gen] 0, [rewrite] 0, [exists] 48\n")
+    expect(again.stdout).toContain("[gen] 0, [rewrite] 0, [exists] 49\n")
   })
 
   it("Java のときは、code.backendApi と code.actorResolver を書いても、口とアクターを決める所の行は出さない", () => {
