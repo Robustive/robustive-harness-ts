@@ -1,6 +1,6 @@
 # プロジェクトを分けた形（`projects`）
 
-最終更新: 2026-12-25（9 節: 規約・節・スキルを役目ごとに配る。10 節: check --project）
+最終更新: 2026-12-25（9 節: ドメインの規約の写しは、親に置く）
 
 正は [SPEC](../SPEC.md) の 8.11 節。ここは、欄の読み方、既定の道、言う文の細かい所（案）。決定と食い違ったら SPEC が正。
 
@@ -143,18 +143,19 @@ projects: {
 
 | 置き場 | `CLAUDE.md` の節 | 規約の写し（`.claude/rules/`） | スキル（`.claude/skills/`） |
 | --- | --- | --- | --- |
-| 親（設定のフォルダ） | 全体の案内と、コーディネーターの役目 | 置かない | `robustive/`（全体の流れ） |
-| 約束の根 | 置かない | `robustive-definitions.md`（ドメインの規約。定義を書く人が、定義を読む・書くときに当たる） | 置かない |
+| 親（設定のフォルダ） | 全体の案内と、コーディネーターの役目 | `robustive-definitions.md`（ドメインの規約。定義を書くコーディネーターは親で開くので、親に置く。ユーザーの決定） | `robustive/`（全体の流れ） |
+| 約束の根 | 置かない | 置かない | 置かない |
 | フロントの根（フロントごと） | フロントの役目 | `robustive-typescript.md`（実装の規約） | `robustive-frontend/`（フロントの持ち場） |
 | バックエンドの根 | バックエンドの役目 | `robustive-java.md`（Java の規約） | `robustive-backend/`（Java の持ち場） |
 
 ### 9.1 規約の写し
 
 - 写し先は、上の表の根の `.claude/rules/`。**`rules.out` を書いたら、使い方の誤り（2）**（置き場は、根で決まる）。
-- `paths:` の glob は、**その根から見た道**（写しのある `.claude` の親のフォルダから見る、という Claude Code の決まりに合わせる）。既定: 実装の規約は `src/implementation/**/*.ts`、`src/presentation/**/*.ts`、`src/**/*.tsx`、`src/**/*.vue`。ドメインの規約は `src/domain/**/*.ts`。Java の規約は、今の既定（`projects` を書かない形で `init --backend java` が書くもの）から、根までの頭を除いたもの。`rules.paths.<種類>` を書けば、その並び（その種類の根から見た道として、そのまま写す）。
+- `paths:` の glob は、**その根から見た道**（写しのある `.claude` の親のフォルダから見る、という Claude Code の決まりに合わせる）。既定: 実装の規約は `src/implementation/**/*.ts`、`src/presentation/**/*.ts`、`src/**/*.tsx`、`src/**/*.vue`。ドメインの規約は、親から見た道 `<約束の根>/src/domain/**/*.ts`（例: `usecase-contract/src/domain/**/*.ts`）。Java の規約は、今の既定（`projects` を書かない形で `init --backend java` が書くもの）から、根までの頭を除いたもの。`rules.paths.<種類>` を書けば、その並び（その種類の根から見た道として、そのまま写す）。
 - 写しの中身（頭の注釈、本文）は、`projects` を書かない形と同じ。
 - `rules sync` は、全部の根に写す。`rules check` と `check` は、全部の根の写しの古さを見る（言う文の道は、流したフォルダから見た道）。フロントが 2 つ以上なら、フロントごとに。
-- 親の `.claude/rules/` に、前の形の写し（`robustive-*.md`）が残っていたら、`rules sync` と `rules check` が、消すように 1 行で知らせる（道具は、消さない。符号は変えない）。
+- 約束の根には、何も置かない（Claude Code は、開いたフォルダより下の `.claude/rules/` を、確かに読むとは言えない。親で開いたコーディネーターに届くよう、親に置く）。約束の根の `.claude/rules/robustive-definitions.md` は、見ない・消さない（この置き方は、出していない）。
+- 親の `.claude/rules/` に、前の形の実装の規約の写し（`robustive-typescript.md`、`robustive-java.md`）が残っていたら、`rules sync` と `rules check` が、消すように 1 行で知らせる（道具は、消さない。符号は変えない）。
 
 ### 9.2 `CLAUDE.md` の節
 
