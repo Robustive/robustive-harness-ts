@@ -395,6 +395,11 @@ export interface ClaudeSectionInput {
   readonly actors: string | null
   readonly endpoints: string | null
   /**
+   * フロントの届け口（`frontend-shared/httpBackendPort.ts`。バックエンドが Java のとき、init が置く。java-usecase-api.md の
+   * 9 節）。そのファイルが無ければ null（行を出さない）
+   */
+  readonly httpBackendPort: string | null
+  /**
    * バックエンドの口と、振る舞いの試験の支え（バックエンドが TypeScript のときだけ。Java なら null）。口は、設定の
    * code.backendApi か、既定のファイルがあるときの、その道。試験の支えは、ファイルがあるときだけ
    */
@@ -442,6 +447,7 @@ interface ClaudeWords {
   readonly javaBuild: (root: string, build: string, run: string, dependencies: string) => string
   readonly actors: string
   readonly endpoints: string
+  readonly httpBackendPort: string
   readonly usecaseApi: string
   readonly actorResolver: string
   readonly scenarioSupport: string
@@ -493,6 +499,8 @@ const CLAUDE_WORDS: Readonly<Record<InitLanguage, ClaudeWords>> = {
       `Java のビルドと試験は、${root} で ${build}（起動は ${run}）。ユースケースを足したら、${dependencies} に、その \`Deps\` を書き足す（足りなければ、Java のコンパイルが止める）。`,
     actors: "アクター",
     endpoints: "入口（バックエンドが外から受けるシーン）の型",
+    httpBackendPort:
+      "フロントの届け口（HTTP で、バックエンドの Usecase API へ。init が置いた。プロダクトのもの）",
     usecaseApi: "バックエンドの口",
     actorResolver: "要求から、アクターを決める所",
     scenarioSupport: "振る舞いの試験の支え",
@@ -542,6 +550,8 @@ const CLAUDE_WORDS: Readonly<Record<InitLanguage, ClaudeWords>> = {
       `Build and test the Java code with ${build} in ${root} (start it with ${run}). When a use case is added, add its \`Deps\` to ${dependencies} (the Java compiler stops until you do).`,
     actors: "Actors",
     endpoints: "Endpoint types (the scenes the backend accepts from outside)",
+    httpBackendPort:
+      "Frontend delivery port (HTTP, to the backend Usecase API; placed by init, owned by the product)",
     usecaseApi: "Backend API",
     actorResolver: "Actor resolver",
     scenarioSupport: "Behavior test support",
@@ -636,6 +646,9 @@ export function claudeSection(input: ClaudeSectionInput): string {
   }
   if (input.actors !== null) lines.push(`| ${w.actors} | ${code(input.actors)} |`)
   if (input.endpoints !== null) lines.push(`| ${w.endpoints} | ${code(input.endpoints)} |`)
+  if (input.httpBackendPort !== null) {
+    lines.push(`| ${w.httpBackendPort} | ${code(input.httpBackendPort)} |`)
+  }
   if (input.usecaseApi !== null) lines.push(`| ${w.usecaseApi} | ${code(input.usecaseApi)} |`)
   if (input.actorResolver !== null) {
     lines.push(`| ${w.actorResolver} | ${code(input.actorResolver)} |`)

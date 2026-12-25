@@ -127,7 +127,7 @@ export const httpBackendPort =
 - 認証の載せ方（`credentials`、`Authorization` など）は、2 つめの引数 `init` で、プロダクトが渡す（`method` と `body` は、渡しても使わない）。
 - 応答は `{ status, body }`。本文が JSON として読めなければ、`body` は `undefined`（渡す口 `createHandOverToBackend` が、ゴールでない応答として `UsecaseApiError` にする）。`fetch` が投げた誤り（つながらない）は、そのまま投げる。
 - バックエンドが TypeScript の形には、置かない（道具が、URL を決めていない）。
-- `CLAUDE.md` の節（フロントの役目、1 つのフォルダの形）の、フォルダの形の表に、このファイルがあるときだけ、行を出す。
+- `CLAUDE.md` の節（フロントの役目、1 つのフォルダの形）の、フォルダの形の表に、このファイルがあるときだけ、行を出す（入口の型の行の次。バックエンドの言語は見ない）。
 
 ## 10. 言う文と、確かめ
 

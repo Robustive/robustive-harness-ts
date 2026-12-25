@@ -84,6 +84,7 @@ export type LayoutKey =
   | "frontendChoreography"
   | "actors"
   | "endpointsBase"
+  | "httpBackendPort"
   | "contract"
   | "javaMain"
   | "usecaseApi"
@@ -274,6 +275,8 @@ const WORDS: Readonly<Record<InitLanguage, Words>> = {
       frontendChoreography: "フロントの choreography",
       actors: "アクター",
       endpointsBase: "入口の型の土台",
+      httpBackendPort:
+        "届け口（HTTP で、バックエンドの Usecase API へ。init が置いた。プロダクトのもの）",
       contract: "中立の形（読むだけ）",
       javaMain: "振る舞い（Java。手で書く）",
       usecaseApi: "Usecase API（HTTP の入口と、依存の組み立て。init が置いた。プロダクトのもの）",
@@ -378,6 +381,8 @@ const WORDS: Readonly<Record<InitLanguage, Words>> = {
       frontendChoreography: "Frontend choreography",
       actors: "Actors",
       endpointsBase: "Endpoint type base",
+      httpBackendPort:
+        "Delivery port (HTTP, to the backend Usecase API; placed by init, owned by the product)",
       contract: "Neutral contract (read only)",
       javaMain: "Behavior (Java, written by hand)",
       usecaseApi:

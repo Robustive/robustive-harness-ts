@@ -116,7 +116,8 @@ const FRONT_BASE = [
   "src/implementation/shared/endpoints.ts",
   "src/implementation/frontend-shared/choreographies/context.ts",
   "src/implementation/frontend-shared/handOverToBackend.ts",
-  "src/implementation/frontend-shared/service.ts"
+  "src/implementation/frontend-shared/service.ts",
+  "src/implementation/frontend-shared/httpBackendPort.ts"
 ]
 
 /** バックエンドの根の、Java の土台（言う順。java-usecase-api.md の 1 節。pkg は、パッケージの根の道） */
@@ -289,7 +290,7 @@ describe("init --projects: フロント 1 つ（projects.md の 13.2〜13.4 節�
     const tail = r.out.split("\n\n").at(-1) ?? ""
     expect(tail).toBe(
       [
-        "[gen] 56, [rewrite] 1, [exists] 0",
+        "[gen] 57, [rewrite] 1, [exists] 0",
         '[INFO]: Run "npm install" to install the added dependencies',
         "[INFO]: the dependencies are installed only in this folder; usecase-contract, frontend, backend read @robustive/robustive-ts from its node_modules (do not install them in a child folder: two copies make the types disagree)",
         '[INFO]: robustive does not run git; run "git init" in this folder (the parent, which keeps the contract folder), and make frontend, backend separate repositories added to it as submodules ("git submodule add <URL> <folder>")',
@@ -391,7 +392,7 @@ export default defineConfig({
       const r = cli(d, argv)
       expect(r.code).toBe(0)
       expect(linesOf(d, r.out)).toEqual(expectedLines("exists", names))
-      expect(r.out).toContain("[gen] 0, [rewrite] 0, [exists] 57\n")
+      expect(r.out).toContain("[gen] 0, [rewrite] 0, [exists] 58\n")
       expect(r.out).not.toContain("npm install")
     }
     expect(filesUnder(d).map((f) => [f, readFileSync(join(d, f), "utf8")])).toEqual(before)

@@ -143,6 +143,9 @@ const BASE_FILES_TS = [
   "src/implementation/test/support/scenario.ts"
 ]
 
+/** フロントの届け口（バックエンドが Java のときだけ置く。java-usecase-api.md の 9 節） */
+const HTTP_BACKEND_PORT = "src/implementation/frontend-shared/httpBackendPort.ts"
+
 /** init と rules sync が置く、規約の写しとスキル（流したフォルダから見た道。TypeScript のとき） */
 const COPIES_TS = [
   `.claude/rules/${RULES_FILE}`,
@@ -372,6 +375,7 @@ export default defineConfig({
       },
       actors: "src/domain/actors/index.ts",
       endpoints: "src/implementation/shared/endpoints.ts",
+      httpBackendPort: "src/implementation/frontend-shared/httpBackendPort.ts",
       usecaseApi: "api.ts",
       actorResolver: "src/implementation/backend/actorResolver.ts",
       scenarioSupport: "support.ts",
@@ -747,11 +751,13 @@ describe("init: Java（init.md の 5 節）", () => {
     expect(r.stderr).toBe("")
     expect(r.code).toBe(0)
     expect(r.stdout).toContain(`[gen]: ${shown(d, `.claude/rules/${RULES_FILE_JAVA}`)}\n`)
-    expect(r.stdout).toContain("[gen] 46, [rewrite] 1, [exists] 0\n")
+    expect(r.stdout).toContain("[gen] 47, [rewrite] 1, [exists] 0\n")
     // 土台は、バックエンドの口、依存の組み立て、試験の支えを置かない（init.md の 6 節）
     for (const p of BASE_FILES_TS) {
       expect(existsSync(join(d, p)), p).toBe(BASE_FILES_JAVA.includes(p))
     }
+    // フロントの届け口は、Java のときだけ置く（java-usecase-api.md の 9 節）
+    expect(r.stdout).toContain(`[gen]: ${shown(d, HTTP_BACKEND_PORT)}\n`)
     expect(readFileSync(join(d, "robustive.config.ts"), "utf8"))
       .toBe(`import { defineConfig } from "@robustive/robustive-harness-ts"
 
@@ -789,7 +795,7 @@ export default defineConfig({
     const again = runIn(d, ["init"])
     expect(again.code).toBe(0)
     expect(again.stdout).toContain(`[exists]: ${shown(d, `.claude/rules/${RULES_FILE_JAVA}`)}\n`)
-    expect(again.stdout).toContain("[gen] 0, [rewrite] 0, [exists] 47\n")
+    expect(again.stdout).toContain("[gen] 0, [rewrite] 0, [exists] 48\n")
   })
 
   it("Java のときは、code.backendApi と code.actorResolver を書いても、口とアクターを決める所の行は出さない", () => {
@@ -993,6 +999,7 @@ describe("init: CLAUDE.md の節（init.md の 8 節）", () => {
     java: null,
     actors: "src/domain/actors/index.ts",
     endpoints: "src/implementation/shared/endpoints.ts",
+    httpBackendPort: null,
     usecaseApi: null,
     actorResolver: null,
     scenarioSupport: null,
@@ -1148,6 +1155,17 @@ describe("init: CLAUDE.md の節（init.md の 8 節）", () => {
     expect(all[api + 2]).toBe("| 振る舞いの試験の支え | `s.ts` |")
     const en = claudeSection({ ...input, language: "en", actorResolver: "a.ts" })
     expect(en).toContain("| Actor resolver | `a.ts` |")
+    // フロントの届け口（java-usecase-api.md の 9 節）: ファイルがあるときだけ。入口の型の次
+    expect(none).not.toContain("フロントの届け口")
+    const port = "src/implementation/frontend-shared/httpBackendPort.ts"
+    const withPort = rows(claudeSection({ ...input, httpBackendPort: port }))
+    const endpoints = withPort.findIndex((l) => l.startsWith("| 入口（"))
+    expect(withPort[endpoints + 1]).toBe(
+      `| フロントの届け口（HTTP で、バックエンドの Usecase API へ。init が置いた。プロダクトのもの） | \`${port}\` |`
+    )
+    expect(claudeSection({ ...input, language: "en", httpBackendPort: port })).toContain(
+      `| Frontend delivery port (HTTP, to the backend Usecase API; placed by init, owned by the product) | \`${port}\` |`
+    )
   })
 
   it("init のあとは、土台の行が全部出る。口のファイルを消せば古くなり、rules sync で行が消える。設定の code.backendApi と code.actorResolver の道が出る", () => {

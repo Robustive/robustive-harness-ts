@@ -1,6 +1,6 @@
 # TASK-TREE
 
-最終更新: 2026-12-25（T-11.4a: フロントの届け口も init が置く。実装中）
+最終更新: 2026-12-25（T-11.4a: フロントの届け口も init が置く。実装して確かめた）
 
 状態: `[ ]` 未着手、`[~]` 進行中、`[x]` 完了、`[?]` ユーザーの確かめ待ち。節の番号は、`docs/SPEC.md` の節。作業の仕方の学びは `docs/LESSONS.md`、直ったが説明できていないことは `docs/UNRESOLVED.md` に書く（ここには溜めない）。
 
@@ -456,9 +456,9 @@
     - [x] 仕様を書いた（SPEC 8.7 節・8.10 節・8.11 節、新しい `specifications/java-usecase-api.md`、`scaffold-java.md`、`init.md`、`projects.md`）
     - [x] 実装（サブエージェント）: `actors.kinds`、`init` の Java の土台（`src/core/initBase/java.ts`）と 0 個の生成物、`rules/java.md`、バックエンドのスキル、`CLAUDE.md` の節、README の 2 つの版、`docs/init.md`。メインが確かめた: 試験 1089 件、lint、型の検査、3 つの見本の `check` が 0、見本の差分 0。スクラッチで `init --projects` → `check` 0 → `gradle build`（試験 1 件）→ jar を起こして HTTP で 404 と 400。`src/command.ts` と読み手の差分、置かれた `AppActor`・`Application`・コントローラを読んだ。サブエージェントの報告だけのもの: 定義を 1 つ足しての 200／201／401／403、`ActorResolver` の置き換え、1 つのフォルダの形（英語）の `gradle build`、README の文
     - [ ] 伝える（メインの案のまま）: 依存を入れる前でも読めるよう、中立の形の読み手が、解けない `SwiftEnumCases` を、型引数から読む（`@robustive/robustive-ts` から読み込んだ名前に限る）
-    - [ ] 残り: 生成の `ActorKind.java` の注釈が「定義の鍵を集めたもの」のまま（設定の表の鍵も入る。直すと、見本の出力が変わる）。`rules/java.md` の英語の版は無い。見本 `examples/app-java` に、Usecase API は置いていない。`init.md` の 10 節の数の例に、Java のときの数が無い。Java の振る舞いの試験の支え（TypeScript の `test/support/scenario.ts` に当たるもの）は無い
+    - [ ] 残り: `rules/java.md` の英語の版は無い。見本 `examples/app-java` に、Usecase API は置いていない。`init.md` の 10 節の数の例に、Java のときの数が無い。Java の振る舞いの試験の支え（TypeScript の `test/support/scenario.ts` に当たるもの）は無い。名前に `/` を含む要求は、Spring が JSON でない 400 を返す（届け口は `body: undefined`）
     - [x] そろえられない所（仕様に書いた）: だれでもない人が形の悪い値を送ると、TypeScript は 401、Java は 400（robustive-java が、入口を権限より先に呼ぶ）。ユーザー: 「既知です。構いません」（2026-12-25）
-    - [~] フロントの `fetch` の届け口（`httpBackendPort.ts`）も `init` が置く（ユーザーの決定。2026-12-25。バックエンドが Java の形だけ。仕様は `java-usecase-api.md` の 9 節）。あわせて、生成の `ActorKind` の注釈を直す。実装中（サブエージェント）
+    - [x] フロントの `fetch` の届け口（`httpBackendPort.ts`）も `init` が置く（ユーザーの決定。2026-12-25。バックエンドが Java の形だけ。仕様は `java-usecase-api.md` の 9 節）。生成の `ActorKind` の注釈も直した（見本の差分は、注釈の 3 行だけ）。メインが確かめた: 試験 1098 件、lint、型の検査、3 つの見本の `check` が 0。スクラッチで `init --projects` → `check` 0 → フロントの `tsc` 0 → `gradle build` → jar を起こし、置かれた届け口を Node から呼んで 404 の応答。サブエージェントの報告だけのもの: 届け口の動きの試験の中身、README の文、1 つのフォルダの形
   - [ ] 決める: 観点 8（またがる変更の出し方）、10（`check` の CI）、12（立ち上げの手順）を、道具がどこまで持つか（手順書か、`init` か）
   - [ ] 決めること: `init` の直後の `check` は 1（中立の形と Java の生成物が無い。`scaffold` のあと 0。1 つのフォルダの Java の形と同じ）。`init` が作るか、定義が 0 のとき見ないか
   - [ ] 決めること: フロントが 2 つ以上の種別の仮置き（どのフロントにも全部）は、`nobody` の並ばない定義を置くと `scaffold` と `check` が 1。`init` が種別を訊くか

@@ -10,9 +10,13 @@ import {
 } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, relative } from "node:path"
-import { afterAll, describe, expect, it } from "vitest"
+import { pathToFileURL } from "node:url"
+import ts from "typescript"
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest"
 import { run, type Io } from "../src/command.js"
 import {
+  initBaseFiles,
+  type InitBaseOptions,
   initJavaFiles,
   JAVA_VERSION,
   ROBUSTIVE_JAVA_VERSION,
@@ -388,5 +392,226 @@ describe("actors.kinds（java-usecase-api.md の 3 節）", () => {
       "librarian",
       "scheduler"
     ])
+  })
+})
+
+/** フロントの届け口の置き場（1 つのフォルダの形。java-usecase-api.md の 9 節） */
+const HTTP_PORT = "src/implementation/frontend-shared/httpBackendPort.ts"
+
+const baseOptions = (language: "ja" | "en", backend: "typescript" | "java"): InitBaseOptions => ({
+  language,
+  backend,
+  paths: {
+    usecases: "src/domain/usecases",
+    frontendChoreographies: "src/implementation/frontend-shared/choreographies",
+    backendChoreographies: "src/implementation/backend/choreographies",
+    scenarioSupport: "src/implementation/test/support/scenario.ts"
+  }
+})
+
+const portText = (language: "ja" | "en"): string => {
+  const file = initBaseFiles(baseOptions(language, "java"), false).find((f) => f.path === HTTP_PORT)
+  if (file === undefined) throw new Error("届け口が無い")
+  return file.text
+}
+
+const JAPANESE = /[\u3040-\u30ff\u4e00-\u9fff]/
+
+describe("フロントの届け口（httpBackendPort.ts。java-usecase-api.md の 9 節）", () => {
+  it("バックエンドが Java のときだけ、土台に入る。TypeScript には置かない", () => {
+    for (const language of ["ja", "en"] as const) {
+      const paths = (backend: "typescript" | "java"): string[] =>
+        initBaseFiles(baseOptions(language, backend), false).map((f) => f.path)
+      expect(paths("java")).toContain(HTTP_PORT)
+      expect(paths("typescript")).not.toContain(HTTP_PORT)
+    }
+  })
+
+  it("言語で注釈だけが変わる。英語には日本語を入れない。口の型は、共通の handOverToBackend から読む", () => {
+    const ja = portText("ja")
+    const en = portText("en")
+    expect(en).not.toMatch(JAPANESE)
+    expect(ja).toMatch(JAPANESE)
+    const code = (t: string): string[] => t.split("\n").filter((l) => !/^\s*(\/\*\*|\*)/.test(l))
+    expect(code(en)).toEqual(code(ja))
+    expect(ja.split("\n")[0]).toBe('import type { BackendPort } from "../shared/handOverToBackend"')
+    expect(ja).toContain(
+      "export const httpBackendPort =\n  (baseUrl: string, init: RequestInit = {}): BackendPort =>\n"
+    )
+    expect(portText("ja")).toBe(ja)
+  })
+
+  describe("動き（文を JavaScript に直して、fetch を差し替えて呼ぶ）", () => {
+    type Port = (
+      baseUrl: string,
+      init?: RequestInit
+    ) => (request: {
+      domain: string
+      usecase: string
+      course: string
+      scene: string
+      values: Record<string, unknown>
+      id: string
+    }) => Promise<{ status: number; body: unknown }>
+
+    const load = async (): Promise<Port> => {
+      const js = ts.transpileModule(portText("en"), {
+        compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 }
+      }).outputText
+      const file = join(dir, `httpBackendPort${++count}.mjs`)
+      writeFileSync(file, js)
+      const mod = (await import(pathToFileURL(file).href)) as { httpBackendPort: Port }
+      return mod.httpBackendPort
+    }
+
+    const request = {
+      domain: "図書 館",
+      usecase: "addNote",
+      course: "basics",
+      scene: "a/b?c",
+      values: { text: "x" },
+      id: "t-1"
+    }
+
+    afterEach(() => {
+      vi.unstubAllGlobals()
+    })
+
+    it("道、メソッド、見出し、本文。init の method と body は使わず、ほかは渡す", async () => {
+      const calls: [string, RequestInit][] = []
+      vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+        calls.push([url, init])
+        return new Response('{"course":"goals","scene":"done"}', { status: 201 })
+      })
+      const port = (await load())("http://localhost:8080", {
+        credentials: "include",
+        method: "GET",
+        body: "ignored",
+        headers: { Authorization: "Bearer t", "Content-Type": "text/plain" }
+      })
+      expect(await port(request)).toEqual({
+        status: 201,
+        body: { course: "goals", scene: "done" }
+      })
+      expect(calls).toHaveLength(1)
+      const [url, init] = calls[0] ?? ["", {}]
+      expect(url).toBe(
+        "http://localhost:8080/api/domain/%E5%9B%B3%E6%9B%B8%20%E9%A4%A8/usecase/addNote/course/basics/scene/a%2Fb%3Fc"
+      )
+      expect(init.method).toBe("POST")
+      expect(init.credentials).toBe("include")
+      expect(init.body).toBe('{"text":"x","meta":{"id":"t-1"}}')
+      const headers = new Headers(init.headers)
+      expect(headers.get("content-type")).toBe("application/json")
+      expect(headers.get("authorization")).toBe("Bearer t")
+    })
+
+    it("本文が JSON として読めなければ（空も）、body は undefined", async () => {
+      for (const text of ["", "not json", "<html></html>"]) {
+        vi.stubGlobal("fetch", async () => new Response(text, { status: 502 }))
+        expect(await (await load())("http://x")(request)).toEqual({ status: 502, body: undefined })
+      }
+    })
+
+    it("fetch が投げた誤りは、そのまま投げる", async () => {
+      const error = new TypeError("fetch failed")
+      vi.stubGlobal("fetch", async () => {
+        throw error
+      })
+      await expect((await load())("http://x")(request)).rejects.toBe(error)
+    })
+  })
+
+  it("init --backend java が置き、CLAUDE.md の節に行を出す。2 度めは [exists]", () => {
+    for (const language of ["ja", "en"] as const) {
+      const d = product()
+      const r = cli(d, [
+        "init",
+        "--lang",
+        language,
+        "--backend",
+        "java",
+        "--base-package",
+        "app",
+        "--no-example"
+      ])
+      expect(r.err).toBe("")
+      expect(r.code).toBe(0)
+      expect(r.out).toMatch(
+        /^\[gen\]: \S*\/src\/implementation\/frontend-shared\/httpBackendPort\.ts$/m
+      )
+      expect(readFileSync(join(d, HTTP_PORT), "utf8")).toBe(portText(language))
+      const row =
+        language === "ja"
+          ? `| フロントの届け口（HTTP で、バックエンドの Usecase API へ。init が置いた。プロダクトのもの） | \`${HTTP_PORT}\` |\n`
+          : `| Frontend delivery port (HTTP, to the backend Usecase API; placed by init, owned by the product) | \`${HTTP_PORT}\` |\n`
+      expect(readFileSync(join(d, "CLAUDE.md"), "utf8")).toContain(row)
+      const again = cli(d, ["init"])
+      expect(again.code).toBe(0)
+      expect(again.out).toMatch(
+        /^\[exists\]: \S*\/src\/implementation\/frontend-shared\/httpBackendPort\.ts$/m
+      )
+      // 消せば、節の行も消える（ファイルがあるときだけ）
+      rmSync(join(d, HTTP_PORT))
+      expect(cli(d, ["rules", "sync"]).code).toBe(0)
+      expect(readFileSync(join(d, "CLAUDE.md"), "utf8")).not.toContain(row)
+    }
+  })
+
+  it("init（バックエンドが TypeScript）は置かず、節に行も出さない", () => {
+    const d = product()
+    const r = cli(d, ["init", "--no-example"])
+    expect(r.code).toBe(0)
+    expect(existsSync(join(d, HTTP_PORT))).toBe(false)
+    expect(r.out).not.toContain("httpBackendPort")
+    expect(readFileSync(join(d, "CLAUDE.md"), "utf8")).not.toContain("httpBackendPort")
+  })
+
+  it("init --projects は、フロントの根に置き、フロントの節に行を出す。2 度めは [exists]", () => {
+    const d = product()
+    const r = cli(d, ["init", "--projects", "--base-package", "app"])
+    expect(r.err).toBe("")
+    expect(r.code).toBe(0)
+    const placed = join(d, "frontend", HTTP_PORT)
+    expect(readFileSync(placed, "utf8")).toBe(portText("ja"))
+    expect(readFileSync(join(d, "frontend/CLAUDE.md"), "utf8")).toContain(
+      `| 届け口（HTTP で、バックエンドの Usecase API へ。init が置いた。プロダクトのもの） | \`${HTTP_PORT}\` |\n`
+    )
+    for (const other of ["CLAUDE.md", "backend/CLAUDE.md"]) {
+      expect(readFileSync(join(d, other), "utf8"), other).not.toContain("httpBackendPort")
+    }
+    const again = cli(d, ["init"])
+    expect(again.code).toBe(0)
+    expect(again.out).toMatch(/\[exists\]: \S*httpBackendPort\.ts\n/)
+    expect(again.out).not.toMatch(/^\[(gen|rewrite)\]:/m)
+  })
+})
+
+describe("生成の ActorKind の頭の注釈（scaffold-java.md の 6.2）", () => {
+  it("定義の鍵と、設定の subjects.actors の表の鍵を集めたものと言う（ja／en）", () => {
+    for (const [language, words] of [
+      ["ja", "設定の {@code subjects.actors} の表の鍵"],
+      ["en", "the keys of the {@code subjects.actors} table in the config"]
+    ] as const) {
+      const d = product()
+      expect(
+        cli(d, [
+          "init",
+          "--lang",
+          language,
+          "--backend",
+          "java",
+          "--base-package",
+          "app",
+          "--no-example"
+        ]).code
+      ).toBe(0)
+      const text = readFileSync(
+        join(d, "java/domain/src/generated/java/app/domain/actors/ActorKind.java"),
+        "utf8"
+      )
+      expect(text.replace(/\n \* /g, " ")).toContain(words)
+      expect(text).toContain("static authorizations")
+    }
   })
 })

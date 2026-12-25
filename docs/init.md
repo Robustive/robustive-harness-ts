@@ -1,6 +1,6 @@
 # `robustive init` がやること
 
-最終更新: 2026-12-25（4 節: バックエンドが Java のとき、Java 版の Usecase API と Gradle の設定と、0 個の形の生成物を置く）
+最終更新: 2026-12-25（4 節: バックエンドが Java のとき、フロントの届け口 httpBackendPort.ts も置く）
 
 `robustive init` は、流したフォルダを、robustive 駆動開発を始められる形にする命令。ここは、その動きを一覧にした、読むための説明。決定と理由は [SPEC](SPEC.md) の 8.10 節、細かい所は [specifications/init.md](specifications/init.md) が正（食い違ったら、そちらが正）。
 
@@ -111,6 +111,7 @@ export default defineConfig({
 | `src/implementation/frontend-shared/choreographies/context.ts` | フロントの choreography が受けるもの | 置く |
 | `src/implementation/frontend-shared/handOverToBackend.ts` | 渡す口の実装 | 置く |
 | `src/implementation/frontend-shared/service.ts` | 画面からユースケースを始める `trigger` | 置く |
+| `src/implementation/frontend-shared/httpBackendPort.ts` | フロントの届け口（HTTP で、Java の Usecase API へ届ける `BackendPort`） | 置く（TypeScript のときは、置かない） |
 | `src/implementation/backend/usecaseApi.ts` | 要求を受けて、ユースケースを流す口（200／400／401／403／404 の答え分け） | 置かない |
 | `src/implementation/backend/dependencies.ts` | バックエンドの依存の組み立て | 置かない |
 | `src/implementation/test/support/scenario.ts` | 振る舞いの試験の支え | 置かない |
@@ -136,7 +137,7 @@ export default defineConfig({
 - 設定の `subjects.actors` の表に `nobody` が無い（か、表でない）ときは、`AppActor.java` を置かず、`ActorResolver` の仮の中身も置かない（`[INFO]` で、書くよう言う）。
 - アクターを決める口（`ActorResolver`）は、`Application` が、仮の中身（いつも、だれでもない人）を、ほかに部品が無いときだけ使う形で持つ。プロダクトが、自分の `ActorResolver` を部品として足せば、置き換わる。
 - Gradle の wrapper は置かない（`gradle wrapper` で作る）。ビルドは、Java の根で `gradle build`、起動は `gradle :implementation:bootRun`。
-- フロントからバックエンドへ届ける口（`fetch` の `BackendPort`）は、置かない（プロダクトが書く。README に、短い例がある）。
+- フロントからバックエンドへ届ける口（`fetch` の `BackendPort`）は、フロントの土台に `src/implementation/frontend-shared/httpBackendPort.ts` として置く（分けた形では、フロントの根ごと。無いときだけ。置いたあとは、プロダクトのもの）。道と本文は、Spring Boot の入口の形。認証の載せ方（`credentials`、`Authorization` など）は、2 つめの引数で渡す。使い方: `createFrontendService({ backend: httpBackendPort("http://localhost:8080", { credentials: "include" }) })`。本文が JSON でなければ `body` は `undefined`、つながらなければ `fetch` の誤りをそのまま投げる。バックエンドが TypeScript のときは、置かない（道具が、URL を決めていない）。
 
 ## 5. 見本のユースケース（`--example` のときだけ）
 
@@ -183,10 +184,10 @@ export default defineConfig({
 | robustive 駆動開発 | 定義が正であること。シーンの名前と注釈を書く言語 |
 | 流す命令 | 定義を変えたら `scaffold`、書き終えたら `check`、図は `visualize`／`update`、道具を上げたら `rules sync`（パッケージマネージャに合わせて `npx`／`yarn`／`pnpm`） |
 | 触らないファイル | `*.generated.ts`、図のファイルの中身、規約の写し、スキル、この節 |
-| フォルダの形 | 定義、behavior、choreography、アクター、入口の型、バックエンドの口、試験の支え、リポジトリの実装、図の置き場 |
+| フォルダの形 | 定義、behavior、choreography、アクター、入口の型、フロントの届け口、バックエンドの口、試験の支え、リポジトリの実装、図の置き場 |
 | 書き方と手順 | スキルと、規約の写しへの案内 |
 
-- フォルダの形の、土台の行（アクター、入口の型、バックエンドの口、試験の支え）は、そのファイルがあるときだけ出す。ファイルを消せば、節は古くなる（`rules sync` で作り直す）。
+- フォルダの形の、土台の行（アクター、入口の型、フロントの届け口、バックエンドの口、試験の支え）は、そのファイルがあるときだけ出す。分けた形のフロントの節の、届け口の行も、同じ。ファイルを消せば、節は古くなる（`rules sync` で作り直す）。
 - バックエンドの口の置き場は、設定の `code.backendApi`（ファイルかフォルダ）で書ける。`code.actorResolver` を書けば、「要求から、アクターを決める所」の行も出る（どちらも、バックエンドが TypeScript のときだけ）。
 - バックエンドが Java のときは、Usecase API のフォルダ（`<implementationMain>/<base>/implementation/backend`）があれば、その行と、「Java のビルドと試験は `gradle build`（起動は `gradle :implementation:bootRun`）。ユースケースを足したら `BackendDependencies.java` に書き足す」の 1 行を出す。分けた形のバックエンドの節も、同じ（行と、案内の 1 行）。
 
@@ -229,8 +230,8 @@ export default defineConfig({
 | --- | --- | --- |
 | TypeScript、見本なし | 26 | 1 |
 | TypeScript、見本あり | 31 | 1 |
-| Java、見本なし | 46 | 1 |
-| Java、見本あり | 43 | 1 |
+| Java、見本なし | 47 | 1 |
+| Java、見本あり | 44 | 1 |
 
 | 終わりの符号 | いつ |
 | --- | --- |
@@ -244,7 +245,7 @@ export default defineConfig({
 - 図を作ること（`visualize`）。
 - 画面（Vue、React）や、HTTP のサーバを作ること（TypeScript のバックエンドのとき）。バックエンドの口（`usecaseApi.ts`）を、サーバにつなぐのは、プロダクトの側。Java のときは、Spring Boot の入口まで置く（4 節）。
 - 認証を作ること。アクターを、要求から作る所（Java では `ActorResolver`）は、プロダクトの側。
-- フロントからバックエンドへ、HTTP で届ける口（`fetch` の `BackendPort`）を作ること。
+- フロントからバックエンドへ、HTTP で届ける口（`fetch` の `BackendPort`）を作ること（TypeScript のバックエンドのとき。Java のときは置く。4 節）。
 - `src/dependencies`、`src/presentation` のフォルダを作ること。
 - Java のとき: Gradle の wrapper（バイナリ）。定義があるときの Java のコード（`scaffold` が作る）。
 - もうある設定・`tsconfig.json`・土台のファイルを、新しい版に合わせて直すこと（道具を上げたときに作り直されるのは、規約の写し、スキル、`CLAUDE.md` の節だけ）。
@@ -292,7 +293,7 @@ robustive init --projects [--frontend <名前>[,<名前>…]] [--backend-dir <�
 | --- | --- |
 | 親（流したフォルダ） | `package.json` に依存を足す（`scripts.test` は足さない）。`robustive.config.ts`（`projects` つき。道は書かない）。ドメインの規約の写し。`CLAUDE.md` の節とスキル `robustive`（コーディネーター） |
 | 約束 | `src/domain/actors/index.ts`、`src/domain/usecases/` の `index.ts`、`directive.ts`、`requirements.generated.ts`、`endpoints.ts`（入口の表の形を確かめる型 `Endpoints`）。定義が 0 個なら、0 個の形の中立の形 `scenes.json` |
-| フロント（1 つずつ） | `tsconfig.json`（`include` に、自分の `src` と、約束の `src`）。4 節の `src/implementation` の土台（`shared/endpoints.ts` は、`Endpoints` を約束から読み込み、`WithEndpoints` などを持つ）。実装の規約の写し、`CLAUDE.md` の節、スキル `robustive-frontend` |
+| フロント（1 つずつ） | `tsconfig.json`（`include` に、自分の `src` と、約束の `src`）。4 節の `src/implementation` の土台（`shared/endpoints.ts` は、`Endpoints` を約束から読み込み、`WithEndpoints` などを持つ。フロントの届け口 `frontend-shared/httpBackendPort.ts` も）。実装の規約の写し、`CLAUDE.md` の節、スキル `robustive-frontend` |
 | バックエンド | フォルダ。4 節の Java の土台（Java 版の Usecase API、アクターのクラス、Gradle の設定。`rootProject.name` はバックエンドのフォルダの名前）。定義が 0 個なら、道具が持つ Java の層。Java の規約の写し、`CLAUDE.md` の節、スキル `robustive-backend` |
 
 - 約束のファイルは、フロントのファイルを読み込まない（向きは、フロント → 約束だけ。読み込みは、フォルダの名前の入った相対の道）。

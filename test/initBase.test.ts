@@ -680,6 +680,11 @@ describe("init の土台（本物の Robustive-ts に当てる）", { timeout: 1
         "--example"
       ])
       expect(existsSync(join(d, "src/implementation/backend"))).toBe(false)
+      // フロントの届け口（java-usecase-api.md の 9 節）も、2 つの tsconfig の型の検査に入る（RequestInit と fetch は、
+      // init の tsconfig.json の lib の DOM が解く）
+      expect(existsSync(join(d, "src/implementation/frontend-shared/httpBackendPort.ts"))).toBe(
+        true
+      )
       // フロントの渡す口は、バックエンドが TypeScript のときと同じ。悪い本文の試験も、同じに通る
       mkdirSync(join(d, "src/implementation/test/frontend"), { recursive: true })
       writeFileSync(

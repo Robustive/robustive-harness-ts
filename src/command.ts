@@ -1523,6 +1523,7 @@ function claudeTargetOf(
     // 無いファイルの行は、出さない（init.md の 8 節）。口は、設定の code.backendApi を書けば、その道（有り無しは見ない）
     actors: present(BASE_FILES.actors),
     endpoints: present(BASE_FILES.endpoints),
+    httpBackendPort: present(BASE_FILES.httpBackendPort),
     usecaseApi: java !== null ? null : (code.backendApi ?? present(BASE_FILES.usecaseApi)),
     actorResolver: java !== null ? null : (code.actorResolver ?? null),
     scenarioSupport:
@@ -1661,6 +1662,8 @@ function claudeTargetsOf(configPath: string, config: LoadedConfig): ClaudeTarget
       },
       { key: "actors", paths: present(root, join(roots.contract, BASE_FILES.actors)) },
       { key: "endpointsBase", paths: present(root, join(root, BASE_FILES.endpoints)) },
+      // フロントの届け口（init が置く。java-usecase-api.md の 9 節）。そのファイルがあるときだけ
+      { key: "httpBackendPort", paths: present(root, join(root, BASE_FILES.httpBackendPort)) },
       {
         key: "diagrams",
         paths: [relativeFrom(root, multi ? join(abs(config.out), nameOf(root)) : abs(config.out))]

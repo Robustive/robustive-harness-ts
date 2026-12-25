@@ -10,7 +10,7 @@
 4. behavior の、フロントのシーン（主語がアクターかフロントエンドのシーン）のガワ（`throw new Error("NotImplementedYet: …")`）を、注釈にある次のシーンへの `return` に書き換える。行き先は、定義の `@next` に合わせる。入口のシーンへ進む所は、雛形の注釈の形（`frontend.handOverToBackend(…)`）で、バックエンドへ渡す。渡す口（依存の `handOverToBackend` と、フロントの choreography の `createHandOverToBackend(context.backend)`）は、雛形が済ませている。引数の `_dependencies` などは、使う形（`{ frontend }`）に直す。
 5. behavior の、バックエンドのシーンと入口（`endpoints`）のガワは、Java で動く（バックエンドの持ち場）。雛形は、初めから `throw new Error("RunsInBackend: …")` で出るので、触らない（`check` は数えない）。前の雛形で、`NotImplementedYet` が残っている behavior のバックエンドのシーンと入口は、`RunsInBackend: …` の形（印の頭の語だけを替える）に置き換え、中身は書かない。入口の型（`WithEndpoints` の 3 つめの型引数）は、定義の隣の `<Usecase>Endpoints` を読み込んだまま、変えない。
 6. フロントの choreography の goals のガワ（`mutation`）を、画面の状態を変える処理に書き換える（変えるものが無ければ、空の関数）。
-7. 画面から、`trigger(R.<ドメイン>.<ユースケース>.basics.<シーン>(…))` でユースケースを始める。バックエンドへの届け方（HTTP など）と、アクターの作り方は、プロダクトが書く。
+7. 画面から、`trigger(R.<ドメイン>.<ユースケース>.basics.<シーン>(…))` でユースケースを始める。バックエンドへは、`init` が置いた届け口（`src/implementation/frontend-shared/httpBackendPort.ts`）で届ける（`createFrontendService({ backend: httpBackendPort(<バックエンドの URL>, { credentials: "include" }) })` など。認証の載せ方は、2 つめの引数で渡す）。アクターの作り方は、プロダクトが書く。
 8. フロントの試験の骨組み（`it.todo` の並び）を埋めて、流す。
 9. `robustive check --project <このフロントの名前>` を、もう一度流す。残った行は、[fix-check.md](fix-check.md) の表で直す。
 10. 終わったら、渡した人（コーディネーターか、ほかのエージェント）に知らせる。図を作り直すのは、コーディネーター。

@@ -196,12 +196,84 @@ export function serviceText(o: InitBaseOptions): string {
   ])
 }
 
-/** 土台のうち、フロントの側のファイル */
+/**
+ * 土台: フロントの届け口（`frontend-shared/httpBackendPort.ts`。バックエンドが Java のときだけ。java-usecase-api.md の 9 節）。
+ * Usecase API の URL と本文の形（同 7 節）に合わせた `BackendPort` の中身
+ */
+export function httpBackendPortText(o: InitBaseOptions): string {
+  const { language: l } = o
+  const B = baseFilesOf(o)
+  const self = B.httpBackendPort
+  return text([
+    `import type { BackendPort } from ${from(self, B.sharedHandOver)}`,
+    ``,
+    `/**`,
+    pick(
+      l,
+      ` * HTTP でバックエンド（Java の Usecase API）へ届ける口。`,
+      ` * The port that delivers to the backend (the Java Usecase API) over HTTP.`
+    ),
+    pick(
+      l,
+      ` * \`POST <baseUrl>/api/domain/<ドメイン>/usecase/<ユースケース>/course/<コース>/scene/<シーン>\`、本文は値と \`meta: { id }\`。`,
+      ` * \`POST <baseUrl>/api/domain/<domain>/usecase/<usecase>/course/<course>/scene/<scene>\`; the body is the values and \`meta: { id }\`.`
+    ),
+    pick(
+      l,
+      ` * 認証の載せ方（\`credentials\`、\`Authorization\` など）は、2 つめの引数で渡す（\`method\` と \`body\` は、渡しても使わない）。`,
+      ` * Pass how to carry authentication (\`credentials\`, \`Authorization\`, …) as the second argument (\`method\` and \`body\` are not used).`
+    ),
+    pick(
+      l,
+      ` * 本文が JSON として読めなければ、\`body\` は undefined。\`fetch\` が投げた誤り（つながらない）は、そのまま投げる。`,
+      ` * If the body cannot be read as JSON, \`body\` is undefined. An error thrown by \`fetch\` (no connection) is thrown as is.`
+    ),
+    pick(
+      l,
+      ` * init が置いた。置いたあとは、プロダクトのもの`,
+      ` * Placed by init; from then on it belongs to the product`
+    ),
+    ` */`,
+    `export const httpBackendPort =`,
+    `  (baseUrl: string, init: RequestInit = {}): BackendPort =>`,
+    `  async ({ domain, usecase, course, scene, values, id }) => {`,
+    `    const path = [`,
+    `      "api/domain",`,
+    `      encodeURIComponent(domain),`,
+    `      "usecase",`,
+    `      encodeURIComponent(usecase),`,
+    `      "course",`,
+    `      encodeURIComponent(course),`,
+    `      "scene",`,
+    `      encodeURIComponent(scene)`,
+    `    ].join("/")`,
+    `    const headers = new Headers(init.headers)`,
+    `    headers.set("content-type", "application/json")`,
+    `    const response = await fetch(\`\${baseUrl}/\${path}\`, {`,
+    `      ...init,`,
+    `      method: "POST",`,
+    `      headers,`,
+    `      body: JSON.stringify({ ...values, meta: { id } })`,
+    `    })`,
+    `    const text = await response.text()`,
+    `    let body: unknown`,
+    `    try {`,
+    `      body = JSON.parse(text)`,
+    `    } catch {`,
+    `      body = undefined`,
+    `    }`,
+    `    return { status: response.status, body }`,
+    `  }`
+  ])
+}
+
+/** 土台のうち、フロントの側のファイル（届け口は、バックエンドが Java のときだけ） */
 export const frontendFiles = (o: InitBaseOptions) => {
   const B = baseFilesOf(o)
   return [
     { path: B.context, text: contextText(o) },
     { path: B.frontendHandOver, text: frontendHandOverText(o) },
-    { path: B.service, text: serviceText(o) }
+    { path: B.service, text: serviceText(o) },
+    ...(o.backend === "java" ? [{ path: B.httpBackendPort, text: httpBackendPortText(o) }] : [])
   ]
 }

@@ -60,6 +60,8 @@ export const BASE_FILES = {
   context: `${root("@frontend-shared")}/choreographies/context.ts`,
   frontendHandOver: `${root("@frontend-shared")}/handOverToBackend.ts`,
   service: `${root("@frontend-shared")}/service.ts`,
+  /** フロントの届け口（バックエンドが Java のときだけ置く。java-usecase-api.md の 9 節） */
+  httpBackendPort: `${root("@frontend-shared")}/httpBackendPort.ts`,
   usecaseApi: `${root("@backend")}/usecaseApi.ts`,
   dependencies: `${root("@backend")}/dependencies.ts`
 } as const

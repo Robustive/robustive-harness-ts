@@ -122,7 +122,7 @@ What it places (default locations; only what is missing is created):
 | `src/domain/usecases/index.ts`, `directive.ts` | The use case list `R` and its types, and the directive type (`responseWith`) |
 | `*.generated.ts` (3 files) | Empty registration tables (`scaffold` regenerates them afterwards) |
 | `src/implementation/shared/` | The bridge from behaviors to Robustive-ts, the type of the port to the backend (`BackendPort`), and the endpoint types (`endpoints`) |
-| `src/implementation/frontend-shared/` | What frontend choreographies receive, the port implementation, and the frontend service (`trigger`) |
+| `src/implementation/frontend-shared/` | What frontend choreographies receive, the port implementation, and the frontend service (`trigger`). With a Java backend, also the delivery port over HTTP (`httpBackendPort.ts`) |
 | `src/implementation/backend/` | The API that runs requests (`usecaseApi.ts`) and the dependency wiring (`dependencies.ts`). TypeScript backend only |
 | `src/implementation/test/support/scenario.ts` | The behavior test support. TypeScript backend only |
 | `.claude/rules/` | The rules copies (`robustive-typescript.md`, `robustive-definitions.md`; also `robustive-java.md` with a Java backend) |
@@ -177,6 +177,7 @@ The labels are `[gen]` (created), `[rewrite]` (added to an existing file, or rep
 | `implementation/src/main/java/<base>/implementation/backend/UsecaseApi.java`, `GoalBody.java` | Runs a request with a resolved actor and turns the result into a status and a body. No Spring | `backend/usecaseApi.ts` |
 | same folder, `BackendDependencies.java` | The `@Bean` of `BehaviorDelegates.Deps`. **Add each use case you add** (the compiler stops until you do; unlike `dependencies.ts`, use cases without dependencies too) | `backend/dependencies.ts` |
 | same folder, `UsecaseApiController.java`, `ActorResolver.java`, `Application.java`; `implementation/src/main/resources/application.properties` | The Spring Boot entry | (the product writes it) |
+| `src/implementation/frontend-shared/httpBackendPort.ts` (under the product root, or each frontend root with projects; not under the Java root) | The frontend delivery port: a `BackendPort` that `fetch`es the Spring Boot entry | (the product writes it) |
 | `implementation/src/test/java/<base>/implementation/backend/UsecaseApiTest.java` | One test that calls the API directly (a name not in the definitions is 404) | — |
 
 - With no use case definitions yet, `init` also creates the zero-use-case neutral contract (`contract/scenes.json`) and the tool-owned Java layer (`R`, `ResponseDirective`, `UsecaseCatalog`, `ActorKind`, `BehaviorDelegates`), byte for byte what `scaffold` would write. So right after `init` (and installing), `check` is 0 and `gradle build` passes. If definitions already exist, it doesn't create them and tells you to run `scaffold`.
@@ -217,46 +218,22 @@ If the `subjects.actors` table has no `nobody` (or is not a table), `AppActor.ja
 
 **Build and run** (in the Java root): `gradle build` (compiles and runs the tests), `gradle :implementation:bootRun` (starts the server; port 8080 by default).
 
-**The frontend side is not placed**: the product writes a `BackendPort` with `fetch` (where the session or token goes depends on the product). A short example:
+**The frontend delivery port is placed too**: `src/implementation/frontend-shared/httpBackendPort.ts` (under each frontend root with projects; only when missing, and it belongs to the product afterwards) is a `BackendPort` that sends each request with `fetch` to the URL and body above. Pass how to carry authentication (`credentials`, an `Authorization` header, and so on) as the second argument; `method` and `body` in it are not used. A response body that isn't JSON gives `body: undefined` (the hand-over then fails with `UsecaseApiError`), and an error thrown by `fetch` (no connection) is thrown as is. Use it where the screen creates the frontend service:
 
 ```ts
-import type { BackendPort } from "../shared/handOverToBackend"
+import { httpBackendPort } from "./implementation/frontend-shared/httpBackendPort"
+import { createFrontendService } from "./implementation/frontend-shared/service"
 
-export function httpBackendPort(
-  baseUrl: string,
-  headers: () => Record<string, string> = () => ({})
-): BackendPort {
-  return async (request) => {
-    const path = [
-      "api/domain",
-      encodeURIComponent(request.domain),
-      "usecase",
-      encodeURIComponent(request.usecase),
-      "course",
-      encodeURIComponent(request.course),
-      "scene",
-      encodeURIComponent(request.scene)
-    ].join("/")
-    const response = await fetch(`${baseUrl}/${path}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", ...headers() },
-      body: JSON.stringify({ ...request.values, meta: { id: request.id } })
-    })
-    const text = await response.text()
-    let body: unknown
-    try {
-      body = text === "" ? undefined : JSON.parse(text)
-    } catch {
-      body = undefined
-    }
-    return { status: response.status, body }
-  }
-}
+const service = createFrontendService({
+  backend: httpBackendPort("http://localhost:8080", { credentials: "include" })
+})
 ```
+
+With a TypeScript backend it is not placed (the tool doesn't decide the URL there).
 
 The `init` output ends with `[INFO]` lines for Java: how to build (`gradle build`, `gradle wrapper`), and the file to add dependencies to when you add a use case (`BackendDependencies.java`).
 
-**Not there yet**: how requests reach the backend from the frontend (the `fetch` port above is the product's) and authentication; screens (`trigger` calls, `Boundaries` and `Views`); English implementation rules.
+**Not there yet**: authentication (the actor resolver and how the frontend carries the session or token are the product's); screens (`trigger` calls, `Boundaries` and `Views`); English implementation rules.
 
 ### visualize: create diagrams for scenarios that have none
 
@@ -466,7 +443,7 @@ export default defineConfig({
 - When a config file is present and you pass Scenes files, only those use cases run. The other arguments you may pass are: for `visualize`, Scenes files and `--config`; for `update`, those plus `--relayout` and `--accept-regressed`; for `check`, Scenes files, `--config`, and `--strict`. With `environments`, `--env <name>` too. Any other argument is an argument error (2).
 - Unknown fields, values of the wrong type, missing required fields, and a config file that can't be read are also argument errors (2). The message names the field. So is a subject written under two kinds in `subjects` (including the defaults), a key in the `subjects.actors` table that isn't an identifier, an empty name, the same name for two keys, any other value in `architecture`, and `code.backend: "java"` without `architecture: "client-server"`.
 - `code.imports`: with `"relative"` (the default), the skeletons import other files by paths relative to where each skeleton is placed (`../../../../domain/usecases`), so no path aliases are needed in `tsconfig.json`, vitest, or Vite. The definition files are found from `usecases`, the behaviors from `code.behaviors`; the other targets are at fixed default places (`@domain/*` → `src/domain/*`, `@shared/*` → `src/implementation/shared/*`, `@frontend-shared/*` → `src/implementation/frontend-shared/*`). With `"alias"`, they use the aliases of the prototype-boilerplate layout (`@domain/usecases`, `@shared/scenarioDelegate`, and so on), as before. Any other value is an argument error (2), and so is any value of `language` other than `"ja"` and `"en"`.
-- `code.backendApi` (the backend API, a file or a folder) and `code.actorResolver` (the file that decides the actor from a request) are shown in the folder layout table of the `CLAUDE.md` section ([init](#init-start-robustive-driven-development)); the skeletons don't use them. Without `code.backendApi`, the table shows the default backend API file only when it exists (so do the rows for the actors, the endpoint types, and the behavior test support). Without `code.actorResolver`, there is no such row. Both apply only with a TypeScript backend. An empty string or a non-string value is an argument error (2). Whether the path exists is not checked.
+- `code.backendApi` (the backend API, a file or a folder) and `code.actorResolver` (the file that decides the actor from a request) are shown in the folder layout table of the `CLAUDE.md` section ([init](#init-start-robustive-driven-development)); the skeletons don't use them. Without `code.backendApi`, the table shows the default backend API file only when it exists (so do the rows for the actors, the endpoint types, the frontend delivery port, and the behavior test support). Without `code.actorResolver`, there is no such row. Both apply only with a TypeScript backend. An empty string or a non-string value is an argument error (2). Whether the path exists is not checked.
 - In the config file, import only from `@robustive/robustive-harness-ts`.
 - The diagrams and the index are byte-for-byte identical to what you get by running with the equivalent arguments.
 

@@ -120,7 +120,7 @@ robustive init [--lang ja|en] [--backend typescript|java] [--base-package <Java 
 | `src/domain/usecases/index.ts`、`directive.ts` | ユースケースの一覧 `R` と型、指示の型（`responseWith`） |
 | `*.generated.ts`（3 つ） | 空の登録の表（あとは `scaffold` が作り直す） |
 | `src/implementation/shared/` | behavior を Robustive-ts につなぐ橋、バックエンドへの口の型（`BackendPort`）、入口の型（`endpoints`） |
-| `src/implementation/frontend-shared/` | フロントの choreography が受けるもの、口の実装、フロントのサービス（`trigger`） |
+| `src/implementation/frontend-shared/` | フロントの choreography が受けるもの、口の実装、フロントのサービス（`trigger`）。バックエンドが Java なら、HTTP の届け口（`httpBackendPort.ts`）も |
 | `src/implementation/backend/` | 要求を流す口（`usecaseApi.ts`）と、依存の組み立て（`dependencies.ts`）。バックエンドが TypeScript のときだけ |
 | `src/implementation/test/support/scenario.ts` | 振る舞いの試験の支え。バックエンドが TypeScript のときだけ |
 | `.claude/rules/` | 規約の写し（`robustive-typescript.md`、`robustive-definitions.md`。Java なら `robustive-java.md` も） |
@@ -175,6 +175,7 @@ robustive init [--lang ja|en] [--backend typescript|java] [--base-package <Java 
 | `implementation/src/main/java/<base>/implementation/backend/UsecaseApi.java`、`GoalBody.java` | 要求を、決まったアクターで流して、状態の番号と本文にする。Spring を読まない | `backend/usecaseApi.ts` |
 | 同じフォルダの `BackendDependencies.java` | `BehaviorDelegates.Deps` の `@Bean`。**ユースケースを足したら、書き足す**（足りなければ、コンパイルが止める。`dependencies.ts` と違い、依存の無いユースケースも書く） | `backend/dependencies.ts` |
 | 同じフォルダの `UsecaseApiController.java`、`ActorResolver.java`、`Application.java`。`implementation/src/main/resources/application.properties` | Spring Boot の入口 | （プロダクトが書く） |
+| `src/implementation/frontend-shared/httpBackendPort.ts`（プロダクトの根から。分けた形では、フロントの根ごと。Java の根の下ではない） | フロントの届け口。Spring Boot の入口へ `fetch` で届ける `BackendPort` | （プロダクトが書く） |
 | `implementation/src/test/java/<base>/implementation/backend/UsecaseApiTest.java` | 口を直に呼ぶ試験 1 つ（定義に無い名前は 404） | — |
 
 - 定義がまだ無ければ、`init` は、ユースケースが 0 個の中立の形（`contract/scenes.json`）と、道具が持つ Java の層（`R`、`ResponseDirective`、`UsecaseCatalog`、`ActorKind`、`BehaviorDelegates`）も作ります（`scaffold` が書くものと 1 バイトも同じ）。なので、`init`（と、依存を入れる）の直後から、`check` は 0、`gradle build` は通ります。定義がもうあれば、作らずに、`scaffold` を流すよう言います。
@@ -215,46 +216,22 @@ class SessionActorResolver implements ActorResolver {
 
 **ビルドと起動**（Java の根で）: `gradle build`（コンパイルと試験）、`gradle :implementation:bootRun`（サーバーを起こす。既定は 8080 番）。
 
-**フロントの届け口は置きません**: プロダクトが、`fetch` で `BackendPort` を書きます（セッションやトークンの置き場は、プロダクトで違うため）。短い例:
+**フロントの届け口も置きます**: `src/implementation/frontend-shared/httpBackendPort.ts`（分けた形では、フロントの根ごと。無いときだけ置き、置いたあとは、プロダクトのもの）は、上の URL と本文の形で、`fetch` で届ける `BackendPort` です。認証の載せ方（`credentials`、`Authorization` の見出しなど）は、2 つめの引数で渡します（その中の `method` と `body` は使いません）。応答の本文が JSON でなければ `body` は `undefined`（渡す口が、`UsecaseApiError` で失敗にします）、`fetch` が投げた誤り（つながらない）は、そのまま投げます。画面が、フロントのサービスを作る所で使います:
 
 ```ts
-import type { BackendPort } from "../shared/handOverToBackend"
+import { httpBackendPort } from "./implementation/frontend-shared/httpBackendPort"
+import { createFrontendService } from "./implementation/frontend-shared/service"
 
-export function httpBackendPort(
-  baseUrl: string,
-  headers: () => Record<string, string> = () => ({})
-): BackendPort {
-  return async (request) => {
-    const path = [
-      "api/domain",
-      encodeURIComponent(request.domain),
-      "usecase",
-      encodeURIComponent(request.usecase),
-      "course",
-      encodeURIComponent(request.course),
-      "scene",
-      encodeURIComponent(request.scene)
-    ].join("/")
-    const response = await fetch(`${baseUrl}/${path}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", ...headers() },
-      body: JSON.stringify({ ...request.values, meta: { id: request.id } })
-    })
-    const text = await response.text()
-    let body: unknown
-    try {
-      body = text === "" ? undefined : JSON.parse(text)
-    } catch {
-      body = undefined
-    }
-    return { status: response.status, body }
-  }
-}
+const service = createFrontendService({
+  backend: httpBackendPort("http://localhost:8080", { credentials: "include" })
+})
 ```
+
+バックエンドが TypeScript のときは、置きません（道具が、URL を決めていないため）。
 
 `init` の出力の終わりの `[INFO]` に、Java のこと（ビルドの始め方 `gradle build`、`gradle wrapper`。ユースケースを足したら書き足すファイル `BackendDependencies.java`）が出ます。
 
-**今は無いもの**: フロントからバックエンドへの届け方（上の `fetch` の口は、プロダクトのもの）と認証。画面（`trigger` の呼び出し、`Boundaries` と `Views`）。英語の実装の規約。
+**今は無いもの**: 認証（アクターを決める口と、フロントがセッションやトークンを載せる所は、プロダクトのもの）。画面（`trigger` の呼び出し、`Boundaries` と `Views`）。英語の実装の規約。
 
 ### visualize: 図の無いシナリオの図を作る
 
@@ -461,7 +438,7 @@ export default defineConfig({
 - 設定のファイルがあるとき、Scenes のファイルを渡すと、そのユースケースだけを流します。一緒に渡せる引数は、`visualize` が Scenes のファイルと `--config`、`update` がそれに `--relayout` と `--accept-regressed`、`check` が Scenes のファイル、`--config`、`--strict` です。`environments` があれば、`--env <名前>` も渡せます。ほかの引数を渡すと、引数の誤り（2）です。
 - 知らない欄、型の違う値、必須の欄の不足、読めない設定のファイルも、引数の誤り（2）です。どの欄かを言います。`subjects` で、同じ主語を 2 つの種類に書いたとき（既定の一覧を含めて）と、`subjects.actors` の表の、識別子の形でない鍵、空の名前、2 つの鍵に書いた同じ名前も、同じです。`architecture` に、ほかの値を書いたときと、`code.backend` が `"java"` なのに `architecture: "client-server"` が無いときも、同じです。
 - `code.imports`: `"relative"`（既定）なら、雛形は、ほかのファイルを、置いた場所からの相対の道（`../../../../domain/usecases`）で読み込みます。別名が要らないので、`tsconfig.json`、vitest、Vite の設定に、何も足さなくてよい。定義のファイルは `usecases` から、behavior は `code.behaviors` から道を数えます。ほかの読み込む先は、決まった既定の置き場です（`@domain/*` → `src/domain/*`、`@shared/*` → `src/implementation/shared/*`、`@frontend-shared/*` → `src/implementation/frontend-shared/*`）。`"alias"` なら、前と同じに、prototype-boilerplate の作りの別名（`@domain/usecases`、`@shared/scenarioDelegate` など）で書きます。ほかの値は、引数の誤り（2）です。`language` の、`"ja"` と `"en"` のほかの値も、同じです。
-- `code.backendApi`（バックエンドの口。ファイルかフォルダ）と `code.actorResolver`（要求から、アクターを決める所のファイル）は、`CLAUDE.md` の節の、フォルダの形の表に出します（[init](#init-robustive-駆動開発を始める)）。雛形は、使いません。`code.backendApi` が無ければ、表は、既定の口のファイルを、あるときだけ出します（アクター、入口の型、振る舞いの試験の支えの行も、同じ）。`code.actorResolver` が無ければ、その行はありません。どちらも、バックエンドが TypeScript のときだけです。空の文字や、文字でない値は、引数の誤り（2）です。道があるかは、確かめません。
+- `code.backendApi`（バックエンドの口。ファイルかフォルダ）と `code.actorResolver`（要求から、アクターを決める所のファイル）は、`CLAUDE.md` の節の、フォルダの形の表に出します（[init](#init-robustive-駆動開発を始める)）。雛形は、使いません。`code.backendApi` が無ければ、表は、既定の口のファイルを、あるときだけ出します（アクター、入口の型、フロントの届け口、振る舞いの試験の支えの行も、同じ）。`code.actorResolver` が無ければ、その行はありません。どちらも、バックエンドが TypeScript のときだけです。空の文字や、文字でない値は、引数の誤り（2）です。道があるかは、確かめません。
 - 設定のファイルからの import は、`@robustive/robustive-harness-ts` からのものだけにしてください。
 - 同じ意味の引数で流したときと、図も目次も、1 バイトも違いません。
 
