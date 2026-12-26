@@ -2072,17 +2072,17 @@ git push --recurse-submodules=check origin allow-b
 ### 9.7 CI の見方の注意
 
 - **この見方が緑でも、全体が合っているとは限りません。** `check --project` の番号は、その側の検査だけで決まります。相手の側の遅れ（9.6 節の 2 の、バックエンドの古い Java の層など）は、`[INFO]: problems outside this project do not fail it (…)` の 1 行だけです。全体は、親をマージする前に、親で、引数なしの `npx robustive check --strict` で確かめます。
-- **フロントが、持ち物のユースケースを丸ごと書いていないことは、`check` も型の検査も見ません。** 9.6 節の 2 の B が、それです。手元で、バックエンドだけをマージし、B をマージしていない形（親は `allow-b`）を新しく取り出して、引数なしの `npx robustive check --strict` を流すと、0 でした。コーディネーターは、親をマージする前に、親で `npx robustive scaffold` を流して、子に `[gen]` が出ないこと（`git status` に ` m frontend-b` などが出ないこと）を見ます。同じ形で流すと、`[gen]: frontend-b/src/implementation/shared/behaviors/memo/addMemo.behavior.ts` などが出て、B の遅れが分かりました。
+- **フロントが、持ち物のユースケースを丸ごと書いていないことは、`check` が言います。** 手元で、親は B も始められる定義のまま、B だけを、雛形を入れる前のコミットに戻して流すと、引数なしの `npx robustive check` は 1 で、`[ERROR]: frontend-b/src/implementation/frontend-shared/choreographies/memo/addMemo.choreography.ts: the frontend choreography of memo.addMemo is missing (robustive scaffold generates it)` と言いました。`check --project frontend-b` も、同じ行で 1 でした。`check --project frontend-a` と `check --project backend` は 0 で、`[INFO]: problems outside this project do not fail it (… the frontend frontend-b); …` と言うだけでした。B の型の検査は、この形を止めません（土台の型は、B の表に載るユースケースだけを求めるため）。
 - **choreography の鍵が足りない・余るは、`check` が見ません。** 手元で、A の choreography の goals の鍵を 1 つ消すと、`check --project frontend-a --strict` は 0 のまま、`vue-tsc -b` が `error TS2741: Property 'サインインしていない場合_フロントエンドはサインインを求める' is missing …` で 2 になりました。なので、フロントの CI は、型の検査も流します。
 - **ほかのフロントの表が古くても、自分は緑です。** 手元で、B の `choreographies.generated.ts` に 1 行足して古くすると、`check --project frontend-a --strict` は 0 で、`[INFO]: problems outside this project do not fail it (the frontend frontend-b); …` と言いました。`check --project frontend-b --strict` は `[ERROR]: frontend-b/src/implementation/frontend-shared/choreographies.generated.ts: the registry table is out of date (robustive scaffold regenerates it)` で 1 でした。
 
 ## 10. つまずいた所と、直し方
 
-### B の持ち物のユースケースを、B が書いていなくても、どの `check` も 0 になる
+### `the frontend choreography of memo.addMemo is missing` と言われる
 
-9.6 節の 2 と、9.7 節。B のリポジトリに雛形と登録の表が無い間は、`check --project frontend-b --strict` も、親の `check --strict` も 0、B の型の検査も 0 でした。
+9.7 節。定義で、B も始められるようにしたのに、B のリポジトリに、雛形（choreography のファイル）が入っていない形です。`check --project frontend-b` と、親の `check` が 1 になります。
 
-- **直し方**: 親をマージする前に、親で `npx robustive scaffold` を流し、子に `[gen]` や `[rewrite]` が出ないこと（親の `git status --short` に ` m <子>` が出ないこと）を見ます。出たら、その子の枝が、まだ入っていません。
+- **直し方**: 雛形は、手で作りません。コーディネーターが、親で `npx robustive scaffold` を流し、B に書かれたものを、B の同じ名前の枝に入れます（7.10 節の順）。
 
 ### `vitest run` が、試験が無いと 1 で終わる
 

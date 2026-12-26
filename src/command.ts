@@ -1280,10 +1280,15 @@ function checkProjectView(
       if (!checkClaude(claude, io)) code = 1
     } else if (!checkClaude(claude, quiet)) outside.add(outsideKindOf(resolve(claude.file), roots))
   }
-  // 登録の表: 表のファイルの根で分ける（バックエンドの根には、表が無い）
+  // 登録の表と、種別を並べたフロントの、無い choreography のファイル（projects.md の 6 節）: 話のファイルの根で分ける
+  // （バックエンドの根には、表が無い）
   const registry = (): void => {
     if (parsed.registry === null) return
-    for (const problem of registryProblemsOf(parsed.registry)) {
+    const problems = [
+      ...registryProblemsOf(parsed.registry),
+      ...missingFrontendChoreographiesOf(parsed.registry)
+    ]
+    for (const problem of problems) {
       if (problem.path !== null && own(problem.path)) {
         io.stderr(problem.text)
         code = 1
@@ -5861,10 +5866,11 @@ function registryDefinitionsOf(setting: RegistrySetting): RegistryDefinition[] {
 
 /**
  * check の、登録の表（registration-tables.md の 8 節）: 生成の表は、ファイルがあれば、作り直したものと比べる。権限の表は、
- * 見ない（SPEC 8.8 節）。書き換えない。全部が合っていれば true
+ * 見ない（SPEC 8.8 節）。種別を並べたフロントの、無い choreography のファイルも言う（projects.md の 6 節）。書き換えない。
+ * 全部が合っていれば true
  */
 function checkRegistry(setting: RegistrySetting, io: Io): boolean {
-  const problems = registryProblemsOf(setting)
+  const problems = [...registryProblemsOf(setting), ...missingFrontendChoreographiesOf(setting)]
   for (const p of problems) io.stderr(p.text)
   return problems.length === 0
 }
@@ -5892,6 +5898,38 @@ function registryProblemsOf(setting: RegistrySetting): RegistryProblem[] {
       problems.push({
         path: f.path,
         text: `[ERROR]: ${f.path}: the registry table is out of date (robustive scaffold regenerates it)\n`
+      })
+    }
+  }
+  return problems
+}
+
+/**
+ * 種別を並べたフロントの、始められるユースケースに、フロントの choreography のファイルが無いもの（projects.md の 6 節）。
+ * フロントの順（設定の順）、その中で、ドメイン、ユースケースの名前の順に、1 行ずつ。種別を言わないフロント（文字 1 つ）と、
+ * projects を書かない形は、見ない（土台の型が、全部のユースケースを求める）
+ */
+function missingFrontendChoreographiesOf(setting: RegistrySetting): RegistryProblem[] {
+  const fronts = (setting.frontendTables ?? []).filter((t) => t.front.kinds !== null)
+  if (fronts.length === 0) return []
+  const definitions = registryDefinitionsOf(setting)
+  const problems: RegistryProblem[] = []
+  for (const { folder, front } of fronts) {
+    const missing: { domain: string; usecase: string; path: string }[] = []
+    for (const def of definitions) {
+      for (const u of def.usecases) {
+        if (!startedBy(u, front)) continue
+        const path = join(folder, def.domain, `${u.name}.choreography.ts`)
+        if (!existsSync(path)) missing.push({ domain: def.domain, usecase: u.name, path })
+      }
+    }
+    missing.sort(
+      (a, b) => compareStrings(a.domain, b.domain) || compareStrings(a.usecase, b.usecase)
+    )
+    for (const m of missing) {
+      problems.push({
+        path: m.path,
+        text: `[ERROR]: ${m.path}: the frontend choreography of ${m.domain}.${m.usecase} is missing (robustive scaffold generates it)\n`
       })
     }
   }

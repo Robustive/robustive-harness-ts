@@ -360,7 +360,7 @@ robustive check examples/scenes/placeOrder.ts --out examples/diagrams
 | 終わりの符号 | 意味 |
 | --- | --- |
 | 0 | `regressed` が無い（`resolved` と `deviated` だけなら、0。コミットした図が古いままでも通します） |
-| 1 | `regressed` がある。記号、名前、線の文字が重なっている。図のデータが読めない、図の形の版が違う。規約の写しが無い、または、古い（[rules sync、rules check](#rules-syncrules-check-規約の文をプロダクトに写す)）。登録の表が古い（[登録の表](#登録の表)）。定義の `@next` の誤り（[注記](#注記)。図に違いが無くても）。`static authorizations` の無い Scenario のクラス（[だれが始められるか](#だれが始められるかstatic-authorizations)）。だれも始められないシーン（[だれが始められるか](#だれが始められるかstatic-authorizations)）。定義とコードの、次のシーンの食い違い（[注記](#注記)）。主語が、設定の `architecture` と合わないシーン（[シーンの名前の書き方](#シーンの名前の書き方)。設定のファイルを使うときだけ） |
+| 1 | `regressed` がある。記号、名前、線の文字が重なっている。図のデータが読めない、図の形の版が違う。規約の写しが無い、または、古い（[rules sync、rules check](#rules-syncrules-check-規約の文をプロダクトに写す)）。登録の表が古い（[登録の表](#登録の表)）。プロジェクトを分けた形で、種別を並べたフロントに、始められるユースケースのフロントの choreography のファイルが無い（[分けた形](#プロジェクトを分けた形-フロントバックエンドcontract-を並べる)）。定義の `@next` の誤り（[注記](#注記)。図に違いが無くても）。`static authorizations` の無い Scenario のクラス（[だれが始められるか](#だれが始められるかstatic-authorizations)）。だれも始められないシーン（[だれが始められるか](#だれが始められるかstatic-authorizations)）。定義とコードの、次のシーンの食い違い（[注記](#注記)）。主語が、設定の `architecture` と合わないシーン（[シーンの名前の書き方](#シーンの名前の書き方)。設定のファイルを使うときだけ） |
 | 2 | 引数の誤り |
 
 余る図、目次が無い・違うこと、線の交わりなどの見た目の警告は、落としません。`check` は、ファイルを書き換えませんし、訊きもしません。
@@ -582,6 +582,7 @@ projects: {
   - ほかの側のこと（約束の根の `scenes.json` と表、図の違いと重なり、ほかのフロント、バックエンド、親の写しと節）は、番号に入れず、行も出しません。あれば、終わりに 1 行だけ: `[INFO]: problems outside this project do not fail it (the contract, the diagrams, the backend, the frontend <名前>, the parent のうち、当たるもの); run \`robustive check\` in the folder of robustive.config.ts`。
   - **この見方が緑でも、全体が合っているとは限りません**（相手の側の遅れは、ここでは落ちません）。全体は、親で、引数なしの `check` で確かめます（引数なしの `check` は、今までどおり、全部を見て番号を決めます）。
   - `check` は、フロントに behavior や choreography が丸ごと無いこと、choreography の鍵が足りない・余ることを見ません（フロントの型の検査 `tsc` が止めます）。子の CI は、`check --project` と `tsc` の両方を流します。
+  - ただし、種別を並べたフロントで、始められるユースケースにフロントの choreography のファイルが無ければ、`[ERROR]: <道>: the frontend choreography of <ドメイン>.<ユースケース> is missing (robustive scaffold generates it)` で 1 です（番号に入れるのは、そのフロントの見方だけ。ほかのフロントの見方は `[INFO]` の `the frontend <名前>`、バックエンドの見方は入れません）。フロントの土台の型は、ファイルのあるものだけを載せる登録の表から決まるので、`tsc` は止めません。親で、コーディネーターが `scaffold` を流します。
   - 子のフォルダから、1 つの命令で流せます（道具は、親に入れます）: npm は `npx --prefix .. robustive check --config ../robustive.config.ts --project <名前>`（道は、流したフォルダから）。yarn は `yarn --cwd .. robustive check --project <名前>`、pnpm は `pnpm --dir .. robustive check --project <名前>`（親へ移って流れるので、道は、親から）。子の `CLAUDE.md` の節に、この形が出ます。
 - **エージェントが 1 人でも 3 人でも、同じ置き方です。** 親で開いた 1 人のエージェントは、親のスキルの手順で進め、フロントとバックエンドの所は、ほかのエージェントに渡すか、自分でそれぞれの根へ移って続けます（そこの節、規約、スキルに従います）。定義と入口の型を書き、書き換える命令（`scaffold`、`visualize`、`update`、`rules sync`）を流すのは、親（コーディネーター）だけです。
 - `environments` を書けば、頭の `source` の既定（`<f>/src`）を足しません。定義の隣の `<名前>.endpoints.ts` が、どのユースケースにも当たらなければ、中立の形の読みの誤りとして止まります。
@@ -679,7 +680,7 @@ git push --recurse-submodules=check   # 子のコミットが、まだ push さ�
 
 **リポジトリごとの CI**（手元のリモートで、命令を並べて確かめました。CI のサービスでは流していません）: 実装、PR、マージは、子のリポジトリ（フロント、バックエンド）で行うので、`robustive check` も、子の CI で流します。
 
-- **`check`（どの子の CI でも）**: 親の、PR と同じ名前の枝を、サブモジュールごと取り出します（無ければ `main`）。自分のフォルダの中で、PR のコミットに移ります。親で `npm ci`、そのあと `robustive check --project user-frontend`（バックエンドなら `--project backend`）。終わりの番号は、その側の検査だけで決まります（上の `check --project`）。フロントの CI は、続けて、フロントの型の検査（`tsc`）も流します（`check` は、behavior や choreography が丸ごと無いこと、鍵の過不足を見ません）。
+- **`check`（どの子の CI でも）**: 親の、PR と同じ名前の枝を、サブモジュールごと取り出します（無ければ `main`）。自分のフォルダの中で、PR のコミットに移ります。親で `npm ci`、そのあと `robustive check --project user-frontend`（バックエンドなら `--project backend`）。終わりの番号は、その側の検査だけで決まります（上の `check --project`）。フロントの CI は、続けて、フロントの型の検査（`tsc`）も流します（`check` は、鍵の過不足と、behavior が無いことを見ません。choreography のファイルが丸ごと無いことは、種別を並べたフロントでは `check` が言います）。
 
   ```bash
   git clone --recurse-submodules --branch "$BRANCH" <親の URL> parent \

@@ -7,6 +7,7 @@ import {
   generate,
   MULTI,
   runAt,
+  setupMono,
   setupMulti,
   setupSplit,
   TABLE,
@@ -428,5 +429,42 @@ export function unusedHelper(scenario: Scenario<BorrowBookScenes>) {
     rmSync(join(d, MULTI.staff, CHOREOGRAPHIES, "lending", "borrowBook.choreography.ts"))
     const member = runAt(d, ["check", "--project", MULTI.member])
     expect(member.code).toBe(0)
+  })
+
+  it("種別を並べたフロント: 始められるユースケースの choreography が無ければ、引数なしとそのフロントの見方は 1。ほかの見方は 0（projects.md の 6 節）", () => {
+    const d = setupMulti()
+    generate(d)
+    // 司書のフロントも借りる（borrowBook）を始められる。そのファイルを消し、表は、1 つの定義の scaffold で作り直す（表を新しく）
+    rmSync(join(d, MULTI.staff, CHOREOGRAPHIES, "lending", "borrowBook.choreography.ts"))
+    const s = runAt(d, [
+      "scaffold",
+      join(MULTI.contract, "src", "domain", "usecases", "catalog", "searchBooks.ts")
+    ])
+    expect(s.code).toBe(0)
+    const line = `[ERROR]: ${MULTI.staff}/${CHOREOGRAPHIES}/lending/borrowBook.choreography.ts: the frontend choreography of lending.borrowBook is missing (robustive scaffold generates it)\n`
+    const all = runAt(d, ["check"])
+    expect(all.code).toBe(1)
+    expect(all.err).toContain(line)
+    expect(all.err).not.toContain("the registry table is out of date")
+    const staff = runAt(d, ["check", "--project", MULTI.staff])
+    expect(staff.code).toBe(1)
+    expect(staff.err).toContain(line)
+    const member = runAt(d, ["check", "--project", MULTI.member])
+    expect(member.code).toBe(0)
+    expect(member.err).not.toContain("is missing")
+    expect(member.out.endsWith(notice(`the frontend ${MULTI.staff}`))).toBe(true)
+    const back = runAt(d, ["check", "--project", MULTI.backend])
+    expect(back.code).toBe(0)
+    expect(back.err).not.toContain("is missing")
+  })
+
+  it("種別を言わないフロント（文字 1 つ）と、projects を書かない形では、choreography が無くても、その行は出ない", () => {
+    const split = ready()
+    rmSync(join(split, "frontend", CHOREOGRAPHIES, "lending", "borrowBook.choreography.ts"))
+    expect(runAt(split, ["check"]).err).not.toContain("is missing")
+    const mono = setupMono(JA)
+    generate(mono)
+    rmSync(join(mono, CHOREOGRAPHIES, "lending", "borrowBook.choreography.ts"))
+    expect(runAt(mono, ["check"]).err).not.toContain("is missing")
   })
 })

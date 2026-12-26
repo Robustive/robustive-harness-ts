@@ -8,7 +8,7 @@ The frontend fixes the TypeScript code and tests in this folder (making them fit
 2. Fix the lines whose paths are under this folder, as the table below says.
 3. Ask the coordinator for the rest (errors in the definitions, stale copies or generated files), with the reported text attached.
 4. The exit code comes only from this frontend's checks. Problems on other sides (the contract root, the diagrams, the backend, other frontends, the parent) print no lines; one final line `[INFO]: problems outside this project do not fail it (…); …` says so (the parentheses say where). They are no reason to hold this frontend's PR. A green result here does not mean everything agrees, so leave the whole to the coordinator, who runs `robustive check` in the parent.
-5. Run it again, and repeat from 2 until nothing remains for this folder. `check` does not notice a behavior or choreography missing entirely, or choreography keys missing or extra, so run the type check too (`tsc --noEmit` or the like).
+5. Run it again, and repeat from 2 until nothing remains for this folder. `check` does not notice a behavior or choreography missing entirely (it does report a missing choreography file of a frontend that lists actor kinds), or choreography keys missing or extra, so run the type check too (`tsc --noEmit` or the like).
 
 ## What to fix in this folder
 
@@ -20,6 +20,7 @@ The frontend fixes the TypeScript code and tests in this folder (making them fit
 | The list of `unread scene expressions`, `[regressed]: unread scene expression: …` | Move the expression that makes the scene into the behavior's handler, or into a function in the same file that the handler calls. Write handler keys with the `keys` aliases |
 | `the entry point types disagree` | Make the third type argument of the behavior's `WithEndpoints` the `<Usecase>Endpoints` imported from the file beside the definition |
 | `the entry point type … is declared in the behavior` | Delete the declaration of `<Usecase>Endpoints` in the behavior, and import it from the file beside the definition |
+| `the frontend choreography of <domain>.<usecase> is missing` | Ask the coordinator to run `robustive scaffold` in the parent (it writes the skeleton and this frontend's registry table; do not write it by hand) |
 | `the rules copy differs …`, `the skill copy differs …`, `the robustive section differs …` for this folder | Ask the coordinator to run `robustive rules sync` (do not fix by hand) |
 
 ## What to confirm

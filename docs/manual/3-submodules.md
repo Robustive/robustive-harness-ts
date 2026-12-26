@@ -1488,7 +1488,7 @@ CI は、子のリポジトリごとに置きます（`frontend/.github/workflow
 
 **この見方が緑でも、全体が合っているとは限りません。** `check --project <名前>` の終わりの番号は、その側の検査だけで決まります（相手の側の遅れでは落ちない）。比べる相手は、親（の枝）が指す、もう 1 つの子のコミットです。全体は、親をマージする前に、親で、引数なしの `check --strict` で確かめます（7.7）。
 
-**フロントの遅れの一部は、`check` が見ません。** behavior や choreography が丸ごと無いこと、choreography の鍵が足りない・余ることは、フロントの型の検査が止めます。なので、フロントの CI は、`check` と型の検査の両方を流します。
+**フロントの遅れの一部は、`check` が見ません。** choreography の鍵が足りない・余ること、behavior が無いことは、フロントの型の検査が止めます（choreography のファイルが丸ごと無いことは、`check` が `the frontend choreography of … is missing` と言います）。なので、フロントの CI は、`check` と型の検査の両方を流します。
 
 ### 9.1 フロントの `ci.yml`（全文）
 
