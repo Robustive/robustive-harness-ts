@@ -1135,14 +1135,14 @@ export function todo(what: string): never {
         };
   ```
 
-  骨組みは、`unauthorized` の欄の前に、権限で断られたときの行き先の書き方も、注釈で書いておきます（入口のあるシーンのうち、`static authorizations` の並びにあり、定義にゴールへの線があるものごと。候補は、そのゴール）。注釈は、`rules/java.md` の決まり 11 の形です（断られたのが、だれでもない人のときだけゴールを返し、ほかは `null`）。`ActorKind` は注釈の中でだけ使うので、外すときに、注釈にある `import` を足します。種別に `nobody` があれば、注釈を書くのは、入口のあるシーンのうち、`nobody` が始められない（`static authorizations` の `nobody` の並びに無い）ものが 1 つでもあるユースケースだけです。`nobody` が、どの入口も始められるユースケース（サインインなど）は、`new Unauthorized() {}` だけです（`nobody` が断られることが無いので）。アクターの種別に `nobody` が無いときは、候補を返すだけの形に、決まり 11 の 1 行を添えます。
+  骨組みは、`unauthorized` の欄の前に、権限で断られたときの行き先の書き方も、注釈で書いておきます（入口のあるシーンのうち、`static authorizations` の並びにあり、定義にゴールへの線があるものごと。候補は、そのゴール）。注釈は、`rules/java.md` の決まり 11 の形です（断られたのが、サインインしていない人（設定の `subjects.actors` で `signsInAs` を持つ種別。`ActorKind` の `unauthenticated()` が true）のときだけゴールを返し、ほかは `null`）。`ActorKind` は注釈の中でだけ使うので、外すときに、注釈にある `import` を足します。サインインしていない人の種別があれば、注釈を書くのは、入口のあるシーンのうち、その種別のどれかが始められない（`static authorizations` の、その種別の並びに無い）ものが 1 つでもあるユースケースだけです。その種別の全部が、どの入口も始められるユースケース（サインインなど）は、`new Unauthorized() {}` だけです（断られることが無いので）。サインインしていない人の種別が無いときは、候補を返すだけの形に、決まり 11 の 1 行を添えます。前の版の道具が書いた骨組みの注釈（`actor.kind() == ActorKind.nobody`）は、書き換えません。
 
   ```java
     // 権限で断られたときの行き先（書くときは、メソッドを上書きして、ゴールを返す。書かなければ、行き先なし）:
     //   // import example.library.domain.actors.ActorKind; を足す
     //   @Override
     //   public Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する() {
-    //     if (actor.kind() == ActorKind.nobody) {
+    //     if (actor.kind() instanceof ActorKind kind && kind.unauthenticated()) {
     //       return just(new BorrowBook.Goals.フロントエンドは貸し出しを表示する(…));
     //     }
     //     return null;
@@ -1152,7 +1152,7 @@ export function todo(what: string): never {
 - 作る Java は、実行の仕組み（robustive-java の組み直しの版）の形に合わせます。言語をまたぐユースケースごとに、入れ物の interface `<Usecase>Usecase` を作り、その中に、シーンの sealed interface `<Usecase>`、コースの interface（`<Usecase>.Basics`／`Alternatives`／`Goals`。シーンごとの record）、シーンごとの、流せる `Usecase` を作る static な口、定数 `FACTORY`（名前と、始めてよいかを確かめる関数）を置きます。`R` は名前の入れ物です（インスタンスを作りません）。ドメインごとの interface が入れ物を継ぐので、`R.<ドメイン>.<ユースケース>.<コース>.<シーン>(値)` で、流せるユースケースを作れます（`new` を付けると、シーンの値）。外から来た名前で引くのは `R.FACTORIES`（実行の仕組みの `UsecaseFactoryMap`）です: `R.FACTORIES.usecaseFrom(domain, usecase, course, sceneName, raw)`。
 - **だれが始められるか**は、Scenario のクラスの `static authorizations` から作ります。`ActorKind`（enum）は、全部の鍵を、定義の順に、初めて出た順で並べたものです。`<Usecase>Authorizer.canAuthorize(actor, course, sceneName)` は、`actor.kind()`（`ActorKind` でなければ断る）の並びに、そのコースとシーンがあるかを答えます。`FACTORY` が、これを持ちます。`static authorizations` の無い Scenario のクラスと、読めない形のクラスは、クラスの名前で全部言って、1 で終わります（何も書きません）。設定の `code.definitions.authorization`（前の権限の表）は、もう読みません（書いてあれば、1 行で言います）。
 - 振る舞いをつなぐクラス `<Usecase>Delegate`（道具が作る）は、実行の仕組みの `ScenarioDelegate` を実装します。手で書くクラスが埋める 3 つの欄の型（どれも、コースで分けない interface。basics と alternatives のバックエンドのシーンの `Scenes`。メソッドの引数は、シーンの項目で、項目の無いシーンは引数なし。入口のシーンの `Endpoints`／`Unauthorized`）と、入口の値の読み手（`Endpoints` の中）、`just`／`withDirective`／`withStatus` を持ちます。`next`、`validateEntry`、`unauthorized` を、手書きの欄へ、名前で振り分けます。`authorize` と `complete` は、実行の仕組みの既定のままです。手書きのクラスの作り方（`Function<Actor, <Usecase>Behavior>`）を受け、アクターが同じあいだ、1 つを使い回します（違うアクターのインスタンスが来たら、作り直す）。
-- 手で書く `<Usecase>Behavior` は、何も継ぎません。コンストラクタは `(Deps deps, Actor actor)` で、`public final` の欄 `endpoints`、`unauthorized`（入口のあるユースケースだけ）、`scenes`（バックエンドのシーンのあるユースケースだけ）は、その場で書くクラス（`new Scenes() {…}` など。シーンの名前はシナリオ全体で 1 つなので、basics と alternatives のシーンのメソッドを、`scenes` に並べます）なので、`deps`、`actor`、助けのメソッドを、じかに使えます。欄の初期化は、コンストラクタの本体より先に走るので、`deps` と `actor` は、メソッドの中で読みます。入口のメソッド（`endpoints` の欄）は、来た値の形を確かめて、同じ名前のシーンを作るだけです（`deps` も `actor` も使いません。名義を取る、データを引く、権限を確かめるのは、そのシーンの本体です。`rules/java.md` の決まり 9）。権限で断られたときの行き先のメソッドは、ゴールを返します（書かなければ null。行き先なし）。ゴールを返すのは、断られたのが、だれでもない人（サインインしていない人。`ActorKind.nobody`）のときだけで（たとえば、サインインを求めるゴール）、ほかの種別のアクターには null を返します（実行は、権限なしの失敗で終わります。HTTP なら 403。図には載せません。`rules/java.md` の決まり 11）。
+- 手で書く `<Usecase>Behavior` は、何も継ぎません。コンストラクタは `(Deps deps, Actor actor)` で、`public final` の欄 `endpoints`、`unauthorized`（入口のあるユースケースだけ）、`scenes`（バックエンドのシーンのあるユースケースだけ）は、その場で書くクラス（`new Scenes() {…}` など。シーンの名前はシナリオ全体で 1 つなので、basics と alternatives のシーンのメソッドを、`scenes` に並べます）なので、`deps`、`actor`、助けのメソッドを、じかに使えます。欄の初期化は、コンストラクタの本体より先に走るので、`deps` と `actor` は、メソッドの中で読みます。入口のメソッド（`endpoints` の欄）は、来た値の形を確かめて、同じ名前のシーンを作るだけです（`deps` も `actor` も使いません。名義を取る、データを引く、権限を確かめるのは、そのシーンの本体です。`rules/java.md` の決まり 9）。権限で断られたときの行き先のメソッドは、ゴールを返します（書かなければ null。行き先なし）。ゴールを返すのは、断られたのが、サインインしていない人（`ActorKind` の `unauthenticated()` が true の種別）のときだけで（たとえば、サインインを求めるゴール）、ほかの種別のアクターには null を返します（実行は、権限なしの失敗で終わります。HTTP なら 403。図には載せません。`rules/java.md` の決まり 11）。
 - 道具は、`BehaviorDelegates`（`<basePackage>.implementation.behaviors`）も作ります。`BehaviorDelegates.of(new BehaviorDelegates.Deps(…))` が、ユースケースごとの `<Usecase>Behavior.Deps` から、実行の仕組みの `DelegateMap` を組み立てます。そのため、手で書く振る舞いは、入れ子の型 `Deps` と、`(Deps, アクター)` を受ける public のコンストラクタを持ちます（骨組みの形のまま）。使い方は `delegateMap.requireAll(R.FACTORIES)`、`usecase.set(delegateMap.get(usecase)).interactedBy(actor)` です。`DelegateMap.builder()` で、手で組み立ててもかまいません。
 - 設定の `code.java.actorType`（プロダクトのアクターの型の、パッケージつきの名前。既定は、無し）を書くと、手書きのクラスが受けるアクターが、その型になります。振る舞いをつなぐクラスが、実行の仕組みの `Actor` を、その型に狭めてから、手書きのクラスを作ります（違う型のアクターなら `IllegalStateException`）。試験の骨組みは、初めの入口のメソッドを、アクターを null にして直に呼びます。名前がパッケージつきの型の名前の形でなければ、設定の誤り（2）です。書き足しても、もうある骨組みは書き換えないので、型は手で直します（コンパイルの誤りで分かります）。
 - **証拠の型**（`Evidence<…>`。権限を確かめた証拠の値）は、道具が持つ層の sealed な interface と、手書きのクラスの実装になります（手書きのクラスの骨組みは、無いときだけ作ります。[証拠の型](#証拠の型evidence)）。
@@ -1674,7 +1674,7 @@ subjects: {
        : forbidden;
    ```
 
-   手で書く振る舞いの `unauthorized` の欄が `actor.kind() == ActorKind.nobody` で分けていれば、`actor.kind().unauthenticated()` に直します（`ActorKind` は、`scaffold` を流すと `unauthenticated()` を持ちます）。
+   手で書く振る舞いの `unauthorized` の欄（と、前の版の道具が書いた骨組みの注釈）が `actor.kind() == ActorKind.nobody` で分けていれば、`actor.kind() instanceof ActorKind kind && kind.unauthenticated()` に直します（`ActorKind` は、`scaffold` を流すと `unauthenticated()` を持ちます。`actor.kind()` の型は、実行の仕組みの `Enum<?>` なので、`instanceof` で受けます）。
 
 細かい所は [docs/specifications/authorizations.md](docs/specifications/authorizations.md) の 7 節にあります。
 
@@ -1801,6 +1801,41 @@ scenes with no incoming edge (1):
 `init` が登録の表を置くので、定義を足して `scaffold` を流さないと、表が古くなります。
 
 - **直し方**: 定義を足したら `scaffold` を流します（[すすめる流れ](#すすめる流れ)）。
+
+### フロントが 2 つ以上で、片方の型の検査が `Property '<ドメイン>' is missing` で止まる
+
+前の版の `init` が置いた `service.ts`（`src/implementation/frontend-shared/service.ts`）は、choreography の表の型（`FrontendChoreographies`）に、約束の根の全部のユースケースを求めます。ほかのフロントだけが始めるユースケースがあると、そのフロントの生成の表（`choreographies.generated.ts`）に無いので、型の検査が止まります。今の版の `init` が置く `service.ts` は、生成の表に載るユースケースだけを求め、`trigger` に渡せるのも、それだけです。もう置かれた `service.ts` は、書き換えません。
+
+- **直し方**: `service.ts` の `FrontendChoreographies` と `trigger` を、次のように直します。
+
+  ```ts
+  // 前
+  export type FrontendChoreographies = {
+    [D in DomainKeys]: {
+      [U in UsecaseKeys<D>]: () => Choreography<D, U, Scenes<D, U>, Directive<D, U>>
+    }
+  }
+  //   trigger<D extends DomainKeys, U extends UsecaseKeys<D>>(
+
+  // 後
+  type Table = ReturnType<typeof createFrontendChoreographies>
+  type InTable<D> = D extends keyof Table ? keyof Table[D] : never
+  type Whole = [{ [D in DomainKeys]: Exclude<UsecaseKeys<D>, InTable<D>> }[DomainKeys]] extends [never]
+    ? true
+    : false
+  export type FrontendDomainKeys = Whole extends true ? DomainKeys : DomainKeys & keyof Table
+  export type FrontendUsecaseKeys<D extends FrontendDomainKeys> = Whole extends true
+    ? UsecaseKeys<D>
+    : UsecaseKeys<D> & InTable<D>
+  export type FrontendChoreographies = {
+    [D in FrontendDomainKeys]: {
+      [U in FrontendUsecaseKeys<D>]: () => Choreography<D, U, Scenes<D, U>, Directive<D, U>>
+    }
+  }
+  //   trigger<D extends FrontendDomainKeys, U extends FrontendUsecaseKeys<D>>(
+  ```
+
+  表に全部のユースケースが載るとき（1 つのフォルダの形）は、型が前と同じになります（`Whole`。振る舞いの試験の支え `scenario.ts` の、型の引数のままの `trigger` の呼び出しも、そのまま通ります）。
 
 ### behavior の依存を足すと、フロントの choreography と `dependencies.ts` で型の検査が止まる
 

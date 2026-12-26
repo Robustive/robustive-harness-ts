@@ -1,6 +1,6 @@
 # `robustive init` がやること
 
-最終更新: 2026-12-26（サインインする前とあとの種別（signsInAs）: 設定の形、サインインの対の表、土台が表を読むこと、もう置かれた土台を直す手順）
+最終更新: 2026-12-26（service.ts は、そのフロントの生成の表に載るユースケースだけを求める。骨組みの注釈を直す手順は instanceof の形）
 
 `robustive init` は、流したフォルダを、robustive 駆動開発を始められる形にする命令。ここは、その動きを一覧にした、読むための説明。決定と理由は [SPEC](SPEC.md) の 8.10 節、細かい所は [specifications/init.md](specifications/init.md) が正（食い違ったら、そちらが正）。
 
@@ -112,7 +112,7 @@ export default defineConfig({
 | `src/implementation/shared/endpoints.ts` | バックエンドの入口の型。形の悪い値を断る `InvalidEntryValues`。宣言からアクターの型を絞る `entrypointsOf` と、断りの部品（`actorRefusalOf`: サインインしていない人は 401、ほかは 403） | 置く |
 | `src/implementation/frontend-shared/choreographies/context.ts` | フロントの choreography が受けるもの | 置く |
 | `src/implementation/frontend-shared/handOverToBackend.ts` | 渡す口の実装 | 置く |
-| `src/implementation/frontend-shared/service.ts` | 画面からユースケースを始める `trigger` | 置く |
+| `src/implementation/frontend-shared/service.ts` | 画面からユースケースを始める `trigger`（渡せるのは、そのフロントの生成の表 `choreographies.generated.ts` に載るユースケースだけ。choreography の表の型 `FrontendChoreographies` も、それだけを求める） | 置く |
 | `src/implementation/frontend-shared/httpBackendPort.ts` | フロントの届け口（HTTP で、Java の Usecase API へ届ける `BackendPort`） | 置く（TypeScript のときは、置かない） |
 | `src/implementation/backend/usecaseApi.ts` | 要求を受けて、ユースケースを流す口（200／400／401／403／404 の答え分け） | 置かない |
 | `src/implementation/backend/dependencies.ts` | バックエンドの依存の組み立て | 置かない |
@@ -425,4 +425,4 @@ npm ci && npx robustive check --project user-frontend
        : forbidden;
    ```
 
-   手で書く振る舞いの `unauthorized` の欄が `actor.kind() == ActorKind.nobody` で分けていれば、`actor.kind().unauthenticated()` に直す。
+   手で書く振る舞いの `unauthorized` の欄（と、前の版の道具が書いた骨組みの注釈）が `actor.kind() == ActorKind.nobody` で分けていれば、`actor.kind() instanceof ActorKind kind && kind.unauthenticated()` に直す（`actor.kind()` の型は、実行の仕組みの `Enum<?>`）。

@@ -140,14 +140,40 @@ export function serviceText(o: InitBaseOptions): string {
     `import type { FrontendChoreographyContext } from ${from(self, B.context)}`,
     `import { type Choreography, ScenarioDelegate } from ${from(self, B.scenarioDelegate)}`,
     ``,
+    `type Table = ReturnType<typeof createFrontendChoreographies>`,
+    `type InTable<D> = D extends keyof Table ? keyof Table[D] : never`,
     pick(
       l,
-      `/** フロントの choreography の表の形（抜けは、型の検査で止まる） */`,
-      `/** The form of the frontend choreography table (a missing one stops the type check) */`
+      `/** 生成の表に全部のユースケースが載るか（1 つのフォルダの形。載れば、型は全部のユースケースのまま） */`,
+      `/** Whether every use case is in the generated table (the single-folder form; if so, the types keep every use case) */`
+    ),
+    `type Whole = [{ [D in DomainKeys]: Exclude<UsecaseKeys<D>, InTable<D>> }[DomainKeys]] extends [never]`,
+    `  ? true`,
+    `  : false`,
+    ``,
+    pick(
+      l,
+      `/** このフロントが始められるドメイン（生成の表に載るもの。ほかのフロントだけが始めるものは、求めない） */`,
+      `/** The domains this frontend can start (those in the generated table; ones only other frontends start are not required) */`
+    ),
+    `export type FrontendDomainKeys = Whole extends true ? DomainKeys : DomainKeys & keyof Table`,
+    pick(
+      l,
+      `/** このフロントが始められるユースケース（生成の表に載るもの） */`,
+      `/** The use cases this frontend can start (those in the generated table) */`
+    ),
+    `export type FrontendUsecaseKeys<D extends FrontendDomainKeys> = Whole extends true`,
+    `  ? UsecaseKeys<D>`,
+    `  : UsecaseKeys<D> & InTable<D>`,
+    ``,
+    pick(
+      l,
+      `/** フロントの choreography の表の形（生成の表に載るユースケースだけ。形の違いは、型の検査で止まる） */`,
+      `/** The form of the frontend choreography table (only the use cases in the generated table; a wrong form stops the type check) */`
     ),
     `export type FrontendChoreographies = {`,
-    `  [D in DomainKeys]: {`,
-    `    [U in UsecaseKeys<D>]: () => Choreography<D, U, Scenes<D, U>, Directive<D, U>>`,
+    `  [D in FrontendDomainKeys]: {`,
+    `    [U in FrontendUsecaseKeys<D>]: () => Choreography<D, U, Scenes<D, U>, Directive<D, U>>`,
     `  }`,
     `}`,
     ``,
@@ -183,7 +209,7 @@ export function serviceText(o: InitBaseOptions): string {
     `export function createFrontendService(context: FrontendChoreographyContext) {`,
     `  const choreographies = make(context)`,
     `  return {`,
-    `    trigger<D extends DomainKeys, U extends UsecaseKeys<D>>(`,
+    `    trigger<D extends FrontendDomainKeys, U extends FrontendUsecaseKeys<D>>(`,
     `      usecase: Usecase<D, U>,`,
     `      actor: Actor`,
     `    ): Promise<UsecaseResult<D, U>> {`,

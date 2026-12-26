@@ -1140,14 +1140,14 @@ For products whose frontend is TypeScript and whose backend is Java, set `code.b
         };
   ```
 
-  Above the `unauthorized` field, the skeleton also shows, as comments, how to write where a refused actor goes (for each entry scene that appears in `static authorizations` and has an edge to a goal in the definitions; the candidates are those goals). The comment already follows rule 11 of `rules/java.md`: it returns the goal only when the refused actor is nobody, and `null` otherwise. `ActorKind` is used only in the comment, so add the `import` line the comment names when you uncomment it. If the actor kinds include `nobody`, the comment is written only for a use case with at least one entry scene that `nobody` may not start (not in the `nobody` list of `static authorizations`). A use case where `nobody` may start every entry scene (such as signing in) gets only `new Unauthorized() {}`, since `nobody` is never refused there. If the actor kinds have no `nobody`, the comment only returns the candidates, with one line about rule 11.
+  Above the `unauthorized` field, the skeleton also shows, as comments, how to write where a refused actor goes (for each entry scene that appears in `static authorizations` and has an edge to a goal in the definitions; the candidates are those goals). The comment already follows rule 11 of `rules/java.md`: it returns the goal only when the refused actor is someone not signed in (a kind with `signsInAs` in `subjects.actors` of the config, whose `unauthenticated()` in `ActorKind` is true), and `null` otherwise. `ActorKind` is used only in the comment, so add the `import` line the comment names when you uncomment it. If there are kinds of someone not signed in, the comment is written only for a use case with at least one entry scene that one of those kinds may not start (not in that kind's list of `static authorizations`). A use case where all of those kinds may start every entry scene (such as signing in) gets only `new Unauthorized() {}`, since they are never refused there. If there is no kind of someone not signed in, the comment only returns the candidates, with one line about rule 11. Comments in skeletons written by an earlier version of the tool (`actor.kind() == ActorKind.nobody`) are not rewritten.
 
   ```java
     // 権限で断られたときの行き先（書くときは、メソッドを上書きして、ゴールを返す。書かなければ、行き先なし）:
     //   // import example.library.domain.actors.ActorKind; を足す
     //   @Override
     //   public Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する() {
-    //     if (actor.kind() == ActorKind.nobody) {
+    //     if (actor.kind() instanceof ActorKind kind && kind.unauthenticated()) {
     //       return just(new BorrowBook.Goals.フロントエンドは貸し出しを表示する(…));
     //     }
     //     return null;
@@ -1157,7 +1157,7 @@ For products whose frontend is TypeScript and whose backend is Java, set `code.b
 - The generated code follows the runtime's shape (robustive-java's restructured version). Each crossing use case gets a holder interface `<Usecase>Usecase` containing the sealed scene type `<Usecase>`, its course interfaces (`<Usecase>.Basics` / `Alternatives` / `Goals`) with one record per scene, a static method per scene that builds a runnable `Usecase`, and the constant `FACTORY` (the names and the authorizer). `R` is a name holder (never instantiated): one interface per domain that extends the holders, so `R.<Domain>.<Usecase>.<Course>.<scene>(values)` builds a runnable use case (`new …` gives the scene value), and `R.FACTORIES` (the runtime's `UsecaseFactoryMap`) looks a use case up by names from outside: `R.FACTORIES.usecaseFrom(domain, usecase, course, sceneName, raw)`.
 - **Who may start a use case** comes from each `Scenario` class's `static authorizations`. `ActorKind` (an enum) lists the keys of all of them, in definition order, first appearance first. `<Usecase>Authorizer.canAuthorize(actor, course, sceneName)` answers whether `actor.kind()` (refused unless it is an `ActorKind`) lists that course and scene; `FACTORY` holds it. A `Scenario` class without `static authorizations`, or with one the tool can't read, is reported by class name, and the run exits with 1 (nothing is written). `code.definitions.authorization` (the old permission table) is no longer read; if it is set, a one-line warning says so.
 - The delegate `<Usecase>Delegate` (generated) implements the runtime's `ScenarioDelegate`. It holds the types of the three fields the hand-written class fills in, none of them split by course (interface `Scenes` for the backend scenes of basics and alternatives, whose methods take the scene's fields, or nothing when the scene has none; interfaces `Endpoints` and `Unauthorized` for entry scenes), the entry-value readers (inside `Endpoints`), and `just` / `withDirective` / `withStatus`. `next`, `validateEntry`, and `unauthorized` dispatch to the hand-written fields by name; `authorize` and `complete` are left to the runtime's defaults. It takes how to make the hand-written class (`Function<Actor, <Usecase>Behavior>`) and keeps one per actor (made again when another actor instance comes).
-- The hand-written `<Usecase>Behavior` extends nothing. Its constructor takes `(Deps deps, Actor actor)`, and its `public final` fields `endpoints`, `unauthorized` (only when the use case has entry points), and `scenes` (only when it has backend scenes) are anonymous classes (`new Scenes() {…}` and so on; the scene methods of basics and alternatives sit side by side in `scenes`, because a scene name is unique within a scenario), so they can use `deps`, `actor`, and helper methods directly. Field initializers run before the constructor body, so read `deps` and `actor` inside the methods. An entry method (in `endpoints`) only checks the shape of the incoming values and makes the scene of the same name (it uses neither `deps` nor `actor`; taking the actor's identity, reading data, and checking permissions belong to that scene's own method; rule 9 of `rules/java.md`). An unauthorized destination method returns a goal, or null (no destination) if not written. It returns a goal only when the refused actor is nobody (not signed in, `ActorKind.nobody`; for example, a goal that asks them to sign in), and null for any other actor kind (the run ends as a permission failure, HTTP 403, and nothing is drawn for it; rule 11 of `rules/java.md`).
+- The hand-written `<Usecase>Behavior` extends nothing. Its constructor takes `(Deps deps, Actor actor)`, and its `public final` fields `endpoints`, `unauthorized` (only when the use case has entry points), and `scenes` (only when it has backend scenes) are anonymous classes (`new Scenes() {…}` and so on; the scene methods of basics and alternatives sit side by side in `scenes`, because a scene name is unique within a scenario), so they can use `deps`, `actor`, and helper methods directly. Field initializers run before the constructor body, so read `deps` and `actor` inside the methods. An entry method (in `endpoints`) only checks the shape of the incoming values and makes the scene of the same name (it uses neither `deps` nor `actor`; taking the actor's identity, reading data, and checking permissions belong to that scene's own method; rule 9 of `rules/java.md`). An unauthorized destination method returns a goal, or null (no destination) if not written. It returns a goal only when the refused actor is someone not signed in (a kind whose `unauthenticated()` in `ActorKind` is true; for example, a goal that asks them to sign in), and null for any other actor kind (the run ends as a permission failure, HTTP 403, and nothing is drawn for it; rule 11 of `rules/java.md`).
 - The tool also writes `BehaviorDelegates` (in `<basePackage>.implementation.behaviors`): `BehaviorDelegates.of(new BehaviorDelegates.Deps(…))` returns the runtime's `DelegateMap` built from each use case's `<Usecase>Behavior.Deps`, so a hand-written behavior must keep a nested `Deps` type and a public constructor that takes `(Deps, actor)` (the skeleton's shape). Use it as `delegateMap.requireAll(R.FACTORIES)` and `usecase.set(delegateMap.get(usecase)).interactedBy(actor)`. You may still build a `DelegateMap` by hand with `DelegateMap.builder()`.
 - If you set `code.java.actorType` (the fully qualified name of your product's actor type; no default), the hand-written class receives that type: the delegate narrows the runtime's `Actor` to it before making the hand-written class (an actor of another type throws `IllegalStateException`). The test skeleton calls the first entry method directly, with a null actor. A value that isn't a qualified Java type name is a configuration error (2). Existing skeletons are not rewritten when you add the setting, so fix their types by hand (the Java compiler will point them out).
 - **Evidence types** (`Evidence<…>`, values that prove a permission was checked): each one becomes a sealed interface in the tool-owned layer and an implementation in a hand-written class whose skeleton is created only when missing ([Evidence types](#evidence-types-evidence)).
@@ -1689,7 +1689,7 @@ The base that `init` newly places (`isUnauthenticated` in the actors file, `unau
        : forbidden;
    ```
 
-   If the `unauthorized` field of a hand-written behavior branches on `actor.kind() == ActorKind.nobody`, change it to `actor.kind().unauthenticated()` (`ActorKind` has `unauthenticated()` once you run `scaffold`).
+   If the `unauthorized` field of a hand-written behavior (or the comment in a skeleton written by an earlier version of the tool) branches on `actor.kind() == ActorKind.nobody`, change it to `actor.kind() instanceof ActorKind kind && kind.unauthenticated()` (`ActorKind` has `unauthenticated()` once you run `scaffold`; `actor.kind()` is the runtime's `Enum<?>`, so take it with `instanceof`).
 
 The details are in section 7 of [docs/specifications/authorizations.md](docs/specifications/authorizations.md).
 
@@ -1816,6 +1816,41 @@ While there is no screen list (`Views`), the boundary that receives an operation
 `init` places the registration tables, so adding a definition without running `scaffold` leaves them stale.
 
 - **How to fix it**: run `scaffold` after adding a definition ([Recommended workflow](#recommended-workflow)).
+
+### With two or more frontends, the type check of one stops with `Property '<domain>' is missing`
+
+The `service.ts` (`src/implementation/frontend-shared/service.ts`) placed by an earlier `init` makes the choreography table type (`FrontendChoreographies`) require every use case in the contract root. A use case only another frontend starts is not in this frontend's generated table (`choreographies.generated.ts`), so the type check stops. The `service.ts` the current `init` places requires only the use cases in the generated table, and `trigger` takes only those. A `service.ts` already placed is not rewritten.
+
+- **How to fix it**: change `FrontendChoreographies` and `trigger` in `service.ts` as follows.
+
+  ```ts
+  // Before
+  export type FrontendChoreographies = {
+    [D in DomainKeys]: {
+      [U in UsecaseKeys<D>]: () => Choreography<D, U, Scenes<D, U>, Directive<D, U>>
+    }
+  }
+  //   trigger<D extends DomainKeys, U extends UsecaseKeys<D>>(
+
+  // After
+  type Table = ReturnType<typeof createFrontendChoreographies>
+  type InTable<D> = D extends keyof Table ? keyof Table[D] : never
+  type Whole = [{ [D in DomainKeys]: Exclude<UsecaseKeys<D>, InTable<D>> }[DomainKeys]] extends [never]
+    ? true
+    : false
+  export type FrontendDomainKeys = Whole extends true ? DomainKeys : DomainKeys & keyof Table
+  export type FrontendUsecaseKeys<D extends FrontendDomainKeys> = Whole extends true
+    ? UsecaseKeys<D>
+    : UsecaseKeys<D> & InTable<D>
+  export type FrontendChoreographies = {
+    [D in FrontendDomainKeys]: {
+      [U in FrontendUsecaseKeys<D>]: () => Choreography<D, U, Scenes<D, U>, Directive<D, U>>
+    }
+  }
+  //   trigger<D extends FrontendDomainKeys, U extends FrontendUsecaseKeys<D>>(
+  ```
+
+  When every use case is in the table (the single-folder form), the types are the same as before (`Whole`; the generic `trigger` call in the behavior-test support `scenario.ts` still type-checks).
 
 ### After adding behavior dependencies, the type check stops in the frontend choreography and `dependencies.ts`
 

@@ -581,4 +581,106 @@ export default defineConfig({
       expect(t.code, f).toBe(0)
     }
   })
+
+  it("フロントの土台の型は、そのフロントが始められるユースケースだけを求める（projects.md の 6 節）", () => {
+    const d = product()
+    const r = cli(d, [
+      "init",
+      "--projects",
+      "--frontend",
+      "user-frontend,admin-frontend",
+      "--base-package",
+      "app"
+    ])
+    expect(r.code).toBe(0)
+    // admin-frontend は、種別 admin だけ（まだ、ユースケースを持たない）
+    const config = join(d, "robustive.config.ts")
+    const text = readFileSync(config, "utf8")
+    const next = text
+      .replace(/"admin-frontend": \[[^\]]*\]/, '"admin-frontend": ["admin"]')
+      .replace("authenticatedUser: ", 'admin: "管理者", authenticatedUser: ')
+    expect(next).not.toBe(text)
+    writeFileSync(config, next)
+    // サインインした人（user-frontend）だけが始めるユースケース
+    const usecases = join(d, "usecase-contract", "src", "domain", "usecases", "memos")
+    mkdirSync(usecases, { recursive: true })
+    writeFileSync(
+      join(usecases, "postMemo.ts"),
+      `import { type Authorizations, empty, Scenario, type Scenes, withValues } from "@robustive/robustive-ts"
+import type { ActorKind } from "../../actors"
+import type { ResponseDirective } from "../directive"
+
+/**
+ * usecase: メモを投稿する（\`memos.postMemo\`）
+ */
+export const PostMemoScenes = {
+  basics: {
+    /** @next サインインしていない場合_フロントエンドはサインインを求める */
+    ユーザはメモを投稿する: withValues<{ text: string }>(),
+    /**
+     * @next フロントエンドは投稿したメモを表示する
+     * @next サインインしていない場合_フロントエンドはサインインを求める
+     */
+    バックエンドはメモを保存する: withValues<{ text: string }>()
+  },
+  alternatives: {},
+  goals: {
+    フロントエンドは投稿したメモを表示する: withValues<{ text: string }>(),
+    サインインしていない場合_フロントエンドはサインインを求める: empty
+  }
+} satisfies Scenes
+export type PostMemoScenes = typeof PostMemoScenes
+
+export class PostMemoScenario extends Scenario<PostMemoScenes, ResponseDirective> {
+  static readonly scenes = PostMemoScenes
+  static readonly authorizations = {
+    authenticatedUser: { basics: ["ユーザはメモを投稿する", "バックエンドはメモを保存する"] }
+  } satisfies Authorizations<PostMemoScenes, ActorKind>
+}
+`
+    )
+    writeFileSync(
+      join(usecases, "postMemo.endpoints.ts"),
+      `import type { Endpoints } from "../endpoints"
+import { R } from ".."
+import type { PostMemoScenes } from "./postMemo"
+
+const { basics: EB } = R.memos.postMemo.keys
+
+export type PostMemoEndpoints = Endpoints<
+  PostMemoScenes,
+  Pick<PostMemoScenes["basics"], typeof EB.バックエンドはメモを保存する>
+>
+`
+    )
+    const scaffolded = cli(d, ["scaffold"])
+    expect(scaffolded.err).toBe("")
+    expect(scaffolded.code).toBe(0)
+    expect(
+      readFileSync(
+        join(d, "admin-frontend/src/implementation/frontend-shared/choreographies.generated.ts"),
+        "utf8"
+      )
+    ).toContain("  return {}\n")
+    linkModules(d)
+    for (const f of names.frontends) {
+      const t = tsc(join(d, f))
+      expect(t.out, f).toBe("")
+      expect(t.code, f).toBe(0)
+    }
+    // admin-frontend から、user-frontend だけが始めるユースケースを始めると、型の誤り
+    writeFileSync(
+      join(d, "admin-frontend", "src", "implementation", "start.ts"),
+      `import { Nobody } from "../../../usecase-contract/src/domain/actors"
+import { R } from "../../../usecase-contract/src/domain/usecases"
+import { createFrontendService } from "./frontend-shared/service"
+
+const service = createFrontendService({ backend: async () => ({ status: 200, body: undefined }) })
+void service.trigger(R.memos.postMemo.basics.ユーザはメモを投稿する({ text: "x" }), new Nobody())
+`
+    )
+    const refused = tsc(join(d, "admin-frontend"))
+    expect(refused.code).not.toBe(0)
+    expect(refused.out).toContain("src/implementation/start.ts(6,")
+  })
 })

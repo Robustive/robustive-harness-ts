@@ -330,8 +330,17 @@ describe("robustive scaffold（バックエンドが Java。SPEC 8.7 節）", ()
 })
 
 describe("骨組みに、次のシーンを、注釈で書いておく（scaffold-java.md の 6 節）", () => {
-  const fresh = (): { d: string; borrow: string; remind: string } => {
+  /** 設定の表に、サインインしていない人の種別（signsInAs）を書く（specifications/authorizations.md の 7 節） */
+  const signsIn = (d: string, actors: string): void =>
+    edit(
+      join(d, "robustive.config.ts"),
+      "subjects: { actors: { ",
+      `subjects: { actors: { ${actors}, `
+    )
+
+  const fresh = (actors?: string): { d: string; borrow: string; remind: string } => {
     const d = setup()
+    if (actors !== undefined) signsIn(d, actors)
     expect(scaffold(d).code).toBe(0)
     return {
       d,
@@ -376,7 +385,7 @@ describe("骨組みに、次のシーンを、注釈で書いておく（scaffol
     )
   })
 
-  it("権限で断られたときの行き先の注釈: 種別に nobody が無ければ、決まり 11 を 1 行で添え、候補を返すだけの形", () => {
+  it("権限で断られたときの行き先の注釈: サインインしていない人の種別が無ければ、決まり 11 を 1 行で添え、候補を返すだけの形", () => {
     const d = setup()
     edit(join(d, "src/domain/actors/index.ts"), 'nobody: "nobody"', 'guest: "guest"')
     edit(join(d, USECASES, "catalog/searchBooks.ts"), "nobody: {", "guest: {")
@@ -397,14 +406,14 @@ describe("骨組みに、次のシーンを、注釈で書いておく（scaffol
   })
 
   it("権限で断られたときの行き先の注釈: 入口のあるシーンのうち、authorizations の並びにあり、ゴールへの線があるもの", () => {
-    const { borrow, remind } = fresh()
+    const { borrow, remind } = fresh('nobody: { name: "だれでもない人", signsInAs: "member" }')
     expect(borrow).toContain(
       [
         "  // 権限で断られたときの行き先（書くときは、メソッドを上書きして、ゴールを返す。書かなければ、行き先なし）:",
         "  //   // import example.library.domain.actors.ActorKind; を足す",
         "  //   @Override",
         "  //   public Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する() {",
-        "  //     if (actor.kind() == ActorKind.nobody) {",
+        "  //     if (actor.kind() instanceof ActorKind kind && kind.unauthenticated()) {",
         "  //       return just(new BorrowBook.Goals.フロントエンドは貸し出しを表示する(…));",
         "  //     }",
         "  //     return null;",
@@ -421,8 +430,9 @@ describe("骨組みに、次のシーンを、注釈で書いておく（scaffol
     )
   })
 
-  it("権限の行き先の注釈: nobody が、どの入口も始められるユースケースには、出さない（欄だけ）", () => {
+  it("権限の行き先の注釈: サインインしていない人の種別の全部が、どの入口も始められるユースケースには、出さない（欄だけ）", () => {
     const d = setup()
+    signsIn(d, 'nobody: { name: "だれでもない人", signsInAs: "member" }')
     edit(
       join(d, USECASES, "lending/borrowBook.ts"),
       "  static readonly authorizations = {\n",
@@ -442,6 +452,44 @@ describe("骨組みに、次のシーンを、注釈で書いておく（scaffol
     expect(borrow).toContain(
       " * <p>注意: 欄の初期化は、コンストラクタの本体より先に走る。{@code deps} と {@code actor} は、メソッドの中で使う\n * （欄の初期化の式の中で、じかに読むと null）。\n"
     )
+  })
+
+  it("権限の行き先の注釈: サインインしていない人の種別のどれかが、始められない入口があれば、出す", () => {
+    const d = setup()
+    signsIn(
+      d,
+      'nobody: { name: "だれでもない人", signsInAs: "member" }, guest: { name: "ゲスト", signsInAs: "member" }'
+    )
+    edit(
+      join(d, USECASES, "lending/borrowBook.ts"),
+      "  static readonly authorizations = {\n",
+      '  static readonly authorizations = {\n    nobody: { basics: ["バックエンドは貸し出しを記録する"] },\n'
+    )
+    expect(scaffold(d).code).toBe(0)
+    const borrow = readFileSync(join(d, MAIN, "lending/BorrowBookBehavior.java"), "utf8")
+    expect(borrow).toContain(
+      [
+        "  //   // import example.library.domain.actors.ActorKind; を足す",
+        "  //   @Override",
+        "  //   public Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する() {",
+        "  //     if (actor.kind() instanceof ActorKind kind && kind.unauthenticated()) {"
+      ].join("\n")
+    )
+  })
+
+  it("権限の行き先の注釈: サインインしていない人の種別が無ければ、nobody が始められる入口でも、候補を返すだけの形で出す", () => {
+    const d = setup()
+    edit(
+      join(d, USECASES, "lending/borrowBook.ts"),
+      "  static readonly authorizations = {\n",
+      '  static readonly authorizations = {\n    nobody: { basics: ["バックエンドは貸し出しを記録する"] },\n'
+    )
+    expect(scaffold(d).code).toBe(0)
+    const borrow = readFileSync(join(d, MAIN, "lending/BorrowBookBehavior.java"), "utf8")
+    expect(borrow).toContain(
+      "  //     // ゴールを返すのは、だれでもない人が断られたときだけ。ほかは null（規約の決まり 11）\n"
+    )
+    expect(borrow).not.toContain("ActorKind")
   })
 
   it("進む先の無いシーンは、今までの骨組み", () => {
