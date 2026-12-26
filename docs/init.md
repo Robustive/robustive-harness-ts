@@ -1,6 +1,6 @@
 # `robustive init` がやること
 
-最終更新: 2026-12-26（service.ts は、そのフロントの生成の表に載るユースケースだけを求める。骨組みの注釈を直す手順は instanceof の形）
+最終更新: 2026-12-27（Java の根に Gradle の設定や wrapper がもうあるときの知らせと、足す設定）
 
 `robustive init` は、流したフォルダを、robustive 駆動開発を始められる形にする命令。ここは、その動きを一覧にした、読むための説明。決定と理由は [SPEC](SPEC.md) の 8.10 節、細かい所は [specifications/init.md](specifications/init.md) が正（食い違ったら、そちらが正）。
 
@@ -138,7 +138,24 @@ export default defineConfig({
 - 定義が 0 個なら、ユースケースが 0 個の中立の形（`contract/scenes.json`）と、道具が持つ Java の層（`R`、`ResponseDirective`、`UsecaseCatalog`、`ActorKind`、`BehaviorDelegates`）も作る（`scaffold` が作るものと 1 バイトも同じ）。`init` の直後に、`gradle build` が通り、`check` が 0 になる。定義がもうあれば、作らずに、`scaffold` を流すよう言う。
 - 設定の `subjects.actors` の表に `nobody` が無い（か、表でない）ときは、`AppActor.java` を置かず、`ActorResolver` の仮の中身も置かない（`[INFO]` で、書くよう言う）。
 - アクターを決める口（`ActorResolver`）は、`Application` が、仮の中身（いつも、だれでもない人）を、ほかに部品が無いときだけ使う形で持つ。プロダクトが、自分の `ActorResolver` を部品として足せば、置き換わる。
-- Gradle の wrapper は置かない（`gradle wrapper` で作る）。ビルドは、Java の根で `gradle build`、起動は `gradle :implementation:bootRun`。
+- Gradle の wrapper は置かない（`gradle wrapper` で作る）。ビルドは、Java の根で `gradle build`、起動は `gradle :implementation:bootRun`。Java の根に `gradlew` がもうあれば、案内は `./gradlew build`、`./gradlew :implementation:bootRun`（wrapper を作れとは言わない）。
+- Gradle の設定がもうあるとき（Spring Initializr などで先に作ったプロジェクト。4 つのファイル `settings.gradle.kts`、`build.gradle.kts`、`domain/build.gradle.kts`、`implementation/build.gradle.kts` のどれかが、もうあって、`init` の置く文と違う）は、触らずに、ビルドの案内のすぐあとの `[INFO]` で、違うファイルを、その順に言う（`init` が置いたままなら、言わない）。足す設定は、`domain` と `implementation` の源のフォルダ `src/generated/java`、`io.github.robustive:robustive-java:0.1.0`（`domain` に `api` で）、`implementation` に Spring Boot 4.2.0 と `spring-boot-starter-webmvc`（`implementation` は `domain` に依る）、Java 25、UTF-8 のソース。たとえば（Kotlin DSL）:
+
+  ```kotlin
+  // domain と implementation
+  sourceSets { main { java.srcDir("src/generated/java") } }
+  // domain（java-library のプラグインで）
+  dependencies { api("io.github.robustive:robustive-java:0.1.0") }
+  // implementation（Spring Boot 4.2.0 のプラグインと BOM で）
+  dependencies {
+    implementation(project(":domain"))
+    implementation("org.springframework.boot:spring-boot-starter-webmvc")
+    testImplementation("org.springframework.boot:spring-boot-starter-test")
+  }
+  // どのモジュールにも
+  java { toolchain { languageVersion = JavaLanguageVersion.of(25) } }
+  tasks.withType<JavaCompile>().configureEach { options.encoding = "UTF-8" }
+  ```
 - フロントからバックエンドへ届ける口（`fetch` の `BackendPort`）は、フロントの土台に `src/implementation/frontend-shared/httpBackendPort.ts` として置く（分けた形では、フロントの根ごと。無いときだけ。置いたあとは、プロダクトのもの）。道と本文は、Spring Boot の入口の形。認証の載せ方（`credentials`、`Authorization` など）は、2 つめの引数で渡す。使い方: `createFrontendService({ backend: httpBackendPort("http://localhost:8080", { credentials: "include" }) })`。本文が JSON でなければ `body` は `undefined`、つながらなければ `fetch` の誤りをそのまま投げる。バックエンドが TypeScript のときは、置かない（道具が、URL を決めていない）。
 
 ## 5. 見本のユースケース（`--example` のときだけ）
@@ -213,7 +230,7 @@ export default defineConfig({
 [INFO]: Run "npm install" to install the added dependencies
 ```
 
-バックエンドが Java のときは、終わりに、次の `[INFO]` も言う（道は、1 つのフォルダの形のもの）。表に `nobody` が無いときと、定義がもうあるときは、その旨の行も足す。
+バックエンドが Java のときは、終わりに、次の `[INFO]` も言う（道は、1 つのフォルダの形のもの）。表に `nobody` が無いときと、定義がもうあるときは、その旨の行も足す。Gradle の設定がもうあるときは、1 つめの行のすぐあとに、その旨の行を足す（4 節）。wrapper がもうあれば、1 つめの行は `./gradlew` の案内になる。
 
 ```
 [INFO]: build the backend with "gradle build" in java (start it with "gradle :implementation:bootRun"); no Gradle wrapper is placed: run "gradle wrapper" there once, and then "./gradlew build" works too

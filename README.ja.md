@@ -181,7 +181,28 @@ robustive init [--lang ja|en] [--backend typescript|java] [--base-package <Java 
 - 定義がまだ無ければ、`init` は、ユースケースが 0 個の中立の形（`contract/scenes.json`）と、道具が持つ Java の層（`R`、`ResponseDirective`、`UsecaseCatalog`、`ActorKind`、`BehaviorDelegates`）も作ります（`scaffold` が書くものと 1 バイトも同じ）。なので、`init`（と、依存を入れる）の直後から、`check` は 0、`gradle build` は通ります。定義がもうあれば、作らずに、`scaffold` を流すよう言います。
 - `ActorKind`（と、中立の形の `actors.kinds`）は、全部の `static authorizations` の鍵のあとに、設定の `subjects.actors` の表の鍵のうち、まだ無いものを、設定の順で足したものです（`subjects.actors` が表でなければ、足しません）。表の鍵が全部、定義に出ている、今あるプロダクトでは、何も変わりません。
 - Spring を読むのは、`UsecaseApiController`、`ActorResolver`、`Application`、`BackendDependencies` だけです。振る舞い（`<Usecase>Behavior`）、`UsecaseApi`、`GoalBody`、`shared` は、Spring を読みません（Spring を起こさずに試験できます）。
-- Gradle の wrapper は置きません（バイナリを含むため）。Java の根で `gradle wrapper` を流せば、できます。
+- Gradle の wrapper は置きません（バイナリを含むため）。Java の根で `gradle wrapper` を流せば、できます。Java の根に `gradlew` がもうあれば、`[INFO]` の行は、`./gradlew build` と `./gradlew :implementation:bootRun` を案内します。
+
+**もうある Gradle のプロジェクトに入れる（Java Usecase API）**（Spring Initializr などで先に作ったプロジェクト）: Java の根に、Gradle の 4 つのファイル（`settings.gradle.kts`、`build.gradle.kts`、`domain/build.gradle.kts`、`implementation/build.gradle.kts`）のどれかがもうあって、`init` の置く文と違えば、`init` は触らずに、違うファイルを、ビルドの案内のすぐあとの `[INFO]` の行で言います（`init` が置いたままのファイルは、言いません）。置いたコードに要るものは、自分で足します: `domain` と `implementation` の源のフォルダ `src/generated/java`、`io.github.robustive:robustive-java:0.1.0`（`domain` に `api` で）、`implementation` に Spring Boot 4.2.0 と `spring-boot-starter-webmvc`（`implementation` は `domain` に依る）、Java 25、UTF-8 のソース。たとえば（Kotlin DSL）:
+
+```kotlin
+// domain/build.gradle.kts と implementation/build.gradle.kts
+sourceSets { main { java.srcDir("src/generated/java") } }
+
+// domain/build.gradle.kts（java-library のプラグインで）
+dependencies { api("io.github.robustive:robustive-java:0.1.0") }
+
+// implementation/build.gradle.kts（Spring Boot 4.2.0 のプラグインと BOM で）
+dependencies {
+  implementation(project(":domain"))
+  implementation("org.springframework.boot:spring-boot-starter-webmvc")
+  testImplementation("org.springframework.boot:spring-boot-starter-test")
+}
+
+// どのモジュールにも
+java { toolchain { languageVersion = JavaLanguageVersion.of(25) } }
+tasks.withType<JavaCompile>().configureEach { options.encoding = "UTF-8" }
+```
 
 **URL と本文**: `POST /api/domain/{domain}/usecase/{usecase}/course/{course}/scene/{scene}`。本文は、値の物です。任意で `meta: { "id": "<シナリオの id>" }`（文字のときだけ使います）。応答の状態と本文は、`UsecaseApi.Response` のものです。JSON として読めない本文（と、本文なし）は 400 `{"error":"invalid"}`、ほかのメソッドは Spring の既定の 405 です。
 
@@ -229,7 +250,7 @@ const service = createFrontendService({
 
 バックエンドが TypeScript のときは、置きません（道具が、URL を決めていないため）。
 
-`init` の出力の終わりの `[INFO]` に、Java のこと（ビルドの始め方 `gradle build`、`gradle wrapper`。ユースケースを足したら書き足すファイル `BackendDependencies.java`）が出ます。
+`init` の出力の終わりの `[INFO]` に、Java のこと（ビルドの始め方 `gradle build`、`gradle wrapper`。wrapper がもうあれば `./gradlew`。もうあって書かなかった Gradle のファイル（上）。ユースケースを足したら書き足すファイル `BackendDependencies.java`）が出ます。
 
 **今は無いもの**: 認証（アクターを決める口と、フロントがセッションやトークンを載せる所は、プロダクトのもの）。画面（`trigger` の呼び出し、`Boundaries` と `Views`）。英語の実装の規約。
 

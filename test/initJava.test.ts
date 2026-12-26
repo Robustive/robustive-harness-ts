@@ -347,6 +347,72 @@ export default defineConfig({
   })
 })
 
+describe("init: Gradle の設定がもうあるとき（java-usecase-api.md の 10 節）", () => {
+  const JAVA_INIT = [
+    "init",
+    "--backend",
+    "java",
+    "--base-package",
+    "com.example.app",
+    "--no-example"
+  ]
+  const BUILD_NOTICE =
+    '[INFO]: build the backend with "gradle build" in java (start it with "gradle :implementation:bootRun"); no Gradle wrapper is placed: run "gradle wrapper" there once, and then "./gradlew build" works too'
+  const existingNotice = (files: string): string =>
+    `[INFO]: java already has Gradle settings (${files}), so robustive did not write them; add what the placed code needs: the source folder "src/generated/java" in domain and implementation, "io.github.robustive:robustive-java:${ROBUSTIVE_JAVA_VERSION}" (api, in domain), Spring Boot ${SPRING_BOOT_VERSION} with "spring-boot-starter-webmvc" in implementation (which depends on domain), Java ${JAVA_VERSION}, UTF-8 sources (see "Java Usecase API" in the README)`
+  const infosOf = (out: string): string[] => out.split("\n").filter((l) => l.startsWith("[INFO]"))
+  const place = (d: string, path: string, text: string): void => {
+    mkdirSync(join(d, path, ".."), { recursive: true })
+    writeFileSync(join(d, path), text)
+  }
+
+  it("1 つが違う中身なら、触らずに、そのファイルの名前だけを、ビルドの案内のすぐあとに言う", () => {
+    const d = product()
+    place(d, "java/build.gradle.kts", "// existing\n")
+    const r = cli(d, JAVA_INIT)
+    expect(r.code).toBe(0)
+    expect(readFileSync(join(d, "java/build.gradle.kts"), "utf8")).toBe("// existing\n")
+    expect(r.out).toMatch(/^\[exists\]: \S*\/java\/build\.gradle\.kts$/m)
+    const infos = infosOf(r.out)
+    const at = infos.indexOf(BUILD_NOTICE)
+    expect(at).toBeGreaterThanOrEqual(0)
+    expect(infos[at + 1]).toBe(existingNotice("build.gradle.kts"))
+    expect(infos.filter((l) => l.includes("already has Gradle settings"))).toHaveLength(1)
+  })
+
+  it("2 つ以上なら、settings、build、domain、implementation の順に「, 」で", () => {
+    const d = product()
+    place(d, "java/implementation/build.gradle.kts", "// existing\n")
+    place(d, "java/settings.gradle.kts", "// existing\n")
+    const r = cli(d, JAVA_INIT)
+    expect(r.code).toBe(0)
+    expect(infosOf(r.out)).toContain(
+      existingNotice("settings.gradle.kts, implementation/build.gradle.kts")
+    )
+  })
+
+  it("init が置いたままなら、2 度めの init で言わない", () => {
+    const d = product()
+    expect(infosOf(cli(d, JAVA_INIT).out).join("\n")).not.toContain("already has Gradle settings")
+    const again = cli(d, ["init"])
+    expect(again.code).toBe(0)
+    expect(infosOf(again.out).join("\n")).not.toContain("already has Gradle settings")
+    expect(infosOf(again.out)).toContain(BUILD_NOTICE)
+  })
+
+  it("Java の根に gradlew があれば、ビルドの案内は ./gradlew（wrapper を作れとは言わない）", () => {
+    const d = product()
+    place(d, "java/gradlew", "#!/bin/sh\n")
+    const r = cli(d, JAVA_INIT)
+    expect(r.code).toBe(0)
+    const infos = infosOf(r.out)
+    expect(infos).toContain(
+      '[INFO]: build the backend with "./gradlew build" in java (start it with "./gradlew :implementation:bootRun")'
+    )
+    expect(infos.join("\n")).not.toContain("gradle wrapper")
+  })
+})
+
 describe("init --projects（分けた形）", () => {
   it("バックエンドの根に置き、直後の check が 0。0 個の生成物は、scaffold の出力と同じ", () => {
     const d = product()

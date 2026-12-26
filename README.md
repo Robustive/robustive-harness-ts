@@ -183,7 +183,28 @@ The labels are `[gen]` (created), `[rewrite]` (added to an existing file, or rep
 - With no use case definitions yet, `init` also creates the zero-use-case neutral contract (`contract/scenes.json`) and the tool-owned Java layer (`R`, `ResponseDirective`, `UsecaseCatalog`, `ActorKind`, `BehaviorDelegates`), byte for byte what `scaffold` would write. So right after `init` (and installing), `check` is 0 and `gradle build` passes. If definitions already exist, it doesn't create them and tells you to run `scaffold`.
 - `ActorKind` (and `actors.kinds` in the neutral contract) lists the keys of every `static authorizations` first, then the keys of the `subjects.actors` table that aren't there yet, in the order of the config (none when `subjects.actors` is not a table). In an existing product whose table keys all appear in the definitions, nothing changes.
 - Only `UsecaseApiController`, `ActorResolver`, `Application` and `BackendDependencies` read Spring. The behaviors (`<Usecase>Behavior`), `UsecaseApi`, `GoalBody` and `shared` don't (you can test them without starting Spring).
-- No Gradle wrapper is placed (it contains a binary); run `gradle wrapper` in the Java root to add one.
+- No Gradle wrapper is placed (it contains a binary); run `gradle wrapper` in the Java root to add one. If the Java root already has `gradlew`, the `[INFO]` line says `./gradlew build` and `./gradlew :implementation:bootRun` instead.
+
+**Java Usecase API in an existing Gradle project** (for example, one made with Spring Initializr first): if any of the four Gradle files (`settings.gradle.kts`, `build.gradle.kts`, `domain/build.gradle.kts`, `implementation/build.gradle.kts`) already exists in the Java root and differs from what `init` would write, `init` leaves it alone and names the differing files in an `[INFO]` line right after the build line (a file `init` placed and you haven't changed is not named). Add what the placed code needs yourself: the source folder `src/generated/java` in `domain` and `implementation`, `io.github.robustive:robustive-java:0.1.0` (`api`, in `domain`), Spring Boot 4.2.0 with `spring-boot-starter-webmvc` in `implementation` (which depends on `domain`), Java 25, and UTF-8 sources. For example (Kotlin DSL):
+
+```kotlin
+// domain/build.gradle.kts and implementation/build.gradle.kts
+sourceSets { main { java.srcDir("src/generated/java") } }
+
+// domain/build.gradle.kts (with the java-library plugin)
+dependencies { api("io.github.robustive:robustive-java:0.1.0") }
+
+// implementation/build.gradle.kts (with the Spring Boot 4.2.0 plugin and its BOM)
+dependencies {
+  implementation(project(":domain"))
+  implementation("org.springframework.boot:spring-boot-starter-webmvc")
+  testImplementation("org.springframework.boot:spring-boot-starter-test")
+}
+
+// every module
+java { toolchain { languageVersion = JavaLanguageVersion.of(25) } }
+tasks.withType<JavaCompile>().configureEach { options.encoding = "UTF-8" }
+```
 
 **URL and body**: `POST /api/domain/{domain}/usecase/{usecase}/course/{course}/scene/{scene}`. The body is the values object, optionally with `meta: { "id": "<scenario id>" }` (used only when it is a string). The response status and body come from `UsecaseApi.Response`. A body that isn't readable JSON (or no body) is 400 `{"error":"invalid"}`; other methods get Spring's default 405.
 
@@ -231,7 +252,7 @@ const service = createFrontendService({
 
 With a TypeScript backend it is not placed (the tool doesn't decide the URL there).
 
-The `init` output ends with `[INFO]` lines for Java: how to build (`gradle build`, `gradle wrapper`), and the file to add dependencies to when you add a use case (`BackendDependencies.java`).
+The `init` output ends with `[INFO]` lines for Java: how to build (`gradle build`, `gradle wrapper`; `./gradlew` when the wrapper is already there), the Gradle files that already existed and were not written (see above), and the file to add dependencies to when you add a use case (`BackendDependencies.java`).
 
 **Not there yet**: authentication (the actor resolver and how the frontend carries the session or token are the product's); screens (`trigger` calls, `Boundaries` and `Views`); English implementation rules.
 

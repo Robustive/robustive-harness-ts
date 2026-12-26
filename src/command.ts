@@ -168,7 +168,10 @@ import {
   type InitBaseOptions,
   type InitExamplePaths,
   backendDependenciesPathOf,
+  existingGradleNotice,
+  gradleBuildNotice,
   hasNobody,
+  initGradleFiles,
   initJavaFiles,
   type InitJavaOptions,
   BASE_FILES,
@@ -2095,6 +2098,25 @@ function initJavaGenerated(configPath: string, config: LoadedConfig, io: Io): In
   return { kind: "done", lines }
 }
 
+/** init の前の、Java の根の Gradle の様子（java-usecase-api.md の 10 節） */
+interface GradleState {
+  /** もうあって、init の置く文と違う Gradle の設定のファイル（Java の根から見た道。知らせの順） */
+  readonly differing: readonly string[]
+  /** Java の根に gradlew があるか */
+  readonly wrapper: boolean
+}
+
+/** Java の根（絶対の道）の Gradle の様子を見る（init が書く前に） */
+function gradleStateOf(javaRootAbs: string, o: InitJavaOptions): GradleState {
+  const differing = initGradleFiles(o)
+    .filter((file) => {
+      const abs = join(javaRootAbs, file.path)
+      return existsSync(abs) && readFileSync(abs, "utf8") !== file.text
+    })
+    .map((file) => file.path)
+  return { differing, wrapper: existsSync(join(javaRootAbs, "gradlew")) }
+}
+
 /**
  * init の、Java の終わりの知らせ（java-usecase-api.md の 9 節。`[INFO]: ` のあとの文）: ビルドの始め方、ユースケースを
  * 足したら依存の組み立てを書き足すこと、`nobody` が表に無いときのアクター、定義がもうあるときの scaffold
@@ -2102,12 +2124,14 @@ function initJavaGenerated(configPath: string, config: LoadedConfig, io: Io): In
 function initJavaNotices(
   o: InitJavaOptions,
   javaRoot: string,
+  gradle: GradleState,
   generated: InitJavaGenerated,
   command: string
 ): string[] {
   const where = javaRoot === "." || javaRoot === "" ? "this folder" : javaRoot
   const notices = [
-    `build the backend with "gradle build" in ${where} (start it with "gradle :implementation:bootRun"); no Gradle wrapper is placed: run "gradle wrapper" there once, and then "./gradlew build" works too`,
+    gradleBuildNotice(where, gradle.wrapper),
+    ...(gradle.differing.length > 0 ? [existingGradleNotice(where, gradle.differing)] : []),
     `when you add a use case, add its dependencies to ${backendDependenciesPathOf(o)} (the Java compiler stops until you do)`
   ]
   if (!hasNobody(o)) {
@@ -2634,6 +2658,7 @@ function runInit(args: readonly string[], io: Io): number {
   const javaInfos: string[] = []
   if (baseOptions.backend === "java") {
     const javaOptions = initJavaOptionsOf(config, INIT_JAVA_ROOT)
+    const gradle = gradleStateOf(join(root, INIT_JAVA_ROOT), javaOptions)
     for (const file of initJavaFiles(javaOptions)) once(join(root, file.path), file.text)
     const generated = initJavaGenerated(configAbs, config, io)
     if (generated.kind !== "definitions") lines.push(...generated.lines)
@@ -2642,6 +2667,7 @@ function runInit(args: readonly string[], io: Io): number {
       ...initJavaNotices(
         javaOptions,
         INIT_JAVA_ROOT,
+        gradle,
         generated,
         toolCommandOf(packageManagerAt(root))
       )
@@ -2900,6 +2926,7 @@ function runInitProjects(input: InitProjectsInput): number {
   // 定義が 0 個なら、0 個の形の生成物も作る（8 節）
   folder(backendLines, roots.backend)
   const javaOptions = initJavaOptionsOf(config, rel(roots.backend))
+  const gradle = gradleStateOf(roots.backend, javaOptions)
   for (const file of initJavaFiles(javaOptions))
     once(backendLines, join(base, file.path), file.text)
   const generated = initJavaGenerated(configAbs, config, io)
@@ -2967,6 +2994,7 @@ function runInitProjects(input: InitProjectsInput): number {
     ...initJavaNotices(
       javaOptions,
       rel(roots.backend),
+      gradle,
       generated,
       toolCommandOf(packageManagerAt(root))
     ),

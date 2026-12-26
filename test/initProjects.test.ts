@@ -398,11 +398,35 @@ export default defineConfig({
       expect(r.out).not.toContain("npm install")
       // init が置いたものと同じ中身の tsconfig.json は、言わない
       expect(r.out).not.toContain("tsconfig.json exists")
+      // init が置いたままの Gradle の設定も、言わない（java-usecase-api.md の 10 節）
+      expect(r.out).not.toContain("already has Gradle settings")
     }
     expect(filesUnder(d).map((f) => [f, readFileSync(join(d, f), "utf8")])).toEqual(before)
     const check = cli(d, ["rules", "check"])
     expect(check.err).toBe("")
     expect(check.code).toBe(0)
+  })
+
+  it("バックエンドの根に Gradle の設定と gradlew がもうあれば、触らずに、./gradlew の案内のすぐあとに、違うファイルを順に言う（java-usecase-api.md の 10 節）", () => {
+    const d = product()
+    mkdirSync(join(d, "backend"), { recursive: true })
+    writeFileSync(join(d, "backend/settings.gradle.kts"), "// existing\n")
+    writeFileSync(join(d, "backend/build.gradle.kts"), "// existing\n")
+    writeFileSync(join(d, "backend/gradlew"), "#!/bin/sh\n")
+    const r = cli(d, ["init", "--projects", "--lang", "ja", "--base-package", "app"])
+    expect(r.err).toBe("")
+    expect(r.code).toBe(0)
+    expect(readFileSync(join(d, "backend/settings.gradle.kts"), "utf8")).toBe("// existing\n")
+    expect(readFileSync(join(d, "backend/build.gradle.kts"), "utf8")).toBe("// existing\n")
+    const infos = r.out.split("\n").filter((l) => l.startsWith("[INFO]"))
+    const at = infos.indexOf(
+      '[INFO]: build the backend with "./gradlew build" in backend (start it with "./gradlew :implementation:bootRun")'
+    )
+    expect(at).toBeGreaterThanOrEqual(0)
+    expect(infos[at + 1]).toBe(
+      '[INFO]: backend already has Gradle settings (settings.gradle.kts, build.gradle.kts), so robustive did not write them; add what the placed code needs: the source folder "src/generated/java" in domain and implementation, "io.github.robustive:robustive-java:0.1.0" (api, in domain), Spring Boot 4.2.0 with "spring-boot-starter-webmvc" in implementation (which depends on domain), Java 25, UTF-8 sources (see "Java Usecase API" in the README)'
+    )
+    expect(infos.join("\n")).not.toContain("gradle wrapper")
   })
 
   it("フロントの型の検査が通る。scaffold のあと、check は 0", () => {

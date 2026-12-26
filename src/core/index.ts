@@ -399,7 +399,10 @@ export {
 } from "./initBase/index.js"
 export {
   backendDependenciesPathOf,
+  existingGradleNotice,
+  gradleBuildNotice,
   hasNobody,
+  initGradleFiles,
   initJavaFiles,
   JAVA_VERSION,
   ROBUSTIVE_JAVA_ARTIFACT,

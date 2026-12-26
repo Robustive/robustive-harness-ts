@@ -1185,6 +1185,33 @@ export function initJavaFiles(o: InitJavaOptions): InitFile[] {
   ]
 }
 
+/**
+ * Gradle の設定のファイルの、Java の根から見た道と、init の置く文（java-usecase-api.md の 10 節。もうあって、この文と違えば、
+ * 知らせる。並びは、知らせの文の順）
+ */
+export const initGradleFiles = (o: InitJavaOptions): InitFile[] => [
+  { path: JAVA_PATHS.settings, text: settingsText(o) },
+  { path: JAVA_PATHS.build, text: buildText(o) },
+  { path: JAVA_PATHS.domainBuild, text: domainBuildText(o) },
+  { path: JAVA_PATHS.implementationBuild, text: implementationBuildText(o) }
+]
+
+/**
+ * ビルドの始め方の知らせ（java-usecase-api.md の 10 節）。where は Java の根（言う文の形）、wrapper は、Java の根に `gradlew`
+ * があるか
+ */
+export const gradleBuildNotice = (where: string, wrapper: boolean): string =>
+  wrapper
+    ? `build the backend with "./gradlew build" in ${where} (start it with "./gradlew :implementation:bootRun")`
+    : `build the backend with "gradle build" in ${where} (start it with "gradle :implementation:bootRun"); no Gradle wrapper is placed: run "gradle wrapper" there once, and then "./gradlew build" works too`
+
+/**
+ * Gradle の設定がもうあるときの知らせ（java-usecase-api.md の 10 節）。files は、もうあって、init の置く文と違うファイル
+ * （Java の根から見た道。initGradleFiles の順）
+ */
+export const existingGradleNotice = (where: string, files: readonly string[]): string =>
+  `${where} already has Gradle settings (${files.join(", ")}), so robustive did not write them; add what the placed code needs: the source folder "src/generated/java" in domain and implementation, "${ROBUSTIVE_JAVA_ARTIFACT}:${ROBUSTIVE_JAVA_VERSION}" (api, in domain), Spring Boot ${SPRING_BOOT_VERSION} with "spring-boot-starter-webmvc" in implementation (which depends on domain), Java ${JAVA_VERSION}, UTF-8 sources (see "Java Usecase API" in the README)`
+
 /** Java の根から見た、依存の組み立てのファイルの道（言う文の案内に使う） */
 export const backendDependenciesPathOf = (
   o: Pick<InitJavaOptions, "root" | "basePackage">
