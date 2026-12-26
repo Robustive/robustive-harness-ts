@@ -137,4 +137,4 @@ subjects: {
   サインインしていない人がいなければ、`export const signIn = {} as const`。
 - **`init` が置く土台**（プロダクトのファイル。新しく置くものだけが、この形）は、この表を読む: アクターのファイルの `isUnauthenticated(actor)`（戻りは `boolean`。`isNobody` は残す）、`scenarioDelegate.ts` の `unauthorized`、`endpoints.ts` の `actorRefusalOf`、型 `UnauthorizedGoals`（鍵は、`signIn` の先の種別が始められるシーン）。
 - **もう置かれた土台は、変わらない**（`nobody` と `authenticatedUser` の決め打ちのまま動く）。新しい形にするには、土台の 4 か所を、手で、表を読む形に直す（README に手順）。`scaffold` は、今あるプロダクトにも `signIn.generated.ts` を作り、`ActorKind` に `unauthenticated()` を足す（だれも読まなければ、動きは変わらない）。
-
+- **Java の骨組みの注釈と、規約**（2026-12-26）: `scaffold` が Java の骨組みに書く、行き先の注釈（前は `if (actor.kind() == ActorKind.nobody)`）は、`if (actor.kind() instanceof ActorKind kind && kind.unauthenticated())` の形（骨組みの中で、種別がもう `ActorKind` の型なら、`kind.unauthenticated()` だけ）で出す。注釈を出すかの判定（SPEC 8.7 節の「`nobody` が始められない入口」）は、「サインインしていない人の種別のどれかが、始められない入口」に読み替える。`rules/java.md` の決まり 11 と例も、同じ形にする。もうある骨組みは、書き換えない。
