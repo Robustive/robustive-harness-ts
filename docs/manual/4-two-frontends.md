@@ -1,6 +1,6 @@
 # 導入マニュアル 4: フロントが TypeScript の A と B の 2 つ、バックエンドが Java。親のリポジトリが、3 つを git のサブモジュールで持つ
 
-最終更新: 2026-12-26（初めの版）
+最終更新: 2026-12-26（道具の直しに合わせて、通し直した）
 
 フロントを 2 つ（`frontend-a`、`frontend-b`。どちらも Vite と Vue の TypeScript）、バックエンドを 1 つ（`backend`。Java と Spring Boot）に分け、親のフォルダが、設定と定義を持つ形です。robustive を入れて、アクターを 6 つにし、ユースケースを 1 つ足し、子のリポジトリごとに GitHub Actions の CI を置くところまでを、順に書きます。
 
@@ -9,11 +9,12 @@
 - **定義**: ユースケースを書いた TypeScript のファイル（Robustive-ts の Scenes と、`Scenario` を継ぐクラス）。正はここです。図と雛形は、ここから作ります。
 - **約束の根**: 定義、中立の形、図を置くフォルダ（ここでは `usecase-contract/`）。親のリポジトリの中にあります。フロントとバックエンドの間の約束が、1 か所にそろいます。
 - **中立の形**: 定義を、言語によらない JSON にしたもの（`usecase-contract/scenes.json`）。Java のコードは、ここから作ります。
-- **道具が持つ層**: `robustive scaffold` が毎回作り直す Java（`backend/*/src/generated/java` の下）と、登録の表（`*.generated.ts`）。手で直しません。
+- **道具が持つ層**: `robustive scaffold` が毎回作り直す Java（`backend/*/src/generated/java` の下）と、生成の表（`*.generated.ts`）。手で直しません。
 - **手で書く層**: Java の振る舞い（`<Usecase>Behavior`）と試験、TypeScript の behavior と choreography と試験。`scaffold` は、無いときだけ骨組みを作ります。
 - **Usecase API**: Java のバックエンドの入口。`POST /api/domain/{domain}/usecase/{usecase}/course/{course}/scene/{scene}` を受けて、ユースケースを流します。
 - **コーディネーター**: 親のフォルダで、定義を書き、書き換える命令（`scaffold`、`visualize`、`update`、`rules sync`）を流す人かエージェント。
 - **`check --project <名前>`**: その側（フロントかバックエンド）の書く所だけを言う `check`。終わりの番号は、その側の検査だけで決まります。
+- **フロントの持ち物**: 定義の `static authorizations` に、そのフロントの種別（設定の `projects.frontend` に並べたもの）が鍵として書かれたユースケース。雛形と図は、持ち物のフロントにだけできます。
 
 ## 1. できあがる形
 
@@ -29,10 +30,12 @@ memo/                              ← 親のリポジトリ
 ├── package.json, package-lock.json   ← 道具と @robustive/robustive-ts は、ここにだけ入れる
 ├── usecase-contract/              ← 約束の根（親のリポジトリの中）
 │   ├── scenes.json                ← 中立の形（道具が作る）
-│   ├── diagrams/                  ← 図と目次（道具が作る）。frontend-a/、frontend-b/ に分かれる
+│   ├── diagrams/                  ← 図と目次（道具が作る）。持ち物のフロントごとのフォルダに分かれる
 │   └── src/domain/
 │       ├── actors/index.ts        ← アクター（6 つ）
-│       └── usecases/memo/addMemo.ts, addMemo.endpoints.ts   ← 定義と入口の型
+│       └── usecases/
+│           ├── signIn.generated.ts   ← サインインする前とあとの種別の対（道具が作る）
+│           └── memo/addMemo.ts, addMemo.endpoints.ts   ← 定義と入口の型
 ├── frontend-a/                    ← 子のリポジトリ（サブモジュール）。Vite の vue-ts
 │   ├── .github/workflows/ci.yml
 │   ├── CLAUDE.md, .claude/        ← フロントの節、実装の規約の写し、スキル（道具が持つ）
@@ -57,20 +60,20 @@ memo/                              ← 親のリポジトリ
 | --- | --- | --- |
 | コーディネーター | 親 | 設定、アクター（`usecase-contract/src/domain/actors`）、定義、入口の型。`scaffold`、`visualize`、`update`、`rules sync` を流す |
 | フロント A の担当 | `frontend-a/` | behavior のフロントのシーン、choreography、画面、試験 |
-| フロント B の担当 | `frontend-b/` | 同じ |
+| フロント B の担当 | `frontend-b/` | 同じ（B の持ち物のユースケースだけ） |
 | バックエンドの担当 | `backend/` | `AppActor.java`、`ActorResolver`、振る舞い（`<Usecase>Behavior.java`）と試験、`BackendDependencies.java`、依存の実装 |
-| 道具 | どこでも | 登録の表、中立の形、Java の道具が持つ層、図、規約の写し、スキル、`CLAUDE.md` の印の間 |
+| 道具 | どこでも | 生成の表、中立の形、Java の道具が持つ層、図、規約の写し、スキル、`CLAUDE.md` の印の間 |
 
 アクターは 6 つです。フロントごとに、始めるアクターの種別が違います。
 
-| 種別 | 図の名前 | どこから始めるか |
-| --- | --- | --- |
-| `nobody` | だれでもない人 | フロント A（サインインしていない） |
-| `authenticatedUser` | サインインした人 | フロント A |
-| `signedOutUser` | B のサインインしていない人 | フロント B（サインインしていない） |
-| `signedInUser` | B のサインインした人 | フロント B |
-| `service` | サービス | どのフロントでもない（定期の仕事など、画面の外） |
-| `agent` | エージェント | どのフロントでもない（MCP などの入口から、バックエンドのシーンを直に始める） |
+| 種別 | 図の名前 | どこから始めるか | サインイン |
+| --- | --- | --- | --- |
+| `nobody` | だれでもない人 | フロント A | していない（サインインすると `authenticatedUser`） |
+| `authenticatedUser` | サインインした人 | フロント A | した |
+| `signedOutUser` | B のサインインしていない人 | フロント B | していない（サインインすると `signedInUser`） |
+| `signedInUser` | B のサインインした人 | フロント B | した |
+| `service` | サービス | どのフロントでもない（定期の仕事など、画面の外） | － |
+| `agent` | エージェント | どのフロントでもない（MCP などの入口から、バックエンドのシーンを直に始める） | － |
 
 ## 2. 前提と、確かめた範囲
 
@@ -84,17 +87,17 @@ memo/                              ← 親のリポジトリ
 | npm | 11.19.0 |
 | create-vite | 9.4.2（Vite 8.4、Vue 3.5、TypeScript 6.0、vue-tsc 3.4） |
 | 親の TypeScript と vitest | 5.9.3、5.1.2（`init` が書く `^5.9.0`、`^5.1.0`） |
-| JDK | 25.0.5 |
+| JDK | 25.0.5.1 |
 | Gradle | 9.9.4（`gradle wrapper` で wrapper を作る） |
 | Spring Boot、robustive-java | 4.2.0、`io.github.robustive:robustive-java:0.1.0`（`init` が置く Gradle の設定のまま） |
 | git | 2.54.0 |
 
 確かめた範囲:
 
-- **通したもの（手元）**: この文書の命令を、上から順に全部流しました。`init --projects`、アクターの変更、`rules sync`、`scaffold`、`visualize`、`update`、`check`（全体と、`--project` の 3 つ）、型の検査（`vue-tsc -b`）、vitest、`vite build`、`gradle wrapper`、`./gradlew build`、サーバを起こして Node から 1 往復と `curl`。
+- **通したもの（手元）**: この文書の命令を、新しいフォルダで、上から順に全部流しました。`init --projects`、アクターの変更、`rules sync`、`scaffold`、`visualize`、`update`、`check`（全体と、`--project` の 3 つ）、型の検査（`vue-tsc -b`）、vitest、`vite build`、`gradle wrapper`、`./gradlew build`、サーバを起こして Node から 1 往復と `curl`。7.10 節の「B も始められるようにする」も、9.6 節の枝の形で、全部流しました（サーバへの `curl` と、B の届け口からの 1 往復を含む）。
 - **GitHub の代わり**: 手元の bare リポジトリ（`git init --bare`）4 つを、リモートにしました。子を先に push、親で `git submodule add` を 3 回、親を push。新しい人の `git clone --recurse-submodules` から、`check --strict` が 0 になるまで。
-- **CI**: 3 つの `ci.yml` の `run:` の命令を、新しく取り出したフォルダで、同じ順に全部流しました（9.4 節）。`actions/checkout`、`actions/setup-node`、`actions/setup-java`、`gradle/actions/setup-gradle` は、git の命令と手元の Node、JDK で代えました。YAML は、js-yaml で読めることを見ました。
-- **通していないもの**: GitHub にリポジトリを作ること、GitHub への push、GitHub Actions そのもの、非公開のリポジトリを読むトークン、ブラウザでの画面の確かめ（Vite の開発サーバから Java へ。8.3 節の終わり）。
+- **CI**: 3 つの `ci.yml` の `run:` の命令を、新しく取り出したフォルダで、同じ順に全部流しました（9.5 節、9.6 節）。`actions/checkout`、`actions/setup-node`、`actions/setup-java`、`gradle/actions/setup-gradle` は、git の命令と手元の Node、JDK で代えました。YAML は、js-yaml で読めることを見ました。
+- **通していないもの**: GitHub にリポジトリを作ること、GitHub への push、GitHub Actions そのもの、非公開のリポジトリを読むトークン、ブラウザでの画面の確かめ（Vite の開発サーバから Java へ。7.9 節の終わり）。
 
 ## 3. スケルトンを作る（Vite）
 
@@ -108,8 +111,6 @@ CI=1 npm create vite@latest frontend-b -- --template vue-ts --no-interactive
 ```
 
 ```text
-create-vite v9.4.2
-│
 ◇  Scaffolding project in …/memo/frontend-a...
 │
 └  Done. Now run:
@@ -138,7 +139,8 @@ npx robustive init --projects --frontend frontend-a,frontend-b --lang ja --base-
 …
 [gen]: usecase-contract/src/domain/actors/index.ts
 …
-[gen]: usecase-contract/scenes.json
+[gen]: usecase-contract/src/domain/usecases/signIn.generated.ts
+…
 [exists]: frontend-a/tsconfig.json
 [gen]: frontend-a/src/implementation/frontend-shared/choreographies.generated.ts
 …
@@ -150,14 +152,18 @@ npx robustive init --projects --frontend frontend-a,frontend-b --lang ja --base-
 …
 [gen]: backend/CLAUDE.md
 
-[gen] 69, [rewrite] 1, [exists] 2
+[gen] 70, [rewrite] 1, [exists] 2
 [INFO]: Run "npm install" to install the added dependencies
 [INFO]: the dependencies are installed only in this folder; usecase-contract, frontend-a, frontend-b, backend read @robustive/robustive-ts from its node_modules (do not install them in a child folder: two copies make the types disagree)
 [INFO]: robustive does not run git; run "git init" in this folder (the parent, which keeps the contract folder), and make frontend-a, frontend-b, backend separate repositories added to it as submodules ("git submodule add <URL> <folder>")
 [INFO]: robustive.config.ts lists every actor kind for each frontend in projects.frontend; change it to the kinds each frontend serves
-[INFO]: build the backend with "gradle build" in backend (start it with "gradle :implementation:bootRun"); no Gradle wrapper is placed, run "gradle wrapper" there to add one
+[INFO]: build the backend with "gradle build" in backend (start it with "gradle :implementation:bootRun"); no Gradle wrapper is placed: run "gradle wrapper" there once, and then "./gradlew build" works too
 [INFO]: when you add a use case, add its dependencies to backend/implementation/src/main/java/com/example/memo/implementation/backend/BackendDependencies.java (the Java compiler stops until you do)
+[INFO]: frontend-a/tsconfig.json exists; make sure its "include" (or that of a tsconfig it references) covers usecase-contract/src
+[INFO]: frontend-b/tsconfig.json exists; make sure its "include" (or that of a tsconfig it references) covers usecase-contract/src
 ```
+
+終わりの 2 行の `[INFO]` は、フロントごとに 1 行です。Vite のスケルトンが `tsconfig.json` を持っているので、`init` は触らず（`[exists]`）、`include` を確かめるように言います（4.1 節で直します）。
 
 依存を入れます。親に 1 度、フロントごとに 1 度（Vite の依存）です。
 
@@ -170,9 +176,9 @@ npm install
 
 ### 4.1 Vite のスケルトンと、`init` の置くものを合わせる
 
-`init` は、フロントの `tsconfig.json` がもうあるので、触りません（`[exists]`）。Vite の `tsconfig.json` は、参照だけの形（`files: []` と `references`）で、そのまま使えます。型の検査は `vue-tsc -b` で流します（`tsc` は `.vue` を読みません）。
+Vite の `tsconfig.json` は、参照だけの形（`files: []` と `references`）で、そのまま使えます。型の検査は `vue-tsc -b` で流します（`tsc` は `.vue` を読みません）。
 
-**直す所 1: `tsconfig.app.json` の `include` に、約束の根を足す**（フロントごと）。足さないと、`visualize` が `[WARN]: usecase-contract/src/domain/usecases/memo/addMemo.ts: not included in --project, so @entity on type declarations is not read` と言います。`init` が新しく作る `tsconfig.json` も、`include` に約束の根の `src` を入れます。
+**直す所 1: `tsconfig.app.json` の `include` に、約束の根を足す**（フロントごと）。`init` の `[INFO]`（`make sure its "include" … covers usecase-contract/src`）が言う所です。`init` が新しく作る `tsconfig.json` も、`include` に約束の根の `src` を入れます。
 
 ```json
   "include": ["src/**/*.ts", "src/**/*.tsx", "src/**/*.vue", "../usecase-contract/src/**/*.ts"]
@@ -188,13 +194,13 @@ npm install -D vitest@^5.1.0
 npm pkg set scripts.test="vitest run --passWithNoTests" scripts.typecheck="vue-tsc -b"
 ```
 
-- `--passWithNoTests`: 試験のファイルが 1 つも無いと、`vitest run` は 1 で終わります。ユースケースを足す前でも通るように付けます。
+- `--passWithNoTests`: 試験のファイルが 1 つも無いと、`vitest run` は 1 で終わります。ユースケースを足す前でも、持ち物のユースケースが無いフロント（7.6 節の B）でも通るように付けます。
 - **`@robustive/robustive-ts` は、フロントに入れません。** 定義とフロントのコードは、上へ辿って、親の `node_modules` のものを読みます。フロントにも入れると写しが 2 つになり、型の検査は通るのに、ビルドと試験でだけクラスが別物になります（README の「依存の注意」）。
 - 親の `package.json` の `scripts.test`（`npm init` の置き物）は、`init --projects` が触りません。親では試験を流さないので、そのままにします。
 
 ## 5. アクターを 4 つにする（このパターンは、B の 2 つを足して 6 つ）
 
-`init` は、どのフロントにも `nobody` と `authenticatedUser` を仮に並べます。フロントごとの種別に直し、`service` と `agent` を足します。アクターを足すときは、種別、クラス、`Actor`、設定の `subjects.actors` の 4 か所を直します（親の `.claude/rules/robustive-definitions.md` の決まり 6）。バックエンドが Java なので、`AppActor.java` も直します。
+`init` は、どのフロントにも `nobody` と `authenticatedUser` を仮に並べます（`[INFO]: robustive.config.ts lists every actor kind for each frontend …`）。フロントごとの種別に直し、`service` と `agent` を足します。アクターを足すときは、種別、クラス、`Actor`、設定の `subjects.actors` の 4 か所を直します（親の `.claude/rules/robustive-definitions.md` の決まり 6）。バックエンドが Java なので、`AppActor.java` も直します。
 
 ### 5.1 設定（`robustive.config.ts`）
 
@@ -213,9 +219,9 @@ export default defineConfig({
   architecture: "client-server",
   subjects: {
     actors: {
-      nobody: "だれでもない人",
+      nobody: { name: "だれでもない人", signsInAs: "authenticatedUser" },
       authenticatedUser: "サインインした人",
-      signedOutUser: "B のサインインしていない人",
+      signedOutUser: { name: "B のサインインしていない人", signsInAs: "signedInUser" },
       signedInUser: "B のサインインした人",
       service: "サービス",
       agent: "エージェント"
@@ -226,14 +232,18 @@ export default defineConfig({
 })
 ```
 
-- `projects.frontend` は、**フロントの根 → そのフロントのアクターの種別の並び**です。定義の `static authorizations` に、そのフロントの種別が並ぶユースケースが、そのフロントのものになります。
+- `projects.frontend` は、**フロントの根 → そのフロントのアクターの種別の並び**です。仮置きの `"frontend-b": ["nobody", "authenticatedUser"]` を、B の種別に直しました。ここに並べた種別は、`subjects.actors` の表にあれば、まだどの定義にも出ていなくても、誤りになりません。
+- `subjects.actors` の値は、図の名前（文字）か、物 `{ name, signsInAs }` です。**`signsInAs` を書いた種別が、サインインしていない人**で、値は、サインインすると、なる種別です。ここでは `nobody` → `authenticatedUser`、`signedOutUser` → `signedInUser`。サインインしていない人が種別で断られると 401 になり、行き先のゴール（7.4 節、7.5 節）があれば、そこへ行きます。ほかの種別は 403 です。
 - `service` と `agent` は、どのフロントにも並べません（フロントを持たないアクター）。`subjects.actors` の表には書きます（図の名前と、Java の `ActorKind` の種別になります）。
 - 図の名前は、表の値です。同じ値を 2 つの種別に付けると、図で見分けられないので、B の種別には「B の」を付けました。
 
 ### 5.2 TypeScript のアクター（`usecase-contract/src/domain/actors/index.ts`）
 
+`init` の置いたファイルに、`SignedOutUser`、`SignedInUser`、`Service`、`Agent` を足します。
+
 ```ts
 import { AbstractActor } from "@robustive/robustive-ts"
+import { signIn } from "../usecases/signIn.generated"
 
 /**
  * アクターの種別（Scenario のクラスの `static authorizations` の鍵）。種別を足すときは、ここと、下のクラスと
@@ -323,11 +333,18 @@ export const isNobody = (actor: Actor): actor is Nobody => actor.kind === ActorK
 
 export const isAuthenticatedUser = (actor: Actor): actor is AuthenticatedUser =>
   actor.kind === ActorKind.authenticatedUser
+
+/**
+ * サインインしていない人か（種別が、サインインの対の表 `signIn` の鍵にある。表は、設定の `subjects.actors` の
+ * `signsInAs` から道具が作る）。断られたら 401 で、行き先のゴールへ
+ */
+export const isUnauthenticated = (actor: Actor): boolean =>
+  Object.prototype.hasOwnProperty.call(signIn, actor.kind)
 ```
 
-`isNobody` と `isAuthenticatedUser` は、消しません。フロントの土台（`shared/endpoints.ts`、`shared/scenarioDelegate.ts`）が `isNobody` を読み込みます。
+`isUnauthenticated` は、消しません。フロントの土台（`shared/endpoints.ts` の `actorRefusalOf`、`shared/scenarioDelegate.ts` の `unauthorized`）が、これを読みます。`signIn`（`usecase-contract/src/domain/usecases/signIn.generated.ts`）は、設定の `signsInAs` から、`scaffold` が作ります（5.3 節）。なので、B のサインインしていない人のために、土台を手で直す所はありません。
 
-### 5.3 規約の節と、道具が持つ `ActorKind` を作り直す
+### 5.3 規約の節と、道具が持つ表を作り直す
 
 設定を変えたら、親で `rules sync` と `scaffold` を流します。
 
@@ -346,18 +363,52 @@ npx robustive scaffold
 ```
 
 ```text
+[INFO]: no use case definitions yet (usecase-contract/src/domain/usecases)
+…
+# Registry
+
+[exists]: usecase-contract/src/domain/usecases/requirements.generated.ts
+[rewrite]: usecase-contract/src/domain/usecases/signIn.generated.ts
+…
 # backend: Java
 
 (shared)
-      [exists]: backend/domain/src/generated/java/com/example/memo/domain/usecases/R.java
-      [exists]: backend/domain/src/generated/java/com/example/memo/domain/usecases/ResponseDirective.java
+…
       [gen]: backend/domain/src/generated/java/com/example/memo/domain/actors/ActorKind.java
 …
 [gen] 1, [exists] 4, [delete] 0, [scaffold] 0
 ```
 
 - `rules sync` は、親の `CLAUDE.md` の表（フロントごとのアクターの種別）と、`frontend-b/CLAUDE.md` の節（「このフロントのアクターの種別は `signedOutUser`、`signedInUser`」）を書き換えます。
-- `scaffold` は、Java の `ActorKind` を、設定の表の 6 つの種別で作り直します（定義がまだ無いので、ほかは作りません）。
+- `scaffold` は、`signIn.generated.ts` と、Java の `ActorKind` を、設定の表で作り直します（定義がまだ無いので、ほかは作りません）。
+
+```ts
+// usecase-contract/src/domain/usecases/signIn.generated.ts（道具が作る）
+/** サインインしていない人の種別 → サインインしたあとの種別（設定の subjects.actors の signsInAs） */
+export const signIn = {
+  nobody: ["authenticatedUser"],
+  signedOutUser: ["signedInUser"]
+} as const
+```
+
+```java
+// backend/domain/src/generated/java/com/example/memo/domain/actors/ActorKind.java（道具が作る。抜き書き）
+public enum ActorKind {
+  nobody,
+  authenticatedUser,
+  signedOutUser,
+  signedInUser,
+  service,
+  agent;
+
+  /** サインインしていない人の種別か（設定の {@code subjects.actors} で {@code signsInAs} を持つ種別。断られたら 401） */
+  public boolean unauthenticated() {
+    return this == nobody || this == signedOutUser;
+  }
+}
+```
+
+`init` の置いた Java の `ActorRefusal.of`（種別で断ったときの 401 と 403）は、`actor.kind() instanceof ActorKind kind && kind.unauthenticated()` を読みます。手で直す所はありません。定数の並びは、定義の `static authorizations` に出る順で変わります（定義を足すと、作り直されます）。
 
 ### 5.4 Java のアクター（`backend/domain/src/main/java/com/example/memo/domain/actors/AppActor.java`）
 
@@ -490,9 +541,7 @@ class HeaderActorResolver implements ActorResolver {
 
 この文書では足しません。足すときは、定義の `static authorizations` に、その鍵（`service`、`agent`）で、始められるシーンを並べます。エージェントが主語のシーンを、バックエンドの入口にする書き方は、親の `.claude/rules/robustive-definitions.md` の決まり 9（「バックエンドの中で動くアクターが主語のシーンも入口にできる」）と、README の「画面の外の入口（--entry）」にあります。
 
-どのフロントの種別も並ばないユースケース（`service` か `agent` だけが始めるもの）は、TypeScript の雛形が作られず、図は `usecase-contract/diagrams/backend/…`（バックエンドの根の終わりのフォルダの名前）に出ます（`check` の見出しは `# backend: backend`）。
-
-`service` と `agent` は、どの定義にも出ていなくても、`check` は誤りと言いません（誤りと言うのは、`projects.frontend` に並べた種別だけです。7.1 節）。
+どのフロントの種別も並ばないユースケース（`service` か `agent` だけが始めるもの）は、TypeScript の雛形が作られず、図は `usecase-contract/diagrams/backend/…`（バックエンドの根の終わりのフォルダの名前）に出ます（`check` の見出しは `# backend: backend`）。この節の形（`service` と `agent` が、どの定義にも出ていない）でも、`check` は誤りと言いません。
 
 ## 6. ここまでを確かめる
 
@@ -517,7 +566,7 @@ npx robustive check
 (cd frontend-b && npm run typecheck && npm test)
 ```
 
-型の検査は、何も言わずに 0 で終わります。試験は、まだ 0 件です（`--passWithNoTests` で 0）。
+型の検査は、何も言わずに 0 で終わります。試験は、まだ 0 件です（`--passWithNoTests` で 0。`No test files found, exiting with code 0`）。
 
 Java は、バックエンドのフォルダで、wrapper を作ってから、ビルドします。`init` は wrapper を置きません（バイナリを含むため）。手元に Gradle が要るのは、この 1 度だけです。
 
@@ -528,18 +577,16 @@ gradle wrapper
 ```
 
 ```text
-> Task :implementation:test
-> Task :implementation:check
 > Task :implementation:build
 
-BUILD SUCCESSFUL in 4s
+BUILD SUCCESSFUL in 5s
 ```
 
 ## 7. ユースケースを 1 つ足す
 
-足すのは、メモを足すユースケース `memo.addMemo` です。始められるのは、フロント A のサインインした人（`authenticatedUser`）だけです。
+足すのは、メモを足すユースケース `memo.addMemo` です。始められるのは、フロント A のサインインした人（`authenticatedUser`）だけです。B には、このユースケースの書く所がありません（7.6 節）。B も始められるようにする変更は、7.10 節で流します。
 
-順は、コーディネーターのスキル（親の `.claude/skills/robustive/add-usecase.md`）のとおり、**定義を先に**です: コーディネーターが定義を書き、図と雛形を作る → それぞれの側（A、B、バックエンド）が、自分の書く所を `check --project` で知って、埋める → コーディネーターが図を作り直し、全体の `check`。この節では、まだリポジトリが無いので、フォルダの中で進めます。リポジトリを置いたあとの変更（枝と PR を使う形）は、9.6 節で、実際に流した例を書きます。
+順は、コーディネーターのスキル（親の `.claude/skills/robustive/add-usecase.md`）のとおり、**定義を先に**です: コーディネーターが定義を書き、図と雛形を作る → それぞれの側（A、バックエンド）が、自分の書く所を `check --project` で知って、埋める → コーディネーターが図を作り直し、全体の `check`。この節では、まだリポジトリが無いので、フォルダの中で進めます。リポジトリを置いたあとの変更（枝と PR を使う形）は、9.6 節で、実際に流した例を書きます。
 
 ### 7.1 定義を書く（コーディネーター）
 
@@ -564,14 +611,14 @@ export const AddMemoScenes = {
     /** @next サインインしていない場合_フロントエンドはサインインを求める */
     ユーザはメモを書く: withValues<{ title: string; body: string }>(),
     /**
-     * @next 成功した場合_フロントエンドはメモを一覧に足す
+     * @next フロントエンドはメモを一覧に足す
      * @next サインインしていない場合_フロントエンドはサインインを求める
      */
     バックエンドはメモを保存する: withValues<{ title: string; body: string }>()
   },
   alternatives: empty,
   goals: {
-    成功した場合_フロントエンドはメモを一覧に足す: withValues<{ id: string; title: string }>(),
+    フロントエンドはメモを一覧に足す: withValues<{ id: string; title: string }>(),
     サインインしていない場合_フロントエンドはサインインを求める: empty
   }
 } satisfies Scenes
@@ -579,32 +626,16 @@ export type AddMemoScenes = typeof AddMemoScenes
 
 export class AddMemoScenario extends Scenario<AddMemoScenes, ResponseDirective> {
   static readonly scenes = AddMemoScenes
-  /**
-   * フロント A のサインインした人だけが、画面から始め、バックエンドが受ける。`{}` の種別は、始められない
-   * （設定の projects.frontend に書いた種別は、どこかの定義に出ていないと、check が誤りと言うため、並べておく）
-   */
+  /** フロント A のサインインした人だけが、画面から始め、バックエンドが受ける。書いていない種別は、始められない */
   static readonly authorizations = {
-    nobody: {},
-    authenticatedUser: { basics: ["ユーザはメモを書く", "バックエンドはメモを保存する"] },
-    signedOutUser: {},
-    signedInUser: {}
+    authenticatedUser: { basics: ["ユーザはメモを書く", "バックエンドはメモを保存する"] }
   } satisfies Authorizations<AddMemoScenes, ActorKind>
 }
 ```
 
 - 入口は `バックエンドはメモを保存する`（主語がバックエンドで、`static authorizations` に並ぶシーン）。
-- 行き先のゴールは、2 つとも条件つき（`成功した場合_`、`サインインしていない場合_`）です。1 つのシーンから、条件の無い行き先を 2 つ出さない決まり（決まり 4）に合います。
-- **`nobody`、`signedOutUser`、`signedInUser` を `{}` で並べる理由**: 設定の `projects.frontend` に書いた種別が、どの定義の `static authorizations` にも出ていないと、`check` と `scaffold` が、`authenticatedUser` だけを書いた定義に、次の誤りを言って 1 になります（`--project` を付けても同じです）。
-
-  ```text
-  [ERROR]: robustive.config.ts: projects.frontend["frontend-a"]: the actor kind nobody is in no static authorizations of the definitions
-  [ERROR]: robustive.config.ts: projects.frontend["frontend-b"]: the actor kind signedOutUser is in no static authorizations of the definitions
-  [ERROR]: robustive.config.ts: projects.frontend["frontend-b"]: the actor kind signedInUser is in no static authorizations of the definitions
-  ```
-
-  `{}` は、Robustive-ts では「書かないのと同じ」（始められない）です。`{ basics: [] }` でも、同じ結果でした。`service` と `agent` は並べなくても誤りになりません。
-
-- **この版の道具での、B への効き目**: 道具は、`static authorizations` に**鍵があれば**（中身が `{}` でも）、その種別のフロントのユースケースと見なします。なので、B の種別を `{}` で並べると、`addMemo` は B のユースケースにもなり、B にも雛形と図ができます（7.3 節）。B は、始められないユースケースのガワを埋めることになります（7.6 節）。B が自分のユースケースを持つまでの、今の版での回り道です。
+- 成功のゴール `フロントエンドはメモを一覧に足す` は、条件なしの名前です。基本コースの続きなので、図では、緑の線（基本コース）がゴールまでつながります。サインインのゴールは、条件つき（`サインインしていない場合_`）です。1 つのシーンから出る条件なしの行き先は 1 つだけ、という決まり（決まり 4）に合います。
+- **`static authorizations` には、始められる種別だけを書きます。** `nobody`、`signedOutUser`、`signedInUser` は書きません（`nobody: {}` のような空の並びは、書かないのと同じで、そのフロントの持ち物にもなりません）。B の種別が 1 つも無いので、`addMemo` は A だけの持ち物です。
 
 ### 7.2 図を作る（コーディネーター）
 
@@ -626,18 +657,13 @@ operations with no call site (1):
   addMemo: basics/ユーザはメモを書く — addMemo.robustive.svg
 [gen]: usecase-contract/diagrams/frontend-a/memo/README.md
 [gen]: usecase-contract/diagrams/frontend-a/README.md
-
-# frontend: frontend-b
-…
-        [gen]: usecase-contract/diagrams/frontend-b/memo/addMemo.robustive.svg
-…
 [gen]: usecase-contract/diagrams/README.md
 ```
 
-- 図は、フロントごとのフォルダ（`usecase-contract/diagrams/frontend-a/`、`…/frontend-b/`）に出ます。A の図のアクターは「サインインした人」。B の図のアクターは、B の種別が始めるシーンが無いので、既定の「ユーザ」です。
+- 図は、A のフォルダ（`usecase-contract/diagrams/frontend-a/`）にだけ出ます。`usecase-contract/diagrams/frontend-b/` は、できません（B の持ち物が無いため）。図のアクターは「サインインした人」です。
 - `operations with no call site`: 画面（`App.vue`）から、まだ呼んでいない、という知らせです。図では、赤い「呼び出し箇所なし」のバウンダリになります。画面を作る前は、許します。
 - `"Views" is not found`: 画面の一覧がまだ無い、という知らせです。画面がまだ無い間は、気にしなくてかまいません。
-- 図（`.robustive.svg`）を、人が見て、流れを確かめます。中身を文で読むときは、`npx robustive show usecase-contract/diagrams/frontend-a/memo/addMemo.robustive.svg`。
+- 図（`.robustive.svg`）を、人が見て、流れを確かめます。中身を文で読むときは、`npx robustive show usecase-contract/diagrams/frontend-a/memo/addMemo.robustive.svg`（図のファイルだけを渡します。目次の `README.md` を渡すと 1 です）。
 
 ### 7.3 雛形を作る（コーディネーター）
 
@@ -655,17 +681,15 @@ memo
         [gen]: frontend-a/src/implementation/shared/behaviors/memo/addMemo.behavior.ts
         [gen]: frontend-a/src/implementation/frontend-shared/choreographies/memo/addMemo.choreography.ts
         [gen]: frontend-a/src/implementation/test/frontend-shared/addMemo.spec.ts
-        [gen]: frontend-b/src/implementation/shared/behaviors/memo/addMemo.behavior.ts
-        [gen]: frontend-b/src/implementation/frontend-shared/choreographies/memo/addMemo.choreography.ts
-        [gen]: frontend-b/src/implementation/test/frontend-shared/addMemo.spec.ts
 
-[gen] 7, [exists] 0, [missing] 0
+[gen] 4, [exists] 0, [missing] 0
 
 # Registry
 
 [rewrite]: usecase-contract/src/domain/usecases/requirements.generated.ts
+[exists]: usecase-contract/src/domain/usecases/signIn.generated.ts
 [rewrite]: frontend-a/src/implementation/frontend-shared/choreographies.generated.ts
-[rewrite]: frontend-b/src/implementation/frontend-shared/choreographies.generated.ts
+[exists]: frontend-b/src/implementation/frontend-shared/choreographies.generated.ts
 
 # Usecase API Contract
 
@@ -680,36 +704,38 @@ memo
         [gen]: backend/implementation/src/generated/java/com/example/memo/implementation/behaviors/memo/AddMemoDelegate.java
         [scaffold]: backend/implementation/src/main/java/com/example/memo/implementation/behaviors/memo/AddMemoBehavior.java
         [scaffold]: backend/implementation/src/test/java/com/example/memo/implementation/behaviors/memo/AddMemoBehaviorTest.java
+
+[gen] 7, [exists] 1, [delete] 0, [scaffold] 2
 ```
 
-入口の型（`usecase-contract/src/domain/usecases/memo/addMemo.endpoints.ts`）は、雛形のままで合っています（入口は `バックエンドはメモを保存する`、来る値はシーンの値と同じ `title` と `body`）。
+- **B には、何も作りません。** B の登録の表（`frontend-b/src/implementation/frontend-shared/choreographies.generated.ts`）は `[exists]` で、空の形のままです:
 
-```ts
-import type { Endpoints } from "../endpoints"
-import { R } from ".."
-import type { AddMemoScenes } from "./addMemo"
+  ```ts
+  // robustive scaffold が作る。手で直さない（作り直すと、消える）
 
-const { basics: EB } = R.memo.addMemo.keys
+  /** ドメインごとの、ユースケースの choreography の表（呼ぶたびに、新しく作る） */
+  export function createFrontendChoreographies() {
+    return {}
+  }
+  ```
 
-/** 入口（バックエンドが外から受けるシーンと、来る値の形） */
-export type AddMemoEndpoints = Endpoints<
-  AddMemoScenes,
-  Pick<AddMemoScenes["basics"], typeof EB.バックエンドはメモを保存する>
->
-```
+- 入口の型（`usecase-contract/src/domain/usecases/memo/addMemo.endpoints.ts`）は、雛形のままで合っています（入口は `バックエンドはメモを保存する`、来る値はシーンの値と同じ `title` と `body`）。
 
-B の登録の表（`frontend-b/src/implementation/frontend-shared/choreographies.generated.ts`）にも、`addMemo` が入ります（7.1 節の、鍵があれば B のもの、のため）:
+  ```ts
+  import type { Endpoints } from "../endpoints"
+  import { R } from ".."
+  import type { AddMemoScenes } from "./addMemo"
 
-```ts
-// robustive scaffold が作る。手で直さない（作り直すと、消える）
-import { createFrontendAddMemoChoreography } from "./choreographies/memo/addMemo.choreography"
-…
-    memo: {
-      addMemo: createFrontendAddMemoChoreography(context)
-    }
-```
+  const { basics: EB } = R.memo.addMemo.keys
 
-雛形の behavior のうち、バックエンドで動くシーンと入口のガワは、初めから `throw new Error("RunsInBackend: …")` で出ます。フロントは触りません（`check` は数えません）。
+  /** 入口（バックエンドが外から受けるシーンと、来る値の形） */
+  export type AddMemoEndpoints = Endpoints<
+    AddMemoScenes,
+    Pick<AddMemoScenes["basics"], typeof EB.バックエンドはメモを保存する>
+  >
+  ```
+
+- 雛形の behavior のうち、バックエンドで動くシーンと入口のガワは、初めから `throw new Error("RunsInBackend: …")` で出ます。フロントは触りません（`check` は数えません）。
 
 **それぞれの側の書く所**（3 つとも、相手を待たずに流せます）:
 
@@ -723,20 +749,26 @@ npx robustive check --project backend
 ```text
 # frontend: frontend-a
 
+[WARN]: the screen list "Views" is not found in --source; boundaries that receive operations are named after their files
 memo
   └─ addMemo
         [unchanged]
         [pending]: basics/ユーザはメモを書く (frontend-a/src/implementation/shared/behaviors/memo/addMemo.behavior.ts)
-        [pending]: goals/成功した場合_フロントエンドはメモを一覧に足す (frontend-a/src/implementation/frontend-shared/choreographies/memo/addMemo.choreography.ts)
+        [pending]: goals/フロントエンドはメモを一覧に足す (frontend-a/src/implementation/frontend-shared/choreographies/memo/addMemo.choreography.ts)
         [pending]: goals/サインインしていない場合_フロントエンドはサインインを求める (frontend-a/src/implementation/frontend-shared/choreographies/memo/addMemo.choreography.ts)
 
 [resolved] 0, [deviated] 0, [regressed] 0, [unchanged] 1, [pending] 3
+operations with no call site (1):
+  addMemo: basics/ユーザはメモを書く — addMemo.robustive.svg
+[ok]: frontend-a/.claude/rules/robustive-typescript.md
+[ok]: frontend-a/.claude/skills/robustive-frontend/
+[ok]: frontend-a/CLAUDE.md
 ```
 
 ```text
-# frontend: frontend-b
-…（A と同じ 3 行。道が frontend-b/…）
-[resolved] 0, [deviated] 0, [regressed] 0, [unchanged] 1, [pending] 3
+[ok]: frontend-b/.claude/rules/robustive-typescript.md
+[ok]: frontend-b/.claude/skills/robustive-frontend/
+[ok]: frontend-b/CLAUDE.md
 ```
 
 ```text
@@ -748,13 +780,15 @@ memo
         [pending]: basics/バックエンドはメモを保存する (backend/implementation/src/main/java/com/example/memo/implementation/behaviors/memo/AddMemoBehavior.java)
 
 [pending] 2
+[ok]: usecase-contract/scenes.json, the Java layer owned by the tool, and the skeletons
+…
 ```
 
-3 つとも、終わりの番号は 0 です。`--strict` を付けると、それぞれ、自分の `[pending]` があるので 1 です。
+3 つとも、終わりの番号は 0 です。`--strict` を付けると、A は 1（自分の `[pending]` 3 つ）、B は 0（持ち物のユースケースが 0。見出しも出ません）、バックエンドは 1（自分の `[pending]` 2 つ）です。数は、側ごとに重なりません（A の見方にバックエンドの `[pending]` は出ず、その逆も同じ）。
 
 ### 7.4 フロント A を埋める
 
-behavior の、フロントのシーン（`frontend-a/src/implementation/shared/behaviors/memo/addMemo.behavior.ts`）。`ユーザはメモを書く` は、バックエンドへ渡します。サインインしていない人（`nobody`）が断られたときの行き先（`unauthorized`）も書きます。定義の `@next`（`ユーザはメモを書く` → `サインインしていない場合_…`）に合わせるためです。
+behavior の、フロントのシーン（`frontend-a/src/implementation/shared/behaviors/memo/addMemo.behavior.ts`）。`ユーザはメモを書く` は、バックエンドへ渡します。サインインしていない人が断られたときの行き先（`unauthorized`）も書きます（雛形の注釈を外し、ゴールを選びます）。定義の `@next`（`ユーザはメモを書く` → `サインインしていない場合_…`）に合わせるためです。
 
 ```ts
 import type { Actor } from "../../../../../../usecase-contract/src/domain/actors"
@@ -817,6 +851,9 @@ export function createAddMemoBehavior({
 }
 ```
 
+- `UnauthorizedGoals` の鍵は、サインインしたあとの種別（`signIn` の先。`authenticatedUser` と `signedInUser`）のどれかが始められるシーンの、ちょうど全部です。ここでは 2 つとも。
+- 土台の `scenarioDelegate.ts` は、断られたアクターが `isUnauthenticated`（`signIn` の鍵の種別）のときだけ、この表のゴールで終えます。
+
 画面の状態の置き場を、choreography が受けるもの（`frontend-a/src/implementation/frontend-shared/choreographies/context.ts`）に足します:
 
 ```ts
@@ -842,7 +879,7 @@ choreography の goals（`frontend-a/src/implementation/frontend-shared/choreogr
 
 ```ts
   const mutation = (): Mutation<AddMemoScenes> => ({
-    [G.成功した場合_フロントエンドはメモを一覧に足す]: ({ id, title }) => {
+    [G.フロントエンドはメモを一覧に足す]: ({ id, title }) => {
       context.memos.items.push({ id, title })
       context.memos.signInRequired = false
     },
@@ -871,7 +908,7 @@ function fakeBackend(sent: UsecaseRequest[]): BackendPort {
       body: {
         id: "m1",
         title: request.values["title"],
-        scene: "成功した場合_フロントエンドはメモを一覧に足す",
+        scene: "フロントエンドはメモを一覧に足す",
         course: "goals"
       }
     }
@@ -960,11 +997,11 @@ async function addMemo() {
 </template>
 ```
 
-確かめます。バックエンドと B は、まだ書いていません。
+確かめます。バックエンドは、まだ書いていません。
 
 ```bash
 # frontend-a/ で
-npm run typecheck && npm test && npm run build
+npm run typecheck && npm test && npx vite build
 # 親で
 npx robustive check --project frontend-a --strict
 ```
@@ -973,7 +1010,7 @@ npx robustive check --project frontend-a --strict
  Test Files  1 passed (1)
       Tests  2 passed (2)
 …
-✓ built in 242ms
+✓ built in 252ms
 ```
 
 ```text
@@ -985,11 +1022,13 @@ memo
         [resolved]: operation with no call site: basics/ユーザはメモを書く
 
 [resolved] 1, [deviated] 0, [regressed] 0, [unchanged] 0
-[INFO]: Run "robustive update" with the same arguments to regenerate the diagrams
+[ok]: frontend-a/.claude/rules/robustive-typescript.md
+[ok]: frontend-a/.claude/skills/robustive-frontend/
+[ok]: frontend-a/CLAUDE.md
 [INFO]: problems outside this project do not fail it (the diagrams); run `robustive check` in the folder of robustive.config.ts
 ```
 
-終わりの番号は 0 です。バックエンドと B の `[pending]` は、A の見方では出ず、番号にも入りません。`[resolved]` は、画面から呼んだので「呼び出し箇所なし」が消えた、という知らせです（図を作り直すのは、コーディネーター。7.7 節）。
+終わりの番号は 0 です。バックエンドの `[pending]` は、A の見方では出ず、番号にも入りません。`[resolved]` は、画面から呼んだので「呼び出し箇所なし」が消えた、という知らせです（図を作り直すのは、コーディネーター。7.7 節）。
 
 ### 7.5 バックエンドを埋める
 
@@ -1040,7 +1079,7 @@ public final class InMemoryMemoStore implements MemoStore {
 }
 ```
 
-振る舞い（`backend/implementation/src/main/java/com/example/memo/implementation/behaviors/memo/AddMemoBehavior.java`）。入口は、来た値の形だけを確かめます。名義は、シーンの本体で、アクターから取ります。だれでもない人が断られたときの行き先（`unauthorized`）は、サインインを求めるゴールです（Usecase API は 401 で、本文がゴール）。
+振る舞い（`backend/implementation/src/main/java/com/example/memo/implementation/behaviors/memo/AddMemoBehavior.java`）。入口は、来た値の形だけを確かめます。名義は、シーンの本体で、アクターから取ります。サインインしていない人が断られたときの行き先（`unauthorized`）は、サインインを求めるゴールです（Usecase API は 401 で、本文がゴール）。`unauthorized` の欄は、骨組みの注釈（`if (actor.kind() instanceof ActorKind kind && kind.unauthenticated())`）を外し、ゴールを 1 つ選んで書きます。`actor.kind()` の型は、実行の仕組みの `Enum<?>` なので、`instanceof` で `ActorKind` に受けます。
 
 ```java
 package com.example.memo.implementation.behaviors.memo;
@@ -1091,12 +1130,12 @@ public final class AddMemoBehavior {
         }
       };
 
-  /** 権限で断られたときの行き先: だれでもない人は、サインインを求めるゴール（応答は 401。本文は、ゴール） */
+  /** 権限で断られたときの行き先: サインインしていない人は、サインインを求めるゴール（応答は 401。本文は、ゴール） */
   public final Unauthorized unauthorized =
       new Unauthorized() {
         @Override
         public Context<AddMemo, ResponseDirective> バックエンドはメモを保存する() {
-          if (actor.kind() == ActorKind.nobody) {
+          if (actor.kind() instanceof ActorKind kind && kind.unauthenticated()) {
             return just(new AddMemo.Goals.サインインしていない場合_フロントエンドはサインインを求める());
           }
           return null;
@@ -1112,7 +1151,7 @@ public final class AddMemoBehavior {
             throw EntryRefused.of(actor, "バックエンドはメモを保存する");
           }
           String id = deps.memos().save(user.id(), title, body);
-          return just(new AddMemo.Goals.成功した場合_フロントエンドはメモを一覧に足す(id, title));
+          return just(new AddMemo.Goals.フロントエンドはメモを一覧に足す(id, title));
         }
       };
 }
@@ -1189,7 +1228,7 @@ class AddMemoBehaviorTest {
     assertThat(response.body())
         .containsEntry("id", "memo-1")
         .containsEntry("title", "買い物")
-        .containsEntry("scene", "成功した場合_フロントエンドはメモを一覧に足す")
+        .containsEntry("scene", "フロントエンドはメモを一覧に足す")
         .containsEntry("course", "goals");
     assertThat(store.all())
         .containsExactly(new InMemoryMemoStore.Memo("memo-1", "u1", "買い物", "牛乳"));
@@ -1206,8 +1245,18 @@ class AddMemoBehaviorTest {
   }
 
   @Test
-  void フロントBのサインインしていない人は403() {
+  void フロントBのサインインしていない人も401で本文はサインインを求めるゴール() {
     var response = save(Map.of("title", "買い物", "body", "牛乳"), new AppActor.SignedOutUser());
+
+    assertThat(response.status()).isEqualTo(401);
+    assertThat(response.body())
+        .containsEntry("scene", "サインインしていない場合_フロントエンドはサインインを求める");
+    assertThat(store.all()).isEmpty();
+  }
+
+  @Test
+  void フロントBのサインインした人は403() {
+    var response = save(Map.of("title", "買い物", "body", "牛乳"), new AppActor.SignedInUser("b1"));
 
     assertThat(response.status()).isEqualTo(403);
     assertThat(response.body()).isEqualTo(Map.of("error", "forbidden"));
@@ -1224,7 +1273,7 @@ class AddMemoBehaviorTest {
 }
 ```
 
-確かめます。B は、まだ書いていません。
+確かめます。
 
 ```bash
 # backend/ で
@@ -1234,70 +1283,40 @@ npx robustive check --project backend --strict
 ```
 
 ```text
-BUILD SUCCESSFUL in 3s
+BUILD SUCCESSFUL in 4s
 ```
 
 ```text
 # backend: backend
 
 [pending] 0
+[ok]: usecase-contract/scenes.json, the Java layer owned by the tool, and the skeletons
+[ok]: backend/.claude/rules/robustive-java.md
+[ok]: backend/CLAUDE.md
+[ok]: backend/.claude/skills/robustive-backend/
 [INFO]: problems outside this project do not fail it (the diagrams); run `robustive check` in the folder of robustive.config.ts
 ```
 
-終わりの番号は 0 です。B の `[pending]` は、バックエンドの見方では出ません。
+終わりの番号は 0 です。試験は 5 件とも通りました（`UsecaseApiTest` の 1 件と合わせて 6 件）。
 
-### 7.6 フロント B を埋める
+### 7.6 フロント B: このユースケースの書く所は無い
 
-B の種別は、このユースケースを始められません。それでも、7.1 節の理由で、B にも雛形があり、`check --project frontend-b` は 3 つの `[pending]` を言います（`--strict` で 1）。B は、A と同じ behavior を置き、goals は空の関数にします。
+`addMemo` の `static authorizations` に B の種別が無いので、B の持ち物ではありません。B では、何もしません。流して見たこと:
 
-- behavior: A の `addMemo.behavior.ts` を、そのまま `frontend-b/src/implementation/shared/behaviors/memo/addMemo.behavior.ts` に写します。
-- choreography（`frontend-b/src/implementation/frontend-shared/choreographies/memo/addMemo.choreography.ts`）の `mutation`:
+| 見た所 | 結果 |
+| --- | --- |
+| `scaffold`（7.3 節） | B に behavior、choreography、試験の骨組みを作らない。B の `choreographies.generated.ts` は `[exists]`（空の形のまま） |
+| 図（7.2 節） | `usecase-contract/diagrams/frontend-b/` は、できない |
+| `npx robustive check --project frontend-b --strict` | 0。`[ok]` の 3 行だけ（見出しの `# frontend: frontend-b` も出ない） |
+| `npm run typecheck`（`vue-tsc -b`） | 0 |
+| `npm test` | 0（`No test files found, exiting with code 0`。`--passWithNoTests` のため） |
+| `npx vite build` | 0 |
 
-  ```ts
-  const mutation = (): Mutation<AddMemoScenes> => ({
-    // このフロントでは始めない。変える状態が無いので、空の関数
-    [G.成功した場合_フロントエンドはメモを一覧に足す]: () => {},
-    [G.サインインしていない場合_フロントエンドはサインインを求める]: () => {}
-  })
-  ```
-
-- 試験の骨組み（`it.todo("基本コース")`）は、そのままにします（vitest は、todo を落ちと数えません）。
-- 画面からは呼びません。
-
-behavior から `unauthorized` を省くと、`check` が、次のシーンの食い違いで 1 にします（定義の `@next` は、`ユーザはメモを書く` → `サインインしていない場合_…` です）:
-
-```text
-[ERROR]: addMemo: basics/ユーザはメモを書く: the code does not go to the next scene "サインインしていない場合_フロントエンドはサインインを求める" in the definition
-[ERROR]: the definitions and the code disagree on next scenes (1)
-```
-
-なので、A と同じ behavior（`unauthorized` つき）を置きます。
-
-```bash
-# frontend-b/ で
-npm run typecheck && npm test && npm run build
-# 親で
-npx robustive check --project frontend-b --strict
-```
-
-```text
-# frontend: frontend-b
-
-[WARN]: the screen list "Views" is not found in --source; boundaries that receive operations are named after their files
-memo
-  └─ addMemo
-        [unchanged]
-
-[resolved] 0, [deviated] 0, [regressed] 0, [unchanged] 1
-operations with no call site (1):
-  addMemo: basics/ユーザはメモを書く — addMemo.robustive.svg
-```
-
-終わりの番号は 0 です。B の図の「呼び出し箇所なし」は、図を作ったときからあるので、`unchanged` です（`--strict` でも落ちません）。
+B の型の検査が通るのは、`init` が置いた `frontend-b/src/implementation/frontend-shared/service.ts` の型が、**B が始められるユースケースだけ**（B の登録の表に載るもの）を求めるからです。表が空なので、B の `trigger` は、どのユースケースも受けず、何も求めません。試しに、B で `trigger(R.memo.addMemo.basics.ユーザはメモを書く(…), new SignedInUser(…))` と書くと、`vue-tsc -b` が `Argument of type 'Usecase<…, "memo", "addMemo">' is not assignable to parameter of type 'Usecase<never, never>'` で止めました。A の `trigger` は `memo.addMemo` を受けます。
 
 ### 7.7 図を作り直して、全体の `check`（コーディネーター）
 
-3 つの側が終わったら、親で、図を作り直し、全体を確かめます。
+A とバックエンドが終わったら、親で、図を作り直し、全体を確かめます。
 
 ```bash
 # 親で
@@ -1305,9 +1324,17 @@ npx robustive check --strict     # 作り直す前
 ```
 
 ```text
+# frontend: frontend-a
+…
+        [resolved]: operation with no call site: basics/ユーザはメモを書く
+
+[resolved] 1, [deviated] 0, [regressed] 0, [unchanged] 0
+[INFO]: Run "robustive update" with the same arguments to regenerate the diagrams
 [ERROR]: --strict: some results are not unchanged (resolved, deviated, regressed)
 [HINT]: run robustive update with the same arguments (without --strict), and commit the regenerated diagrams and table of contents
 ```
+
+終わりの番号は 1 です。
 
 ```bash
 npx robustive update
@@ -1316,16 +1343,20 @@ npx robustive check --strict
 
 ```text
 # frontend: frontend-a
-…
+
+[WARN]: the screen list "Views" is not found in --source; boundaries that receive operations are named after their files
 [INFO]: treated as a rename: usecase-contract/diagrams/frontend-a/memo/addMemo.robustive.svg: boundary:呼び出し箇所なし@basics/ユーザはメモを書く → boundary:App
 memo
   └─ addMemo
         [resolved]: operation with no call site: basics/ユーザはメモを書く
-…
+
+[resolved] 1, [deviated] 0, [regressed] 0, [unchanged] 0
 [gen]: usecase-contract/diagrams/frontend-a/memo/addMemo.robustive.svg
+[gen]: usecase-contract/diagrams/frontend-a/memo/README.md
+[gen]: usecase-contract/diagrams/frontend-a/README.md
 ```
 
-A の図の「呼び出し箇所なし」が、画面のファイルの名前（`App`）のバウンダリになります。そのあとの `check --strict` は 0 です。
+A の図の「呼び出し箇所なし」が、画面のファイルの名前（`App`）のバウンダリになります。そのあとの `check --strict` は 0 です（A は `[unchanged]`）。
 
 呼び出しが無い間の言われ方（まとめ）:
 
@@ -1335,87 +1366,19 @@ A の図の「呼び出し箇所なし」が、画面のファイルの名前（
 | 画面から呼んだあと、図を作り直す前 | `[resolved]: operation with no call site: basics/ユーザはメモを書く` | `check --strict` は 1。`check --project frontend-a --strict` は 0（図は `the diagrams` として外） |
 | `update` のあと | 何も言わない | 0 |
 
-### 7.8 断られたときの状態の番号（B のサインインしていない人）
+### 7.8 サインインしていない人が断られたときの番号
 
-Java の Usecase API は、種別で断ったとき（宣言で断られたか、シーンの本体が `EntryRefused` を投げた）、`ActorRefusal.of` で番号を決めます。`init` が置く `ActorRefusal.of` は、種別の名前が `nobody` のときだけ 401、ほかの種別は 403 です。なので、B のサインインしていない人（`signedOutUser`）は **403 `{"error":"forbidden"}`** です（7.5 節の試験 `フロントBのサインインしていない人は403` で確かめました）。
+Java の Usecase API は、種別で断ったとき（宣言で断られたか、シーンの本体が `EntryRefused` を投げた）、次のように答えます。
 
-プロダクトとして、`signedOutUser` も 401 にしたいときは、`ActorRefusal.java`（`init` が置いた、プロダクトのファイル）を直します。
+| 断られた種別 | 振る舞いの `unauthorized` の欄 | 応答 |
+| --- | --- | --- |
+| サインインしていない人（設定で `signsInAs` を持つ `nobody`、`signedOutUser`） | ゴールを返す（7.5 節） | 401。本文はゴール |
+| 同じ | `null` を返す | 401 `{"error":"unauthorized"}` |
+| ほかの種別（`signedInUser`、`service`、`agent` など） | 7.5 節の形では `null` | 403 `{"error":"forbidden"}` |
 
-`backend/implementation/src/main/java/com/example/memo/implementation/shared/ActorRefusal.java`:
+B のサインインしていない人（`signedOutUser`）も、設定の `signsInAs` だけで 401 になります。`init` の置いた `ActorRefusal.java` も、7.5 節の振る舞いの `unauthorized` も、種別の名前でなく `ActorKind` の `unauthenticated()` を読むので、手で直す所はありません（7.5 節の試験 `フロントBのサインインしていない人も401で本文はサインインを求めるゴール` で確かめました）。
 
-```java
-package com.example.memo.implementation.shared;
-
-import com.example.memo.domain.actors.ActorKind;
-import io.github.robustive.Actor;
-
-/**
- * アクターの種別で断ったときの応答（だれでもない人は 401。サインインすれば解ける。ほかの種別は 403）。宣言で実行の仕組みが断るときと、
- * シーンの本体が断るときで、同じ答え
- */
-public enum ActorRefusal {
-  unauthorized(401),
-  forbidden(403);
-
-  /** 応答の状態の番号 */
-  public final int status;
-
-  ActorRefusal(int status) {
-    this.status = status;
-  }
-
-  /**
-   * サインインしていない人（フロント A の {@code nobody} と、フロント B の {@code signedOutUser}）なら 401、ほかは 403
-   */
-  public static ActorRefusal of(Actor actor) {
-    return actor.kind() == ActorKind.nobody || actor.kind() == ActorKind.signedOutUser
-        ? unauthorized
-        : forbidden;
-  }
-}
-```
-
-試験の期待も、合わせて直します（`signedInUser` が 403 のままであることも足します）:
-
-```java
-  @Test
-  void フロントBのサインインしていない人は401() {
-    var response = save(Map.of("title", "買い物", "body", "牛乳"), new AppActor.SignedOutUser());
-
-    assertThat(response.status()).isEqualTo(401);
-    assertThat(response.body()).isEqualTo(Map.of("error", "unauthorized"));
-    assertThat(store.all()).isEmpty();
-  }
-
-  @Test
-  void フロントBのサインインした人は403() {
-    var response = save(Map.of("title", "買い物", "body", "牛乳"), new AppActor.SignedInUser("b1"));
-
-    assertThat(response.status()).isEqualTo(403);
-    assertThat(response.body()).isEqualTo(Map.of("error", "forbidden"));
-    assertThat(store.all()).isEmpty();
-  }
-```
-
-`./gradlew build` が通りました。`curl` でも確かめました（7.9 節）。
-
-- 401 で、本文を**ゴール**にしたいとき（フロントがサインインの画面へ移れるように）は、`ActorRefusal` ではなく、振る舞いの `unauthorized` の欄で、その種別にもゴールを返します（9.6 節で、`signedOutUser` にも返す形を流しました）。`ActorRefusal` は、`unauthorized` の欄が `null` を返した種別の番号を決めます。
-- **TypeScript の側にも、同じ所が 3 つあります**（どれも、フロントごとの土台。`init` が置いた、プロダクトのファイル）。
-  - `src/implementation/shared/endpoints.ts` の `actorRefusalOf`: `isNobody(actor)` なら 401、ほかは 403。バックエンドが Java の形では、HTTP の番号はこれで決まりません（Java が決めます）。フロントで動くシーンが `entryRefusalOf` で断るときの誤りの中身に使われます。B で合わせるなら、次のように直します（`frontend-b` で直し、型の検査が通りました）:
-
-    ```ts
-    import { type Actor, ActorKind, isNobody } from "../../../../usecase-contract/src/domain/actors"
-    …
-    export function actorRefusalOf(actor: Actor): ActorRefusal {
-      // このフロントのサインインしていない人（signedOutUser）も、401
-      return isNobody(actor) || actor.kind === ActorKind.signedOutUser
-        ? { status: 401, code: "unauthorized" }
-        : { status: 403, code: "forbidden" }
-    }
-    ```
-
-  - `src/implementation/shared/scenarioDelegate.ts` の `unauthorized`: 断られたアクターが `isNobody` のときだけ、behavior の `unauthorized` の表のゴールで終えます。ほかの種別は、Robustive-ts が断りの誤りで終えます。B が自分のユースケースを始めるようになったら、ここも直します（9.6 節）。
-  - 同じファイルの型 `UnauthorizedGoals`: 鍵は、`authenticatedUser` が始められるシーンです（種別の名前が、型に書かれています）。
+TypeScript の側も同じです。土台の `isUnauthenticated`（`signIn` の鍵）を、`scenarioDelegate.ts` の `unauthorized` と、`endpoints.ts` の `actorRefusalOf` が読みます。B のサインインしていない人が、サインインのゴールで終わることは、7.10 節で、B の試験で見ます。
 
 ### 7.9 サーバを起こして、1 往復する
 
@@ -1426,7 +1389,7 @@ public enum ActorRefusal {
 
 ```text
 … Tomcat started on port 8080 (http) with context path '/'
-… Started Application in 0.519 seconds (process running for 0.632)
+… Started Application in 0.505 seconds (process running for 0.631)
 ```
 
 A の届け口（`httpBackendPort`）から、Node で 1 往復します。`frontend-a/scripts/roundTrip.ts`:
@@ -1464,11 +1427,11 @@ npx --yes tsx@4 scripts/roundTrip.ts
 ```
 
 ```text
-signed in: success 成功した場合_フロントエンドはメモを一覧に足す {"items":[{"id":"memo-1","title":"買い物"}],"signInRequired":false}
+signed in: success フロントエンドはメモを一覧に足す {"items":[{"id":"memo-1","title":"買い物"}],"signInRequired":false}
 signed out: success サインインしていない場合_フロントエンドはサインインを求める {"items":[],"signInRequired":true}
 ```
 
-サインインしていない人は、フロントで断られ（Robustive-ts が `nobody` を断り、behavior の `unauthorized` のゴールへ）、バックエンドへは届きません。バックエンドの断り方は、`curl` で、種別ごとに確かめました（7.8 節の `ActorRefusal` を直したあと）:
+サインインしていない人は、フロントで断られ（Robustive-ts が `nobody` を断り、behavior の `unauthorized` のゴールへ）、バックエンドへは届きません。バックエンドの断り方は、`curl` で、種別ごとに確かめました:
 
 ```bash
 curl -s -w ' %{http_code}\n' -X POST -H 'content-type: application/json' -H '<見出し>' \
@@ -1478,18 +1441,205 @@ curl -s -w ' %{http_code}\n' -X POST -H 'content-type: application/json' -H '<�
 
 | 見出し | 種別（`HeaderActorResolver`） | 応答 |
 | --- | --- | --- |
-| `Authorization: Bearer a:u1` | `authenticatedUser` | 200 `{"id":"memo-2","title":"t","scene":"成功した場合_フロントエンドはメモを一覧に足す","course":"goals"}` |
+| `Authorization: Bearer a:u1` | `authenticatedUser` | 200 `{"id":"memo-2","title":"t","scene":"フロントエンドはメモを一覧に足す","course":"goals"}` |
 | （無し） | `nobody` | 401 `{"scene":"サインインしていない場合_フロントエンドはサインインを求める","course":"goals"}` |
-| `X-Frontend: b` | `signedOutUser` | 401 `{"error":"unauthorized"}`（`ActorRefusal` を直す前は 403 `{"error":"forbidden"}`） |
+| `X-Frontend: b` | `signedOutUser` | 401 `{"scene":"サインインしていない場合_フロントエンドはサインインを求める","course":"goals"}` |
 | `Authorization: Bearer b:b1` | `signedInUser` | 403 `{"error":"forbidden"}` |
 
 サーバは、起こした端末で止めます（Ctrl+C）。
 
 ブラウザ（`npm run dev` の Vite の開発サーバ）から、別の番号の Java へ届けるには、CORS か、Vite の開発サーバの代理（`server.proxy`）が要ります。`init` の置く入口は、CORS を設定しません。この文書では、ブラウザでは確かめていません。
 
-### 7.10 B も始められるようにするには
+### 7.10 B も始められるようにする
 
-B のサインインした人にも書かせるなら、コーディネーターが、定義の `static authorizations` の `signedInUser` に、始めるシーンを並べます（`signedInUser: { basics: ["ユーザはメモを書く", "バックエンドはメモを保存する"] }`）。流してみると、`scaffold` は、B のファイル（7.3 節で、もうできている）を書き換えず、中立の形と、Java の `AddMemoAuthorizer.java`（道具が持つ層。`signedInUser` を通す）を作り直しました。`update` で、B の図のアクターが「ユーザ」から「B のサインインした人」に変わりました。B の種別がどの定義にも並んでいない形から始めたとき（7.1 節の `{}` を書かず、まだ B の持ち物でない形）は、並べた時点で、`scaffold` が B に behavior、choreography、試験の骨組みを作り、B の `choreographies.generated.ts` に足します（初めの `{ basics: [] }` を試したときに、そう作られました）。そのあと、バックエンドは `SignedInUser` からも名義を取り、B は画面から `SignedInUser` で始めます。B のサインインしていない人をサインインの画面へ送るには、B の `scenarioDelegate.ts` と、Java の `unauthorized` の欄で、`signedOutUser` も扱います（7.8 節）。枝と PR で、この変更を実際に流した手順は、9.6 節にあります。
+B のサインインした人（`signedInUser`）にも、メモを書かせます。順は、ここでも**定義を先に**です。リポジトリを置いたあとなので、手元では、枝 `allow-b` で流しました（枝、push、CI の並びは 9.6 節）。ここには、それぞれの側が書くものと、確かめた結果を書きます。
+
+**1. コーディネーター: 定義に `signedInUser` を足す**（`usecase-contract/src/domain/usecases/memo/addMemo.ts` の `AddMemoScenario`）:
+
+```ts
+  /** フロント A と B のサインインした人が、画面から始め、バックエンドが受ける。書いていない種別は、始められない */
+  static readonly authorizations = {
+    authenticatedUser: { basics: ["ユーザはメモを書く", "バックエンドはメモを保存する"] },
+    signedInUser: { basics: ["ユーザはメモを書く", "バックエンドはメモを保存する"] }
+  } satisfies Authorizations<AddMemoScenes, ActorKind>
+```
+
+```bash
+# 親で
+npx robustive scaffold
+npx robustive update
+```
+
+```text
+# frontend: TypeScript
+
+memo
+  └─ addMemo
+        [gen]: frontend-b/src/implementation/shared/behaviors/memo/addMemo.behavior.ts
+        [gen]: frontend-b/src/implementation/frontend-shared/choreographies/memo/addMemo.choreography.ts
+        [gen]: frontend-b/src/implementation/test/frontend-shared/addMemo.spec.ts
+…
+# Registry
+…
+[rewrite]: frontend-b/src/implementation/frontend-shared/choreographies.generated.ts
+
+# Usecase API Contract
+
+[rewrite]: usecase-contract/scenes.json
+
+# backend: Java
+
+(shared)
+…
+      [gen]: backend/domain/src/generated/java/com/example/memo/domain/actors/ActorKind.java
+
+memo
+  └─ addMemo
+        [gen]: backend/domain/src/generated/java/com/example/memo/domain/usecases/memo/AddMemoAuthorizer.java
+```
+
+```text
+# frontend: frontend-b
+
+[WARN]: the screen list "Views" is not found in --source; boundaries that receive operations are named after their files
+memo
+  └─ addMemo
+        [deviated]: no diagram yet
+
+[resolved] 0, [deviated] 1, [regressed] 0, [unchanged] 0
+operations with no call site (1):
+  addMemo: basics/ユーザはメモを書く — addMemo.robustive.svg
+[gen]: usecase-contract/diagrams/frontend-b/memo/addMemo.robustive.svg
+…
+[gen]: usecase-contract/diagrams/README.md
+```
+
+- `scaffold` が、B に雛形 3 つを作り、B の登録の表に `addMemo` を足します。バックエンドの `AddMemoAuthorizer.java`（道具が持つ層。`signedInUser` を通す）と `ActorKind.java`（定数の並び）も作り直します。
+- `update` が、B の図を初めて作ります（図のアクターは「B のサインインした人」）。A の図は `[unchanged]` です。
+
+**2. バックエンド: `SignedInUser` からも名義を取る**。`AddMemoBehavior.java` の `scenes` の欄だけを直します。`unauthorized` の欄（7.5 節）は、そのままです（`kind.unauthenticated()` で、`nobody` と `signedOutUser` の両方を扱っているため）。
+
+```java
+  public final Scenes scenes =
+      new Scenes() {
+        @Override
+        public Context<AddMemo, ResponseDirective> バックエンドはメモを保存する(String title, String body) {
+          // 名義は、アクターから取る（宣言で通るのは authenticatedUser と signedInUser。型で絞れなければ断る）
+          String authorId =
+              switch (actor) {
+                case AppActor.AuthenticatedUser user -> user.id();
+                case AppActor.SignedInUser user -> user.id();
+                default -> throw EntryRefused.of(actor, "バックエンドはメモを保存する");
+              };
+          String id = deps.memos().save(authorId, title, body);
+          return just(new AddMemo.Goals.フロントエンドはメモを一覧に足す(id, title));
+        }
+      };
+```
+
+試験は、`フロントBのサインインした人は403` を、次の 2 つに置き換えました（`signedInUser` は 200、始められない種別は 403）:
+
+```java
+  @Test
+  void フロントBのサインインした人のメモも保存する() {
+    var response = save(Map.of("title", "買い物", "body", "牛乳"), new AppActor.SignedInUser("b1"));
+
+    assertThat(response.status()).isEqualTo(200);
+    assertThat(response.body())
+        .containsEntry("id", "memo-1")
+        .containsEntry("scene", "フロントエンドはメモを一覧に足す");
+    assertThat(store.all())
+        .containsExactly(new InMemoryMemoStore.Memo("memo-1", "b1", "買い物", "牛乳"));
+  }
+
+  @Test
+  void エージェントは403() {
+    var response = save(Map.of("title", "買い物", "body", "牛乳"), new AppActor.Agent("x1"));
+
+    assertThat(response.status()).isEqualTo(403);
+    assertThat(response.body()).isEqualTo(Map.of("error", "forbidden"));
+    assertThat(store.all()).isEmpty();
+  }
+```
+
+`./gradlew build` が通り（`AddMemoBehaviorTest` は 6 件）、`check --project backend --strict` は `[pending] 0` で 0 でした。
+
+**3. B: A と同じ形で埋める**。B の `check --project frontend-b` は、雛形ができた時点で、A と同じ 3 つの `[pending]` を言います（`--strict` で 1）。
+
+```text
+# frontend: frontend-b
+…
+        [pending]: basics/ユーザはメモを書く (frontend-b/src/implementation/shared/behaviors/memo/addMemo.behavior.ts)
+        [pending]: goals/フロントエンドはメモを一覧に足す (frontend-b/src/implementation/frontend-shared/choreographies/memo/addMemo.choreography.ts)
+        [pending]: goals/サインインしていない場合_フロントエンドはサインインを求める (frontend-b/src/implementation/frontend-shared/choreographies/memo/addMemo.choreography.ts)
+
+[resolved] 0, [deviated] 0, [regressed] 0, [unchanged] 1, [pending] 3
+```
+
+- `addMemo.behavior.ts`、`choreographies/context.ts`、`addMemo.choreography.ts` は、A のもの（7.4 節）と同じ中身にします。
+- 試験 `addMemo.spec.ts` と画面 `App.vue` は、A のものを写し、アクターを替えます:
+
+  ```ts
+  // addMemo.spec.ts（A から変わる所）
+  import { SignedInUser, SignedOutUser } from "../../../../../usecase-contract/src/domain/actors"
+  …
+      new SignedInUser({ id: "b1" })      // 「基本コース」の試験
+  …
+      new SignedOutUser()                  // 「サインインしていない場合_…」の試験
+  ```
+
+  ```ts
+  // App.vue の <script setup>（A から変わる所）
+  import { SignedInUser, SignedOutUser } from "../../usecase-contract/src/domain/actors"
+  …
+    const actor = signedIn ? new SignedInUser({ id: userId.value }) : new SignedOutUser()
+    const headers: Record<string, string> = signedIn
+      ? { Authorization: `Bearer b:${userId.value}` }
+      : { "X-Frontend": "b" }
+  ```
+
+- 土台（`scenarioDelegate.ts`、`endpoints.ts`）は、直しません。B の試験の「サインインしていない場合_…」（`SignedOutUser` で始める）は、設定の `signsInAs` から作られた `signIn` を土台が読むので、そのまま、サインインのゴールで終わりました。
+
+```bash
+# frontend-b/ で
+npm run typecheck && npm test && npx vite build
+# 親で
+npx robustive check --project frontend-b --strict
+```
+
+```text
+ Test Files  1 passed (1)
+      Tests  2 passed (2)
+```
+
+```text
+# frontend: frontend-b
+…
+        [resolved]: operation with no call site: basics/ユーザはメモを書く
+
+[resolved] 1, [deviated] 0, [regressed] 0, [unchanged] 0
+…
+[INFO]: problems outside this project do not fail it (the diagrams); run `robustive check` in the folder of robustive.config.ts
+```
+
+**4. 動いているサーバで確かめる**（バックエンドの 2 のあとで起こしたもの。7.9 節と同じ `curl`）:
+
+| 見出し | 種別 | 応答 |
+| --- | --- | --- |
+| `Authorization: Bearer a:u1` | `authenticatedUser` | 200（ゴール `フロントエンドはメモを一覧に足す`） |
+| （無し） | `nobody` | 401 `{"scene":"サインインしていない場合_フロントエンドはサインインを求める","course":"goals"}` |
+| `X-Frontend: b` | `signedOutUser` | 401 `{"scene":"サインインしていない場合_フロントエンドはサインインを求める","course":"goals"}` |
+| `Authorization: Bearer b:b1` | `signedInUser` | 200 `{"id":"memo-2","title":"t","scene":"フロントエンドはメモを一覧に足す","course":"goals"}` |
+| `Authorization: Bearer agent:x1` | `agent` | 403 `{"error":"forbidden"}` |
+
+B の届け口からも、7.9 節の `roundTrip.ts` のアクターと見出しを B のもの（`SignedInUser`／`Bearer b:b1`、`SignedOutUser`／`X-Frontend: b`）に替えて、1 往復しました:
+
+```text
+signed in: success フロントエンドはメモを一覧に足す {"items":[{"id":"memo-3","title":"買い物"}],"signInRequired":false}
+signed out: success サインインしていない場合_フロントエンドはサインインを求める {"items":[],"signInRequired":true}
+```
+
+**5. コーディネーター**: 子が終わったら、`npx robustive update`（B の図の「呼び出し箇所なし」が `App` になる）と、`npx robustive check --strict`（0）。
 
 ## 8. GitHub に置く
 
@@ -1520,7 +1670,7 @@ gh repo create <持ち主>/frontend-b --private
 gh repo create <持ち主>/backend --private
 ```
 
-**子を先に** push します（3 つとも同じ）。
+各子に、`ci.yml`（9.2 節、9.3 節）を置いてから、**子を先に** push します（3 つとも同じ）。
 
 ```bash
 # 親で
@@ -1539,7 +1689,7 @@ cd ..
 ```bash
 # 親で
 git init -b main
-git submodule add https://github.com/<持ち主>/frontend-a.git frontend-a   # Adding existing repo at 'frontend-a' to the index
+git submodule add https://github.com/<持ち主>/frontend-a.git frontend-a
 git submodule add https://github.com/<持ち主>/frontend-b.git frontend-b
 git submodule add https://github.com/<持ち主>/backend.git backend
 git submodule absorbgitdirs   # 好みで: 子の .git を、clone したときと同じく、親の .git/modules へ移す
@@ -1559,12 +1709,12 @@ Adding existing repo at 'backend' to the index
 
 ```text
 $ git submodule status
- aeb0da9… backend (heads/main)
- d72dcac… frontend-a (heads/main)
- 9cdecc5… frontend-b (heads/main)
+ b12ac85… backend (heads/main)
+ abaaed0… frontend-a (heads/main)
+ 493fa49… frontend-b (heads/main)
 ```
 
-- 手元の道（`/…/frontend-a.git`）を URL にして試すときは、git 2.38.1 からの既定で、サブモジュールの取り出しが止まります。`git -c protocol.file.allow=always submodule add …`、`git -c protocol.file.allow=always clone --recurse-submodules …` のように付けます。GitHub の URL では要りません。
+- 手元の道（`/…/frontend-a.git`）を URL にして試すときは、git 2.38.1 からの既定で、サブモジュールの取り出しが `fatal: transport 'file' not allowed` で止まります。`git -c protocol.file.allow=always submodule add …`、`git -c protocol.file.allow=always clone --recurse-submodules …` のように付けます。GitHub の URL では要りません。
 - 親の `package.json` の道具の依存は、`npm install -D @robustive/robustive-harness-ts` で入れたものです（`package-lock.json` も、親のリポジトリに入れます）。
 
 ### 8.3 新しい人
@@ -1806,134 +1956,103 @@ git -C "parent/$SELF" checkout --detach "$SELF_SHA"
 (cd "parent/$SELF" && ./gradlew build)
 ```
 
-結果（`main` で、3 つとも）:
+結果（7 節の終わりの形。`main` で、3 つとも）:
 
 | SELF | 親の枝 | `check --project … --strict` | そのあと |
 | --- | --- | --- | --- |
-| `frontend-a` | `main` | 0（`[unchanged]`） | 型の検査 0、`Tests 2 passed (2)`、`✓ built` |
-| `frontend-b` | `main` | 0（`[unchanged]`、`operations with no call site (1)`） | 型の検査 0、`Tests 1 todo (1)`、`✓ built` |
+| `frontend-a` | `main` | 0（`[unchanged] 1`） | 型の検査 0、`Tests 2 passed (2)`、`✓ built` |
+| `frontend-b` | `main` | 0（`[ok]` の 3 行だけ） | 型の検査 0、`No test files found, exiting with code 0`、`✓ built` |
 | `backend` | `main` | 0（`[pending] 0`） | `BUILD SUCCESSFUL` |
-| `frontend-a`（`BRANCH=tweak-a`。親に無い枝） | `main` に落ちる | 0 | 全部 0 |
+| `frontend-a`（`BRANCH=tweak-a`。親に無い枝） | `main` に落ちる（`ref=main`） | 0 | 全部 0 |
 
 ### 9.6 2 つめからの変更: 定義を先に（実際に流した例）
 
 リポジトリを置いたあとの変更は、**定義を先に**出します（README の「リポジトリをまたぐ変更」、親のスキル `add-usecase.md` の手順 6 から 8）。7.10 節の「B も始められるようにする」を、枝の名前 `allow-b` で、手元の bare リポジトリで流しました。
 
-**1. コーディネーター（親）**: 枝を作り、定義を変え、`scaffold` と `update` を流し、親に書かれたものだけをコミットして push します（マージは、まだ）。
+**1. コーディネーター（親）**: 枝を作り、定義を変え、`scaffold` と `update` を流し、**親に書かれたものだけ**をコミットして push します（マージは、まだ）。
 
 ```bash
 # 親で
 git switch -c allow-b
-# addMemo.ts: signedInUser: { basics: ["ユーザはメモを書く", "バックエンドはメモを保存する"] }（と、説明の注釈）
+# addMemo.ts の static authorizations に signedInUser を足す（7.10 節の 1）
 npx robustive scaffold
 npx robustive update
-git add -A && git commit -m "addMemo: B のサインインした人も始められる"
+git add usecase-contract
+git commit -m "addMemo: B のサインインした人も始められる"
 git push -u origin allow-b
 ```
 
 ```text
-# Usecase API Contract
-
-[rewrite]: usecase-contract/scenes.json
-
-# backend: Java
-…
-memo
-  └─ addMemo
-        [gen]: backend/domain/src/generated/java/com/example/memo/domain/usecases/memo/AddMemoAuthorizer.java
+$ git status --short     # コミットのあと
+ m backend
+ m frontend-b
 ```
+
+親のコミットに入るのは、定義、`scenes.json`、図と目次です。`scaffold` が子に書いたもの（B の雛形 3 つと登録の表、バックエンドの `AddMemoAuthorizer.java` と `ActorKind.java`）は、子の作業のフォルダに残ります（` m backend`、` m frontend-b`）。それぞれの側が、自分の枝で、自分のリポジトリにコミットします。
+
+**2. 途中の状態の、3 つの CI**（親は `allow-b`、子は、まだ `main` のコミット。`BRANCH=allow-b` で流した）。どれも、相手を待たずに決まりました:
+
+| SELF | `check --project … --strict` | 出た `[INFO]`／`[ERROR]` |
+| --- | --- | --- |
+| `frontend-a` | 0（`[unchanged] 1`） | `[INFO]: problems outside this project do not fail it (the backend); …` |
+| `frontend-b` | 0（`[unchanged] 1`、`operations with no call site (1)`） | `[INFO]: problems outside this project do not fail it (the backend); …` |
+| `backend` | 1 | 下 |
 
 ```text
-# frontend: frontend-b
+# backend: backend
 
-memo
-  └─ addMemo
-        [deviated]: symbol added: actor B のサインインした人
-        [deviated]: symbol removed: actor ユーザ
+[pending] 0
+[ERROR]: the Java layer owned by the tool differs from the current definitions:
+  differs: backend/domain/src/generated/java/com/example/memo/domain/usecases/memo/AddMemoAuthorizer.java
+    differs from line 28 (committed 1 line → regenerated 6 lines)
+      - 28:       case nobody, signedOutUser, signedInUser, service, agent -> false;
+      + 28:       case signedInUser ->
 …
-[gen]: usecase-contract/diagrams/frontend-b/memo/addMemo.robustive.svg
+  differs: backend/domain/src/generated/java/com/example/memo/domain/actors/ActorKind.java
+…
+[HINT]: run robustive scaffold
 ```
 
-親のコミットに入るのは、定義、`scenes.json`、図です。`scaffold` が子（バックエンド）に書いた `AddMemoAuthorizer.java` は、子の作業のフォルダに残ります（親の `git status` では ` m backend`）。定義の説明の注釈（`/** usecase: … */`）を変えると、`scenes.json` と Java の `AddMemoUsecase.java` の注釈も変わります。注釈を直したら、もう一度 `scaffold` を流してからコミットします。
+- バックエンドは、自分の道具が持つ層が古いので 1 です（自分の書く所）。A と B には、バックエンドの遅れが `[INFO]` の 1 行だけで出ます。
+- **B は、まだ何も書いていないのに 0 です。** B の雛形も登録の表も B のリポジトリに無いので、`check` から見ると、B は `addMemo` の書く所を持ちません（`[pending]` が出ません）。型の検査も、B の `service.ts` の型が登録の表に載るユースケースだけを求めるので、通ります（9.7 節）。
 
-**2. B の CI（バックエンドより先）**: B の PR が、バックエンドを待たずに通ることを見ました（B の `main` のコミットを、`BRANCH=allow-b` で流した）。
-
-```text
-ref=allow-b
-…
-[resolved] 0, [deviated] 0, [regressed] 0, [unchanged] 1
-operations with no call site (1):
-  addMemo: basics/ユーザはメモを書く — addMemo.robustive.svg
-[INFO]: problems outside this project do not fail it (the backend); run `robustive check` in the folder of robustive.config.ts
-```
-
-番号は 0 です。バックエンドの遅れ（親の `scenes.json` に対して、親が指すバックエンドの Java の層が古い）は、`[INFO]` の 1 行だけです。
-
-**3. バックエンド**: 同じ名前の枝で、`scaffold` の書いたものと、`SignedInUser` から名義を取る変更を入れます。
+**3. バックエンド**: 同じ名前の枝で、`scaffold` の書いたものと、`SignedInUser` から名義を取る変更（7.10 節の 2）を入れます。
 
 ```bash
 # backend/ で
 git switch -c allow-b
-# AddMemoBehavior.java を直す（下）。AddMemoBehaviorTest.java に、SignedInUser の試験を足す
+# AddMemoBehavior.java と AddMemoBehaviorTest.java を直す（7.10 節の 2）
 ./gradlew build
 git add -A && git commit -m "addMemo: B のサインインした人も保存する"
 git push -u origin allow-b
 ```
 
-`AddMemoBehavior.java` の変わる所:
+枝のコミットで CI の並びを流すと、`[pending] 0`、`BUILD SUCCESSFUL` で 0 でした（`[INFO]` は出ませんでした）。
 
-```java
-  /** 権限で断られたときの行き先: サインインしていない人（A の nobody、B の signedOutUser）は、サインインを求めるゴール（応答は 401。本文は、ゴール） */
-  public final Unauthorized unauthorized =
-      new Unauthorized() {
-        @Override
-        public Context<AddMemo, ResponseDirective> バックエンドはメモを保存する() {
-          if (actor.kind() == ActorKind.nobody || actor.kind() == ActorKind.signedOutUser) {
-            return just(new AddMemo.Goals.サインインしていない場合_フロントエンドはサインインを求める());
-          }
-          return null;
-        }
-      };
+**4. B**: 同じ名前の枝で、`scaffold` の書いたものと、7.10 節の 3 を入れます。
 
-  public final Scenes scenes =
-      new Scenes() {
-        @Override
-        public Context<AddMemo, ResponseDirective> バックエンドはメモを保存する(String title, String body) {
-          // 名義は、アクターから取る（宣言で通るのは authenticatedUser と signedInUser。型で絞れなければ断る）
-          String authorId =
-              switch (actor) {
-                case AppActor.AuthenticatedUser user -> user.id();
-                case AppActor.SignedInUser user -> user.id();
-                default -> throw EntryRefused.of(actor, "バックエンドはメモを保存する");
-              };
-          String id = deps.memos().save(authorId, title, body);
-          return just(new AddMemo.Goals.成功した場合_フロントエンドはメモを一覧に足す(id, title));
-        }
-      };
+```bash
+# frontend-b/ で
+git switch -c allow-b
+# 7.10 節の 3 のファイルを書く
+npm run typecheck && npm test && npx vite build
+git add -A && git commit -m "addMemo: B のサインインした人が画面から始める"
+git push -u origin allow-b
 ```
 
-バックエンドの CI の並びは、枝を push する前（バックエンドの `main` のコミットで、`BRANCH=allow-b`）は、自分の Java の層が古いので 1 でした:
+枝のコミットで CI の並びを流すと、0 でした:
 
 ```text
-[ERROR]: the Java layer owned by the tool differs from the current definitions:
-  differs: backend/domain/src/generated/java/com/example/memo/domain/usecases/memo/AddMemoAuthorizer.java
+ref=allow-b
 …
-[HINT]: run robustive scaffold
+[resolved] 1, [deviated] 0, [regressed] 0, [unchanged] 0
+[INFO]: problems outside this project do not fail it (the diagrams, the backend); run `robustive check` in the folder of robustive.config.ts
+…
+      Tests  2 passed (2)
+✓ built in 268ms
 ```
 
-枝のコミットで流すと、`[pending] 0` と `BUILD SUCCESSFUL` で 0 でした。
-
-**4. B**: 同じ名前の枝で、画面から `SignedInUser` で始めます。A の `context.ts`、`addMemo.choreography.ts`、`addMemo.spec.ts`、`App.vue` を写し、アクターを `SignedInUser`／`SignedOutUser`、見出しを `Bearer b:<id>`／`X-Frontend: b` に替えます。B のサインインしていない人を、サインインを求めるゴールへ送るため、B の `src/implementation/shared/scenarioDelegate.ts` を直します:
-
-```ts
-import { type Actor, ActorKind, isNobody } from "../../../../usecase-contract/src/domain/actors"
-…
-    // このフロントのサインインしていない人（signedOutUser）も、だれでもない人と同じに扱う
-    const refused = actor as unknown as Actor
-    if (!isNobody(refused) && refused.kind !== ActorKind.signedOutUser) return undefined
-```
-
-直さないと、B の試験の `SignedOutUser` の道筋が、`Error: The actor "SignedOutUser" is not authorized to interact on usecase "addMemo" of domain "memo".` で落ちました。直したあと、B の試験は `Tests 2 passed (2)`、B の CI の並びは 0 でした（`[INFO]` は `the diagrams, the backend`）。
+`the backend` は、親の `allow-b` が、まだバックエンドの `main` のコミットを指しているためです。`the diagrams` は、B の図の「呼び出し箇所なし」が、画面から呼んで消えたためです（作り直すのはコーディネーター）。
 
 **5. 子が両方マージされたら、親**: サブモジュールの番号を進め、図を作り直し、全体を `--strict` で確かめてから、親をマージします。
 
@@ -1941,60 +2060,39 @@ import { type Actor, ActorKind, isNobody } from "../../../../usecase-contract/sr
 # 親（allow-b の枝）で
 git -C backend fetch && git -C backend checkout origin/main
 git -C frontend-b fetch && git -C frontend-b checkout origin/main
-npx robustive update
+npx robustive update                  # B の図: 呼び出し箇所なし → App
 npx robustive check --strict          # 0
 git add -A && git commit -m "addMemo: B のサインインした人も（サブモジュールを進める）"
 git push --recurse-submodules=check origin allow-b
 # 親の PR をマージ（手元では git merge --ff-only allow-b のあと push）
 ```
 
+マージのあと、3 つの子の CI の並びを `main` で流し、3 つとも 0 でした（A と B は `Tests 2 passed (2)`、バックエンドは `BUILD SUCCESSFUL`）。
+
 ### 9.7 CI の見方の注意
 
 - **この見方が緑でも、全体が合っているとは限りません。** `check --project` の番号は、その側の検査だけで決まります。相手の側の遅れ（9.6 節の 2 の、バックエンドの古い Java の層など）は、`[INFO]: problems outside this project do not fail it (…)` の 1 行だけです。全体は、親をマージする前に、親で、引数なしの `npx robustive check --strict` で確かめます。
-- **フロントの遅れは、`check` が見ません。** behavior や choreography が丸ごと無い、choreography の鍵が足りない・余る、は `check` の外です。手元で、A の choreography の goals の鍵を 1 つ消すと、`check --project frontend-a --strict` は 0 のまま、`vue-tsc -b` が `error TS2741: Property 'サインインしていない場合_フロントエンドはサインインを求める' is missing …` で 2 になりました。なので、フロントの CI は、型の検査も流します。
+- **フロントが、持ち物のユースケースを丸ごと書いていないことは、`check` も型の検査も見ません。** 9.6 節の 2 の B が、それです。手元で、バックエンドだけをマージし、B をマージしていない形（親は `allow-b`）を新しく取り出して、引数なしの `npx robustive check --strict` を流すと、0 でした。コーディネーターは、親をマージする前に、親で `npx robustive scaffold` を流して、子に `[gen]` が出ないこと（`git status` に ` m frontend-b` などが出ないこと）を見ます。同じ形で流すと、`[gen]: frontend-b/src/implementation/shared/behaviors/memo/addMemo.behavior.ts` などが出て、B の遅れが分かりました。
+- **choreography の鍵が足りない・余るは、`check` が見ません。** 手元で、A の choreography の goals の鍵を 1 つ消すと、`check --project frontend-a --strict` は 0 のまま、`vue-tsc -b` が `error TS2741: Property 'サインインしていない場合_フロントエンドはサインインを求める' is missing …` で 2 になりました。なので、フロントの CI は、型の検査も流します。
 - **ほかのフロントの表が古くても、自分は緑です。** 手元で、B の `choreographies.generated.ts` に 1 行足して古くすると、`check --project frontend-a --strict` は 0 で、`[INFO]: problems outside this project do not fail it (the frontend frontend-b); …` と言いました。`check --project frontend-b --strict` は `[ERROR]: frontend-b/src/implementation/frontend-shared/choreographies.generated.ts: the registry table is out of date (robustive scaffold regenerates it)` で 1 でした。
 
 ## 10. つまずいた所と、直し方
 
-### B の種別が、どの定義にも無いと、全部の `check` が 1 になる
+### B の持ち物のユースケースを、B が書いていなくても、どの `check` も 0 になる
 
-`authenticatedUser` だけを並べた定義では、`projects.frontend` に書いた `nobody`、`signedOutUser`、`signedInUser` について、`the actor kind … is in no static authorizations of the definitions` が出て、`check`（`--project` も）と `scaffold` が 1 になりました。
+9.6 節の 2 と、9.7 節。B のリポジトリに雛形と登録の表が無い間は、`check --project frontend-b --strict` も、親の `check --strict` も 0、B の型の検査も 0 でした。
 
-- **直し方（この版）**: 定義の `static authorizations` に、その種別を `{}` で並べます（7.1 節）。B の種別を並べると、B もそのユースケースの持ち主になり、B に雛形ができます。B は、A と同じ behavior と、空の goals で埋めます（7.6 節）。
-
-### `visualize` が `not included in --project` と言う
-
-Vite の `tsconfig.app.json` の `include` が `src` だけなので、約束の根の定義が、プロジェクトの外になります。
-
-- **直し方**: `tsconfig.app.json` の `include` に `"../usecase-contract/src/**/*.ts"` を足します（4.1 節）。
-
-### B の `check` が、次のシーンの食い違いで 1 になる
-
-B の behavior の `unauthorized` を省くと、定義の `@next`（`ユーザはメモを書く` → `サインインしていない場合_…`）に、コードが行かない、と言われます。
-
-- **直し方**: A と同じく、`unauthorized` の表を書きます（7.6 節）。
+- **直し方**: 親をマージする前に、親で `npx robustive scaffold` を流し、子に `[gen]` や `[rewrite]` が出ないこと（親の `git status --short` に ` m <子>` が出ないこと）を見ます。出たら、その子の枝が、まだ入っていません。
 
 ### `vitest run` が、試験が無いと 1 で終わる
 
-ユースケースを足す前のフロントで、`vitest run` は 1 でした。
+ユースケースを足す前のフロントと、持ち物のユースケースが無いフロント（7.6 節の B）で、`vitest run` は 1 でした。
 
 - **直し方**: `scripts.test` を `vitest run --passWithNoTests` にします（4.1 節）。
 
-### 定義の説明の注釈を変えたら、`check` が 1 になる
-
-`/** usecase: … */` の文は、`scenes.json` と Java の `AddMemoUsecase.java` に写ります。注釈だけを変えても、`the neutral contract differs from the current definitions` と `the Java layer owned by the tool differs from the current definitions` が出ました。
-
-- **直し方**: 親で `npx robustive scaffold` を流し、バックエンドの生成物も、同じ名前の枝に入れます。
-
-### B のサインインしていない人が、Java で 403 になる。フロントでは、ゴールでなく誤りで終わる
-
-`ActorRefusal.of` も、TypeScript の土台（`actorRefusalOf`、`scenarioDelegate.ts` の `unauthorized`）も、`nobody` だけを「サインインしていない人」として扱います。
-
-- **直し方**: Java は `ActorRefusal.java`（7.8 節）か、振る舞いの `unauthorized` の欄（9.6 節）。フロントは、B の `scenarioDelegate.ts`（9.6 節）と `endpoints.ts`（7.8 節）。どれも、`init` が置いた、プロダクトのファイルです。
-
 ### 手元の bare リポジトリで、サブモジュールが取り出せない
 
-git 2.38.1 からの既定で、手元の道の URL のサブモジュールは止まります。
+git 2.38.1 からの既定で、手元の道の URL のサブモジュールは `fatal: transport 'file' not allowed` で止まります。
 
 - **直し方**: 手元で試すときだけ、`git -c protocol.file.allow=always …` を付けます。GitHub の `https://` の URL では要りません。
 

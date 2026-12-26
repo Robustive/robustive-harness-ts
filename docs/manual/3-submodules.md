@@ -1,6 +1,6 @@
 # 導入マニュアル 3: フロントが TypeScript、バックエンドが Java。親のリポジトリが、2 つを git のサブモジュールで持つ
 
-最終更新: 2026-12-26（初めの版）
+最終更新: 2026-12-26（道具の直しに合わせて、通し直した）
 
 ## 1. できあがる形
 
@@ -57,7 +57,7 @@ CI は、子のリポジトリ（フロントとバックエンド）にだけ�
 
 確かめた範囲:
 
-- **通したもの（手元）**: 3 節から 7 節の全部の命令。`./gradlew build`。サーバーを起こして、フロントの届け口 `httpBackendPort` から 1 往復（Node から直に、と、Vite の開発サーバのプロキシを通して）。リポジトリは、GitHub の代わりに、手元の bare リポジトリ（`git init --bare`）3 つで、子を先に push、親で `git submodule add`、定義を先に出す枝の流れ、子と親のマージまで通した。CI は、`ci.yml` の `run:` の命令を、新しく clone したフォルダで、同じ順に全部流した（フロント、バックエンド。`main` と、PR の枝 `add-memo`。親に同じ名前の枝が無いときに `main` へ落ちる場合も）。`ci.yml` は、YAML として読めることを確かめた。
+- **通したもの（手元。2026-12-26 に、Vite のスケルトンから、初めからやり直した）**: 3 節から 7 節の全部の命令。`./gradlew build`。サーバーを起こして、フロントの届け口 `httpBackendPort` から 1 往復（Node から直に、と、Vite の開発サーバのプロキシを通して）。プロキシ越しに `curl` で、見出しなし（401 とサインインのゴール）、`agent`（403）、サインインした人（200）も見た。リポジトリは、GitHub の代わりに、手元の bare リポジトリ（`git init --bare`）3 つで、子を先に push、親で `git submodule add`、定義を先に出す枝の流れ、子と親のマージまで通した。途中の状態（雛形のまま、片方だけ埋めた）で、`check --project frontend --strict` と `--project backend --strict` が、相手を待たずに決まることを見た。CI は、`ci.yml` の `run:` の命令を、bare リポジトリから新しく clone したフォルダで、同じ順に全部流した（9.5 節の表の場合の全部）。`ci.yml` は、YAML として読めることを確かめた（npm の `yaml` で読んだ）。
 - **通していないもの**: GitHub にリポジトリを作ること、GitHub への push、`gh` の命令。GitHub Actions の実行（`actions/checkout`、`actions/setup-node`、`actions/setup-java`、`gradle/actions/setup-gradle` の動き、`secrets` のトークン、非公開のリポジトリの読み取り）。手元では、`actions/checkout` の代わりに `git clone --recurse-submodules` を流した。
 
 ## 3. スケルトンを作る（Vite）
@@ -93,22 +93,26 @@ npx robustive init --projects --base-package com.example.memo --lang ja
 言う文の終わり:
 
 ```text
+[rewrite]: package.json (added @robustive/robustive-ts ^1.5.0, typescript ^5.9.0, vitest ^5.1.0)
 [exists]: frontend/tsconfig.json
 …
-[gen] 56, [rewrite] 1, [exists] 1
+[gen] 57, [rewrite] 1, [exists] 1
 [INFO]: Run "npm install" to install the added dependencies
 [INFO]: the dependencies are installed only in this folder; usecase-contract, frontend, backend read @robustive/robustive-ts from its node_modules (do not install them in a child folder: two copies make the types disagree)
 [INFO]: robustive does not run git; run "git init" in this folder (the parent, which keeps the contract folder), and make frontend, backend separate repositories added to it as submodules ("git submodule add <URL> <folder>")
-[INFO]: build the backend with "gradle build" in backend (start it with "gradle :implementation:bootRun"); no Gradle wrapper is placed, run "gradle wrapper" there to add one
+[INFO]: build the backend with "gradle build" in backend (start it with "gradle :implementation:bootRun"); no Gradle wrapper is placed: run "gradle wrapper" there once, and then "./gradlew build" works too
 [INFO]: when you add a use case, add its dependencies to backend/implementation/src/main/java/com/example/memo/implementation/backend/BackendDependencies.java (the Java compiler stops until you do)
+[INFO]: frontend/tsconfig.json exists; make sure its "include" (or that of a tsconfig it references) covers usecase-contract/src
 ```
+
+最後の `[INFO]` は、4.3 で直します。
 
 置かれるもの（要点）:
 
 - 親: `package.json` に依存（`@robustive/robustive-ts`、`typescript`、`vitest`）、`robustive.config.ts`、`CLAUDE.md`、`.claude/`（ドメインの規約の写し、スキル）。
-- `usecase-contract/`: `src/domain/actors/index.ts`、`src/domain/usecases/`（`index.ts`、`directive.ts`、`endpoints.ts`、`requirements.generated.ts`）、`scenes.json`。
+- `usecase-contract/`: `src/domain/actors/index.ts`、`src/domain/usecases/`（`index.ts`、`directive.ts`、`endpoints.ts`、`requirements.generated.ts`、`signIn.generated.ts`）、`scenes.json`。`signIn.generated.ts` は、サインインする前とあとの種別の表です（設定から作る。5.1）。
 - `frontend/`: `src/implementation/`（behavior を Robustive-ts につなぐ橋、フロントのサービス、HTTP の届け口 `httpBackendPort.ts` など）、`CLAUDE.md`、`.claude/`。**`tsconfig.json` は、もうあるので触りません**（`[exists]`）。
-- `backend/`: Gradle の設定、`.gitignore`、アクター `AppActor.java`、Usecase API（`UsecaseApi`、`UsecaseApiController`、`ActorResolver`、`Application`、`BackendDependencies`）、道具が持つ Java の層、`CLAUDE.md`、`.claude/`。
+- `backend/`: Gradle の設定、`.gitignore`、アクター `AppActor.java`、Usecase API（`UsecaseApi`、`UsecaseApiController`、`ActorResolver`、`Application`、`BackendDependencies`）、断りの部品（`InvalidEntryValues`、`EntryRefused`、`ActorRefusal`）、道具が持つ Java の層、`CLAUDE.md`、`.claude/`。
 
 `init` は、`frontend/` に `package.json` を作らず、Vite の `package.json` と `vite.config.ts` にも触りません。
 
@@ -126,7 +130,7 @@ npm install
 
 ### 4.3 フロントの `tsconfig.app.json` に、約束の根を足す（手で直す）
 
-Vite の `tsconfig.json` は、参照だけの形（`files: []` と `references`）です。道具は、参照の先（`tsconfig.app.json` と `tsconfig.node.json`）を読みます。`tsconfig.app.json` の `include` は `src` だけなので、隣の `usecase-contract/src` を足します。足さないと、定義を置いたあと、どの命令も `[WARN]: usecase-contract/src/domain/usecases/memo/addMemo.ts: not included in --project, so @entity on type declarations is not read` と言います（型の検査そのものは、読み込みを辿るので通ります）。
+`init` の最後の `[INFO]` が言う所です。Vite の `tsconfig.json` は、参照だけの形（`files: []` と `references`）です。道具は、参照の先（`tsconfig.app.json` と `tsconfig.node.json`）を読みます。`tsconfig.app.json` の `include` は `src` だけなので、隣の `usecase-contract/src` を足します。`init` は、もうある `tsconfig.json` に触らないので、ここは手で直します。
 
 `frontend/tsconfig.app.json`（全文。変えたのは `include` の行だけ）:
 
@@ -192,7 +196,9 @@ BUILD SUCCESSFUL in 4s
 
 ### 5.1 設定（`robustive.config.ts`）
 
-`subjects.actors` に 4 つの名前を書きます。`projects.frontend` は、文字 1 つ（`"frontend"`）でも動きます。ここでは、**フロントの根 → そのフロントが始める種別**の物の形にします。`service` と `agent` はフロントを持たないアクターなので、並べません。そうすると、それらだけが始めるユースケースには、フロントの雛形を作りません（図は、バックエンドの図のフォルダに出ます）。
+`subjects.actors` に 4 つの名前を書きます。`nobody` は、`init` が置いた形（`{ name, signsInAs }`）のまま、名前だけを変えます。`signsInAs: "authenticatedUser"` は、「`nobody` はサインインしていない人で、サインインすると `authenticatedUser` になる」という意味です。道具は、これから `signIn.generated.ts`（TypeScript）と、Java の `ActorKind` の `unauthenticated()` を作ります。`init` が置いた断りの部品（TypeScript の `isUnauthenticated`、`actorRefusalOf`、Java の `ActorRefusal`）は、これを読んで、サインインしていない人を 401、ほかの種別を 403 で断ります。
+
+`projects.frontend` は、文字 1 つ（`"frontend"`）でも動きます。ここでは、**フロントの根 → そのフロントが始める種別**の物の形にします。`service` と `agent` はフロントを持たないアクターなので、並べません。そうすると、それらだけが始めるユースケースには、フロントの雛形を作りません（図は、バックエンドの図のフォルダに出ます）。
 
 `robustive.config.ts`（親。全文）:
 
@@ -208,7 +214,7 @@ export default defineConfig({
   architecture: "client-server",
   subjects: {
     actors: {
-      nobody: "だれでもない人",
+      nobody: { name: "だれでもない人", signsInAs: "authenticatedUser" },
       authenticatedUser: "サインインした人",
       service: "サービス",
       agent: "エージェント"
@@ -219,14 +225,15 @@ export default defineConfig({
 })
 ```
 
-物の形にすると、並べた種別は、どれかの定義の `static authorizations` に、鍵として出ていなければなりません（7 節の定義で、`nobody: { basics: [] }` と書く理由です。10 節の 2）。文字 1 つの形なら、この制約はありません。
+物の形の並びに書く種別は、`subjects.actors` の表にあれば足ります。定義の `static authorizations` に出ていなくてもかまいません（7.1 の定義は、`nobody` を書きません）。
 
 ### 5.2 約束の根のアクター（`usecase-contract/src/domain/actors/index.ts`）
 
-種別、クラス、`Actor` の 3 か所に足します。全文:
+種別、クラス、`Actor` の 3 か所に足します。`init` が置いた `isUnauthenticated`（サインインしていない人か。`signIn.generated.ts` を読む）は、そのまま残します。全文:
 
 ```ts
 import { AbstractActor } from "@robustive/robustive-ts"
+import { signIn } from "../usecases/signIn.generated"
 
 /**
  * アクターの種別（Scenario のクラスの `static authorizations` の鍵）。種別を足すときは、ここと、下のクラスと
@@ -300,6 +307,13 @@ export const isAuthenticatedUser = (actor: Actor): actor is AuthenticatedUser =>
 export const isService = (actor: Actor): actor is Service => actor.kind === ActorKind.service
 
 export const isAgent = (actor: Actor): actor is Agent => actor.kind === ActorKind.agent
+
+/**
+ * サインインしていない人か（種別が、サインインの対の表 `signIn` の鍵にある。表は、設定の `subjects.actors` の
+ * `signsInAs` から道具が作る）。断られたら 401 で、行き先のゴールへ
+ */
+export const isUnauthenticated = (actor: Actor): boolean =>
+  Object.prototype.hasOwnProperty.call(signIn, actor.kind)
 ```
 
 ### 5.3 Java のアクター（`AppActor.java`）
@@ -429,7 +443,16 @@ npx robustive scaffold
 [gen] 1, [exists] 4, [delete] 0, [scaffold] 0
 ```
 
-`ActorKind.java` に `service` と `agent` が足されます。
+`ActorKind.java` に `service` と `agent` が足されます。`unauthenticated()` は、設定の `signsInAs` から作られます:
+
+```java
+  /** サインインしていない人の種別か（設定の {@code subjects.actors} で {@code signsInAs} を持つ種別。断られたら 401） */
+  public boolean unauthenticated() {
+    return this == nobody;
+  }
+```
+
+`init` が置いた `ActorRefusal`（`backend/implementation/src/main/java/com/example/memo/implementation/shared/ActorRefusal.java`）は、これを読みます。手で直す所はありません。
 
 ### 5.6 `service` と `agent` が始めるユースケースを足すとき
 
@@ -520,14 +543,14 @@ export const AddMemoScenes = {
     /** @next サインインしていない場合_フロントエンドはサインインを求める */
     ユーザはメモを書く: withValues<{ title: string; body: string }>(),
     /**
-     * @next 成功した場合_フロントエンドはメモを一覧に足す
+     * @next フロントエンドはメモを一覧に足す
      * @next サインインしていない場合_フロントエンドはサインインを求める
      */
     バックエンドはメモを保存する: withValues<{ title: string; body: string }>()
   },
   alternatives: empty,
   goals: {
-    成功した場合_フロントエンドはメモを一覧に足す: withValues<{ id: string; title: string }>(),
+    フロントエンドはメモを一覧に足す: withValues<{ id: string; title: string }>(),
     サインインしていない場合_フロントエンドはサインインを求める: empty
   }
 } satisfies Scenes
@@ -535,18 +558,16 @@ export type AddMemoScenes = typeof AddMemoScenes
 
 export class AddMemoScenario extends Scenario<AddMemoScenes, ResponseDirective> {
   static readonly scenes = AddMemoScenes
-  /** サインインした人だけが、画面から始め、バックエンドが受ける。ほかの種別は、どのシーンからも始められない */
+  /** サインインした人だけが、画面から始め、バックエンドが受ける */
   static readonly authorizations = {
-    nobody: { basics: [] },
-    authenticatedUser: { basics: ["ユーザはメモを書く", "バックエンドはメモを保存する"] },
-    service: { basics: [] },
-    agent: { basics: [] }
+    authenticatedUser: { basics: ["ユーザはメモを書く", "バックエンドはメモを保存する"] }
   } satisfies Authorizations<AddMemoScenes, ActorKind>
 }
 ```
 
 - `basics` は、書いた順に進みます。分かれる所と、ゴールへの行き先は `@next` で書きます。
-- `static authorizations` の値は、その種別が始められるシーンの並びです。入口（バックエンドが外から受けるシーン）も並べます。`nobody` などの空の並びは、「どのシーンからも始められない」ことを書いたものです。`nobody` の鍵は、5.1 の物の形の設定のために要ります（無いと 10 節の 2 の誤り）。
+- 成功のゴールは、条件を付けない名前（`フロントエンドはメモを一覧に足す`）にします。図では、アクターから成功のゴールまでの基本コースの線が、緑になります。条件のある行き先（`サインインしていない場合_…`）は、黒い線になります。
+- `static authorizations` には、始められる種別だけを書きます。値は、その種別が始められるシーンの並びです。入口（バックエンドが外から受けるシーン）も並べます。書かない種別（`nobody`、`service`、`agent`）は、どのシーンからも始められません。空の並び（`nobody: {}` など）は、書かないのと同じです。
 
 ### 7.2 図を作る（`visualize`）
 
@@ -569,6 +590,7 @@ operations with no call site (1):
 ```
 
 - 画面がまだ呼ばないので、`ユーザはメモを書く` を受けるバウンダリが、赤い「呼び出し箇所なし」になります。この時点では、それでかまいません。
+- `サインインした人` → `ユーザはメモを書く` → `バックエンドはメモを保存する` → `フロントエンドはメモを一覧に足す` → 元の画面、の線が緑です。
 - `Views` の警告は、画面の一覧を書くまで出ます（README の「困ったとき」）。この文では、画面の一覧を書きません。
 
 図（`.robustive.svg`）を、親のドラフトの PR などで、人に確かめてもらいます。
@@ -589,7 +611,19 @@ memo
         [gen]: frontend/src/implementation/shared/behaviors/memo/addMemo.behavior.ts
         [gen]: frontend/src/implementation/frontend-shared/choreographies/memo/addMemo.choreography.ts
         [gen]: frontend/src/implementation/test/frontend-shared/addMemo.spec.ts
-…
+
+[gen] 4, [exists] 0, [missing] 0
+
+# Registry
+
+[rewrite]: usecase-contract/src/domain/usecases/requirements.generated.ts
+[exists]: usecase-contract/src/domain/usecases/signIn.generated.ts
+[rewrite]: frontend/src/implementation/frontend-shared/choreographies.generated.ts
+
+# Usecase API Contract
+
+[rewrite]: usecase-contract/scenes.json
+
 # backend: Java
 …
 memo
@@ -600,13 +634,14 @@ memo
         [scaffold]: backend/implementation/src/main/java/com/example/memo/implementation/behaviors/memo/AddMemoBehavior.java
         [scaffold]: backend/implementation/src/test/java/com/example/memo/implementation/behaviors/memo/AddMemoBehaviorTest.java
 
-[gen] 6, [exists] 2, [delete] 0, [scaffold] 2
+[gen] 7, [exists] 1, [delete] 0, [scaffold] 2
 ```
 
 - `addMemo.endpoints.ts`（入口の型）: バックエンドが外から受けるシーン（`バックエンドはメモを保存する`）と、来る値の形。雛形のままでよい。
-- フロントの behavior は、バックエンド（Java）で動くシーンを `RunsInBackend` の印で出します。ここは書きません。
+- フロントの behavior の雛形は、バックエンド（Java）で動くシーンと入口を、初めから `throw new Error("RunsInBackend: …")` の形で出します。ここは書きません（`check` は、この印を数えません）。
+- Java の骨組みは、`unauthorized` の欄の前に、断られたときの行き先の書き方を、注釈で出します（`if (actor.kind() instanceof ActorKind kind && kind.unauthenticated()) { … }` の形。7.6 で、注釈を外して書きます）。
 
-この時点の `check`（親で、引数なし）は 0 です。まだ書いていない所が `[pending]` で出ます。`--strict` を付けると 1 です。
+この時点の `check`（親で、引数なし）は 0 です。まだ書いていない所が `[pending]` で出ます。`--strict` を付けると 1 です（`[ERROR]: --strict: "not written yet" marks (NotImplementedYet) remain (5)`）。
 
 ```text
 memo
@@ -615,7 +650,7 @@ memo
         [pending]: basics/ユーザはメモを書く (frontend/src/implementation/shared/behaviors/memo/addMemo.behavior.ts)
         [pending]: entry of basics/バックエンドはメモを保存する (backend/…/AddMemoBehavior.java)
         [pending]: basics/バックエンドはメモを保存する (backend/…/AddMemoBehavior.java)
-        [pending]: goals/成功した場合_フロントエンドはメモを一覧に足す (frontend/…/addMemo.choreography.ts)
+        [pending]: goals/フロントエンドはメモを一覧に足す (frontend/…/addMemo.choreography.ts)
         [pending]: goals/サインインしていない場合_フロントエンドはサインインを求める (frontend/…/addMemo.choreography.ts)
 
 [resolved] 0, [deviated] 0, [regressed] 0, [unchanged] 1, [pending] 5
@@ -664,7 +699,26 @@ memo
 [HINT]: write the parts not written yet, and remove the throws of the marks
 ```
 
-フロントで `--project frontend --strict` を流すと、フロントの `[pending]` 3 つが出て、同じく 1 です。
+```bash
+# frontend で
+npx --prefix .. robustive check --config ../robustive.config.ts --project frontend --strict
+```
+
+```text
+memo
+  └─ addMemo
+        [unchanged]
+        [pending]: basics/ユーザはメモを書く (src/implementation/shared/behaviors/memo/addMemo.behavior.ts)
+        [pending]: goals/フロントエンドはメモを一覧に足す (src/implementation/frontend-shared/choreographies/memo/addMemo.choreography.ts)
+        [pending]: goals/サインインしていない場合_フロントエンドはサインインを求める (src/implementation/frontend-shared/choreographies/memo/addMemo.choreography.ts)
+
+[resolved] 0, [deviated] 0, [regressed] 0, [unchanged] 1, [pending] 3
+…
+[ERROR]: --strict: "not written yet" marks (NotImplementedYet) remain (3)
+[HINT]: write the parts not written yet, and remove the throws of the marks
+```
+
+どちらも 1 で、数は自分の側の印だけです（フロントは 3、バックエンドは 2。相手の印を足さない）。相手が書き終わるのを待たずに、自分の側を埋めれば 0 になります（7.5、7.6）。
 
 ### 7.5 フロントが埋める（`frontend` の枝 `add-memo`）
 
@@ -692,7 +746,7 @@ export type FrontendChoreographyContext = {
 }
 ```
 
-**behavior**（`frontend/src/implementation/shared/behaviors/memo/addMemo.behavior.ts`。全文）。画面のシーンは、入力をそのままバックエンドの入口へ渡します。バックエンドで動くシーンは、雛形の `RunsInBackend` のままです。だれでもない人が断られたときの行き先（`unauthorized`）は、雛形の注釈を外して書きます。
+**behavior**（`frontend/src/implementation/shared/behaviors/memo/addMemo.behavior.ts`。全文）。画面のシーンは、入力をそのままバックエンドの入口へ渡します。バックエンドで動くシーンは、雛形の `RunsInBackend` のままです。サインインしていない人が断られたときの行き先（`unauthorized`）は、雛形の注釈を外し、ゴールを 1 つ選んで書きます（`UnauthorizedGoals` の読み込みも足す）。雛形の `_dependencies` は、`{ frontend }` に変えます。
 
 ```ts
 import type { Actor } from "../../../../../../usecase-contract/src/domain/actors"
@@ -742,7 +796,7 @@ export function createAddMemoBehavior({
       // バックエンド（Java）で動くシーン。ここには書かない
       throw new Error("RunsInBackend: memo.addMemo.basics.バックエンドはメモを保存する")
     },
-    // だれでもない人が断られたときの行き先
+    // サインインしていない人が断られたときの行き先
     unauthorized: {
       basics: {
         [B.ユーザはメモを書く]: () =>
@@ -776,7 +830,7 @@ export function createFrontendAddMemoChoreography(
   const { goals: G } = R.memo.addMemo.keys
 
   const mutation = (): Mutation<AddMemoScenes> => ({
-    [G.成功した場合_フロントエンドはメモを一覧に足す]: ({ id, title }) => {
+    [G.フロントエンドはメモを一覧に足す]: ({ id, title }) => {
       context.memoScreen.items.push({ id, title })
       context.memoScreen.signInRequested = false
     },
@@ -822,7 +876,7 @@ describe("フロントのサービス: memo.addMemo", () => {
       body: {
         id: "memo-1",
         title: "買い物",
-        scene: "成功した場合_フロントエンドはメモを一覧に足す",
+        scene: "フロントエンドはメモを一覧に足す",
         course: "goals"
       }
     })
@@ -858,9 +912,10 @@ describe("フロントのサービス: memo.addMemo", () => {
 })
 ```
 
-ここまでで、`npm run typecheck` と `npm test` は通ります。**画面から呼ぶ前**の `check --project frontend --strict` は 0 ですが、呼び出しが無いことを言います:
+ここまでで、`npm run typecheck` と `npm test` は通ります（`Tests  2 passed (2)`）。**画面から呼ぶ前**の `check --project frontend --strict` は 0 ですが、呼び出しが無いことを言います:
 
 ```text
+[WARN]: the screen list "Views" is not found in --source; boundaries that receive operations are named after their files
 memo
   └─ addMemo
         [unchanged]
@@ -982,7 +1037,7 @@ describe.skipIf(url === undefined)("1 往復: memo.addMemo", () => {
 })
 ```
 
-画面から呼んだあとの `check --project frontend --strict` は 0 です。図の違い（呼び出し箇所なし → 呼び出し箇所あり）は、フロントの番号に入れず、1 行で知らせます。図を作り直すのは、親（7.7）です。
+画面から呼んだあとの `check --project frontend --strict` は 0 です。図の違い（呼び出し箇所なし → 呼び出し箇所あり）は、フロントの番号に入れず、最後の `[INFO]` の 1 行で知らせます。`update` は案内しません。図を作り直すのは、親（7.7）です。
 
 ```bash
 # frontend で
@@ -996,7 +1051,6 @@ memo
         [resolved]: operation with no call site: basics/ユーザはメモを書く
 
 [resolved] 1, [deviated] 0, [regressed] 0, [unchanged] 0
-[INFO]: Run "robustive update" with the same arguments to regenerate the diagrams
 [ok]: .claude/rules/robustive-typescript.md
 [ok]: .claude/skills/robustive-frontend/
 [ok]: CLAUDE.md
@@ -1020,7 +1074,7 @@ git push
  Test Files  1 passed | 1 skipped (2)
       Tests  2 passed | 2 skipped (4)
 …
-✓ built in 220ms
+✓ built in 248ms
 ```
 
 ### 7.6 バックエンドが埋める（`backend` の枝 `add-memo`）
@@ -1060,7 +1114,7 @@ public final class InMemoryMemoStore implements AddMemoBehavior.MemoStore {
 }
 ```
 
-**振る舞い**（`backend/implementation/src/main/java/com/example/memo/implementation/behaviors/memo/AddMemoBehavior.java`。骨組みを書き換えた全文）。入口は、来た値の形だけを確かめます。名義は、シーンの本体で、アクターから取ります。だれでもない人が断られたときだけ、サインインを求めるゴールを返します（`backend/.claude/rules/robustive-java.md` の決まり 9、11）。
+**振る舞い**（`backend/implementation/src/main/java/com/example/memo/implementation/behaviors/memo/AddMemoBehavior.java`。骨組みを書き換えた全文）。入口は、来た値の形だけを確かめます。名義は、シーンの本体で、アクターから取ります。断られたのがサインインしていない人（`ActorKind` の `unauthenticated()` が true）のときだけ、サインインを求めるゴールを返します（`backend/.claude/rules/robustive-java.md` の決まり 9、11）。`unauthorized` は、骨組みの注釈を外して書き、`ActorKind` の `import` を足します。
 
 ```java
 package com.example.memo.implementation.behaviors.memo;
@@ -1116,8 +1170,8 @@ public final class AddMemoBehavior {
       new Unauthorized() {
         @Override
         public Context<AddMemo, ResponseDirective> バックエンドはメモを保存する() {
-          // ゴールを返すのは、だれでもない人が断られたときだけ（規約の決まり 11）
-          if (actor.kind() == ActorKind.nobody) {
+          // ゴールを返すのは、サインインしていない人が断られたときだけ（規約の決まり 11）
+          if (actor.kind() instanceof ActorKind kind && kind.unauthenticated()) {
             return withStatus(new AddMemo.Goals.サインインしていない場合_フロントエンドはサインインを求める(), 401);
           }
           return null;
@@ -1133,13 +1187,13 @@ public final class AddMemoBehavior {
             throw EntryRefused.of(actor, "バックエンドはメモを保存する");
           }
           String id = deps.memos().save(user.id(), title, body);
-          return just(new AddMemo.Goals.成功した場合_フロントエンドはメモを一覧に足す(id, title));
+          return just(new AddMemo.Goals.フロントエンドはメモを一覧に足す(id, title));
         }
       };
 }
 ```
 
-**依存の組み立て**（`backend/implementation/src/main/java/com/example/memo/implementation/backend/BackendDependencies.java`。全文）。`behaviorDeps()` は、引数を取らない形のままにします。`init` が置いた `UsecaseApiTest` が、引数なしで呼ぶためです（10 節の 3）。
+**依存の組み立て**（`backend/implementation/src/main/java/com/example/memo/implementation/backend/BackendDependencies.java`。全文）。`behaviorDeps()` は、引数を取らない形のままにします。`init` が置いた `UsecaseApiTest` が、引数なしで呼ぶためです（引数を足すと、その試験がコンパイルで止まります）。
 
 ```java
 package com.example.memo.implementation.backend;
@@ -1206,7 +1260,7 @@ class AddMemoBehaviorTest {
     assertThat(response.body())
         .containsEntry("id", "memo-1")
         .containsEntry("title", "買い物")
-        .containsEntry("scene", "成功した場合_フロントエンドはメモを一覧に足す");
+        .containsEntry("scene", "フロントエンドはメモを一覧に足す");
     assertThat(store.all())
         .containsExactly(new InMemoryMemoStore.StoredMemo("memo-1", "u1", "買い物", "牛乳"));
   }
@@ -1288,11 +1342,28 @@ ROUNDTRIP_URL=http://localhost:5173 npx vitest run e2e
 サーバーのログに、1 回ごとに 1 行出ます:
 
 ```text
-[USECASE] memo.addMemo success scenes=[バックエンドはメモを保存する, 成功した場合_フロントエンドはメモを一覧に足す]
+[USECASE] memo.addMemo success scenes=[バックエンドはメモを保存する, フロントエンドはメモを一覧に足す]
 [USECASE] memo.addMemo success scenes=[バックエンドはメモを保存する, サインインしていない場合_フロントエンドはサインインを求める]
 ```
 
-手元では 8080 番がほかのプロセスに使われていたので、`--args='--server.port=18083'` で起こし、Vite は `BACKEND_URL=http://localhost:18083 npx vite --port 15183` で起こして、同じ 2 つを通しました。止めるときは、起こした端末で Ctrl+C です。
+2 行めは、2 つめの試験（見出しなし）のものです。バックエンドは、見出しの無い要求をだれでもない人として受け、宣言で断り、`unauthorized` のゴールを 401 で返します。
+
+種別ごとの断り方は、`curl` でも見られます（Vite のプロキシ越し。シーンの名前は URL の形に直す）:
+
+```bash
+U='http://localhost:5173/api/domain/memo/usecase/addMemo/course/basics/scene/%E3%83%90%E3%83%83%E3%82%AF%E3%82%A8%E3%83%B3%E3%83%89%E3%81%AF%E3%83%A1%E3%83%A2%E3%82%92%E4%BF%9D%E5%AD%98%E3%81%99%E3%82%8B'
+curl -s -w ' %{http_code}\n' -X POST "$U" -H 'Content-Type: application/json' -d '{"title":"a","body":"b"}'
+curl -s -w ' %{http_code}\n' -X POST "$U" -H 'Authorization: Bearer agent:a1' -H 'Content-Type: application/json' -d '{"title":"a","body":"b"}'
+curl -s -w ' %{http_code}\n' -X POST "$U" -H 'Authorization: Bearer user:u2' -H 'Content-Type: application/json' -d '{"title":"a","body":"b"}'
+```
+
+```text
+{"scene":"サインインしていない場合_フロントエンドはサインインを求める","course":"goals"} 401
+{"error":"forbidden"} 403
+{"id":"memo-3","title":"a","scene":"フロントエンドはメモを一覧に足す","course":"goals"} 200
+```
+
+手元では 5173 番がほかのプロセスに使われていたので、バックエンドを `--args='--server.port=18093'` で、Vite を `BACKEND_URL=http://localhost:18093 npx vite --port 15193 --strictPort` で起こして、同じものを通しました（URL の番号も、それに合わせた）。止めるときは、起こした端末で Ctrl+C です（手元では、起こしたプロセスを pid で止めた）。
 
 ### 7.7 子をマージしたあと、親で仕上げる
 
@@ -1313,6 +1384,7 @@ memo
         [resolved]: operation with no call site: basics/ユーザはメモを書く
 
 [resolved] 1, [deviated] 0, [regressed] 0, [unchanged] 0
+[INFO]: Run "robustive update" with the same arguments to regenerate the diagrams
 …
 [ERROR]: --strict: some results are not unchanged (resolved, deviated, regressed)
 [HINT]: run robustive update with the same arguments (without --strict), and commit the regenerated diagrams and table of contents
@@ -1327,7 +1399,7 @@ git commit -m "memo.addMemo: サブモジュールを進め、図を作り直す
 git push --recurse-submodules=check
 ```
 
-`update` は `[INFO]: treated as a rename: …: boundary:呼び出し箇所なし@basics/ユーザはメモを書く → boundary:App` と言い、赤いバウンダリが `App` になった図を書きます。`--recurse-submodules=check` は、子のコミットがまだ push されていなければ、push を断ります。最後に、親の PR（`add-memo` → `main`）をマージします。
+`update` は `[INFO]: treated as a rename: …: boundary:呼び出し箇所なし@basics/ユーザはメモを書く → boundary:App` と言い、赤いバウンダリが `App` になった図を書きます（端末で流すと、書く前に訊きます）。`update` を案内するのは、引数なしの `check`（親）だけです。子の `check --project` は案内しません。`--recurse-submodules=check` は、子のコミットがまだ push されていなければ、push を断ります。最後に、親の PR（`add-memo` → `main`）をマージします。
 
 ## 8. GitHub に置く
 
@@ -1395,7 +1467,7 @@ Adding existing repo at 'backend' to the index
 
 `git submodule absorbgitdirs` は好みです。子の `.git` を、親の `.git/modules/` へ移します（clone したときと同じ形になります）。
 
-手元では、URL の代わりに、bare リポジトリの道（`…/remotes/memo-frontend.git` など）で、同じ並びを流しました。
+手元では、URL の代わりに、bare リポジトリの道（`…/remotes/memo-frontend.git` など）で、同じ並びを流しました（`git submodule add` は `git -c protocol.file.allow=always submodule add …` で。10 節の 1）。
 
 ### 8.4 新しい人の取り出し
 
@@ -1635,41 +1707,33 @@ npx robustive check --project $SIDE --strict
 (cd backend && ./gradlew build)
 ```
 
-通した場合:
+通した場合（どれも、その時点の bare リポジトリから clone し直した）:
 
 | 子 | 枝 | 親の枝 | 結果 |
 | --- | --- | --- | --- |
 | フロント、バックエンド | `main`（ユースケース 0 個） | `main` | 通った |
-| フロント | `add-memo`（埋めたあと。バックエンドは、まだ骨組み） | `add-memo` | 通った（`[INFO]` で、バックエンドと図のことを 1 行） |
+| フロント | `add-memo`（雛形のまま） | `add-memo` | `check --project frontend --strict` で 1（`NotImplementedYet` が 3 つ）。`[INFO]: problems outside this project do not fail it (the backend); …` も出る（親が指すバックエンドは、まだ `main` で、骨組みが無い。番号には入らない） |
 | バックエンド | `add-memo`（骨組みのまま） | `add-memo` | `check --project backend --strict` で 1（`NotImplementedYet` が 2 つ） |
-| バックエンド | `add-memo`（埋めたあと） | `add-memo` | 通った |
-| フロント | `fix-style`（親に同じ名前の枝が無い） | `main` に落ちた | 通った |
+| フロント | `add-memo`（埋めたあと。バックエンドは、まだ骨組み） | `add-memo` | 通った（`[INFO]: problems outside this project do not fail it (the diagrams, the backend); …`） |
+| バックエンド | `add-memo`（埋めたあと） | `add-memo` | 通った（`./gradlew build` の試験は 5 つ） |
 | フロント、バックエンド | `main`（マージのあと） | `main` | 通った。取り出した親で、引数なしの `check --strict` も 0 |
+| フロント | `fix-style`（親に同じ名前の枝が無い） | `main` に落ちた | 通った |
 
-`protocol.file.allow=always` は、手元の道（file）のサブモジュールを取り出すためだけのものです（GitHub の URL では要りません。10 節の 4）。
+`protocol.file.allow=always` は、手元の道（file）のサブモジュールを取り出すためだけのものです（GitHub の URL では要りません。10 節の 1）。
 
 ## 10. つまずいた所と、直し方
 
-1. **`[WARN]: …/addMemo.ts: not included in --project, so @entity on type declarations is not read`**（定義を置いたあとの、どの命令でも）
-   - 起きること: `init` は、もうある Vite の `tsconfig.json` に触らない（`[exists]`）。`tsconfig.app.json` の `include` が `src` だけで、約束の根が入っていない。
-   - 直し方: `frontend/tsconfig.app.json` の `include` に `"../usecase-contract/src/**/*.ts"` を足す（4.3）。
+1. **`fatal: transport 'file' not allowed`（手元の bare リポジトリから `git clone --recurse-submodules` したとき）**
+   - git が、手元の道（file）のサブモジュールを、既定で取り出さない。手元で試すときだけ、`git -c protocol.file.allow=always clone …`（`submodule add` も同じ）にする。GitHub の URL では起きない。
 
-2. **`[ERROR]: robustive.config.ts: projects.frontend["frontend"]: the actor kind nobody is in no static authorizations of the definitions`**（`scaffold` が 1。ファイルは書く）
-   - 起きること: `projects.frontend` を物の形（`{ frontend: ["nobody", "authenticatedUser"] }`）で書くと、並べた種別は、どれかの定義の `static authorizations` に鍵として出ていなければならない。サインインした人だけのユースケースでは、`nobody` が出ない。
-   - 直し方: 定義に `nobody: { basics: [] }` を書く（7.1）。または、`projects.frontend` を文字 1 つ（`"frontend"`）にする（この形なら、`authenticatedUser` だけの `static authorizations` で通ることも確かめた）。
+2. **`./gradlew build` が `BackendDependencies.java` で止まる**（`scaffold` の直後）
+   - `BackendDependencies.java:16: エラー: レコード Depsのコンストラクタ Depsは指定された型に適用できません。` 依存の書き足しを忘れないための止まり方。`BehaviorDelegates.Deps` に、ユースケースの `Deps` を渡す（7.6）。
 
-3. **`./gradlew build` が `BackendDependencies.java` か `UsecaseApiTest.java` で止まる**
-   - `scaffold` の直後: `BackendDependencies.java:16: エラー: レコード Depsのコンストラクタ Depsは指定された型に適用できません。` 依存の書き足しを忘れないための止まり方。`BehaviorDelegates.Deps` に、ユースケースの `Deps` を渡す（7.6）。
-   - `behaviorDeps` に引数（ほかの `@Bean`）を足すと: `UsecaseApiTest.java:24: エラー: クラス BackendDependenciesのメソッド behaviorDepsは指定された型に適用できません。` `init` が置いた試験が `new BackendDependencies().behaviorDeps()` と呼ぶため。`behaviorDeps()` を引数なしのままにし、中で置き場を作る（7.6）。
+3. **開発サーバの番号が、ほかのプロセスに使われている**
+   - 手元では、起こす前に `lsof -nP -iTCP:5173 -sTCP:LISTEN` で見ると、5173 番が使われていた。バックエンドは `./gradlew :implementation:bootRun --args='--server.port=18093'` のように、ほかの番号で起こす。Vite は `--port 15193 --strictPort` で番号を決め、プロキシの先を `BACKEND_URL=http://localhost:18093` で変える（7.5 の `vite.config.ts`）。
 
-4. **`fatal: transport 'file' not allowed`（手元の bare リポジトリから `git clone --recurse-submodules` したとき）**
-   - git が、手元の道（file）のサブモジュールを、既定で取り出さない。手元で試すときだけ、`git -c protocol.file.allow=always clone …` にする。GitHub の URL では起きない。
-
-5. **`Web server failed to start. Port 8080 was already in use.`（`bootRun`）**
-   - ほかのプロセスが 8080 番を使っている。`./gradlew :implementation:bootRun --args='--server.port=18083'` のように、ほかの番号で起こす。Vite のプロキシの先は、`BACKEND_URL=http://localhost:18083 npm run dev` で変える（7.5 の `vite.config.ts`）。
-
-6. **親の `check --strict` が `[resolved]: operation with no call site` で 1**（子をマージしたあと）
+4. **親の `check --strict` が `[resolved]: operation with no call site` で 1**（子をマージしたあと）
    - 画面から呼んだので、図の「呼び出し箇所なし」が無くなった。親で `npx robustive update` を流し、作り直した図をコミットする（7.7）。
 
-7. **`npm warn install-scripts 1 package has install scripts not yet covered by allowScripts: fsevents@2.3.3`**（macOS で `npm ci`）
-   - 知らせだけで、型の検査、試験、ビルドは通った。fsevents は macOS だけのもので、CI（ubuntu）では入らない。
+5. **`npm warn install-scripts 1 package has install scripts not yet covered by allowScripts: fsevents@2.3.3`**（macOS で `npm ci`。親でも、フロントでも）
+   - 知らせだけで、`check`、型の検査、試験、ビルドは通った。fsevents は macOS だけのもので、CI（ubuntu）では入らない。

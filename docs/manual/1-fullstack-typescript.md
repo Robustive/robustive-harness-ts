@@ -1,6 +1,6 @@
 # 導入マニュアル 1: フルスタック TypeScript（フロントもバックも TypeScript のモノレポ）
 
-最終更新: 2026-12-26（初めの版）
+最終更新: 2026-12-26（道具の直しに合わせて、通し直した）
 
 このマニュアルは、Vite（Vue と TypeScript）のスケルトンに、道具 `robustive-harness-ts`（命令 `robustive`）を入れ、ユースケースを 1 つ足し、GitHub Actions で CI を流すまでの手順です。フロントもバックエンドも TypeScript で、リポジトリは 1 つです。
 
@@ -61,14 +61,14 @@ HTTP のサーバが無くても、振る舞いの試験は流れます。試験
 | robustive-harness-ts | 0.3.0 以上（まだ npm に出ていません。確かめたのは、出す前の版です） |
 | Robustive-ts（`init` が足す） | 1.5.0 |
 | Node | 手元は 24.20.0（npm 11.19.0）。CI と同じ Node 22（22.14.0、npm 10.9.2）でも、9 節の命令を全部流しました |
-| create-vite | 9.4.2（テンプレート `vue-ts`。Vue 3.5.48、Vite 8.4.5、TypeScript 6.0.3、vue-tsc 3.4.4） |
+| create-vite | 9.4.2（テンプレート `vue-ts`。Vue 3.5.48、Vite 8.4.6、TypeScript 6.0.3、vue-tsc 3.4.4） |
 | vitest（`init` が足す） | 5.1.2 |
 | git | 2.54.0 |
 | JDK、Gradle | 要りません |
 
 確かめた範囲:
 
-- **流したもの**: 3 節から 8 節の命令の全部。手元の bare のリポジトリ（`git init --bare`）を GitHub の代わりにして push し、新しく clone したフォルダで、9 節の CI の `run:` の命令を、同じ順に、Node 22 で流しました（全部 0 で終わりました）。`ci.yml` が YAML として読めることも、確かめました。
+- **流したもの**: 3 節から 8 節の命令の全部（2026-12-26 に、直した道具で、新しいフォルダで初めから通し直しました）。手元の bare のリポジトリ（`git init --bare`）を GitHub の代わりにして push し、新しく clone したフォルダで、9 節の CI の `run:` の命令を、同じ順に、Node 22 で流しました（全部 0 で終わりました）。`ci.yml` が YAML として読めることも、確かめました（npm の `yaml` で読みました）。7.2 節と 7.10 節の図は、画像にして、目で見ました（基本コースの線が緑）。
 - **流していないもの**: GitHub にリポジトリを作ること（`gh repo create`）、GitHub への push、GitHub Actions の上での実行。
 - 道具は、npm に出す前のパッケージのファイル（`.tgz`）から入れました。このマニュアルでは、npm から入れる形（`npm install -D @robustive/robustive-harness-ts`）で書きます。
 
@@ -118,10 +118,13 @@ npm install
 [exists]: tsconfig.json
 [gen]: robustive.config.ts
 [gen]: src/domain/usecases/
+[gen]: src/domain/actors/index.ts
+…
+[gen]: src/domain/usecases/signIn.generated.ts
 …
 [gen]: CLAUDE.md
 
-[gen] 25, [rewrite] 1, [exists] 1
+[gen] 26, [rewrite] 1, [exists] 1
 [INFO]: Run "npm install" to install the added dependencies
 ```
 
@@ -130,7 +133,8 @@ npm install
 - `package.json`: `dependencies` に `@robustive/robustive-ts`、`devDependencies` に `vitest` を足し、`scripts.test` を `vitest run --passWithNoTests` にしました。`typescript` は、スケルトンにもうある（`~6.0.3`）ので、足していません。`scripts` の鍵は、名前の順に並べ直されます（`dev`、`build`、`preview` の順が、`build`、`dev`、`preview`、`test` になります。中身は同じです）。
 - `tsconfig.json`: もうあるので、触りません（`[exists]`）。
 - `robustive.config.ts`: 設定を作りました。`project: "tsconfig.json"` は、Vite の参照だけの `tsconfig.json` のままで動きます。道具は、参照の先（`tsconfig.app.json` など）を、それぞれ読みます。
-- 土台: `src/domain`（アクター、ユースケースの一覧、指示の型、空の登録の表）、`src/implementation/shared`（behavior を Robustive-ts につなぐ橋、入口の型）、`src/implementation/frontend-shared`（フロントのサービス `trigger`、バックエンドへ渡す口）、`src/implementation/backend`（バックエンドの口 `usecaseApi.ts`、依存の組み立て `dependencies.ts`）、`src/implementation/test/support/scenario.ts`（振る舞いの試験の支え）。
+- 設定の `subjects.actors` は、`{ nobody: { name: "ゲスト", signsInAs: "authenticatedUser" }, authenticatedUser: "ユーザ" }` です（1 行で置かれます）。`signsInAs` は「この種別は、サインインしていない人で、サインインすると `authenticatedUser` になる」という印です。5 節で、名前を直し、種別を足します。
+- 土台: `src/domain`（アクター、ユースケースの一覧、指示の型、空の登録の表、サインインの対の表 `signIn.generated.ts`）、`src/implementation/shared`（behavior を Robustive-ts につなぐ橋、入口の型）、`src/implementation/frontend-shared`（フロントのサービス `trigger`、バックエンドへ渡す口）、`src/implementation/backend`（バックエンドの口 `usecaseApi.ts`、依存の組み立て `dependencies.ts`）、`src/implementation/test/support/scenario.ts`（振る舞いの試験の支え）。
 - エージェントが読むもの: `.claude/rules/robustive-typescript.md`、`.claude/rules/robustive-definitions.md`（規約の写し）、`.claude/skills/robustive/`（スキル）、`CLAUDE.md`（印 `<!-- robustive:begin -->`〜`<!-- robustive:end -->` の間）。これらは道具が持ちます。手で直しません（道具を上げたら `npx robustive rules sync`）。
 
 `init` は、HTTP のサーバと、フロントからバックエンドへ HTTP で届ける口を作りません（バックエンドが TypeScript のときは、道具が URL を決めないため）。
@@ -141,10 +145,13 @@ npm install
 
 足す所は、ドメインの規約（`.claude/rules/robustive-definitions.md` の決まり 6）のとおり、4 か所です: 種別 `ActorKind`、種別のクラス、型 `Actor`、設定の `subjects.actors`。
 
-`src/domain/actors/index.ts`（全文）:
+`init` が置いたファイルの終わりの `isUnauthenticated`（サインインしていない人か）は、そのまま残します。これは、サインインの対の表（`src/domain/usecases/signIn.generated.ts`。設定の `signsInAs` から道具が作る）を読みます。バックエンドの口は、この関数が真を返す種別（`nobody`）が断られたときは 401、ほかの種別が断られたときは 403 を返します。
+
+`src/domain/actors/index.ts`（全文。足したのは、`service` と `agent` の種別、`Service` と `Agent` のクラス、`Actor` に 2 つ、`isService` と `isAgent`）:
 
 ```ts
 import { AbstractActor } from "@robustive/robustive-ts"
+import { signIn } from "../usecases/signIn.generated"
 
 /**
  * アクターの種別（Scenario のクラスの `static authorizations` の鍵）。種別を足すときは、ここと、下のクラスと
@@ -221,14 +228,21 @@ export const isAuthenticatedUser = (actor: Actor): actor is AuthenticatedUser =>
 export const isService = (actor: Actor): actor is Service => actor.kind === ActorKind.service
 
 export const isAgent = (actor: Actor): actor is Agent => actor.kind === ActorKind.agent
+
+/**
+ * サインインしていない人か（種別が、サインインの対の表 `signIn` の鍵にある。表は、設定の `subjects.actors` の
+ * `signsInAs` から道具が作る）。断られたら 401 で、行き先のゴールへ
+ */
+export const isUnauthenticated = (actor: Actor): boolean =>
+  Object.prototype.hasOwnProperty.call(signIn, actor.kind)
 ```
 
-`robustive.config.ts` の `subjects` を、次に置き換えます（ほかの行は、`init` が置いたまま）。名前は、図のアクターの名前になります。表に書いた名前は、シーンの名前の主語としても使えます（`エージェントは…`）。
+`robustive.config.ts` の `subjects`（`init` が 1 行で置いた所）を、次に置き換えます（ほかの行は、`init` が置いたまま）。名前は、図のアクターの名前になります。表に書いた名前は、シーンの名前の主語としても使えます（`エージェントは…`）。
 
 ```ts
   subjects: {
     actors: {
-      nobody: "だれでもない人",
+      nobody: { name: "だれでもない人", signsInAs: "authenticatedUser" },
       authenticatedUser: "サインインした人",
       service: "サービス",
       agent: "エージェント"
@@ -249,7 +263,7 @@ export default defineConfig({
   architecture: "client-server",
   subjects: {
     actors: {
-      nobody: "だれでもない人",
+      nobody: { name: "だれでもない人", signsInAs: "authenticatedUser" },
       authenticatedUser: "サインインした人",
       service: "サービス",
       agent: "エージェント"
@@ -268,6 +282,10 @@ export default defineConfig({
   }
 })
 ```
+
+- `nobody` だけが、値を物（`{ name, signsInAs }`）で書きます。サインインしていない人の種別だからです。`init` が置いた `signsInAs: "authenticatedUser"` は、そのまま残します。
+- `authenticatedUser`、`service`、`agent` は、名前の文字だけを書きます（`signsInAs` を書きません）。サービスとエージェントは、サインインしていない人ではないので、断られたら 401 でなく 403 になります。
+- サインインの対の表（`signIn.generated.ts`）は、`robustive scaffold` が作り直します。このマニュアルでは、対（`nobody` → `authenticatedUser`）を変えないので、表は `init` が置いたままです。
 
 ここでは、`service` と `agent` の種別とクラスを用意するだけです。それらが始めるユースケースは、まだ足しません。足すときは、そのユースケースの定義の `static authorizations` に、その鍵（`service`、`agent`）で、始められるシーンを書きます。読む所:
 
@@ -303,7 +321,7 @@ $ npm test
 No test files found, exiting with code 0
 
 $ npx vite build
-✓ built in 65ms
+✓ built in 249ms
 ```
 
 型の検査について:
@@ -341,14 +359,14 @@ export const AddMemoScenes = {
     /** @next サインインしていない場合_フロントエンドはサインインを求める */
     ユーザはメモを書く: withValues<{ title: string; body: string }>(),
     /**
-     * @next 成功した場合_フロントエンドはメモを一覧に足す
+     * @next フロントエンドはメモを一覧に足す
      * @next サインインしていない場合_フロントエンドはサインインを求める
      */
     バックエンドはメモを保存する: withValues<{ title: string; body: string }>()
   },
   alternatives: empty,
   goals: {
-    成功した場合_フロントエンドはメモを一覧に足す: withValues<{ id: string; title: string }>(),
+    フロントエンドはメモを一覧に足す: withValues<{ id: string; title: string }>(),
     サインインしていない場合_フロントエンドはサインインを求める: empty
   }
 } satisfies Scenes
@@ -391,7 +409,7 @@ operations with no call site (1):
 - 図は `diagrams/memo/addMemo.robustive.svg` です。ブラウザやエディタのプレビューで、画像として見られます。流れが正しいかを、ここで、人が確かめます。
 - 「呼び出し箇所なし」の赤いバウンダリが出ます。画面から、まだ呼んでいないからです。この時点では、それでかまいません。
 - `the screen list "Views" is not found` は、画面の一覧（`Boundaries` と `Views`）が無いという知らせです。無い間は、画面のバウンダリの名前が、呼び出したファイルの名前（`App`）になります。`check` は落としません。
-- 成功のゴールの名前に条件（`成功した場合_`）が付いているので、そこへの線は、緑（基本コース）でなく、黒で描かれます。
+- 成功のゴール（`フロントエンドはメモを一覧に足す`）は、名前に条件（`<条件>場合_`）を付けません。条件の無いゴールは、基本コースの行き先になり、そこへの線が緑で描かれます（アクター → 画面 → `バックエンドはメモを保存する` → `フロントエンドはメモを一覧に足す` → 元の画面）。条件の付いた `サインインしていない場合_…` への線は、黒です。
 
 ### 7.3 雛形を作る
 
@@ -415,13 +433,14 @@ memo
 # Registry
 
 [rewrite]: src/domain/usecases/requirements.generated.ts
+[exists]: src/domain/usecases/signIn.generated.ts
 [rewrite]: src/implementation/frontend-shared/choreographies.generated.ts
 [rewrite]: src/implementation/backend/choreographies.generated.ts
 
 [INFO]: You may reformat the generated code with your project's formatter (e.g. Prettier). This is optional.
 ```
 
-登録の表（`*.generated.ts`）は、`scaffold` が毎回作り直します。定義を足して `scaffold` を流さないと、表が古いと `check` が 1 にします。
+登録の表（`*.generated.ts`）は、`scaffold` が毎回作り直します（中身が同じなら `[exists]`）。定義を足して `scaffold` を流さないと、表が古いと `check` が 1 にします。
 
 雛形のまま、`npx vue-tsc -b` は通ります。`npx robustive check` は 0 で、まだ書いていない所を `[pending]` で言います:
 
@@ -432,7 +451,7 @@ memo
         [pending]: basics/ユーザはメモを書く (src/implementation/shared/behaviors/memo/addMemo.behavior.ts)
         [pending]: entry of basics/バックエンドはメモを保存する (src/implementation/shared/behaviors/memo/addMemo.behavior.ts)
         [pending]: basics/バックエンドはメモを保存する (src/implementation/shared/behaviors/memo/addMemo.behavior.ts)
-        [pending]: goals/成功した場合_フロントエンドはメモを一覧に足す (src/implementation/frontend-shared/choreographies/memo/addMemo.choreography.ts)
+        [pending]: goals/フロントエンドはメモを一覧に足す (src/implementation/frontend-shared/choreographies/memo/addMemo.choreography.ts)
         [pending]: goals/サインインしていない場合_フロントエンドはサインインを求める (src/implementation/frontend-shared/choreographies/memo/addMemo.choreography.ts)
 
 [resolved] 0, [deviated] 0, [regressed] 0, [unchanged] 1, [pending] 5
@@ -567,14 +586,14 @@ export function createAddMemoBehavior({
         return Promise.reject(entryRefusalOf(actor, B.バックエンドはメモを保存する))
       }
       const { id } = await backend.memos.add(memoWriteAccessOf(actor), title, body)
-      return scenario.just(scenario.goals.成功した場合_フロントエンドはメモを一覧に足す({ id, title }))
+      return scenario.just(scenario.goals.フロントエンドはメモを一覧に足す({ id, title }))
     }
   })
 }
 ```
 
 - `endpoints` の入口は、来た値の形だけを確かめます。形が悪ければ `InvalidEntryValues`（バックエンドの口は 400）。
-- `unauthorized` は、だれでもない人が断られたときの行き先です。バックエンドの口は、401 で、本文にこのゴールを返します。
+- `unauthorized` は、サインインしていない人（設定で `signsInAs` を持つ `nobody`）が断られたときの行き先です。バックエンドの口は、401 で、本文にこのゴールを返します。鍵は、サインインしたあとの種別（`authenticatedUser`）が始められるシーンの全部です（型 `UnauthorizedGoals` が、足りない鍵を止めます）。
 
 ここで `npx vue-tsc -b` を流すと、バックエンドの依存を渡していないので、止まります:
 
@@ -635,7 +654,7 @@ export type FrontendChoreographyContext = {
 
 ```ts
   const mutation = (): Mutation<AddMemoScenes> => ({
-    [G.成功した場合_フロントエンドはメモを一覧に足す]: ({ id, title }) => {
+    [G.フロントエンドはメモを一覧に足す]: ({ id, title }) => {
       context.state?.memos.push({ id, title })
     },
     [G.サインインしていない場合_フロントエンドはサインインを求める]: () => {
@@ -672,7 +691,7 @@ describe(R.memo.keys.addMemo, () => {
         expect(result.path).toEqual([
           U.keys.basics.ユーザはメモを書く,
           U.keys.basics.バックエンドはメモを保存する,
-          U.keys.goals.成功した場合_フロントエンドはメモを一覧に足す
+          U.keys.goals.フロントエンドはメモを一覧に足す
         ])
       })
     })
@@ -737,7 +756,7 @@ operations with no call site (1):
 …
 ```
 
-`[pending]` が消えました。「呼び出し箇所なし」は、まだ残ります。ただし、図（基準）にも同じ赤があるので、`check` も `check --strict` も 0 です。呼び出しが無いことは、`operations with no call site` の一覧で言われるだけです。
+`[pending]` が消えました。「呼び出し箇所なし」は、まだ残ります。ただし、図（基準）にも同じ赤があるので、`check` も `check --strict` も 0 です。呼び出しが無いことは、`operations with no call site` の一覧で言われるだけです（落としません）。
 
 ### 7.9 画面から呼ぶ
 
@@ -873,7 +892,7 @@ $ npx vitest run
       Tests  3 passed (3)
 
 $ npx vite build
-✓ built in 54ms
+✓ built in 53ms
 ```
 
 全部 0 です。もう一度 `npx robustive scaffold` を流すと、全部 `[exists]` で、試験の無い道筋も言われません。
