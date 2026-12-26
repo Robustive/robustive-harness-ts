@@ -1,6 +1,6 @@
 # Java の Usecase API（`init` が置く、バックエンドの口）
 
-最終更新: 2026-12-26（4 節: 401 にする種別は、ActorKind の unauthenticated()。10 節: Gradle の案内の文）
+最終更新: 2026-12-27（10 節: Gradle の設定がもうあるときの知らせ。wrapper がもうあるときの案内）
 
 決定と理由は [`docs/SPEC.md`](../SPEC.md) の 8.10 節。ここは、細かい所。
 
@@ -134,6 +134,8 @@ export const httpBackendPort =
 - 置いたファイルは、今の `init` と同じ形の行で言う。終わりの `[INFO]`（毎回言う。2 度めの `init` でも）:
   - `build the backend with "gradle build" in <Java の根> (start it with "gradle :implementation:bootRun"); no Gradle wrapper is placed: run "gradle wrapper" there once, and then "./gradlew build" works too`
   - `when you add a use case, add its dependencies to <BackendDependencies.java の道> (the Java compiler stops until you do)`
+  - **Gradle の設定がもうあるとき**（ユーザーの決定。2026-12-27。4 つのファイル `settings.gradle.kts`、`build.gradle.kts`、`domain/build.gradle.kts`、`implementation/build.gradle.kts` のどれかが、もうあって、`init` の置く文と 1 バイトでも違う。Spring Initializr などで先に作ったプロジェクト）: 触らずに、終わりに 1 行言う（フロントの `tsconfig.json` の知らせと同じ考え。`init` が置いたままのファイルなら、言わない）。文: `<Java の根> already has Gradle settings (<あった、違うファイルを、上の順に「, 」で>), so robustive did not write them; add what the placed code needs: the source folder "src/generated/java" in domain and implementation, "io.github.robustive:robustive-java:<版>" (api, in domain), Spring Boot <版> with "spring-boot-starter-webmvc" in implementation (which depends on domain), Java <版>, UTF-8 sources (see "Java Usecase API" in the README)`。版は、道具の中の定数。
+  - **wrapper がもうあるとき**（Java の根に `gradlew` がある）: 上のビルドの案内は、`build the backend with "./gradlew build" in <Java の根> (start it with "./gradlew :implementation:bootRun")` と言う（wrapper を作れ、とは言わない）。
   - 設定の表に `nobody` が無いとき: `subjects.actors in robustive.config.ts is not a table with nobody, so AppActor.java and the placeholder ActorResolver were not placed; write the actor classes (kind() returns ActorKind) and an ActorResolver bean`
   - 定義がもうあるとき: `use case definitions already exist, so the neutral contract and the Java generated files were not created; run "<道具の命令> scaffold"`
 - `CLAUDE.md` の節（1 つのフォルダの形と、分けた形のバックエンドの節）: Usecase API のフォルダ（`<手で書く層>/<base>/implementation/backend`）があるときだけ、フォルダの形の表に、その行と、ビルドの命令（`gradle build`、`gradle :implementation:bootRun`）の 1 行を出す。
