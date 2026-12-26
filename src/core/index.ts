@@ -119,6 +119,7 @@ export {
   compareBaseline,
   comparisonCounts,
   formatComparison,
+  formatPendingOnly,
   paintLabel,
   DIFF_WEIGHT,
   UPDATE_HINT,
@@ -131,6 +132,9 @@ export {
 export {
   COMMAND_NAME,
   DEFAULT_RULES_OUT,
+  isRulesCopyText,
+  PROJECT_RULES_PATHS,
+  projectDefinitionsPaths,
   RULES_FILE,
   RULES_FILE_DEFINITIONS,
   RULES_FILE_JAVA,
@@ -140,10 +144,13 @@ export {
   rulesSourceFile,
   rulesTextLanguage,
   SKILL_DIR,
+  SKILL_DIRS,
   SKILL_FILES,
+  SKILL_FILES_OF,
   skillCopy,
   type RulesLanguage,
   type RulesSource,
+  type SkillRole,
   type SkillSource,
   type TextLanguage
 } from "./rules.js"
@@ -231,15 +238,21 @@ export {
 } from "./edit.js"
 export {
   NOT_IMPLEMENTED,
+  RUNS_IN_BACKEND,
   SCAFFOLD_KINDS,
   SHELL_COURSES,
   isFrontendLess,
   backendChoreographyName,
+  backendScenesOf,
   backendChoreographyText,
   backendTestText,
   behaviorAlias,
   behaviorText,
   definitionAlias,
+  endpointCandidates,
+  endpointsAlias,
+  endpointsText,
+  ENDPOINTS_BASE_ALIAS,
   contractNoticeLines,
   formatJavaBackend,
   formatNotice,
@@ -277,6 +290,7 @@ export {
 export { SCAFFOLD_WORDS, scaffoldWords, type ScaffoldWords } from "./scaffoldWords.js"
 export {
   environmentHeading,
+  projectHeading,
   formatVisualize,
   VISUALIZE_EXISTS_NOTICE,
   type VisualizeUsecaseReport
@@ -300,12 +314,20 @@ export {
   INIT_USECASES,
   INIT_ACTOR_NAMES,
   initConfigText,
+  initFrontendTsconfig,
+  INIT_PROJECT_NAMES,
+  initProjectsConfigText,
   installCommandOf,
   japaneseOnlyNotice,
   languageAnswer,
   NPM_TEST_PLACEHOLDER,
   mergeClaudeSection,
   packageManagerOf,
+  projectNameProblem,
+  projectNamesProblem,
+  projectsInitNotices,
+  PROJECTS_KINDS_NOTICE,
+  existingTsconfigNotice,
   ROBUSTIVE_TS_PACKAGE,
   ROBUSTIVE_TS_RANGE,
   toolCommandOf,
@@ -318,9 +340,21 @@ export {
   type InitBackend,
   type InitLanguage,
   type InitLine,
+  type InitProjectsConfig,
   type PackageJsonEdit,
   type PackageManager
 } from "./init.js"
+export {
+  backendSection,
+  childCommandOf,
+  coordinatorSection,
+  frontendSection,
+  type ChildCommand,
+  type CoordinatorSectionInput,
+  type LayoutKey,
+  type ProjectRow,
+  type SideSectionInput
+} from "./projectSections.js"
 export {
   ALIAS_ROOTS,
   DEFAULT_IMPORT_STYLE,
@@ -355,8 +389,21 @@ export {
   exampleDefinitionPath,
   exampleFiles,
   initBaseFiles,
+  initContractFiles,
+  initFrontendFiles,
   type InitBaseOptions,
   type InitBasePaths,
+  type InitBaseRoots,
   type InitExamplePaths,
   type InitFile
 } from "./initBase/index.js"
+export {
+  backendDependenciesPathOf,
+  hasNobody,
+  initJavaFiles,
+  JAVA_VERSION,
+  ROBUSTIVE_JAVA_ARTIFACT,
+  ROBUSTIVE_JAVA_VERSION,
+  SPRING_BOOT_VERSION,
+  type InitJavaOptions
+} from "./initBase/java.js"

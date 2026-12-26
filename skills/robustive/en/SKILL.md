@@ -5,7 +5,7 @@ description: Procedures for robustive-driven development (the use case definitio
 
 # Procedures for robustive-driven development
 
-These procedures are for a TypeScript backend. When the backend is Java (`code.backend` in the config is `"java"`), follow the "recommended flow" in the Java rules copy (`robustive-java.md`).
+These procedures are for a TypeScript backend. When the backend is Java (`code.backend` in the config is `"java"`), follow the "recommended flow" in the Java rules copy (`robustive-java.md`). Then the shells of the TypeScript behavior's backend scenes and entry points (`endpoints`) run in Java, so do not write them (the skeleton writes them as `throw new Error("RunsInBackend: …")` from the start; `check` does not count them). In a behavior from an older skeleton where `NotImplementedYet` remains in backend scenes and entry points, change them to the `RunsInBackend: …` form (replace only the first word of the mark), and write no contents.
 
 In this product, the use case definitions (Robustive-ts Scenes and the classes that extend `Scenario`) are the source of truth. The tool robustive-harness-ts generates skeletons and robustness diagrams from the definitions, and `robustive check` confirms that the definitions, the diagrams and the code agree. People confirm the flow in the diagrams. Make the code fit the definitions (do not bend the definitions or the diagrams to fit the code).
 

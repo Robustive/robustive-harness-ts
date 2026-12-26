@@ -31,6 +31,18 @@ export interface RobustiveRules {
 }
 
 /**
+ * 設定の `subjects.actors` の表の、物で書いた値（SPEC 4.12 節。specifications/authorizations.md の 7 節）。
+ * `signsInAs` を書いた種別が、サインインしていない人（断られたら 401 で、行き先のゴールへ）。値は、サインインすると、なる種別
+ * （表の鍵 1 つか、鍵の並び）。どの値にも書かなければ、表に `nobody` と `authenticatedUser` があるとき、その対と読む
+ */
+export interface RobustiveActor {
+  /** 図の名前（文字で書いたときの値と同じ意味） */
+  readonly name: string
+  /** サインインすると、なる種別（表の鍵 1 つか、鍵の並び） */
+  readonly signsInAs?: string | readonly string[]
+}
+
+/**
  * 主語の一覧に足すもの（SPEC 4.10 節）。既定の一覧（アクター: `ユーザ`、`user`。フロントエンド: `フロントエンド`、
  * `frontend`。バックエンド: `バックエンド`、`backend`。システム: `システム`、`system`）に、足される
  */
@@ -38,9 +50,9 @@ export interface RobustiveSubjects {
   /**
    * アクター。主語の並び（`["エージェント", "PMO"]`）か、`static authorizations` の鍵 → 名前の表
    * （`{ member: "会員", librarian: "司書" }`。SPEC 4.12.1 節）。表の名前は、図のアクターの名前になり（表に無い鍵は、
-   * 鍵のまま）、アクターの主語にも足される
+   * 鍵のまま）、アクターの主語にも足される。表の値は、物（`{ name, signsInAs }`。RobustiveActor）でも書ける
    */
-  readonly actors?: readonly string[] | Readonly<Record<string, string>>
+  readonly actors?: readonly string[] | Readonly<Record<string, string | RobustiveActor>>
   /** フロントエンド */
   readonly frontend?: readonly string[]
   /** バックエンド */
@@ -157,6 +169,23 @@ export interface RobustiveEnvironment {
   readonly exclude?: readonly string[]
 }
 
+/**
+ * プロジェクトを分けた形の、3 つの根（SPEC 8.11 節）。どれも、設定のファイルのあるフォルダから見た、相対の道。
+ * 書けば、省いた欄の既定の道が、それぞれの根から決まる
+ */
+export interface RobustiveProjects {
+  /**
+   * TypeScript のプロジェクト（フロントと BFF）の根。フロントが 2 つ以上なら、根 → そのフロントのアクターの種別
+   * （`static authorizations` の鍵）の並びの物（`{ "user-frontend": ["userGuest", "user"], … }`）。種別が 1 つでも並ぶ
+   * ユースケースが、そのフロントのもの
+   */
+  readonly frontend: string | Readonly<Record<string, readonly string[]>>
+  /** Java のプロジェクトの根（根に domain/、implementation/） */
+  readonly backend: string
+  /** 定義（src/domain）、中立の形（scenes.json）、図の根 */
+  readonly contract: string
+}
+
 /** 設定。道は、設定のファイルのあるフォルダから見たもの */
 export interface RobustiveConfig {
   /**
@@ -165,11 +194,15 @@ export interface RobustiveConfig {
   readonly language?: "ja" | "en"
   /**
    * 定義のある所。フォルダなら、直下の `.ts` のうち定義のあるものを `out` へ、直下のフォルダ（ドメイン）の
-   * 直下の `.ts` のうち定義のあるものを `out/<ドメイン>` へ出す。ファイルの並びなら、その全部を `out` へ出す
+   * 直下の `.ts` のうち定義のあるものを `out/<ドメイン>` へ出す。ファイルの並びなら、その全部を `out` へ出す。
+   * `projects` を書けば省ける（既定は `<projects.contract>/src/domain/usecases`）。書かなければ、必須
    */
-  readonly usecases: string | readonly string[]
-  /** 図を出すフォルダ（`--out`。ドメインがあれば `--root`） */
-  readonly out: string
+  readonly usecases?: string | readonly string[]
+  /**
+   * 図を出すフォルダ（`--out`。ドメインがあれば `--root`）。`projects` を書けば省ける（既定は
+   * `<projects.contract>/diagrams`）。書かなければ、必須
+   */
+  readonly out?: string
   /** behavior、choreography、画面のコードのフォルダかファイル（`--source`） */
   readonly source?: readonly string[]
   /** 使う側の `tsconfig.json`（`--project`） */
@@ -201,6 +234,12 @@ export interface RobustiveConfig {
    * visualize、update、check は、environment ごとに、`<out>/<名前>` へ図を作る。省ける
    */
   readonly environments?: Readonly<Record<string, RobustiveEnvironment>>
+  /**
+   * プロジェクトを分けた形（SPEC 8.11 節）の、3 つの根（`{ frontend, backend, contract }`）。書けば、省いた欄の既定の道が、
+   * それぞれの根から決まる（書いた欄は、設定のファイルのあるフォルダから見た道のまま）。`code.backend` が `"java"` のときだけ
+   * 書ける。省ける
+   */
+  readonly projects?: RobustiveProjects
 }
 
 /** 設定を、そのまま返す（型の検査のため） */

@@ -31,6 +31,8 @@ npm install             # init が package.json に足した依存を入れま�
 
 `init` は、`package.json` に依存を書き、土台と設定と、エージェント向けの文を置きます（細かい所は [init](#init-robustive-駆動開発を始める)）。
 
+フロント、バックエンド（Java）、約束（contract）を、別々のフォルダに分けて始めるときは、親のフォルダで `npx robustive init --projects --base-package <Java のパッケージ>` を流します（[分けた形を始める](#init---projects-で分けた形を始める)）。
+
 | 置くもの | 持ち主 |
 | --- | --- |
 | `package.json` の依存（`@robustive/robustive-ts`、無ければ `typescript` と `vitest`）と `scripts.test` | プロダクト（無いときだけ足す） |
@@ -114,11 +116,11 @@ robustive init [--lang ja|en] [--backend typescript|java] [--base-package <Java 
 | `package.json` | 依存（`dependencies` に `@robustive/robustive-ts`、`devDependencies` に、無ければ `typescript` と `vitest`）。`scripts.test` が無いか、`npm init` の置き物なら `vitest run --passWithNoTests` |
 | `tsconfig.json` | 無いときだけ、小さいもの（`strict`、`moduleResolution: "Bundler"`。別名は書かない） |
 | `robustive.config.ts` | 設定（`usecases`、`source: ["src"]`、`out: "diagrams"`、`architecture: "client-server"`、アクターの名前、`rules.paths`） |
-| `src/domain/actors/index.ts` | アクターの種別（`nobody`、`authenticatedUser`）とクラス |
+| `src/domain/actors/index.ts` | アクターの種別（`nobody`、`authenticatedUser`）とクラス。サインインしていない人かを見る `isUnauthenticated`（[サインインする前とあと](#サインインする前とあとsignsinas)） |
 | `src/domain/usecases/index.ts`、`directive.ts` | ユースケースの一覧 `R` と型、指示の型（`responseWith`） |
-| `*.generated.ts`（3 つ） | 空の登録の表（あとは `scaffold` が作り直す） |
+| `*.generated.ts`（4 つ。バックエンドが Java なら 3 つ） | 空の登録の表と、サインインの対の表 `signIn.generated.ts`（あとは `scaffold` が作り直す） |
 | `src/implementation/shared/` | behavior を Robustive-ts につなぐ橋、バックエンドへの口の型（`BackendPort`）、入口の型（`endpoints`） |
-| `src/implementation/frontend-shared/` | フロントの choreography が受けるもの、口の実装、フロントのサービス（`trigger`） |
+| `src/implementation/frontend-shared/` | フロントの choreography が受けるもの、口の実装、フロントのサービス（`trigger`）。バックエンドが Java なら、HTTP の届け口（`httpBackendPort.ts`）も |
 | `src/implementation/backend/` | 要求を流す口（`usecaseApi.ts`）と、依存の組み立て（`dependencies.ts`）。バックエンドが TypeScript のときだけ |
 | `src/implementation/test/support/scenario.ts` | 振る舞いの試験の支え。バックエンドが TypeScript のときだけ |
 | `.claude/rules/` | 規約の写し（`robustive-typescript.md`、`robustive-definitions.md`。Java なら `robustive-java.md` も） |
@@ -162,9 +164,74 @@ robustive init [--lang ja|en] [--backend typescript|java] [--base-package <Java 
 | 1 | 書けない。`CLAUDE.md` の印が壊れている |
 | 2 | 使い方の誤り（`package.json` が無い・読めない、知らない引数、`--backend java` で `--base-package` が無い、など） |
 
-**バックエンドが Java のとき**（`robustive init --backend java --base-package com.example.app`）: 設定に `code: { backend: "java", java: { basePackage: "com.example.app" } }` と `rules.paths.java` を書き、`robustive-java.md` も写します。TypeScript のバックエンドの土台（`backend/`、試験の支え）は置きません。見本は、定義、behavior（入口の型つき）、フロントの choreography までです。そのあと `robustive scaffold` で、中立の形（`contract/scenes.json`）と Java（道具が持つ層と、振る舞いの骨組み）ができます。
+**バックエンドが Java のとき**（`robustive init --backend java --base-package com.example.app`）: 設定に `code: { backend: "java", java: { basePackage: "com.example.app" } }` と `rules.paths.java` を書き、`robustive-java.md` も写します。TypeScript のバックエンドの土台（`backend/`、試験の支え）は置きません。代わりに、Java の根（`java/`。[分けた形](#プロジェクトを分けた形-フロントバックエンドcontract-を並べる)では、バックエンドの根）に、Java 版の Usecase API（`usecaseApi.ts` に当たる口と、それを Spring Boot で外へ出す入口）、アクターのクラス、Gradle の設定を置きます。TypeScript の土台と同じに、無いときだけ置き、置いたあとは、プロダクトのものです。見本は、定義、behavior（入口の型つき）、フロントの choreography までです。そのあと `robustive scaffold` で、見本の中立の形と Java ができます。
 
-**今は無いもの**: Java のビルドの設定（Gradle や Maven、`io.github.robustive:robustive-java` への依存）。バックエンドへの届け方（`BackendPort` の HTTP）と認証。画面（`trigger` の呼び出し、`Boundaries` と `Views`）。英語の実装の規約。
+| 道（Java の根から。`<base>` は、`code.java.basePackage` を道にしたもの） | 役目 | TypeScript で当たるもの |
+| --- | --- | --- |
+| `settings.gradle.kts`、`build.gradle.kts`、`domain/build.gradle.kts`、`implementation/build.gradle.kts` | Gradle（Kotlin DSL）。版は、根の `build.gradle.kts` の 1 か所だけ: Java 25、Spring Boot 4.2.0、`io.github.robustive:robustive-java:0.1.0`。`src/generated/java` を本体の源に足す | `package.json`、`tsconfig.json` |
+| `.gitignore` | `.gradle/` と `build/` | — |
+| `domain/src/main/java/<base>/domain/actors/AppActor.java` | プロダクトのアクター。設定の `subjects.actors` の表の鍵ごとに record（`Nobody()`、ほかは `(String id)`）。`kind()` が `ActorKind` を返す | `src/domain/actors/index.ts` |
+| `implementation/src/main/java/<base>/implementation/shared/` | `InvalidEntryValues`（400）、`EntryRefused` と `ActorRefusal`（401／403） | `shared/endpoints.ts` の同じ名前のもの |
+| `implementation/src/main/java/<base>/implementation/backend/UsecaseApi.java`、`GoalBody.java` | 要求を、決まったアクターで流して、状態の番号と本文にする。Spring を読まない | `backend/usecaseApi.ts` |
+| 同じフォルダの `BackendDependencies.java` | `BehaviorDelegates.Deps` の `@Bean`。**ユースケースを足したら、書き足す**（足りなければ、コンパイルが止める。`dependencies.ts` と違い、依存の無いユースケースも書く）。`init` が置く `UsecaseApiTest` は、`new BackendDependencies().behaviorDeps()` を引数なしで呼ぶので、`behaviorDeps` に引数（ほかの `@Bean`）を足したら、試験も直す | `backend/dependencies.ts` |
+| 同じフォルダの `UsecaseApiController.java`、`ActorResolver.java`、`Application.java`。`implementation/src/main/resources/application.properties` | Spring Boot の入口 | （プロダクトが書く） |
+| `src/implementation/frontend-shared/httpBackendPort.ts`（プロダクトの根から。分けた形では、フロントの根ごと。Java の根の下ではない） | フロントの届け口。Spring Boot の入口へ `fetch` で届ける `BackendPort` | （プロダクトが書く） |
+| `implementation/src/test/java/<base>/implementation/backend/UsecaseApiTest.java` | 口を直に呼ぶ試験 1 つ（定義に無い名前は 404） | — |
+
+- 定義がまだ無ければ、`init` は、ユースケースが 0 個の中立の形（`contract/scenes.json`）と、道具が持つ Java の層（`R`、`ResponseDirective`、`UsecaseCatalog`、`ActorKind`、`BehaviorDelegates`）も作ります（`scaffold` が書くものと 1 バイトも同じ）。なので、`init`（と、依存を入れる）の直後から、`check` は 0、`gradle build` は通ります。定義がもうあれば、作らずに、`scaffold` を流すよう言います。
+- `ActorKind`（と、中立の形の `actors.kinds`）は、全部の `static authorizations` の鍵のあとに、設定の `subjects.actors` の表の鍵のうち、まだ無いものを、設定の順で足したものです（`subjects.actors` が表でなければ、足しません）。表の鍵が全部、定義に出ている、今あるプロダクトでは、何も変わりません。
+- Spring を読むのは、`UsecaseApiController`、`ActorResolver`、`Application`、`BackendDependencies` だけです。振る舞い（`<Usecase>Behavior`）、`UsecaseApi`、`GoalBody`、`shared` は、Spring を読みません（Spring を起こさずに試験できます）。
+- Gradle の wrapper は置きません（バイナリを含むため）。Java の根で `gradle wrapper` を流せば、できます。
+
+**URL と本文**: `POST /api/domain/{domain}/usecase/{usecase}/course/{course}/scene/{scene}`。本文は、値の物です。任意で `meta: { "id": "<シナリオの id>" }`（文字のときだけ使います）。応答の状態と本文は、`UsecaseApi.Response` のものです。JSON として読めない本文（と、本文なし）は 400 `{"error":"invalid"}`、ほかのメソッドは Spring の既定の 405 です。
+
+| 順 | 場合 | 応答 |
+| --- | --- | --- |
+| 1 | 名前のどれかが無い。コースが `basics`／`alternatives` でない。ドメインとユースケースが `R.FACTORIES` に無い | 404 `{"error":"notFound"}` |
+| 2 | 値が物でない。`meta`、`scene`、`course`、`directive`、`__proto__`、`constructor`、`prototype` を捨てたあと、JSON の値でないものがある | 400 `{"error":"invalid"}` |
+| 3 | 入口でないシーン（`NoSuchScene`） | 404 |
+| 4 | 入口が `InvalidEntryValues` を投げた | 400 |
+| 5 | 種別の断り: 宣言で断られた（`NotAuthorized`）か、シーンの本体が `EntryRefused` を投げた | サインインしていない人（設定の `signsInAs` を持つ種別。`ActorKind` の `unauthenticated()`）は 401 `{"error":"unauthorized"}`、ほかの種別は 403 `{"error":"forbidden"}` |
+| 6 | ほかの失敗と、流す所が投げた `RuntimeException` | 500 `{"error":"internal"}`（ログは WARNING で 1 行。誤りのクラスの名前だけ） |
+| 7 | 成功で、権限の行き先のゴールで終えた | 401。本文は、ゴール |
+| 8 | 成功で、指示が `responseWith` | その番号（200〜599 の外は 500） |
+| 9 | ほかの成功 | 200。本文は、ゴール（シーンの値のあとに `scene` と `course`） |
+
+TypeScript と違う所（道具では、そろえられません）: サインインしていない人が、形の悪い値を送ると、TypeScript は 401、Java は 400（robustive-java は、入口の確かめを、権限より先に、だれに対しても呼びます）。記録の誤りの名前（TypeScript の `EndpointNotFound` は、Java では `SceneNotFound`。Java は、権限の断りでも記録を渡します）。本文の鍵の順（Java は、値、`scene`、`course`。JSON としては同じ）。`responseWith` の番号の範囲（TypeScript は、確かめません）。
+
+**アクターを決める口の置き換え方**: `Application` は、いつも `new AppActor.Nobody()` を返す、仮の `ActorResolver` を持ちます。ほかに `ActorResolver` の部品が無いときだけ使います（`@ConditionalOnMissingBean`）。自分の `ActorResolver` を部品として足せば、置き換わります:
+
+```java
+@Component
+class SessionActorResolver implements ActorResolver {
+  @Override
+  public Actor resolve(HttpServletRequest request) {
+    String accountId = (String) request.getSession().getAttribute("accountId");
+    return accountId == null ? new AppActor.Nobody() : new AppActor.AuthenticatedUser(accountId);
+  }
+}
+```
+
+設定の `subjects.actors` の表に `nobody` が無い（か、表でない）ときは、`AppActor.java` と、仮の中身を置きません。`init` が `[INFO]` で言うので、アクターのクラスと、`ActorResolver` の部品を書きます。
+
+**ビルドと起動**（Java の根で）: `gradle build`（コンパイルと試験）、`gradle :implementation:bootRun`（サーバーを起こす。既定は 8080 番）。
+
+**フロントの届け口も置きます**: `src/implementation/frontend-shared/httpBackendPort.ts`（分けた形では、フロントの根ごと。無いときだけ置き、置いたあとは、プロダクトのもの）は、上の URL と本文の形で、`fetch` で届ける `BackendPort` です。認証の載せ方（`credentials`、`Authorization` の見出しなど）は、2 つめの引数で渡します（その中の `method` と `body` は使いません）。応答の本文が JSON でなければ `body` は `undefined`（渡す口が、`UsecaseApiError` で失敗にします）、`fetch` が投げた誤り（つながらない）は、そのまま投げます。画面が、フロントのサービスを作る所で使います:
+
+```ts
+import { httpBackendPort } from "./implementation/frontend-shared/httpBackendPort"
+import { createFrontendService } from "./implementation/frontend-shared/service"
+
+const service = createFrontendService({
+  backend: httpBackendPort("http://localhost:8080", { credentials: "include" })
+})
+```
+
+バックエンドが TypeScript のときは、置きません（道具が、URL を決めていないため）。
+
+`init` の出力の終わりの `[INFO]` に、Java のこと（ビルドの始め方 `gradle build`、`gradle wrapper`。ユースケースを足したら書き足すファイル `BackendDependencies.java`）が出ます。
+
+**今は無いもの**: 認証（アクターを決める口と、フロントがセッションやトークンを載せる所は、プロダクトのもの）。画面（`trigger` の呼び出し、`Boundaries` と `Views`）。英語の実装の規約。
 
 ### visualize: 図の無いシナリオの図を作る
 
@@ -293,7 +360,7 @@ robustive check examples/scenes/placeOrder.ts --out examples/diagrams
 | 終わりの符号 | 意味 |
 | --- | --- |
 | 0 | `regressed` が無い（`resolved` と `deviated` だけなら、0。コミットした図が古いままでも通します） |
-| 1 | `regressed` がある。記号、名前、線の文字が重なっている。図のデータが読めない、図の形の版が違う。規約の写しが無い、または、古い（[rules sync、rules check](#rules-syncrules-check-規約の文をプロダクトに写す)）。登録の表が古い（[登録の表](#登録の表)）。定義の `@next` の誤り（[注記](#注記)。図に違いが無くても）。`static authorizations` の無い Scenario のクラス（[だれが始められるか](#だれが始められるかstatic-authorizations)）。だれも始められないシーン（[だれが始められるか](#だれが始められるかstatic-authorizations)）。定義とコードの、次のシーンの食い違い（[注記](#注記)）。主語が、設定の `architecture` と合わないシーン（[シーンの名前の書き方](#シーンの名前の書き方)。設定のファイルを使うときだけ） |
+| 1 | `regressed` がある。記号、名前、線の文字が重なっている。図のデータが読めない、図の形の版が違う。規約の写しが無い、または、古い（[rules sync、rules check](#rules-syncrules-check-規約の文をプロダクトに写す)）。登録の表が古い（[登録の表](#登録の表)）。プロジェクトを分けた形で、種別を並べたフロントに、始められるユースケースのフロントの choreography のファイルが無い（[分けた形](#プロジェクトを分けた形-フロントバックエンドcontract-を並べる)）。定義の `@next` の誤り（[注記](#注記)。図に違いが無くても）。`static authorizations` の無い Scenario のクラス（[だれが始められるか](#だれが始められるかstatic-authorizations)）。だれも始められないシーン（[だれが始められるか](#だれが始められるかstatic-authorizations)）。定義とコードの、次のシーンの食い違い（[注記](#注記)）。主語が、設定の `architecture` と合わないシーン（[シーンの名前の書き方](#シーンの名前の書き方)。設定のファイルを使うときだけ） |
 | 2 | 引数の誤り |
 
 余る図、目次が無い・違うこと、線の交わりなどの見た目の警告は、落としません。`check` は、ファイルを書き換えませんし、訊きもしません。
@@ -352,25 +419,26 @@ export default defineConfig({
 | 欄 | 中身 | 当たる引数 |
 | --- | --- | --- |
 | `language` | `"ja"`（既定）か `"en"`。`init` が書く。`init` が書くアクターの名前、見本、土台の注釈、`CLAUDE.md` の robustive の節、ドメインの規約の写し、スキル、`scaffold` の作るもの（雛形、振る舞いの試験、登録の表、Java の層）の注釈と置き物の言語。印 `NotImplementedYet: …`、シーンの名前、型の名前は、変わらない | （引数は無い） |
-| `usecases` | 定義のある所（必須）。フォルダか、ファイルの並び | Scenes のファイル |
-| `out` | 図を出すフォルダ（必須） | `--out`（ドメインがあれば `--root`） |
+| `usecases` | 定義のある所（`projects` を書かなければ、必須）。フォルダか、ファイルの並び | Scenes のファイル |
+| `out` | 図を出すフォルダ（`projects` を書かなければ、必須） | `--out`（ドメインがあれば `--root`） |
 | `source` | behavior、choreography、画面のコードのフォルダかファイル（文字の並び） | `--source` |
 | `project` | 使う側の `tsconfig.json` | `--project` |
 | `entries` | 画面の外の入口。`{ boundary, actor, files }` の並び | `--entry` |
 | `maxWidth`、`trigger`、`navigate`、`views` | 同じ名前の引数と同じ | `--max-width` など |
 | `rules` | 規約の写し先と、`paths:` の指定（`paths` の鍵は `typescript`、`java`、`definitions`。[rules sync、rules check](#rules-syncrules-check-規約の文をプロダクトに写す)） | （引数は無い） |
 | `architecture` | プロダクトの作り（[シーンの名前の書き方](#シーンの名前の書き方)）。`"client-server"` か `"standalone"`。省ける（`"standalone"`）。システムのシーンの主語の書き方を決める。`code.backend` が `"java"` なら、`"client-server"` と書く | （引数は無い） |
-| `subjects` | 主語の一覧に足すもの（[シーンの名前の書き方](#シーンの名前の書き方)）。`{ actors, frontend, backend, system }`（どれも、文字の並び。省ける）。`actors` は、`static authorizations` の鍵 → 名前の表（`{ member: "会員" }`。[だれが始められるか](#だれが始められるかstatic-authorizations)）でも書ける | （引数は無い） |
+| `subjects` | 主語の一覧に足すもの（[シーンの名前の書き方](#シーンの名前の書き方)）。`{ actors, frontend, backend, system }`（どれも、文字の並び。省ける）。`actors` は、`static authorizations` の鍵 → 名前の表（`{ member: "会員" }`。[だれが始められるか](#だれが始められるかstatic-authorizations)）でも書ける。表の値は、物（`{ name, signsInAs }`。[サインインする前とあと](#サインインする前とあとsignsinas)）でも書ける | （引数は無い） |
 | `code` | 雛形の置き場と、バックエンドの言語（[scaffold](#scaffold-コードの雛形を作る)、[バックエンドが Java](#scaffoldバックエンドが-java)）。`{ backend, behaviors, backendChoreographies, frontendChoreographies, tests, definitions, java, imports, backendApi, actorResolver }`（どれも省ける。省けば既定の道。バックエンドは TypeScript）。`imports` は、雛形がほかのファイルを読み込む書き方: `"relative"`（既定）か `"alias"`（下）。`backendApi` と `actorResolver` は、`CLAUDE.md` の節の、フォルダの形の表のためだけ（下） | （引数は無い） |
 | `environments` | 画面のまとまり（Web、スマホなど）ごとの、図の読み方。省ける（[下](#environment-画面のまとまりごとに図を作る)） | `--env`（1 つだけを流す） |
+| `projects` | フロント、バックエンド、約束（contract）を、別々のプロジェクトとして並べるときの、3 つの根: `{ frontend, backend, contract }`（フロントが 2 つ以上なら、`frontend` は、根 → アクターの種別の並びの物）。省ける。`code.backend` が `"java"` のときだけ（[下](#プロジェクトを分けた形-フロントバックエンドcontract-を並べる)） | （引数は無い） |
 
 - 道は、設定のファイルのあるフォルダから見たものです。
 - `usecases` がフォルダのときは、直下の `.ts` のうち、定義（`<名前>Scenes` の型）のあるものを `out` に出します。直下のフォルダ（1 段だけ）はドメインとして、`out/<ドメイン>` に出し、`out` に全体の目次を書きます。
 - 入口の例外: `entries` に渡したファイルの中では、処理の外でシーンを作ってよい（`R.<domain>.<usecase>.<コース>.<シーン>(…)` を、その入口から入るシーンとして読みます）。理由を、コメントで書いておけます。
 - 設定のファイルがあるとき、Scenes のファイルを渡すと、そのユースケースだけを流します。一緒に渡せる引数は、`visualize` が Scenes のファイルと `--config`、`update` がそれに `--relayout` と `--accept-regressed`、`check` が Scenes のファイル、`--config`、`--strict` です。`environments` があれば、`--env <名前>` も渡せます。ほかの引数を渡すと、引数の誤り（2）です。
-- 知らない欄、型の違う値、必須の欄の不足、読めない設定のファイルも、引数の誤り（2）です。どの欄かを言います。`subjects` で、同じ主語を 2 つの種類に書いたとき（既定の一覧を含めて）と、`subjects.actors` の表の、識別子の形でない鍵、空の名前、2 つの鍵に書いた同じ名前も、同じです。`architecture` に、ほかの値を書いたときと、`code.backend` が `"java"` なのに `architecture: "client-server"` が無いときも、同じです。
+- 知らない欄、型の違う値、必須の欄の不足、読めない設定のファイルも、引数の誤り（2）です。どの欄かを言います。`subjects` で、同じ主語を 2 つの種類に書いたとき（既定の一覧を含めて）と、`subjects.actors` の表の、識別子の形でない鍵、空の名前、2 つの鍵に書いた同じ名前、`signsInAs` の誤り（先が表の鍵でない、自分を指す、先も `signsInAs` を持つ、空の並び）も、同じです。`architecture` に、ほかの値を書いたときと、`code.backend` が `"java"` なのに `architecture: "client-server"` が無いときも、同じです。
 - `code.imports`: `"relative"`（既定）なら、雛形は、ほかのファイルを、置いた場所からの相対の道（`../../../../domain/usecases`）で読み込みます。別名が要らないので、`tsconfig.json`、vitest、Vite の設定に、何も足さなくてよい。定義のファイルは `usecases` から、behavior は `code.behaviors` から道を数えます。ほかの読み込む先は、決まった既定の置き場です（`@domain/*` → `src/domain/*`、`@shared/*` → `src/implementation/shared/*`、`@frontend-shared/*` → `src/implementation/frontend-shared/*`）。`"alias"` なら、前と同じに、prototype-boilerplate の作りの別名（`@domain/usecases`、`@shared/scenarioDelegate` など）で書きます。ほかの値は、引数の誤り（2）です。`language` の、`"ja"` と `"en"` のほかの値も、同じです。
-- `code.backendApi`（バックエンドの口。ファイルかフォルダ）と `code.actorResolver`（要求から、アクターを決める所のファイル）は、`CLAUDE.md` の節の、フォルダの形の表に出します（[init](#init-robustive-駆動開発を始める)）。雛形は、使いません。`code.backendApi` が無ければ、表は、既定の口のファイルを、あるときだけ出します（アクター、入口の型、振る舞いの試験の支えの行も、同じ）。`code.actorResolver` が無ければ、その行はありません。どちらも、バックエンドが TypeScript のときだけです。空の文字や、文字でない値は、引数の誤り（2）です。道があるかは、確かめません。
+- `code.backendApi`（バックエンドの口。ファイルかフォルダ）と `code.actorResolver`（要求から、アクターを決める所のファイル）は、`CLAUDE.md` の節の、フォルダの形の表に出します（[init](#init-robustive-駆動開発を始める)）。雛形は、使いません。`code.backendApi` が無ければ、表は、既定の口のファイルを、あるときだけ出します（アクター、入口の型、フロントの届け口、振る舞いの試験の支えの行も、同じ）。`code.actorResolver` が無ければ、その行はありません。どちらも、バックエンドが TypeScript のときだけです。空の文字や、文字でない値は、引数の誤り（2）です。道があるかは、確かめません。
 - 設定のファイルからの import は、`@robustive/robustive-harness-ts` からのものだけにしてください。
 - 同じ意味の引数で流したときと、図も目次も、1 バイトも違いません。
 
@@ -405,6 +473,235 @@ export default defineConfig({
 - `scaffold`、`rules sync`、`rules check` は、environment を見ません（`--env` は、引数の誤り 2）。
 - `environments` の無い設定は、今までと、1 バイトも違わない動きです。
 - `environments` を足す前に `<out>` の直下にあった図と目次は、道具は消しません。人が消してください（`<out>/README.md` は、まとめの目次に置き換わります）。
+
+#### プロジェクトを分けた形: フロント、バックエンド、contract を並べる
+
+フロント（TypeScript。BFF も、ここ）と、バックエンド（Java）を、別々のプロジェクト（それぞれ自分のビルド）に分けるときは、親のフォルダに設定のファイルを置き、`projects` に 3 つの根を書きます。定義（`src/domain`）、中立の形、図は、contract のプロジェクトに置きます（2 つの側の間の約束が、1 か所にそろいます）。フロントとバックエンドは、それぞれ自分の git のリポジトリで、親がサブモジュールとして持ちます。contract のフォルダは、親のリポジトリの中です（下の「リポジトリ: 親と、サブモジュール」）。
+
+```
+parent/                 # git。robustive.config.ts、package.json と、そのロック
+  frontend/             # 自分の git（親のサブモジュール）。TypeScript（フロントと BFF）
+  backend/              # 自分の git（親のサブモジュール）。Java（Gradle。根に domain/、implementation/）
+  usecase-contract/     # 親の git の中。定義（src/domain）、中立の形（scenes.json）、図（diagrams/）
+```
+
+```ts
+export default defineConfig({
+  projects: { frontend: "frontend", backend: "backend", contract: "usecase-contract" },
+  architecture: "client-server",
+  subjects: { actors: { nobody: { name: "ゲスト", signsInAs: "authenticatedUser" }, authenticatedUser: "ユーザ" } },
+  code: { backend: "java", java: { basePackage: "app" } }
+})
+```
+
+- 根は、どれも、設定のファイルのあるフォルダから見た、相対の道です。3 つとも要ります。知らない鍵、空でない文字でない値、絶対の道、`..` で設定のフォルダの外へ出る道、同じ道か、片方がもう片方の中にある道は、引数の誤り（2）です。`projects` は、`code.backend: "java"` のときだけ書けます。
+- 省いた欄の既定は、根から決まります（`<f>`、`<b>`、`<c>` は、`projects.frontend`、`projects.backend`、`projects.contract`）。書いた欄は、今までどおり、設定のフォルダから見た道として、そのまま使います（根を、頭に足しません）。
+
+| 欄 | `projects` を書いたときの既定 |
+| --- | --- |
+| `usecases` | `<c>/src/domain/usecases` |
+| `code.definitions`（`directive`。`requirements` は `usecases` から） | 今の既定の頭に `<c>/` |
+| `source` | `["<f>/src"]` |
+| `project` | `<f>/tsconfig.json`（contract の定義に届くこと。`paths` と `include` などで） |
+| `out` | `<c>/diagrams` |
+| `code.behaviors`、`code.frontendChoreographies`、`code.tests` | 今の既定の頭に `<f>/` |
+| `code.java.contract` | `<c>/scenes.json` |
+| `code.java.domainGenerated`、`domainMain` | `<b>/domain/src/generated/java`、`<b>/domain/src/main/java` |
+| `code.java.implementationGenerated`、`implementationMain`、`implementationTest` | `<b>/implementation/src/generated/java`、`…/main/java`、`…/test/java` |
+
+- `environments` があっても、頭の `source` の既定（`<f>/src`）は、environment の `source` の前に足されます。environment のフォルダだけを読むなら、`source: []` と書きます。
+- 生成物の中に書く道は、その道の先のファイルを持つプロジェクトの根から見た道です: 定義は contract の根から（`src/domain/usecases/…`）、behavior はフロントの根から、Java の生成物の頭の注釈の「定義: …」は contract の根から（`scenes.json`）。フォルダの名前を変えても、生成物のバイトは変わりません。`code.imports` が `"alias"` なら、雛形は、1 つのフォルダのときと同じです（`@domain/…` は contract の根から。プロダクトの tsconfig の別名が、そこを指す）。`"relative"` なら、定義を、本当の相対の道で読み込みます（フォルダの名前が入ります）。
+- 言う文の道は、今までどおり、流したフォルダから見た道です。
+- 3 つの根のどれかが、フォルダとして無ければ、`visualize`、`update`、`scaffold`、`check`、`rules sync`、`rules check` は、何も書かずに 1 で止まります。無い根の全部を、frontend、backend、contract の順に、1 つ 1 行で言います: `[ERROR]: the project "backend" is not found (backend); robustive runs with all three projects side by side`。道具は、根のフォルダを作りません。
+- 入口の型（`<Usecase>Endpoints`）は、behavior ではなく、定義の隣のファイル `<usecases>/<ドメイン>/<ユースケース>.endpoints.ts` に書きます（約束が contract の 1 か所にそろい、中立の形を作るのに、フロントのコードが要りません）。behavior は、型を、そこから読み込みます。behavior に `<Usecase>Endpoints` を宣言すると、誤りです（移す先のファイルを言います）。behavior の返り値の型が `WithEndpoints<B, Z, E, …>` なら、E が、このファイルの型と同じかを確かめます。`scaffold` は、入口の候補があれば、このファイルを、無いときだけ作ります。
+
+  ```ts
+  // usecase-contract/src/domain/usecases/lending/borrowBook.endpoints.ts
+  import type { Endpoints } from "../endpoints"
+  import { R } from ".."
+  import type { BorrowBookScenes } from "./borrowBook"
+
+  const { basics: EB } = R.lending.borrowBook.keys
+
+  export type BorrowBookEndpoints = Endpoints<
+    BorrowBookScenes,
+    Pick<BorrowBookScenes["basics"], typeof EB.バックエンドは貸し出しを記録する>
+  >
+  ```
+
+- 入口の表の形を確かめる型 `Endpoints` は、contract の土台 `<usecases>/endpoints.ts` に置きます（プロダクトのファイル。`init --projects` が、無ければ作ります。[下](#init---projects-で分けた形を始める)。今あるプロダクトを分けるときは、フロントの `shared/endpoints.ts` から、この型だけを移します）。フロントの `shared/endpoints.ts` は、それを読み込んで、`WithEndpoints` などに使います。contract のファイルは、フロントのファイルを読み込みません。
+- `scaffold` の作る behavior の雛形は、Java で動くシーン（Java の骨組みにガワの出るシーン）と入口のガワを、「まだ書いていない」の印でなく、注釈 1 行と `throw new Error("RunsInBackend: <ドメイン>.<ユースケース>.<コース>.<シーン>")`（入口は `….endpoints.<コース>.<シーン>`）で出します。`check` は、この印を数えないので、フロントの `check --project` の `[pending]` は、フロントの書く所だけになります（`Behavior` の型が全部のシーンの鍵を求めるので、鍵は残ります）。もうある behavior は、書き換えません。
+
+  ```ts
+  [B.バックエンドは延長を記録する]: () => {
+    // バックエンド（Java）で動くシーン。ここには書かない
+    throw new Error("RunsInBackend: lending.renewLoan.basics.バックエンドは延長を記録する")
+  }
+  ```
+
+- `check` は書き換えないので、子のプロジェクトからも流せます: `npx robustive check --config ../robustive.config.ts`。道は、流したフォルダに依らず、設定のファイルのあるフォルダから見て決まります。
+- `projects` の無い設定は、今までと、1 バイトも違わない動きです。
+
+##### フロントが 2 つ以上（例: 利用者の画面と、管理の画面）
+
+`projects.frontend` に、文字 1 つの代わりに、**フロントの根 → そのフロントのアクターの種別の並び**の物を書きます。種別は、定義の `static authorizations` の鍵（`ActorKind`）です。
+
+```ts
+projects: {
+  frontend: { "user-frontend": ["userGuest", "user"], "admin-frontend": ["adminGuest", "admin"] },
+  backend: "backend",
+  contract: "usecase-contract"
+}
+```
+
+- どのフロントが、どのユースケースを始めるかは、定義で決まります: Scenario のクラスの `static authorizations` で、そのフロントの種別のどれかが、シーンを 1 つ以上始められれば、そのフロントのユースケースです（設定に、ユースケースの一覧は書きません）。空の並び（`nobody: {}`、`nobody: { basics: [] }`）は、書かないのと同じです。同じ種別を 2 つのフロントに並べてもよく（`nobody` を両方に並べれば、`nobody` が始めるユースケースは、両方のものです）、どのフロントにも並ばない種別（タイマー、エージェントなど）は、フロントを持たないアクターです。
+- **フロントごと**: 読むコード（`<f>/src`）と `tsconfig.json`、雛形（behavior、フロントの choreography、その登録の表、試験の骨組み。そのフロントのユースケースだけ）、図（`<out>/<根の終わりのフォルダの名前>/…`。図のアクターは、そのフロントの種別と、どのフロントにも並ばない種別）。`check`、`visualize`、`update` は、フロントごとに `# frontend: <名前>` の見出しを出してから、今までの出力を出し、`--env <名前>` で 1 つだけを流せます。まとめの目次（`<out>/README.md`）も作ります。
+- **どのフロントも始めないユースケース**（タイマーだけが始めるものなど）: TypeScript の雛形は作りません。図は `<out>/<バックエンドの根の終わりのフォルダの名前>/…` に出します（見出しは `# backend: <名前>`）。
+- **1 つだけのもの**: 定義、入口の型、ユースケースの登録の表、中立の形、Java。入口の型の確かめは、behavior のある全部のフロントで行います。
+- フロントが 2 つ以上のとき、`source`、`project`、`code.behaviors`、`code.frontendChoreographies`、`code.tests`、`environments` は書けません（どれも、そのフロントの根の下の既定の道）。根の終わりのフォルダの名前は、フロントどうしと、バックエンドと重ならず、小文字の英字で始まり、小文字の英字、数字、`-` だけです。空の物、空の並び、文字でない種別も、引数の誤り（2）です。並べる種別は、設定の `subjects.actors` の表の鍵にあるか、どれかの定義の `authorizations` の鍵にあれば、よい（自分のユースケースをまだ持たないフロントも、書けます）。どちらにも無い種別を書くと、`check` と `scaffold` が、名指しで言って 1 にします。
+- フロントの根が無ければ、名指しで言って 1 で止まります: `[ERROR]: the project "frontend: admin-frontend" is not found (admin-frontend); robustive runs with all the projects side by side`。
+- フロントが 1 つの物（`{ "frontend": ["member"] }`）は、種別で絞ること（どのフロントも始めないユースケースの雛形を作らない）のほかは、文字 1 つと同じです（図のフォルダを分けません）。
+
+##### エージェントが読むもの（規約の写し、`CLAUDE.md` の節、スキル）と、`check --project`
+
+`projects` を書くと、`rules sync` は、エージェントが読むものを、親に固めず、**その役目のプロジェクトの根**に配ります（同じものを 2 か所に置きません）。
+
+| 置き場 | `CLAUDE.md` の節（印のあるときだけ） | 規約の写し（`.claude/rules/`） | スキル（`.claude/skills/`） |
+| --- | --- | --- | --- |
+| 親（設定のフォルダ） | 全体の案内と、コーディネーターの役目 | `robustive-definitions.md`（定義を書くコーディネーターは、親で開くため） | `robustive/`（全体の流れ） |
+| contract の根 | 置かない | 置かない | 置かない |
+| フロントの根（フロントごと） | フロントの役目 | `robustive-typescript.md` | `robustive-frontend/` |
+| バックエンドの根 | バックエンドの役目 | `robustive-java.md` | `robustive-backend/` |
+
+- 写しの `paths:` は、写しのある根から見た道です（既定は、実装の規約が `src/implementation/**/*.ts` など、Java の規約が `**/*.java`、親に置くドメインの規約が、親から見た contract の根の `src/domain`（たとえば `usecase-contract/src/domain/**/*.ts`）。`rules.paths` を書けば、その根から見た道として、そのまま写します）。`rules.out` は書けません（引数の誤り 2）。親の `.claude/rules/` に前の形の実装の規約の写し（`robustive-typescript.md`、`robustive-java.md`）が残っていれば、消すように 1 行で知らせます（道具は、消しません）。
+- `CLAUDE.md` の節は、印（`<!-- robustive:begin -->` と `<!-- robustive:end -->`）を置いた `CLAUDE.md` だけを作り直します（親、フロントの根、バックエンドの根）。`rules check` と `check` は、全部の根の写し、スキル、節の古さを見て、古いものを名指しします。
+- **それぞれの側は、`check --project <名前>` で、自分の書く所を知ります**（名前は、フロントかバックエンドの根の終わりのフォルダの名前。`check` だけの引数）。道具は、渡すためのファイルを作りません。今の状態から知るので、一覧が古くなりません。
+  - フロントの名前: そのフロントの流れだけを流し、`[pending]` の行（と数）は、そのフロントの根の下のファイルのものだけ。比べの文と警告は、いつもの `check` と同じです。
+  - バックエンドの名前: 出すのは、見出し `# backend: <名前>`、バックエンドの根の下の `[pending]` だけの木、数の行、Java の層と骨組み（約束の根の `scenes.json` から作ったものと合うか）、Java の規約の写し、節、スキルの検査です。
+  - **終わりの番号は、その側の検査だけで決まります**（子の PR が、相手の側の遅れで落ちないように）。番号に入れるのは、読めない（定義、設定、`tsconfig`、源）、定義の誤り、元のシーンがその側で動く次のシーンの食い違い、その側の根の下の登録の表・規約の写し・スキル・節、その側の根の下のファイルの新しい読めなかった式、`--strict` ではその側の根の下の `[pending]`。バックエンドの見方は、Java の層と骨組みが `scenes.json` から作ったものと合うか。フロントの見方は、中立の形を作る読みが、そのフロントのファイルを誤りと言ったとき。番号に入れる理由の行は、いつもの `check` と同じ文で出します。
+  - ほかの側のこと（約束の根の `scenes.json` と表、図の違いと重なり、ほかのフロント、バックエンド、親の写しと節）は、番号に入れず、行も出しません。あれば、終わりに 1 行だけ: `[INFO]: problems outside this project do not fail it (the contract, the diagrams, the backend, the frontend <名前>, the parent のうち、当たるもの); run \`robustive check\` in the folder of robustive.config.ts`。
+  - **この見方が緑でも、全体が合っているとは限りません**（相手の側の遅れは、ここでは落ちません）。全体は、親で、引数なしの `check` で確かめます（引数なしの `check` は、今までどおり、全部を見て番号を決めます）。
+  - `check` は、フロントに behavior や choreography が丸ごと無いこと、choreography の鍵が足りない・余ることを見ません（フロントの型の検査 `tsc` が止めます）。子の CI は、`check --project` と `tsc` の両方を流します。
+  - ただし、種別を並べたフロントで、始められるユースケースにフロントの choreography のファイルが無ければ、`[ERROR]: <道>: the frontend choreography of <ドメイン>.<ユースケース> is missing (robustive scaffold generates it)` で 1 です（番号に入れるのは、そのフロントの見方だけ。ほかのフロントの見方は `[INFO]` の `the frontend <名前>`、バックエンドの見方は入れません）。フロントの土台の型は、ファイルのあるものだけを載せる登録の表から決まるので、`tsc` は止めません。親で、コーディネーターが `scaffold` を流します。
+  - 子のフォルダから、1 つの命令で流せます（道具は、親に入れます）: npm は `npx --prefix .. robustive check --config ../robustive.config.ts --project <名前>`（道は、流したフォルダから）。yarn は `yarn --cwd .. robustive check --project <名前>`、pnpm は `pnpm --dir .. robustive check --project <名前>`（親へ移って流れるので、道は、親から）。子の `CLAUDE.md` の節に、この形が出ます。
+- **エージェントが 1 人でも 3 人でも、同じ置き方です。** 親で開いた 1 人のエージェントは、親のスキルの手順で進め、フロントとバックエンドの所は、ほかのエージェントに渡すか、自分でそれぞれの根へ移って続けます（そこの節、規約、スキルに従います）。定義と入口の型を書き、書き換える命令（`scaffold`、`visualize`、`update`、`rules sync`）を流すのは、親（コーディネーター）だけです。
+- `environments` を書けば、頭の `source` の既定（`<f>/src`）を足しません。定義の隣の `<名前>.endpoints.ts` が、どのユースケースにも当たらなければ、中立の形の読みの誤りとして止まります。
+
+##### `init --projects` で、分けた形を始める
+
+`package.json` だけがある親のフォルダで、`init --projects` を流すと、分けた形が 1 度でそろいます。
+
+```bash
+npm init -y
+npx robustive init --projects --base-package com.example.app   # フロントが 2 つなら --frontend user-frontend,admin-frontend
+npm install             # 依存は、親にだけ、1 度入れます
+```
+
+```
+robustive init --projects [--frontend <名前>[,<名前>…]] [--backend-dir <名前>] [--contract <名前>] [--lang ja|en] --base-package <Java のパッケージ>
+```
+
+- フォルダの名前の既定は、`frontend`、`backend`、`usecase-contract`。どれも、親の直下のフォルダ 1 つです（`/`、`..`、空、同じ名前の重なりは、引数の誤り 2。フロントが 2 つ以上なら、フロントの名前は、小文字の英字で始まり、小文字の英字、数字、`-` だけ）。端末では、言語のあとに、分けるかを訊き、そのあと、引数に無い名前と Java のパッケージを訊きます。バックエンドは Java に決まります（`--backend typescript` とは書けません）。`--example` は、`--projects` と一緒には、まだ書けません。
+- **親**: `package.json` の依存（`scripts.test` は足しません）、`projects` つきで道を書かない `robustive.config.ts`（上の既定に任せます）、ドメインの規約の写し、コーディネーターの `CLAUDE.md` の節、スキル `robustive/`。**contract**: `src/domain/actors/index.ts` と、`src/domain/usecases/` の `index.ts`、`directive.ts`、`requirements.generated.ts`、`endpoints.ts`（`Endpoints` の型）。**フロントごと**: `tsconfig.json`（`include` に、自分の `src` と、contract の `src`）、`init` の `src/implementation` の土台（`shared/endpoints.ts` は、`Endpoints` を contract から読み込み、`WithEndpoints` などを持ちます）、実装の規約の写し、節、スキル `robustive-frontend/`。**contract** には、ユースケースが 0 個の中立の形 `scenes.json` も。**バックエンド**: フォルダ、Java 版の Usecase API、アクターのクラス、Gradle の設定（[バックエンドが Java のとき](#init-robustive-駆動開発を始める)。`rootProject.name` は、バックエンドのフォルダの名前）、ユースケースが 0 個の、道具が持つ Java の層、Java の規約の写し、節、スキル `robustive-backend/`。振る舞いの骨組みは、定義を置いたあと、`scaffold` が作ります。
+- contract のファイルは、フロントのファイルを読み込みません。フロントのファイルは、contract を、フォルダの名前の入った本当の相対の道で読み込みます。
+- **依存は、親にだけ入れます。** contract もフロントも、上へ辿って、親の `node_modules` の `@robustive/robustive-ts` を読みます。子のフォルダにもう 1 つ入れると、型が合わなくなります。`init` は、子のフォルダに `package.json` を作りません。
+- `init` は git を流しません（サブモジュールも作りません）。親で `git init` し、フロントとバックエンドは、別のリポジトリにして、親のサブモジュールにします（下の「リポジトリ: 親と、サブモジュール」）。終わりの `[INFO]` も、そう言います。
+- フロントが 2 つ以上なら、設定は、どのフロントにも土台のアクターの種別（`nobody`、`authenticatedUser`）の全部を並べます。フロントごとの種別に直してください（終わりの `[INFO]` が言います）。並べた種別が、設定の `subjects.actors` の表にも、どの定義の `static authorizations` にも無ければ、`check` と `scaffold` が 1 になります。フロントの根に `tsconfig.json` がもうあれば（Vite のスケルトンなど）、触らずに、終わりの `[INFO]` で、その `include`（か、参照の先の `include`）が contract の `src` を含むかを確かめるよう言います。
+- `projects` のある設定のファイルがもうあれば、名前、言語、パッケージは、そこから読みます（`--projects` は無くてもよい）。`projects` の無い設定に `--projects` を付けると、引数の誤り（2）です。今あるプロダクトを分けるのは、手で行います。
+- `init`（と、依存を入れる）の直後から、`check` は 0、バックエンドのフォルダの `gradle build` は通ります。`init` が、ユースケースが 0 個の中立の形と Java の生成物も作るためです（1 つのフォルダの `init --backend java` と同じ）。`init` を 2 度流すと、全部 `[exists]`、`rules check` は 0 です。
+
+##### リポジトリ: 親と、サブモジュール
+
+道具は、git を流しません。リポジトリは、次のように持ちます。
+
+- **親**が、1 つのリポジトリ: `robustive.config.ts`、contract のフォルダ（定義、中立の形、図）、親でエージェントが読むもの、`package.json` と、依存のロックのファイル。
+- **フロント（1 つずつ）とバックエンド**は、それぞれ自分のリポジトリ。親が、そのフォルダに、**git のサブモジュール**として持ちます。
+
+サブモジュールにする理由: どの定義の版に、どのフロントとバックエンドの版が合うかが、親のコミットに残ります。親で開いたエージェントの検索で、子のファイルが見えます（親の `.gitignore` で子のフォルダを外すと、Claude Code の検索は、子のファイルを見つけません）。`git clone --recurse-submodules` の 1 度で、フォルダの並びがそろいます。弱い所: 子を進めるたびに、親でも、番号を進めるコミットが要ります。
+
+**フォルダを git に入れる**（`init --projects`、`npm install`、初めの `scaffold` のあと）。`init` が `.gitignore` を作るのは、バックエンド（`build/` と `.gradle/`）だけです。ほかは、先に書きます（たとえば、親に `node_modules/`、フロントごとに `node_modules/` と `dist/`）。子を先にリポジトリにして push し、そのあと、今あるフォルダのまま、サブモジュールとして足します。
+
+```bash
+# 子を先に（admin-frontend と backend も同じ）
+cd user-frontend
+git init
+git add .
+git commit -m "Start user-frontend"
+git remote add origin <user-frontend の URL>
+git push -u origin main
+cd ..
+
+# そのあと、親
+git init
+git submodule add <user-frontend の URL> user-frontend   # "Adding existing repo at 'user-frontend' to the index"
+git submodule add <admin-frontend の URL> admin-frontend
+git submodule add <backend の URL> backend
+git submodule absorbgitdirs   # 好みで: 子の .git を、clone したときと同じく、親の .git/modules へ移す
+git add .
+git commit -m "Start"
+git remote add origin <親の URL>
+git push -u origin main
+```
+
+- まだリポジトリでないフォルダに `git submodule add` を流すと、`fatal: 'user-frontend' already exists and is not a valid git repo` で止まります。親が、もうフォルダのファイルを持っていると（親で先に `git add .` した）、`fatal: 'user-frontend' already exists in the index` で止まります。`git rm -r --cached user-frontend` のあと、フォルダをリポジトリにして、足し直します。
+
+**新しい人**:
+
+```bash
+git clone --recurse-submodules <親の URL>
+cd parent
+npm install                          # 依存は、親にだけ
+(cd user-frontend && npm install)    # フロントだけの道具（vite など）
+```
+
+子は、ブランチから外れた HEAD で取り出されます。子でコミットする前に、ブランチへ移ります（`git -C user-frontend switch main`）。
+
+**依存の注意**: フロントの `package.json` に、`@robustive/robustive-ts` を足さないでください。写しが 2 つになり、型の検査は通るのに、ビルドと試験でだけ、クラスが別物になります。どうしても足すなら、Vite の設定に `resolve: { dedupe: ["@robustive/robustive-ts"] }` を書きます。
+
+**リポジトリをまたぐ変更**（定義にシーンを 1 つ足す、など）は、**定義を先に**出します。
+
+1. コーディネーターが、親で定義を変え、`scaffold` と `update` を流します。書き換わるのは、親（定義、`scenes.json`、約束の根の表と入口の型、図）と、子（バックエンドの Java の生成物と骨組み、フロントの足りない雛形）です。フロントの、もうあるファイルは書き換えません（`scaffold` が足りない所を言います）。
+2. 親に書かれたものを、親の枝にコミットして push します（マージは、まだ）。`scaffold` が子に書いたものは、それぞれの子の、**同じ名前の枝**に入れます。
+3. フロントとバックエンドは、それぞれの枝で埋めて、PR を出します。順は、どちらが先でもかまいません（`check --project` の番号は、その側の検査だけで決まるので、相手を待ちません）。
+4. 子の CI は、親の、PR と同じ名前の枝を取り出し（無ければ `main`）、自分のフォルダだけ PR のコミットに移して、`check --project <名前>` と、自分のビルドと試験を流します（下の「リポジトリごとの CI」）。
+5. 子が両方マージされたら、親の枝で、サブモジュールの番号を進め、引数なしの `check --strict` を流して、親をマージします。
+
+```bash
+git switch -c add-renewal && git add -A && git commit -m "…" && git push -u origin add-renewal   # 2. 親（定義、scenes.json、表、入口の型、図）
+git -C backend switch -c add-renewal && git -C backend commit -am "…" && git -C backend push -u origin add-renewal   # 2. 子ごとに、同じ名前の枝
+# 5. 子が両方マージされたら、親の枝で
+git -C backend fetch && git -C backend checkout origin/main   # 子ごとに
+npx robustive check --strict
+git add -A && git commit -m "…"   # サブモジュールの番号
+git push --recurse-submodules=check   # 子のコミットが、まだ push されていなければ断る（=on-demand なら、先に子を push する）
+```
+
+ほかの人は、`git pull --recurse-submodules` で追いつきます。
+
+**リポジトリごとの CI**（手元のリモートで、命令を並べて確かめました。CI のサービスでは流していません）: 実装、PR、マージは、子のリポジトリ（フロント、バックエンド）で行うので、`robustive check` も、子の CI で流します。
+
+- **`check`（どの子の CI でも）**: 親の、PR と同じ名前の枝を、サブモジュールごと取り出します（無ければ `main`）。自分のフォルダの中で、PR のコミットに移ります。親で `npm ci`、そのあと `robustive check --project user-frontend`（バックエンドなら `--project backend`）。終わりの番号は、その側の検査だけで決まります（上の `check --project`）。フロントの CI は、続けて、フロントの型の検査（`tsc`）も流します（`check` は、鍵の過不足と、behavior が無いことを見ません。choreography のファイルが丸ごと無いことは、種別を並べたフロントでは `check` が言います）。
+
+  ```bash
+  git clone --recurse-submodules --branch "$BRANCH" <親の URL> parent \
+    || git clone --recurse-submodules <親の URL> parent   # 親に同じ名前の枝が無ければ、main
+  cd parent
+  git -C user-frontend fetch origin "$BRANCH" && git -C user-frontend checkout "$COMMIT"   # 自分のフォルダだけ、PR のコミットへ
+  npm ci && npx robustive check --project user-frontend
+  (cd user-frontend && npm ci && npx tsc --noEmit)   # フロントの CI
+  ```
+  - `check` は、全部のプロジェクトが並んでいないと流れません。子の CI に、親と、ほかの子のリポジトリを読む権限が要ります（非公開なら、そのためのトークン）。ほかのサブモジュールが無いと止まります（`[ERROR]: the project "backend" is not found (backend); robustive runs with all the projects side by side`。サブモジュールなしの clone は、空のフォルダを残し、そのときは、規約の写しが無いと言い、もう 1 つのフロントの `tsconfig.json` が読めずに止まります）。
+  - 比べる相手は、親（の枝）が指している、ほかの子のコミットです。相手の側が古くても、自分の PR は落ちません（`[INFO]` の 1 行で言うだけ）。全部が合っているかは、親をマージする前に、親で、引数なしの `check` で確かめます。
+  - バックエンド（Java）の CI にも、Node が要ります（`check` のため。Java は要りません）。フロントの並びは、手元のリモートで通しました。バックエンドは、並んだフォルダで `check --project backend` を流しただけです。
+- **バックエンドのビルドと試験**: バックエンドのリポジトリだけで、できます（親も contract も要りません。Java の生成物は、リポジトリの中にあります）。Gradle の設定は、`init` が置きます（`settings.gradle.kts` が `domain` と `implementation` を含み、どちらのモジュールも、源のフォルダを `src/generated/java` と `src/main/java` にし、`io.github.robustive:robustive-java` に依ります。`implementation` は、さらに `project(":domain")`、Spring Boot、JUnit に依ります）。そのあと `gradle build`。
+- **フロントのビルドと試験**: 親を取り出し、そのフォルダ（`user-frontend/`）に、確かめるフロントのコミットを置きます。親で `npm ci`、フロントで `npm ci`、そのあとフロントで、型の検査（`tsc`）、`vite build`、`vitest`。親とフロントだけで足ります（上の `check` の取り出し方なら、そのまま続けて流せます）。
+- **親**: CI は、要りません（親に入るのは、定義と、進んだサブモジュールの番号です。`check` は、手元で、親のフォルダから流します）。番号を進めたコミットでも確かめたいときは、`git clone --recurse-submodules`、親で `npm ci`、`robustive check --strict`（「まだ書いていない」の印が残る間は 1）。
+
+**別々にデプロイするとき**: フロントとバックエンドを別々に出すと、しばらくの間、違う版の定義で動きます。robustive は、動いているものの版を見ません。出す順で防ぎます。
+
+- バックエンドを先に出し、そのあとフロントを出します。
+- 定義は、足すだけにします（シーン、コース、ユースケース）。古いフロントは、足された所を呼びません。
+- 消す・名前を変えるときは、2 度に分けます。先に、それを使わないフロントを出し、そのあと、バックエンドで消します。
 
 ### rules sync、rules check: 規約の文をプロダクトに写す
 
@@ -798,6 +1095,7 @@ export function todo(what: string): never {
 | 表 | ファイル | 扱い |
 | --- | --- | --- |
 | ユースケースの表（`requirements`） | 設定の `usecases` のフォルダの直下の `requirements.generated.ts` | 毎回、作り直す |
+| サインインの対の表（`signIn`。[サインインする前とあと](#サインインする前とあとsignsinas)） | 設定の `usecases` のフォルダの直下の `signIn.generated.ts` | 毎回、作り直す（中身は、設定の `subjects.actors` から） |
 | フロントの choreography の表（`createFrontendChoreographies`） | `code.frontendChoreographies` の親のフォルダの `choreographies.generated.ts` | 毎回、作り直す |
 | バックエンドの choreography の表（`createBackendChoreographies`。バックエンドが TypeScript のときだけ） | `code.backendChoreographies` の親のフォルダの `choreographies.generated.ts` | 毎回、作り直す |
 | 振る舞いの表（`BehaviorDelegates`。バックエンドが Java のときだけ） | 生成のフォルダ（[バックエンドが Java](#scaffoldバックエンドが-java)） | 毎回、作り直す |
@@ -815,7 +1113,7 @@ export function todo(what: string): never {
 
 フロントが TypeScript、バックエンドが Java のプロダクトでは、設定の `code.backend` を `"java"` にします（そのときは `project` が要ります。引数の型を、型の検査器で辿るためです。`architecture: "client-server"` も要ります）。`robustive scaffold` は、次のように動きます。
 
-1. TypeScript の側は、上のとおりに作ります。ただし、behavior、フロントの choreography、フロントの試験だけです（バックエンドの choreography と試験は作りません）。
+1. TypeScript の側は、上のとおりに作ります。ただし、behavior、フロントの choreography、フロントの試験だけです（バックエンドの choreography と試験は作りません）。behavior の雛形の、Java で動くシーン（Java の骨組みにガワの出るシーン）と入口のガワは、「まだ書いていない」の印でなく、注釈 1 行と `throw new Error("RunsInBackend: …")` で出します（`check` は数えません。[分けた形](#プロジェクトを分けた形-フロントバックエンドcontract-を並べる)と同じ）。足りないガワの知らせも、同じ形です。もうある behavior は、書き換えません。
 2. 定義を読み、**中立の形**（JSON。既定は `contract/scenes.json`）を書きます。プロダクトのリポジトリに持ってください（定義の変化が、PR の差分で読めます）。
 3. 中立の形を、**ファイルから読み直して**、それだけから Java を作ります。**道具が持つ層**（シーンの型と `FACTORY` を持つ `<Usecase>Usecase`、始めてよいかを確かめる関数 `<Usecase>Authorizer`、`R`、指示、名前つきの型、アクターの種別 `ActorKind`、ユースケースの一覧、振る舞いをつなぐクラス `<Usecase>Delegate`、振る舞いの表 `BehaviorDelegates`）は、毎回、上書きし、生成のフォルダの要らないファイルは消します（生成のフォルダの外は、消しません）。**手で書く層**（`<Usecase>Behavior` と `<Usecase>BehaviorTest`）は、無いときだけ作ります。
 
@@ -838,14 +1136,14 @@ export function todo(what: string): never {
         };
   ```
 
-  骨組みは、`unauthorized` の欄の前に、権限で断られたときの行き先の書き方も、注釈で書いておきます（入口のあるシーンのうち、`static authorizations` の並びにあり、定義にゴールへの線があるものごと。候補は、そのゴール）。注釈は、`rules/java.md` の決まり 11 の形です（断られたのが、だれでもない人のときだけゴールを返し、ほかは `null`）。`ActorKind` は注釈の中でだけ使うので、外すときに、注釈にある `import` を足します。種別に `nobody` があれば、注釈を書くのは、入口のあるシーンのうち、`nobody` が始められない（`static authorizations` の `nobody` の並びに無い）ものが 1 つでもあるユースケースだけです。`nobody` が、どの入口も始められるユースケース（サインインなど）は、`new Unauthorized() {}` だけです（`nobody` が断られることが無いので）。アクターの種別に `nobody` が無いときは、候補を返すだけの形に、決まり 11 の 1 行を添えます。
+  骨組みは、`unauthorized` の欄の前に、権限で断られたときの行き先の書き方も、注釈で書いておきます（入口のあるシーンのうち、`static authorizations` の並びにあり、定義にゴールへの線があるものごと。候補は、そのゴール）。注釈は、`rules/java.md` の決まり 11 の形です（断られたのが、サインインしていない人（設定の `subjects.actors` で `signsInAs` を持つ種別。`ActorKind` の `unauthenticated()` が true）のときだけゴールを返し、ほかは `null`）。`ActorKind` は注釈の中でだけ使うので、外すときに、注釈にある `import` を足します。サインインしていない人の種別があれば、注釈を書くのは、入口のあるシーンのうち、その種別のどれかが始められない（`static authorizations` の、その種別の並びに無い）ものが 1 つでもあるユースケースだけです。その種別の全部が、どの入口も始められるユースケース（サインインなど）は、`new Unauthorized() {}` だけです（断られることが無いので）。サインインしていない人の種別が無いときは、候補を返すだけの形に、決まり 11 の 1 行を添えます。前の版の道具が書いた骨組みの注釈（`actor.kind() == ActorKind.nobody`）は、書き換えません。
 
   ```java
     // 権限で断られたときの行き先（書くときは、メソッドを上書きして、ゴールを返す。書かなければ、行き先なし）:
     //   // import example.library.domain.actors.ActorKind; を足す
     //   @Override
     //   public Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する() {
-    //     if (actor.kind() == ActorKind.nobody) {
+    //     if (actor.kind() instanceof ActorKind kind && kind.unauthenticated()) {
     //       return just(new BorrowBook.Goals.フロントエンドは貸し出しを表示する(…));
     //     }
     //     return null;
@@ -855,7 +1153,7 @@ export function todo(what: string): never {
 - 作る Java は、実行の仕組み（robustive-java の組み直しの版）の形に合わせます。言語をまたぐユースケースごとに、入れ物の interface `<Usecase>Usecase` を作り、その中に、シーンの sealed interface `<Usecase>`、コースの interface（`<Usecase>.Basics`／`Alternatives`／`Goals`。シーンごとの record）、シーンごとの、流せる `Usecase` を作る static な口、定数 `FACTORY`（名前と、始めてよいかを確かめる関数）を置きます。`R` は名前の入れ物です（インスタンスを作りません）。ドメインごとの interface が入れ物を継ぐので、`R.<ドメイン>.<ユースケース>.<コース>.<シーン>(値)` で、流せるユースケースを作れます（`new` を付けると、シーンの値）。外から来た名前で引くのは `R.FACTORIES`（実行の仕組みの `UsecaseFactoryMap`）です: `R.FACTORIES.usecaseFrom(domain, usecase, course, sceneName, raw)`。
 - **だれが始められるか**は、Scenario のクラスの `static authorizations` から作ります。`ActorKind`（enum）は、全部の鍵を、定義の順に、初めて出た順で並べたものです。`<Usecase>Authorizer.canAuthorize(actor, course, sceneName)` は、`actor.kind()`（`ActorKind` でなければ断る）の並びに、そのコースとシーンがあるかを答えます。`FACTORY` が、これを持ちます。`static authorizations` の無い Scenario のクラスと、読めない形のクラスは、クラスの名前で全部言って、1 で終わります（何も書きません）。設定の `code.definitions.authorization`（前の権限の表）は、もう読みません（書いてあれば、1 行で言います）。
 - 振る舞いをつなぐクラス `<Usecase>Delegate`（道具が作る）は、実行の仕組みの `ScenarioDelegate` を実装します。手で書くクラスが埋める 3 つの欄の型（どれも、コースで分けない interface。basics と alternatives のバックエンドのシーンの `Scenes`。メソッドの引数は、シーンの項目で、項目の無いシーンは引数なし。入口のシーンの `Endpoints`／`Unauthorized`）と、入口の値の読み手（`Endpoints` の中）、`just`／`withDirective`／`withStatus` を持ちます。`next`、`validateEntry`、`unauthorized` を、手書きの欄へ、名前で振り分けます。`authorize` と `complete` は、実行の仕組みの既定のままです。手書きのクラスの作り方（`Function<Actor, <Usecase>Behavior>`）を受け、アクターが同じあいだ、1 つを使い回します（違うアクターのインスタンスが来たら、作り直す）。
-- 手で書く `<Usecase>Behavior` は、何も継ぎません。コンストラクタは `(Deps deps, Actor actor)` で、`public final` の欄 `endpoints`、`unauthorized`（入口のあるユースケースだけ）、`scenes`（バックエンドのシーンのあるユースケースだけ）は、その場で書くクラス（`new Scenes() {…}` など。シーンの名前はシナリオ全体で 1 つなので、basics と alternatives のシーンのメソッドを、`scenes` に並べます）なので、`deps`、`actor`、助けのメソッドを、じかに使えます。欄の初期化は、コンストラクタの本体より先に走るので、`deps` と `actor` は、メソッドの中で読みます。入口のメソッド（`endpoints` の欄）は、来た値の形を確かめて、同じ名前のシーンを作るだけです（`deps` も `actor` も使いません。名義を取る、データを引く、権限を確かめるのは、そのシーンの本体です。`rules/java.md` の決まり 9）。権限で断られたときの行き先のメソッドは、ゴールを返します（書かなければ null。行き先なし）。ゴールを返すのは、断られたのが、だれでもない人（サインインしていない人。`ActorKind.nobody`）のときだけで（たとえば、サインインを求めるゴール）、ほかの種別のアクターには null を返します（実行は、権限なしの失敗で終わります。HTTP なら 403。図には載せません。`rules/java.md` の決まり 11）。
+- 手で書く `<Usecase>Behavior` は、何も継ぎません。コンストラクタは `(Deps deps, Actor actor)` で、`public final` の欄 `endpoints`、`unauthorized`（入口のあるユースケースだけ）、`scenes`（バックエンドのシーンのあるユースケースだけ）は、その場で書くクラス（`new Scenes() {…}` など。シーンの名前はシナリオ全体で 1 つなので、basics と alternatives のシーンのメソッドを、`scenes` に並べます）なので、`deps`、`actor`、助けのメソッドを、じかに使えます。欄の初期化は、コンストラクタの本体より先に走るので、`deps` と `actor` は、メソッドの中で読みます。入口のメソッド（`endpoints` の欄）は、来た値の形を確かめて、同じ名前のシーンを作るだけです（`deps` も `actor` も使いません。名義を取る、データを引く、権限を確かめるのは、そのシーンの本体です。`rules/java.md` の決まり 9）。権限で断られたときの行き先のメソッドは、ゴールを返します（書かなければ null。行き先なし）。ゴールを返すのは、断られたのが、サインインしていない人（`ActorKind` の `unauthenticated()` が true の種別）のときだけで（たとえば、サインインを求めるゴール）、ほかの種別のアクターには null を返します（実行は、権限なしの失敗で終わります。HTTP なら 403。図には載せません。`rules/java.md` の決まり 11）。
 - 道具は、`BehaviorDelegates`（`<basePackage>.implementation.behaviors`）も作ります。`BehaviorDelegates.of(new BehaviorDelegates.Deps(…))` が、ユースケースごとの `<Usecase>Behavior.Deps` から、実行の仕組みの `DelegateMap` を組み立てます。そのため、手で書く振る舞いは、入れ子の型 `Deps` と、`(Deps, アクター)` を受ける public のコンストラクタを持ちます（骨組みの形のまま）。使い方は `delegateMap.requireAll(R.FACTORIES)`、`usecase.set(delegateMap.get(usecase)).interactedBy(actor)` です。`DelegateMap.builder()` で、手で組み立ててもかまいません。
 - 設定の `code.java.actorType`（プロダクトのアクターの型の、パッケージつきの名前。既定は、無し）を書くと、手書きのクラスが受けるアクターが、その型になります。振る舞いをつなぐクラスが、実行の仕組みの `Actor` を、その型に狭めてから、手書きのクラスを作ります（違う型のアクターなら `IllegalStateException`）。試験の骨組みは、初めの入口のメソッドを、アクターを null にして直に呼びます。名前がパッケージつきの型の名前の形でなければ、設定の誤り（2）です。書き足しても、もうある骨組みは書き換えないので、型は手で直します（コンパイルの誤りで分かります）。
 - **証拠の型**（`Evidence<…>`。権限を確かめた証拠の値）は、道具が持つ層の sealed な interface と、手書きのクラスの実装になります（手書きのクラスの骨組みは、無いときだけ作ります。[証拠の型](#証拠の型evidence)）。
@@ -1272,6 +1570,115 @@ export class BorrowBookScenario extends Scenario<BorrowBookScenes, ResponseDirec
 - 今ある図を作り直すとき、新しいアクターは、前の決め方（主語、`@actor`、入口の名前。分けた形の `#<n>` も）で付くはずだった記号の位置と、その線の文字の位置を、引き継ぎます。同じ前の記号を 2 つ以上の新しい記号が指すなら、初めの 1 つだけです。`check` は、アクターの記号と線の違いとして言います（1 度 `update` を流してください）。
 - 扱いは、`@next` の誤りと同じです。`visualize`、`update`、`check`、`scaffold` のどれも、定義を読んだら、標準エラーに、無いクラスを 1 つずつ言います（同じ警告は 1 度だけ）: `[WARN]: <定義のファイル>: <クラスの名前>: no static authorizations (write who can start it on the Scenario class; Robustive-ts 1.5.0)`。`check` は、1 つでもあれば、`--strict` でなくても、1 で終わり、`@next` の誤りとは別の行で、`[ERROR]: some Scenario classes have no static authorizations (<数>; see the warnings above)` と言います。ほかの命令（`scaffold` を含む）の終わりの符号は、変えません。
 - 道具は、定義を書き換えて、足すことはしません。
+
+#### サインインする前とあと（`signsInAs`）
+
+だれが「サインインしていない人」で、サインインすると、どの種別になるかは、設定の `subjects.actors` の表に書きます。表の値は、名前（文字）のほかに、物（`{ name, signsInAs }`）でも書けます。
+
+```ts
+subjects: {
+  actors: {
+    nobody: { name: "ゲスト", signsInAs: "authenticatedUser" },
+    authenticatedUser: "ユーザ",
+    signedOutUser: { name: "B のゲスト", signsInAs: ["signedInUser"] },
+    signedInUser: "B のユーザ"
+  }
+}
+```
+
+- `name` は、文字で書いたときの値と同じ（図の名前、主語）。`signsInAs` は、表の鍵 1 つか、鍵の並び（任意）。ほかの欄は、誤りです。
+- **`signsInAs` を書いた種別が、サインインしていない人**です。値は、その人がサインインすると、なる種別です。
+- **表のどの値にも `signsInAs` が無ければ**、表に `nobody` と `authenticatedUser` の両方があるとき、`nobody` が `authenticatedUser` になる、と読みます（今までと同じ動き。今ある設定は、直さなくてかまいません）。どちらかが無いか、`subjects.actors` が表でなければ、サインインしていない人は、いません。
+- 誤り（設定の誤り。2）: `signsInAs` の先が、表の鍵でない。自分を指す。先の種別も `signsInAs` を持つ。空の並び。
+- `init` が置く設定は、`nobody: { name: "ゲスト", signsInAs: "authenticatedUser" }` の形です。
+
+**401 と 403**: サインインしていない人が、種別で断られたら 401 です。断られたシーンに、行き先のゴール（behavior の `unauthorized`）があれば、そのゴールで終えます（Java の Usecase API は、401 で、本文がゴール）。ほかの種別が断られたら 403 です。行き先の表（`unauthorized`）の鍵は、サインインしたあとの種別（`signsInAs` の先の全部）のどれかが始められるシーンの、ちょうど全部です。
+
+**道具が配るもの**:
+
+- TypeScript: 生成のファイル `signIn.generated.ts`（ユースケースの表 `requirements.generated.ts` と同じフォルダ。分けた形では contract）。`scaffold` が毎回作り直し、`init` も置き、`check` は、ファイルがあるときだけ古さを見ます（[登録の表](#登録の表)と同じ）。
+
+  ```ts
+  /** サインインしていない人の種別 → サインインしたあとの種別（設定の subjects.actors の signsInAs） */
+  export const signIn = {
+    nobody: ["authenticatedUser"],
+    signedOutUser: ["signedInUser"]
+  } as const
+  ```
+
+  サインインしていない人がいなければ、`export const signIn = {} as const` です。
+- Java: 生成の `ActorKind` に `public boolean unauthenticated()`（`signsInAs` を持つ種別なら `true`）。
+
+`init` が新しく置く土台（アクターのファイルの `isUnauthenticated`、`scenarioDelegate.ts` の `unauthorized`、`endpoints.ts` の `actorRefusalOf`、型 `UnauthorizedGoals`、Java の `ActorRefusal`）は、これを読みます。
+
+**もう置かれた土台を、新しい形にする**: 土台はプロダクトのファイルなので、道具は書き換えません。前の土台は、`nobody` と `authenticatedUser` の決め打ちのまま、今までどおり動きます（`scaffold` を流すと、`signIn.generated.ts` ができ、`ActorKind` に `unauthenticated()` が足されますが、だれも読まなければ、動きは変わりません）。サインインしていない人の種別を `nobody` のほかにも持つなら、次の 4 か所（Java なら 5 か所）を、手で直します。
+
+1. アクターのファイル（`src/domain/actors/index.ts`）に、`isUnauthenticated` を足す（`isNobody` は、残してかまいません）。
+
+   ```ts
+   // 後（足す）
+   import { signIn } from "../usecases/signIn.generated"
+
+   export const isUnauthenticated = (actor: Actor): boolean =>
+     Object.prototype.hasOwnProperty.call(signIn, actor.kind)
+   ```
+
+2. `src/implementation/shared/scenarioDelegate.ts` の `unauthorized`:
+
+   ```ts
+   // 前
+   if (!isNobody(actor as unknown as Actor)) return undefined
+   // 後（読み込みも isNobody → isUnauthenticated）
+   if (!isUnauthenticated(actor as unknown as Actor)) return undefined
+   ```
+
+3. `src/implementation/shared/endpoints.ts` の `actorRefusalOf`:
+
+   ```ts
+   // 前
+   return isNobody(actor)
+   // 後
+   return isUnauthenticated(actor)
+   ```
+
+4. 型 `UnauthorizedGoals`（`scenarioDelegate.ts`）の鍵を、`signIn` の先の種別が始められるシーンにする:
+
+   ```ts
+   // 前
+   type AuthenticatedEntries<T, C extends "basics" | "alternatives"> = T extends {
+     readonly authenticatedUser: { readonly [P in C]: readonly (infer N)[] }
+   }
+     ? N
+     : never
+   // 後
+   import type { signIn } from "../../domain/usecases/signIn.generated"
+
+   type SignedInKind = (typeof signIn)[keyof typeof signIn][number]
+
+   type AuthenticatedEntries<T, C extends "basics" | "alternatives"> = {
+     [K in keyof T]: K extends SignedInKind
+       ? T[K] extends { readonly [P in C]: readonly (infer N)[] }
+         ? N
+         : never
+       : never
+   }[keyof T]
+   ```
+
+5. Java（バックエンドが Java のとき）: `implementation/src/main/java/<base>/implementation/shared/ActorRefusal.java` の `of`:
+
+   ```java
+   // 前
+   return actor.kind().name().equals("nobody") ? unauthorized : forbidden;
+   // 後（import <base>.domain.actors.ActorKind; を足す）
+   return actor.kind() instanceof ActorKind kind && kind.unauthenticated()
+       ? unauthorized
+       : forbidden;
+   ```
+
+   手で書く振る舞いの `unauthorized` の欄（と、前の版の道具が書いた骨組みの注釈）が `actor.kind() == ActorKind.nobody` で分けていれば、`actor.kind() instanceof ActorKind kind && kind.unauthenticated()` に直します（`ActorKind` は、`scaffold` を流すと `unauthenticated()` を持ちます。`actor.kind()` の型は、実行の仕組みの `Enum<?>` なので、`instanceof` で受けます）。
+
+細かい所は [docs/specifications/authorizations.md](docs/specifications/authorizations.md) の 7 節にあります。
+
 ## 位置を手で直す
 
 図のファイルの頭の `<metadata id="robustive-d">` に、データが 1 要素 1 行、id の順で並んでいます。
@@ -1388,12 +1795,48 @@ scenes with no incoming edge (1):
 `tsc` は `.vue` を読まないので、`Cannot find module './App.vue'` で止まります（道具の土台のせいではありません）。
 
 - **直し方**: スケルトンの `npm run build`（`vue-tsc -b`）か、`npx vue-tsc --noEmit -p tsconfig.app.json` で確かめます。道具は、参照だけの `tsconfig.json`（`files: []` と `references`）の参照の先を、それぞれ読みます。
+- **気をつけること**: Vite の `tsconfig.json` は参照だけの形（`files: []`）なので、`npx tsc --noEmit`（`-p` なし）は、何も読まず、型の誤りがあっても 0 で終わります。型の検査は `vue-tsc -b` です。
 
 ### 定義を足したあと、`check` が「登録の表が古い」で 1 になる
 
 `init` が登録の表を置くので、定義を足して `scaffold` を流さないと、表が古くなります。
 
 - **直し方**: 定義を足したら `scaffold` を流します（[すすめる流れ](#すすめる流れ)）。
+
+### フロントが 2 つ以上で、片方の型の検査が `Property '<ドメイン>' is missing` で止まる
+
+前の版の `init` が置いた `service.ts`（`src/implementation/frontend-shared/service.ts`）は、choreography の表の型（`FrontendChoreographies`）に、約束の根の全部のユースケースを求めます。ほかのフロントだけが始めるユースケースがあると、そのフロントの生成の表（`choreographies.generated.ts`）に無いので、型の検査が止まります。今の版の `init` が置く `service.ts` は、生成の表に載るユースケースだけを求め、`trigger` に渡せるのも、それだけです。もう置かれた `service.ts` は、書き換えません。
+
+- **直し方**: `service.ts` の `FrontendChoreographies` と `trigger` を、次のように直します。
+
+  ```ts
+  // 前
+  export type FrontendChoreographies = {
+    [D in DomainKeys]: {
+      [U in UsecaseKeys<D>]: () => Choreography<D, U, Scenes<D, U>, Directive<D, U>>
+    }
+  }
+  //   trigger<D extends DomainKeys, U extends UsecaseKeys<D>>(
+
+  // 後
+  type Table = ReturnType<typeof createFrontendChoreographies>
+  type InTable<D> = D extends keyof Table ? keyof Table[D] : never
+  type Whole = [{ [D in DomainKeys]: Exclude<UsecaseKeys<D>, InTable<D>> }[DomainKeys]] extends [never]
+    ? true
+    : false
+  export type FrontendDomainKeys = Whole extends true ? DomainKeys : DomainKeys & keyof Table
+  export type FrontendUsecaseKeys<D extends FrontendDomainKeys> = Whole extends true
+    ? UsecaseKeys<D>
+    : UsecaseKeys<D> & InTable<D>
+  export type FrontendChoreographies = {
+    [D in FrontendDomainKeys]: {
+      [U in FrontendUsecaseKeys<D>]: () => Choreography<D, U, Scenes<D, U>, Directive<D, U>>
+    }
+  }
+  //   trigger<D extends FrontendDomainKeys, U extends FrontendUsecaseKeys<D>>(
+  ```
+
+  表に全部のユースケースが載るとき（1 つのフォルダの形）は、型が前と同じになります（`Whole`。振る舞いの試験の支え `scenario.ts` の、型の引数のままの `trigger` の呼び出しも、そのまま通ります）。
 
 ### behavior の依存を足すと、フロントの choreography と `dependencies.ts` で型の検査が止まる
 

@@ -1,9 +1,9 @@
 import { readdirSync, readFileSync, statSync } from "node:fs"
-import { basename, extname, join } from "node:path"
+import { basename, extname, join, posix } from "node:path"
 import { runInThisContext } from "node:vm"
 import ts from "typescript"
 import * as api from "../config.js"
-import type { RobustiveConfig } from "../config.js"
+import type { RobustiveCode, RobustiveConfig } from "../config.js"
 import { packageNameProblem, qualifiedTypeNameProblem } from "../core/contract/names.js"
 import { ARCHITECTURES, subjectConflicts, subjectListOf } from "../core/sceneName.js"
 import { readScenesFile } from "./scenes.js"
@@ -26,6 +26,7 @@ export function packageName(): string {
 /** パッケージが外へ出す、型だけの名前（src/index.ts） */
 const TYPE_NAMES: readonly string[] = [
   "Evidence",
+  "RobustiveActor",
   "RobustiveCode",
   "RobustiveCodeDefinitions",
   "RobustiveCodeJava",
@@ -33,6 +34,7 @@ const TYPE_NAMES: readonly string[] = [
   "RobustiveConfig",
   "RobustiveEntry",
   "RobustiveEnvironment",
+  "RobustiveProjects",
   "RobustiveRules",
   "RobustiveSubjects"
 ]
@@ -174,11 +176,15 @@ const FIELDS = [
   "architecture",
   "subjects",
   "code",
-  "environments"
+  "environments",
+  "projects"
 ] as const
 const ENTRY_FIELDS = ["boundary", "actor", "files"] as const
 const RULES_FIELDS = ["out", "paths"] as const
 const SUBJECTS_FIELDS = ["actors", "frontend", "backend", "system"] as const
+
+/** `subjects.actors` の表の、物で書いた値の欄（specifications/authorizations.md の 7.1 節） */
+const ACTOR_FIELDS = ["name", "signsInAs"] as const
 const CODE_FIELDS = [
   "backend",
   "behaviors",
@@ -241,14 +247,21 @@ export function validateConfig(value: unknown, path: string): RobustiveConfig {
   if (v.language !== undefined && !(LANGUAGES as readonly unknown[]).includes(v.language)) {
     throw fail(`language must be ${LANGUAGES.map((l) => `"${l}"`).join(" or ")}`)
   }
-  if (v.usecases === undefined) throw fail("missing required field usecases")
-  if (!isText(v.usecases) && !(isTextList(v.usecases) && v.usecases.length > 0)) {
+  // projects を書けば、usecases と out は省ける（既定の道が、根から決まる。projects.md の 3 節）
+  if (v.projects !== undefined) validateProjects(v.projects, v, fail)
+  const rooted = v.projects !== undefined
+  if (v.usecases === undefined && !rooted) throw fail("missing required field usecases")
+  if (
+    v.usecases !== undefined &&
+    !isText(v.usecases) &&
+    !(isTextList(v.usecases) && v.usecases.length > 0)
+  ) {
     throw fail(
       "usecases must be a folder (string) or a list of files (a non-empty array of strings)"
     )
   }
-  if (v.out === undefined) throw fail("missing required field out")
-  if (!isText(v.out)) throw fail("out must be a folder (string)")
+  if (v.out === undefined && !rooted) throw fail("missing required field out")
+  if (v.out !== undefined && !isText(v.out)) throw fail("out must be a folder (string)")
   if (v.source !== undefined && !isTextList(v.source)) {
     throw fail("source must be a list of folders or files (an array of strings)")
   }
@@ -322,13 +335,25 @@ export function validateConfig(value: unknown, path: string): RobustiveConfig {
     const actors = subjects.actors
     if (isObject(actors)) {
       const seen = new Map<string, string>()
-      for (const [kind, name] of Object.entries(actors)) {
+      for (const [kind, value] of Object.entries(actors)) {
         if (!/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(kind)) {
           throw fail(
             `the subjects.actors key "${kind}" is not an identifier (write an authorizations key)`
           )
         }
-        if (typeof name !== "string" || name.trim() === "") {
+        // 値は、名前（文字）か、物（{ name, signsInAs }。specifications/authorizations.md の 7.1 節）
+        let name: unknown = value
+        if (isObject(value)) {
+          for (const field of Object.keys(value).sort()) {
+            if (!(ACTOR_FIELDS as readonly string[]).includes(field)) {
+              throw fail(`unknown field: subjects.actors.${kind}.${field} (name or signsInAs)`)
+            }
+          }
+          name = value.name
+          if (typeof name !== "string" || name.trim() === "") {
+            throw fail(`subjects.actors.${kind}.name must be a non-empty name (string)`)
+          }
+        } else if (typeof name !== "string" || name.trim() === "") {
           throw fail(`subjects.actors.${kind} must be a non-empty name (string)`)
         }
         const other = seen.get(name)
@@ -336,6 +361,37 @@ export function validateConfig(value: unknown, path: string): RobustiveConfig {
           throw fail(`the subjects.actors name "${name}" is under two keys (${other}, ${kind})`)
         }
         seen.set(name, kind)
+      }
+      // サインインしたあとの種別（signsInAs。specifications/authorizations.md の 7.1 節）: 先は表の鍵、自分でない、先は
+      // signsInAs を持たない、空の並びでない
+      const signsInAsOf = (kind: string): unknown => {
+        const value = actors[kind]
+        return isObject(value) ? value.signsInAs : undefined
+      }
+      for (const kind of Object.keys(actors)) {
+        const to = signsInAsOf(kind)
+        if (to === undefined) continue
+        const at = `subjects.actors.${kind}.signsInAs`
+        if (!isText(to) && !isTextList(to)) {
+          throw fail(`${at} must be a key of subjects.actors or a list of keys (strings)`)
+        }
+        const targets = isText(to) ? [to] : to
+        if (targets.length === 0) {
+          throw fail(`${at} is an empty list (write the kinds this actor becomes on signing in)`)
+        }
+        for (const target of targets) {
+          if (!Object.prototype.hasOwnProperty.call(actors, target)) {
+            throw fail(`${at}: "${target}" is not a key of subjects.actors`)
+          }
+          if (target === kind) {
+            throw fail(`${at}: "${target}" is the actor itself (write the kind after signing in)`)
+          }
+          if (signsInAsOf(target) !== undefined) {
+            throw fail(
+              `${at}: "${target}" has signsInAs too (a kind after signing in has no signsInAs)`
+            )
+          }
+        }
       }
     }
     // 同じ主語を、2 つの種類に書かない（既定の一覧を含めて。SPEC 4.10 節）
@@ -400,7 +456,8 @@ export function validateConfig(value: unknown, path: string): RobustiveConfig {
       throw fail(`code.backend must be ${CODE_BACKENDS.map((b) => `"${b}"`).join(" or ")}`)
     }
     // バックエンドが Java なら、引数の型を、型の検査器で辿るので、tsconfig が要る（SPEC 8.7 節）
-    if (code.backend === "java" && v.project === undefined) {
+    // projects を書けば、project の既定は <projects.frontend>/tsconfig.json
+    if (code.backend === "java" && v.project === undefined && !rooted) {
       throw fail('code.backend "java" needs project (the path of a tsconfig)')
     }
     // バックエンドが Java なら、作りを書かせる（SPEC 4.10 節。無いか standalone は、誤り）
@@ -464,6 +521,148 @@ export function validateConfig(value: unknown, path: string): RobustiveConfig {
   if (v.environments !== undefined) validateEnvironments(v.environments, fail)
   return value as unknown as RobustiveConfig
 }
+
+/** プロジェクトの根の欄（projects.md の 2 節）。この順に確かめ、この順に言う */
+const PROJECT_FIELDS = ["frontend", "backend", "contract"] as const
+
+/** 根の道を、比べられる形に（`./a/` → `a`） */
+const normalizeRoot = (p: string): string => posix.normalize(p).replace(/\/+$/, "")
+
+/**
+ * projects を確かめる（projects.md の 2 節）。物でない、知らない鍵、欠け、空か文字でない値、絶対の道、`..` で設定のフォルダの
+ * 外へ出る道、同じ道か、片方がもう片方の中にある道、`code.backend` が `"java"` でない、は、どの欄かを言って、誤り。
+ * フロントが根 → 種別の並びの物なら、空の物、空の並び、文字でない種別も誤り。フロントが 2 つ以上なら、根の終わりのフォルダの
+ * 名前の重なり（フロントどうしと、バックエンドと）と形、フロントごとの欄を書くこと、も誤り（projects.md の 8 節）
+ */
+function validateProjects(
+  value: unknown,
+  config: Record<string, unknown>,
+  fail: (message: string) => ConfigError
+): void {
+  if (!isObject(value)) throw fail(`projects must be an object { ${PROJECT_FIELDS.join(", ")} }`)
+  for (const key of Object.keys(value).sort()) {
+    if (!(PROJECT_FIELDS as readonly string[]).includes(key)) {
+      throw fail(`unknown field: projects.${key}`)
+    }
+  }
+  const roots: { key: string; given: string; path: string }[] = []
+  /** 根の道を確かめて、並びに足す（2 節の決まり。key は、言うときの欄の名前） */
+  const addRoot = (key: string, given: string): void => {
+    if (posix.isAbsolute(given) || /^[A-Za-z]:[\\/]/.test(given) || given.startsWith("\\")) {
+      throw fail(
+        `projects.${key} (${given}) must be a relative path from the folder of the config file`
+      )
+    }
+    const path = normalizeRoot(given.split("\\").join("/"))
+    if (path === ".." || path.startsWith("../")) {
+      throw fail(`projects.${key} (${given}) goes outside the folder of the config file`)
+    }
+    roots.push({ key, given, path })
+  }
+  for (const key of PROJECT_FIELDS) {
+    const given = value[key]
+    if (given === undefined) throw fail(`missing required field projects.${key}`)
+    // フロントは、根 → 種別の並びの物でもよい（projects.md の 8 節）
+    if (key === "frontend" && isObject(given)) {
+      const keys = Object.keys(given)
+      if (keys.length === 0) {
+        throw fail("projects.frontend is empty (write at least one frontend)")
+      }
+      for (const root of keys) {
+        const field = frontendField(root)
+        if (root === "") throw fail(`${field} must be a folder (a non-empty string)`)
+        const kinds = given[root]
+        if (!Array.isArray(kinds) || kinds.length === 0) {
+          throw fail(`${field} must be a non-empty list of actor kinds (an array of strings)`)
+        }
+        if (!kinds.every(isText)) {
+          throw fail(`${field} must be a list of actor kinds (non-empty strings)`)
+        }
+        addRoot(field.slice("projects.".length), root)
+      }
+      continue
+    }
+    if (!isText(given)) {
+      throw fail(
+        key === "frontend"
+          ? "projects.frontend must be a folder (a non-empty string) or a table from frontend folders to lists of actor kinds"
+          : `projects.${key} must be a folder (a non-empty string)`
+      )
+    }
+    addRoot(key, given)
+  }
+  for (let i = 0; i < roots.length; i++) {
+    for (let j = i + 1; j < roots.length; j++) {
+      const a = roots[i]
+      const b = roots[j]
+      if (a === undefined || b === undefined) continue
+      const inside = (outer: string, inner: string): boolean =>
+        outer === "." || inner.startsWith(`${outer}/`)
+      if (a.path === b.path) {
+        throw fail(
+          `projects.${a.key} (${a.given}) and projects.${b.key} (${b.given}) are the same folder`
+        )
+      }
+      if (inside(a.path, b.path) || inside(b.path, a.path)) {
+        const [outer, inner] = inside(a.path, b.path) ? [a, b] : [b, a]
+        throw fail(
+          `projects.${inner.key} (${inner.given}) is inside projects.${outer.key} (${outer.given})`
+        )
+      }
+    }
+  }
+  const code = config.code
+  if (!isObject(code) || code.backend !== "java") throw fail('projects needs code.backend "java"')
+  // 規約の写しの置き場は、役目ごとの根で決まる（projects.md の 9.1 節）
+  if (isObject(config.rules) && config.rules.out !== undefined) {
+    throw fail(
+      "rules.out cannot be written with projects (the rules copies go to .claude/rules under the root of each project)"
+    )
+  }
+  // フロントが 2 つ以上（projects.md の 8 節）: 根の終わりのフォルダの名前が、図のフォルダの名前になる
+  const fronts = roots.filter((r) => r.key.startsWith("frontend["))
+  if (fronts.length < 2) return
+  const seen = new Map<string, string>()
+  for (const r of fronts) {
+    const name = posix.basename(r.path)
+    if (!ENVIRONMENT_NAME.test(name)) {
+      throw fail(
+        `the folder name ${name} of projects.${r.key} does not match the form of a frontend name (starts with a lowercase letter; only lowercase letters, digits and -)`
+      )
+    }
+    const other = seen.get(name)
+    if (other !== undefined) {
+      throw fail(
+        `projects.${other} and projects.${r.key} end with the same folder name ${name} (the diagram folders would collide)`
+      )
+    }
+    seen.set(name, r.key)
+  }
+  const backend = roots.find((r) => r.key === "backend")
+  const backendName = backend === undefined ? "" : posix.basename(backend.path)
+  const same = seen.get(backendName)
+  if (same !== undefined) {
+    throw fail(
+      `projects.${same} and projects.backend end with the same folder name ${backendName} (the diagram folders would collide)`
+    )
+  }
+  // フロントごとのもの（どれも、そのフロントの根の下の、既定の道）は、書けない
+  const written = [
+    ...(["source", "project", "environments"] as const).filter((k) => config[k] !== undefined),
+    ...(["behaviors", "frontendChoreographies", "tests"] as const)
+      .filter((k) => code[k] !== undefined)
+      .map((k) => `code.${k}`)
+  ]
+  const [first] = written
+  if (first !== undefined) {
+    throw fail(
+      `${first} cannot be written when projects.frontend has two or more frontends (each frontend uses the default paths under its root)`
+    )
+  }
+}
+
+/** フロントの根の欄の名前（言うときの形。`projects.frontend["user-frontend"]`） */
+const frontendField = (root: string): string => `projects.frontend[${JSON.stringify(root)}]`
 
 /** 入口の並び（頭の entries と、environment の entries）を確かめる。field は、言うときの欄の名前 */
 function validateEntries(
@@ -556,9 +755,191 @@ function validateEnvironments(value: unknown, fail: (message: string) => ConfigE
   }
 }
 
-/** 設定のファイルを読んで、確かめる */
-export function loadConfig(path: string): RobustiveConfig {
-  return validateConfig(loadConfigModule(path), path)
+/**
+ * 読んで、既定の道を埋めた設定（projects.md の 3 節）。`usecases` と `out` が、必ずある。projects を書かない設定は、
+ * 書いたとおり（何も足さない）
+ */
+export type LoadedConfig = RobustiveConfig & {
+  readonly usecases: string | readonly string[]
+  readonly out: string
+  /**
+   * projects を書いたとき、フロントの既定の道を決めたフロント（frontendsOf の 1 つ。expandProjects の 2 つめの引数）。
+   * 省けば、projects が無い
+   */
+  readonly frontend?: FrontendProject
+  /** projects を書いたとき、書いたままの設定（フロントごとに、既定の道を決め直すため）。省けば、projects が無い */
+  readonly declared?: RobustiveConfig
+}
+
+/** フロントのプロジェクト（projects.md の 8 節） */
+export interface FrontendProject {
+  /** 根の道（設定のファイルのあるフォルダから見たもの。`./a/` → `a`、区切りは `/`） */
+  readonly root: string
+  /** 根の終わりのフォルダの名前（フロントが 2 つ以上のとき、図のフォルダと見出しの名前） */
+  readonly name: string
+  /** そのフロントのアクターの種別（書いた順）。文字 1 つで書いたフロントは null（全部のユースケースが、そのフロントのもの） */
+  readonly kinds: readonly string[] | null
+}
+
+/** 設定のフロントのプロジェクト（書いた順）。projects が無ければ空 */
+export function frontendsOf(config: RobustiveConfig): readonly FrontendProject[] {
+  const frontend = config.projects?.frontend
+  if (frontend === undefined) return []
+  const of = (p: string): string => normalizeRoot(p.split("\\").join("/"))
+  if (typeof frontend === "string") {
+    const root = of(frontend)
+    return [{ root, name: posix.basename(root), kinds: null }]
+  }
+  return Object.entries(frontend).map(([given, kinds]) => {
+    const root = of(given)
+    return { root, name: posix.basename(root), kinds: [...kinds] }
+  })
+}
+
+/**
+ * フロントごとの設定（frontendsOf の順。どれも、そのフロントの根から既定の道を決めたもの）。projects が無ければ、その設定
+ * 1 つ
+ */
+export function frontendConfigsOf(config: LoadedConfig): readonly LoadedConfig[] {
+  const declared = config.declared
+  if (declared === undefined) return [config]
+  return frontendsOf(declared).map((_, i) => expandProjects(declared, i))
+}
+
+/** 雛形の置き場の既定（SPEC 8.6 節。根の無い形の道。projects を書けば、頭に <projects.frontend>/ を足す） */
+export const CODE_DEFAULTS = {
+  behaviors: "src/implementation/shared/behaviors",
+  backendChoreographies: "src/implementation/backend/choreographies",
+  frontendChoreographies: "src/implementation/frontend-shared/choreographies",
+  testsBackend: "src/implementation/test/backend",
+  testsFrontend: "src/implementation/test/frontend-shared",
+  testsBehavior: "src/implementation/test/behavior",
+  scenarioSupport: "src/implementation/test/support/scenario.ts"
+} as const
+
+/** 中立の形と、Java の置き場の既定（SPEC 8.7 節。道は robustive-java-poc の作り。実行の仕組みのパッケージは robustive-java） */
+export const JAVA_DEFAULTS = {
+  /** 設定の usecases がフォルダでないときの、ユースケースの一覧のファイル（フォルダなら、その直下の生成の表） */
+  requirements: "src/domain/usecases/requirements.generated.ts",
+  directive: "src/domain/usecases/directive.ts",
+  contract: "contract/scenes.json",
+  basePackage: "prototype",
+  runtimePackage: "io.github.robustive",
+  domainGenerated: "java/domain/src/generated/java",
+  domainMain: "java/domain/src/main/java",
+  implementationGenerated: "java/implementation/src/generated/java",
+  implementationMain: "java/implementation/src/main/java",
+  implementationTest: "java/implementation/src/test/java"
+} as const
+
+/** projects を書いたときの、根から見た既定の道（projects.md の 3 節。Java は、Gradle の、根にモジュールが並ぶ形） */
+const ROOTED_DEFAULTS = {
+  /** 中立の形の根から */
+  usecases: "src/domain/usecases",
+  /** フロントの根から */
+  source: "src",
+  project: "tsconfig.json",
+  out: "diagrams",
+  contract: "scenes.json",
+  domainGenerated: "domain/src/generated/java",
+  domainMain: "domain/src/main/java",
+  implementationGenerated: "implementation/src/generated/java",
+  implementationMain: "implementation/src/main/java",
+  implementationTest: "implementation/src/test/java"
+} as const
+
+/** 根の道（設定のファイルのあるフォルダから見たもの） */
+export interface ProjectRootPaths {
+  /** 既定の道を決めたフロントの根（LoadedConfig の frontend。無ければ、初めのフロント） */
+  readonly frontend: string
+  /** 全部のフロントの根（書いた順） */
+  readonly frontends: readonly string[]
+  readonly backend: string
+  readonly contract: string
+}
+
+/** 根の道（設定のファイルのあるフォルダから見たもの。`./a/` → `a`、区切りは `/`） */
+export function projectRootsOf(
+  config: RobustiveConfig & { readonly frontend?: FrontendProject }
+): ProjectRootPaths | null {
+  const projects = config.projects
+  if (projects === undefined) return null
+  const of = (p: string): string => normalizeRoot(p.split("\\").join("/"))
+  const frontends = frontendsOf(config).map((f) => f.root)
+  return {
+    frontend: config.frontend?.root ?? frontends[0] ?? "",
+    frontends,
+    backend: of(projects.backend),
+    contract: of(projects.contract)
+  }
+}
+
+/**
+ * projects を書いた設定の、省いた欄に、根から決まる既定の道を埋める（projects.md の 3 節）。書いた欄は、そのまま（根を、
+ * 頭に足さない）。projects を書かない設定は、そのまま返す。フロントの既定の道は、frontend 番めのフロント（書いた順。
+ * 既定は初めの 1 つ）の根から決める（projects.md の 8 節）
+ */
+export function expandProjects(config: RobustiveConfig, frontend = 0): LoadedConfig {
+  const front = frontendsOf(config)[frontend]
+  const roots = projectRootsOf(front === undefined ? config : { ...config, frontend: front })
+  if (roots === null || front === undefined) return config as LoadedConfig
+  const f = (p: string): string => `${roots.frontend}/${p}`
+  const b = (p: string): string => `${roots.backend}/${p}`
+  const c = (p: string): string => `${roots.contract}/${p}`
+  const code: RobustiveCode = config.code ?? {}
+  const tests = code.tests
+  const java = code.java ?? {}
+  const definitions = code.definitions ?? {}
+  return {
+    ...config,
+    frontend: front,
+    declared: config,
+    // 定義（src/domain）は、中立の形の根に置く（フロントが 2 つ以上になっても、約束が 1 か所にそろう）
+    usecases: config.usecases ?? c(ROOTED_DEFAULTS.usecases),
+    // environments があれば、頭の source の既定を足さない（environment の source は、頭の source に足されるので、既定が
+    // あると、ほかの組の Views が先に見つかる。projects.md の 11 節）
+    source: config.source ?? (config.environments !== undefined ? [] : [f(ROOTED_DEFAULTS.source)]),
+    project: config.project ?? f(ROOTED_DEFAULTS.project),
+    out: config.out ?? c(ROOTED_DEFAULTS.out),
+    code: {
+      ...code,
+      behaviors: code.behaviors ?? f(CODE_DEFAULTS.behaviors),
+      backendChoreographies: code.backendChoreographies ?? f(CODE_DEFAULTS.backendChoreographies),
+      frontendChoreographies:
+        code.frontendChoreographies ?? f(CODE_DEFAULTS.frontendChoreographies),
+      // "beside" は、choreography の隣（choreography の置き場から決まる）
+      tests:
+        tests === "beside"
+          ? tests
+          : {
+              ...tests,
+              backend: tests?.backend ?? f(CODE_DEFAULTS.testsBackend),
+              frontend: tests?.frontend ?? f(CODE_DEFAULTS.testsFrontend),
+              behavior: tests?.behavior ?? f(CODE_DEFAULTS.testsBehavior),
+              scenarioSupport: tests?.scenarioSupport ?? f(CODE_DEFAULTS.scenarioSupport)
+            },
+      // requirements の既定は、usecases のフォルダの直下の生成の表（usecases から決まる）。authorization は、もう読まない
+      definitions: {
+        ...definitions,
+        directive: definitions.directive ?? c(JAVA_DEFAULTS.directive)
+      },
+      java: {
+        ...java,
+        contract: java.contract ?? c(ROOTED_DEFAULTS.contract),
+        domainGenerated: java.domainGenerated ?? b(ROOTED_DEFAULTS.domainGenerated),
+        domainMain: java.domainMain ?? b(ROOTED_DEFAULTS.domainMain),
+        implementationGenerated:
+          java.implementationGenerated ?? b(ROOTED_DEFAULTS.implementationGenerated),
+        implementationMain: java.implementationMain ?? b(ROOTED_DEFAULTS.implementationMain),
+        implementationTest: java.implementationTest ?? b(ROOTED_DEFAULTS.implementationTest)
+      }
+    }
+  }
+}
+
+/** 設定のファイルを読んで、確かめ、既定の道を埋める（projects を書いたときだけ） */
+export function loadConfig(path: string): LoadedConfig {
+  return expandProjects(validateConfig(loadConfigModule(path), path))
 }
 
 /** 1 回分の出力（`--out` と、Scenes のファイル。ドメインなら `--root`） */

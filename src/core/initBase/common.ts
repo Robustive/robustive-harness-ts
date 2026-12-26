@@ -1,5 +1,6 @@
 import { ALIAS_ROOTS, relativeImport } from "../importPath.js"
 import type { InitBackend, InitLanguage } from "../init.js"
+import type { SignInPairs } from "../sceneName.js"
 
 /**
  * `init` が置く土台のファイル（SPEC 8.10 節、specifications/init.md の 6 節、7 節）の文を作る所の、共通の部品。
@@ -26,11 +27,27 @@ export interface InitBasePaths {
   readonly scenarioSupport: string
 }
 
+/**
+ * プロジェクトを分けた形（`init --projects`。projects.md の 13 節）の、根の道（設定のファイルのあるフォルダから見た、`/` 区切り）。
+ * 設定で変わらない土台の置き場（BASE_FILES）の頭に足す。ドメインの側（アクター）は約束の根、ほかはフロントの根
+ */
+export interface InitBaseRoots {
+  readonly contract: string
+  readonly frontend: string
+}
+
 /** 土台の文を作る材料 */
 export interface InitBaseOptions {
   readonly language: InitLanguage
   readonly backend: InitBackend
   readonly paths: InitBasePaths
+  /** プロジェクトを分けた形の根。省けば、1 つのフォルダの形（今までどおり） */
+  readonly roots?: InitBaseRoots
+  /**
+   * サインインしていない人の種別 → サインインしたあとの種別（設定の `subjects.actors` の `signsInAs`。既定の対を含む。
+   * specifications/authorizations.md の 7 節）。`signIn.generated.ts` の中身。省けば、空（サインインしていない人は、いない）
+   */
+  readonly signIn?: SignInPairs
 }
 
 /** 言語で、文を選ぶ */
@@ -49,15 +66,37 @@ export const BASE_FILES = {
   context: `${root("@frontend-shared")}/choreographies/context.ts`,
   frontendHandOver: `${root("@frontend-shared")}/handOverToBackend.ts`,
   service: `${root("@frontend-shared")}/service.ts`,
+  /** フロントの届け口（バックエンドが Java のときだけ置く。java-usecase-api.md の 9 節） */
+  httpBackendPort: `${root("@frontend-shared")}/httpBackendPort.ts`,
   usecaseApi: `${root("@backend")}/usecaseApi.ts`,
   dependencies: `${root("@backend")}/dependencies.ts`
 } as const
+
+/**
+ * 設定で変わらない土台の置き場（BASE_FILES）。プロジェクトを分けた形なら、アクターは約束の根、ほかはフロントの根の頭を足す
+ */
+export function baseFilesOf(o: InitBaseOptions): {
+  readonly [K in keyof typeof BASE_FILES]: string
+} {
+  const roots = o.roots
+  if (roots === undefined) return BASE_FILES
+  const under = (root: string, p: string): string => (root === "." ? p : `${root}/${p}`)
+  const entries = Object.entries(BASE_FILES).map(([k, p]) => [
+    k,
+    under(k === "actors" ? roots.contract : roots.frontend, p)
+  ])
+  return Object.fromEntries(entries) as { readonly [K in keyof typeof BASE_FILES]: string }
+}
 
 /** 置き場から、ユースケースの一覧などの道を作る */
 export const usecasesFiles = (paths: InitBasePaths) => ({
   index: `${paths.usecases}/index.ts`,
   directive: `${paths.usecases}/directive.ts`,
-  requirements: `${paths.usecases}/requirements.generated.ts`
+  requirements: `${paths.usecases}/requirements.generated.ts`,
+  /** サインインの対の表（specifications/authorizations.md の 7.3 節） */
+  signIn: `${paths.usecases}/signIn.generated.ts`,
+  /** 約束の根の、入口の表の形を確かめる型（projects.md の 7 節。プロジェクトを分けた形だけ） */
+  endpoints: `${paths.usecases}/endpoints.ts`
 })
 
 /** choreography のフォルダの、表のファイル（親のフォルダの `choreographies.generated.ts`） */

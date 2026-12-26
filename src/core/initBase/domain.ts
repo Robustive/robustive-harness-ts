@@ -1,9 +1,15 @@
-import { BASE_FILES, type InitBaseOptions, pick, text, usecasesFiles } from "./common.js"
+import { baseFilesOf, from, type InitBaseOptions, pick, text, usecasesFiles } from "./common.js"
 
-/** 土台: アクター（`src/domain/actors/index.ts`。init.md の 6 節） */
-export function actorsText({ language: l }: InitBaseOptions): string {
+/**
+ * 土台: アクター（`src/domain/actors/index.ts`。init.md の 6 節）。サインインしていない人かは、道具が作る対の表
+ * （`signIn.generated.ts`。specifications/authorizations.md の 7.3 節）の鍵で決める
+ */
+export function actorsText(o: InitBaseOptions): string {
+  const l = o.language
+  const self = baseFilesOf(o).actors
   return text([
     `import { AbstractActor } from "@robustive/robustive-ts"`,
+    `import { signIn } from ${from(self, usecasesFiles(o.paths).signIn)}`,
     ``,
     `/**`,
     pick(
@@ -53,7 +59,22 @@ export function actorsText({ language: l }: InitBaseOptions): string {
     `export const isNobody = (actor: Actor): actor is Nobody => actor.kind === ActorKind.nobody`,
     ``,
     `export const isAuthenticatedUser = (actor: Actor): actor is AuthenticatedUser =>`,
-    `  actor.kind === ActorKind.authenticatedUser`
+    `  actor.kind === ActorKind.authenticatedUser`,
+    ``,
+    `/**`,
+    pick(
+      l,
+      ` * サインインしていない人か（種別が、サインインの対の表 \`signIn\` の鍵にある。表は、設定の \`subjects.actors\` の`,
+      ` * Whether someone has not signed in (the kind is a key of the sign-in table \`signIn\`, which is generated from`
+    ),
+    pick(
+      l,
+      ` * \`signsInAs\` から道具が作る）。断られたら 401 で、行き先のゴールへ`,
+      ` * \`signsInAs\` in \`subjects.actors\` of the config). A refusal is 401, and goes to the goal for it`
+    ),
+    ` */`,
+    `export const isUnauthenticated = (actor: Actor): boolean =>`,
+    `  Object.prototype.hasOwnProperty.call(signIn, actor.kind)`
   ])
 }
 
@@ -123,8 +144,11 @@ export function directiveText({ language: l }: InitBaseOptions): string {
 }
 
 /** 土台のうち、ドメインの側のファイル（アクター、一覧、指示の型） */
-export const domainFiles = (o: InitBaseOptions) => [
-  { path: BASE_FILES.actors, text: actorsText(o) },
-  { path: usecasesFiles(o.paths).index, text: usecasesIndexText(o) },
-  { path: usecasesFiles(o.paths).directive, text: directiveText(o) }
-]
+export const domainFiles = (o: InitBaseOptions) => {
+  const B = baseFilesOf(o)
+  return [
+    { path: B.actors, text: actorsText(o) },
+    { path: usecasesFiles(o.paths).index, text: usecasesIndexText(o) },
+    { path: usecasesFiles(o.paths).directive, text: directiveText(o) }
+  ]
+}

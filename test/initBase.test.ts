@@ -599,6 +599,132 @@ describe("frontend hand-over against hostile bodies", () => {
 })
 `
 
+/**
+ * サインインしていない人の種別が 2 つ（`nobody`、`signedOutUser`）の形の試験（プロダクトの中に置く。
+ * specifications/authorizations.md の 7 節）。どちらも、断られたら 401 で、行き先のゴールで終わる。サインインしたあとの種別は通る
+ */
+const signInKindsSpec = (names: {
+  readonly write: string
+  readonly record: string
+}): string => `import { describe, expect, it } from "vitest"
+import {
+  AuthenticatedUser,
+  isUnauthenticated,
+  Nobody,
+  SignedInUser,
+  SignedOutUser
+} from "../../../domain/actors"
+import { R } from "../../../domain/usecases"
+import { createBackendChoreographyTable } from "../../backend/dependencies"
+import { createUsecaseApi } from "../../backend/usecaseApi"
+import { actorRefusalOf } from "../../shared/endpoints"
+import { useScenarioRunner } from "../support/scenario"
+
+const U = R.notes.addNote
+const record = U.keys.basics.${names.record}
+
+const request = (values: Record<string, unknown>) => ({
+  domain: "notes",
+  usecase: "addNote",
+  course: "basics",
+  scene: record,
+  values,
+  id: "t-1"
+})
+
+describe("two kinds not signed in", () => {
+  const api = createUsecaseApi({ choreographies: createBackendChoreographyTable() })
+  const scenario = useScenarioRunner()
+
+  it("reads the sign-in table", () => {
+    expect(isUnauthenticated(new Nobody())).toBe(true)
+    expect(isUnauthenticated(new SignedOutUser())).toBe(true)
+    expect(isUnauthenticated(new AuthenticatedUser({ id: "u-1" }))).toBe(false)
+    expect(isUnauthenticated(new SignedInUser({ id: "u-2" }))).toBe(false)
+    expect(actorRefusalOf(new SignedOutUser())).toEqual({ status: 401, code: "unauthorized" })
+    expect(actorRefusalOf(new SignedInUser({ id: "u-2" }))).toEqual({
+      status: 403,
+      code: "forbidden"
+    })
+  })
+
+  it("answers 401 with the goal to sign in, for the second kind too", async () => {
+    for (const actor of [new Nobody(), new SignedOutUser()]) {
+      const response = await api(request({ text: "x" }), actor)
+      expect(response.status).toBe(401)
+      expect(response.body).toMatchObject({ course: "goals", scene: U.keys.goals.${SIGN_IN_GOAL} })
+    }
+  })
+
+  it("accepts the kind after signing in", async () => {
+    const response = await api(request({ text: "x" }), new SignedInUser({ id: "u-2" }))
+    expect(response.status).toBe(200)
+  })
+
+  it("ends the frontend scenario with the goal to sign in", async () => {
+    const result = await scenario.run(U.basics.${names.write}({ text: "x" }), new SignedOutUser())
+    expect(result.path).toEqual([U.keys.basics.${names.write}, U.keys.goals.${SIGN_IN_GOAL}])
+  })
+
+  it("ends with the goal when the backend refuses the second kind", async () => {
+    const result = await scenario.run(
+      U.basics.${names.write}({ text: "x" }),
+      new SignedInUser({ id: "u-2" }),
+      { backendActor: new SignedOutUser() }
+    )
+    expect(result.path).toEqual([
+      U.keys.basics.${names.write},
+      U.keys.basics.${names.record},
+      U.keys.goals.${SIGN_IN_GOAL}
+    ])
+  })
+})
+`
+
+/** 見本の、サインインを求めるゴール（日本語） */
+const SIGN_IN_GOAL = "サインインしていない場合_フロントエンドはサインインを求める"
+
+/**
+ * 行き先の表の型（`UnauthorizedGoals`）の鍵は、サインインしたあとの種別（`signIn` の先の全部）のどれかが始められるシーンの、
+ * ちょうど全部（型の検査で見る。vitest は流さない）
+ */
+const UNAUTHORIZED_GOALS_TYPES = `import { empty, type Scenes } from "@robustive/robustive-ts"
+import type { UnauthorizedGoals } from "../../shared/scenarioDelegate"
+
+const ZScenes = {
+  basics: { a: empty, b: empty, c: empty },
+  alternatives: { d: empty },
+  goals: { g: empty }
+} satisfies Scenes
+type Z = typeof ZScenes
+type T = {
+  readonly authenticatedUser: { readonly basics: readonly ["a"] }
+  readonly signedInUser: { readonly basics: readonly ["b"]; readonly alternatives: readonly ["d"] }
+  readonly nobody: { readonly basics: readonly ["c"] }
+}
+declare const goal: () => never
+
+export const exact = {
+  basics: { a: goal, b: goal },
+  alternatives: { d: goal }
+} satisfies UnauthorizedGoals<T, Z>
+
+export const fewer = {
+  // @ts-expect-error 鍵が足りない（b は、サインインしたあとの種別 signedInUser が始められる）
+  basics: { a: goal },
+  alternatives: { d: goal }
+} satisfies UnauthorizedGoals<T, Z>
+
+export const more = {
+  // @ts-expect-error 余る鍵（c は、サインインしていない人だけが始められる）
+  basics: { a: goal, b: goal, c: goal },
+  alternatives: { d: goal }
+} satisfies UnauthorizedGoals<T, Z>
+
+// サインインしたあとの種別が 1 つも無い宣言では、表は空の形
+export const none = {} satisfies UnauthorizedGoals<{ readonly nobody: { readonly basics: readonly ["c"] } }, Z>
+`
+
 /** 見本のシーンの名前（言語ごと。口の試験に埋める） */
 const NAMES = {
   ja: {
@@ -680,6 +806,11 @@ describe("init の土台（本物の Robustive-ts に当てる）", { timeout: 1
         "--example"
       ])
       expect(existsSync(join(d, "src/implementation/backend"))).toBe(false)
+      // フロントの届け口（java-usecase-api.md の 9 節）も、2 つの tsconfig の型の検査に入る（RequestInit と fetch は、
+      // init の tsconfig.json の lib の DOM が解く）
+      expect(existsSync(join(d, "src/implementation/frontend-shared/httpBackendPort.ts"))).toBe(
+        true
+      )
       // フロントの渡す口は、バックエンドが TypeScript のときと同じ。悪い本文の試験も、同じに通る
       mkdirSync(join(d, "src/implementation/test/frontend"), { recursive: true })
       writeFileSync(
@@ -783,6 +914,92 @@ describe("init の土台（本物の Robustive-ts に当てる）", { timeout: 1
       expect(c.out).toContain("[pending]: entry of basics/")
     })
   }
+
+  // サインインする前とあと（specifications/authorizations.md の 7 節）: signsInAs を 2 つの種別に書いた形
+  it("signsInAs を 2 つの種別に書くと、2 つめのサインインしていない人も、行き先のゴールで終わり、口は 401", () => {
+    const d = initialized(["--lang", "ja", "--example"])
+    const config = join(d, "robustive.config.ts")
+    const before = readFileSync(config, "utf8")
+    expect(before).toContain(
+      'subjects: { actors: { nobody: { name: "ゲスト", signsInAs: "authenticatedUser" }, authenticatedUser: "ユーザ" } },'
+    )
+    writeFileSync(
+      config,
+      before.replace(
+        'authenticatedUser: "ユーザ" } },',
+        'authenticatedUser: "ユーザ", signedOutUser: { name: "B のゲスト", signsInAs: ["signedInUser"] }, signedInUser: "B のユーザ" } },'
+      )
+    )
+    // 種別を足す（プロダクトの手）: アクターのファイルと、見本の宣言
+    const actors = join(d, "src/domain/actors/index.ts")
+    writeFileSync(
+      actors,
+      readFileSync(actors, "utf8")
+        .replace(
+          `  authenticatedUser: "authenticatedUser"\n`,
+          `  authenticatedUser: "authenticatedUser",\n  signedOutUser: "signedOutUser",\n  signedInUser: "signedInUser"\n`
+        )
+        .replace(
+          "export type Actor = Nobody | AuthenticatedUser",
+          [
+            "export class SignedOutUser extends AbstractActor<null, ActorKind> {",
+            "  readonly kind = ActorKind.signedOutUser",
+            "",
+            "  constructor() {",
+            "    super(null)",
+            "  }",
+            "}",
+            "",
+            "export class SignedInUser extends AbstractActor<Account, ActorKind> {",
+            "  readonly kind = ActorKind.signedInUser",
+            "  readonly account: Account",
+            "",
+            "  constructor(account: Account) {",
+            "    super(account)",
+            "    this.account = account",
+            "  }",
+            "}",
+            "",
+            "export type Actor = Nobody | AuthenticatedUser | SignedOutUser | SignedInUser"
+          ].join("\n")
+        )
+    )
+    const definition = join(d, "src/domain/usecases/notes/addNote.ts")
+    const text = readFileSync(definition, "utf8")
+    const granted = text.match(/ {4}authenticatedUser: \{ basics: \[.*\] \}\n/)?.[0] ?? ""
+    expect(granted).not.toBe("")
+    writeFileSync(
+      definition,
+      text.replace(
+        granted,
+        `${granted.replace("\n", ",\n")}${granted.replace("authenticatedUser", "signedInUser")}`
+      )
+    )
+    // scaffold が、サインインの対の表を作り直す
+    const s = cli(d, ["scaffold"])
+    expect(s.err).toBe("")
+    expect(s.code).toBe(0)
+    expect(readFileSync(join(d, "src/domain/usecases/signIn.generated.ts"), "utf8")).toContain(
+      'export const signIn = {\n  nobody: ["authenticatedUser"],\n  signedOutUser: ["signedInUser"]\n} as const\n'
+    )
+    mkdirSync(join(d, "src/implementation/test/backend"), { recursive: true })
+    writeFileSync(
+      join(d, "src/implementation/test/backend/signIn.spec.ts"),
+      signInKindsSpec(NAMES.ja)
+    )
+    writeFileSync(
+      join(d, "src/implementation/test/backend/unauthorizedGoals.types.ts"),
+      UNAUTHORIZED_GOALS_TYPES
+    )
+    expectTypeChecks(d)
+    // 見本の 4 つ、サインインの 2 つの種別の 5 つ
+    const v = spawn(d, [VITEST, "run"])
+    expect(v.out).toMatch(/Tests\s+9 passed \(9\)/)
+    expect(v.code).toBe(0)
+    const c = cli(d, ["check"])
+    expect(c.err).not.toContain("[ERROR]")
+    expect(c.code).toBe(0)
+  })
 
   it("2 度流しても、同じ結果（見本も、土台も、もうあれば触らない）", () => {
     const d = initialized(["--example"])

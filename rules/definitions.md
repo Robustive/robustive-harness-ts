@@ -356,7 +356,7 @@ export class DeleteNoteScenario extends Scenario<DeleteNoteScenes, ResponseDirec
 1. 種別（`src/domain/actors/index.ts` の `ActorKind`）に、名前を足す。
 2. その種別のクラス（`AbstractActor` を継ぎ、`readonly kind` を持つ）を足す。
 3. `Actor`（ユースケースを始めるものの型）に、クラスを足す。
-4. 設定（`robustive.config.ts`）の `subjects.actors` に、鍵と、図に出す名前を足す（`{ admin: "管理者" }`）。書かなければ、図には鍵のまま出る。
+4. 設定（`robustive.config.ts`）の `subjects.actors` に、鍵と、図に出す名前を足す（`{ admin: "管理者" }`）。書かなければ、図には鍵のまま出る。サインインしていない人の種別（断られたら 401 で、サインインのゴールへ行く人）なら、値を物で書き、`signsInAs` に、サインインするとなる種別を書く（`{ guest: { name: "客", signsInAs: "member" } }`。2 つ以上なら並び）。`robustive scaffold` が、サインインの対の表（`signIn.generated.ts`）を作り直し、土台の `isUnauthenticated` と、行き先の表の型（`UnauthorizedGoals`）が、それを読む。どの値にも `signsInAs` を書かなければ、`nobody` が `authenticatedUser` になる、と読む。
 
 アクターは、プロダクトのコードだけが作る（要求の本文から作らない。Robustive-ts は `kind` の文字だけを見る）。
 
@@ -367,6 +367,7 @@ export class DeleteNoteScenario extends Scenario<DeleteNoteScenes, ResponseDirec
 <!-- example: actor-kind-added good src/domain/actors/index.ts -->
 ```ts
 import { AbstractActor } from "@robustive/robustive-ts"
+import { signIn } from "../usecases/signIn.generated"
 
 /**
  * アクターの種別（Scenario のクラスの `static authorizations` の鍵）。種別を足すときは、ここと、下のクラスと
@@ -421,10 +422,23 @@ export const isNobody = (actor: Actor): actor is Nobody => actor.kind === ActorK
 
 export const isAuthenticatedUser = (actor: Actor): actor is AuthenticatedUser =>
   actor.kind === ActorKind.authenticatedUser
+
+/**
+ * サインインしていない人か（種別が、サインインの対の表 `signIn` の鍵にある。表は、設定の `subjects.actors` の
+ * `signsInAs` から道具が作る）。断られたら 401 で、行き先のゴールへ
+ */
+export const isUnauthenticated = (actor: Actor): boolean =>
+  Object.prototype.hasOwnProperty.call(signIn, actor.kind)
 ```
 
 ```ts
-subjects: { actors: { nobody: "ゲスト", authenticatedUser: "ユーザ", admin: "管理者" } }
+subjects: {
+  actors: {
+    nobody: { name: "ゲスト", signsInAs: "authenticatedUser" },
+    authenticatedUser: "ユーザ",
+    admin: "管理者"
+  }
+}
 ```
 
 ### 見る検査
@@ -489,7 +503,7 @@ export class DeleteNoteScenario extends Scenario<DeleteNoteScenes, ResponseDirec
 - 入口の責務は、来た値の形のチェックだけ（型、長さ、id の形など、送られた値だけで決まること）。データを読まない、書かない、権限を確かめない（種別の分岐を書かない）。通れば、同じ名前のシーンへ進む。名義と権限、データに依る確かめは、そのシーンの処理が行う。
 - 形が悪ければ、`InvalidEntryValues` を投げる（口は 400）。定義に、入口ごとのゴールが要らない。画面に誤りを見せたい入口だけ、定義にゴールと `@next` を書き、ゴールで返す。
 - 入口の型は、シーンの値の型から導く（`Pick<XxxScenes["basics"], typeof EB.<シーン>>`）。`endpoints` は、コースごとに分けて書く（`endpoints: { basics: {…}, alternatives: {…} }`）。
-- 権限で断られたときの行き先 `unauthorized` は、ゴールを返すだけの関数の表（`[B.<シーン>]: () => scenario.goals.<ゴール>()`）。鍵は、サインインした人が始められるシーンの、ちょうど全部。使うのは、だれでもない人が断られたときだけ（書く場合と、断られたときの応答は、実装の規約の決まり 15）。定義には、その始めるシーンから、そのゴールへの `@next` を書く。
+- 権限で断られたときの行き先 `unauthorized` は、ゴールを返すだけの関数の表（`[B.<シーン>]: () => scenario.goals.<ゴール>()`）。鍵は、サインインしたあとの種別（設定の `signsInAs` の先）が始められるシーンの、ちょうど全部。使うのは、サインインしていない人（設定の `signsInAs` を持つ種別）が断られたときだけ（書く場合と、断られたときの応答は、実装の規約の決まり 15）。定義には、その始めるシーンから、そのゴールへの `@next` を書く。
 
 ### よい例
 

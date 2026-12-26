@@ -1,0 +1,21 @@
+# Add a new use case
+
+The coordinator's procedure. Write things as the rules copy (`.claude/rules/robustive-definitions.md` in this folder, the parent) says. This file covers only the order and what to confirm. How to fill in the frontend and the backend is in the skill of each folder (`robustive-frontend`, `robustive-backend`).
+
+## Steps
+
+1. Turn the feature the person asks for into a scenario (a basic course and alternative courses). Write down who starts it (the actor kinds), where it branches, and where it ends (the goals). With two or more frontends, also decide which frontend's kinds start it.
+2. Write the definition: in `<usecases>/<domain>/<usecase>.ts` in the contract folder, the Scenes and a class that extends `Scenario` (`static scenes`, `static authorizations`). Branches are `@next`. If a new actor kind is needed, add it first.
+3. Create the diagram with `robustive visualize <definition file>`. Have a person confirm the flow in the diagram (`.robustive.svg`), for example by attaching it to a draft PR. Reds caused by screens that do not exist yet (no call site) are fine at this point.
+4. Run `robustive scaffold`. It creates the neutral contract (`scenes.json`), the Java generated files and skeletons, the frontend skeletons (behavior, choreographies, test skeletons) and the registration tables. If there are endpoint candidates (scenes whose subject is the backend and that are listed in `static authorizations`), it also creates the endpoint type file beside the definition (`<usecase>.endpoints.ts`; left as it is if it exists).
+5. Confirm the endpoint type (`<Usecase>Endpoints`). The skeleton lists the endpoint candidates with the shapes of the scene values. Keep only the scenes received from outside, and fix the shapes of the incoming values. If you changed the endpoint type, or `robustive scaffold` reported `Endpoint Not Defined`, write the endpoint type, then run `robustive scaffold` again (the neutral contract and the Java entry points are regenerated).
+6. Ship the definitions first. Commit what was written in the parent (the definition, `scenes.json`, the tables and endpoint types in the contract root, the diagrams and the table of contents) to a parent branch and push it (do not merge yet). Put what `scaffold` wrote in the children (the frontends, the backend) on a branch with the same name in each child. Paste the differences `update` reported into the parent PR's description. To show a diagram in the PR description, point to it with a URL by commit hash after committing and pushing it (not by branch name, so it still shows after the branch is deleted). Percent-encode Japanese file names. When there are many diagrams, show only the main ones and link the rest through the table of contents.
+7. Hand over to each side. To hand over to other agents, tell them the use case name, the branch name, and that side's `check --project` command (the "Handing over" table in the section of the parent's `CLAUDE.md`). Add words if there is context. When you build it alone, move into each folder yourself and continue with the procedures of the skill there. Each side fills in its part on its branch and opens a PR (in either order). A child's CI checks out the parent's branch with the same name and runs `check --project <name>`. Its exit code comes only from that side's checks, so it does not fail because the other side is behind (a green result does not mean everything agrees).
+8. When both children are merged, move the submodule pointers on the parent's branch, run `robustive update` to regenerate the diagrams (if the code's edges changed), and run `robustive check --strict` without `--project`. Fix what it reports with [fix-check.md](fix-check.md). When it ends with 0, commit and push the parent's branch (`git push --recurse-submodules=check` refuses if a child commit is not pushed yet), and merge the parent.
+
+## What to confirm
+
+- `robustive check` run in the parent ends with 0. Fix warnings too (unread expressions and the like) when they appear.
+- No `[pending]` (not written yet) marks remain for the use case.
+- Nobody but the coordinator changed the definitions and the endpoint types.
+- You have not edited the generated files (`*.generated.ts`, the neutral contract, the Java layer owned by the tool), the rules copies, the skills or the `CLAUDE.md` sections by hand.

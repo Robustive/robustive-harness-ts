@@ -130,6 +130,7 @@ const BASE_FILES_TS = [
   "src/domain/usecases/index.ts",
   "src/domain/usecases/directive.ts",
   "src/domain/usecases/requirements.generated.ts",
+  "src/domain/usecases/signIn.generated.ts",
   "src/implementation/frontend-shared/choreographies.generated.ts",
   "src/implementation/backend/choreographies.generated.ts",
   "src/implementation/shared/scenarioDelegate.ts",
@@ -142,6 +143,9 @@ const BASE_FILES_TS = [
   "src/implementation/backend/dependencies.ts",
   "src/implementation/test/support/scenario.ts"
 ]
+
+/** フロントの届け口（バックエンドが Java のときだけ置く。java-usecase-api.md の 9 節） */
+const HTTP_BACKEND_PORT = "src/implementation/frontend-shared/httpBackendPort.ts"
 
 /** init と rules sync が置く、規約の写しとスキル（流したフォルダから見た道。TypeScript のとき） */
 const COPIES_TS = [
@@ -185,7 +189,7 @@ describe("init: まっさらの形（package.json だけ。init.md の 3 節、1
         ...COPIES_TS.map((p) => `[gen]: ${shown(d, p)}`),
         `[gen]: ${shown(d, "CLAUDE.md")}`,
         "",
-        "[gen] 26, [rewrite] 1, [exists] 0",
+        "[gen] 27, [rewrite] 1, [exists] 0",
         '[INFO]: Run "npm install" to install the added dependencies',
         ""
       ].join("\n")
@@ -255,7 +259,12 @@ describe("init: まっさらの形（package.json だけ。init.md の 3 節、1
       project: "tsconfig.json",
       out: "diagrams",
       architecture: "client-server",
-      subjects: { actors: { nobody: "ゲスト", authenticatedUser: "ユーザ" } },
+      subjects: {
+        actors: {
+          nobody: { name: "ゲスト", signsInAs: "authenticatedUser" },
+          authenticatedUser: "ユーザ"
+        }
+      },
       rules: {
         paths: {
           typescript: [
@@ -295,7 +304,7 @@ export default defineConfig({
   project: "tsconfig.json",
   out: "diagrams",
   architecture: "client-server",
-  subjects: { actors: { nobody: "Guest", authenticatedUser: "User" } },
+  subjects: { actors: { nobody: { name: "Guest", signsInAs: "authenticatedUser" }, authenticatedUser: "User" } },
   rules: {
     paths: {
       typescript: [
@@ -366,10 +375,13 @@ export default defineConfig({
         contract: "contract/scenes.json",
         domainGenerated: "dg",
         implementationGenerated: "ig",
-        implementationMain: "im"
+        implementationMain: "im",
+        usecaseApi: null,
+        buildRoot: null
       },
       actors: "src/domain/actors/index.ts",
       endpoints: "src/implementation/shared/endpoints.ts",
+      httpBackendPort: "src/implementation/frontend-shared/httpBackendPort.ts",
       usecaseApi: "api.ts",
       actorResolver: "src/implementation/backend/actorResolver.ts",
       scenarioSupport: "support.ts",
@@ -431,7 +443,7 @@ export default defineConfig({
         ...COPIES_TS.map((p) => `[exists]: ${shown(d, p)}`),
         `[exists]: ${shown(d, "CLAUDE.md")}`,
         "",
-        "[gen] 0, [rewrite] 0, [exists] 27",
+        "[gen] 0, [rewrite] 0, [exists] 28",
         ""
       ].join("\n")
     )
@@ -528,7 +540,7 @@ describe("init: 見本のユースケース（init.md の 7 節）", () => {
     expect(r.stdout).toContain(
       `${lines.join("\n")}\n[gen]: ${shown(d, `.claude/rules/${RULES_FILE}`)}`
     )
-    expect(r.stdout).toContain("[gen] 31, [rewrite] 1, [exists] 0\n")
+    expect(r.stdout).toContain("[gen] 32, [rewrite] 1, [exists] 0\n")
     expect(
       readFileSync(join(d, "src/domain/usecases/requirements.generated.ts"), "utf8")
     ).toContain('import { AddNoteScenario } from "./notes/addNote"')
@@ -542,7 +554,7 @@ describe("init: 見本のユースケース（init.md の 7 節）", () => {
   it("端末で y と答えれば、見本を置く。Java なら、定義、behavior、フロントの choreography だけ", () => {
     const d = freshDir()
     write(join(d, "package.json"), NPM_PACKAGE)
-    const a = asker(["", "java", "com.example.app", "y"])
+    const a = asker(["", "", "java", "com.example.app", "y"])
     const r = runIn(d, ["init"], { ask: a.ask })
     expect(r.code).toBe(0)
     for (const p of EXAMPLE_TS) {
@@ -592,7 +604,7 @@ describe("init: Vite に似た形（init.md の 3 節）", () => {
     expect(r.code).toBe(0)
     expect(r.stdout).toContain(`[exists]: ${shown(d, "tsconfig.json")}\n`)
     expect(r.stdout).toContain(`[rewrite]: ${shown(d, "CLAUDE.md")}\n`)
-    expect(r.stdout).toContain("[gen] 24, [rewrite] 2, [exists] 1\n")
+    expect(r.stdout).toContain("[gen] 25, [rewrite] 2, [exists] 1\n")
     expect(r.stdout).toContain(
       '(added @robustive/robustive-ts ^1.5.0, typescript ^5.9.0, vitest ^5.1.0; set scripts.test to "vitest run --passWithNoTests")'
     )
@@ -745,11 +757,13 @@ describe("init: Java（init.md の 5 節）", () => {
     expect(r.stderr).toBe("")
     expect(r.code).toBe(0)
     expect(r.stdout).toContain(`[gen]: ${shown(d, `.claude/rules/${RULES_FILE_JAVA}`)}\n`)
-    expect(r.stdout).toContain("[gen] 23, [rewrite] 1, [exists] 0\n")
+    expect(r.stdout).toContain("[gen] 48, [rewrite] 1, [exists] 0\n")
     // 土台は、バックエンドの口、依存の組み立て、試験の支えを置かない（init.md の 6 節）
     for (const p of BASE_FILES_TS) {
       expect(existsSync(join(d, p)), p).toBe(BASE_FILES_JAVA.includes(p))
     }
+    // フロントの届け口は、Java のときだけ置く（java-usecase-api.md の 9 節）
+    expect(r.stdout).toContain(`[gen]: ${shown(d, HTTP_BACKEND_PORT)}\n`)
     expect(readFileSync(join(d, "robustive.config.ts"), "utf8"))
       .toBe(`import { defineConfig } from "@robustive/robustive-harness-ts"
 
@@ -759,7 +773,7 @@ export default defineConfig({
   project: "tsconfig.json",
   out: "diagrams",
   architecture: "client-server",
-  subjects: { actors: { nobody: "ゲスト", authenticatedUser: "ユーザ" } },
+  subjects: { actors: { nobody: { name: "ゲスト", signsInAs: "authenticatedUser" }, authenticatedUser: "ユーザ" } },
   code: { backend: "java", java: { basePackage: "com.example.app" } },
   rules: {
     paths: {
@@ -787,7 +801,7 @@ export default defineConfig({
     const again = runIn(d, ["init"])
     expect(again.code).toBe(0)
     expect(again.stdout).toContain(`[exists]: ${shown(d, `.claude/rules/${RULES_FILE_JAVA}`)}\n`)
-    expect(again.stdout).toContain("[gen] 0, [rewrite] 0, [exists] 24\n")
+    expect(again.stdout).toContain("[gen] 0, [rewrite] 0, [exists] 49\n")
   })
 
   it("Java のときは、code.backendApi と code.actorResolver を書いても、口とアクターを決める所の行は出さない", () => {
@@ -866,14 +880,15 @@ describe("init: 使い方の誤り（init.md の 1 節）", () => {
 })
 
 describe("init: 訊く所（init.md の 2 節）", () => {
-  it("端末なら、言語、バックエンド、見本を訊く（言語が初め）。空の答えは既定（日本語、TypeScript、置かない）", () => {
+  it("端末なら、言語、分けるか、バックエンド、見本を訊く（言語が初め）。空の答えは既定（日本語、TypeScript、置かない）", () => {
     const d = freshDir()
     write(join(d, "package.json"), NPM_PACKAGE)
-    const a = asker(["", "", ""])
+    const a = asker(["", "", "", ""])
     const r = runIn(d, ["init"], { ask: a.ask })
     expect(r.code).toBe(0)
     expect(a.asked).toEqual([
       INIT_QUESTIONS.language,
+      INIT_QUESTIONS.projects,
       INIT_QUESTIONS.backend,
       INIT_QUESTIONS.example
     ])
@@ -881,7 +896,11 @@ describe("init: 訊く所（init.md の 2 節）", () => {
       language: "Language? [ja/en] (ja) ",
       backend: "Backend language? [typescript/java] (typescript) ",
       basePackage: "Java base package? (e.g. com.example.app) ",
-      example: "Add an example use case? [y/N] "
+      example: "Add an example use case? [y/N] ",
+      projects: "Split into projects (frontend, backend, contract in their own folders)? [y/N] ",
+      frontend: "Frontend folder(s), comma-separated? (frontend) ",
+      backendDir: "Backend folder? (backend) ",
+      contract: "Contract folder? (usecase-contract) "
     })
     expect(readFileSync(join(d, "robustive.config.ts"), "utf8")).not.toContain("java")
     expect(readFileSync(join(d, "robustive.config.ts"), "utf8")).not.toContain("language")
@@ -890,7 +909,7 @@ describe("init: 訊く所（init.md の 2 節）", () => {
   it("言語に EN と答えれば、英語（大文字と小文字を区別しない）", () => {
     const d = freshDir()
     write(join(d, "package.json"), NPM_PACKAGE)
-    const a = asker(["EN", "", ""])
+    const a = asker(["EN", "", "", ""])
     expect(runIn(d, ["init"], { ask: a.ask }).code).toBe(0)
     expect(readFileSync(join(d, "robustive.config.ts"), "utf8")).toContain('language: "en"')
   })
@@ -898,12 +917,13 @@ describe("init: 訊く所（init.md の 2 節）", () => {
   it("java と答えれば、パッケージの根を訊く", () => {
     const d = freshDir()
     write(join(d, "package.json"), NPM_PACKAGE)
-    const a = asker(["ja", "Java", "com.example.shop", "y"])
+    const a = asker(["ja", "n", "Java", "com.example.shop", "y"])
     const r = runIn(d, ["init"], { ask: a.ask })
     expect(r.stderr).toBe("")
     expect(r.code).toBe(0)
     expect(a.asked).toEqual([
       INIT_QUESTIONS.language,
+      INIT_QUESTIONS.projects,
       INIT_QUESTIONS.backend,
       INIT_QUESTIONS.basePackage,
       INIT_QUESTIONS.example
@@ -916,12 +936,13 @@ describe("init: 訊く所（init.md の 2 節）", () => {
   it("読めない答えは、もう 1 度だけ訊く。2 度めも読めなければ、既定", () => {
     const d = freshDir()
     write(join(d, "package.json"), NPM_PACKAGE)
-    const a = asker(["fr", "de", "kotlin", "go", "maybe", "perhaps"])
+    const a = asker(["fr", "de", "", "kotlin", "go", "maybe", "perhaps"])
     const r = runIn(d, ["init"], { ask: a.ask })
     expect(r.code).toBe(0)
     expect(a.asked).toEqual([
       INIT_QUESTIONS.language,
       INIT_QUESTIONS.language,
+      INIT_QUESTIONS.projects,
       INIT_QUESTIONS.backend,
       INIT_QUESTIONS.backend,
       INIT_QUESTIONS.example,
@@ -933,20 +954,21 @@ describe("init: 訊く所（init.md の 2 節）", () => {
   it("読めない答えのあと、2 度めに読めれば、それを使う", () => {
     const d = freshDir()
     write(join(d, "package.json"), NPM_PACKAGE)
-    const a = asker(["", "kotlin", "java", "com.example", "n"])
+    const a = asker(["", "", "kotlin", "java", "com.example", "n"])
     expect(runIn(d, ["init"], { ask: a.ask }).code).toBe(0)
-    expect(a.asked).toHaveLength(5)
+    expect(a.asked).toHaveLength(6)
     expect(readFileSync(join(d, "robustive.config.ts"), "utf8")).toContain("java")
   })
 
   it("パッケージの根が 2 度とも読めなければ、使い方の誤り（2）。何も書かない", () => {
     const d = freshDir()
     write(join(d, "package.json"), NPM_PACKAGE)
-    const a = asker(["", "java", "", "com.class"])
+    const a = asker(["", "", "java", "", "com.class"])
     const r = runIn(d, ["init"], { ask: a.ask })
     expect(r.code).toBe(2)
     expect(a.asked).toEqual([
       INIT_QUESTIONS.language,
+      INIT_QUESTIONS.projects,
       INIT_QUESTIONS.backend,
       INIT_QUESTIONS.basePackage,
       INIT_QUESTIONS.basePackage
@@ -983,6 +1005,7 @@ describe("init: CLAUDE.md の節（init.md の 8 節）", () => {
     java: null,
     actors: "src/domain/actors/index.ts",
     endpoints: "src/implementation/shared/endpoints.ts",
+    httpBackendPort: null,
     usecaseApi: null,
     actorResolver: null,
     scenarioSupport: null,
@@ -1138,6 +1161,17 @@ describe("init: CLAUDE.md の節（init.md の 8 節）", () => {
     expect(all[api + 2]).toBe("| 振る舞いの試験の支え | `s.ts` |")
     const en = claudeSection({ ...input, language: "en", actorResolver: "a.ts" })
     expect(en).toContain("| Actor resolver | `a.ts` |")
+    // フロントの届け口（java-usecase-api.md の 9 節）: ファイルがあるときだけ。入口の型の次
+    expect(none).not.toContain("フロントの届け口")
+    const port = "src/implementation/frontend-shared/httpBackendPort.ts"
+    const withPort = rows(claudeSection({ ...input, httpBackendPort: port }))
+    const endpoints = withPort.findIndex((l) => l.startsWith("| 入口（"))
+    expect(withPort[endpoints + 1]).toBe(
+      `| フロントの届け口（HTTP で、バックエンドの Usecase API へ。init が置いた。プロダクトのもの） | \`${port}\` |`
+    )
+    expect(claudeSection({ ...input, language: "en", httpBackendPort: port })).toContain(
+      `| Frontend delivery port (HTTP, to the backend Usecase API; placed by init, owned by the product) | \`${port}\` |`
+    )
   })
 
   it("init のあとは、土台の行が全部出る。口のファイルを消せば古くなり、rules sync で行が消える。設定の code.backendApi と code.actorResolver の道が出る", () => {

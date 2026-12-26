@@ -1,6 +1,6 @@
 # TASK-TREE
 
-最終更新: 2026-12-24（T-10.13: prototype-boilerplate のフィードバック 6 点が済んだ。まだ npm に出していない）
+最終更新: 2026-12-26（T-11.4a: マニュアルで見つかった道具の側のことを全部直し、マニュアルを通し直した）
 
 状態: `[ ]` 未着手、`[~]` 進行中、`[x]` 完了、`[?]` ユーザーの確かめ待ち。節の番号は、`docs/SPEC.md` の節。作業の仕方の学びは `docs/LESSONS.md`、直ったが説明できていないことは `docs/UNRESOLVED.md` に書く（ここには溜めない）。
 
@@ -412,6 +412,77 @@
   - [ ] 残り: ほかのセッションへの知らせは、出さない（ユーザー。2026-12-24。先方は npm の版を見ている）。npm に出す前に、README に「0.1.0 から上げるとき」の節を足す。`init` を含む版を npm に出す（版は、ユーザーに訊く）。画面が無い間、毎回 `Views` の警告が出る。`init` が `scripts` の鍵を名前の順に並べ直す（Vite の `dev`・`build`・`preview` の順が変わる）
 - [ ] T-10.6 あとで: 今ある 2 つの規約（`rules/typescript.md`、`rules/java.md`）の英語の版
 - 下調べで気づいた、道具の側の点（まだ決めていない）: 振る舞いの試験の骨組みのアクターの置き物は、断られる道筋でも「始められる初めの 1 人」になる（その道筋は、始められない人で流さないと通らない）。`unauthorized` の注釈が、ふつうのゴールも候補に並べる。Java の中立の形の読み手は、`tsconfig.json` の参照の先をたどらない（Vite の形の `tsconfig.json` で、型が読めない恐れ）
+- [x] T-10.14 0.2.1 を npm に出した（2026-12-25。ユーザーの承認。PR #1 のマージのあと、`main` で版を上げ、タグ `v0.2.1`。公開の流れは 1 度で通った。`latest` は `0.2.1`。メインは、`main` で試験 950 件・lint・型の検査を流した。npm から入れての確かめは、していない）
+
+## T-11 プロジェクトを分けた形（SPEC の 8.11 節。ユーザーの依頼、2026-12-24）
+
+フロント（TypeScript。BFF も）と、バックエンド（Java）が、別々の独立したプロジェクトの形。枝は `split-projects`（PR #2。PR #1 は `main` にマージ済み。マージは、ユーザーが確認してから）。
+
+- [x] T-11.0 検証（サブエージェント 2 つ。スクラッチ `…/scratchpad/split/` と `…/scratchpad/split-bff/`）: 見本 `examples/app-java` と、robustive-java-poc を 2 つに分けて流した。今の道具で、`scaffold`・`check` は動き、生成物は 1 バイトも違わない（メインも、`check`・`scaffold`・生成物の比べを流した）。BFF は「フロントエンド」の一部。足りないもの: 規約・節・スキルを分けて置けない、相手が無いと `scaffold` が外に偽のバックエンドを作る、Java の側に入口が無い、生成物に設定の道が入る、`init` が隣を指せない
+- [x] T-11.1 決めること（ユーザー）: 親に設定を置き、親も git。`usecase-contract` に中立の形と図。設定は `projects: { frontend, backend, contract }`。今回は、並んでいる前提の分（片方だけで閉じる形は、次の段）。エージェントは 3 つ（コーディネーター、フロント、バックエンド）。定義はコーディネーター。書き換える命令はコーディネーターだけ、`check` はだれでも。規約・節・スキルは、役目ごとに分けて配る。`init` まで作る
+- [x] T-11.2 段 1: 設定の `projects`（フロントは、まだ 1 つ）、既定の道、生成物の中の道、根が無いとき、子のフォルダからの `check`（`specifications/projects.md`。サブエージェント。途中で、定義の置き場を `usecase-contract` に変えた）。メインが確かめた: 試験 974 件（新しい 24 件）、lint、型の検査、3 つの見本の `check` が 0、分けた見本（`…/scratchpad/projects/example/parent`）で `check` 0・`scaffold` の 2 度めが `[gen] 0`・子のフォルダからの `check` 0・中立の形にフォルダの名前が入らない・根を消すと 1 で止まる。サブエージェントの報告だけのもの: poc を親の形に分けた通し（`check --strict` 0、分ける前との違いは Java の頭の 1 行だけ、`tsc`、試験 370 件）、Java の試験、フォルダの名前を変えた比べ
+  - [ ] 決めること（メインの案）: `environments` があるとき、`source` の既定（`<f>/src`）を足さない（足すと、ほかの組の `Views` が先に見つかり、図の名前が変わる。poc では `source: []` と書いて合わせた）
+  - [ ] 見つかったこと: 定義が `@robustive/robustive-ts` を読むので、`usecase-contract` から上へ `node_modules` が辿れないと、型が解けない（親に `node_modules` を置いて通した）。段 3 の `init` で、どこに依存を入れるかを決める
+- [x] T-11.2a 段 1b: 入口の型を、定義の隣のファイル（`<ユースケース>.endpoints.ts`）に置く（`projects` を書いた形だけ。`specifications/projects.md` の 7 節。サブエージェント）。メインが確かめた: 試験 985 件（新しい 11 件）、lint、型の検査、3 つの見本の `check` が 0 で見本に差分なし、分けた見本（`…/scratchpad/projects-1b/example/parent`）で `check` 0・`scaffold` の 2 度めが `[gen] 0`・新しいユースケースの入口の型のファイルと behavior の読み込み・中立の形の `definedAt.file`。サブエージェントの報告だけのもの: poc の 16 の入口の型を移した通し（`check --strict` 0、`tsc -b`、試験 370 件、違いは `file` の行と Java の頭の行だけ）、behavior を退けても中立の形と Java が同じ、Java の試験
+  - [ ] 残り（メインの案。段 2 で、規約と一緒に直す）: `Endpoint Not Defined` の知らせの「and WithEndpoints in the return type…」を、分けた形では外すか。Java の骨組みの注釈「write the endpoint type in the behavior…」（`src/core/contract/javaWords.ts`）。どのユースケースにも当たらない `.endpoints.ts` の検査。`scaffold-java.md` 4.2 の「TypeScript の雛形は、入口を出さない」は、今の動き（バックエンドが主語の入口の候補は出す）と合っていない
+  - [ ] 分ける手順書の材料（poc で引っかかった所）: choreography と試験が、behavior から入口の型を読み込んでいる（読み込みを書き換える）。鍵の取り出しの行を、型とガワで共有している。`Endpoints` と `EntryNames` を約束の根へ。見本の定義は `@lib/robustive`（フロントの `src/lib`）を読むので、`src/lib` も約束の根へ移す
+- [x] T-11.2b 段 1c: フロントのプロジェクトが 2 つ以上（`projects.frontend` が、根 → 種別の並びの物。`specifications/projects.md` の 8 節）。同じユースケース（サインインなど）を両方が始めることがあり、図は同じ形、アクターの種別と振る舞いは、フロントごとに別。どのフロントが始めるかは、定義の `static authorizations` の種別で決まる（ユーザーの決定）。サブエージェントが作り、メインが確かめた: 試験 1001 件（新しい 16 件）、lint、型の検査、3 つの見本の `check` が 0 で見本に差分なし、2 つのフロントに分けた見本（`…/scratchpad/projects-1c/example/parent-2front`。会員のフロントと司書のフロント）で `check` 0（フロントごとの見出しと、バックエンドの見出し）・`scaffold` の 2 度めが `[gen] 0`・子のフォルダからの `check` 0・図のフォルダ（フロントごとと、`backend/`）・behavior の振り分け・中立の形がフロントが 1 つの形と同じ。図は、絵で見た（同じユースケースの図が、アクターの名前だけ違う）。サブエージェントの報告だけのもの: 2 つのフロントの `tsc`、Java の試験、入口の型の食い違い、根が無いとき
+  - [ ] 仕様に無く、仮に作った所（ユーザーに確かめてから、`projects.md` に書く）: バックエンドの流れの見出し `# backend: <名前>`（`--env backend` でも選べる）。ユースケースが 1 つも無いフロントは、見出しも目次も出さない。`authorizations` を読めない定義は、バックエンドのフォルダに出る。雛形の中身は、種別で絞らない（2 つのフロントで同じ）。`scaffold` の出力は、フロントごとの見出し無しで、1 つの木。種別の誤りの文、根が無いときの文、`--env` の誤りの文
+  - [ ] 残り: `Views` が無い、などの警告が、フロントの流れごとに繰り返して出る。フロントが 2 つ以上での、`code.imports: "relative"` と `language: "en"` の通し。規約の写し・節・スキルの置き場は、まだ初めのフロント（段 2 で直す）
+- [x] T-11.3 段 2: 規約・`CLAUDE.md` の節・スキルを、役目ごとに配る（`specifications/projects.md` の 9 節）。`check --project <名前>`（10 節。渡し方の決定: それぞれの側が `check` で知る。ユーザー、2026-12-25）。段 1 の残り 2 つ（11 節）。サブエージェントが作り、メインが確かめた: 試験 1039 件（新しい 38 件）、lint、型の検査、3 つの見本の `check` が 0 で見本に差分なし、2 つのフロントの見本（`…/scratchpad/projects-2/ex2`）で `rules sync` の 2 度めが書き換えなし・`check` 0・`check --project backend`（親から）と `--project staff-frontend`（子から）。3 つの節の全文と、日本語のスキル（コーディネーターの頭と足す手順、フロントとバックエンドの埋める手順）を読んだ。サブエージェントの報告だけのもの: 英語の節とスキル、古い写しの名指し、`[pending]` を埋めると消える、図の違いのときの終わりの 1 行、poc の通し、子から流す形（npm と pnpm は本物の道具で、yarn は偽の道具で）
+  - [ ] 決めること: バックエンドが Java のとき、TypeScript の behavior の雛形の、バックエンドのシーンと入口のガワにも「まだ書いていない」の印が付き、フロントの `[pending]` に出る。今は、フロントのスキルの手順 5 に「Java で動くことを言う `throw` に置き換える」と書いた（見本の `onBackend` の形。道具の文書には無い）。雛形が、初めからその形で出すほうが筋（T-11.6 の「Java のときの雛形が poc の書き方と合わない」と同じ根）
+  - [ ] 決めること: `check --project <バックエンド>` は、Java が原因の「次のシーンの食い違い」も出さず、終わりの 1 行だけになる。バックエンドが直すものなので、出すものに足すか
+  - [ ] 仮に決めた所: 親に残った前の形の写しは、道具の写しの注釈のあるファイルだけを `[WARN]` で言う（手で書いた `robustive-ts.md` は言わない）。`projects` を書いた形の `[pending]` の道は、流したフォルダから見たいちばん短い道。節の作り（`src/core/projectSections.ts`）
+  - [~] 読まれ方の確かめ（2026-12-25。`claude -p` で、`…/scratchpad/load/parent` の親・フロント・バックエンド。それぞれ別の git）。分かったこと: スキルは、開いた所のものだけが見える（親は `robustive`、フロントは `robustive-frontend`、バックエンドは `robustive-backend`。子から、親のスキルは見えない）。親で開いて子のファイルを読んでも、子のスキルは足されなかった。分からなかったこと: `CLAUDE.md` と規約。この確かめ方（対話でない流し方、信頼していないフォルダ）では、合言葉だけの `CLAUDE.md` も読まれなかったので、節と規約の読まれ方は、何も言えない。人が、対話で開いて確かめる必要がある
+  - [ ] 確かめていない: yarn の PnP。`projects` を書いた設定での `init`（今は親に写してしまう。段 3）
+- [x] T-11.3a ドメインの規約の写しを、約束の根でなく、親の `.claude/rules/` に置く（ユーザーの決定。2026-12-25。`paths:` は `<約束の根>/src/domain/**/*.ts`。`specifications/projects.md` の 9.1 節）
+- [x] T-11.3b 分けた形の behavior の雛形は、Java で動くシーンと入口のガワを `RunsInBackend:` で出す（ユーザーの決定。2026-12-25。`specifications/projects.md` の 12 節）
+  - [ ] 仮に決めた所: 主語がアクターのシーンは、入口があるときだけ Java で動くシーン（中立の形と同じ分け方。`sceneSideOf`）。入口のガワは、注釈 1 行と印だけ。返す物の前の「アクターを絞る形」の注釈 2 行は、残した（Java で動くシーンを指す。要るか、あとで決める）
+  - [ ] 残り（前から）: もうある behavior で、入口のあるバックエンドのシーンのガワを消しても、足りないガワとして言われない（入口の鍵を、同じシーンの鍵として数える）
+- [x] T-11.4 段 3: 親で流す `init --projects`（ユーザーの決定。2026-12-25。仕様は `specifications/projects.md` の 13 節。T-11.3b が済んでから、実装を渡す）
+  - [x] 依存の置き場: 親の `package.json` に 1 つ。Vite 8 で、開発サーバもビルドも通った（置き方 A。メインは `vite build` と型の検査を流した。開発サーバ、ワークスペース、写しが 2 つの形は、サブエージェントの報告）。README に、Vite を使うときの 1 行（フロントに足さない。足すなら dedupe）を足すかは、返事待ち
+- [~] T-11.4a リポジトリを分けたときの観点（`specifications/projects.md` の 14 節。ユーザーと整理。2026-12-25）
+  - [x] 約束のフォルダは、親のリポジトリの中（ユーザーの決定。不都合が出れば、別のリポジトリ）
+  - [x] `init` の終わりの `[INFO]` と README・`docs/init.md` を、この形（親に約束を含む。フロントとバックエンドはサブモジュール）に直した。README に、始める手順、つまずき、依存の注意（Vite の dedupe）、またがる変更、CI の並び
+  - [x] 親は、フロントとバックエンドを、git のサブモジュールで持つ（ユーザーの決定。2026-12-25。`rg` で試した: `.gitignore` で外すと親から見えない、サブモジュールなら見える。`clone --recurse-submodules` で並びがそろう）
+  - [x] 観点 5・8・10・12 を、手元の bare リポジトリで通した（サブエージェント。メインは、新しい人の clone での `check --strict` と、フロントの CI の並びでの `vite build` を流した）。GitHub Actions そのものと、非公開のリポジトリのサブモジュールの取り出し（トークン）は、流していない
+  - [ ] 確かめる: 観点 3（読まれ方。対話で。人が行う）
+  - [ ] 残り: 種別を直したら `rules sync`（節が古くなる）を、README と `init` の `[INFO]` に書く。`scaffold` の終わりの `[INFO]` が、分けた形でも `contract/scenes.json` と言う（道は `usecase-contract/scenes.json`）。`init` が `.gitignore` を作らない（手で書く。README に書いた）。Gradle の設定の見本（最小の `settings.gradle`／`build.gradle`）を、道具が持つか
+  - [x] 観点 9（デプロイ後の食い違い）: 道具は、見ない（ユーザーの決定。2026-12-25）。README の 2 つの版に、出す順（バックエンドを先に。定義は足すだけ。消すときは 2 度に分ける）を書いた
+  - [~] 観点 4（e2e）: Java 版の `usecaseApi` を、`init` が置く（ユーザーの決定。2026-12-25。「robustive-java-poc のような、Spring Boot を使った Java 版の usecaseApi。できるだけ `usecaseApi.ts` と近い作りに」）
+    - [x] 決まったこと: 置き場は `implementation`（アプリケーション層。Spring に依ってよい。TypeScript の `src/implementation/backend/` とそろえる。別のモジュールにしない）。URL は `POST /api/domain/<d>/usecase/<u>/course/<c>/scene/<s>`（本文は値と `meta.id`）。値の形の 400 と、種別の断りの 401／403 を、TypeScript にそろえる（`InvalidEntryValues`、`EntryRefused` に当たる例外を置く。`rules/java.md` も直す）。Gradle の設定も置く（「作らない」を変える）
+    - [x] スクラッチで試作して、通した（`scratchpad/java-api/`。サブエージェント。分けた形、0 個、1 つのフォルダの形。`gradle build` と試験 12 件、実サーバでの 1 往復、フロントの `fetch` の届け口からの 1 往復。メインは、分けた形の `gradle build` を流し直し、`UsecaseApi.java` を読んだ）
+    - [x] 決まったこと（2 つめ）: 生成の `ActorKind` に、設定の `subjects.actors` の表の鍵も入れ、`init` がアクターのクラス（`AppActor`）を置く。`init` が、0 個の形の生成物も作る（`init` の直後からビルドが通り、`check` が 0）。振る舞いは、Spring に依らない
+    - [x] 仕様を書いた（SPEC 8.7 節・8.10 節・8.11 節、新しい `specifications/java-usecase-api.md`、`scaffold-java.md`、`init.md`、`projects.md`）
+    - [x] 実装（サブエージェント）: `actors.kinds`、`init` の Java の土台（`src/core/initBase/java.ts`）と 0 個の生成物、`rules/java.md`、バックエンドのスキル、`CLAUDE.md` の節、README の 2 つの版、`docs/init.md`。メインが確かめた: 試験 1089 件、lint、型の検査、3 つの見本の `check` が 0、見本の差分 0。スクラッチで `init --projects` → `check` 0 → `gradle build`（試験 1 件）→ jar を起こして HTTP で 404 と 400。`src/command.ts` と読み手の差分、置かれた `AppActor`・`Application`・コントローラを読んだ。サブエージェントの報告だけのもの: 定義を 1 つ足しての 200／201／401／403、`ActorResolver` の置き換え、1 つのフォルダの形（英語）の `gradle build`、README の文
+    - [ ] 伝える（メインの案のまま）: 依存を入れる前でも読めるよう、中立の形の読み手が、解けない `SwiftEnumCases` を、型引数から読む（`@robustive/robustive-ts` から読み込んだ名前に限る）
+    - [ ] 残り: `rules/java.md` の英語の版は無い。見本 `examples/app-java` に、Usecase API は置いていない。`init.md` の 10 節の数の例に、Java のときの数が無い。Java の振る舞いの試験の支え（TypeScript の `test/support/scenario.ts` に当たるもの）は無い。名前に `/` を含む要求は、Spring が JSON でない 400 を返す（届け口は `body: undefined`）
+    - [x] そろえられない所（仕様に書いた）: だれでもない人が形の悪い値を送ると、TypeScript は 401、Java は 400（robustive-java が、入口を権限より先に呼ぶ）。ユーザー: 「既知です。構いません」（2026-12-25）
+    - [x] フロントの `fetch` の届け口（`httpBackendPort.ts`）も `init` が置く（ユーザーの決定。2026-12-25。バックエンドが Java の形だけ。仕様は `java-usecase-api.md` の 9 節）。生成の `ActorKind` の注釈も直した（見本の差分は、注釈の 3 行だけ）。メインが確かめた: 試験 1098 件、lint、型の検査、3 つの見本の `check` が 0。スクラッチで `init --projects` → `check` 0 → フロントの `tsc` 0 → `gradle build` → jar を起こし、置かれた届け口を Node から呼んで 404 の応答。サブエージェントの報告だけのもの: 届け口の動きの試験の中身、README の文、1 つのフォルダの形
+  - [x] 観点 10（`check` の CI）: 子のリポジトリの CI で流す（ユーザーの決定。2026-12-25）。親の CI は、すすめない。README の 2 つの版と `docs/init.md` を直した。道具は変えていない。CI の設定の見本は、置かない
+  - [~] 子の CI の `check` が、相手の側の遅れでコケる（ユーザーの指摘。2026-12-25。フロントを先に出すと、バックエンドがまだ古い。逆も同じ。README の「子を先に push、親は最後」の順では、定義も古い）
+    - [x] 決まったこと: 定義を先に出す（親の定義の枝を先に push。子の CI は、親の同じ名前の枝を取り、無ければ `main`）。`check --project <名前>` の終わりの番号を、その側の検査だけで決める（ほかの側と、図のことは `[INFO]`。引数なしの `check` は、今までどおり全部）
+    - [x] 下調べ（サブエージェント。読むだけ。`scratchpad/check-scope/`）: 1 にする理由 18 個を仕分けた。4 つの状態 × 2 通りの版 2 で流した。分かったこと: 今は、相手の側が古いと、どの見方でも 1。次のシーンの食い違いは、ファイルも線の元も持たない（元のシーンの動く側で分ける）。中立の形を作る読みに、フロントの behavior が混ざる。バックエンドの見方の `--strict` は、自分の `[pending]` で 1 なのに、外の問題と言う。フロントの遅れ（behavior が無い、鍵が足りない）は、`check` が見ない（`tsc` が見る）
+    - [x] 仕様を書いた（`projects.md` の 10.1 節と 14 節、SPEC 8.11 節）。メインの案: 定義の誤りは、どの見方でも番号に入れる
+    - [x] 実装（サブエージェント。`checkProjectView`）と、README の 2 つの版・`docs/init.md`・スキル（コーディネーター、フロント、バックエンド）の手順の直し。メインが確かめた: 試験 1116 件、lint、型の検査、3 つの見本の `check` が 0、見本の差分 0。下調べの 3 つの状態を写して流した: バックエンドが古い → フロントの見方 0（`[INFO]: … (the backend)`）・バックエンドの見方 1。バックエンドを埋めていない（シーンを足した）→ フロントの見方 0・バックエンドの見方 1（次のシーンの食い違いの行つき）。定義が古くフロントが先 → フロントの見方 1・バックエンドの見方 0。引数なしは、どれも 1。`checkProjectView` の本体を読んだ。サブエージェントの報告だけのもの: 16 の状態の全部の表、フロントが 2 つのとき、README とスキルの文
+    - [ ] 残り: 新しい読めなかった式の、バックエンド（Java）の場合は、試していない。README の、子の CI で親の枝を取る命令の例は、流していない
+  - [x] 導入マニュアル 4 つ（`docs/manual/`。2026-12-26。ユーザーの依頼）: フルスタック TypeScript、TypeScript と Java のモノレポ、親とサブモジュール 2 つ、フロントが 2 つ。サブエージェント 4 つが、スクラッチで Vite のスケルトンから通して書いた。メインが確かめた: 4 つとも、bare リポジトリから新しく取り出し、CI の命令を同じ順に流して 0。流していない: GitHub への push と GitHub Actions
+    - [x] 通して見つかった、道具の側のこと（ユーザーの決定 2026-12-26: 全部直して PR #2 に入れる）のうち (1)(2)(4)(5): 並べる種別は設定の表にあればよい・空の並びは書かないのと同じ、`RunsInBackend` を 1 つのフォルダの Java の形にも、`--strict` の数を重ねない、`--project` の見方で `update` を案内しない、`init --projects` がもうある `tsconfig.json` を言う、Gradle の案内の文、README の 3 か所。メインが確かめた: 試験 1122 件、lint、型の検査、見本の差分 0、3 つの見本の `check` 0。スクラッチで、B が持たないユースケースで `check` と `check --project frontend-b --strict` が 0、1 つのフォルダの Java の behavior に `RunsInBackend`。直さなかったもの: `ActorKind.java` のラベル `[gen]` は仕様どおり（scaffold-java.md 4.3 節）。`show` の 1 は、引数に図でないファイル（目次の `README.md`）が混じったときで、図の警告とは別
+    - [x] (3) サインインする前とあと: 設定のアクターの表の値に `signsInAs` を書く形（ユーザーの決定。案 3。authorizations.md の 7 節）。実装した。メインが確かめた: 試験 1129 件、lint、型の検査、見本の差分は `ActorKind.java`（`unauthenticated()`）と新しい `signIn.generated.ts` だけ、3 つの見本の `check` 0、スクラッチ（フロント 2 つ）の設定・生成物と `check --strict` 0。サブエージェントの報告だけ: サーバの応答（`signedOutUser` と `nobody` が 401 で本文がゴール、`authenticatedUser` が 403、`signedInUser` が 200）、フロント B の試験
+    - [x] 実装の中で見つかった 2 つ（直した。メインが確かめた: 試験 1132 件、lint、型の検査、見本の差分 0、3 つの見本の `check` 0、フロント 2 つのスクラッチで両方のフロントの `tsc` が 0）: Java の骨組みの注釈と決まり 11 が `nobody` の名前のまま。フロントが 2 つで、片方だけのユースケースがあると、もう片方の型の検査が落ちる（`service.ts` の型が、全部のドメインを求める）
+    - [x] マニュアル 4 つを、直った道具で通し直した（回り道を消した。成功のゴールは条件なし、`static authorizations` は始められる種別だけ。パターン 4 は、B に書く所が無い形と、B も始められるようにする手順）。メインが確かめた: 4 つとも、bare リポジトリから新しく取り出し、CI の命令を流して 0。パターン 2 の図を、目で見た（基本コースが緑、重なり無し）
+    - [x] 通し直しで見つかった穴（直した。`check` が `the frontend choreography of <d>.<u> is missing` と言って 1。メインが確かめた: 試験 1134 件、lint、型の検査、見本の差分 0。B を雛形の前のコミットに戻した形で、引数なしと `--project frontend-b` が 1、`--project frontend-a` と `--project backend` が 0）: 種別を並べたフロントが、始められるユースケースを丸ごと書いていなくても、`check` も型の検査も言わない（`service.ts` の型の直しで、型が止めなくなった）
+    - [ ] 小さい気づき（直していない）: バックエンドが Java のとき、TypeScript の behavior の雛形に、バックエンドのシーンの「名義の取り方」の注釈が出る。定義を足すと、生成の `ActorKind` の並びが変わる（仕様どおり）
+  - [ ] 確かめていない: GitHub Actions そのもの、非公開のサブモジュールを取るトークン、バックエンドの CI の並び（clone からの通し）
+  - [ ] 決める: 観点 8（またがる変更の出し方。PR のレビューの順）、12（立ち上げの手順）を、道具がどこまで持つか（手順書か、`init` か）
+  - [ ] 決めること: `init` の直後の `check` は 1（中立の形と Java の生成物が無い。`scaffold` のあと 0。1 つのフォルダの Java の形と同じ）。`init` が作るか、定義が 0 のとき見ないか
+  - [ ] 決めること: フロントが 2 つ以上の種別の仮置き（どのフロントにも全部）は、`nobody` の並ばない定義を置くと `scaffold` と `check` が 1。`init` が種別を訊くか
+  - [ ] 決めること: 親の `scripts.test` を足さない（`npm test` は `npm init` の置き物のまま）
+  - [ ] 残り: `--example` を `--projects` と一緒に
+  - [ ] メインの案のまま書いた所（ユーザーに伝える）: 依存は親に 1 つだけ、フロントが 2 つ以上のときの種別の仮置き、`--example` は一緒に書けない（あとで）、`--backend-dir`／`--contract`／`--frontend` の引数の名前
+- [ ] T-11.5 あとで（次の段）: 片方だけで閉じる形。バックエンドの側で、中立の形だけから、生成物を作り直す・古さを見る入口。中立の形に、定義の要約。フロントだけのときの `check`（Java にしか線の無いシーンの扱い）
+- [ ] T-11.6 検証で見つかった、分けたことと関係ないもの: バックエンドが Java のときの TypeScript の雛形が、poc の書き方と合わない（`notImplemented`、`context.backend`、`endpoints` の中身。足したユースケースで、型の検査が 3 種類の誤り）。ユースケースを足すと、Java の `ActorKind` の並びが変わり、関係の無い生成物が書き換わる。Java の振る舞いのフォルダが無いことを、警告しない（`src/read/java.ts`）。`node_modules` の下の定義からは、中立の形を作れない
+- [ ] T-11.7 道具の外（プロダクトが決める。文書で案内する）: 手で 2 つの側を合わせている HTTP の約束（道、GET か POST か、401／403／404、リアルタイムの形。poc で 10 か所ほど）。両方から要るファイル（`app.identity.json` など）の置き場。境をまたぐ確かめ（e2e）の持ち主。1 度の `scaffold` が 3 つの git に差分を作る（PR の順）
 
 ## T-7 書き方の決まりの正を、robustive-harness-ts に置く（robustive-java-poc の申し送り）
 

@@ -33,6 +33,8 @@ npm install             # Installs the dependencies init added to package.json
 
 `init` writes the dependencies into `package.json`, and places the base, the config, and the texts for agents (details in [init](#init-start-robustive-driven-development)).
 
+To start with the frontend, the backend (Java), and the contract in separate folders, run `npx robustive init --projects --base-package <Java package>` in the parent folder instead ([Start split projects](#start-split-projects-with-init---projects)).
+
 | What it places | Owner |
 | --- | --- |
 | Dependencies in `package.json` (`@robustive/robustive-ts`, and `typescript` and `vitest` when missing) and `scripts.test` | The product (added only when missing) |
@@ -116,11 +118,11 @@ What it places (default locations; only what is missing is created):
 | `package.json` | Dependencies (`@robustive/robustive-ts` in `dependencies`; `typescript` and `vitest` in `devDependencies` when missing). `scripts.test` becomes `vitest run --passWithNoTests` when it is missing or is the `npm init` placeholder |
 | `tsconfig.json` | Only when missing, a small one (`strict`, `moduleResolution: "Bundler"`, no path aliases) |
 | `robustive.config.ts` | The config (`usecases`, `source: ["src"]`, `out: "diagrams"`, `architecture: "client-server"`, the actor names, `rules.paths`) |
-| `src/domain/actors/index.ts` | The actor kinds (`nobody`, `authenticatedUser`) and their classes |
+| `src/domain/actors/index.ts` | The actor kinds (`nobody`, `authenticatedUser`) and their classes, and `isUnauthenticated`, which tells someone not signed in ([Before and after signing in](#before-and-after-signing-in-signsinas)) |
 | `src/domain/usecases/index.ts`, `directive.ts` | The use case list `R` and its types, and the directive type (`responseWith`) |
-| `*.generated.ts` (3 files) | Empty registration tables (`scaffold` regenerates them afterwards) |
+| `*.generated.ts` (4 files; 3 with a Java backend) | Empty registration tables and the sign-in table `signIn.generated.ts` (`scaffold` regenerates them afterwards) |
 | `src/implementation/shared/` | The bridge from behaviors to Robustive-ts, the type of the port to the backend (`BackendPort`), and the endpoint types (`endpoints`) |
-| `src/implementation/frontend-shared/` | What frontend choreographies receive, the port implementation, and the frontend service (`trigger`) |
+| `src/implementation/frontend-shared/` | What frontend choreographies receive, the port implementation, and the frontend service (`trigger`). With a Java backend, also the delivery port over HTTP (`httpBackendPort.ts`) |
 | `src/implementation/backend/` | The API that runs requests (`usecaseApi.ts`) and the dependency wiring (`dependencies.ts`). TypeScript backend only |
 | `src/implementation/test/support/scenario.ts` | The behavior test support. TypeScript backend only |
 | `.claude/rules/` | The rules copies (`robustive-typescript.md`, `robustive-definitions.md`; also `robustive-java.md` with a Java backend) |
@@ -164,9 +166,74 @@ The labels are `[gen]` (created), `[rewrite]` (added to an existing file, or rep
 | 1 | A file can't be written. The `CLAUDE.md` markers are broken |
 | 2 | Usage error (`package.json` missing or unreadable, an unknown argument, `--backend java` without `--base-package`, and so on) |
 
-**With a Java backend** (`robustive init --backend java --base-package com.example.app`): the config gets `code: { backend: "java", java: { basePackage: "com.example.app" } }` and `rules.paths.java`, and `robustive-java.md` is copied too. The TypeScript backend base (`backend/`, the test support) is not placed. The example stops at the definition, the behavior (with the endpoint types), and the frontend choreography. Then `robustive scaffold` creates the neutral contract (`contract/scenes.json`) and the Java code (the tool-owned layer and the behavior skeletons).
+**With a Java backend** (`robustive init --backend java --base-package com.example.app`): the config gets `code: { backend: "java", java: { basePackage: "com.example.app" } }` and `rules.paths.java`, and `robustive-java.md` is copied too. The TypeScript backend base (`backend/`, the test support) is not placed. Instead, `init` places a Java version of the Usecase API (the counterpart of `usecaseApi.ts`, served with Spring Boot), the actor classes, and the Gradle setup under the Java root (`java/`; the backend root with [projects](#split-projects-frontend-backend-and-contract-side-by-side)). Like the TypeScript base, they are created only when missing and belong to the product afterwards. The example stops at the definition, the behavior (with the endpoint types), and the frontend choreography; then `robustive scaffold` creates the neutral contract and the Java code for it.
 
-**Not there yet**: the Java build setup (Gradle or Maven, the dependency on `io.github.robustive:robustive-java`); how requests reach the backend (HTTP for `BackendPort`) and authentication; screens (`trigger` calls, `Boundaries` and `Views`); English implementation rules.
+| Path (under the Java root; `<base>` is `code.java.basePackage` as folders) | Role | TypeScript counterpart |
+| --- | --- | --- |
+| `settings.gradle.kts`, `build.gradle.kts`, `domain/build.gradle.kts`, `implementation/build.gradle.kts` | Gradle (Kotlin DSL). The versions live in the root `build.gradle.kts` only: Java 25, Spring Boot 4.2.0, `io.github.robustive:robustive-java:0.1.0`. `src/generated/java` is added to the main sources | `package.json`, `tsconfig.json` |
+| `.gitignore` | `.gradle/` and `build/` | — |
+| `domain/src/main/java/<base>/domain/actors/AppActor.java` | The product's actors: one record per key of the `subjects.actors` table (`Nobody()`, the others `(String id)`); `kind()` returns `ActorKind` | `src/domain/actors/index.ts` |
+| `implementation/src/main/java/<base>/implementation/shared/` | `InvalidEntryValues` (400), `EntryRefused` and `ActorRefusal` (401/403) | the same names in `shared/endpoints.ts` |
+| `implementation/src/main/java/<base>/implementation/backend/UsecaseApi.java`, `GoalBody.java` | Runs a request with a resolved actor and turns the result into a status and a body. No Spring | `backend/usecaseApi.ts` |
+| same folder, `BackendDependencies.java` | The `@Bean` of `BehaviorDelegates.Deps`. **Add each use case you add** (the compiler stops until you do; unlike `dependencies.ts`, use cases without dependencies too). The `UsecaseApiTest` that `init` places calls `new BackendDependencies().behaviorDeps()` with no arguments, so when you add parameters (other `@Bean`s) to `behaviorDeps`, fix the test too | `backend/dependencies.ts` |
+| same folder, `UsecaseApiController.java`, `ActorResolver.java`, `Application.java`; `implementation/src/main/resources/application.properties` | The Spring Boot entry | (the product writes it) |
+| `src/implementation/frontend-shared/httpBackendPort.ts` (under the product root, or each frontend root with projects; not under the Java root) | The frontend delivery port: a `BackendPort` that `fetch`es the Spring Boot entry | (the product writes it) |
+| `implementation/src/test/java/<base>/implementation/backend/UsecaseApiTest.java` | One test that calls the API directly (a name not in the definitions is 404) | — |
+
+- With no use case definitions yet, `init` also creates the zero-use-case neutral contract (`contract/scenes.json`) and the tool-owned Java layer (`R`, `ResponseDirective`, `UsecaseCatalog`, `ActorKind`, `BehaviorDelegates`), byte for byte what `scaffold` would write. So right after `init` (and installing), `check` is 0 and `gradle build` passes. If definitions already exist, it doesn't create them and tells you to run `scaffold`.
+- `ActorKind` (and `actors.kinds` in the neutral contract) lists the keys of every `static authorizations` first, then the keys of the `subjects.actors` table that aren't there yet, in the order of the config (none when `subjects.actors` is not a table). In an existing product whose table keys all appear in the definitions, nothing changes.
+- Only `UsecaseApiController`, `ActorResolver`, `Application` and `BackendDependencies` read Spring. The behaviors (`<Usecase>Behavior`), `UsecaseApi`, `GoalBody` and `shared` don't (you can test them without starting Spring).
+- No Gradle wrapper is placed (it contains a binary); run `gradle wrapper` in the Java root to add one.
+
+**URL and body**: `POST /api/domain/{domain}/usecase/{usecase}/course/{course}/scene/{scene}`. The body is the values object, optionally with `meta: { "id": "<scenario id>" }` (used only when it is a string). The response status and body come from `UsecaseApi.Response`. A body that isn't readable JSON (or no body) is 400 `{"error":"invalid"}`; other methods get Spring's default 405.
+
+| Order | Case | Response |
+| --- | --- | --- |
+| 1 | A name is missing, the course is not `basics`/`alternatives`, or the domain and use case are not in `R.FACTORIES` | 404 `{"error":"notFound"}` |
+| 2 | The values are not an object, or (after dropping `meta`, `scene`, `course`, `directive`, `__proto__`, `constructor`, `prototype`) are not JSON values | 400 `{"error":"invalid"}` |
+| 3 | The scene is not an entry (`NoSuchScene`) | 404 |
+| 4 | The entry threw `InvalidEntryValues` | 400 |
+| 5 | Refused by kind: by the declaration (`NotAuthorized`), or the scene body threw `EntryRefused` | 401 `{"error":"unauthorized"}` for someone not signed in (a kind with `signsInAs` in the config: `unauthenticated()` of `ActorKind`), 403 `{"error":"forbidden"}` for other kinds |
+| 6 | Any other failure, or a `RuntimeException` while running | 500 `{"error":"internal"}` (one WARNING log line with the error class name only) |
+| 7 | Success that ended at the goal of an unauthorized destination | 401, the body is the goal |
+| 8 | Success with the directive `responseWith` | That status (outside 200–599: 500) |
+| 9 | Other success | 200, the body is the goal (the scene's values, then `scene` and `course`) |
+
+Where it differs from TypeScript (the tool cannot align these): when someone not signed in sends malformed values, TypeScript answers 401 and Java 400 (robustive-java calls the entry check before the authorization, for everyone); the error names in the records (`EndpointNotFound` in TypeScript is `SceneNotFound` in Java; Java records authorization refusals too); the key order of the body (Java: the values, `scene`, `course`; the same as JSON); TypeScript doesn't check the range of `responseWith`.
+
+**Replacing the actor resolver**: `Application` holds a placeholder `ActorResolver` that always returns `new AppActor.Nobody()`, used only when there is no other `ActorResolver` bean (`@ConditionalOnMissingBean`). Add your own as a bean, and it takes over:
+
+```java
+@Component
+class SessionActorResolver implements ActorResolver {
+  @Override
+  public Actor resolve(HttpServletRequest request) {
+    String accountId = (String) request.getSession().getAttribute("accountId");
+    return accountId == null ? new AppActor.Nobody() : new AppActor.AuthenticatedUser(accountId);
+  }
+}
+```
+
+If the `subjects.actors` table has no `nobody` (or is not a table), `AppActor.java` and the placeholder are not placed; `init` says so in an `[INFO]` line, and you write the actor classes and an `ActorResolver` bean.
+
+**Build and run** (in the Java root): `gradle build` (compiles and runs the tests), `gradle :implementation:bootRun` (starts the server; port 8080 by default).
+
+**The frontend delivery port is placed too**: `src/implementation/frontend-shared/httpBackendPort.ts` (under each frontend root with projects; only when missing, and it belongs to the product afterwards) is a `BackendPort` that sends each request with `fetch` to the URL and body above. Pass how to carry authentication (`credentials`, an `Authorization` header, and so on) as the second argument; `method` and `body` in it are not used. A response body that isn't JSON gives `body: undefined` (the hand-over then fails with `UsecaseApiError`), and an error thrown by `fetch` (no connection) is thrown as is. Use it where the screen creates the frontend service:
+
+```ts
+import { httpBackendPort } from "./implementation/frontend-shared/httpBackendPort"
+import { createFrontendService } from "./implementation/frontend-shared/service"
+
+const service = createFrontendService({
+  backend: httpBackendPort("http://localhost:8080", { credentials: "include" })
+})
+```
+
+With a TypeScript backend it is not placed (the tool doesn't decide the URL there).
+
+The `init` output ends with `[INFO]` lines for Java: how to build (`gradle build`, `gradle wrapper`), and the file to add dependencies to when you add a use case (`BackendDependencies.java`).
+
+**Not there yet**: authentication (the actor resolver and how the frontend carries the session or token are the product's); screens (`trigger` calls, `Boundaries` and `Views`); English implementation rules.
 
 ### visualize: create diagrams for scenarios that have none
 
@@ -298,7 +365,7 @@ robustive check examples/scenes/placeOrder.ts --out examples/diagrams
 | Exit code | Meaning                                                                                                                                                                                                                                                           |
 | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 0         | No `regressed` (only `resolved` and `deviated` still give 0, so it passes even when the committed diagrams are out of date)                                                                                                                                       |
-| 1         | Something is `regressed`. Symbols, names, or edge labels overlap. Diagram data can't be read, or the diagram format version differs. The copy of the coding rules is missing or out of date ([rules sync, rules check](#rules-sync-rules-check-copy-the-coding-rules-into-your-product)). A registration table is stale ([Registration tables](#registration-tables)). The definitions have a `@next` error ([Annotations](#annotations); even when the diagrams don't differ). A `Scenario` class has no `static authorizations` ([Who may start a use case](#who-may-start-a-use-case-static-authorizations)). A scene that no one may start ([Who may start a use case](#who-may-start-a-use-case-static-authorizations)). The definitions and the code disagree on the next scene ([Annotations](#annotations)). A scene's subject doesn't match `architecture` in the config ([Scene names](#scene-names); only when a config file is used) |
+| 1         | Something is `regressed`. Symbols, names, or edge labels overlap. Diagram data can't be read, or the diagram format version differs. The copy of the coding rules is missing or out of date ([rules sync, rules check](#rules-sync-rules-check-copy-the-coding-rules-into-your-product)). A registration table is stale ([Registration tables](#registration-tables)). In the split layout, a frontend that lists actor kinds has no frontend choreography file for a use case it may start ([Split projects](#split-projects-frontend-backend-and-contract-side-by-side)). The definitions have a `@next` error ([Annotations](#annotations); even when the diagrams don't differ). A `Scenario` class has no `static authorizations` ([Who may start a use case](#who-may-start-a-use-case-static-authorizations)). A scene that no one may start ([Who may start a use case](#who-may-start-a-use-case-static-authorizations)). The definitions and the code disagree on the next scene ([Annotations](#annotations)). A scene's subject doesn't match `architecture` in the config ([Scene names](#scene-names); only when a config file is used) |
 | 2         | Argument error                                                                                                                                                                                                                                                    |
 
 Extra diagrams, a missing or outdated index, and warnings about appearance such as crossing edges don't cause a failure. `check` never writes files and never asks questions.
@@ -357,25 +424,26 @@ export default defineConfig({
 | Field                                  | Contents                                                                                                                  | Matching argument                       |
 | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- |
 | `language`                             | `"ja"` (default) or `"en"`. `init` writes it; it picks the language of the actor names, the example, and the base comments that `init` writes, of the robustive section of `CLAUDE.md`, of the domain rules, of the skill, and of the comments and placeholders in what `scaffold` writes (skeletons, behavior tests, the registration tables, and the Java layers). The `NotImplementedYet: …` markers, scene names, and type names stay as they are | (no argument)                           |
-| `usecases`                             | Where the definitions are (required). A folder, or a list of files                                                        | Scenes files                            |
-| `out`                                  | Folder to write diagrams to (required)                                                                                    | `--out` (`--root` when there are domains) |
+| `usecases`                             | Where the definitions are (required unless `projects` is written). A folder, or a list of files                           | Scenes files                            |
+| `out`                                  | Folder to write diagrams to (required unless `projects` is written)                                                       | `--out` (`--root` when there are domains) |
 | `source`                               | Folders or files with behavior, choreography, and screen code (list of strings)                                           | `--source`                              |
 | `project`                              | Your project's `tsconfig.json`                                                                                            | `--project`                             |
 | `entries`                              | Entry points outside the screens. A list of `{ boundary, actor, files }`                                                  | `--entry`                               |
 | `maxWidth`, `trigger`, `navigate`, `views` | Same as the arguments with the same names                                                                             | `--max-width` and so on                 |
 | `rules`                                | Where to copy the coding rules, and the `paths:` setting (the keys of `paths` are `typescript`, `java`, and `definitions`; [rules sync, rules check](#rules-sync-rules-check-copy-the-coding-rules-into-your-product)) | (no argument)                           |
 | `architecture`                         | How the product is built ([Scene names](#scene-names)). `"client-server"` or `"standalone"`. Optional (`"standalone"`). Decides how system scenes name their subject. Write `"client-server"` when `code.backend` is `"java"` | (no argument)                           |
-| `subjects`                             | Subjects to add to the subject list ([Scene names](#scene-names)). `{ actors, frontend, backend, system }`, each a list of strings and optional. `actors` may also be a table from `static authorizations` keys to names (`{ member: "会員" }`; [Who may start a use case](#who-may-start-a-use-case-static-authorizations)) | (no argument)                           |
+| `subjects`                             | Subjects to add to the subject list ([Scene names](#scene-names)). `{ actors, frontend, backend, system }`, each a list of strings and optional. `actors` may also be a table from `static authorizations` keys to names (`{ member: "会員" }`; [Who may start a use case](#who-may-start-a-use-case-static-authorizations)), and a value in the table may be an object (`{ name, signsInAs }`; [Before and after signing in](#before-and-after-signing-in-signsinas)) | (no argument)                           |
 | `code`                                 | Where the code skeletons go, and the backend language ([scaffold](#scaffold-create-code-skeletons), [Java backend](#scaffold-with-a-java-backend)). `{ backend, behaviors, backendChoreographies, frontendChoreographies, tests, definitions, java, imports, backendApi, actorResolver }`, all optional (defaults are used when omitted; the backend defaults to TypeScript). `imports` is how the skeletons import other files: `"relative"` (default) or `"alias"` (below). `backendApi` and `actorResolver` are for the folder layout table of the `CLAUDE.md` section only (below) | (no argument)                           |
 | `environments`                         | How to read the diagrams for each group of screens (web, mobile, and so on). Optional ([below](#environments-diagrams-for-each-group-of-screens)) | `--env` (run only one)                  |
+| `projects`                             | The three project roots when the frontend, the backend, and the contract are separate projects side by side: `{ frontend, backend, contract }` (with two or more frontends, `frontend` is a table from roots to lists of actor kinds). Optional; only with `code.backend: "java"` ([below](#split-projects-frontend-backend-and-contract-side-by-side)) | (no argument)                           |
 
 - Paths are relative to the folder that contains the config file.
 - When `usecases` is a folder, every `.ts` file directly inside it that contains a definition (a `<Name>Scenes` type) is written to `out`. Each folder directly inside it (one level only) is treated as a domain and written to `out/<domain>`, and an overall index is written to `out`.
 - Exception for entry points: inside the files listed in `entries`, you may create scenes outside a handler (`R.<domain>.<usecase>.<course>.<scene>(…)` is read as a scene entered from that entry point). You can leave a comment explaining why.
 - When a config file is present and you pass Scenes files, only those use cases run. The other arguments you may pass are: for `visualize`, Scenes files and `--config`; for `update`, those plus `--relayout` and `--accept-regressed`; for `check`, Scenes files, `--config`, and `--strict`. With `environments`, `--env <name>` too. Any other argument is an argument error (2).
-- Unknown fields, values of the wrong type, missing required fields, and a config file that can't be read are also argument errors (2). The message names the field. So is a subject written under two kinds in `subjects` (including the defaults), a key in the `subjects.actors` table that isn't an identifier, an empty name, the same name for two keys, any other value in `architecture`, and `code.backend: "java"` without `architecture: "client-server"`.
+- Unknown fields, values of the wrong type, missing required fields, and a config file that can't be read are also argument errors (2). The message names the field. So is a subject written under two kinds in `subjects` (including the defaults), a key in the `subjects.actors` table that isn't an identifier, an empty name, the same name for two keys, an error in `signsInAs` (a target that isn't a key of the table, a kind pointing to itself, a target that has `signsInAs` too, an empty list), any other value in `architecture`, and `code.backend: "java"` without `architecture: "client-server"`.
 - `code.imports`: with `"relative"` (the default), the skeletons import other files by paths relative to where each skeleton is placed (`../../../../domain/usecases`), so no path aliases are needed in `tsconfig.json`, vitest, or Vite. The definition files are found from `usecases`, the behaviors from `code.behaviors`; the other targets are at fixed default places (`@domain/*` → `src/domain/*`, `@shared/*` → `src/implementation/shared/*`, `@frontend-shared/*` → `src/implementation/frontend-shared/*`). With `"alias"`, they use the aliases of the prototype-boilerplate layout (`@domain/usecases`, `@shared/scenarioDelegate`, and so on), as before. Any other value is an argument error (2), and so is any value of `language` other than `"ja"` and `"en"`.
-- `code.backendApi` (the backend API, a file or a folder) and `code.actorResolver` (the file that decides the actor from a request) are shown in the folder layout table of the `CLAUDE.md` section ([init](#init-start-robustive-driven-development)); the skeletons don't use them. Without `code.backendApi`, the table shows the default backend API file only when it exists (so do the rows for the actors, the endpoint types, and the behavior test support). Without `code.actorResolver`, there is no such row. Both apply only with a TypeScript backend. An empty string or a non-string value is an argument error (2). Whether the path exists is not checked.
+- `code.backendApi` (the backend API, a file or a folder) and `code.actorResolver` (the file that decides the actor from a request) are shown in the folder layout table of the `CLAUDE.md` section ([init](#init-start-robustive-driven-development)); the skeletons don't use them. Without `code.backendApi`, the table shows the default backend API file only when it exists (so do the rows for the actors, the endpoint types, the frontend delivery port, and the behavior test support). Without `code.actorResolver`, there is no such row. Both apply only with a TypeScript backend. An empty string or a non-string value is an argument error (2). Whether the path exists is not checked.
 - In the config file, import only from `@robustive/robustive-harness-ts`.
 - The diagrams and the index are byte-for-byte identical to what you get by running with the equivalent arguments.
 
@@ -410,6 +478,235 @@ export default defineConfig({
 - `scaffold`, `rules sync`, and `rules check` ignore environments (`--env` is an argument error, 2).
 - Without `environments`, everything behaves exactly as before.
 - When you add `environments`, the tool doesn't delete the diagrams and indexes that were directly under `<out>`. Delete them yourself (`<out>/README.md` is replaced by the summary index).
+
+#### Split projects: frontend, backend, and contract side by side
+
+When the frontend (TypeScript, including a BFF) and the backend (Java) are separate projects, each with its own build, put the config file in a parent folder and list the three project roots in `projects`. The definitions (`src/domain`), the neutral contract, and the diagrams live in the contract project, so the agreement between the two sides sits in one place. The frontends and the backend are their own git repositories, held by the parent as submodules; the contract folder is in the parent's repository ([below](#repositories-the-parent-and-its-submodules)).
+
+```
+parent/                 # git: robustive.config.ts, package.json and its lock file
+  frontend/             # its own git, a submodule of the parent. TypeScript (frontend and BFF)
+  backend/              # its own git, a submodule of the parent. Java (Gradle; domain/ and implementation/ at the root)
+  usecase-contract/     # in the parent's git. definitions (src/domain), the neutral contract (scenes.json), and the diagrams (diagrams/)
+```
+
+```ts
+export default defineConfig({
+  projects: { frontend: "frontend", backend: "backend", contract: "usecase-contract" },
+  architecture: "client-server",
+  subjects: { actors: { nobody: { name: "Guest", signsInAs: "authenticatedUser" }, authenticatedUser: "User" } },
+  code: { backend: "java", java: { basePackage: "app" } }
+})
+```
+
+- Each root is a relative path from the folder of the config file. All three are required; an unknown key, a value that isn't a non-empty string, an absolute path, a path that goes outside the config folder with `..`, and two roots that are the same folder or one inside the other are argument errors (2). `projects` needs `code.backend: "java"`.
+- Fields you leave out default from the roots (`<f>`, `<b>`, `<c>` are `projects.frontend`, `projects.backend`, `projects.contract`). Fields you write are used as they are, relative to the config folder (the root is not prepended).
+
+| Field | Default with `projects` |
+| --- | --- |
+| `usecases` | `<c>/src/domain/usecases` |
+| `code.definitions` (`directive`; `requirements` follows `usecases`) | the usual default under `<c>/` |
+| `source` | `["<f>/src"]` |
+| `project` | `<f>/tsconfig.json` (it must reach the definitions in the contract project, for example through `paths` and `include`) |
+| `out` | `<c>/diagrams` |
+| `code.behaviors`, `code.frontendChoreographies`, `code.tests` | the usual default under `<f>/` |
+| `code.java.contract` | `<c>/scenes.json` |
+| `code.java.domainGenerated`, `domainMain` | `<b>/domain/src/generated/java`, `<b>/domain/src/main/java` |
+| `code.java.implementationGenerated`, `implementationMain`, `implementationTest` | `<b>/implementation/src/generated/java`, `…/main/java`, `…/test/java` |
+
+- With `environments`, the top-level `source` default (`<f>/src`) is still added in front of each environment's `source`. Write `source: []` to read only the environments' folders.
+- Paths written inside the generated files are relative to the root of the project that holds the file they point to: the definitions from the contract root (`src/domain/usecases/…`), behaviors from the frontend root, and the `Definitions: …` line at the head of the Java files (`定義: …` in Japanese) from the contract root (`scenes.json`). So renaming the folders doesn't change a byte. With `code.imports: "alias"`, the skeletons are the same as in one folder (`@domain/…` comes from the contract root; your tsconfig points the alias there). With `"relative"`, they import the definitions by the real relative path (it includes the folder names).
+- Paths in the messages are relative to the folder you run in, as before.
+- If any of the three roots is missing, `visualize`, `update`, `scaffold`, `check`, `rules sync`, and `rules check` write nothing and exit with 1, naming every missing root in the order frontend, backend, contract: `[ERROR]: the project "backend" is not found (backend); robustive runs with all three projects side by side`. The tool doesn't create the roots.
+- Write the endpoint types (`<Usecase>Endpoints`) in the file beside the definition, `<usecases>/<domain>/<usecase>.endpoints.ts`, not in the behavior (the agreement sits in one place in the contract, and the neutral contract needs no frontend code). The behavior imports the type from there. Declaring `<Usecase>Endpoints` in a behavior is an error (the message names the file to move it to). If the behavior's return type is `WithEndpoints<B, Z, E, …>`, the tool checks that E is the same type as the one in this file. `scaffold` creates this file, only when it is missing, for a use case with endpoint candidates.
+
+  ```ts
+  // usecase-contract/src/domain/usecases/lending/borrowBook.endpoints.ts
+  import type { Endpoints } from "../endpoints"
+  import { R } from ".."
+  import type { BorrowBookScenes } from "./borrowBook"
+
+  const { basics: EB } = R.lending.borrowBook.keys
+
+  export type BorrowBookEndpoints = Endpoints<
+    BorrowBookScenes,
+    Pick<BorrowBookScenes["basics"], typeof EB.バックエンドは貸し出しを記録する>
+  >
+  ```
+
+- The `Endpoints` type, which checks the shape of an endpoint table, goes in the contract's base file `<usecases>/endpoints.ts` (a file of your product; `init --projects` creates it when missing, [below](#start-split-projects-with-init---projects). When you split an existing product, move only this type there from the frontend's `shared/endpoints.ts`). The frontend's `shared/endpoints.ts` imports it and uses it for `WithEndpoints` and the rest. Contract files don't import frontend files.
+- The behavior skeleton that `scaffold` writes puts no "not written yet" mark in the shells of the scenes that run in Java (the scenes that get a shell in the Java skeleton) and of the entry points. Instead, each has one comment line and `throw new Error("RunsInBackend: <domain>.<usecase>.<course>.<scene>")` (`….endpoints.<course>.<scene>` for an entry point). `check` doesn't count this mark, so the `[pending]` lines of `check --project` for a frontend list only what the frontend writes (the keys stay, because the `Behavior` type needs the keys of every scene). Existing behaviors are not rewritten.
+
+  ```ts
+  [B.バックエンドは延長を記録する]: () => {
+    // Runs in the backend (Java). Do not write it here
+    throw new Error("RunsInBackend: lending.renewLoan.basics.バックエンドは延長を記録する")
+  }
+  ```
+
+- `check` writes nothing, so you can also run it from a child project: `npx robustive check --config ../robustive.config.ts`. Paths are decided from the config folder, whatever folder you run in.
+- Without `projects`, everything behaves exactly as before.
+
+##### Two or more frontends (for example, a user app and an admin app)
+
+Instead of a single string, write `projects.frontend` as **a table from each frontend root to the actor kinds of that frontend**. The kinds are the keys of `static authorizations` in the definitions (`ActorKind`).
+
+```ts
+projects: {
+  frontend: { "user-frontend": ["userGuest", "user"], "admin-frontend": ["adminGuest", "admin"] },
+  backend: "backend",
+  contract: "usecase-contract"
+}
+```
+
+- The definitions decide which frontend starts which use case: a use case belongs to a frontend when any kind of that frontend can start one or more scenes in `static authorizations` of its Scenario class (you don't list use cases in the config). An empty list (`nobody: {}`, `nobody: { basics: [] }`) is the same as not writing it. The same kind may be listed for two frontends (list `nobody` for both, and the use cases `nobody` starts belong to both); a kind listed for no frontend (a timer, an agent) is an actor without a frontend.
+- **Per frontend**: the code read (`<f>/src`) and `tsconfig.json`, the scaffolds (behavior, frontend choreography, its registry table, test skeletons; only the use cases of that frontend), and the diagrams (`<out>/<last folder name of the root>/…`; the actors are the kinds of that frontend and the kinds listed for no frontend). `check`, `visualize`, and `update` print a heading `# frontend: <name>` before the usual output for each frontend, and `--env <name>` runs only one. A summary table of contents (`<out>/README.md`) is written too.
+- **Use cases no frontend starts** (for example, only a timer starts them): no TypeScript scaffolds. Their diagrams go to `<out>/<last folder name of the backend root>/…` (heading `# backend: <name>`).
+- **Only one of each**: the definitions, the endpoint types, the use case registry table, the neutral contract, and Java. The endpoint types are checked against the behaviors of every frontend.
+- With two or more frontends, `source`, `project`, `code.behaviors`, `code.frontendChoreographies`, `code.tests`, and `environments` cannot be written (each is the default path under the frontend root). The last folder names of the roots must not collide with each other or with the backend's, and must start with a lowercase letter and contain only lowercase letters, digits, and `-`. An empty table, an empty list, and a kind that isn't a string are argument errors (2) too. A listed kind is fine if it is a key of the `subjects.actors` table in the config or a key of `authorizations` in any definition (a frontend that has no use case of its own yet can be listed too). A kind that is in neither makes `check` and `scaffold` name it and exit with 1.
+- A missing frontend root is named, and the command exits with 1: `[ERROR]: the project "frontend: admin-frontend" is not found (admin-frontend); robustive runs with all the projects side by side`.
+- A table with one frontend (`{ "frontend": ["member"] }`) is the same as a single string, except that it narrows by kinds (no scaffolds for use cases no frontend starts); the diagram folder is not split.
+
+##### What agents read (rules copies, the `CLAUDE.md` sections, skills), and `check --project`
+
+With `projects`, `rules sync` does not gather what agents read in the parent; it places each item **in the root of the project whose role it serves** (nothing is placed twice).
+
+| Location | `CLAUDE.md` section (only where the markers are) | Rules copy (`.claude/rules/`) | Skill (`.claude/skills/`) |
+| --- | --- | --- | --- |
+| Parent (the config folder) | The overall guide and the coordinator's role | `robustive-definitions.md` (the coordinator, who writes the definitions, works in the parent) | `robustive/` (the overall flow) |
+| Contract root | None | None | None |
+| Frontend root (each frontend) | The frontend's role | `robustive-typescript.md` | `robustive-frontend/` |
+| Backend root | The backend's role | `robustive-java.md` | `robustive-backend/` |
+
+- The `paths:` of a copy are relative to the root it is in (by default `src/implementation/**/*.ts` and the like for the implementation rules, `**/*.java` for the Java rules, and, for the domain rules in the parent, the contract root's `src/domain` seen from the parent, such as `usecase-contract/src/domain/**/*.ts`; `rules.paths`, if written, is copied as is, as paths relative to that root). `rules.out` cannot be written (argument error 2). If implementation rules copies of the earlier layout (`robustive-typescript.md`, `robustive-java.md`) remain in the parent's `.claude/rules/`, a line tells you to remove them (the tool does not delete them).
+- The `CLAUDE.md` sections are regenerated only in a `CLAUDE.md` that has the markers (`<!-- robustive:begin -->` and `<!-- robustive:end -->`): the parent, the frontend roots, and the backend root. `rules check` and `check` check the copies, skills, and sections of every root, naming the stale ones.
+- **Each side learns what it has to write with `check --project <name>`** (the name is the last folder name of a frontend or backend root; an argument of `check` only). The tool writes no hand-over files. Because each side reads the current state, the list never goes stale.
+  - A frontend's name: runs only that frontend's flow, and the `[pending]` lines (and their count) are only those for files under that frontend's root. The comparison and the warnings are the same as a usual `check`.
+  - The backend's name: prints only the heading `# backend: <name>`, a tree with only the `[pending]` lines under the backend root, the count line, and the checks of the Java layer and the skeletons (whether they match what is generated from `scenes.json` in the contract root), the Java rules copy, the section, and the skill.
+  - **The exit code comes only from that side's checks** (so that a child's pull request does not fail because the other side is behind). It counts: anything that cannot be read (definitions, config, `tsconfig`, sources), errors in the definitions, next-scene mismatches whose source scene runs on that side, the registry tables, rules copies, skills, and sections under that side's root, new unread scene expressions in files under that side's root, and, with `--strict`, the `[pending]` marks under that side's root. The backend's view also counts whether the Java layer and skeletons match what is generated from `scenes.json`; a frontend's view also counts problems that reading the neutral contract finds in that frontend's files. The lines for what counts are printed with the same text as a usual `check`.
+  - Problems on other sides (`scenes.json` and the tables in the contract root, diagram differences and overlaps, other frontends, the backend, the parent's copies and section) do not count and are not printed. If there are any, one final line says so: `[INFO]: problems outside this project do not fail it (<the ones that apply, of the contract, the diagrams, the backend, the frontend <name>, the parent>); run \`robustive check\` in the folder of robustive.config.ts`.
+  - **A green result here does not mean everything agrees** (the other side being behind does not fail it). To check the whole, run `check` without arguments in the parent (it still looks at everything and sets its exit code from all of it, as before).
+  - `check` does not notice a frontend with a behavior or choreography missing entirely, or a choreography with keys missing or extra (the frontend's type check, `tsc`, stops those). A child's CI runs both `check --project` and `tsc`.
+  - One exception: for a frontend that lists actor kinds, a use case it may start with no frontend choreography file is `[ERROR]: <path>: the frontend choreography of <domain>.<usecase> is missing (robustive scaffold generates it)` and exit 1 (counted only in that frontend's view; another frontend's view prints `the frontend <name>` in `[INFO]`, and the backend's view does not count it). The frontend's base types follow its registry table, which lists only the files that exist, so `tsc` does not stop this. The coordinator runs `scaffold` in the parent.
+  - It can be run from a child folder with one command (the tool is installed in the parent): with npm, `npx --prefix .. robustive check --config ../robustive.config.ts --project <name>` (paths relative to the folder you run in); with yarn, `yarn --cwd .. robustive check --project <name>`; with pnpm, `pnpm --dir .. robustive check --project <name>` (these move to the parent to run, so paths are relative to the parent). The child's `CLAUDE.md` section shows this form.
+- **The layout is the same with one agent or three.** A single agent opened in the parent follows the parent's skill, and hands the frontend and backend parts to other agents or moves into each root itself and continues (following the section, rules, and skill there). Only the parent (the coordinator) writes the definitions and the endpoint types, and runs the commands that write files (`scaffold`, `visualize`, `update`, `rules sync`).
+- With `environments`, the default of the top-level `source` (`<f>/src`) is not added. A `<name>.endpoints.ts` beside the definitions that matches no use case stops the reading of the neutral contract as an error.
+
+##### Start split projects with `init --projects`
+
+In a parent folder that has only `package.json`, `init --projects` sets up the split layout in one go.
+
+```bash
+npm init -y
+npx robustive init --projects --base-package com.example.app   # --frontend user-frontend,admin-frontend for two frontends
+npm install             # Install the dependencies once, in the parent only
+```
+
+```
+robustive init --projects [--frontend <name>[,<name>…]] [--backend-dir <name>] [--contract <name>] [--lang ja|en] --base-package <Java package>
+```
+
+- Folder names default to `frontend`, `backend`, and `usecase-contract`. Each is one folder directly under the parent (`/`, `..`, an empty name, and the same name twice are argument errors 2; with two or more frontends, each frontend name starts with a lowercase letter and has only lowercase letters, digits, and `-`). In a terminal, `init` asks whether to split (after the language), then the names and the Java package that the arguments don't give. The backend is Java (`--backend typescript` cannot go with it), and `--example` cannot go with `--projects` yet.
+- **Parent**: the dependencies in `package.json` (no `scripts.test`), `robustive.config.ts` with `projects` and no paths (the defaults above apply), the domain rules copy, the coordinator's `CLAUDE.md` section, and the skill `robustive/`. **Contract**: `src/domain/actors/index.ts`, and `index.ts`, `directive.ts`, `requirements.generated.ts`, and `endpoints.ts` (the `Endpoints` type) in `src/domain/usecases/`. **Each frontend**: `tsconfig.json` (its `include` has its own `src` and the contract's `src`), the `src/implementation` base of `init` (its `shared/endpoints.ts` imports `Endpoints` from the contract and keeps `WithEndpoints` and the rest), the implementation rules copy, the section, and the skill `robustive-frontend/`. **Contract**, also: the zero-use-case neutral contract `scenes.json`. **Backend**: the folder, the Java Usecase API, the actor classes, and the Gradle setup ([with a Java backend](#init-start-robustive-driven-development); `rootProject.name` is the backend folder name), the zero-use-case tool-owned Java layer, the Java rules copy, the section, and the skill `robustive-backend/`. The behavior skeletons are created by `scaffold` once there is a definition.
+- Contract files never import frontend files; frontend files import the contract by real relative paths (with the folder names).
+- **Install the dependencies only in the parent.** The contract and the frontends find `@robustive/robustive-ts` in the parent's `node_modules` by walking up. A second copy in a child folder makes the types disagree. `init` creates no `package.json` in a child folder.
+- `init` runs no git (it creates no submodules). Run `git init` in the parent, and make the frontends and the backend separate repositories added to it as submodules ([below](#repositories-the-parent-and-its-submodules)); the final `[INFO]` says so.
+- With two or more frontends, the config lists every base actor kind (`nobody`, `authenticatedUser`) for each frontend; change them to the kinds each frontend serves (a final `[INFO]` says so). A listed kind that is neither in the `subjects.actors` table of the config nor in any `static authorizations` makes `check` and `scaffold` exit with 1. If a frontend root already has a `tsconfig.json` (the Vite skeleton, for example), `init` leaves it alone and a final `[INFO]` asks you to make sure its `include` (or that of a tsconfig it references) covers the contract's `src`.
+- If a config file with `projects` already exists, `init` reads the names, the language, and the package from it (`--projects` may be left out). `--projects` with a config file that has no `projects` is an argument error (2): splitting an existing product is done by hand.
+- Right after `init` (and installing), `check` is 0 and `gradle build` passes in the backend folder: `init` also creates the zero-use-case neutral contract and Java generated files (the same as `init --backend java` in one folder). Running `init` again reports everything as `[exists]`, and `rules check` is 0.
+
+##### Repositories: the parent and its submodules
+
+The tool runs no git. Keep the repositories like this:
+
+- **The parent** is one repository: `robustive.config.ts`, the contract folder (definitions, the neutral contract, the diagrams), what agents read in the parent, `package.json`, and the lock file of the dependencies.
+- **Each frontend and the backend** is its own repository, and the parent holds it as a **git submodule** at its folder.
+
+Why submodules: a parent commit records which versions of the frontends and the backend go with which version of the definitions. An agent opened in the parent finds the children's files when it searches (if the parent's `.gitignore` excludes the child folders instead, the search Claude Code uses does not find the children's files). And one `git clone --recurse-submodules` puts every folder in place. The cost: each time a child moves on, the parent needs a commit that moves its pointer.
+
+**Put the folders into git** (after `init --projects`, `npm install`, and the first `scaffold`). `init` creates a `.gitignore` only in the backend (`build/` and `.gradle/`); write the others first (for example `node_modules/` in the parent; `node_modules/` and `dist/` in each frontend). Make each child a repository and push it first, then add it as a submodule at the folder where it already is:
+
+```bash
+# each child first (the same for admin-frontend and backend)
+cd user-frontend
+git init
+git add .
+git commit -m "Start user-frontend"
+git remote add origin <URL of user-frontend>
+git push -u origin main
+cd ..
+
+# then the parent
+git init
+git submodule add <URL of user-frontend> user-frontend   # "Adding existing repo at 'user-frontend' to the index"
+git submodule add <URL of admin-frontend> admin-frontend
+git submodule add <URL of backend> backend
+git submodule absorbgitdirs   # optional: moves each child's .git into the parent's .git/modules, as a clone has it
+git add .
+git commit -m "Start"
+git remote add origin <URL of parent>
+git push -u origin main
+```
+
+- `git submodule add` on a folder that is not a repository yet stops with `fatal: 'user-frontend' already exists and is not a valid git repo`. If the parent already tracks the folder's files (`git add .` in the parent first), it stops with `fatal: 'user-frontend' already exists in the index`; run `git rm -r --cached user-frontend`, make the folder a repository, and add it again.
+
+**A new member**:
+
+```bash
+git clone --recurse-submodules <URL of parent>
+cd parent
+npm install                          # the dependencies, in the parent only
+(cd user-frontend && npm install)    # only the frontend's own tools (for example vite)
+```
+
+The children are checked out at a detached HEAD. Before committing in a child, switch to its branch (`git -C user-frontend switch main`).
+
+**Dependencies**: do not add `@robustive/robustive-ts` to a frontend's `package.json`. A second copy makes the classes differ only in the build and the tests, while the type check still passes. If you must add it, write `resolve: { dedupe: ["@robustive/robustive-ts"] }` in the Vite config.
+
+**A change across the repositories** (for example, a scene added to a definition) ships **the definitions first**:
+
+1. The coordinator changes the definition in the parent and runs `scaffold` and `update`. They write the parent (the definition, `scenes.json`, the tables and endpoint types in the contract root, the diagrams) and the children (the backend's Java generated files and skeletons, the frontends' missing skeletons). Existing frontend files are not rewritten (`scaffold` lists the missing parts).
+2. Commit what was written in the parent to a parent branch and push it (do not merge yet). Put what `scaffold` wrote in each child on a **branch with the same name** in that child.
+3. The frontends and the backend fill in their parts on their branches and open pull requests, in either order (the exit code of `check --project` comes only from that side's checks, so neither waits for the other).
+4. Each child's CI checks out the parent's branch with the pull request's name (or `main` if there is none), moves only its own folder to the pull request's commit, and runs `check --project <name>` and its own build and tests (see **CI for each repository** below).
+5. When both children are merged, move the submodule pointers on the parent's branch, run `check --strict` without `--project`, and merge the parent.
+
+```bash
+git switch -c add-renewal && git add -A && git commit -m "…" && git push -u origin add-renewal   # 2. the parent (definition, scenes.json, tables, endpoint types, diagrams)
+git -C backend switch -c add-renewal && git -C backend commit -am "…" && git -C backend push -u origin add-renewal   # 2. each child, on a branch with the same name
+# 5. when the children are merged, on the parent's branch
+git -C backend fetch && git -C backend checkout origin/main   # for each child
+npx robustive check --strict
+git add -A && git commit -m "…"   # the submodule pointers
+git push --recurse-submodules=check   # refuses if a child commit is not pushed yet (=on-demand pushes it first)
+```
+
+The others update with `git pull --recurse-submodules`.
+
+**CI for each repository** (checked by hand with local remotes, not on a CI service): implementation, pull requests, and merges happen in the child repositories (the frontends and the backend), so run `robustive check` in the children's CI too.
+
+- **`check` (in any child's CI)**: check out the parent's branch with the pull request's name, with its submodules (or `main` if there is none). Move your own folder to the pull request's commit. Run `npm ci` in the parent, then `robustive check --project user-frontend` (`--project backend` for the backend). Its exit code comes only from that side's checks (`check --project` above). A frontend's CI then also runs the frontend's type check (`tsc`; `check` does not notice keys missing or extra, or a missing behavior. A choreography file missing entirely is reported by `check` for a frontend that lists its actor kinds).
+
+  ```bash
+  git clone --recurse-submodules --branch "$BRANCH" <URL of parent> parent \
+    || git clone --recurse-submodules <URL of parent> parent   # main if the parent has no branch with that name
+  cd parent
+  git -C user-frontend fetch origin "$BRANCH" && git -C user-frontend checkout "$COMMIT"   # only your own folder, to the pull request's commit
+  npm ci && npx robustive check --project user-frontend
+  (cd user-frontend && npm ci && npx tsc --noEmit)   # in a frontend's CI
+  ```
+  - `check` needs every project side by side, so the child's CI needs read access to the parent and to the other children (a token, if they are private). Without the other submodules it stops (`[ERROR]: the project "backend" is not found (backend); robustive runs with all the projects side by side`; a clone without submodules leaves empty folders, and then `check` reports missing rules copies and cannot read the other frontend's `tsconfig.json`).
+  - It compares against the commits of the other children that the parent (branch) points at. If the other side is behind, your pull request does not fail (one `[INFO]` line says so). Whether everything agrees is checked in the parent with `check` without arguments, before the parent is merged.
+  - The backend (Java) CI needs Node too (for `check`; it does not need Java). The frontend sequence was run against local remotes; for the backend, only `check --project backend` in folders already side by side was run.
+- **Backend build and tests**: the backend repository alone builds and tests (no parent and no contract needed; the generated Java is in the repository). `init` places the Gradle setup (`settings.gradle.kts` includes `domain` and `implementation`; each module's main source folders are `src/generated/java` and `src/main/java`, and both depend on `io.github.robustive:robustive-java`; `implementation` also depends on `project(":domain")`, Spring Boot and JUnit). Then `gradle build`.
+- **Frontend build and tests**: check out the parent, and put the frontend commit under test at its folder (`user-frontend/`). Run `npm ci` in the parent, then `npm ci` in the frontend, then the type check (`tsc`), `vite build`, and `vitest` in the frontend. These need only the parent and the frontend (with the checkout for `check` above, they run right after it).
+- **The parent**: needs no CI (what lands in the parent is the definitions and the moved submodule pointers; run `check` locally, from the parent folder). To check a commit that moves the pointers anyway: `git clone --recurse-submodules`, `npm ci` in the parent, then `robustive check --strict` (1 while "not written yet" marks remain).
+
+**Deploying separately**: when the frontends and the backend are deployed separately, they run on different versions of the definitions for a while. robustive does not look at what is deployed; the order of deployment is what prevents trouble.
+
+- Deploy the backend first, then the frontends.
+- Only add to the definitions (scenes, courses, use cases). An older frontend does not call what was added.
+- To remove or rename something, do it in two deployments: first a frontend that no longer uses it, then the backend without it.
 
 ### rules sync, rules check: copy the coding rules into your product
 
@@ -803,6 +1100,7 @@ After the skeletons, `scaffold` writes the registration tables, so nobody copies
 | Table | File | Handling |
 | --- | --- | --- |
 | Use case table (`requirements`) | `requirements.generated.ts` directly under the `usecases` folder | Regenerated every time |
+| Sign-in table (`signIn`; [Before and after signing in](#before-and-after-signing-in-signsinas)) | `signIn.generated.ts` directly under the `usecases` folder | Regenerated every time (from `subjects.actors` in the config) |
 | Frontend choreography table (`createFrontendChoreographies`) | `choreographies.generated.ts` in the parent folder of `code.frontendChoreographies` | Regenerated every time |
 | Backend choreography table (`createBackendChoreographies`; TypeScript backend only) | `choreographies.generated.ts` in the parent folder of `code.backendChoreographies` | Regenerated every time |
 | Behavior table (`BehaviorDelegates`; Java backend only) | The generated folder (see [Java backend](#scaffold-with-a-java-backend)) | Regenerated every time |
@@ -820,7 +1118,7 @@ The details are in [docs/specifications/registration-tables.md](docs/specificati
 
 For products whose frontend is TypeScript and whose backend is Java, set `code.backend` to `"java"` in the config file (`project` is then required, because argument types are followed with the type checker; so is `architecture: "client-server"`). `robustive scaffold` then:
 
-1. Creates the TypeScript side as above, but only the behavior, the frontend choreography, and the frontend test (no backend choreography or backend test).
+1. Creates the TypeScript side as above, but only the behavior, the frontend choreography, and the frontend test (no backend choreography or backend test). In the behavior skeleton, the shells of the scenes that run in Java (the scenes that get a shell in the Java skeleton) and of the entry points get one comment line and `throw new Error("RunsInBackend: …")` instead of the "not written yet" mark (`check` doesn't count it; the same as in the [split form](#split-projects-frontend-backend-and-contract-side-by-side)). The missing-shell notices use the same form. Existing behaviors are not rewritten.
 2. Reads the definitions and writes a **neutral contract** (JSON, default `contract/scenes.json`). Keep it in your repository: changes to the definitions show up as diffs in pull requests.
 3. Reads the contract back **from the file** and writes Java from it alone. The **tool-owned layer** (scene types with their `FACTORY` in `<Usecase>Usecase`, the authorizer `<Usecase>Authorizer`, `R`, the directive, named types, actor kinds `ActorKind`, the use case catalog, the delegates `<Usecase>Delegate`, and the behavior table `BehaviorDelegates`) is overwritten every time, and files in the generated folders that are no longer produced are deleted (nothing outside those folders is deleted). The **hand-written layer** (`<Usecase>Behavior` and `<Usecase>BehaviorTest`) is created only when missing.
 
@@ -843,14 +1141,14 @@ For products whose frontend is TypeScript and whose backend is Java, set `code.b
         };
   ```
 
-  Above the `unauthorized` field, the skeleton also shows, as comments, how to write where a refused actor goes (for each entry scene that appears in `static authorizations` and has an edge to a goal in the definitions; the candidates are those goals). The comment already follows rule 11 of `rules/java.md`: it returns the goal only when the refused actor is nobody, and `null` otherwise. `ActorKind` is used only in the comment, so add the `import` line the comment names when you uncomment it. If the actor kinds include `nobody`, the comment is written only for a use case with at least one entry scene that `nobody` may not start (not in the `nobody` list of `static authorizations`). A use case where `nobody` may start every entry scene (such as signing in) gets only `new Unauthorized() {}`, since `nobody` is never refused there. If the actor kinds have no `nobody`, the comment only returns the candidates, with one line about rule 11.
+  Above the `unauthorized` field, the skeleton also shows, as comments, how to write where a refused actor goes (for each entry scene that appears in `static authorizations` and has an edge to a goal in the definitions; the candidates are those goals). The comment already follows rule 11 of `rules/java.md`: it returns the goal only when the refused actor is someone not signed in (a kind with `signsInAs` in `subjects.actors` of the config, whose `unauthenticated()` in `ActorKind` is true), and `null` otherwise. `ActorKind` is used only in the comment, so add the `import` line the comment names when you uncomment it. If there are kinds of someone not signed in, the comment is written only for a use case with at least one entry scene that one of those kinds may not start (not in that kind's list of `static authorizations`). A use case where all of those kinds may start every entry scene (such as signing in) gets only `new Unauthorized() {}`, since they are never refused there. If there is no kind of someone not signed in, the comment only returns the candidates, with one line about rule 11. Comments in skeletons written by an earlier version of the tool (`actor.kind() == ActorKind.nobody`) are not rewritten.
 
   ```java
     // 権限で断られたときの行き先（書くときは、メソッドを上書きして、ゴールを返す。書かなければ、行き先なし）:
     //   // import example.library.domain.actors.ActorKind; を足す
     //   @Override
     //   public Context<BorrowBook, ResponseDirective> バックエンドは貸し出しを記録する() {
-    //     if (actor.kind() == ActorKind.nobody) {
+    //     if (actor.kind() instanceof ActorKind kind && kind.unauthenticated()) {
     //       return just(new BorrowBook.Goals.フロントエンドは貸し出しを表示する(…));
     //     }
     //     return null;
@@ -860,7 +1158,7 @@ For products whose frontend is TypeScript and whose backend is Java, set `code.b
 - The generated code follows the runtime's shape (robustive-java's restructured version). Each crossing use case gets a holder interface `<Usecase>Usecase` containing the sealed scene type `<Usecase>`, its course interfaces (`<Usecase>.Basics` / `Alternatives` / `Goals`) with one record per scene, a static method per scene that builds a runnable `Usecase`, and the constant `FACTORY` (the names and the authorizer). `R` is a name holder (never instantiated): one interface per domain that extends the holders, so `R.<Domain>.<Usecase>.<Course>.<scene>(values)` builds a runnable use case (`new …` gives the scene value), and `R.FACTORIES` (the runtime's `UsecaseFactoryMap`) looks a use case up by names from outside: `R.FACTORIES.usecaseFrom(domain, usecase, course, sceneName, raw)`.
 - **Who may start a use case** comes from each `Scenario` class's `static authorizations`. `ActorKind` (an enum) lists the keys of all of them, in definition order, first appearance first. `<Usecase>Authorizer.canAuthorize(actor, course, sceneName)` answers whether `actor.kind()` (refused unless it is an `ActorKind`) lists that course and scene; `FACTORY` holds it. A `Scenario` class without `static authorizations`, or with one the tool can't read, is reported by class name, and the run exits with 1 (nothing is written). `code.definitions.authorization` (the old permission table) is no longer read; if it is set, a one-line warning says so.
 - The delegate `<Usecase>Delegate` (generated) implements the runtime's `ScenarioDelegate`. It holds the types of the three fields the hand-written class fills in, none of them split by course (interface `Scenes` for the backend scenes of basics and alternatives, whose methods take the scene's fields, or nothing when the scene has none; interfaces `Endpoints` and `Unauthorized` for entry scenes), the entry-value readers (inside `Endpoints`), and `just` / `withDirective` / `withStatus`. `next`, `validateEntry`, and `unauthorized` dispatch to the hand-written fields by name; `authorize` and `complete` are left to the runtime's defaults. It takes how to make the hand-written class (`Function<Actor, <Usecase>Behavior>`) and keeps one per actor (made again when another actor instance comes).
-- The hand-written `<Usecase>Behavior` extends nothing. Its constructor takes `(Deps deps, Actor actor)`, and its `public final` fields `endpoints`, `unauthorized` (only when the use case has entry points), and `scenes` (only when it has backend scenes) are anonymous classes (`new Scenes() {…}` and so on; the scene methods of basics and alternatives sit side by side in `scenes`, because a scene name is unique within a scenario), so they can use `deps`, `actor`, and helper methods directly. Field initializers run before the constructor body, so read `deps` and `actor` inside the methods. An entry method (in `endpoints`) only checks the shape of the incoming values and makes the scene of the same name (it uses neither `deps` nor `actor`; taking the actor's identity, reading data, and checking permissions belong to that scene's own method; rule 9 of `rules/java.md`). An unauthorized destination method returns a goal, or null (no destination) if not written. It returns a goal only when the refused actor is nobody (not signed in, `ActorKind.nobody`; for example, a goal that asks them to sign in), and null for any other actor kind (the run ends as a permission failure, HTTP 403, and nothing is drawn for it; rule 11 of `rules/java.md`).
+- The hand-written `<Usecase>Behavior` extends nothing. Its constructor takes `(Deps deps, Actor actor)`, and its `public final` fields `endpoints`, `unauthorized` (only when the use case has entry points), and `scenes` (only when it has backend scenes) are anonymous classes (`new Scenes() {…}` and so on; the scene methods of basics and alternatives sit side by side in `scenes`, because a scene name is unique within a scenario), so they can use `deps`, `actor`, and helper methods directly. Field initializers run before the constructor body, so read `deps` and `actor` inside the methods. An entry method (in `endpoints`) only checks the shape of the incoming values and makes the scene of the same name (it uses neither `deps` nor `actor`; taking the actor's identity, reading data, and checking permissions belong to that scene's own method; rule 9 of `rules/java.md`). An unauthorized destination method returns a goal, or null (no destination) if not written. It returns a goal only when the refused actor is someone not signed in (a kind whose `unauthenticated()` in `ActorKind` is true; for example, a goal that asks them to sign in), and null for any other actor kind (the run ends as a permission failure, HTTP 403, and nothing is drawn for it; rule 11 of `rules/java.md`).
 - The tool also writes `BehaviorDelegates` (in `<basePackage>.implementation.behaviors`): `BehaviorDelegates.of(new BehaviorDelegates.Deps(…))` returns the runtime's `DelegateMap` built from each use case's `<Usecase>Behavior.Deps`, so a hand-written behavior must keep a nested `Deps` type and a public constructor that takes `(Deps, actor)` (the skeleton's shape). Use it as `delegateMap.requireAll(R.FACTORIES)` and `usecase.set(delegateMap.get(usecase)).interactedBy(actor)`. You may still build a `DelegateMap` by hand with `DelegateMap.builder()`.
 - If you set `code.java.actorType` (the fully qualified name of your product's actor type; no default), the hand-written class receives that type: the delegate narrows the runtime's `Actor` to it before making the hand-written class (an actor of another type throws `IllegalStateException`). The test skeleton calls the first entry method directly, with a null actor. A value that isn't a qualified Java type name is a configuration error (2). Existing skeletons are not rewritten when you add the setting, so fix their types by hand (the Java compiler will point them out).
 - **Evidence types** (`Evidence<…>`, values that prove a permission was checked): each one becomes a sealed interface in the tool-owned layer and an implementation in a hand-written class whose skeleton is created only when missing ([Evidence types](#evidence-types-evidence)).
@@ -1287,6 +1585,115 @@ export class BorrowBookScenario extends Scenario<BorrowBookScenes, ResponseDirec
 - When an existing diagram is remade, the new actor takes the position of the actor it would have had before (from the subject, `@actor`, or the entry point name, including the `#<n>` split form), and the positions of the labels on its edges. When two new actors point to the same old one, only the first takes it. `check` reports the change of the actor and its edges as differences; run `update` once.
 - It is handled like the `@next` errors: `visualize`, `update`, `check`, and `scaffold` all warn on standard error whenever they read the definitions, one line per class (each warning is printed once): `[WARN]: <definition file>: <class name>: no static authorizations (write who can start it on the Scenario class; Robustive-ts 1.5.0)`. If there is even one, `check` exits with 1, even without `--strict`, and says `[ERROR]: some Scenario classes have no static authorizations (<count>; see the warnings above)` on its own line, separate from the `@next` errors. The exit codes of the other commands (including `scaffold`) don't change.
 - The tool never edits the definitions to add it.
+
+#### Before and after signing in (`signsInAs`)
+
+Who is "not signed in", and which kind they become on signing in, is written in the `subjects.actors` table of the config. A value in the table may be an object (`{ name, signsInAs }`) as well as a name (a string).
+
+```ts
+subjects: {
+  actors: {
+    nobody: { name: "Guest", signsInAs: "authenticatedUser" },
+    authenticatedUser: "User",
+    signedOutUser: { name: "B guest", signsInAs: ["signedInUser"] },
+    signedInUser: "B user"
+  }
+}
+```
+
+- `name` means the same as a string value (the diagram name, a subject). `signsInAs` is one key of the table or a list of keys (optional). Any other field is an error.
+- **A kind with `signsInAs` is someone not signed in.** The value is the kind that person becomes on signing in.
+- **If no value in the table has `signsInAs`**, and the table has both `nobody` and `authenticatedUser`, `nobody` is read as becoming `authenticatedUser` (the behavior so far; existing configs need no change). If either is missing, or `subjects.actors` is not a table, no one is "not signed in".
+- Errors (config errors, 2): a target of `signsInAs` that is not a key of the table, a kind pointing to itself, a target that has `signsInAs` too, and an empty list.
+- The config that `init` writes uses `nobody: { name: "Guest", signsInAs: "authenticatedUser" }`.
+
+**401 and 403**: when someone not signed in is refused by kind, the answer is 401. If the refused scene has a goal to go to (the behavior's `unauthorized`), it ends with that goal (the Java Usecase API answers 401 with the goal as the body). Refusing any other kind is 403. The keys of the goal table (`unauthorized`) are exactly the scenes that some kind after signing in (every target of `signsInAs`) may start.
+
+**What the tool hands out**:
+
+- TypeScript: the generated file `signIn.generated.ts` (in the same folder as the use case table `requirements.generated.ts`; in the split layout, the contract). `scaffold` regenerates it every time, `init` places it too, and `check` looks at whether it is out of date only when the file exists (the same as the [registration tables](#registration-tables)).
+
+  ```ts
+  /** The kinds of people not signed in → the kinds they become on signing in (signsInAs in subjects.actors of the config) */
+  export const signIn = {
+    nobody: ["authenticatedUser"],
+    signedOutUser: ["signedInUser"]
+  } as const
+  ```
+
+  With no one not signed in, it is `export const signIn = {} as const`.
+- Java: `public boolean unauthenticated()` on the generated `ActorKind` (`true` for a kind with `signsInAs`).
+
+The base that `init` newly places (`isUnauthenticated` in the actors file, `unauthorized` in `scenarioDelegate.ts`, `actorRefusalOf` in `endpoints.ts`, the type `UnauthorizedGoals`, and Java's `ActorRefusal`) reads them.
+
+**Moving a base that is already placed to the new form**: the base is the product's own files, so the tool doesn't rewrite them. The old base keeps working as before, with `nobody` and `authenticatedUser` fixed by name (running `scaffold` creates `signIn.generated.ts` and adds `unauthenticated()` to `ActorKind`, but nothing changes while nobody reads them). If you have a kind not signed in other than `nobody`, change these four places by hand (five with Java).
+
+1. In the actors file (`src/domain/actors/index.ts`), add `isUnauthenticated` (you may keep `isNobody`).
+
+   ```ts
+   // After (add)
+   import { signIn } from "../usecases/signIn.generated"
+
+   export const isUnauthenticated = (actor: Actor): boolean =>
+     Object.prototype.hasOwnProperty.call(signIn, actor.kind)
+   ```
+
+2. `unauthorized` in `src/implementation/shared/scenarioDelegate.ts`:
+
+   ```ts
+   // Before
+   if (!isNobody(actor as unknown as Actor)) return undefined
+   // After (the import too: isNobody → isUnauthenticated)
+   if (!isUnauthenticated(actor as unknown as Actor)) return undefined
+   ```
+
+3. `actorRefusalOf` in `src/implementation/shared/endpoints.ts`:
+
+   ```ts
+   // Before
+   return isNobody(actor)
+   // After
+   return isUnauthenticated(actor)
+   ```
+
+4. Make the keys of the type `UnauthorizedGoals` (in `scenarioDelegate.ts`) the scenes the targets of `signIn` may start:
+
+   ```ts
+   // Before
+   type AuthenticatedEntries<T, C extends "basics" | "alternatives"> = T extends {
+     readonly authenticatedUser: { readonly [P in C]: readonly (infer N)[] }
+   }
+     ? N
+     : never
+   // After
+   import type { signIn } from "../../domain/usecases/signIn.generated"
+
+   type SignedInKind = (typeof signIn)[keyof typeof signIn][number]
+
+   type AuthenticatedEntries<T, C extends "basics" | "alternatives"> = {
+     [K in keyof T]: K extends SignedInKind
+       ? T[K] extends { readonly [P in C]: readonly (infer N)[] }
+         ? N
+         : never
+       : never
+   }[keyof T]
+   ```
+
+5. Java (with a Java backend): `of` in `implementation/src/main/java/<base>/implementation/shared/ActorRefusal.java`:
+
+   ```java
+   // Before
+   return actor.kind().name().equals("nobody") ? unauthorized : forbidden;
+   // After (add import <base>.domain.actors.ActorKind;)
+   return actor.kind() instanceof ActorKind kind && kind.unauthenticated()
+       ? unauthorized
+       : forbidden;
+   ```
+
+   If the `unauthorized` field of a hand-written behavior (or the comment in a skeleton written by an earlier version of the tool) branches on `actor.kind() == ActorKind.nobody`, change it to `actor.kind() instanceof ActorKind kind && kind.unauthenticated()` (`ActorKind` has `unauthenticated()` once you run `scaffold`; `actor.kind()` is the runtime's `Enum<?>`, so take it with `instanceof`).
+
+The details are in section 7 of [docs/specifications/authorizations.md](docs/specifications/authorizations.md).
+
 ## Fixing positions by hand
 
 In `<metadata id="robustive-d">` at the top of the diagram file, the data is stored one element per line, ordered by id.
@@ -1403,12 +1810,48 @@ While there is no screen list (`Views`), the boundary that receives an operation
 `tsc` doesn't read `.vue` files, so it stops with `Cannot find module './App.vue'` (this is not caused by the tool's base).
 
 - **How to fix it**: check with the skeleton's `npm run build` (`vue-tsc -b`) or `npx vue-tsc --noEmit -p tsconfig.app.json`. The tool reads each project referenced by a references-only `tsconfig.json` (`files: []` and `references`).
+- **Watch out**: Vite's `tsconfig.json` only references others (`files: []`), so `npx tsc --noEmit` (without `-p`) reads nothing and exits with 0 even when there are type errors. Check the types with `vue-tsc -b`.
 
 ### After adding a definition, `check` exits 1 because the registration tables are out of date
 
 `init` places the registration tables, so adding a definition without running `scaffold` leaves them stale.
 
 - **How to fix it**: run `scaffold` after adding a definition ([Recommended workflow](#recommended-workflow)).
+
+### With two or more frontends, the type check of one stops with `Property '<domain>' is missing`
+
+The `service.ts` (`src/implementation/frontend-shared/service.ts`) placed by an earlier `init` makes the choreography table type (`FrontendChoreographies`) require every use case in the contract root. A use case only another frontend starts is not in this frontend's generated table (`choreographies.generated.ts`), so the type check stops. The `service.ts` the current `init` places requires only the use cases in the generated table, and `trigger` takes only those. A `service.ts` already placed is not rewritten.
+
+- **How to fix it**: change `FrontendChoreographies` and `trigger` in `service.ts` as follows.
+
+  ```ts
+  // Before
+  export type FrontendChoreographies = {
+    [D in DomainKeys]: {
+      [U in UsecaseKeys<D>]: () => Choreography<D, U, Scenes<D, U>, Directive<D, U>>
+    }
+  }
+  //   trigger<D extends DomainKeys, U extends UsecaseKeys<D>>(
+
+  // After
+  type Table = ReturnType<typeof createFrontendChoreographies>
+  type InTable<D> = D extends keyof Table ? keyof Table[D] : never
+  type Whole = [{ [D in DomainKeys]: Exclude<UsecaseKeys<D>, InTable<D>> }[DomainKeys]] extends [never]
+    ? true
+    : false
+  export type FrontendDomainKeys = Whole extends true ? DomainKeys : DomainKeys & keyof Table
+  export type FrontendUsecaseKeys<D extends FrontendDomainKeys> = Whole extends true
+    ? UsecaseKeys<D>
+    : UsecaseKeys<D> & InTable<D>
+  export type FrontendChoreographies = {
+    [D in FrontendDomainKeys]: {
+      [U in FrontendUsecaseKeys<D>]: () => Choreography<D, U, Scenes<D, U>, Directive<D, U>>
+    }
+  }
+  //   trigger<D extends FrontendDomainKeys, U extends FrontendUsecaseKeys<D>>(
+  ```
+
+  When every use case is in the table (the single-folder form), the types are the same as before (`Whole`; the generic `trigger` call in the behavior-test support `scenario.ts` still type-checks).
 
 ### After adding behavior dependencies, the type check stops in the frontend choreography and `dependencies.ts`
 

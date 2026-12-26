@@ -1,6 +1,6 @@
 # `init`（robustive 駆動開発を始める）
 
-最終更新: 2026-12-24（段 9: 宣言からアクターを絞る `entrypointsOf` と断りの部品を土台に足し、見本の記録のシーンが名義をアクターから取るようにし、リポジトリの実装の置き場 `src/dependencies` を設定と `CLAUDE.md` の節に書いた）
+最終更新: 2026-12-26（置く設定のアクターの行を、signsInAs つきの形に。signIn.generated.ts も置く）
 
 正は [SPEC](../SPEC.md) の 8.10 節。ここは、引数、手順、置くファイルの形、言う文の細かい所（案）。決定と食い違ったら SPEC が正。
 
@@ -13,6 +13,7 @@ robustive init [--lang ja|en] [--backend typescript|java] [--base-package <Java 
 - 流したフォルダを、プロダクトの根とする。`package.json` が無ければ、何も書かずに 2（`[ERROR]: package.json not found (run "npm init" or "yarn init" first)`）。
 - 知らない引数、値の無い引数、`typescript`／`java` でない `--backend`、Java の識別子の並びでない `--base-package`、`--example` と `--no-example` の両方は、使い方の誤り（2）。
 - `--base-package` は、バックエンドが Java のときだけ使う（TypeScript のときに渡したら、使い方の誤り）。
+- `--projects`（と、`--frontend`、`--backend-dir`、`--contract`）は、プロジェクトを分けた形で始める（[projects.md](projects.md) の 13 節）。設定のファイルに `projects` があるときも、その形（引数に `--projects` が無くても）。ここから下は、`projects` の無い形のこと。
 
 ## 2. 訊くこと
 
@@ -25,6 +26,7 @@ robustive init [--lang ja|en] [--backend typescript|java] [--base-package <Java 
 | Java のパッケージの根 | `Java base package? (e.g. com.example.app)` | 無い（端末でなく、引数も無ければ、使い方の誤り 2） | TypeScript。`--base-package` がある。設定のファイルがもうある |
 | 見本のユースケース | `Add an example use case? [y/N]` | 置かない | `--example`／`--no-example` がある |
 
+- 言語のあと、バックエンドの前に、分けるか（`Split into projects (frontend, backend, contract in their own folders)? [y/N]`。既定は分けない。答えは見本と同じ `y`／`n`）を訊く（[projects.md](projects.md) の 13.1 節）。`--projects`、`--backend typescript`、`--example` のどれかがあるか、設定のファイルがもうあれば、訊かない。分けると答えたら、そのあとは、projects.md の 13 節（フォルダの名前と、Java のパッケージの根を訊く）。
 - 答えが読めない文字なら、同じ問いを、もう 1 度だけ訊く。2 度めも読めなければ、既定（Java のパッケージの根は、使い方の誤り 2）。
 - 空の答えは、既定。
 - 答えは、大文字と小文字を区別しない。バックエンドは `typescript`／`java` だけ。見本は `y`／`yes`／`n`／`no`。端末が閉じたときは、空の答えと同じ。
@@ -43,6 +45,7 @@ robustive init [--lang ja|en] [--backend typescript|java] [--base-package <Java 
 2. **`tsconfig.json`**: 無ければ、小さいものを作る（4 節）。あれば、触らない。
 3. **`robustive.config.ts`**: 無ければ作る（5 節）。あれば、触らない（バックエンドは、その設定から読む）。
 4. **フォルダと、土台のファイル**: 無いものだけ作る（6 節）。
+   - バックエンドが Java なら、続けて、Java の根に、Java 版の Usecase API、アクターのクラス、Gradle の設定を、無いものだけ置き、定義が 0 個なら、0 個の形の生成物（中立の形と、道具が持つ Java の層）を作る（[java-usecase-api.md](java-usecase-api.md)）。
 5. **見本のユースケース**: 置く、と決まったときだけ。無いものだけ作る（7 節）。
 6. **規約の写しと、スキル**: `rules sync` と同じ動き（[rules.md](rules.md) の 6 節、7 節）。実装の規約（`robustive-typescript.md`。Java なら `robustive-java.md` も）、定義の規約（`robustive-definitions.md`。設定の `language` の版）、スキル（`.claude/skills/robustive/` の `SKILL.md` と、手順 4 つ。設定の `language` の版。置き場は、設定のフォルダの下に固定）。
 7. **`CLAUDE.md` の節**: 8 節。
@@ -79,7 +82,7 @@ export default defineConfig({
   project: "tsconfig.json",
   out: "diagrams",
   architecture: "client-server",
-  subjects: { actors: { nobody: "ゲスト", authenticatedUser: "ユーザ" } },
+  subjects: { actors: { nobody: { name: "ゲスト", signsInAs: "authenticatedUser" }, authenticatedUser: "ユーザ" } },
   rules: {
     paths: {
       typescript: [
@@ -119,6 +122,8 @@ export default defineConfig({
 | `src/implementation/frontend-shared/handOverToBackend.ts`、`service.ts` | 口の実装と、フロントの `trigger` |
 | `src/implementation/backend/usecaseApi.ts`、`dependencies.ts` | 要求を流す口と、バックエンドの依存の組み立て（バックエンドが TypeScript のときだけ） |
 | `src/implementation/test/support/scenario.ts` | 振る舞いの試験の支え（バックエンドが TypeScript のときだけ） |
+
+**バックエンドが Java のとき**は、上の「TypeScript のときだけ」の代わりに、フロントの土台に `src/implementation/frontend-shared/httpBackendPort.ts`（HTTP の届け口）を足し、Java の根に、Java 版の Usecase API、アクターのクラス、Gradle の設定を置き、0 個の形の生成物（中立の形と、道具が持つ Java の層）も作る（[java-usecase-api.md](java-usecase-api.md)。1 つのフォルダの形でも、分けた形でも）。
 
 ユースケースが 0 個でも、型の検査が通ること（道具の試験 `test/initBase.test.ts` で、本物の Robustive-ts に当てて確かめる。`init` の作る `tsconfig.json` と、Vite のスケルトンに近い厳しい設定の両方）。
 
@@ -161,6 +166,7 @@ export default defineConfig({
 - **プロダクトの言語を、はっきり書く**（Anthropic の多言語の手引きの「入力と出力の言語を、はっきり書く」に沿う）: 「シーンの名前、コードの注釈は、<言語> で書く」の 1 行。規約の写しがどちらの言葉でも、エージェントが書くものの言葉は、ここで決まる。
 - **2 つの言葉の版が、ずれないことを、試験で見る**（この節、スキル、定義のための規約）: 見出しの数と並び、表の行の数、コードの例の数が、同じ。
 - この節も、道具が持つ: `rules sync` が作り直し、`rules check` と `check` が、古さを見る（印があるときだけ。印が無い `CLAUDE.md` は、見ない）。
+- `projects` を書いた形では、節の置き場（親、フロントの根、バックエンドの根）と中身は、[projects.md](projects.md) の 9.2 節。`init` がそれを書く（無ければ作る。印の扱いは、上と同じ）のは、projects.md の 13 節。
 
 ## 9. パッケージマネージャの見分け（言う文のためだけ）
 
