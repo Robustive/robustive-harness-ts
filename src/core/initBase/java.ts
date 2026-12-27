@@ -1209,8 +1209,73 @@ export const gradleBuildNotice = (where: string, wrapper: boolean): string =>
  * Gradle の設定がもうあるときの知らせ（java-usecase-api.md の 10 節）。files は、もうあって、init の置く文と違うファイル
  * （Java の根から見た道。initGradleFiles の順）
  */
-export const existingGradleNotice = (where: string, files: readonly string[]): string =>
-  `${where} already has Gradle settings (${files.join(", ")}), so robustive did not write them; add what the placed code needs: the source folder "src/generated/java" in domain and implementation, "${ROBUSTIVE_JAVA_ARTIFACT}:${ROBUSTIVE_JAVA_VERSION}" (api, in domain), Spring Boot ${SPRING_BOOT_VERSION} with "spring-boot-starter-webmvc" in implementation (which depends on domain), Java ${JAVA_VERSION}, UTF-8 sources (see "Java Usecase API" in the README)`
+export const existingGradleNotice = (
+  where: string,
+  files: readonly string[],
+  scripted: readonly string[] = []
+): string =>
+  scripted.length > 0
+    ? `${where} already has Gradle settings (${files.join(", ")}), so robustive did not write them; add apply(from = "${GRADLE_SCRIPT}") to ${scripted.join(" and ")} (robustive wrote those scripts: the generated sources, robustive-java ${ROBUSTIVE_JAVA_VERSION}, UTF-8), and add the rest yourself: Spring Boot ${SPRING_BOOT_VERSION} with "spring-boot-starter-webmvc" in implementation (which depends on domain), Java ${JAVA_VERSION}`
+    : `${where} already has Gradle settings (${files.join(", ")}), so robustive did not write them; add what the placed code needs: the source folder "src/generated/java" in domain and implementation, "${ROBUSTIVE_JAVA_ARTIFACT}:${ROBUSTIVE_JAVA_VERSION}" (api, in domain), Spring Boot ${SPRING_BOOT_VERSION} with "spring-boot-starter-webmvc" in implementation (which depends on domain), Java ${JAVA_VERSION}, UTF-8 sources (see "Java Usecase API" in the README)`
+
+/** 道具が持つ Gradle の台本のファイルの名前（java-usecase-api.md の 10 節。モジュールの build.gradle.kts の隣に置く） */
+export const GRADLE_SCRIPT = "robustive.gradle.kts"
+
+/** 台本を置くモジュール（Java の根から見たフォルダ。並びは、知らせの文の順） */
+export const GRADLE_SCRIPT_MODULES = ["domain", "implementation"] as const
+
+/**
+ * 道具が持つ Gradle の台本（`<モジュール>/robustive.gradle.kts`。java-usecase-api.md の 10 節）。もうある Gradle の
+ * プロジェクトが、モジュールの build.gradle.kts から `apply(from = "robustive.gradle.kts")` で読む。中身は、道具が作る
+ * ソースのフォルダ、実行の仕組み（robustive-java。`implementation` の構成）、Java のコンパイルの文字コードだけ。型つきの
+ * 名前（`sourceSets`、`implementation(…)`）は、apply で読む台本からは見えないので、使わない。どちらのモジュールも同じ文
+ */
+export function gradleScriptText(language: InitLanguage): string {
+  const l = language
+  return text([
+    pick(
+      l,
+      `// robustive が作る Gradle の台本（robustive scaffold が作り直す。手で直さない）。このモジュールの build.gradle.kts の終わりに apply(from = "${GRADLE_SCRIPT}") と書いて読む`,
+      `// A Gradle script robustive writes (robustive scaffold rewrites it; do not edit it). Read it with apply(from = "${GRADLE_SCRIPT}") at the end of this module's build.gradle.kts`
+    ),
+    pick(
+      l,
+      `// Java の版、Spring Boot、モジュールの間の依存は、ここに無い（build.gradle.kts に書く）`,
+      `// The Java version, Spring Boot, and the dependencies between modules are not here (write them in build.gradle.kts)`
+    ),
+    ``,
+    pick(
+      l,
+      `// 道具が作るソース（robustive scaffold。手で直さない）を、本体のソースに足す`,
+      `// Add the sources the tool generates (robustive scaffold; do not edit them) to the main sources`
+    ),
+    `configure<SourceSetContainer> { named("main") { java.srcDir("src/generated/java") } }`,
+    ``,
+    pick(
+      l,
+      `// 実行の仕組み（robustive-java）。java-library でないモジュールでも読めるように、implementation で足す`,
+      `// The runtime (robustive-java). Added with implementation, so that modules without java-library can read it too`
+    ),
+    `dependencies { "implementation"("${ROBUSTIVE_JAVA_ARTIFACT}:${ROBUSTIVE_JAVA_VERSION}") }`,
+    ``,
+    `tasks.withType<JavaCompile>().configureEach { options.encoding = "UTF-8" }`
+  ])
+}
+
+/**
+ * init が置く、道具が持つ Gradle の台本（java-usecase-api.md の 10 節）。modules は、build.gradle.kts がもうあって、init の
+ * 置く文と違うモジュール（GRADLE_SCRIPT_MODULES のうち）。道は、プロダクトの根から（initJavaFiles と同じ）
+ */
+export function initGradleScriptFiles(
+  o: Pick<InitJavaOptions, "language" | "root">,
+  modules: readonly string[]
+): InitFile[] {
+  const root = o.root === "." || o.root === "" ? "" : `${o.root}/`
+  return modules.map((m) => ({
+    path: `${root}${m}/${GRADLE_SCRIPT}`,
+    text: gradleScriptText(o.language)
+  }))
+}
 
 /** Java の根から見た、依存の組み立てのファイルの道（言う文の案内に使う） */
 export const backendDependenciesPathOf = (

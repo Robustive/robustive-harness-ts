@@ -185,14 +185,11 @@ The labels are `[gen]` (created), `[rewrite]` (added to an existing file, or rep
 - Only `UsecaseApiController`, `ActorResolver`, `Application` and `BackendDependencies` read Spring. The behaviors (`<Usecase>Behavior`), `UsecaseApi`, `GoalBody` and `shared` don't (you can test them without starting Spring).
 - No Gradle wrapper is placed (it contains a binary); run `gradle wrapper` in the Java root to add one. If the Java root already has `gradlew`, the `[INFO]` line says `./gradlew build` and `./gradlew :implementation:bootRun` instead.
 
-**Java Usecase API in an existing Gradle project** (for example, one made with Spring Initializr first): if any of the four Gradle files (`settings.gradle.kts`, `build.gradle.kts`, `domain/build.gradle.kts`, `implementation/build.gradle.kts`) already exists in the Java root and differs from what `init` would write, `init` leaves it alone and names the differing files in an `[INFO]` line right after the build line (a file `init` placed and you haven't changed is not named). Add what the placed code needs yourself: the source folder `src/generated/java` in `domain` and `implementation`, `io.github.robustive:robustive-java:0.1.0` (`api`, in `domain`), Spring Boot 4.2.0 with `spring-boot-starter-webmvc` in `implementation` (which depends on `domain`), Java 25, and UTF-8 sources. For example (Kotlin DSL):
+**Java Usecase API in an existing Gradle project** (for example, one made with Spring Initializr first): if any of the four Gradle files (`settings.gradle.kts`, `build.gradle.kts`, `domain/build.gradle.kts`, `implementation/build.gradle.kts`) already exists in the Java root and differs from what `init` would write, `init` leaves it alone and names the differing files in an `[INFO]` line right after the build line (a file `init` placed and you haven't changed is not named). For each module whose `build.gradle.kts` already exists and differs (`domain`, `implementation`), `init` places a tool-owned Gradle script next to it, `robustive.gradle.kts`, with what the placed code needs from the tool: the source folder `src/generated/java`, `io.github.robustive:robustive-java:0.1.0` (as `implementation`, so a module with only the `java` plugin works too), and UTF-8 sources. `robustive scaffold` rewrites the scripts that exist (so a new robustive-java version reaches them) and never creates one; `check` doesn't look at them. Add one line at the end of each of those `build.gradle.kts` files, and the rest yourself: Spring Boot 4.2.0 with `spring-boot-starter-webmvc` in `implementation` (which depends on `domain`), and Java 25. For example (Kotlin DSL):
 
 ```kotlin
-// domain/build.gradle.kts and implementation/build.gradle.kts
-sourceSets { main { java.srcDir("src/generated/java") } }
-
-// domain/build.gradle.kts (with the java-library plugin)
-dependencies { api("io.github.robustive:robustive-java:0.1.0") }
+// domain/build.gradle.kts and implementation/build.gradle.kts: at the end
+apply(from = "robustive.gradle.kts")
 
 // implementation/build.gradle.kts (with the Spring Boot 4.2.0 plugin and its BOM)
 dependencies {
@@ -203,8 +200,9 @@ dependencies {
 
 // every module
 java { toolchain { languageVersion = JavaLanguageVersion.of(25) } }
-tasks.withType<JavaCompile>().configureEach { options.encoding = "UTF-8" }
 ```
+
+If only the root files (`settings.gradle.kts`, `build.gradle.kts`) differ, no script is placed (the modules' `build.gradle.kts` are `init`'s own), and the `[INFO]` line lists everything to add by hand instead: the source folder, robustive-java (`api`, in `domain`), Spring Boot, Java 25, and UTF-8 sources.
 
 **URL and body**: `POST /api/domain/{domain}/usecase/{usecase}/course/{course}/scene/{scene}`. The body is the values object, optionally with `meta: { "id": "<scenario id>" }` (used only when it is a string). The response status and body come from `UsecaseApi.Response`. A body that isn't readable JSON (or no body) is 400 `{"error":"invalid"}`; other methods get Spring's default 405.
 

@@ -169,9 +169,13 @@ import {
   type InitExamplePaths,
   backendDependenciesPathOf,
   existingGradleNotice,
+  GRADLE_SCRIPT,
+  GRADLE_SCRIPT_MODULES,
   gradleBuildNotice,
+  gradleScriptText,
   hasNobody,
   initGradleFiles,
+  initGradleScriptFiles,
   initJavaFiles,
   type InitJavaOptions,
   BASE_FILES,
@@ -2104,6 +2108,11 @@ interface GradleState {
   readonly differing: readonly string[]
   /** Java の根に gradlew があるか */
   readonly wrapper: boolean
+  /**
+   * 道具が持つ Gradle の台本を置くモジュール（build.gradle.kts がもうあって、init の置く文と違うもの。GRADLE_SCRIPT_MODULES の
+   * 順。java-usecase-api.md の 10 節）
+   */
+  readonly scripted: readonly string[]
 }
 
 /** Java の根（絶対の道）の Gradle の様子を見る（init が書く前に） */
@@ -2114,7 +2123,8 @@ function gradleStateOf(javaRootAbs: string, o: InitJavaOptions): GradleState {
       return existsSync(abs) && readFileSync(abs, "utf8") !== file.text
     })
     .map((file) => file.path)
-  return { differing, wrapper: existsSync(join(javaRootAbs, "gradlew")) }
+  const scripted = GRADLE_SCRIPT_MODULES.filter((m) => differing.includes(`${m}/build.gradle.kts`))
+  return { differing, wrapper: existsSync(join(javaRootAbs, "gradlew")), scripted }
 }
 
 /**
@@ -2131,7 +2141,15 @@ function initJavaNotices(
   const where = javaRoot === "." || javaRoot === "" ? "this folder" : javaRoot
   const notices = [
     gradleBuildNotice(where, gradle.wrapper),
-    ...(gradle.differing.length > 0 ? [existingGradleNotice(where, gradle.differing)] : []),
+    ...(gradle.differing.length > 0
+      ? [
+          existingGradleNotice(
+            where,
+            gradle.differing,
+            gradle.scripted.map((m) => `${m}/build.gradle.kts`)
+          )
+        ]
+      : []),
     `when you add a use case, add its dependencies to ${backendDependenciesPathOf(o)} (the Java compiler stops until you do)`
   ]
   if (!hasNobody(o)) {
@@ -2660,6 +2678,10 @@ function runInit(args: readonly string[], io: Io): number {
     const javaOptions = initJavaOptionsOf(config, INIT_JAVA_ROOT)
     const gradle = gradleStateOf(join(root, INIT_JAVA_ROOT), javaOptions)
     for (const file of initJavaFiles(javaOptions)) once(join(root, file.path), file.text)
+    // もうある Gradle の設定のモジュールには、道具が持つ台本を置く（java-usecase-api.md の 10 節）
+    for (const file of initGradleScriptFiles(javaOptions, gradle.scripted)) {
+      once(join(root, file.path), file.text)
+    }
     const generated = initJavaGenerated(configAbs, config, io)
     if (generated.kind !== "definitions") lines.push(...generated.lines)
     if (generated.kind === "failed") code = 1
@@ -2929,6 +2951,9 @@ function runInitProjects(input: InitProjectsInput): number {
   const gradle = gradleStateOf(roots.backend, javaOptions)
   for (const file of initJavaFiles(javaOptions))
     once(backendLines, join(base, file.path), file.text)
+  for (const file of initGradleScriptFiles(javaOptions, gradle.scripted)) {
+    once(backendLines, join(base, file.path), file.text)
+  }
   const generated = initJavaGenerated(configAbs, config, io)
   if (generated.kind === "failed") code = 1
 
@@ -5994,6 +6019,13 @@ interface JavaSetting {
    * ファイルを言うのに使う。無ければ null（入口の型は behavior に書く）
    */
   readonly endpointsRoot: string | null
+  /**
+   * Java の根（絶対の道。init が Java の土台を置く所: projects を書けばバックエンドの根、書かなければ、設定のフォルダの java）。
+   * 道具が持つ Gradle の台本（`<モジュール>/robustive.gradle.kts`）を探す所（java-usecase-api.md の 10 節）
+   */
+  readonly gradleRoot: string
+  /** 道具が持つ Gradle の台本の注釈の言葉（設定の language） */
+  readonly language: InitLanguage
 }
 
 /** 設定の code.backend が "java" なら、Java の設定を作る。ほかは null */
@@ -6020,6 +6052,8 @@ function javaSettingOf(configPath: string, config: LoadedConfig): JavaSetting | 
   const fronts = frontendConfigsOf(config)
   return {
     endpointsRoot: endpoints,
+    gradleRoot: roots === null ? join(root, INIT_JAVA_ROOT) : roots.backend,
+    language: config.language ?? "ja",
     generatedRequirements: definitions.requirements === undefined ? pathOf(generated) : null,
     ignoredAuthorization: definitions.authorization !== undefined,
     root,
@@ -6258,9 +6292,40 @@ function scaffoldJava(
       ...(missing === undefined ? {} : { missing })
     }
   })
+  // 道具が持つ Gradle の台本（java-usecase-api.md の 10 節）: あるモジュールだけ、作り直す。無ければ、作らない・言わない
+  const scripts = rewriteGradleScripts(java, io)
+  for (const script of scripts) if (script !== null) reports.push(script)
   const backend = formatJavaBackend(reports, applied.removed.map(java.pathOf), style)
   io.stdout(`\n# backend: Java\n\n${backend.join("\n")}\n`)
-  return { code: reportStrayJava(java, applied, io) ? 1 : 0, scaffolded: applied.created.length }
+  const stray = reportStrayJava(java, applied, io)
+  return { code: stray || scripts.includes(null) ? 1 : 0, scaffolded: applied.created.length }
+}
+
+/**
+ * 道具が持つ Gradle の台本（java-usecase-api.md の 10 節）を、あるモジュールだけ、今の文で作り直す。行は `(shared)` の
+ * 終わりに出す（書いたら gen、同じなら exists）。書けなければ、標準エラーに言って、その所は null
+ */
+function rewriteGradleScripts(java: JavaSetting, io: Io): (JavaFileReport | null)[] {
+  const text = gradleScriptText(java.language)
+  const reports: (JavaFileReport | null)[] = []
+  for (const module of GRADLE_SCRIPT_MODULES) {
+    const abs = join(java.gradleRoot, module, GRADLE_SCRIPT)
+    if (!existsSync(abs)) continue
+    const shown = relative(process.cwd(), abs).split(sep).join("/")
+    if (readFileSync(abs, "utf8") === text) {
+      reports.push({ path: shown, label: "exists", usecase: null })
+      continue
+    }
+    try {
+      writeFileSync(abs, text, "utf8")
+    } catch (e) {
+      io.stderr(`[ERROR]: ${shown}: cannot write (${errorCode(e)})\n`)
+      reports.push(null)
+      continue
+    }
+    reports.push({ path: shown, label: "gen", usecase: null })
+  }
+  return reports
 }
 
 /**

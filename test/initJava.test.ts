@@ -17,6 +17,7 @@ import { run, type Io } from "../src/command.js"
 import {
   initBaseFiles,
   type InitBaseOptions,
+  gradleScriptText,
   initJavaFiles,
   JAVA_VERSION,
   ROBUSTIVE_JAVA_VERSION,
@@ -382,13 +383,12 @@ describe("init: Gradle の設定がもうあるとき（java-usecase-api.md の 
 
   it("2 つ以上なら、settings、build、domain、implementation の順に「, 」で", () => {
     const d = product()
-    place(d, "java/implementation/build.gradle.kts", "// existing\n")
+    // モジュールの build.gradle.kts が無い形（台本を置かない。前の文のまま。台本を置く形は、下の describe）
+    place(d, "java/build.gradle.kts", "// existing\n")
     place(d, "java/settings.gradle.kts", "// existing\n")
     const r = cli(d, JAVA_INIT)
     expect(r.code).toBe(0)
-    expect(infosOf(r.out)).toContain(
-      existingNotice("settings.gradle.kts, implementation/build.gradle.kts")
-    )
+    expect(infosOf(r.out)).toContain(existingNotice("settings.gradle.kts, build.gradle.kts"))
   })
 
   it("init が置いたままなら、2 度めの init で言わない", () => {
@@ -410,6 +410,158 @@ describe("init: Gradle の設定がもうあるとき（java-usecase-api.md の 
       '[INFO]: build the backend with "./gradlew build" in java (start it with "./gradlew :implementation:bootRun")'
     )
     expect(infos.join("\n")).not.toContain("gradle wrapper")
+  })
+})
+
+describe("道具が持つ Gradle の台本（java-usecase-api.md の 10 節）", () => {
+  const JAVA_INIT = [
+    "init",
+    "--backend",
+    "java",
+    "--base-package",
+    "com.example.app",
+    "--no-example"
+  ]
+  const scriptedNotice = (files: string, scripted: string): string =>
+    `[INFO]: java already has Gradle settings (${files}), so robustive did not write them; add apply(from = "robustive.gradle.kts") to ${scripted} (robustive wrote those scripts: the generated sources, robustive-java ${ROBUSTIVE_JAVA_VERSION}, UTF-8), and add the rest yourself: Spring Boot ${SPRING_BOOT_VERSION} with "spring-boot-starter-webmvc" in implementation (which depends on domain), Java ${JAVA_VERSION}`
+  const infosOf = (out: string): string[] => out.split("\n").filter((l) => l.startsWith("[INFO]"))
+  const place = (d: string, path: string, text: string): void => {
+    mkdirSync(join(d, path, ".."), { recursive: true })
+    writeFileSync(join(d, path), text)
+  }
+  const SCRIPTS = ["java/domain/robustive.gradle.kts", "java/implementation/robustive.gradle.kts"]
+
+  it("台本の文（日本語）: 頭の注釈、源のフォルダ、robustive-java を implementation で、UTF-8。型つきの名前を使わない", () => {
+    expect(gradleScriptText("ja")).toBe(
+      [
+        `// robustive が作る Gradle の台本（robustive scaffold が作り直す。手で直さない）。このモジュールの build.gradle.kts の終わりに apply(from = "robustive.gradle.kts") と書いて読む`,
+        `// Java の版、Spring Boot、モジュールの間の依存は、ここに無い（build.gradle.kts に書く）`,
+        ``,
+        `// 道具が作るソース（robustive scaffold。手で直さない）を、本体のソースに足す`,
+        `configure<SourceSetContainer> { named("main") { java.srcDir("src/generated/java") } }`,
+        ``,
+        `// 実行の仕組み（robustive-java）。java-library でないモジュールでも読めるように、implementation で足す`,
+        `dependencies { "implementation"("io.github.robustive:robustive-java:${ROBUSTIVE_JAVA_VERSION}") }`,
+        ``,
+        `tasks.withType<JavaCompile>().configureEach { options.encoding = "UTF-8" }`,
+        ``
+      ].join("\n")
+    )
+  })
+
+  it("台本の文（英語）: 注釈だけが英語。中身は同じ", () => {
+    const en = gradleScriptText("en")
+    expect(en.split("\n")[0]).toBe(
+      `// A Gradle script robustive writes (robustive scaffold rewrites it; do not edit it). Read it with apply(from = "robustive.gradle.kts") at the end of this module's build.gradle.kts`
+    )
+    const code = (t: string): string[] => t.split("\n").filter((l) => !l.startsWith("//"))
+    expect(code(en)).toEqual(code(gradleScriptText("ja")))
+    expect(en).not.toMatch(/[ぁ-んァ-ヶ一-龠]/)
+  })
+
+  it("init: implementation/build.gradle.kts だけが違えば、implementation にだけ置き、知らせは apply の 1 行を言う", () => {
+    const d = product()
+    place(d, "java/implementation/build.gradle.kts", "// existing\n")
+    const r = cli(d, JAVA_INIT)
+    expect(r.code).toBe(0)
+    expect(readFileSync(join(d, "java/implementation/build.gradle.kts"), "utf8")).toBe(
+      "// existing\n"
+    )
+    expect(readFileSync(join(d, "java/implementation/robustive.gradle.kts"), "utf8")).toBe(
+      gradleScriptText("ja")
+    )
+    expect(existsSync(join(d, "java/domain/robustive.gradle.kts"))).toBe(false)
+    expect(r.out).toMatch(/^\[gen\]: \S*\/java\/implementation\/robustive\.gradle\.kts$/m)
+    expect(infosOf(r.out)).toContain(
+      scriptedNotice("implementation/build.gradle.kts", "implementation/build.gradle.kts")
+    )
+    expect(r.out).not.toContain("add what the placed code needs")
+  })
+
+  it("init: 2 つのモジュールが違えば、両方に置き、「 and 」で並べる。設定の言葉が en なら、台本の注釈も英語。2 度めは [exists] で、知らせは同じ", () => {
+    const d = product()
+    place(d, "java/settings.gradle.kts", "// existing\n")
+    place(d, "java/domain/build.gradle.kts", "plugins { java }\n")
+    place(d, "java/implementation/build.gradle.kts", "// existing\n")
+    const r = cli(d, [...JAVA_INIT, "--lang", "en"])
+    expect(r.code).toBe(0)
+    for (const s of SCRIPTS) {
+      expect(readFileSync(join(d, s), "utf8"), s).toBe(gradleScriptText("en"))
+    }
+    const notice = scriptedNotice(
+      "settings.gradle.kts, domain/build.gradle.kts, implementation/build.gradle.kts",
+      "domain/build.gradle.kts and implementation/build.gradle.kts"
+    )
+    expect(infosOf(r.out)).toContain(notice)
+    const again = cli(d, ["init"])
+    expect(again.code).toBe(0)
+    for (const s of SCRIPTS) {
+      expect(again.out).toMatch(new RegExp(`^\\[exists\\]: \\S*/${s.replace(/\./g, "\\.")}$`, "m"))
+    }
+    expect(infosOf(again.out)).toContain(notice)
+  })
+
+  it("init: 根や settings だけが違えば（台本を置くモジュールが無い）、置かずに、前の文のまま", () => {
+    const d = product()
+    place(d, "java/settings.gradle.kts", "// existing\n")
+    place(d, "java/build.gradle.kts", "// existing\n")
+    const r = cli(d, JAVA_INIT)
+    expect(r.code).toBe(0)
+    for (const s of SCRIPTS) expect(existsSync(join(d, s)), s).toBe(false)
+    expect(r.out).not.toContain("robustive.gradle.kts")
+    expect(infosOf(r.out).join("\n")).toContain(
+      "already has Gradle settings (settings.gradle.kts, build.gradle.kts), so robustive did not write them; add what the placed code needs:"
+    )
+  })
+
+  it("init が置いた設定のプロダクトには、置かない。scaffold も、作らない・言わない", () => {
+    const d = product()
+    expect(cli(d, JAVA_INIT).code).toBe(0)
+    linkModules(d)
+    const s = withConfig(d, ["scaffold"])
+    expect(s.code, s.err).toBe(0)
+    for (const p of SCRIPTS) expect(existsSync(join(d, p)), p).toBe(false)
+    expect(s.out).not.toContain("robustive.gradle.kts")
+  })
+
+  it("scaffold: 台本があるモジュールだけ、今の文に作り直し（[gen]）、同じなら [exists]。無いモジュールには作らない", () => {
+    const d = product()
+    place(d, "java/implementation/build.gradle.kts", "// existing\n")
+    expect(cli(d, JAVA_INIT).code).toBe(0)
+    linkModules(d)
+    const script = join(d, "java/implementation/robustive.gradle.kts")
+    writeFileSync(script, "// old version\n")
+    const s = withConfig(d, ["scaffold"])
+    expect(s.code, s.err).toBe(0)
+    expect(readFileSync(script, "utf8")).toBe(gradleScriptText("ja"))
+    expect(s.out).toMatch(/^ +\[gen\]: \S*\/java\/implementation\/robustive\.gradle\.kts$/m)
+    expect(existsSync(join(d, "java/domain/robustive.gradle.kts"))).toBe(false)
+    expect(s.out).not.toContain("domain/robustive.gradle.kts")
+    const again = withConfig(d, ["scaffold"])
+    expect(again.code, again.err).toBe(0)
+    expect(again.out).toMatch(/^ +\[exists\]: \S*\/java\/implementation\/robustive\.gradle\.kts$/m)
+    // check は、台本を見ない
+    writeFileSync(script, "// changed by hand\n")
+    expect(withConfig(d, ["check"]).code).toBe(0)
+  })
+
+  it("init --projects: バックエンドの根のモジュールに置き、scaffold が作り直す", () => {
+    const d = product()
+    place(d, "backend/domain/build.gradle.kts", "plugins { java }\n")
+    const r = cli(d, ["init", "--projects", "--lang", "ja", "--base-package", "app"])
+    expect(r.err).toBe("")
+    expect(r.code).toBe(0)
+    const script = join(d, "backend/domain/robustive.gradle.kts")
+    expect(readFileSync(script, "utf8")).toBe(gradleScriptText("ja"))
+    expect(existsSync(join(d, "backend/implementation/robustive.gradle.kts"))).toBe(false)
+    expect(r.out).toContain(
+      `[INFO]: backend already has Gradle settings (domain/build.gradle.kts), so robustive did not write them; add apply(from = "robustive.gradle.kts") to domain/build.gradle.kts (robustive wrote those scripts`
+    )
+    linkModules(d)
+    writeFileSync(script, "// old version\n")
+    const s = withConfig(d, ["scaffold"])
+    expect(s.code, s.err).toBe(0)
+    expect(readFileSync(script, "utf8")).toBe(gradleScriptText("ja"))
   })
 })
 

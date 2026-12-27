@@ -400,9 +400,13 @@ export {
 export {
   backendDependenciesPathOf,
   existingGradleNotice,
+  GRADLE_SCRIPT,
+  GRADLE_SCRIPT_MODULES,
   gradleBuildNotice,
+  gradleScriptText,
   hasNobody,
   initGradleFiles,
+  initGradleScriptFiles,
   initJavaFiles,
   JAVA_VERSION,
   ROBUSTIVE_JAVA_ARTIFACT,

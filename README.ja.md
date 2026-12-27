@@ -183,14 +183,11 @@ robustive init [--lang ja|en] [--backend typescript|java] [--base-package <Java 
 - Spring を読むのは、`UsecaseApiController`、`ActorResolver`、`Application`、`BackendDependencies` だけです。振る舞い（`<Usecase>Behavior`）、`UsecaseApi`、`GoalBody`、`shared` は、Spring を読みません（Spring を起こさずに試験できます）。
 - Gradle の wrapper は置きません（バイナリを含むため）。Java の根で `gradle wrapper` を流せば、できます。Java の根に `gradlew` がもうあれば、`[INFO]` の行は、`./gradlew build` と `./gradlew :implementation:bootRun` を案内します。
 
-**もうある Gradle のプロジェクトに入れる（Java Usecase API）**（Spring Initializr などで先に作ったプロジェクト）: Java の根に、Gradle の 4 つのファイル（`settings.gradle.kts`、`build.gradle.kts`、`domain/build.gradle.kts`、`implementation/build.gradle.kts`）のどれかがもうあって、`init` の置く文と違えば、`init` は触らずに、違うファイルを、ビルドの案内のすぐあとの `[INFO]` の行で言います（`init` が置いたままのファイルは、言いません）。置いたコードに要るものは、自分で足します: `domain` と `implementation` の源のフォルダ `src/generated/java`、`io.github.robustive:robustive-java:0.1.0`（`domain` に `api` で）、`implementation` に Spring Boot 4.2.0 と `spring-boot-starter-webmvc`（`implementation` は `domain` に依る）、Java 25、UTF-8 のソース。たとえば（Kotlin DSL）:
+**もうある Gradle のプロジェクトに入れる（Java Usecase API）**（Spring Initializr などで先に作ったプロジェクト）: Java の根に、Gradle の 4 つのファイル（`settings.gradle.kts`、`build.gradle.kts`、`domain/build.gradle.kts`、`implementation/build.gradle.kts`）のどれかがもうあって、`init` の置く文と違えば、`init` は触らずに、違うファイルを、ビルドの案内のすぐあとの `[INFO]` の行で言います（`init` が置いたままのファイルは、言いません）。`build.gradle.kts` がもうあって違うモジュール（`domain`、`implementation`）には、その隣に、道具が持つ Gradle の台本 `robustive.gradle.kts` を置きます。中身は、置いたコードが道具から要るもの: 源のフォルダ `src/generated/java`、`io.github.robustive:robustive-java:0.1.0`（`implementation` で。`java` のプラグインだけのモジュールでも読めます）、UTF-8 のソース。`robustive scaffold` は、ある台本を作り直し（robustive-java の版が上がれば、届きます）、無い台本は作りません。`check` は、台本を見ません。それぞれの `build.gradle.kts` の終わりに 1 行を足し、残りは自分で足します: `implementation` に Spring Boot 4.2.0 と `spring-boot-starter-webmvc`（`implementation` は `domain` に依る）、Java 25。たとえば（Kotlin DSL）:
 
 ```kotlin
-// domain/build.gradle.kts と implementation/build.gradle.kts
-sourceSets { main { java.srcDir("src/generated/java") } }
-
-// domain/build.gradle.kts（java-library のプラグインで）
-dependencies { api("io.github.robustive:robustive-java:0.1.0") }
+// domain/build.gradle.kts と implementation/build.gradle.kts: 終わりに
+apply(from = "robustive.gradle.kts")
 
 // implementation/build.gradle.kts（Spring Boot 4.2.0 のプラグインと BOM で）
 dependencies {
@@ -201,8 +198,9 @@ dependencies {
 
 // どのモジュールにも
 java { toolchain { languageVersion = JavaLanguageVersion.of(25) } }
-tasks.withType<JavaCompile>().configureEach { options.encoding = "UTF-8" }
 ```
+
+根のファイル（`settings.gradle.kts`、`build.gradle.kts`）だけが違うときは、台本を置かず（モジュールの `build.gradle.kts` は、`init` が置いたもの）、`[INFO]` の行は、手で足すもの全部を言います: 源のフォルダ、robustive-java（`domain` に `api` で）、Spring Boot、Java 25、UTF-8 のソース。
 
 **URL と本文**: `POST /api/domain/{domain}/usecase/{usecase}/course/{course}/scene/{scene}`。本文は、値の物です。任意で `meta: { "id": "<シナリオの id>" }`（文字のときだけ使います）。応答の状態と本文は、`UsecaseApi.Response` のものです。JSON として読めない本文（と、本文なし）は 400 `{"error":"invalid"}`、ほかのメソッドは Spring の既定の 405 です。
 
