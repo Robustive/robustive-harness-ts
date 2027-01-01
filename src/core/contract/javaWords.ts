@@ -33,6 +33,7 @@ export interface JavaWords {
 
   // アクターの種別と、ユースケースの一覧
   readonly actorKindDoc: readonly string[]
+  readonly unauthenticatedDoc: readonly string[]
   readonly frontendOnlyNote: string
   readonly catalogDoc: string
   readonly catalogEntryDoc: readonly string[]
@@ -131,8 +132,12 @@ export const JAVA_WORDS: Readonly<Record<TextLanguage, JavaWords>> = {
     objectsImportNote: "// import java.util.Objects; が要る",
 
     actorKindDoc: [
-      "アクターの種別（定義の {@code static authorizations} の鍵を、定義の順に集めたもの）。定数の名前は、定義の文字のまま。",
-      "プロダクトのアクター（実行の仕組みの {@code Actor}）が、{@code kind()} で、どれか 1 つを返す"
+      "アクターの種別（定義の {@code static authorizations} の鍵を、定義の順に集め、設定の {@code subjects.actors} の表の鍵のうち",
+      "無いものを足したもの）。定数の名前は、定義の文字のまま。プロダクトのアクター（実行の仕組みの {@code Actor}）が、",
+      "{@code kind()} で、どれか 1 つを返す"
+    ],
+    unauthenticatedDoc: [
+      "サインインしていない人の種別か（設定の {@code subjects.actors} で {@code signsInAs} を持つ種別。断られたら 401）"
     ],
     frontendOnlyNote: "（フロントの中だけ）",
     catalogDoc:
@@ -285,8 +290,13 @@ export const JAVA_WORDS: Readonly<Record<TextLanguage, JavaWords>> = {
     objectsImportNote: "// needs import java.util.Objects;",
 
     actorKindDoc: [
-      "The actor kinds (the keys of {@code static authorizations} in the definitions, in the order of the definitions). The",
-      "constant names are the keys as written. The product's actor (the runtime's {@code Actor}) returns one of them from {@code kind()}"
+      "The actor kinds (the keys of {@code static authorizations} in the definitions, in the order of the definitions, then",
+      "the keys of the {@code subjects.actors} table in the config that are not among them). The constant names are the keys",
+      "as written. The product's actor (the runtime's {@code Actor}) returns one of them from {@code kind()}"
+    ],
+    unauthenticatedDoc: [
+      "Whether this is the kind of someone not signed in (a kind with {@code signsInAs} in {@code subjects.actors} of the",
+      "config; refusing it is 401)"
     ],
     frontendOnlyNote: " (frontend only)",
     catalogDoc:

@@ -306,6 +306,7 @@ function check(d: string) {
 }
 
 const REQUIREMENTS = "src/domain/usecases/requirements.generated.ts"
+const SIGN_IN = "src/domain/usecases/signIn.generated.ts"
 const FRONT_TABLE = "src/implementation/frontend-shared/choreographies.generated.ts"
 const BACK_TABLE = "src/implementation/backend/choreographies.generated.ts"
 const AUTHORIZATION = "src/domain/actors/usecaseAuthorization.ts"
@@ -336,6 +337,7 @@ describe("ゼロから作る", () => {
         "# Registry",
         "",
         `[gen]: ${shown(d, REQUIREMENTS)}`,
+        `[gen]: ${shown(d, SIGN_IN)}`,
         `[gen]: ${shown(d, FRONT_TABLE)}`,
         `[gen]: ${shown(d, BACK_TABLE)}`,
         ""
@@ -426,6 +428,7 @@ describe("ゼロから作る", () => {
         "# Registry",
         "",
         `[gen]: ${shown(d, REQUIREMENTS)}`,
+        `[gen]: ${shown(d, SIGN_IN)}`,
         `[gen]: ${shown(d, FRONT_TABLE)}`,
         `[gen]: ${shown(d, BACK_TABLE)}`,
         ""
@@ -460,6 +463,7 @@ describe("ゼロから作る", () => {
         "# Registry",
         "",
         `[gen]: ${shown(d, REQUIREMENTS)}`,
+        `[gen]: ${shown(d, SIGN_IN)}`,
         `[gen]: ${shown(d, FRONT_TABLE)}`,
         `[gen]: ${shown(d, BACK_TABLE)}`,
         ""
@@ -547,7 +551,7 @@ export const USECASE_AUTHORIZATION = {
     expect(read(join(d, FRONT_TABLE))).not.toContain("Cart")
     expect(read(join(d, AUTHORIZATION))).toBe(authorization)
     expect(registryOf(r.out)).toBe(
-      `# Registry\n\n[rewrite]: ${shown(d, REQUIREMENTS)}\n[rewrite]: ${shown(d, FRONT_TABLE)}\n[rewrite]: ${shown(d, BACK_TABLE)}\n`
+      `# Registry\n\n[rewrite]: ${shown(d, REQUIREMENTS)}\n[exists]: ${shown(d, SIGN_IN)}\n[rewrite]: ${shown(d, FRONT_TABLE)}\n[rewrite]: ${shown(d, BACK_TABLE)}\n`
     )
   })
 
@@ -633,6 +637,7 @@ export const USECASE_AUTHORIZATION = {
         "# Registry",
         "",
         `[exists]: ${shown(d, REQUIREMENTS)}`,
+        `[exists]: ${shown(d, SIGN_IN)}`,
         `[exists]: ${shown(d, FRONT_TABLE)}`,
         `[exists]: ${shown(d, BACK_TABLE)}`,
         ""
@@ -739,8 +744,61 @@ export const USECASE_AUTHORIZATION = {
     expect(read(join(d, AUTHORIZATION))).toBe(HAND)
     expect(check(d).code).toBe(0)
     // 生成の表を消すと（scaffold を使わないプロダクト）、登録の表について、何も言わない
-    for (const p of [REQUIREMENTS, FRONT_TABLE, BACK_TABLE]) rmSync(join(d, p))
+    for (const p of [REQUIREMENTS, SIGN_IN, FRONT_TABLE, BACK_TABLE]) rmSync(join(d, p))
     expect(check(d).err).not.toMatch(/登録の表|権限の表/)
+  })
+
+  // サインインの対の表（specifications/authorizations.md の 7.3 節）
+  it("サインインの対の表: scaffold が設定から毎回作り直す。古ければ check が 1。無ければ見ない", () => {
+    const d = built()
+    // 設定に subjects.actors の表が無ければ、空の表
+    expect(read(join(d, SIGN_IN))).toBe(
+      [
+        "// robustive scaffold が作る。手で直さない（作り直すと、消える）",
+        "",
+        "/** サインインしていない人の種別 → サインインしたあとの種別（設定の subjects.actors の signsInAs） */",
+        "export const signIn = {} as const",
+        ""
+      ].join("\n")
+    )
+    const config = join(d, "robustive.config.ts")
+    writeFileSync(
+      config,
+      read(config).replace(
+        "export default { ",
+        'export default { subjects: { actors: { nobody: { name: "ゲスト", signsInAs: "authenticatedUser" }, authenticatedUser: "ユーザ", signedOutUser: { name: "B のゲスト", signsInAs: ["signedInUser"] }, signedInUser: "B のユーザ" } }, '
+      )
+    )
+    const stale = check(d)
+    expect(stale.code).toBe(1)
+    expect(stale.err).toContain(
+      `[ERROR]: ${shown(d, SIGN_IN)}: the registry table is out of date (robustive scaffold regenerates it)\n`
+    )
+    const r = scaffold(d)
+    expect(r.code).toBe(0)
+    expect(registryOf(r.out)).toContain(`[rewrite]: ${shown(d, SIGN_IN)}\n`)
+    expect(read(join(d, SIGN_IN))).toBe(
+      [
+        "// robustive scaffold が作る。手で直さない（作り直すと、消える）",
+        "",
+        "/** サインインしていない人の種別 → サインインしたあとの種別（設定の subjects.actors の signsInAs） */",
+        "export const signIn = {",
+        '  nobody: ["authenticatedUser"],',
+        '  signedOutUser: ["signedInUser"]',
+        "} as const",
+        ""
+      ].join("\n")
+    )
+    expect(typeErrors(d)).toEqual([])
+    expect(check(d).code).toBe(0)
+    // 手で直すと、古い
+    writeFileSync(join(d, SIGN_IN), read(join(d, SIGN_IN)).replace("signedOutUser", "other"))
+    expect(check(d).code).toBe(1)
+    // 消すと（使わないプロダクト）、見ない
+    rmSync(join(d, SIGN_IN))
+    const absent = check(d)
+    expect(absent.err).not.toContain(shown(d, SIGN_IN))
+    expect(absent.code).toBe(0)
   })
 })
 
@@ -834,8 +892,10 @@ describe("バックエンドが Java（registration-tables.md の 6、8 節）",
       "public final class R {\n  private R() {}\n\n  /** {@code FACTORY} の一覧（外から来た名前で引く） */\n  public static final UsecaseFactoryMap<ResponseDirective> FACTORIES = UsecaseFactoryMap.of();\n}\n"
     )
     expect(rJava).not.toContain("interface")
-    // 種別の無いアクターの種別（定数の無い enum）
-    expect(read(join(d, GEN, "actors/ActorKind.java"))).toContain("public enum ActorKind {\n}\n")
+    // 定義の無いアクターの種別は、設定の subjects.actors の表の鍵だけ（java-usecase-api.md の 3 節）
+    expect(read(join(d, GEN, "actors/ActorKind.java"))).toContain(
+      "public enum ActorKind {\n  member,\n  librarian,\n  scheduler;\n"
+    )
     // 空の振る舞いの表
     expect(read(join(d, BEHAVIOR_DELEGATES))).toContain(
       "  public record Deps() {}\n\n  /** 振る舞いの表（ユースケースごとに、呼ばれるたびに、新しい振る舞いをつなぐクラスを作る） */\n  public static DelegateMap of(Deps deps) {\n    return DelegateMap.builder().build();\n  }\n"

@@ -53,3 +53,13 @@ export function formatVisualize(
  */
 export const environmentHeading = (name: string, first: boolean): string =>
   `${first ? "" : "\n"}# environment: ${name}\n\n`
+
+/**
+ * フロントが 2 つ以上のときの、フロント（`# frontend: <名前>`）とバックエンド（`# backend: <名前>`）の見出し
+ * （projects.md の 8 節）。environment の見出しと同じ形
+ */
+export const projectHeading = (
+  side: "frontend" | "backend",
+  name: string,
+  first: boolean
+): string => `${first ? "" : "\n"}# ${side}: ${name}\n\n`

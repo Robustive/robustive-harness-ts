@@ -1254,12 +1254,34 @@ function writeEvidences(
   return { interfaces, holders }
 }
 
-/** アクターの種別（`ActorKind`。scaffold-java.md の 6.2）。定数は、中立の形の `actors.kinds`（定義の鍵のまま） */
+/**
+ * アクターの種別（`ActorKind`。scaffold-java.md の 6.2）。定数は、中立の形の `actors.kinds`（定義の鍵のまま）。
+ * `unauthenticated()` は、`signsInAs` を持つ種別なら true（specifications/authorizations.md の 7.3 節）
+ */
 function writeActors(contract: SceneContract, pkgs: Packages, contractFile: string): FileBody {
   const kinds = contract.actors.kinds
   const body = [...javadoc("", pkgs.w.actorKindDoc), "public enum ActorKind {"]
-  kinds.forEach((kind, i) => body.push(`  ${kind.name}${i === kinds.length - 1 ? "" : ","}`))
-  body.push("}")
+  if (kinds.length === 0) body.push("  ;")
+  kinds.forEach((kind, i) => body.push(`  ${kind.name}${i === kinds.length - 1 ? ";" : ","}`))
+  const unauthenticated = kinds
+    .filter((k) => k.signsInAs !== undefined)
+    .map((k) => `this == ${k.name}`)
+  const one = `    return ${unauthenticated.length === 0 ? "false" : unauthenticated.join(" || ")};`
+  body.push(
+    "",
+    ...javadoc("  ", pkgs.w.unauthenticatedDoc),
+    "  public boolean unauthenticated() {",
+    ...(one.length <= MAX_WIDTH
+      ? [one]
+      : [
+          `    return ${unauthenticated[0] ?? "false"}`,
+          ...unauthenticated
+            .slice(1)
+            .map((c, i) => `        || ${c}${i === unauthenticated.length - 2 ? ";" : ""}`)
+        ]),
+    "  }",
+    "}"
+  )
   return {
     path: `${asPath(pkgs.actors)}/ActorKind.java`,
     content: javaFile(generatedHead(pkgs.w, contractFile), pkgs.actors, [], body),
@@ -2223,11 +2245,14 @@ function writeBehaviorSkeleton(
   pkgs: Packages,
   sceneDecls: readonly SceneDecl[],
   nexts: SkeletonNexts | undefined,
-  kinds: readonly string[]
+  unauthenticated: readonly string[]
 ): string {
   const { usecase } = info
-  /** アクターの種別に、だれでもない人（`nobody`）があるか（権限の行き先の注釈の形。規約の決まり 11） */
-  const hasNobody = kinds.includes("nobody")
+  /**
+   * サインインしていない人の種別（`signsInAs` を持つもの）があるか（権限の行き先の注釈の形。規約の決まり 11。
+   * specifications/authorizations.md の 7 節）
+   */
+  const hasUnauthenticated = unauthenticated.length > 0
   const pkg = `${pkgs.behaviors}.${info.domain}`
   const name = info.behaviorClass
   const delegate = `${pkg}.${info.delegateClass}`
@@ -2314,31 +2339,33 @@ function writeBehaviorSkeleton(
         .sort((a, b) => goalOrder(a) - goalOrder(b))
       return goals.length === 0 ? [] : [{ entry, goals }]
     })
-    // 種別に nobody があれば、注釈を出すのは、入口のあるシーンのうち、nobody が始められないものが 1 つでもあるときだけ
-    // （nobody が、どの入口も始められるなら、nobody が断られることが無い。SPEC 8.7 節）
-    const nobodyRefused =
-      !hasNobody ||
-      info.entries.some(
-        (entry) => !(usecase.authorizations["nobody"]?.[entry.course] ?? []).includes(entry.scene)
+    // サインインしていない人の種別があれば、注釈を出すのは、入口のあるシーンのうち、その種別のどれかが始められないものが
+    // 1 つでもあるときだけ（どの種別も、どの入口も始められるなら、断られることが無い。SPEC 8.7 節。authorizations.md の 7 節）
+    const unauthenticatedRefused =
+      !hasUnauthenticated ||
+      unauthenticated.some((kind) =>
+        info.entries.some(
+          (entry) => !(usecase.authorizations[kind]?.[entry.course] ?? []).includes(entry.scene)
+        )
       )
-    if (listed.length > 0 && nobodyRefused) {
+    if (listed.length > 0 && unauthenticatedRefused) {
       usesJust = true
       lines.push("", `  ${pkgs.w.unauthorizedHeading}`)
-      if (hasNobody) lines.push(`  ${pkgs.w.importActorKind(pkgs.actors)}`)
+      if (hasUnauthenticated) lines.push(`  ${pkgs.w.importActorKind(pkgs.actors)}`)
       listed.forEach(({ entry, goals }, i) => {
         if (i > 0) lines.push("  //")
-        // 規約の決まり 11: ゴールを返すのは、だれでもない人（種別 nobody）が断られたときだけ。種別に nobody が
-        // 無ければ、その形を決め打ちにせず、決まりを 1 行で添える
-        const inner = hasNobody ? "  //       " : "  //     "
+        // 規約の決まり 11: ゴールを返すのは、サインインしていない人（ActorKind の unauthenticated() が true）が断られた
+        // ときだけ。その種別が無ければ、その形を決め打ちにせず、決まりを 1 行で添える
+        const inner = hasUnauthenticated ? "  //       " : "  //     "
         lines.push(
           "  //   @Override",
           `  //   public ${ctx} ${entry.scene}() {`,
-          ...(hasNobody
-            ? ["  //     if (actor.kind() == ActorKind.nobody) {"]
+          ...(hasUnauthenticated
+            ? ["  //     if (actor.kind() instanceof ActorKind kind && kind.unauthenticated()) {"]
             : [`  //     ${pkgs.w.nobodyOnly}`]),
           ...(goals.length > 1 ? [`${inner}${pkgs.w.unauthorizedGoals}`] : []),
           ...goals.map((goal) => `${inner}return just(${sceneRefText(scenes, refOf(goal))});`),
-          ...(hasNobody ? ["  //     }", "  //     return null;"] : []),
+          ...(hasUnauthenticated ? ["  //     }", "  //     return null;"] : []),
           "  //   }"
         )
       })
@@ -2520,6 +2547,10 @@ export function writeJava(
     })
 
   const kinds = contract.actors.kinds.map((kind) => kind.name)
+  // サインインしていない人の種別（signsInAs を持つもの。specifications/authorizations.md の 7 節）
+  const unauthenticated = contract.actors.kinds
+    .filter((kind) => kind.signsInAs !== undefined)
+    .map((kind) => kind.name)
   const scenesByInfo = new Map(infos.map((info) => [info, sceneDeclsOf(info, builder, contract)]))
   if (directiveName !== undefined) {
     for (const info of infos) {
@@ -2558,7 +2589,7 @@ export function writeJava(
         layout.implementationMain,
         {
           path: `${dir}/${info.behaviorClass}.java`,
-          content: writeBehaviorSkeleton(info, directiveName, pkgs, decls, nexts, kinds),
+          content: writeBehaviorSkeleton(info, directiveName, pkgs, decls, nexts, unauthenticated),
           kind: "skeleton"
         },
         info

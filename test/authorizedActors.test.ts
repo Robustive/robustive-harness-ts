@@ -17,7 +17,12 @@ import {
 import type { PreviousLayout } from "../src/core/data.js"
 import { NO_END_SHAPE } from "../src/core/ends.js"
 import { withFormerIds } from "../src/core/inherit.js"
-import { DEFAULT_SUBJECTS, subjectListOf, type SubjectList } from "../src/core/sceneName.js"
+import {
+  DEFAULT_SUBJECTS,
+  signInOf,
+  subjectListOf,
+  type SubjectList
+} from "../src/core/sceneName.js"
 import { ConfigError, validateConfig } from "../src/read/config.js"
 import { parseScenesSource } from "../src/read/scenes.js"
 
@@ -305,6 +310,104 @@ describe("設定の subjects.actors の表", () => {
     )
     expect(fails({ actors: { member: "バックエンド" } })).toBe(
       'c.ts: the subject "バックエンド" is in two kinds (actors, backend)'
+    )
+  })
+
+  // サインインする前とあと（specifications/authorizations.md の 7 節）
+  it("値は物（{ name, signsInAs }）でも書ける。名前を読む所は name を使う", () => {
+    const actors = {
+      nobody: { name: "だれでもない人", signsInAs: "authenticatedUser" },
+      authenticatedUser: "サインインした人",
+      signedOutUser: { name: "B のサインインしていない人", signsInAs: ["signedInUser"] },
+      signedInUser: { name: "B のサインインした人" },
+      agent: "エージェント"
+    }
+    expect(fails({ actors })).toBe("")
+    const list = subjectListOf({ actors })
+    expect(list.actorNames).toEqual([
+      ["nobody", "だれでもない人"],
+      ["authenticatedUser", "サインインした人"],
+      ["signedOutUser", "B のサインインしていない人"],
+      ["signedInUser", "B のサインインした人"],
+      ["agent", "エージェント"]
+    ])
+    expect(list.actors.slice(4)).toEqual([
+      "だれでもない人",
+      "サインインした人",
+      "B のサインインしていない人",
+      "B のサインインした人",
+      "エージェント"
+    ])
+    // 鍵は表の順、先は書いた順（文字 1 つは、並び 1 つ）
+    expect(list.signIn).toEqual([
+      ["nobody", ["authenticatedUser"]],
+      ["signedOutUser", ["signedInUser"]]
+    ])
+    expect(signInOf({ s: { name: "S", signsInAs: ["b", "a"] }, a: "A", b: "B" })).toEqual([
+      ["s", ["b", "a"]]
+    ])
+  })
+
+  it("どの値にも signsInAs が無ければ、nobody と authenticatedUser が両方あるときだけ、その対", () => {
+    expect(signInOf({ nobody: "ゲスト", authenticatedUser: "ユーザ" })).toEqual([
+      ["nobody", ["authenticatedUser"]]
+    ])
+    expect(signInOf({ authenticatedUser: "ユーザ", nobody: { name: "ゲスト" } })).toEqual([
+      ["nobody", ["authenticatedUser"]]
+    ])
+    expect(signInOf({ nobody: "ゲスト", member: "会員" })).toEqual([])
+    expect(signInOf({ authenticatedUser: "ユーザ" })).toEqual([])
+    // 1 つでも書けば、既定は使わない
+    expect(
+      signInOf({
+        nobody: "ゲスト",
+        authenticatedUser: "ユーザ",
+        guest: { name: "客", signsInAs: "member" },
+        member: "会員"
+      })
+    ).toEqual([["guest", ["member"]]])
+    // 表でなければ、いない
+    expect(signInOf(["PMO"])).toEqual([])
+    expect(signInOf(undefined)).toEqual([])
+    expect(subjectListOf({ actors: { member: "会員" } }).signIn).toBeUndefined()
+  })
+
+  it("誤り: signsInAs の先が表の鍵でない、自分を指す、先も signsInAs を持つ、空の並び。知らない欄、name が空", () => {
+    expect(fails({ actors: { nobody: { name: "ゲスト", signsInAs: "member" } } })).toBe(
+      'c.ts: subjects.actors.nobody.signsInAs: "member" is not a key of subjects.actors'
+    )
+    expect(fails({ actors: { nobody: { name: "ゲスト", signsInAs: ["nobody"] } } })).toBe(
+      'c.ts: subjects.actors.nobody.signsInAs: "nobody" is the actor itself (write the kind after signing in)'
+    )
+    expect(
+      fails({
+        actors: {
+          nobody: { name: "ゲスト", signsInAs: "guest" },
+          guest: { name: "客", signsInAs: "member" },
+          member: "会員"
+        }
+      })
+    ).toBe(
+      'c.ts: subjects.actors.nobody.signsInAs: "guest" has signsInAs too (a kind after signing in has no signsInAs)'
+    )
+    expect(fails({ actors: { nobody: { name: "ゲスト", signsInAs: [] }, member: "会員" } })).toBe(
+      "c.ts: subjects.actors.nobody.signsInAs is an empty list (write the kinds this actor becomes on signing in)"
+    )
+    expect(fails({ actors: { nobody: { name: "ゲスト", signsInAs: 1 } } })).toBe(
+      "c.ts: subjects.actors.nobody.signsInAs must be a key of subjects.actors or a list of keys (strings)"
+    )
+    expect(fails({ actors: { nobody: { name: "ゲスト", kind: "x" } } })).toBe(
+      "c.ts: unknown field: subjects.actors.nobody.kind (name or signsInAs)"
+    )
+    expect(fails({ actors: { nobody: { name: "" } } })).toBe(
+      "c.ts: subjects.actors.nobody.name must be a non-empty name (string)"
+    )
+    expect(fails({ actors: { nobody: { signsInAs: "member" }, member: "会員" } })).toBe(
+      "c.ts: subjects.actors.nobody.name must be a non-empty name (string)"
+    )
+    // 名前の重なりは、物の name も見る
+    expect(fails({ actors: { member: "会員", librarian: { name: "会員" } } })).toBe(
+      'c.ts: the subjects.actors name "会員" is under two keys (member, librarian)'
     )
   })
 })

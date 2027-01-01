@@ -14,6 +14,9 @@ export const GENERATED_TS_HEAD = SCAFFOLD_WORDS.ja.generatedHead
 /** ユースケースの表のファイルの名前（`<usecases>/requirements.generated.ts`） */
 export const REQUIREMENTS_TABLE_FILE = "requirements.generated.ts"
 
+/** サインインの対の表のファイルの名前（`<usecases>/signIn.generated.ts`。specifications/authorizations.md の 7.3 節） */
+export const SIGN_IN_TABLE_FILE = "signIn.generated.ts"
+
 /** choreography の表のファイルの名前（`<choreography のフォルダの親>/choreographies.generated.ts`） */
 export const CHOREOGRAPHIES_TABLE_FILE = "choreographies.generated.ts"
 
@@ -92,6 +95,30 @@ export function requirementsTableText(
       "export const requirements = {",
       ...nestedLines(groups, "  ", (e) => e.className, ","),
       "}"
+    )
+  }
+  return text(lines)
+}
+
+/**
+ * サインインの対の表（`signIn.generated.ts`。specifications/authorizations.md の 7.3 節）。鍵は、設定の表の順。先は、書いた順。
+ * サインインしていない人がいなければ、空の表
+ */
+export function signInTableText(
+  pairs: readonly (readonly [string, readonly string[]])[],
+  language?: TextLanguage
+): string {
+  const words = scaffoldWords(language)
+  const lines = [words.generatedHead, "", words.signInDoc]
+  if (pairs.length === 0) lines.push("export const signIn = {} as const")
+  else {
+    lines.push(
+      "export const signIn = {",
+      ...pairs.map(
+        ([from, to], i) =>
+          `  ${key(from)}: [${to.map((t) => JSON.stringify(t)).join(", ")}]${i < pairs.length - 1 ? "," : ""}`
+      ),
+      "} as const"
     )
   }
   return text(lines)

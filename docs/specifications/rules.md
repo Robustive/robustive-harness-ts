@@ -1,6 +1,6 @@
 # 規約の文と、規約を配る命令の細かい所
 
-最終更新: 2026-12-24（段 9: 宣言でアクターを絞る部品と、先方の指摘に合わせて、実装の規約の決まり 14〜17 とドメインの規約の決まり 9、11、14、15 を直し、ドメインの規約の範囲に `src/dependencies` を足した）
+最終更新: 2026-12-25（8 節: projects を書いた形の置き場を、projects.md の 9 節へ案内した）
 
 正は [SPEC](../SPEC.md) の 4.9 節（規約の文）と 8.3 節（規約を配る命令。細かい所は、案）、Java の分は 4.11 節、定義のための規約とスキルは 8.10 節。ここは、その手順と場合分けの詳しい説明。食い違ったら SPEC が正。根拠は [decisions/022](../decisions/022-copy-rules-into-product.md)、Java の分は [decisions/032](../decisions/032-java-reader.md)。規約の文そのものは [`rules/typescript.md`](../../rules/typescript.md) と [`rules/java.md`](../../rules/java.md)（5 節）、[`rules/definitions.md`](../../rules/definitions.md) と [`rules/definitions.en.md`](../../rules/definitions.en.md)（6 節）。スキルの文は [`skills/robustive/`](../../skills/robustive/)（7 節）。
 
@@ -156,3 +156,7 @@ rules: {
 - `check` が見る条件は、規約の写しと同じ考え方（設定に欄 `rules` があるか、スキルのフォルダがあるとき）。言う順は、規約の写しのあと、`CLAUDE.md` の節の前。
 - 試験がスキルの文を差し替える口は `Io.skillSource`（文の言語を引数に取る）。
 - `CLAUDE.md` の節は、スキルの行（触らないファイルと、手順の案内）を、いつも出す（[init.md](init.md) の 8 節の「スキルのフォルダがあるときだけ」は、やめた）。
+
+## 8. `projects` を書いた形
+
+`projects` を書いた形では、規約の写し、スキル、`CLAUDE.md` の節の置き場と中身は、[projects.md](projects.md) の 9 節（役目ごとの根に配る）。

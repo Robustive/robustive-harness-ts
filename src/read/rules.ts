@@ -1,9 +1,10 @@
 import { readFileSync } from "node:fs"
 import {
   rulesSourceFile,
-  SKILL_FILES,
+  SKILL_FILES_OF,
   type RulesLanguage,
   type RulesSource,
+  type SkillRole,
   type SkillSource,
   type TextLanguage
 } from "../core/index.js"
@@ -34,13 +35,17 @@ export function packageRules(
   return { ...packageId(), text: body }
 }
 
-/** パッケージの中の、スキルの文（`skills/robustive/<言語>/` の、SKILL_FILES の全部。SPEC 8.10 節） */
-export function packageSkill(text: TextLanguage = "ja"): SkillSource {
+/**
+ * パッケージの中の、スキルの文（SPEC 8.10 節）。役目が single なら `skills/robustive/<言語>/` の SKILL_FILES の全部、ほかは
+ * `skills/projects/<言語>/<役目>/` の SKILL_FILES_OF の並び（projects.md の 9.3 節）
+ */
+export function packageSkill(text: TextLanguage = "ja", role: SkillRole = "single"): SkillSource {
+  const dir = role === "single" ? `robustive/${text}` : `projects/${text}/${role}`
   const files = Object.fromEntries(
-    SKILL_FILES.map((file) => [
+    SKILL_FILES_OF[role].map((file) => [
       file,
-      readFileSync(new URL(`../../skills/robustive/${text}/${file}`, import.meta.url), "utf8")
+      readFileSync(new URL(`../../skills/${dir}/${file}`, import.meta.url), "utf8")
     ])
-  ) as Record<(typeof SKILL_FILES)[number], string>
+  )
   return { ...packageId(), files }
 }

@@ -1,6 +1,6 @@
 # `check` の比べ方と出し方の細かい所
 
-最終更新: 2026-12-24（定義のための規約の写しと、スキルの写しの古さも、規約の写しと同じ強さで落とすことを足した）
+最終更新: 2026-12-26（6 節: RunsInBackend の印は、バックエンドが Java の形の全部）
 
 正は [SPEC](../SPEC.md) の 8.4 節（細かい所は、案）と 1.3 節。ここは、その手順と場合分けの詳しい説明。食い違ったら SPEC が正。根拠は [decisions/025](../decisions/025-check-compares-with-baseline.md)。
 
@@ -102,6 +102,7 @@ SPEC の 8.4 節と、[scaffold-typescript.md](scaffold-typescript.md) の 7 節
 - 出し方（標準出力）: ユースケースの下の、違いの行（か `[unchanged]`）のあとに、`[pending]: <コース>/<シーン> (<ファイル>)`。コースは、印の文字から取る。入口の印（Java の入口（8 節）と、TypeScript の behavior の入口のガワ。[scaffold-typescript.md](scaffold-typescript.md) の 1 節）は `[pending]: entry of <コース>/<シーン> (<ファイル>)`。ファイルは、流したフォルダから見た道。並びは、シーンの定義の順、（同じシーンなら）入口が先、ファイル、行の順。数の行の終わりに `, [pending] <数>`（印の数）。
 - ラベル（`resolved` など）と、終わりの符号は、変えない。`--strict` のときだけ、1 つでもあれば 1（`[ERROR]: --strict: "not written yet" marks (NotImplementedYet) remain (<数>)` と、直し方の 1 行。図の直し方の行は、図か目次の違いもあるときだけ）。
 - 印が 1 つも無ければ、出力は、印を数えなかったときと 1 バイトも違わない。`update` と `visualize` は、印を数えない（出力は変わらない）。
+- `RunsInBackend: …` の印（バックエンドが Java の形の、behavior の Java で動くシーンと入口のガワ）は、数えない（[projects.md](projects.md) の 12 節）。
 
 ```
 shop
@@ -131,3 +132,7 @@ SPEC の 8.7 節。細かい所は [scaffold-java.md](scaffold-java.md) の 5 �
 - Java の手で書く層（`code.java.implementationMain`）の `throw new NotImplementedYet("<d>.<u>.<コース>.<シーン>")` と、入口の `throw new NotImplementedYet("<d>.<u>.endpoints.<コース>.<シーン>")` を数え、TypeScript の印（6 節）と同じ一覧に入れる（ユースケースの下の `[pending]:` の行と、数の行の数。落とすのは `--strict` だけ）。ファイルの道は、流したフォルダから見たもの。
 - Scenes のファイルを渡して絞ったときも、中立の形と Java は、全部を見る。印は、流したユースケースの分だけを数える。
 - `code.backend` が `"typescript"` なら、出力は、今までと 1 バイトも違わない。
+
+## 9. `projects` を書いた形
+
+`projects` を書いた形では、規約の写し、スキル、`CLAUDE.md` の節を、役目ごとの根について見る（[projects.md](projects.md) の 9 節）。`check --project <名前>`（その側の書く所だけを言う）は [projects.md](projects.md) の 10 節。

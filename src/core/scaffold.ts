@@ -9,7 +9,7 @@ import { importSpecifier, type ScaffoldImports } from "./importPath.js"
 import { COURSES, compareStrings, type Course, type SceneDef, type UsecaseDef } from "./model.js"
 import { scaffoldNextScenes } from "./nextScenes.js"
 import type { TextLanguage } from "./rules.js"
-import { isEnglishName } from "./sceneName.js"
+import { isEnglishName, sceneSideOf } from "./sceneName.js"
 import { scaffoldWords, SCAFFOLD_WORDS, type ScaffoldWords } from "./scaffoldWords.js"
 
 /**
@@ -30,11 +30,29 @@ export interface ScaffoldTarget {
   readonly imports?: ScaffoldImports
   /** 注釈と置き物の文の言葉（SPEC 8.10 節。設定の `language`）。省けば、日本語 */
   readonly language?: TextLanguage
+  /**
+   * 入口の型を、定義の隣のファイル（`<usecases>/<ドメイン>/<ユースケース>.endpoints.ts`）に書くか（設定に projects があるとき。
+   * projects.md の 7 節）。省けば、behavior に書く（今までの形）
+   */
+  readonly endpointsBeside?: boolean
+  /**
+   * バックエンド（Java）で動くシーン（`<コース>/<シーンの鍵>`。Java の骨組みにガワの出るシーン。バックエンドが Java の形
+   * （分けた形と、1 つのフォルダの形）のときだけ。projects.md の 12 節）。渡せば、behavior の、このシーンのガワと、入口のガワの全部を、`RunsInBackend: …` の印で出す（「次の
+   * シーン」の注釈は出さない）。省けば、今までどおり、全部を `NotImplementedYet: …` で出す
+   */
+  readonly backendScenes?: ReadonlySet<string>
 }
 
 /** 定義のファイルの別名（`@domain/usecases/<ドメイン>/<名前>`。相対の道のときは、ScaffoldImports の exact で引く） */
 export const definitionAlias = (target: { readonly domain: string; readonly module: string }) =>
   `@domain/usecases/${target.domain}/${target.module}`
+
+/** 入口の型のファイルの別名（`@domain/usecases/<ドメイン>/<ユースケース>.endpoints`。projects.md の 7 節） */
+export const endpointsAlias = (target: { readonly domain: string; readonly usecase: UsecaseDef }) =>
+  `@domain/usecases/${target.domain}/${target.usecase.name}.endpoints`
+
+/** 約束の根の土台の、入口の型 `Endpoints` のファイルの別名（`<usecases>/endpoints.ts`。projects.md の 7 節） */
+export const ENDPOINTS_BASE_ALIAS = "@domain/usecases/endpoints"
 
 /** behavior のファイルの別名（`@shared/behaviors/<ドメイン>/<ユースケース>.behavior`） */
 export const behaviorAlias = (target: { readonly domain: string; readonly usecase: UsecaseDef }) =>
@@ -57,6 +75,12 @@ export const notImplementedText = (
   course: Course,
   key: string
 ): string => `${NOT_IMPLEMENTED}: ${domain}.${usecase}.${course}.${key}`
+
+/**
+ * バックエンド（Java）で動くシーンの印の頭（projects.md の 12 節）。`check` は数えない。形は `NotImplementedYet` の印と、頭の語の
+ * ほかは同じ（`RunsInBackend: <ドメイン>.<ユースケース>.<コース>.<シーンの鍵>`。入口は `….endpoints.<コース>.<シーン>`）
+ */
+export const RUNS_IN_BACKEND = "RunsInBackend"
 
 /** Java の入口の印の、コースの前に入る語（`<ドメイン>.<ユースケース>.endpoints.<コース>.<シーン>`。SPEC 8.7 節） */
 export const ENDPOINTS_SEGMENT = "endpoints"
@@ -91,7 +115,8 @@ function keysLine(target: ScaffoldTarget, courses: readonly Course[]): string {
 
 /**
  * シーンごとのガワ（`[B.X]: () => { throw new Error("NotImplementedYet: …") }`）。indent は、`[` の前の空白。
- * 間は `,` でつなぎ、終わりには付けない
+ * 間は `,` でつなぎ、終わりには付けない。バックエンド（Java）で動くシーン（target.backendScenes）は、注釈 1 行と
+ * `RunsInBackend: …` の印（projects.md の 12 節）
  */
 function shellLines(
   target: ScaffoldTarget,
@@ -99,12 +124,19 @@ function shellLines(
   indent: string
 ): string[] {
   const nexts = scaffoldNextScenes(target.usecase)
-  return scenes.flatMap(({ course, key }, i) => [
-    `${indent}[${member(ALIAS[course], key)}]: () => {`,
-    ...nextSceneComment(target, key, nexts.get(key) ?? []).map((l) => `${indent}  ${l}`),
-    `${indent}  throw new Error(${JSON.stringify(notImplementedText(target.domain, target.usecase.name, course, key))})`,
-    `${indent}}${i < scenes.length - 1 ? "," : ""}`
-  ])
+  const words = scaffoldWords(target.language)
+  return scenes.flatMap(({ course, key }, i) => {
+    const backend = target.backendScenes?.has(`${course}/${key}`) === true
+    const place = `${target.domain}.${target.usecase.name}.${course}.${key}`
+    return [
+      `${indent}[${member(ALIAS[course], key)}]: () => {`,
+      ...(backend
+        ? [`${indent}  ${words.runsInBackend}`]
+        : nextSceneComment(target, key, nexts.get(key) ?? []).map((l) => `${indent}  ${l}`)),
+      `${indent}  throw new Error(${JSON.stringify(backend ? `${RUNS_IN_BACKEND}: ${place}` : notImplementedText(target.domain, target.usecase.name, course, key))})`,
+      `${indent}}${i < scenes.length - 1 ? "," : ""}`
+    ]
+  })
 }
 
 /** 進む先の注釈の見出し（1 つなら `次のシーン:`、2 つ以上なら、条件を書いてどれかへ進む。Java の骨組みと同じ） */
@@ -245,6 +277,22 @@ export function endpointCandidates(
 }
 
 /**
+ * バックエンド（Java）で動くシーン（`<コース>/<シーンの鍵>`。basics と alternatives の、定義の順）。Java の骨組みにガワの出る
+ * シーンと同じ分け方（sceneSideOf。中立の形の読み手と同じ）で分ける。入口は、雛形が入口の型に書くもの（入口の候補）
+ * （projects.md の 12 節。バックエンドが Java のときに、ScaffoldTarget の backendScenes に渡す）
+ */
+export function backendScenesOf(usecase: UsecaseDef): ReadonlySet<string> {
+  const entries = new Set(endpointCandidates(usecase).map((e) => e.scene.key))
+  return new Set(
+    usecase.scenes
+      .filter(
+        (s) => s.course !== "goals" && sceneSideOf(s.subject, entries.has(s.key)) === "backend"
+      )
+      .map((s) => `${s.course}/${s.key}`)
+  )
+}
+
+/**
  * フロントからバックエンドへ渡す口を、雛形に出すか（SPEC 8.6 節）: 入口の候補があり、フロントが関わるユースケース
  * （フロントが関わらないユースケースには、口へ渡すシーンが無い）
  */
@@ -282,7 +330,8 @@ function endpointsTypeLines(
 
 /**
  * 入口のガワ（`endpoints: { <コース>: { [EB.X]: async (_raw) => { … } } }`。scaffold-typescript.md の 1 節）。返す物の頭に置く。
- * 終わりの行に `,` を付ける（あとに、シーンのガワが続く）
+ * 終わりの行に `,` を付ける（あとに、シーンのガワが続く）。target.backendScenes を渡したとき（バックエンドが Java）は、
+ * 入口は全部 Java で動くので、注釈 1 行と `RunsInBackend: …` の印（projects.md の 12 節）
  */
 function endpointShellLines(
   target: ScaffoldTarget,
@@ -294,13 +343,19 @@ function endpointShellLines(
   courses.forEach((course, c) => {
     lines.push(`      ${course}: {`)
     const entries = candidates.filter((e) => e.course === course)
+    const backend = target.backendScenes !== undefined
     entries.forEach(({ scene }, i) => {
+      const place = `${target.domain}.${target.usecase.name}.${ENDPOINTS_SEGMENT}.${course}.${scene.key}`
       lines.push(
         `        [${member(ENTRY_ALIAS[course], scene.key)}]: async () => {`,
-        `          ${words.entryCheck}`,
-        `          ${nextSceneHeading(1, words)}`,
-        `          //   return scenario.just(${member(`scenario.${course}`, scene.key)}(${scene.takesValues === true ? "{ … }" : ""}))`,
-        `          throw new Error(${JSON.stringify(`${NOT_IMPLEMENTED}: ${target.domain}.${target.usecase.name}.${ENDPOINTS_SEGMENT}.${course}.${scene.key}`)})`,
+        ...(backend
+          ? [`          ${words.runsInBackend}`]
+          : [
+              `          ${words.entryCheck}`,
+              `          ${nextSceneHeading(1, words)}`,
+              `          //   return scenario.just(${member(`scenario.${course}`, scene.key)}(${scene.takesValues === true ? "{ … }" : ""}))`
+            ]),
+        `          throw new Error(${JSON.stringify(`${backend ? RUNS_IN_BACKEND : NOT_IMPLEMENTED}: ${place}`)})`,
         `        }${i < entries.length - 1 ? "," : ""}`
       )
     })
@@ -362,6 +417,8 @@ export function behaviorText(target: ScaffoldTarget): string {
   const entryKeys = entryCourses(candidates)
     .map((c) => `${c}: ${ENTRY_ALIAS[c]}`)
     .join(", ")
+  // projects を書けば、入口の型は、定義の隣のファイルに書き、behavior は、そこから読み込む（projects.md の 7 節）
+  const beside = target.endpointsBeside === true
   const lines = [
     `import type { Actor } from ${from(target, "behavior", "@domain/actors")}`,
     // シーンが 1 つも無ければ、鍵を取り出さないので、R を読み込まない
@@ -373,11 +430,16 @@ export function behaviorText(target: ScaffoldTarget): string {
       [scenes, ...(entries && scenarioClass !== undefined ? [scenarioClass.name] : [])],
       from(target, "behavior", definitionAlias(target))
     ),
-    ...(entries
+    ...(entries && beside
       ? [
-          `import type { Endpoints, WithEndpoints } from ${from(target, "behavior", "@shared/endpoints")}`
+          `import type { ${stem}Endpoints } from ${from(target, "behavior", endpointsAlias(target))}`,
+          `import type { WithEndpoints } from ${from(target, "behavior", "@shared/endpoints")}`
         ]
-      : []),
+      : entries
+        ? [
+            `import type { Endpoints, WithEndpoints } from ${from(target, "behavior", "@shared/endpoints")}`
+          ]
+        : []),
     ...(handOver
       ? [
           `import type { HandOverToBackend } from ${from(target, "behavior", "@shared/handOverToBackend")}`
@@ -389,8 +451,7 @@ export function behaviorText(target: ScaffoldTarget): string {
       ? [
           `const { ${entryKeys} } = ${member(member("R", target.domain), target.usecase.name)}.keys`,
           ``,
-          ...endpointsTypeLines(target, candidates),
-          ``
+          ...(beside ? [] : [...endpointsTypeLines(target, candidates), ``])
         ]
       : []),
     `export type ${deps} = {`,
@@ -430,6 +491,34 @@ export function behaviorText(target: ScaffoldTarget): string {
   }
   lines.push(`}`)
   return text(lines)
+}
+
+/**
+ * 入口の型のファイル（定義の隣。projects.md の 7 節）の雛形。入口の候補が無ければ、作らない（undefined）。読み込みは、いつも
+ * 相対の道（約束の根の中だけで閉じる。別名は、フロントの tsconfig が決めるので、使わない）: 土台の `Endpoints`
+ * （`<usecases>/endpoints.ts`）、一覧（`R`）、定義のファイル
+ */
+export function endpointsText(target: ScaffoldTarget): string | undefined {
+  const candidates = endpointCandidates(target.usecase)
+  if (candidates.length === 0) return undefined
+  const relative = (alias: string, fallback: string): string =>
+    JSON.stringify(
+      target.imports === undefined
+        ? fallback
+        : importSpecifier(alias, "endpoints", { ...target.imports, style: "relative" })
+    )
+  const entryKeys = entryCourses(candidates)
+    .map((c) => `${c}: ${ENTRY_ALIAS[c]}`)
+    .join(", ")
+  return text([
+    `import type { Endpoints } from ${relative(ENDPOINTS_BASE_ALIAS, "../endpoints")}`,
+    `import { R } from ${relative("@domain/usecases", "..")}`,
+    `import type { ${stemOf(target.usecase)}Scenes } from ${relative(definitionAlias(target), `./${target.module}`)}`,
+    ``,
+    `const { ${entryKeys} } = ${member(member("R", target.domain), target.usecase.name)}.keys`,
+    ``,
+    ...endpointsTypeLines(target, candidates)
+  ])
 }
 
 /** choreography が読み込む、behavior（2 つの名前なので、いつも名前ごとに行を分ける） */
@@ -599,9 +688,11 @@ export const frontendTestText = (target: ScaffoldTarget): string =>
 
 /**
  * 雛形のファイルの種類（SPEC 8.6 節の表の順。終わりに、振る舞いの試験の骨組み。SPEC 8.9 節）。
- * バックエンドが TypeScript なら、backendTest と frontendTest の代わりに behaviorSpec
+ * バックエンドが TypeScript なら、backendTest と frontendTest の代わりに behaviorSpec。頭の endpoints（入口の型の、定義の隣の
+ * ファイル）は、設定に projects があるときだけ作る（projects.md の 7 節）
  */
 export type ScaffoldKind =
+  | "endpoints"
   | "behavior"
   | "backendChoreography"
   | "frontendChoreography"
@@ -610,6 +701,7 @@ export type ScaffoldKind =
   | "behaviorSpec"
 
 export const SCAFFOLD_KINDS: readonly ScaffoldKind[] = [
+  "endpoints",
   "behavior",
   "backendChoreography",
   "frontendChoreography",
@@ -625,6 +717,8 @@ export function scaffoldText(kind: ScaffoldKind, target: ScaffoldTarget, support
   switch (kind) {
     case "behaviorSpec":
       return behaviorSpecText(target, support)
+    case "endpoints":
+      return endpointsText(target) ?? ""
     case "behavior":
       return behaviorText(target)
     case "backendChoreography":
@@ -852,6 +946,11 @@ export function formatNotice(javaBackend: boolean, style: ScaffoldStyle): string
 export interface EndpointNotice {
   readonly domain: string
   readonly usecase: string
+  /**
+   * 入口の型を書くファイル（流したフォルダから見た道）。設定に projects があるときだけ（定義の隣。projects.md の 7 節）。
+   * 無ければ、behavior に書く
+   */
+  readonly file?: string
 }
 
 /**
@@ -863,11 +962,11 @@ export function contractNoticeLines(
   style: ScaffoldStyle
 ): string[] {
   return treeLines(
-    notices.map(({ domain, usecase }) => ({
+    notices.map(({ domain, usecase, file }) => ({
       domain,
       name: usecase,
       lines: [
-        `${scaffoldLabel("INFO", style)}: Endpoint Not Defined: write the endpoint definitions (${usecase.charAt(0).toUpperCase()}${usecase.slice(1)}Endpoints) in the behavior, and WithEndpoints in the return type of create…Behavior, then run \`robustive scaffold\` again.`,
+        `${scaffoldLabel("INFO", style)}: Endpoint Not Defined: write the endpoint definitions (${usecase.charAt(0).toUpperCase()}${usecase.slice(1)}Endpoints) in ${file ?? "the behavior"}, and WithEndpoints in the return type of create…Behavior, then run \`robustive scaffold\` again.`,
         `${" ".repeat("[INFO]: ".length)}Until then, the classes that check the argument types at the entry points and the entry point methods are not generated.`
       ]
     }))

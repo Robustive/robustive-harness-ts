@@ -1,6 +1,6 @@
 # 登録の表を、道具が作る
 
-最終更新: 2026-12-24（表の頭の行と注釈を設定の language の言葉で出すこと、定義が無いときの visualize と update が言って 0 で終わることを書いた）
+最終更新: 2026-12-26（1 節: サインインの対の表 signIn.generated.ts）
 
 正は [`docs/SPEC.md`](../SPEC.md) の 8.8 節。ここは、作るファイルの形、言う文、止まる条件。根拠は [decisions/036](../decisions/036-registration-tables.md)。
 
@@ -11,6 +11,7 @@
 | 表 | ファイル | 扱い | いつ |
 | --- | --- | --- | --- |
 | ユースケースの表 | `<usecases>/requirements.generated.ts` | 毎回、作り直す | いつも |
+| サインインの対の表 | `<usecases>/signIn.generated.ts`（[authorizations.md](authorizations.md) の 7 節。標準出力では、ユースケースの表のすぐあと） | 毎回、作り直す | いつも |
 | フロントの choreography の表 | `<code.frontendChoreographies の親>/choreographies.generated.ts` | 毎回、作り直す | いつも |
 | バックエンドの choreography の表 | `<code.backendChoreographies の親>/choreographies.generated.ts` | 毎回、作り直す | `code.backend` が `"typescript"` |
 | Java の振る舞いの表 | `<code.java.implementationGenerated>/<basePackage>/implementation/behaviors/BehaviorDelegates.java` | 毎回、作り直す（道具が持つ層） | `code.backend` が `"java"` |

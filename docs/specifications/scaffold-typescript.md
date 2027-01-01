@@ -1,6 +1,6 @@
 # `scaffold`（TypeScript の雛形）の細かい所
 
-最終更新: 2026-12-24（段 9: behavior の雛形の返す物の前に、シーンの本体でアクターを宣言で絞る形の注釈 2 行を足した）
+最終更新: 2026-12-26（RunsInBackend の印を、バックエンドが Java の形の全部に）
 
 正は [`docs/SPEC.md`](../SPEC.md) の 1.2 節と 8.6 節。ここは、雛形の文の形、言う文、場合分け。文の形は、案（prototype-boilerplate の作りで、型の検査と lint が通ることを、手元で確かめて、固める）。
 
@@ -203,7 +203,7 @@ export function createViewPublicProfileBehavior(
 
   - **入口の候補**（SPEC 1.2 節）: basics と alternatives のシーンのうち、主語がバックエンド（`バックエンド`／`backend` と、設定の `subjects` で足したバックエンドの主語）で、Scenario のクラスの `static authorizations` の、どれかの種別の並びにあるもの。並びは、定義の順（basics、alternatives）。アクターが主語のシーン（`サービスは…`）は、主語から側が決まらないので、出さない（人が足す）。`static authorizations` が無いか読めなければ、候補は無い。
   - **頭**: 定義の読み込みに、Scenario のクラス（`static authorizations` を読めた、初めのクラス。権限の行き先の注釈と同じ）を足す（`import type { <クラス>, <Usecase>Scenes } from …`。名前は文字の順。1 行が 100 桁を超えるなら、名前を 1 つ 1 行に折る）。読み込みに `import type { Endpoints, WithEndpoints } from "@shared/endpoints"` を足す（`scenarioDelegate` の前）。読み込みのあとに、空行、入口の鍵の取り出し（モジュールの段。`const { basics: EB } = R.<d>.<u>.keys`。alternatives に候補があれば `alternatives: EA`。候補のあるコースだけ、定義の順）、空行、入口の型、空行。
-  - **入口の型**: `Endpoints<<Usecase>Scenes, Pick<<Usecase>Scenes["basics"], typeof EB.<シーン>>>`（値の形は、同じ名前のシーンの値の型から導く）。同じコースに 2 つ以上なら `typeof EB.X | typeof EB.Y`。コースが 2 つなら、2 つの `Pick` を ` & ` でつなぎ、1 行に書く。型の頭に、注釈 `/** 入口（バックエンドが外から受けるシーンと、来る値の形） */`。
+  - **入口の型**: `Endpoints<<Usecase>Scenes, Pick<<Usecase>Scenes["basics"], typeof EB.<シーン>>>`（値の形は、同じ名前のシーンの値の型から導く）。同じコースに 2 つ以上なら `typeof EB.X | typeof EB.Y`。コースが 2 つなら、2 つの `Pick` を ` & ` でつなぎ、1 行に書く。型の頭に、注釈 `/** 入口（バックエンドが外から受けるシーンと、来る値の形） */`。`projects` を書いた形では、定義の隣（[projects.md](projects.md) の 7 節）。
   - **返りの型**: `) => WithEndpoints<Behavior<Z>, Z, <Usecase>Endpoints, typeof <クラス>.authorizations> {`。1 行が 100 桁を超えるなら、型引数を 1 つ 1 行に折る（Prettier と同じ折り方。上の例）。
   - **ガワ**: 返す物の頭に `endpoints: { <コース>: { [EB.<シーン>]: async () => { … } } },`（表は、コースで分ける。prototype-boilerplate の形）。引数は、書かない（使わない引数を書くと、eslint の既定の `no-unused-vars` に当たる。`_` で始めても、既定では当たる。型は、引数の少ない関数を許す。埋めるときに `async (raw, actor) =>` と書けば、型が付く）。中は、責務の注釈 1 行、次のシーンの注釈（入口は、同じ名前のシーンへ進むので、いつも 1 つ: `// 次のシーン:` と `//   return scenario.just(scenario.<コース>.<シーン>(…))`。シーンが値を受ければ `{ … }`）、印 `throw new Error("NotImplementedYet: <d>.<u>.endpoints.<コース>.<シーン>")`（Java の入口の印と同じ形。`check` が `[pending]: entry of …` と数える。7 節）。同じコースの 2 つめ以降、コースの 2 つめは、前の閉じに `,` を付ける。
   - 入口の関数は、確かめる前の値と、アクターを受ける（SPEC 8.6 節。2026-12-24。前は、アクターを受けなかった）。`actor` の型は、宣言で、そのシーンを始められる種別のアクターだけ（土台の `EntryActor`。宣言で断られたアクターは、入口まで来ない）。責務は、来た値の形のチェックだけ、のまま（権限は、確かめない）。形が悪いときは、土台の `InvalidEntryValues` を投げる（口が 400）。ゴールで返す形も、型が許す。
@@ -215,6 +215,7 @@ export function createViewPublicProfileBehavior(
     - フロントの choreography は、口を作って渡す（3 節）。フロントが関わらないユースケースは、口を出さない（渡すシーンが無い。依存の型の `frontend` は `Record<never, never>` のまま）。
   - バックエンドが Java のときの TypeScript の behavior も、同じ形（Java の読み手が、入口の型 `<Usecase>Endpoints` と、`WithEndpoints` の 3 つめの型引数を読む。4 つめは、読まない。[scaffold-java.md](scaffold-java.md)）。入口の型があるので、`scaffold` を流した直後から、Java の入口のメソッドができる（`Endpoint Not Defined` の知らせは、アクターが主語の入口だけになる）。
 - 印の文字は、`NotImplementedYet: <ドメイン>.<ユースケース>.<コース>.<シーンの鍵>`（コースは `basics`／`alternatives`／`goals`。Java の実行の仕組みが作る道と同じ形。SPEC 1.2 節）。鍵は、定義のまま（条件つきの名前は、`_` を含む全部）。
+- バックエンドが Java の形（`code.backend` が `"java"`）では、Java で動くシーンと入口のガワは、注釈 1 行と `RunsInBackend: …` の印で出す（`check` は数えない。[projects.md](projects.md) の 12 節）。
 - basics と alternatives に、シーンが 1 つも無ければ、behavior は、空の物を返す。
 - シーンの引数の型は、雛形に書かない（型は、`Behavior<Z>` から付く）。
 

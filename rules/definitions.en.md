@@ -357,7 +357,7 @@ Actor kinds are the keys of `static authorizations`. The tool builds the diagram
 1. Add the name to the kinds (`ActorKind` in `src/domain/actors/index.ts`).
 2. Add the class of that kind (it extends `AbstractActor` and has `readonly kind`).
 3. Add the class to `Actor` (the type of who starts a use case).
-4. Add the key and the name shown in diagrams to `subjects.actors` in the config (`robustive.config.ts`) (`{ admin: "Admin" }`). Without it, the diagram shows the key.
+4. Add the key and the name shown in diagrams to `subjects.actors` in the config (`robustive.config.ts`) (`{ admin: "Admin" }`). Without it, the diagram shows the key. For the kind of someone not signed in (refused with 401 and sent to the sign-in goal), write the value as an object, with the kind it becomes on signing in in `signsInAs` (`{ guest: { name: "Guest", signsInAs: "member" } }`; a list for two or more). `robustive scaffold` regenerates the sign-in table (`signIn.generated.ts`), and the base's `isUnauthenticated` and the type of the goal table (`UnauthorizedGoals`) read it. If no value has `signsInAs`, `nobody` is read as becoming `authenticatedUser`.
 
 Only the product's code creates actors (never from a request body; Robustive-ts looks only at the `kind` text).
 
@@ -368,6 +368,7 @@ An admin (`admin`) is added.
 <!-- example: actor-kind-added good src/domain/actors/index.ts -->
 ```ts
 import { AbstractActor } from "@robustive/robustive-ts"
+import { signIn } from "../usecases/signIn.generated"
 
 /**
  * The actor kinds (the keys of `static authorizations` on the Scenario classes). To add a kind, add it here, as a
@@ -422,10 +423,23 @@ export const isNobody = (actor: Actor): actor is Nobody => actor.kind === ActorK
 
 export const isAuthenticatedUser = (actor: Actor): actor is AuthenticatedUser =>
   actor.kind === ActorKind.authenticatedUser
+
+/**
+ * Whether someone has not signed in (the kind is a key of the sign-in table `signIn`, which is generated from
+ * `signsInAs` in `subjects.actors` of the config). A refusal is 401, and goes to the goal for it
+ */
+export const isUnauthenticated = (actor: Actor): boolean =>
+  Object.prototype.hasOwnProperty.call(signIn, actor.kind)
 ```
 
 ```ts
-subjects: { actors: { nobody: "Guest", authenticatedUser: "User", admin: "Admin" } }
+subjects: {
+  actors: {
+    nobody: { name: "Guest", signsInAs: "authenticatedUser" },
+    authenticatedUser: "User",
+    admin: "Admin"
+  }
+}
 ```
 
 ### Checked by
@@ -490,7 +504,7 @@ The backend API accepts from outside only the scenes a behavior lists as endpoin
 - An endpoint only checks the shape of the values (types, lengths, the form of ids: what the sent values alone decide). It reads no data, writes nothing, and checks no permission (no branches on the kind). If the values pass, it goes on to the scene of the same name. That scene's handler checks identity, permissions, and whatever depends on data.
 - If the shape is wrong, throw `InvalidEntryValues` (the API answers 400). The definition then needs no goal per endpoint. Only for an endpoint whose error the screen should show, write a goal and `@next` in the definition, and return the goal.
 - Derive the endpoint type from the scene value types (`Pick<XxxScenes["basics"], typeof EB.<scene>>`). Write `endpoints` per course (`endpoints: { basics: {…}, alternatives: {…} }`).
-- Where a refused start goes, `unauthorized`, is a table of functions that just return a goal (`[B.<scene>]: () => scenario.goals.<goal>()`). Its keys are exactly the scenes a signed-in user can start. It is used only when someone not signed in is refused (when to write it, and the responses to a refusal: rule 15 of the implementation rules). In the definition, write `@next` from that starting scene to that goal.
+- Where a refused start goes, `unauthorized`, is a table of functions that just return a goal (`[B.<scene>]: () => scenario.goals.<goal>()`). Its keys are exactly the scenes a kind after signing in (a target of `signsInAs` in the config) can start. It is used only when someone not signed in (a kind with `signsInAs` in the config) is refused (when to write it, and the responses to a refusal: rule 15 of the implementation rules). In the definition, write `@next` from that starting scene to that goal.
 
 ### Good example
 
